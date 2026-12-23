@@ -26,8 +26,6 @@ guard = runpy.run_path(str(HERE / "bot-guard.py"))
 shared = review["shared"]
 comment = review["guard"]
 SHA = review["SHA"]
-MAX_BYTES = 96 * 1024  # One job output as one environment entry, below Linux's single-argument bound.
-MAX_FILE = 256 * 1024
 PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*")
 COMMIT = """mutation ($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
@@ -39,7 +37,7 @@ def require(condition):
         raise ValueError("the owner request, target or proposal was refused")
 
 
-def api(path, body=None):
+def api(path, body=None, timeout=30):
     """Fixed endpoints and a JSON request on stdin. No branch, answer or file content as a command."""
     route = path if path == "graphql" else f"repos/{os.environ['GITHUB_REPOSITORY']}{path}"
     cmd = ["gh", "api", route]
@@ -55,7 +53,7 @@ def api(path, body=None):
             env["GH_TOKEN"] = os.environ["GH_TOKEN"]
         result = subprocess.run(
             cmd, input=json.dumps(body).encode() if body is not None else b"",
-            env=env, capture_output=True, timeout=30, check=True,
+            env=env, capture_output=True, timeout=timeout, check=True,
         )
     return json.loads(result.stdout)
 
@@ -139,7 +137,6 @@ def unique(items):
 
 
 def proposal(raw):
-    require(0 < len(raw.encode()) <= MAX_BYTES)
     data = json.loads(raw, object_pairs_hook=unique, parse_constant=shared._no_constant)
     shared.check(data, json.loads((HERE / "proposal.schema.json").read_text(encoding="utf-8")))
     require(comment.visible(data["answer"]).strip())
@@ -179,26 +176,36 @@ def edit(source, edits):
     return result
 
 
+def folder(call, read, tree_id):
+    """The entries of one folder, read once. The whole tree in one answer is cut past 100,000 entries or 7 MB
+    (docs.github.com/en/rest/git/trees), so only the folders of the proposed paths are read, whatever the repository."""
+    if tree_id not in read:
+        tree = call(f"/git/trees/{tree_id}")
+        require(tree["sha"] == tree_id and tree["truncated"] is False)
+        read[tree_id] = {item["path"].casefold(): item for item in tree["tree"]}
+        require(len(read[tree_id]) == len(tree["tree"]))
+    return read[tree_id]
+
+
 def changes(call, head, paths):
     """Read the exact tree and literal blobs. Never materialise proposed paths or run their contents."""
     commit = call(f"/git/commits/{head}")
     tree_id = commit["tree"]["sha"]
     require(commit["sha"] == head and SHA.fullmatch(tree_id))
-    tree = call(f"/git/trees/{tree_id}?recursive=1")
-    require(tree["sha"] == tree_id and tree["truncated"] is False)
-    entries = {item["path"].casefold(): item for item in tree["tree"]}
-    require(len(entries) == len(tree["tree"]))
+    folders = {}
     additions = []
     for path, edits in paths.items():
-        parent = path.rpartition("/")[0]
-        if parent:
-            directory = entries[parent.casefold()]
+        *parents, name = path.split("/")
+        at = tree_id
+        for parent in parents:
+            directory = folder(call, folders, at)[parent.casefold()]
             require(directory["type"] == "tree" and directory["path"] == parent)
-        entry = entries.get(path.casefold())
+            at = directory["sha"]
+        entry = folder(call, folders, at).get(name.casefold())
         text = None
         if entry is not None:
-            require(entry["path"] == path and entry["type"] == "blob" and entry["mode"] == "100644")
-            require(entry["size"] <= MAX_FILE and SHA.fullmatch(entry["sha"]))
+            require(entry["path"] == name and entry["type"] == "blob" and entry["mode"] == "100644")
+            require(SHA.fullmatch(entry["sha"]))
             blob = call(f"/git/blobs/{entry['sha']}")
             require(blob["sha"] == entry["sha"] and blob["encoding"] == "base64")
             raw = base64.b64decode(blob["content"].replace("\n", ""), validate=True)
@@ -206,7 +213,7 @@ def changes(call, head, paths):
             text = raw.decode("utf-8")
         require(text is None or "\x00" not in text)
         result = edit(text, edits)
-        require("\x00" not in result and len(result.encode()) <= MAX_FILE)
+        require("\x00" not in result)
         additions.append({"path": path, "contents": base64.b64encode(result.encode()).decode("ascii")})
     return {"additions": additions}
 
@@ -216,8 +223,18 @@ def checked(tool, payload):
     require(guard["decide"](call) is None and comment.decide(call) is None)
 
 
+def posts(text):
+    """The comments that carry the text, once the guard of the comments let the whole of it through, so that no cut hides
+    a credential, and once each guard let each comment through."""
+    require(comment.decide({"tool_name": comment.TRACKING, "tool_input": {"body": text}}) is None)
+    held = shared.comments(text)
+    for body in held:
+        checked(comment.TRACKING, {"body": body})
+    return held
+
+
 def publish(env, event, call):
-    answer, paths = proposal(env["PROPOSAL"])
+    answer, paths = proposal(shared.answer(env))
     target = resolve(env, event, call)
     require(binding(target) == env["BINDING"])
     number, branch, head = target["issue"], target["branch"], target["head"]
@@ -226,8 +243,8 @@ def publish(env, event, call):
     note = f"Branch: `{branch}`." if paths else "No files changed."
     body = (f"### Claude bot · owner request\n\nSource: `{head}`. {note}\n\n"
             f"{review['span'](answer)}\n\nRun {target['run']}. This is not a review.")
-    checked(comment.TRACKING, {"body": answer})
-    checked(comment.TRACKING, {"body": body})
+    posts(answer)
+    posts(body)
     # CommittableBranch accepts an unqualified branchName, not the REST ref used when creating
     # a branch. Prepare the complete request before creating anything, including for an issue.
     if paths:
@@ -250,8 +267,8 @@ def publish(env, event, call):
         oid = response["data"]["createCommitOnBranch"]["commit"]["oid"]
         require(SHA.fullmatch(oid) and oid != head)
         body += f"\n\nCommit: `{oid}`."
-        checked(comment.TRACKING, {"body": body})
-    call(f"/issues/{number}/comments", {"body": body})
+    for part in posts(body):
+        call(f"/issues/{number}/comments", {"body": part})
 
 
 def main(mode, env, call=api):

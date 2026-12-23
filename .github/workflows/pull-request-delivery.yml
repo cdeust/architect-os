@@ -70,7 +70,7 @@ jobs:
     permissions: {}
     environment: delivery
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; a few API calls.
     steps:
       - name: Mint a repository-scoped PR token
         id: app
@@ -112,11 +112,12 @@ jobs:
           at_head
           # A rerun may have lost the response to the POST: the open pull request of the App is taken again. One the
           # App opened on this commit and somebody closed is a decision, never reopened here. One another account
-          # holds open must be closed first: GitHub keeps one open pull request per branch and base.
-          found=$(gh api "$repo/pulls?state=all&head=cdeust:$BRANCH&base=main&per_page=100" |
+          # holds open must be closed first: GitHub keeps one open pull request per branch and base. Every page is read:
+          # a branch used again and again leaves more closed pull requests than one page holds.
+          found=$(gh api "$repo/pulls?state=all&head=cdeust:$BRANCH&base=main&per_page=100" --paginate --slurp |
             jq -er --arg author "$author" --arg sha "$HEAD_SHA" '
-              if type != "array" then error("invalid response") else
-                map(select(.state == "open")) as $open |
+              if type != "array" or length == 0 or any(.[]; type != "array") then error("invalid response") else
+                add | map(select(.state == "open")) as $open |
                 if ($open | length) > 1 then error("multiple pull requests")
                 elif ($open | length) == 1 then
                   if $open[0].user.login == $author then $open[0].number else "other" end

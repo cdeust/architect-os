@@ -5,6 +5,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { IntentRefusal, parseIntent } from '@architect-os/contracts';
 import { parseIntentForm } from '@architect-os/contracts/forms';
 import { MODEL_STEP } from '../../src/application/detect.js';
+import { proposalBody } from '../../src/application/diagnosis.js';
 import { intentFormPath } from '../../src/application/maintain.js';
 import { dayAfter } from '../../src/domain/bands.js';
 import type { GateJob } from '../../src/domain/gate-runs.js';
@@ -22,6 +23,7 @@ import {
   sceneOf,
   queueOf,
   logOf,
+  alertFileOf,
   outputsOf,
   newScene,
   nextRun,
@@ -143,17 +145,19 @@ Then('it exits {int} with its usage', function (code: number) {
   assert.equal(scene.err, `architect-os watch: ${USAGE}\n`);
 });
 
+const alertOf = (scene: BandScene) => parseAlert(readFileSync(alertFileOf(scene), 'utf8'));
 Then('it outputs the breach {string} with the tools {string}', function (breach: string, tools: string) {
-  const { alert, reading, ...rest } = outputsOf(sceneOf(this));
-  assert.deepEqual(JSON.parse(reading!), parseAlert(alert!).reading);
+  const { reading, ...rest } = outputsOf(sceneOf(this));
+  const alert = alertOf(sceneOf(this));
+  assert.deepEqual(JSON.parse(reading!), alert.reading);
   assert.deepEqual(rest, { breach, tools });
-  assert.equal(parseAlert(alert!).breach, breach);
+  assert.equal(alert.breach, breach);
 });
 Then(
   'its alert lists the {int} refused runs and the {int} commits of the day, and is read back',
   function (refused: number, judged: number) {
     const scene = sceneOf(this);
-    const alert = parseAlert(outputsOf(scene)['alert']!);
+    const alert = alertOf(scene);
     const day = scene.runs.filter(({ createdAt }) => createdAt.startsWith('2026-03-30'));
     assert.equal(day.length, judged);
     const commits = day.map(({ id, sha }) => ({ run: id, sha }));
@@ -346,27 +350,36 @@ const DIAGNOSIS = {
   revert: '',
 };
 
+const LONG = 'word '.repeat(40_000).trimEnd();
 When(
-  /^the job "detect" runs, then "hold" with (a diagnosis that names (?:no commit|the refused commit|the refused commit after it|a commit let through|another commit)|a diagnosis that quotes a credential|an empty diagnosis)$/,
+  /^the job "detect" runs, then "hold" with (a diagnosis that names (?:no commit|the refused commit|the refused commit after it|a commit let through|another commit)|a diagnosis that quotes a credential|a diagnosis of 200000 characters|an empty diagnosis)$/,
   async function (kind: string) {
     const scene = sceneOf(this);
     await runJob(scene, ['detect'], hostedEnv(scene));
     assert.equal(scene.code, 0, scene.err);
-    const { alert } = outputsOf(scene);
+    const alert = alertOf(scene);
     rmSync(join(scene.root, 'outputs'));
     const named = {
       'a diagnosis that names no commit': '',
-      'a diagnosis that names the refused commit': parseAlert(alert!).failures[0]!.sha,
-      'a diagnosis that names the refused commit after it': parseAlert(alert!).failures[1]?.sha,
-      'a diagnosis that names a commit let through': parseAlert(alert!).commits.at(-1)!.sha,
+      'a diagnosis that names the refused commit': alert.failures[0]!.sha,
+      'a diagnosis that names the refused commit after it': alert.failures[1]?.sha,
+      'a diagnosis that names a commit let through': alert.commits.at(-1)!.sha,
       'a diagnosis that names another commit': scene.runs[0]!.sha,
     }[kind];
     // Joined here, so that no file of the repository holds the shape itself.
     const key = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0'.repeat(2).slice(0, 36);
     const quoted = JSON.stringify({ ...DIAGNOSIS, cause: `The log prints ${key}.` });
-    const other = kind === 'an empty diagnosis' ? '' : quoted;
-    const diagnosis = named === undefined ? other : JSON.stringify({ ...DIAGNOSIS, revert: named });
-    await runJob(scene, ['hold'], { ...hostedEnv(scene), ALERT: alert, DIAGNOSIS: diagnosis });
+    const long = JSON.stringify({ ...DIAGNOSIS, cause: LONG, revert: alert.failures[0]!.sha });
+    const others: Record<string, string> = {
+      'an empty diagnosis': '',
+      'a diagnosis of 200000 characters': long,
+      'a diagnosis that quotes a credential': quoted,
+    };
+    const diagnosis = named === undefined ? others[kind]! : JSON.stringify({ ...DIAGNOSIS, revert: named });
+    const answer = join(scene.root, 'answer.json');
+    // A session that gave no answer hands no file over.
+    if (diagnosis !== '') writeFileSync(answer, diagnosis);
+    await runJob(scene, ['hold'], { ...hostedEnv(scene), ALERT: alertFileOf(scene), ANSWER: answer });
   },
 );
 
@@ -396,13 +409,41 @@ Then('the finding beside it is dated and the job outputs the intent and the comm
     { event: 'rollback', breach, accepted: shaOf('146') },
   ]);
   const intent = readFileSync(join(queueOf(scene), `${breach}.intent.md`), 'utf8');
-  assert.deepEqual(outputsOf(scene), { intent, revert: shaOf('146'), rollback: shaOf('146') });
+  assert.deepEqual(outputsOf(scene), { body: intent, revert: shaOf('146'), rollback: shaOf('146') });
+});
+
+Then('the intent holds the whole diagnosis, and the body of the revert says where to read it', function () {
+  const scene = sceneOf(this);
+  assert.equal(scene.code, 0, scene.err);
+  const intent = readFileSync(join(queueOf(scene), `${PREFIX}2026-03-30-3sigma.intent.md`), 'utf8');
+  assert.ok(intent.includes(LONG));
+  const { body, revert } = outputsOf(scene);
+  assert.deepEqual(
+    [body, revert],
+    [proposalBody(intent, { run: '900', attempt: '2', heldAt: NOW }), shaOf('146')],
+  );
+  assert.match(body!, /^The intent of this revert is longer/);
+});
+Then(
+  'an intent of {int} bytes is the body of its revert, and of one more byte is read here:',
+  (most, said) => {
+    const holding = { run: '900', attempt: '2', heldAt: NOW };
+    // Two bytes a character: the bound is read in bytes.
+    const intent = 'é'.repeat((most as number) / 2);
+    assert.equal(proposalBody(intent, holding), intent);
+    assert.equal(proposalBody(`${intent}.`, holding), `${said as string}\n`);
+  },
+);
+Then('the file of the alert is over {int} bytes, one value a line', function (bytes: number) {
+  const text = readFileSync(alertFileOf(sceneOf(this)), 'utf8');
+  assert.ok(Buffer.byteLength(text) > bytes, String(text.length));
+  assert.ok(text.endsWith('}\n') && text.split('\n').every((line) => line.length < 100));
 });
 
 Then('the Plan refuses the intent until the owner marks it ready, then reads its five parts', function () {
   const scene = sceneOf(this);
   const form = parseIntentForm(JSON.parse(readFileSync(join(scene.root, intentFormPath()), 'utf8')));
-  const { intent } = outputsOf(scene);
+  const { body: intent } = outputsOf(scene);
   assert.throws(() => parseIntent(form, intent!), {
     constructor: IntentRefusal,
     code: 'INTENT_FIELD_VALUE_NOT_ACCEPTED',

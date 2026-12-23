@@ -80,3 +80,6 @@ Feature: Inspect phase obligations before the operator can select them for a Pla
 
   Scenario: A line break cannot combine two isolated UTF-16 surrogates into valid text
     Then a reviewer note with isolated surrogates across a newline is refused
+
+  Scenario: A phase of a thousand rules is read whole
+    Then a modernization contract of 1000 rules, sources, names, results and validations is read whole

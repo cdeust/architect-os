@@ -73,7 +73,7 @@ export async function specBase(forge, step, execution) {
   for (let at = execution; revision.test(at) && !seen.has(at);) {
     seen.add(at);
     const commit = await forge.commit(at);
-    if (commit.sha !== at || commit.paths === 'truncated') throw Error(invalid);
+    if (commit.sha !== at) throw Error(invalid);
     if (found && commit.paths.some((path) => pages.includes(path))) return at;
     if (commit.paths.some((path) => spec.includes(path))) {
       if (!exactPaths(commit.paths, spec)) throw Error(invalid);

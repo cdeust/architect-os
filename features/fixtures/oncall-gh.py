@@ -9,6 +9,7 @@ import json
 import pathlib
 import re
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = "repos/cdeust/architect-os"
@@ -50,6 +51,9 @@ def write(path):
         forge["labels"].append(body["name"])
         return body
     assert len(body["body"]) <= 65536
+    # GitHub refuses one post, once: what a secondary limit of its API does.
+    if forge.get("refuses") == 1 + sum(1 + len(issue["comments"]) for issue in forge["issues"]):
+        sys.exit("gh: OSPREY (HTTP 403)")
     if path == "/issues":
         assert set(body) == {"title", "body", "labels", "assignees"} and set(body["labels"]) <= set(forge["labels"])
         issue = {**body, "number": 40 + len(forge["issues"]), "state": "open", "state_reason": None, "closed_by": None,
@@ -81,6 +85,13 @@ def read(path, query):
         return page(issue["comments"], query) if found[2] else issue
     if path == "/actions/runs/900/attempts/1/jobs":
         return {"jobs": page(forge["trial"], query)}
+    if re.fullmatch(r"/actions/(?:runs|jobs)/[0-9]+", path):
+        forge["looked"].append(path)
+        (HERE / "forge.json").write_text(json.dumps(forge))
+        if path == "/actions/runs/500":
+            sys.exit("gh: OSPREY (HTTP 500)")
+        if path == "/actions/runs/888":
+            time.sleep(600)
     if re.fullmatch(r"/actions/(?:runs|jobs)/[0-9]{19,}", path):
         sys.exit("gh: OSPREY (HTTP 422)")
     if found := re.fullmatch(r"/actions/runs/([0-9]+)", path):

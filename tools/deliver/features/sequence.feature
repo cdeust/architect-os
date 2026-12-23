@@ -1062,8 +1062,17 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | the forge of the delivery sequence answers that the destination holds the commit | la destination contient déjà le commit livré              |
         | a draft pull request from "deliver/step" to "main" is open on the forge of the delivery sequence | une pull request en brouillon est ouverte pour cette tête |
 
-    Scenario: a body longer than the forge takes is refused before any push: the report alone is 65 536 characters
+    Scenario: a report longer than the forge takes is delivered: the body stops at a line and names the whole report
       Given the report of the step is 65536 characters long
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery pull request body holds:
+        """
+        **The report stops here**, short of its 4 lines: GitHub takes at most 65536 characters in a description. It is whole in [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md).
+        """
+
+    Scenario: a target description that alone is longer than a body is refused before any push
+      Given the delivery append-only files hold one path of 65536 characters
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
       And the delivery acts are:
@@ -1444,15 +1453,16 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         Requirements changed after admission: admitted target SHA-256 `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`, applied target SHA-256 `fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210`.
         """
 
-    Scenario: even the encoded paths must fit before any push
+    Scenario: a thousand paths longer than a body takes are counted, and the commit lists them
       Given the delivery commit adds 1000 paths with spaces
       When I deliver "step" until "end"
-      Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
-      And the delivery acts are:
+      Then the delivery outcome is "delivered"
+      And the delivery pull request body holds:
         """
-        fetch
+        ### Files changed by this pass outside `steps/step/`
+
+        1000 files, each in [this commit](https://github.com/cdeust/architect-os/commit/1111111111111111111111111111111111111111).
         """
-      And the delivery log holds no entry
 
     Scenario: decoding the inert names recovers the exact Git paths, even for closing words
       Given the delivery file "src/fix.ts" holds "fix" at "h1"

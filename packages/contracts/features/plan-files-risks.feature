@@ -49,6 +49,7 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | .git~a               |
       | .gitx                |
       | a/.git~1x            |
+      | longest name         |
       | longest path         |
 
   Scenario Outline: a path of files is refused by name by both readers: <entry>
@@ -57,6 +58,7 @@ Feature: The files and the risks a plan proposal names, read as written and refu
     Examples:
       | entry               | error                         |
       | path too long       | PLAN_FILE_TOO_LONG            |
+      | name too long       | PLAN_FILE_TOO_LONG            |
       | ../outside          | PLAN_FILE_PARENT_SEGMENT      |
       | a/../b              | PLAN_FILE_PARENT_SEGMENT      |
       | /etc/passwd         | PLAN_FILE_ABSOLUTE            |
@@ -97,15 +99,14 @@ Feature: The files and the risks a plan proposal names, read as written and refu
 
     Examples:
       | list                     | error               |
-      | 65 files                 | PLAN_FILES_TOO_MANY |
       | the same path twice      | PLAN_FILE_DUPLICATE |
       | two cases of one path    | PLAN_FILE_DUPLICATE |
       | a text                   | PLAN_FILES_NOT_LIST |
       | a number entry           | PLAN_FILE_NOT_TEXT  |
       | a null entry             | PLAN_FILE_NOT_TEXT  |
 
-  Scenario: sixty-four distinct files are accepted by both readers
-    Then both proposal readers accept the files list "64 files"
+  Scenario: a Plan of a thousand files is accepted by both readers
+    Then both proposal readers accept the files list "1000 files"
 
   Scenario Outline: a risk the producer allows is accepted by both readers: <risk>
     Then both proposal readers accept the risk "<risk>"
@@ -113,7 +114,7 @@ Feature: The files and the risks a plan proposal names, read as written and refu
     Examples:
       | risk                     |
       | plain sentence           |
-      | longest risk             |
+      | a long risk              |
       | combining mark           |
       | emoji                    |
       | markdown and HTML        |
@@ -127,7 +128,6 @@ Feature: The files and the risks a plan proposal names, read as written and refu
 
     Examples:
       | risk                  | error                         |
-      | risk too long         | PLAN_RISK_TOO_LONG            |
       | line feed             | PLAN_RISK_FORBIDDEN_CHARACTER |
       | carriage return       | PLAN_RISK_FORBIDDEN_CHARACTER |
       | ANSI escape           | PLAN_RISK_FORBIDDEN_CHARACTER |
@@ -208,12 +208,11 @@ Feature: The files and the risks a plan proposal names, read as written and refu
 
     Examples:
       | list           | error               |
-      | 17 risks       | PLAN_RISKS_TOO_MANY |
       | a text         | PLAN_RISKS_NOT_LIST |
       | a number entry | PLAN_RISK_NOT_TEXT  |
 
-  Scenario: sixteen risks are accepted by both readers
-    Then both proposal readers accept the risks list "16 risks"
+  Scenario: a Plan of a thousand risks is accepted by both readers
+    Then both proposal readers accept the risks list "1000 risks"
 
   Scenario: a key no schema declares is refused by name by both readers
     Then both proposal readers refuse a proposal with an unknown key with "PLAN_PROPOSAL_UNKNOWN_KEY"
@@ -224,11 +223,11 @@ Feature: The files and the risks a plan proposal names, read as written and refu
     Examples:
       | error                          | name                      |
       | PLAN_FILE_TOO_LONG             | PLAN_FILE_TOO_LONG        |
-      | PLAN_FILES_TOO_MANY            | PLAN_FILES_TOO_MANY       |
+      | PLAN_FILES_NOT_LIST            | PLAN_FILES_NOT_LIST       |
       | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
-      | PLAN_RISKS_TOO_MANY            | PLAN_RISKS_TOO_MANY       |
+      | PLAN_RISKS_NOT_LIST            | PLAN_RISKS_NOT_LIST       |
       | PLAN_PROPOSAL_UNKNOWN_KEY      | PLAN_PROPOSAL_UNKNOWN_KEY |
-      | unnamed then PLAN_RISK_TOO_LONG | PLAN_RISK_TOO_LONG       |
+      | unnamed then PLAN_RISK_NOT_TEXT | PLAN_RISK_NOT_TEXT       |
       | PLAN_INPUT_INVALID             | none                      |
       | PLAN_FILE_                     | none                      |
       | PLAN_FILE_lower                | none                      |

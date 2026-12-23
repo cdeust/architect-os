@@ -14,8 +14,8 @@ import type {
 /** A commit of a history: its parents, what it changes against the first one, and its whole tree. */
 export interface HistoryCommit {
   readonly parents: readonly string[];
-  readonly paths: readonly string[] | Truncated;
-  readonly tree: readonly string[] | Truncated;
+  readonly paths: readonly string[];
+  readonly tree: readonly string[];
   readonly files?: Readonly<Record<string, Uint8Array>>;
 }
 
@@ -71,13 +71,13 @@ export class InMemoryForge implements ForgeReader {
     return { sha, parents, paths };
   }
 
-  async tree(sha: string): Promise<readonly string[] | Truncated> {
+  async tree(sha: string): Promise<readonly string[]> {
     return this.known(sha).tree;
   }
 
   async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
     const { tree, files = {} } = this.known(sha);
-    if (!Array.isArray(tree) || !tree.includes(path)) return undefined;
+    if (!tree.includes(path)) return undefined;
     const bytes = files[path];
     return bytes && bytes.length <= limit ? bytes : undefined;
   }

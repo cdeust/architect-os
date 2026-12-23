@@ -11,8 +11,8 @@ Feature: the workflows on call and their script agree
     Examples:
       | change                                                 |
       | an answer of the diagnosis that was refused            |
-      | no report once the answer of the model stops it        |
-      | the answer of the model in the report without it       |
+      | the answer of the model in the report that comes before it |
+      | a job that ends before the look-ups do                 |
       | a live version reported as a day of the gate           |
       | another name for the step that installs                |
       | no cap for the step that installs                      |
@@ -23,3 +23,7 @@ Feature: the workflows on call and their script agree
 
   Scenario: the resolver closes what a pull request repairs, and leaves an incident to a person
     Then the merge of a pull request that names them closes 12 and leaves the incident 40
+
+  Scenario: the resolver reads the issues and their labels to the last page
+    Then the merge of a pull request that names 1000 issues closes each, but the last, an incident under 1000 other labels
+    And the merge of a pull request that names no issue closes none

@@ -41,8 +41,12 @@ export interface GhForgeFixture extends ForgeFixture {
 const keys: Record<string, (subject: string) => string> = {
   repo: () => `repos/${REPO}`,
   identity: () => 'graphql -f query=query { viewer { login } }',
-  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
-  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
+  // The commit, then the branch of the push when it is not the trial branch of the fixtures.
+  runs: (subject) => {
+    const [hash, branch = TRIAL] = subject.split(' ');
+    return `--paginate --slurp repos/${REPO}/actions/runs?head_sha=${hash}&event=push&branch=${encodeURIComponent(branch)}&per_page=100`;
+  },
+  jobs: (id) => `--paginate --slurp repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
   attempt: (subject) => {
     const [run, attempt] = subject.split('/');
@@ -62,9 +66,9 @@ export function keyOf(kind: string, subject: string): string {
 }
 
 const runsText = (workflow: string, hash: string, id: number, status: string): string =>
-  JSON.stringify({
-    workflow_runs: [{ id, name: workflow, head_sha: hash, event: 'push', head_branch: TRIAL, status }],
-  });
+  JSON.stringify([
+    { workflow_runs: [{ id, name: workflow, head_sha: hash, event: 'push', head_branch: TRIAL, status }] },
+  ]);
 
 /** A pull request as the forge gives it. */
 export const pullText = (number: number, head: string, sha: string, draft = false, author = 'cdeust') => ({
@@ -95,7 +99,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
   const file = join(temporaryDirectory(world), 'answers.json');
   const planned: Record<string, Answer> = {
     [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
-    [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
+    [`--paginate --slurp repos/${REPO}/actions/runs`]: { stdout: JSON.stringify([{ workflow_runs: [] }]) },
     // The account the forge answers for: the author of the pull requests the double opens.
     [keyOf('identity', '')]: { stdout: JSON.stringify({ data: { viewer: { login: 'cdeust' } } }) },
   };
@@ -134,7 +138,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
       answers('runs', hash, {
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),
       });
-      answers('jobs', String(run.id), { stdout: JSON.stringify({ jobs: run.jobs.map(jobText) }) });
+      answers('jobs', String(run.id), { stdout: JSON.stringify([{ jobs: run.jobs.map(jobText) }]) });
       answers('run', String(run.id), {
         stdout: JSON.stringify({
           id: run.id,
@@ -153,26 +157,28 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         stdout: '{}',
         then: {
           [key]: { stdout: runsText(workflow, hash, run.id, 'in_progress') },
-          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ jobs: [] }) },
+          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify([{ jobs: [] }]) },
         },
       });
     },
     hasAttempts(hash: string, id: number, attempts: CiJob[][]) {
       // As GitHub lists a run: with its attempt number.
       answers('runs', hash, {
-        stdout: JSON.stringify({
-          workflow_runs: [
-            {
-              id,
-              name: workflow,
-              head_sha: hash,
-              event: 'push',
-              head_branch: TRIAL,
-              status: 'completed',
-              run_attempt: attempts.length,
-            },
-          ],
-        }),
+        stdout: JSON.stringify([
+          {
+            workflow_runs: [
+              {
+                id,
+                name: workflow,
+                head_sha: hash,
+                event: 'push',
+                head_branch: TRIAL,
+                status: 'completed',
+                run_attempt: attempts.length,
+              },
+            ],
+          },
+        ]),
       });
       answers('run', String(id), {
         stdout: JSON.stringify({ id, head_sha: hash, status: 'completed', run_attempt: attempts.length }),

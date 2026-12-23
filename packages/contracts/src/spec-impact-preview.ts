@@ -5,14 +5,14 @@ import { z } from 'zod';
 // that the digest of the parsed value is the digest Spec computed and acknowledged (journal §294).
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
+// How long a name is, and how many paths and facts there are, follow the change: Spec bounds none of them either.
 const text = z
   .string()
   .min(1)
-  .max(384)
   .refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value));
 const snapshot = z.strictObject({
   commit: oid,
-  paths: z.array(text).min(1).max(32),
+  paths: z.array(text).min(1),
   symbol: text,
   tree: oid,
 });
@@ -28,7 +28,7 @@ const projectionSchema = z.strictObject({
       incomplete: z.number().int().nonnegative(),
       truncated: z.boolean(),
     }),
-    facts: z.array(z.strictObject({ caller: text, target: text })).max(32),
+    facts: z.array(z.strictObject({ caller: text, target: text })),
     producer: z.strictObject({ binary_sha256: digest, version: text }),
     snapshot,
     version: z.literal('impact_evidence_v1'),

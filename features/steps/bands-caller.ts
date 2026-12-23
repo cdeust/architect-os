@@ -38,8 +38,13 @@ export function checkBandsCaller(
       ['revert', ['detect', 'hold'], "needs.hold.outputs.revert != ''"],
       ['propose', ['hold', 'revert'], "needs.revert.result == 'success'"],
       ['rollback', ['hold'], "needs.hold.outputs.rollback != ''"],
-      ['report', ['detect', 'diagnose', 'hold'], "!cancelled() && needs.detect.outputs.reading != ''"],
-      ['returned', ['hold', 'rollback', 'report'], "!cancelled() && needs.hold.outputs.rollback != ''"],
+      ['report', ['detect'], "!cancelled() && needs.detect.outputs.reading != ''"],
+      [
+        'explain',
+        ['detect', 'diagnose', 'hold', 'report'],
+        "!cancelled() && needs.detect.outputs.alert != ''",
+      ],
+      ['returned', ['hold', 'rollback', 'explain'], "!cancelled() && needs.hold.outputs.rollback != ''"],
     ],
   );
   assert.deepEqual(rollback, {
@@ -67,7 +72,7 @@ export function checkBandsCaller(
         branch: '${{ needs.revert.outputs.branch }}',
         head_sha: '${{ needs.revert.outputs.head }}',
         title: '${{ needs.revert.outputs.title }}',
-        body: '${{ needs.hold.outputs.intent }}',
+        body: '${{ needs.hold.outputs.body }}',
         draft: true,
       },
       secrets: secret,
@@ -101,6 +106,8 @@ export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '      operation: rollback\n', '      operation: deploy\n'),
   'that goes back whatever the live version holds': (yaml) =>
     at(yaml, 'suspect: ${{ needs.hold.outputs.rollback }}', "suspect: ''"),
+  'that tells of an alert once the model answered': (yaml) =>
+    at(yaml, '    name: Report\n    needs: detect\n', '    name: Report\n    needs: [detect, diagnose]\n'),
   'that goes back without a word in the thread': (yaml) =>
     at(
       yaml,

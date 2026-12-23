@@ -390,48 +390,23 @@ Then('the behavior preview with {string} refuses {string}', async function (inpu
   }
 });
 
-// Fill the three lists, each within the 32-entry and 384-character limits. A multi-byte label
-// distinguishes a byte limit from a JS string length test. The surrounding JSON is kept compact.
-function sizedContract(bytes: number) {
-  const packet = exampleContract('transform');
-  const lists = [packet.phase.modules, packet.phase.entry_conditions, packet.phase.exit_conditions];
-  for (const list of lists) list.splice(0, list.length, ...Array<string>(32).fill(''));
-  let remaining = bytes - Buffer.byteLength(JSON.stringify(packet));
-  let slots = 32 * lists.length;
-  for (const list of lists) {
-    for (const index of list.keys()) {
-      const size = Math.floor(remaining / slots);
-      list[index] = 'é'.repeat(Math.floor(size / 2)) + 'x'.repeat(size % 2);
-      remaining -= size;
-      slots--;
-    }
-  }
-  assert.equal(Buffer.byteLength(JSON.stringify(packet)), bytes);
-  return packet;
-}
-
 Then(
-  'a behavior contract of {int} bytes is {string} through the file and policy',
-  async function (bytes: number, verdict: string) {
+  'a behavior contract of {int} bytes is read through the file and policy',
+  async function (bytes: number) {
     const root = mkdtempSync(join(tmpdir(), 'plan-behavior-size-'));
     try {
       const file = join(root, 'contract.json');
       const policy = join(root, 'policy.json');
-      const input = sizedContract(bytes);
+      const input = exampleContract('transform');
+      input.phase.modules.push('é'.repeat(bytes / 2));
       writeFileSync(file, JSON.stringify(input));
       withPolicy(policy, input);
       const preview = await prepare(previewAction, file);
       const selected = await plan('prepare', policy);
-      if (verdict === 'read') {
-        assert.equal(preview.code, 0, preview.err);
-        assert.equal(selected.code, 0, selected.err);
-        assert.deepEqual(JSON.parse(preview.out).behavior_contract.phase, input.phase);
-        assert.deepEqual(JSON.parse(selected.out).modernization.contract, input);
-      } else {
-        assert.equal(verdict, 'refused');
-        for (const actual of [preview, selected])
-          assert.deepEqual(actual, refusal('PLAN_BEHAVIOR_CONTRACT_INVALID'));
-      }
+      assert.equal(preview.code, 0, preview.err);
+      assert.equal(selected.code, 0, selected.err);
+      assert.deepEqual(JSON.parse(preview.out).behavior_contract.phase, input.phase);
+      assert.deepEqual(JSON.parse(selected.out).modernization.contract, input);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -27,7 +27,7 @@ jobs:
           - target: linux-x64
             image: ubuntu-24.04
     runs-on: ${{ matrix.image }}
-    # source: operational cap; the two steps a user lives through have their own, and leave five minutes to the others.
+    # source: job-time-limits.feature; the two steps a user lives through have their own, and leave five minutes to the others.
     timeout-minutes: 20
     permissions:
       contents: read

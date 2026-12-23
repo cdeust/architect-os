@@ -25,6 +25,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | bands.yml                  | revert  | contents                     | no  |
       | bands.yml                  | rollback | contents deployments        | no  |
       | bands.yml                  | report  | issues                       | no  |
+      | bands.yml                  | explain | issues                       | no  |
       | bands.yml                  | returned | issues                      | no  |
       | claude-review.yml          | publish | pull-requests                | no  |
       | claude-review.yml          | attest  | attestations                 | no  |
@@ -33,6 +34,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | codebase-scan-part.yml     | report  | security-events              | no  |
       | codebase-scan-report.yml   | publish | security-events              | no  |
       | live.yml                   | report  | issues                       | no  |
+      | live.yml                   | explain | issues                       | no  |
       | oncall.yml                 | rollback | contents deployments        | no  |
       | oncall.yml                 | confirm | issues                       | no  |
       | oncall.yml                 | learn   | contents                     | no  |
@@ -71,6 +73,9 @@ Feature: which forge token a subprocess of a Claude session in CI can see
     Examples:
       | case                      | result                 |
       | answer only               | published as expected  |
+      | hundred files             | published as expected  |
+      | file of 300 kB            | published as expected  |
+      | answer of 200000 characters | published as expected |
       | two replacements          | published as expected  |
       | issue creation            | published as expected  |
       | closed request            | refused before writing |
@@ -88,15 +93,14 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | ambiguous source          | refused before writing |
       | overlapping edits         | refused before writing |
       | missing source            | refused before writing |
-      | too many changes          | refused before writing |
       | hidden control file       | refused before writing |
       | executable file           | refused before writing |
       | incomplete tree           | refused before writing |
       | review label              | refused before writing |
       | empty answer              | refused before writing |
+      | credential between two comments | refused before writing |
       | duplicate key             | refused before writing |
       | missing result            | refused before writing |
-      | oversize                  | refused before writing |
       | different actor           | refused before writing |
       | changed title             | refused before writing |
       | file deletion             | refused before writing |

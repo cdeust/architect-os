@@ -95,13 +95,7 @@ Then('Plan and Build recover the original Spec reservation across pushes and rev
   });
   for (const index of [2, 3, 4, 6, 7])
     assert.equal(await specBase({ commit }, step, id(index)), id(index >= 6 ? 5 : 0));
-  for (const change of [
-    { paths: 'truncated' },
-    { sha: id(9) },
-    { paths: spec.slice(1) },
-    { parents: [id(2)] },
-    { parents: [] },
-  ])
+  for (const change of [{ sha: id(9) }, { paths: spec.slice(1) }, { parents: [id(2)] }, { parents: [] }])
     await assert.rejects(
       specBase({ commit: async (value: string) => ({ ...(await commit(value)), ...change }) }, step, id(2)),
       /SPEC_GROUNDING_INVALID/,

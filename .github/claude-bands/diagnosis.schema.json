@@ -3,20 +3,19 @@
   "additionalProperties": false,
   "required": ["cause", "outcome", "affected", "questions", "claims", "revert"],
   "properties": {
-    "cause": { "type": "string", "minLength": 1, "maxLength": 4000 },
-    "outcome": { "type": "string", "minLength": 1, "maxLength": 4000 },
-    "affected": { "type": "string", "minLength": 1, "maxLength": 4000 },
-    "questions": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "cause": { "type": "string", "minLength": 1 },
+    "outcome": { "type": "string", "minLength": 1 },
+    "affected": { "type": "string", "minLength": 1 },
+    "questions": { "type": "string", "minLength": 1 },
     "claims": {
       "type": "array",
-      "maxItems": 12,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["claim", "source"],
         "properties": {
-          "claim": { "type": "string", "minLength": 1, "maxLength": 600 },
-          "source": { "type": "string", "minLength": 1, "maxLength": 300 }
+          "claim": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 }
         }
       }
     },

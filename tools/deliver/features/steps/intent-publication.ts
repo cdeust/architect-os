@@ -109,8 +109,8 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
       sha: TREE,
       truncated: false,
       tree: [
-        { path: 'steps', type: 'tree' },
-        { path: 'steps/demo-extra/plan.md', type: 'blob' },
+        { path: 'steps', type: 'tree', sha: TIP },
+        { path: 'steps/demo-extra/plan.md', type: 'blob', sha: TIP },
       ],
     }),
     [post + 'git/trees']: reply({ sha: UPDATED }),
@@ -142,14 +142,34 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
     api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({
       sha: TREE,
       truncated: false,
-      tree: [{ path: 'steps/demo/README.md', type: 'blob' }],
+      tree: [{ path: 'steps/demo/README.md', type: 'blob', sha: TIP }],
     });
   if (condition === 'unrelated tree')
     api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({ sha: BASE, truncated: false, tree: [] });
   if (condition === 'unrelated commit')
     api[prefix + 'git/commits/' + BASE] = reply({ sha: TIP, tree: { sha: TREE } });
-  if (condition === 'truncated')
-    api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({ sha: TREE, truncated: true, tree: [] });
+  if (condition === 'truncated' || condition.startsWith('cut tree')) {
+    // GitHub cuts the whole tree, then the folder `steps` with everything below it: each folder is then read alone.
+    const [folder, deep] = ['7'.repeat(40), '8'.repeat(40)];
+    const tree = (sha: string, below: string, truncated: boolean, rows: [string, string, string][]) => {
+      api[prefix + 'git/trees/' + sha + below] = reply({
+        sha,
+        truncated,
+        tree: rows.map(([path, type, id]) => ({ path, type, sha: id })),
+      });
+    };
+    tree(TREE, '?recursive=1', true, [['README.md', 'blob', TIP]]);
+    tree(TREE, '', condition === 'truncated', [
+      ['README.md', 'blob', TIP],
+      ['steps', 'tree', folder],
+    ]);
+    tree(folder, '?recursive=1', true, []);
+    tree(folder, '', false, [['demo' + condition.slice('cut tree'.length), 'tree', deep]]);
+    tree(deep, '?recursive=1', false, [
+      ['docs', 'tree', TIP],
+      ['docs/plan.md', 'blob', TIP],
+    ]);
+  }
   if (condition === 'invalid operator') api.user = reply({ id: 0, login: 'private-response' });
   if (condition === 'different actor') api.user = reply({ id: 42, login: 'other' });
   if (condition === 'prefix only') api[refs + 'main'] = reply([ref('main2', BASE)]);
@@ -169,6 +189,9 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
   if (condition === 'unknown repository')
     api[prefix.slice(0, -1)] = reply({ full_name: 'another/repository' });
   writeFileSync(answers, JSON.stringify(api));
+});
+Then('the paths of the base are {string}', function (paths: string) {
+  assert.deepEqual(attempt(this).gh.forge.snapshot(BASE), { tree: TREE, paths: paths.split(', ') });
 });
 Then('the intent adapter refuses the {string} read with {string}', function (read: string, message: string) {
   const { forge } = attempt(this).gh;

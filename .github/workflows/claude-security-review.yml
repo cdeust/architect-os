@@ -42,7 +42,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; the step is a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; the step is a few API calls.
     permissions:
       contents: read
       actions: read
@@ -73,15 +73,13 @@ jobs:
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-24.04
-    # source: operational cap on one review; a review of claude-review.yml takes minutes.
-    timeout-minutes: 30
     environment: claude-bot
     permissions:
       contents: read # the two checkouts
       pull-requests: read # the diff; the reviewer posts nothing
     outputs:
       present: ${{ steps.credential.outputs.present }}
-      findings: ${{ steps.engine.outputs.structured_output }}
+      answer: ${{ steps.answer.outputs.artifact-id }}
       # `true` when the writer refused the pull request (terminal control characters): no model ran (journal §232).
       refused: ${{ steps.diff.outputs.refused }}
     steps:
@@ -208,6 +206,21 @@ jobs:
       - name: Say why the session failed
         if: failure() && steps.engine.outcome == 'failure'
         run: python3 -I .github/claude/failure.py
+      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py).
+      - name: Keep the answer of the session
+        id: kept
+        if: steps.engine.outcome == 'success'
+        env:
+          EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
+        run: python3 -I .github/claude/answer.py
+      - name: Hand the answer over
+        id: answer
+        if: steps.kept.outputs.file != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: claude-security-review-answer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.kept.outputs.file }}
+          if-no-files-found: error
       - name: Report the review
         if: always() && steps.engine.outcome != 'skipped'
         env:
@@ -226,7 +239,7 @@ jobs:
     needs: [budget, security-review]
     if: always() && needs.security-review.outputs.present == 'true'
     runs-on: ubuntu-24.04
-    # source: operational cap; one validation and one comment.
+    # source: job-time-limits.feature; one validation and one comment.
     timeout-minutes: 5
     permissions:
       pull-requests: write # the one comment of the findings
@@ -240,9 +253,16 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/claude-security-review
           sparse-checkout-cone-mode: false
+      - name: Take the answer of the session
+        if: needs.security-review.outputs.answer != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.security-review.outputs.answer }}
+          path: ${{ runner.temp }}/model-answer
+          digest-mismatch: error
       - name: Post the findings
         env:
-          FINDINGS: ${{ needs.security-review.outputs.findings }}
+          ANSWER: ${{ runner.temp }}/model-answer/answer.json
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
           INPUT_REFUSED: ${{ needs.security-review.outputs.refused }}

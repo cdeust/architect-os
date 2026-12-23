@@ -1,8 +1,8 @@
 Feature: the forge of the loop reads one history alike in memory and through the API of GitHub
   The decision reads the forge through a port, read only (docs/design/journal/336.md). Its adapters are the memory
   and the REST API of GitHub; the scenarios serve the API on the loopback from the same history the memory holds. An
-  answer the API gives otherwise than it documents, or a status the call does not expect, is refused by name, and a
-  list the API cuts is never read as whole.
+  answer the API gives otherwise than it documents, or a status the call does not expect, is refused by name. A list
+  the API cuts is never read as whole: a tree is then read folder by folder, and a commit by its tree and its parent's.
 
   Rule: both adapters give the same answers
 
@@ -12,10 +12,17 @@ Feature: the forge of the loop reads one history alike in memory and through the
     Scenario: a file at its exact byte limit is read from the requested tree
       Then both forges read only the bytes of a regular file within the requested limit
 
+    # expected because: journal §426, a repository past 100,000 entries has a loop too
+    Scenario: a tree the API cuts is read folder by folder
+      Then both forges read a file of a tree the API cuts, and every path of it
+
+    Scenario: a folder with more entries than the API lists alone is named
+      Then a folder the API cannot list alone is refused by name
+
     # expected because: journal §336, the contract of the port: one history, every read, the same answer; a review of
     # a deleted account, which the API gives without a user, is no review of an operator
     Scenario: every read of a history agrees
-      Given a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree
+      Given a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and lists the API cuts
       Then every read of the forge in memory and through the API of GitHub gives the same answer
       And every request carried the token of the run
 

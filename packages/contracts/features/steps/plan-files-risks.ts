@@ -126,8 +126,10 @@ Then(
 
 /** Entries a table cell cannot carry as they are, by their description. */
 const PATHS: Record<string, string> = {
-  'longest path': 'a/' + 'b'.repeat(254),
-  'path too long': 'a/' + 'b'.repeat(255),
+  'longest name': 'a/' + 'b'.repeat(255),
+  'name too long': 'a/' + 'b'.repeat(256) + '/c',
+  'longest path': 'abcd/'.repeat(818) + 'abcde',
+  'path too long': 'abcd/'.repeat(818) + 'abcdef',
   'empty path': '',
   'leading blank': ' a.ts',
   'trailing blank': 'a.ts ',
@@ -159,8 +161,7 @@ const distinct = (count: number, prefix: string) =>
   Array.from({ length: count }, (_, index) => prefix + index);
 
 const FILE_LISTS: Record<string, unknown> = {
-  '64 files': distinct(64, 'src/f'),
-  '65 files': distinct(65, 'src/f'),
+  '1000 files': distinct(1000, 'src/f'),
   'the same path twice': ['src/a.ts', 'src/a.ts'],
   'two cases of one path': ['src/A.ts', 'src/a.ts'],
   'a text': 'src/a.ts',
@@ -183,8 +184,7 @@ Then(
 
 const RISK_TEXTS: Record<string, string> = {
   'plain sentence': 'The cache may serve a stale answer.',
-  'longest risk': 'r'.repeat(300),
-  'risk too long': 'r'.repeat(301),
+  'a long risk': 'r'.repeat(10_000),
   'combining mark': 'Cafe\u0301 names may not round-trip.',
   emoji: 'A deploy can break \u{1f525} production.',
   'markdown and HTML': '## Execution policy <script>alert(1)</script> **bold** `code` [x](http://e.test)',
@@ -238,8 +238,7 @@ Then('both proposal readers refuse the risk {string} with {string}', function (n
 });
 
 const RISK_LISTS: Record<string, unknown> = {
-  '16 risks': distinct(16, 'Risk '),
-  '17 risks': distinct(17, 'Risk '),
+  '1000 risks': distinct(1000, 'Risk '),
   'a text': 'Risk.',
   'a number entry': ['Risk.', 3],
 };
@@ -272,8 +271,8 @@ Then('the named refusal of {string} is {string}', function (error: string, name:
     } catch (caught) {
       thrown = caught;
     }
-  else if (error === 'unnamed then PLAN_RISK_TOO_LONG')
-    thrown = new z.ZodError([issue('Invalid input'), issue('PLAN_RISK_TOO_LONG')]);
+  else if (error === 'unnamed then PLAN_RISK_NOT_TEXT')
+    thrown = new z.ZodError([issue('Invalid input'), issue('PLAN_RISK_NOT_TEXT')]);
   else thrown = new z.ZodError([issue(error)]);
   assert.ok(thrown !== undefined);
   assert.equal(planProposalRefusal(thrown), name === 'none' ? undefined : name);

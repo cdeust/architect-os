@@ -33,6 +33,8 @@ export interface BandScene {
 }
 export const sceneOf = (world: WatchWorld): BandScene => world.state['bands'] as BandScene;
 export const queueOf = ({ root }: BandScene): string => join(root, 'run/state/watch-intents');
+/** The file the detection hands to the jobs after it. */
+export const alertFileOf = ({ root }: BandScene): string => join(root, 'run/state/bands-alert/alert.json');
 export const logOf = ({ out }: BandScene): Record<string, unknown>[] =>
   out
     .split('\n')
@@ -77,13 +79,22 @@ export function newScene(world: WatchWorld): BandScene {
 export const nextRun = ({ runs }: Pick<BandScene, 'runs'>): string =>
   String(Math.max(0, ...runs.map(({ id }) => Number(id))) + 1);
 
-/** Adds the runs of one day: one commit an hour, the first ones refused, and the first of these the last to end. */
+/**
+ * Adds the runs of one day: one commit an hour, or one every ten seconds of a day of thousands, the first ones refused,
+ * and the first of these the last to end.
+ */
 export function judge(scene: BandScene, day: string, refused: number, judged: number): void {
-  for (let hour = 0; hour < judged; hour++) {
-    const id = nextRun(scene);
-    const conclusion = hour < refused ? 'failure' : 'success';
-    const made = heldRun(id, 'gate-push.yml', `${day}T0${hour}:00:00Z`, [conclusion]);
-    const completedAt = `${day}T${hour === 0 ? '10' : '09'}:00:00Z`;
+  const [before, step] = [Number(nextRun(scene)), judged > 10 ? 10 : 3600];
+  for (let index = 0; index < judged; index++) {
+    const conclusion = index < refused ? 'failure' : 'success';
+    const createdAt = new Date(Date.parse(`${day}T00:00:00Z`) + index * step * 1000);
+    const made = heldRun(
+      String(before + index),
+      'gate-push.yml',
+      createdAt.toISOString().replace('.000Z', 'Z'),
+      [conclusion],
+    );
+    const completedAt = `${day}T${index === 0 ? '10' : '09'}:00:00Z`;
     scene.runs.push({ ...made, jobs: made.jobs.map((job) => ({ ...job, completedAt })) });
   }
 }

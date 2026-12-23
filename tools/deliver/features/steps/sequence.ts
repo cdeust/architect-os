@@ -472,6 +472,10 @@ Given(
   },
 );
 
+Given('the delivery append-only files hold one path of {int} characters', function (length: number) {
+  scene(this).target.appendOnly = ['x'.repeat(length)];
+});
+
 Given('the delivery append-only files are {string}', function (paths: string) {
   scene(this).target.appendOnly = paths === '' ? [] : paths.split(', ');
 });

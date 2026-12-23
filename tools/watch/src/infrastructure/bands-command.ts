@@ -1,7 +1,7 @@
 // The commands of the control bands (journal, §406): the detection, replayed by anyone or run by `bands.yml`; the
 // job that holds the intent; and the record of the owner's triage. Exit codes: 0 done, 1 the owner must look (the rate
 // left a flat baseline), 2 a refusal by name.
-import { alertOf, holdDiagnosis } from '../application/diagnosis.js';
+import { alertOf, holdDiagnosis, proposalBody } from '../application/diagnosis.js';
 import {
   decide,
   detect,
@@ -119,8 +119,20 @@ export type Outputs = (outputs: Readonly<Record<string, string>>) => void;
 /** What the thread of the incident is told of a day the gate judged nothing. */
 const NO_READING = { kind: 'no-measure' };
 
-/** The job `detect`: the detection, then the choice of the one breach the model may be asked about. */
-export async function detectJob(host: BandsHost, ci: CiRuns, output: Outputs): Promise<number> {
+/** The name of the file that carries the alert to the jobs after the detection. */
+export const ALERT_FILE = 'alert.json';
+
+/**
+ * The job `detect`: the detection, then the choice of the one breach the model may be asked about. The alert lists every
+ * commit of the day, so it travels as a file: one variable of a step holds 128 KiB, about 1,300 commits. One value a
+ * line, since the session reads it with a tool that cuts a long line.
+ */
+export async function detectJob(
+  host: BandsHost,
+  ci: CiRuns,
+  handed: () => Files,
+  output: Outputs,
+): Promise<number> {
   const run = detection(host, ci, today(host));
   const ledger = loadLedger(host.repository);
   const found = await detect(run);
@@ -130,13 +142,14 @@ export async function detectJob(host: BandsHost, ci: CiRuns, output: Outputs): P
   const choice = await decide(run, found.breaches, ledger);
   if (choice.kind === 'nothing-due') return code;
   const alert = alertOf(run.metric, choice.band, choice.breach);
-  output({ alert: JSON.stringify(alert), breach: alert.breach, tools: choice.band.tools });
+  handed().write(ALERT_FILE, `${JSON.stringify(alert, null, 1)}\n`);
+  output({ breach: alert.breach, tools: choice.band.tools });
   return code;
 }
 
 export interface HoldInput {
-  readonly alert: string;
-  readonly diagnosis: string;
+  readonly alert: string | undefined;
+  readonly diagnosis: string | undefined;
   readonly run: string;
   readonly attempt: string;
   readonly credential: (text: string) => string | undefined;
@@ -144,16 +157,21 @@ export interface HoldInput {
 
 /** The job `hold`: the answer of the model becomes an intent of the queue, or a refusal by name. */
 export function holdJob(host: BandsHost, queue: Files, input: HoldInput, output: Outputs): number {
+  const holding = { run: input.run, attempt: input.attempt, heldAt: host.clock().toISOString() };
   const held = holdDiagnosis({
     queue,
     metric: parseMetric(required(host.repository, METRIC)),
     form: loadForm(host.repository, parseMaintainForm),
     alert: parseAlert(input.alert),
     diagnosis: parseDiagnosis(input.diagnosis, input.credential),
-    holding: { run: input.run, attempt: input.attempt, heldAt: host.clock().toISOString() },
+    holding,
     log: logOf(host),
   });
-  output({ intent: held.text, revert: held.revert ?? '', rollback: held.rollback ?? '' });
+  output({
+    body: proposalBody(held.text, holding),
+    revert: held.revert ?? '',
+    rollback: held.rollback ?? '',
+  });
   return 0;
 }
 

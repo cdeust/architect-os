@@ -25,6 +25,12 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | extra           | usage: deliver --intent <name> <file>                                    |
       | no file         | usage: deliver --intent <name> <file>                                    |
 
+  Scenario: a tree GitHub cuts is read folder by folder
+    Given the launcher and the forge for a "cut tree-extra" intent
+    Then the paths of the base are "README.md, steps/demo-extra/docs/plan.md"
+    When the host proposes the intent
+    Then the only publication is a request to merge the exact intent into the new step
+
   Scenario: a retry finds the same tree with the same parent and an existing PR
     Given the launcher and the forge for a "resume" intent
     When the host proposes the intent
@@ -50,6 +56,7 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | prefixed id        | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | suffixed id        | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | occupied directory | 2    | INTENT_PATH_OCCUPIED       | 0    | 0     |
+      | cut tree           | 2    | INTENT_PATH_OCCUPIED       | 0    | 0     |
       | unrelated tree     | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | unrelated commit   | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | truncated          | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
@@ -67,6 +74,7 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | invalid operator | operator | operator |
       | unrelated commit | snapshot | commit   |
       | unrelated tree   | snapshot | tree     |
+      | truncated        | snapshot | tree     |
       | unrelated retry  | retry    | commit   |
 
   Scenario: the same pull request survives an interrupted publication

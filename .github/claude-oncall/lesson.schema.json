@@ -3,9 +3,9 @@
   "additionalProperties": false,
   "required": ["happened", "cause", "correction", "watch"],
   "properties": {
-    "happened": { "type": "string", "minLength": 1, "maxLength": 1200 },
-    "cause": { "type": "string", "minLength": 1, "maxLength": 1200 },
-    "correction": { "type": "string", "minLength": 1, "maxLength": 1200 },
-    "watch": { "type": "string", "minLength": 1, "maxLength": 1200 }
+    "happened": { "type": "string", "minLength": 1 },
+    "cause": { "type": "string", "minLength": 1 },
+    "correction": { "type": "string", "minLength": 1 },
+    "watch": { "type": "string", "minLength": 1 }
   }
 }

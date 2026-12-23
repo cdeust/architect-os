@@ -147,6 +147,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that hands the delivery key to a job of its own         |
       | bands.yml                  | that deploys what a diagnosis asks for                  |
       | bands.yml                  | that goes back whatever the live version holds          |
+      | bands.yml                  | that tells of an alert once the model answered          |
       | bands.yml                  | that goes back without a word in the thread             |
       | bands.yml                  | that names the subscription token                       |
       | codebase-scan.yml          | started by a push too                                   |
@@ -181,6 +182,7 @@ Feature: the Claude reviews run from the files of the default branch
       | live.yml                   | that tries the live version from another branch         |
       | live.yml                   | that asks the model about a failure already said        |
       | live.yml                   | whose session may write in the thread                   |
+      | live.yml                   | that tells of a failure once the model answered         |
       | live.yml                   | that opens the incident twice                           |
       | live.yml                   | that names the subscription token                       |
       | live.yml                   | that checks out the default branch by its name          |

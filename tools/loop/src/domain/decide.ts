@@ -26,7 +26,6 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   if (typeof history === 'string') return { refusal: history };
   const { chain, base } = history;
   const tree = await forge.tree(context.head);
-  if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
   const paths = DOCUMENTS.flatMap((document) => artifactPaths(context.name, document));
   const terminal = 'steps/' + context.name;
   const folded = foldedPath(tree, [terminal, reviewFolder(context.name), ...paths]);

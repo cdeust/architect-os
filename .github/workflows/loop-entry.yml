@@ -21,7 +21,7 @@ jobs:
   enter:
     name: Loop entry
     runs-on: ubuntu-24.04
-    timeout-minutes: 1 # source: operational cap; the job runs one command that does nothing.
+    timeout-minutes: 1 # source: job-time-limits.feature; the job runs one command that does nothing.
     steps:
       - name: Ask the loop of the default branch
         run: 'true'

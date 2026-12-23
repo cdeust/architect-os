@@ -5,14 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { DIAGNOSE, HOLD, MODEL_STEP } from '../../tools/watch/src/application/detect.js';
-import { ANSWERS } from '../../tools/watch/src/domain/bands.js';
-import {
-  ANSWER_MAX,
-  CLAIM_MAX,
-  CLAIMS_MAX,
-  DIAGNOSIS_TOOLS,
-  SOURCE_MAX,
-} from '../../tools/watch/src/infrastructure/bands-schema.js';
+import { DIAGNOSIS_TOOLS } from '../../tools/watch/src/infrastructure/bands-schema.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { withInput } from '@architect-os/sandbox/child-input';
 
@@ -74,27 +67,6 @@ Then('the control bands and their workflow agree on every name they share', func
     Object.values(tiers).map(({ tools }) => tools),
     [undefined, DIAGNOSIS_TOOLS, DIAGNOSIS_TOOLS],
   );
-  const bounded = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
-  const text = bounded(ANSWER_MAX);
-  assert.deepEqual(json('.github/claude-bands/diagnosis.schema.json'), {
-    type: 'object',
-    additionalProperties: false,
-    required: [...ANSWERS, 'claims', 'revert'],
-    properties: {
-      ...Object.fromEntries(ANSWERS.map((name) => [name, text])),
-      claims: {
-        type: 'array',
-        maxItems: CLAIMS_MAX,
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['claim', 'source'],
-          properties: { claim: bounded(CLAIM_MAX), source: bounded(SOURCE_MAX) },
-        },
-      },
-      revert: { type: 'string', maxLength: 40 },
-    },
-  });
 });
 
 const CHANGES: Record<string, [string, string]> = {

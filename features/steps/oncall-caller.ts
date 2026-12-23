@@ -42,8 +42,13 @@ export function checkLiveCaller(doc: Document, main: string): void {
     judge: [['read', 'try'], "!cancelled() && needs.read.outputs.tag != ''", read('actions', 'issues')],
     diagnose: [['read', 'judge'], "!cancelled() && needs.judge.outputs.news == 'true'", read('actions')],
     report: [
-      ['read', 'judge', 'diagnose'],
+      ['read', 'judge'],
       "!cancelled() && needs.judge.outputs.state != ''",
+      { ...read(), issues: 'write' },
+    ],
+    explain: [
+      ['read', 'judge', 'diagnose', 'report'],
+      "!cancelled() && needs.judge.outputs.news == 'true'",
       { ...read('actions'), issues: 'write' },
     ],
   });
@@ -125,6 +130,12 @@ export const ONCALL_BREAKS: Record<string, (yaml: string) => string> = {
       yaml,
       '    permissions:\n      contents: read\n      actions: read # the logs',
       '    permissions: write-all # the logs',
+    ),
+  'that tells of a failure once the model answered': (yaml) =>
+    at(
+      yaml,
+      '    needs: [read, judge]\n    if: "!cancelled() && needs.judge.outputs.state',
+      '    needs: [read, judge, diagnose]\n    if: "!cancelled() && needs.judge.outputs.state',
     ),
   'that opens the incident twice': (yaml) => at(yaml, '  cancel-in-progress: false\n', ''),
   'that carries out the decision of anyone': (yaml) =>

@@ -62,12 +62,20 @@ interface Forge {
   trial: TrialJob[];
   branches: string[];
   written: { path: string; body: Record<string, unknown> }[];
+  /** Each run and job a claim was looked up by. */
+  looked: string[];
+  /** The rank of the post GitHub refuses. */
+  refuses?: number;
 }
 interface Scene {
   root: string;
   event: unknown;
   /** Where users go between the trial of the live version and its report. */
   leaves?: string;
+  /** Where they go between the report and the end of the session. */
+  leavesLater?: string;
+  /** What the session of the live version answers, when it is not the diagnosis. */
+  answers?: string;
   ran: { status: number | null; stdout: string; stderr: string };
 }
 const sceneOf = (world: ArchitectWorld): Scene => stored<Scene>(world, 'oncall');
@@ -106,13 +114,22 @@ Given('a repository on call, whose users are on {string}', function (live: strin
     trial: [],
     branches: [],
     written: [],
+    looked: [],
   };
   writeFileSync(forgeFile(scene), JSON.stringify(forge));
 });
 
+/** The variables that name a file an earlier job handed over: no file when it handed nothing. */
+const FILES = ['ALERT', 'ANSWER'];
 /** Runs one entry of the script in a checkout, with the variables its job gives it and no other. */
-function run(scene: Scene, command: string, env: Record<string, string> = {}): void {
+function run(scene: Scene, command: string, given: Record<string, string> = {}): void {
   const { root, event } = scene;
+  const env = { ...given };
+  for (const name of FILES.filter((file) => file in given)) {
+    env[name] = join(root, `${name.toLowerCase()}.json`);
+    rmSync(env[name], { force: true });
+    if (given[name] !== '') writeFileSync(env[name], given[name]!);
+  }
   rmSync(join(root, 'outputs'), { force: true });
   writeFileSync(join(root, 'event.json'), JSON.stringify(event));
   const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
@@ -166,14 +183,9 @@ const WITHHELD: Record<string, string> = {
   'a diagnosis that says a field twice': JSON.stringify(DIAGNOSIS).replace('{', '{"cause":"WALRUS",'),
   'a diagnosis with a field nobody asked for': JSON.stringify({ ...DIAGNOSIS, note: 'WALRUS' }),
   'a diagnosis that quotes a credential': JSON.stringify({ ...DIAGNOSIS, cause: `WALRUS ${CREDENTIAL}` }),
-  // One character of Unicode that reads as eighteen once its compatibility form is folded.
-  'a diagnosis longer than a comment may be': JSON.stringify({
-    ...DIAGNOSIS,
-    ...Object.fromEntries(
-      ['cause', 'outcome', 'affected', 'questions'].map((name) => [name, '\ufdfa'.repeat(4000)]),
-    ),
-  }),
 };
+/** Ranks, so that no part of it can be posted twice or left out without being seen. */
+const LONGEST = Array.from({ length: 30_000 }, (_, rank) => String(rank).padStart(5, '0')).join(' ');
 const reading = (day: string, over: object = {}) => ({
   day,
   kind: 'measured',
@@ -185,6 +197,11 @@ const reading = (day: string, over: object = {}) => ({
   ...over,
 });
 function alertGate(scene: Scene, day: string, refused: number, diagnosis: string): void {
+  alarm(scene, day, refused, diagnosis);
+  done(scene);
+}
+/** The two jobs of an alert: the first knows the measure alone, the second runs once the session of the model ended. */
+function alarm(scene: Scene, day: string, refused: number, diagnosis?: string, minutes = 5): void {
   const alert = {
     breach: `ci_test_failure_rate-${day}-3sigma`,
     tier: '3sigma',
@@ -194,25 +211,52 @@ function alertGate(scene: Scene, day: string, refused: number, diagnosis: string
       sha: String((index % 9) + 1).repeat(40),
     })),
   };
+  const measured = { READING: JSON.stringify(alert.reading), ALERT: JSON.stringify(alert) };
+  run(scene, 'gate', measured);
+  if (diagnosis === undefined) return;
+  done(scene);
   const held = diagnosis === '' ? '' : DIAGNOSIS.revert;
   run(scene, 'gate', {
-    READING: JSON.stringify(alert.reading),
-    ALERT: JSON.stringify(alert),
-    DIAGNOSIS: diagnosis,
+    ...measured,
+    ANSWER: diagnosis,
+    MINUTES: String(minutes),
     REVERT: held,
     ROLLBACK: held,
   });
-  done(scene);
 }
 const DAY = '2026-12-23';
 const NEXT = '2026-12-24';
 
 When(
-  /^the gate alerts(?: of "([\d-]+)"| of (\d+) refused commits)? with (the diagnosis of Claude|no diagnosis|a diagnosis (?:that|with|nested|longer) .+)$/,
+  /^the gate alerts(?: of "([\d-]+)"| of (\d+) refused commits)? with (the diagnosis of Claude|no diagnosis|a diagnosis (?:that|with|nested) .+)$/,
   function (day: string | null, refused: string | null, answer: string) {
     const diagnosis = answer === 'the diagnosis of Claude' ? JSON.stringify(DIAGNOSIS) : WITHHELD[answer];
     assert.ok(diagnosis !== undefined, `no answer named "${answer}"`);
     alertGate(sceneOf(this), day ?? DAY, Number(refused ?? 2), diagnosis);
+  },
+);
+When('the gate alerts, and the session of Claude has not ended', function () {
+  alarm(sceneOf(this), DAY, 2);
+  done(sceneOf(this));
+});
+When(
+  'the gate alerts with {int} claims on the sources {string}, in a job of {float} minutes',
+  function (count: number, named: string, minutes: number) {
+    const sources = named.split(', ');
+    const claims = Array.from({ length: count }, (_, rank) => ({
+      claim: `WALRUS ${rank}`,
+      source: sources[rank % sources.length]!,
+    }));
+    alarm(sceneOf(this), DAY, 2, JSON.stringify({ ...DIAGNOSIS, claims }), minutes);
+    done(sceneOf(this));
+  },
+);
+When(
+  /^the gate alerts with the longest diagnosis(, and GitHub refuses the third post)?$/,
+  function (refuses: string | null) {
+    const scene = sceneOf(this);
+    edit(scene, (forge) => (forge.refuses = refuses === null ? 0 : 3));
+    alarm(scene, DAY, 2, JSON.stringify({ ...DIAGNOSIS, cause: LONGEST }));
   },
 );
 When(/^the gate alerts with a claim whose source is "(.+)"$/, function (named: string) {
@@ -288,6 +332,9 @@ Then(
 Then('it reads:', function (text: string) {
   assert.equal(incidentOf(sceneOf(this)).body, text);
 });
+Then('its last comment reads:', function (text: string) {
+  assert.equal(incidentOf(sceneOf(this)).comments.at(-1)!.body, text);
+});
 Then('it begins with:', function (text: string) {
   const { body } = incidentOf(sceneOf(this));
   assert.equal(body.slice(0, text.length), text);
@@ -302,24 +349,73 @@ Then('its comments say {string}', function (said: string) {
   assert.equal(brief.join(', '), said);
 });
 Then('the incident gives the measure, then {string} and nothing of the answer', function (said: string) {
-  const { body } = incidentOf(sceneOf(this));
-  const [facts, told] = body.split('\n\n### Diagnosis\n\n');
-  assert.match(facts!, /^On 2026-12-23, the gate refused 4 of 5 commits of main\./);
-  assert.equal(told?.split('\n')[0], `${said} The facts above stand without it.`);
-  assert.doesNotMatch(body, /WALRUS|\u0635\u0644\u0649|ghp_/);
+  const { body, comments } = incidentOf(sceneOf(this));
+  assert.match(body, /^On 2026-12-23, the gate refused 4 of 5 commits of main\./);
   assert.ok(body.includes('### What you decide'));
+  assert.equal(comments.length, 1);
+  const told = comments[0]!.body;
+  assert.ok(told.startsWith(`### Diagnosis\n\n${said} The facts above stand without it ([run 900]`), told);
+  assert.doesNotMatch(body + told, /WALRUS|\u0635\u0644\u0649|ghp_/);
 });
 Then('it offers no return, and says {string}', function (said: string) {
   const { body } = incidentOf(sceneOf(this));
   assert.deepEqual([body.includes('/rollback'), body.endsWith(said)], [false, true]);
 });
-Then('the incident names {int} runs', function (runs: number) {
-  const { body } = incidentOf(sceneOf(this));
-  assert.equal(body.split('\n').filter((line) => line.startsWith('- [run ')).length, runs);
+/** What the thread says, each post without its place and its mark. */
+const postsOf = (scene: Scene): string[] => {
+  const incident = incidentOf(scene);
+  return [incident, ...incident.comments].map((post) => {
+    assert.ok(post.body.length <= 65_536 && markOf(post) !== null, post.body.slice(-200));
+    return post.body.replace(MARK, '').replace(/^Part \d+ of \d+\.\n\n/, '');
+  });
+};
+Then(
+  'the posts of the incident name {int} runs, each once, and every post holds the mark of the script',
+  function (runs: number) {
+    const named = [
+      ...postsOf(sceneOf(this))
+        .join('')
+        .matchAll(/^- \[run (\d+)\]/gm),
+    ].map(([, run]) => run);
+    assert.deepEqual(
+      named,
+      Array.from({ length: runs }, (_, index) => String(12 + index)),
+    );
+  },
+);
+Then('the step fails, and the incident has {int} posts', function (posts: number) {
+  const scene = sceneOf(this);
+  assert.notEqual(scene.ran.status, 0);
+  assert.equal(postsOf(scene).length, posts);
+});
+Then('the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice', function () {
+  const scene = sceneOf(this);
+  done(scene);
+  const posts = postsOf(scene);
+  assert.equal(new Set(posts).size, posts.length);
+  // A code span closed where a post ends is opened again in the next one.
+  const text = posts.join('').replaceAll('``', '');
+  assert.equal(text.split(`\`${LONGEST}\``).length, 2);
+});
+/** What a section of the explanation holds. */
+const sectionOf = (scene: Scene, title: string): string | undefined =>
+  postsOf(scene).join('').split(`### ${title}\n\n`)[1]?.split('\n\n###')[0];
+Then(/^(\d+) of the claims are linked, and (\d+) are named as not looked up$/, function (linked, unread) {
+  const scene = sceneOf(this);
+  const lines = (title: string) =>
+    (sectionOf(scene, title) ?? '').split('\n').filter((line) => line.startsWith('- `WALRUS '));
+  const [rests, missing] = [lines('What it rests on'), lines('What was not looked up')];
+  assert.deepEqual([rests.length, missing.length], [Number(linked), Number(unread)]);
+  assert.ok(
+    rests.every((line) => line.endsWith('))')) && missing.every((line) => / from `[^`]+`$/.test(line)),
+  );
+  assert.equal(new Set([...rests, ...missing]).size, Number(linked) + Number(unread));
+});
+Then('GitHub was asked for {string}', function (looked: string) {
+  assert.equal(forgeOf(sceneOf(this)).looked.join(' '), looked);
 });
 Then(/^the claim is (?:left out|linked to "(.+)")$/, function (link: string | null) {
-  const { body } = incidentOf(sceneOf(this));
-  const rests = body.split('### What it rests on\n\n')[1]!.split('\n\n###')[0]!;
+  const rests = sectionOf(sceneOf(this), 'What it rests on')!;
   if (link === null) {
     assert.equal(rests, '- Left out, because what they cite was not found: 1.');
     return;
@@ -467,13 +563,17 @@ When('the live version is judged and reported', function () {
   const { leaves } = scene;
   if (leaves !== undefined) edit(scene, (forge) => (forge.live = leaves));
   const judged = readFileSync(join(scene.root, 'outputs'), 'utf8');
-  run(scene, 'live', {
-    TAG: 'v0.3.0-preview.2',
-    STATE: state!,
-    FAILURES: failures!,
-    // The session is asked about news alone.
-    DIAGNOSIS: news === 'true' ? JSON.stringify({ ...DIAGNOSIS, revert: '' }) : '',
-  });
+  const measured = { TAG: 'v0.3.0-preview.2', STATE: state!, FAILURES: failures! };
+  run(scene, 'live', measured);
+  done(scene);
+  if (scene.leavesLater !== undefined) edit(scene, (forge) => (forge.live = scene.leavesLater!));
+  // The session is asked about news alone.
+  if (news === 'true')
+    run(scene, 'live', {
+      ...measured,
+      ANSWER: scene.answers ?? JSON.stringify({ ...DIAGNOSIS, revert: '' }),
+      MINUTES: '5',
+    });
   done(scene);
   writeFileSync(join(scene.root, 'outputs'), judged);
 });
@@ -526,6 +626,13 @@ When('the decision was never read', function () {
 });
 Given('users leave for {string} once it is judged', function (live: string) {
   sceneOf(this).leaves = live;
+});
+Given('users leave for {string} while Claude is asked', function (live: string) {
+  sceneOf(this).leavesLater = live;
+});
+Given(/^the session of the live version gives (no|its) diagnosis$/, function (given: string) {
+  if (given === 'no') sceneOf(this).answers = '';
+  else delete sceneOf(this).answers;
 });
 /** What the job after the return of `bands.yml` is given: the plan of release.yml, how it ended, and the live version. */
 function endReturn(scene: Scene, planned: string, result: string, now: string): void {
@@ -608,7 +715,7 @@ Given('a lesson with a field nobody asked for', function () {
   this.state['lesson'] = { ...LESSON, verdict: 'approve' };
 });
 When(/^the job "(learn|thread)" runs with a lesson$/, function (job: string) {
-  run(sceneOf(this), job, { LESSON: JSON.stringify(this.state['lesson']) });
+  run(sceneOf(this), job, { ANSWER: JSON.stringify(this.state['lesson']) });
 });
 
 const threadOf = ({ root }: Scene) =>
@@ -672,7 +779,7 @@ Then('the lessons keep the format of the repository', async function () {
 When('the job "learn" runs with a lesson, once it is merged', function () {
   const scene = sceneOf(this);
   writeFileSync(join(scene.root, 'checkout', LESSONS), learnt(scene));
-  run(scene, 'learn', { LESSON: JSON.stringify(this.state['lesson']) });
+  run(scene, 'learn', { ANSWER: JSON.stringify(this.state['lesson']) });
 });
 Then('nothing was written on the forge', function () {
   assert.deepEqual(forgeOf(sceneOf(this)).written, []);

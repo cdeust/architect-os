@@ -165,37 +165,20 @@ Then(
 const diagnosisWith = (cause: string): string => changed(DOCUMENTS['a diagnosis']!.value, 'cause', cause);
 
 Then(
-  'a diagnosis whose cause has {int} characters loads and one of {int} is refused as {string}',
-  (longest: number, over: number, refusal: string) => {
-    const none = () => undefined;
-    assert.equal(parseDiagnosis(diagnosisWith('x'.repeat(longest)), none).cause.length, longest);
-    refused(() => parseDiagnosis(diagnosisWith('x'.repeat(over)), none), refusal);
+  'a diagnosis whose cause has {int} characters loads, with {int} claims of {int} characters each',
+  (longest: number, count: number, each: number) => {
+    const words = 'c'.repeat(each);
+    const claims = Array.from({ length: count }, () => ({ claim: words, source: words }));
+    const read = parseDiagnosis(
+      changed(JSON.parse(diagnosisWith('x'.repeat(longest))), 'claims', claims),
+      () => undefined,
+    );
+    assert.deepEqual([read.cause.length, read.claims], [longest, claims]);
   },
 );
 
-const claimed = (count: number, claim: number, source: number) =>
-  parseDiagnosis(
-    changed(
-      DOCUMENTS['a diagnosis']!.value,
-      'claims',
-      Array.from({ length: count }, () => ({ claim: 'c'.repeat(claim), source: 's'.repeat(source) })),
-    ),
-    () => undefined,
-  );
-Then(
-  'a diagnosis with {int} claims of {int} characters, each with a source of {int}, loads',
-  (count: number, claim: number, source: number) =>
-    assert.equal(claimed(count, claim, source).claims.length, count),
-);
-Then('one claim more, or one character more in either, is refused', () => {
-  refused(() => claimed(13, 1, 1), 'DIAGNOSIS_REFUSED: claims');
-  refused(() => claimed(1, 601, 1), 'DIAGNOSIS_REFUSED: claims.0.claim');
-  refused(() => claimed(1, 1, 301), 'DIAGNOSIS_REFUSED: claims.0.source');
-});
-
-Then('the shape given to the model asks for the same fields and the same bounds', () => {
-  const bounded = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
-  const text = bounded(4000);
+Then('the shape given to the model asks for the same fields and gives no bound to a text or a list', () => {
+  const text = { type: 'string', minLength: 1 };
   assert.deepEqual(JSON.parse(committed('.github/claude-bands/diagnosis.schema.json')), {
     type: 'object',
     additionalProperties: false,
@@ -204,14 +187,14 @@ Then('the shape given to the model asks for the same fields and the same bounds'
       ...Object.fromEntries(ANSWERS.map((name) => [name, text])),
       claims: {
         type: 'array',
-        maxItems: 12,
         items: {
           type: 'object',
           additionalProperties: false,
           required: ['claim', 'source'],
-          properties: { claim: bounded(600), source: bounded(300) },
+          properties: { claim: text, source: text },
         },
       },
+      // The form of a commit, not a bound: 40 characters, or none.
       revert: { type: 'string', maxLength: 40 },
     },
   });

@@ -15,7 +15,52 @@ const COMMIT = '0000000000000000000000000000000000000021';
 Given(
   'the gh forge answers the {word} of {string} with {string}',
   function (kind: string, subject: string, output: string) {
-    ghOf(this).answers(kind, subject, { stdout: output });
+    // `gh api --paginate --slurp` prints the pages of a list as an array: a scenario may give its only page alone.
+    const page = ['runs', 'jobs'].includes(kind) && output.startsWith('{');
+    ghOf(this).answers(kind, subject, { stdout: page ? `[${output}]` : output });
+  },
+);
+
+/** The items of a list, by pages, as the client prints them: an array of answers, each of which names its list. */
+const pagesOf = (list: string, items: readonly unknown[], size: number): string =>
+  JSON.stringify(
+    Array.from({ length: Math.ceil(items.length / size) }, (_, page) => ({
+      [list]: items.slice(page * size, (page + 1) * size),
+    })),
+  );
+
+Given(
+  'the gh forge lists {int} runs of the push of {string} by pages of {int}, the newest first',
+  function (count: number, hash: string, size: number) {
+    const runs = Array.from({ length: count }, (_, i) => ({
+      id: count - i,
+      name: 'gate',
+      head_sha: hash,
+      event: 'push',
+      head_branch: TRIAL,
+      status: 'in_progress',
+    }));
+    ghOf(this).answers('runs', hash, { stdout: pagesOf('workflow_runs', runs, size) });
+  },
+);
+
+Given(
+  'the gh forge lists {int} live jobs of the run {int} by pages of {int}',
+  function (count: number, run: number, size: number) {
+    const jobs = Array.from({ length: count }, (_, i) => ({
+      name: `lane-${i}`,
+      conclusion: null,
+      runner_name: null,
+    }));
+    ghOf(this).answers('jobs', String(run), { stdout: pagesOf('jobs', jobs, size) });
+  },
+);
+
+Then(
+  'the delivery forge finds the run {int} of {string} with its {int} jobs',
+  function (id: number, hash: string, jobs: number) {
+    const run = ghOf(this).forge.run(hash, 'gate', TRIAL);
+    assert.deepEqual([run?.id, new Set(run?.jobs.map((job) => job.name)).size], [id, jobs]);
   },
 );
 
@@ -32,11 +77,13 @@ Given(
 
 Given('the gh forge finds the run {int} of {string}', function (id: number, hash: string) {
   ghOf(this).answers('runs', hash, {
-    stdout: JSON.stringify({
-      workflow_runs: [
-        { id, name: 'gate', head_sha: hash, event: 'push', head_branch: TRIAL, status: 'completed' },
-      ],
-    }),
+    stdout: JSON.stringify([
+      {
+        workflow_runs: [
+          { id, name: 'gate', head_sha: hash, event: 'push', head_branch: TRIAL, status: 'completed' },
+        ],
+      },
+    ]),
   });
 });
 

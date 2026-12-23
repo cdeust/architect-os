@@ -107,7 +107,6 @@ const ReviewSchema = z.strictObject({
       needs: z.literal('budget'),
       if: z.literal(ADMITTED),
       'runs-on': z.literal('ubuntu-24.04'),
-      'timeout-minutes': z.number().int().positive().max(60),
       // The environment that gives the token of the subscription; the token of the job reads.
       environment: z.literal('claude-bot'),
       permissions: z.strictObject({
@@ -116,7 +115,7 @@ const ReviewSchema = z.strictObject({
       }),
       outputs: z.strictObject({
         present: z.literal('${{ steps.credential.outputs.present }}'),
-        findings: z.literal('${{ steps.engine.outputs.structured_output }}'),
+        answer: z.literal('${{ steps.answer.outputs.artifact-id }}'),
         refused: z.literal('${{ steps.diff.outputs.refused }}'),
       }),
       steps: z.array(StepSchema),
@@ -284,15 +283,17 @@ export function assertSecurityReview(text: string): void {
  * the script it runs comes from the commit of the run, beside the schema it checks against.
  */
 function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): void {
-  assert.equal(job.steps.length, 2);
-  const [checkout, post] = job.steps;
+  assert.equal(job.steps.length, 3);
+  const [checkout, take, post] = job.steps;
   assert.match(checkout?.uses ?? '', /^actions\/checkout@[0-9a-f]{40}$/);
   assert.deepEqual(checkout?.with, REVIEW_FILES);
+  assert.match(take?.uses ?? '', /^actions\/download-artifact@[0-9a-f]{40}$/);
+  assert.equal(take?.if, "needs.security-review.outputs.answer != ''");
   assert.equal(post?.uses, undefined);
   assert.equal(post?.if, undefined);
   assert.equal(post?.run, `python3 -I ${CONFIG_PATH}/${PUBLISHER} post`);
   assert.deepEqual(post?.env, {
-    FINDINGS: '${{ needs.security-review.outputs.findings }}',
+    ANSWER: '${{ runner.temp }}/model-answer/answer.json',
     GH_TOKEN: '${{ github.token }}',
     PR: '${{ needs.budget.outputs.pr }}',
     INPUT_REFUSED: '${{ needs.security-review.outputs.refused }}',
@@ -384,7 +385,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '      pull-requests: write #', '      id-token: write\n      pull-requests: write #'),
   'with another environment': (yaml) =>
     at(yaml, '    environment: claude-bot\n', '    environment: review\n'),
-  'without a timeout': (yaml) => without(yaml, '    timeout-minutes: 30\n'),
+  'whose review job has a time limit of its own': (yaml) =>
+    at(yaml, '    environment: claude-bot\n', '    timeout-minutes: 30\n    environment: claude-bot\n'),
   'with an action on a branch': (yaml) =>
     at(yaml, 'claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10', 'claude-code-action@main'),
   'that checks out the head of the PR': (yaml) =>
@@ -482,8 +484,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with a publish job that holds the secret': (yaml) =>
     at(
       yaml,
-      '          FINDINGS: ${{ needs.security-review.outputs.findings }}\n',
-      '          FINDINGS: ${{ needs.security-review.outputs.findings }}\n          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+      '          ANSWER: ${{ runner.temp }}/model-answer/answer.json\n',
+      '          ANSWER: ${{ runner.temp }}/model-answer/answer.json\n          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'with a publish job that may write contents': (yaml) =>
     at(
@@ -681,24 +683,6 @@ Then('the publisher renders an empty list as a comment that says no finding pass
   assert.match(stdout, /No security finding passed the filter\./);
 });
 
-Then(
-  'the publisher cuts a comment that would pass its bound at a finding, with a line that says so',
-  function () {
-    const long = 'x'.repeat(2000);
-    const findings = Array.from({ length: 20 }, () => ({
-      ...FINDING,
-      description: long,
-      exploit_scenario: long,
-      recommendation: long,
-    }));
-    const { status, stdout } = publishRender(JSON.stringify({ findings }));
-    assert.equal(status, 0);
-    assert.ok(stdout.length <= 60_000 + 100, `the comment has ${stdout.length} characters`);
-    assert.match(stdout, /\n\(cut: \d+ more findings did not fit in one comment\)\n$/);
-    assert.equal((stdout.match(/`/g) ?? []).length % 2, 0, 'a code span cut in two');
-  },
-);
-
 /** Characters that render as nothing (Unicode category Cf), which could cut a credential so that no pattern sees it. */
 const INVISIBLE: Record<string, string> = {
   'a zero-width space': '\u200b',
@@ -728,9 +712,6 @@ const ANSWER_BREAKS: Record<string, () => string> = {
   'with a line that is a boolean': () => JSON.stringify({ findings: [{ ...FINDING, line: true }] }),
   'with a confidence that is a boolean': () =>
     JSON.stringify({ findings: [{ ...FINDING, confidence: true }] }),
-  'with a description too long': () =>
-    JSON.stringify({ findings: [{ ...FINDING, description: 'x'.repeat(2001) }] }),
-  'with too many findings': () => JSON.stringify({ findings: Array.from({ length: 21 }, () => FINDING) }),
   'with a confidence that is not finite': () =>
     JSON.stringify({ findings: [{ ...FINDING, confidence: 0.9 }] }).replace('0.9', 'NaN'),
   'with an infinite confidence': () =>
@@ -781,7 +762,7 @@ interface FindingsSchema {
   properties: {
     findings: {
       type: string;
-      maxItems: number;
+      maxItems?: number;
       items: {
         type: string;
         additionalProperties: boolean;
@@ -811,7 +792,7 @@ function assertFindingsSchema(text: string): void {
   assert.deepEqual(Object.keys(schema.properties), ['findings']);
   const list = schema.properties.findings;
   assert.equal(list.type, 'array');
-  assert.ok(list.maxItems >= 1 && list.maxItems <= 20, 'at most 20 findings');
+  assert.ok(!/"max(?:Items|Length)"/.test(text), 'a number of findings or of characters somebody chose');
   const item = list.items;
   assert.equal(item.type, 'object');
   assert.equal(item.additionalProperties, false);
@@ -824,12 +805,7 @@ function assertFindingsSchema(text: string): void {
   assert.ok(Number(p['confidence']?.['minimum']) >= 0.8, 'a confidence of 0.8 at least');
   assert.equal(p['confidence']?.['maximum'], 1);
   for (const name of ['file', 'category', 'description', 'exploit_scenario', 'recommendation']) {
-    assert.equal(p[name]?.['type'], 'string');
-    assert.equal(p[name]?.['minLength'], 1);
-    assert.ok(
-      Number(p[name]?.['maxLength']) >= 1 && Number(p[name]?.['maxLength']) <= 2000,
-      `${name} bounded`,
-    );
+    assert.deepEqual(p[name], { type: 'string', minLength: 1 });
   }
 }
 
@@ -854,15 +830,11 @@ const SCHEMA_BREAKS: Record<string, (schema: FindingsSchema) => void> = {
   'that lowers the confidence floor': (s) => {
     s.properties.findings.items.properties['confidence'] = { type: 'number', minimum: 0, maximum: 1 };
   },
-  'that lifts the number of findings': (s) => {
-    s.properties.findings.maxItems = 2000;
+  'that bounds the number of findings': (s) => {
+    s.properties.findings.maxItems = 20;
   },
-  'that lifts the length of a field': (s) => {
-    s.properties.findings.items.properties['description'] = {
-      type: 'string',
-      minLength: 1,
-      maxLength: 200000,
-    };
+  'that bounds the length of a field': (s) => {
+    s.properties.findings.items.properties['description'] = { type: 'string', minLength: 1, maxLength: 2000 };
   },
   'that drops a required field': (s) => {
     s.properties.findings.items.required = FIELDS.filter((field) => field !== 'file');
@@ -889,9 +861,10 @@ interface Posted {
   summary: string;
 }
 
-function publishPost(env: Record<string, string>, ghExit = 0): Posted {
+function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): Posted {
   const dir = mkdtempSync(join(tmpdir(), 'publish-'));
   try {
+    writeFileSync(join(dir, 'answer.json'), FINDINGS ?? '');
     const fake = join(dir, 'gh');
     writeFileSync(
       fake,
@@ -917,6 +890,7 @@ function publishPost(env: Record<string, string>, ghExit = 0): Posted {
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_STEP_SUMMARY: summary,
         RUN_URL: 'https://github.com/owner/repo/actions/runs/42',
+        ANSWER: join(dir, 'answer.json'),
         ...env,
       },
     });
@@ -942,7 +916,7 @@ Then('the publisher posts one comment with the findings, and gives gh nothing bu
   assert.match(posted.body, /^### Claude security review\n/);
   assert.match(posted.body, /\n\[Run\]\(https:\/\/github\.com\/owner\/repo\/actions\/runs\/42\)\n/);
   assert.match(posted.env, /^GH_TOKEN=token-of-the-job$/m);
-  assert.ok(!/^FINDINGS=/m.test(posted.env), 'gh is given the answer');
+  assert.ok(!/^ANSWER=/m.test(posted.env), 'gh is given the answer');
   assert.ok(!/^GITHUB_STEP_SUMMARY=/m.test(posted.env), 'gh is given the environment of the step');
 });
 

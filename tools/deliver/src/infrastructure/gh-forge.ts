@@ -186,13 +186,21 @@ export class GhForge implements Forge {
     branch: string,
     jobNames?: readonly string[] | 'all',
   ): CiRun | undefined {
-    const { workflow_runs } = this.read(
+    // The newest runs come first and the first one is wanted: every page is read. GitHub lists 1,000 runs of a search,
+    // so the search names the push and its branch, which leaves only the pushes of this commit there.
+    // source: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
+    const pages = this.read(
       'runs',
-      [`repos/${this.repository}/actions/runs?head_sha=${hash}&per_page=100`],
-      runsSchema(),
+      [
+        '--paginate',
+        '--slurp',
+        `repos/${this.repository}/actions/runs?head_sha=${hash}&event=push&branch=${encodeURIComponent(branch)}&per_page=100`,
+      ],
+      z.array(runsSchema()).min(1),
     );
     // A run of the same commit started by a pull request, or by a push to another branch, is not the run of this push.
-    const mine = workflow_runs.filter(
+    const runs = pages.flatMap((page) => page.workflow_runs);
+    const mine = runs.filter(
       (run) =>
         run.name === workflow && run.head_sha === hash && run.event === 'push' && run.head_branch === branch,
     );
@@ -217,7 +225,11 @@ export class GhForge implements Forge {
     const jobs =
       version.run_attempt !== undefined && version.status === 'completed'
         ? this.effectiveJobs(runPath, version.run_attempt, jobNames === 'all' ? undefined : jobNames)
-        : this.read('jobs', [`${runPath}/jobs?per_page=100`], z.object({ jobs: z.array(jobSchema()) })).jobs;
+        : this.read(
+            'jobs',
+            ['--paginate', '--slurp', `${runPath}/jobs?per_page=100`],
+            z.array(z.object({ jobs: z.array(jobSchema()) })).min(1),
+          ).flatMap((page) => page.jobs);
     return {
       id: version.id,
       completed: version.status === 'completed',
@@ -296,16 +308,33 @@ export class GhForge implements Forge {
       [`repos/${this.repository}/git/commits/${base}`],
       z.object({ sha: z.literal(base), tree: z.object({ sha: objectId() }) }),
     );
-    const raw = this.read(
+    return { tree: tree.sha, paths: this.filesBelow(tree.sha, '') };
+  }
+
+  /**
+   * The path of every file below a tree. GitHub cuts a recursive tree at 100,000 entries and 7 MB, and says so: the
+   * folder is then read alone, and each folder below it in the same way. A folder cut even alone is refused.
+   */
+  private filesBelow(sha: string, folder: string): string[] {
+    const below = this.tree(sha, '?recursive=1');
+    const { truncated, tree } = below.truncated ? this.tree(sha, '') : below;
+    if (truncated) throw new Error(failure('tree'));
+    return tree.flatMap((item) => {
+      if (item.type !== 'tree') return [folder + item.path];
+      return below.truncated ? this.filesBelow(item.sha, `${folder}${item.path}/`) : [];
+    });
+  }
+
+  private tree(sha: string, query: string) {
+    return this.read(
       'tree',
-      [`repos/${this.repository}/git/trees/${tree.sha}?recursive=1`],
+      [`repos/${this.repository}/git/trees/${sha}${query}`],
       z.object({
-        sha: z.literal(tree.sha),
-        truncated: z.literal(false),
-        tree: z.array(z.object({ path: z.string(), type: z.string() })),
+        sha: z.literal(sha),
+        truncated: z.boolean(),
+        tree: z.array(z.object({ path: z.string(), type: z.string(), sha: objectId() })),
       }),
     );
-    return { tree: raw.sha, paths: raw.tree.filter((item) => item.type !== 'tree').map((item) => item.path) };
   }
 
   addDocument(base: string, path: string, content: string): string {

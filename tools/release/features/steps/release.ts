@@ -74,6 +74,7 @@ async function run(
     pause: async () => {
       outcome.pauses++;
       if (outcome.pauses === scene.servedAfter) scene.held.served = scene.held.latest;
+      if (outcome.pauses === scene.endedAfter) throw new Error('GitHub ended the job');
     },
   });
   outcome.output = readFileSync(file, 'utf8');
@@ -158,6 +159,28 @@ Given('GitHub serves the new address after {int} waits', function (waits: number
   scene.github.slow = true;
   scene.servedAfter = waits;
 });
+Given('GitHub ends the job in the wait {int}, before it serves the new address', function (wait: number) {
+  const scene = sceneOf(this);
+  scene.github.slow = true;
+  scene.endedAfter = wait;
+});
+Given('GitHub serves the address one wait into the next run', function () {
+  const scene = sceneOf(this);
+  scene.endedAfter = undefined;
+  scene.servedAfter = 1;
+});
+Then(
+  'the job was ended after {int} waits, each of them logged for the version {int}',
+  function (waits: number, version: string) {
+    const outcome = outcomeOf(this);
+    assert.deepEqual([outcome.code, outcome.pauses], [3, waits]);
+    const wait = { event: 'release-not-served', tag: tagOf(version) };
+    assert.deepEqual(
+      logOf(outcome),
+      Array.from({ length: waits }, () => wait),
+    );
+  },
+);
 
 Then('no user is sent elsewhere', function () {
   const { calls } = sceneOf(this).github;
