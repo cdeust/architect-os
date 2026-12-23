@@ -39,9 +39,11 @@ jobs:
     environment: claude-bot
     # The model reads.
     permissions:
+      actions: read # whether another run read the part since
       contents: read
       security-events: read # the flaws of the area that are published already
     outputs:
+      read: ${{ steps.due.outputs.read }}
       candidates: ${{ steps.pack.outputs.candidates }}
       left: ${{ steps.pack.outputs.left }}
     steps:
@@ -61,6 +63,15 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
+      # A run can be started again for thirty days, by job-retry.yml or by hand, without its first job, which had
+      # chosen the part. The model is asked again only when no other run read the part since: this one is then late.
+      - name: Ask whether another run read the part since
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ runner.temp }}/scan/scan-parts.json
+          PART: ${{ inputs.part }}
+        run: python3 -I .github/claude-scan/report.py admit
       - name: Write down the files of the part and the flaws already published
         env:
           GH_TOKEN: ${{ github.token }}
@@ -106,7 +117,9 @@ jobs:
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
       - name: Ask Claude to read the part
         id: scan
-        if: steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
+        if: >-
+          steps.due.outputs.read == 'true'
+          && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
@@ -119,7 +132,7 @@ jobs:
             With the Read tool, read these three files to their end:
             - .github/claude-scan/instructions.txt: the scan you run.
             - .scan/files.txt: the files of the part, one path a line, computed from the committed files.
-            - .scan/known.json: the flaws of the area that are published already. Leave them out and look for the others.
+            - .scan/known.json: the flaws of the area that are published already. Look for the others.
             Read each file of the part. Then follow what leaves it.
             Return the structured output: one candidate for each flaw whose path you followed to its end, all of them, an
             empty list when there is none. For each:
@@ -136,7 +149,7 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
-      # One fixed word in the public log, never the trace: claude-retry.yml reads it (.github/claude/failure.py).
+      # One fixed word in the public log, never the trace: job-retry.yml reads it (.github/claude/failure.py).
       - name: Say why the session failed
         if: failure() && steps.scan.outcome == 'failure'
         run: python3 -I .github/claude/failure.py
@@ -144,6 +157,7 @@ jobs:
       # variable of the environment could not hold a long one.
       - name: Pack the candidates for the report
         id: pack
+        if: steps.due.outputs.read == 'true'
         env:
           ANSWER: ${{ steps.scan.outputs.execution_file }}
         run: python3 -I .github/claude-scan/report.py pack
@@ -151,7 +165,9 @@ jobs:
   report:
     name: Report
     needs: scan
+    if: needs.scan.outputs.read == 'true'
     permissions:
+      actions: read # whether another run read the part since
       contents: read
       security-events: write # the alerts of code scanning, in the job that runs no model
     uses: ./.github/workflows/codebase-scan-report.yml
@@ -179,7 +195,8 @@ jobs:
   hold:
     name: Hold
     needs: report
-    if: needs.report.outputs.alerts != '[]'
+    # Empty when nothing was published: another run read the part since.
+    if: needs.report.outputs.alerts != '' && needs.report.outputs.alerts != '[]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

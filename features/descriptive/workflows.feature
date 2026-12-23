@@ -19,7 +19,7 @@ Feature: GitHub workflows
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
-      | claude-retry.yml           |
+      | job-retry.yml              |
       | claude-security-review.yml |
       | claude.yml                 |
       | delivery-witness.yml       |
@@ -81,53 +81,56 @@ Feature: GitHub workflows
     Then a copy of the entry of the gate <kind> is rejected: "<refusal>"
 
     Examples:
-      | file          | kind                                                 | refusal                                                                              |
-      | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that names the default branch by its full reference  | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that names the repository in other capitals          | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that gives the called file an input                  | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
-      | gate.yml      | that gives the called file its secrets               | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
-      | gate.yml      | whose call is conditional                            | the job gate of gate.yml is conditional, waits for another job or is a matrix        |
-      | gate.yml      | whose call is a matrix                               | the job gate of gate.yml is conditional, waits for another job or is a matrix        |
-      | gate.yml      | whose call holds one more right                      | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
-      | gate.yml      | whose call may not ask for the identity token        | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
-      | gate.yml      | whose call takes another name                        | the job gate of gate.yml has another name                                            |
-      | gate.yml      | with a job of its own beside the call                | the jobs of gate.yml are not the call of the gate and its two verdicts               |
-      | gate.yml      | without the job of one required check                | the jobs of gate.yml are not the call of the gate and its two verdicts               |
-      | gate.yml      | whose Linux verdict is skipped with the call         | the job gate-linux of gate.yml does not always run                                   |
-      | gate.yml      | whose macOS verdict runs only when the call succeeds | the job gate-macos of gate.yml does not always run                                   |
-      | gate.yml      | whose Linux verdict does not wait for the call       | the job gate-linux of gate.yml does not wait for the called gate alone               |
-      | gate.yml      | whose Linux verdict reads the macOS result           | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
-      | gate.yml      | whose macOS verdict is written in the file           | the job gate-macos of gate.yml does not repeat the macos verdict of the called gate  |
-      | gate.yml      | whose Linux verdict accepts every result but failure | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
-      | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
-      | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
-      | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
-      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
-      | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
+      | file          | kind                                                   | refusal                                                                                  |
+      | gate.yml      | that calls another file                                | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the file of another repository              | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls another file of the default branch          | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the copy of the commit it judges            | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the file of another branch                  | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the file of one commit                      | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the file of a tag                           | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that names the default branch by its full reference    | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that names the repository in other capitals            | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that gives the called file an input                    | the job gate of gate.yml gives gate-run.yml an input or a secret                         |
+      | gate.yml      | that gives the called file its secrets                 | the job gate of gate.yml gives gate-run.yml an input or a secret                         |
+      | gate.yml      | whose call is conditional                              | the job gate of gate.yml is conditional, waits for another job or is a matrix            |
+      | gate.yml      | whose call is a matrix                                 | the job gate of gate.yml is conditional, waits for another job or is a matrix            |
+      | gate.yml      | whose call holds one more right                        | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
+      | gate.yml      | whose call may not ask for the identity token          | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
+      | gate.yml      | whose call takes another name                          | the job gate of gate.yml has another name                                                |
+      | gate.yml      | with a job of its own beside the call                  | the jobs of gate.yml are not the call of the gate and its two verdicts                   |
+      | gate.yml      | without the job of one required check                  | the jobs of gate.yml are not the call of the gate and its two verdicts                   |
+      | gate.yml      | whose Linux verdict is skipped with the call           | the job gate-linux of gate.yml does not always run                                       |
+      | gate.yml      | whose macOS verdict runs only when the call succeeds   | the job gate-macos of gate.yml does not always run                                       |
+      | gate.yml      | whose Linux verdict does not wait for the call         | the job gate-linux of gate.yml does not wait for the called gate alone                   |
+      | gate.yml      | whose Linux verdict reads the macOS result             | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose macOS verdict is written in the file             | the job gate-macos of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose Linux verdict reads an output of the called file | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose Linux verdict reads another attempt              | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose Linux verdict accepts every result but failure   | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose Linux verdict has a second step                  | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
+      | gate.yml      | whose Linux verdict may fail unseen                    | gate.yml must not let a job or a step fail unseen                                        |
+      | gate-push.yml | that calls another file                                | the job gate of gate-push.yml does not call gate-run.yml                                 |
+      | gate-push.yml | that calls the copy of the commit it judges            | the job gate of gate-push.yml does not call gate-run.yml                                 |
+      | gate-push.yml | whose Linux verdict is skipped with the call           | the job gate-linux of gate-push.yml does not always run                                  |
 
-  Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
+  Scenario Outline: the <check> verdict of <file> is <outcome> when the called job ended in "<result>", whatever the other did
     Given the committed workflow "<file>"
-    Then its job "<check>", given the result "<result>" of the called gate, exits "<outcome>"
+    Then its job "<check>", given that the called job ended in "<result>", exits "<outcome>"
 
     Examples:
-      | file          | check      | result    | outcome |
-      | gate.yml      | gate-linux | success   | green   |
-      | gate.yml      | gate-linux | failure   | red     |
-      | gate.yml      | gate-linux | cancelled | red     |
-      | gate.yml      | gate-linux | skipped   | red     |
-      | gate.yml      | gate-linux |           | red     |
-      | gate.yml      | gate-macos | success   | green   |
-      | gate.yml      | gate-macos | skipped   | red     |
-      | gate.yml      | gate-macos |           | red     |
-      | gate-push.yml | gate-linux | success   | green   |
-      | gate-push.yml | gate-macos |           | red     |
+      | file          | check      | result           | outcome |
+      | gate.yml      | gate-linux | success, success | red     |
+      | gate.yml      | gate-linux | success          | green   |
+      | gate.yml      | gate-linux | failure          | red     |
+      | gate.yml      | gate-linux | cancelled        | red     |
+      | gate.yml      | gate-linux | skipped          | red     |
+      | gate.yml      | gate-linux |                  | red     |
+      | gate.yml      | gate-macos | success          | green   |
+      | gate.yml      | gate-macos | skipped          | red     |
+      | gate.yml      | gate-macos |                  | red     |
+      | gate-push.yml | gate-linux | success          | green   |
+      | gate-push.yml | gate-macos |                  | red     |
 
   # The job that signs the receipt is the only one with the identity token of the run. It runs no file of the judged
   # tree: what it signs is what GitHub records of the run of this file.
@@ -137,11 +140,10 @@ Feature: GitHub workflows
 
     Examples:
       | kind                                                                          | refusal                                                                                                       |
-      | that takes an input from its caller                                           | gate-run.yml takes an input or a secret from its caller                                                       |
-      | that takes a secret from its caller                                           | gate-run.yml takes an input or a secret from its caller                                                       |
+      | that takes an input from its caller                                           | gate-run.yml takes something from its caller, or gives it something                                           |
+      | that takes a secret from its caller                                           | gate-run.yml takes something from its caller, or gives it something                                           |
       | that is also triggered by pull_request                                        | gate-run.yml is triggered by workflow_call alone                                                              |
-      | that gives its caller a result written in the file                            | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
-      | that gives its caller the result of another job                               | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
+      | that gives its caller an output                                               | gate-run.yml takes something from its caller, or gives it something                                           |
       | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
       | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the five jobs of the gate and the job that signs its receipt                 |
       | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |

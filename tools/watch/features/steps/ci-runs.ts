@@ -25,6 +25,7 @@ export function heldRun(
     id,
     workflow,
     createdAt,
+    updatedAt: completedAt,
     sha: shaOf(id),
     repository: 'cdeust/architect-os',
     branch: 'main',
@@ -38,6 +39,7 @@ export function heldRun(
       attempt: index + 1,
       conclusion,
       runner: 7,
+      startedAt: createdAt,
       completedAt,
       steps: [{ name: 'Gate', conclusion }],
     })),
@@ -52,6 +54,7 @@ const wireRun = (run: GateRun) => ({
   head_repository: run.repository === '' ? null : { full_name: run.repository, id: 7 },
   event: run.event,
   created_at: run.createdAt,
+  updated_at: run.updatedAt,
   status: run.status,
   conclusion: run.conclusion,
   run_attempt: run.attempts,
@@ -62,6 +65,7 @@ const wireJob = (job: GateJob) => ({
   run_attempt: job.attempt,
   conclusion: job.conclusion,
   runner_id: job.runner === 0 ? null : job.runner,
+  started_at: job.startedAt,
   completed_at: job.completedAt,
   steps: job.steps.map((step) => ({ ...step, number: 1 })),
 });
@@ -150,6 +154,7 @@ Given('a CI of the {word} adapter that kept these runs:', function (adapter: str
     attempt: 2,
     conclusion: 'cancelled',
     runner: 0,
+    startedAt: '2026-03-01T00:30:00Z',
     completedAt: null,
     steps: [],
   };
@@ -186,8 +191,8 @@ Then(
       table.raw(),
     );
     assert.deepEqual(
-      runs.map(({ sha }) => sha),
-      runs.map(({ id }) => shaOf(id)),
+      runs.map(({ sha, updatedAt }) => [sha, updatedAt]),
+      runs.map(({ id, createdAt }) => [shaOf(id), secondsAfter(createdAt, 3600)]),
     );
   },
 );
@@ -207,6 +212,7 @@ Then(
   'the jobs of the run {int} are those of its two attempts, with their steps and their runners',
   async function (run: number) {
     const { ci } = sceneOf(this);
+    const startedAt = '2026-03-01T00:00:00Z';
     const completedAt = '2026-03-01T01:00:00Z';
     assert.deepEqual(await ci.jobs(String(run)), [
       {
@@ -214,6 +220,7 @@ Then(
         attempt: 1,
         conclusion: 'failure',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'failure' }],
       },
@@ -222,10 +229,19 @@ Then(
         attempt: 2,
         conclusion: 'success',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'success' }],
       },
-      { name: 'gate-macos', attempt: 2, conclusion: 'cancelled', runner: 0, completedAt: null, steps: [] },
+      {
+        name: 'gate-macos',
+        attempt: 2,
+        conclusion: 'cancelled',
+        runner: 0,
+        startedAt: '2026-03-01T00:30:00Z',
+        completedAt: null,
+        steps: [],
+      },
     ]);
   },
 );

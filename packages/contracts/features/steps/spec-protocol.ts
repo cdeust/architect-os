@@ -170,6 +170,18 @@ Then('the saved Spec journal preserves phase {string} and its full record', func
   assert.deepEqual(specHostJournal.parse(saved), saved);
 });
 
+Then(
+  /^a saved Spec journal where "(\d+)" turns wait is (kept as it is|refused)$/,
+  function (count: string, outcome: string) {
+    const saved = journal('dispatching');
+    const waiting = Array.from({ length: Number(count) }, (_, index) => `turn-${index}`);
+    Object.assign(saved.history[0]!, { waiting });
+    const read = specHostJournal.safeParse(saved);
+    assert.equal(read.success, outcome !== 'refused');
+    if (read.success) assert.deepEqual(read.data, saved);
+  },
+);
+
 Then('a Spec journal receipt rejects model {string}', function (model: string) {
   assert.equal(specHostJournal.safeParse(journal('dispatching', model)).success, false);
 });

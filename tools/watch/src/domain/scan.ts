@@ -67,13 +67,13 @@ export function partsOf(area: Area, scans: Scans, committed: readonly CommittedF
 /** One call of the model for a part, and whether it left nothing to look for again. */
 export interface ScanCall {
   readonly part: string;
-  /** When its run was created, as GitHub writes it: text whose order is the order of time. */
+  /** When its job started, as GitHub writes it: text whose order is the order of time. A run can be started again. */
   readonly at: string;
   /** Its result reached the alerts of the repository, it brought no new one, and nothing it found was left out. */
   readonly finished: boolean;
 }
 
-export const dayOf = ({ at }: ScanCall): string => at.slice(0, 10);
+export const dayOf = ({ at }: Pick<ScanCall, 'at'>): string => at.slice(0, 10);
 
 /** The days a run looks back on: as many as the slowest area waits. */
 export const lookBackOf = ({ areas }: Scans): number => Math.max(...areas.map(({ everyDays }) => everyDays));

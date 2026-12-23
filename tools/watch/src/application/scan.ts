@@ -27,6 +27,11 @@ export const AGAIN = 'Again';
  * in a workflow"). The parts past it are read by the next run, which begins with them.
  */
 export const MATRIX_JOBS = 256;
+/**
+ * source: "You can re-run a workflow run [...] up to 30 days after its initial run" (docs.github.com, "Re-running
+ * workflows and jobs"): a call is looked for in the runs created that many days before it.
+ */
+const REOPENED_DAYS = 30;
 
 export interface ScanRun {
   readonly ci: CiRuns;
@@ -38,19 +43,22 @@ export interface ScanRun {
 
 /** The calls the workflow made since the slowest area was last due. A read that fails throws: no count, no call. */
 async function callsOf({ ci, scans, today }: ScanRun): Promise<ScanCall[]> {
-  const from = dayAfter(today, -lookBackOf(scans));
-  const runs = (await ci.runs(scans.workflow, from, today)).filter((run) => madeBy(run, scans, scans.events));
+  const since = dayAfter(today, -lookBackOf(scans));
+  const runs = (await ci.runs(scans.workflow, dayAfter(since, -REOPENED_DAYS), today)).filter(
+    (run) => madeBy(run, scans, scans.events) && dayOf({ at: run.updatedAt }) >= since,
+  );
   const calls: ScanCall[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
-    const ended = (name: string): boolean =>
-      jobs.some((job) => job.name === name && job.conclusion === 'success');
-    for (const { name, steps } of jobsThatRan(jobs)) {
+    // An attempt answers for its own call: what an earlier one published says nothing of a later reading.
+    const ended = (name: string, since: string): boolean =>
+      jobs.some((job) => job.name === name && job.conclusion === 'success' && job.startedAt >= since);
+    for (const { name, steps, startedAt: at } of jobsThatRan(jobs)) {
       const step = steps.find((candidate) => candidate.name === SCAN_STEP);
       const [part, job, ...others] = name.split(' / ');
       if (job !== SCAN || others.length > 0 || step === undefined || step.conclusion === 'skipped') continue;
-      const finished = ended(`${part} / ${PUBLISH}`) && !ended(`${part} / ${AGAIN}`);
-      calls.push({ part: part!, at: run.createdAt, finished });
+      const finished = ended(`${part} / ${PUBLISH}`, at) && !ended(`${part} / ${AGAIN}`, at);
+      calls.push({ part: part!, at, finished });
     }
   }
   return calls;

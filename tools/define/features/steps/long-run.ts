@@ -216,6 +216,10 @@ Then(
   },
 );
 
+Then('a run that stops for {string} says {string}', (code: string, said: string) => {
+  assert.equal(new RunPaused(code as RunPaused['code']).message, `${code}: ${said}`);
+});
+
 const claude = { provider: 'anthropic', model: 'claude-opus-5-5' } as const;
 const owner = { route: claude, account: 'owner', billing: 'subscription' } as SpecAccount;
 const asking = (index: number) => ({ ...turn(String(index)), model: claude.model, model_route: claude });

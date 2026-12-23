@@ -1,6 +1,6 @@
 Feature: Why a Claude session of the CI failed, in one word read from its trace
   .github/claude/failure.py reads the trace the action keeps ($RUNNER_TEMP/claude-execution-output.json, the messages of
-  the Agent SDK) and writes one notice, "Claude session failure", whose message is a fixed category; claude-retry.yml runs
+  the Agent SDK) and writes one notice, "Claude session failure", whose message is a fixed category; job-retry.yml runs
   again a job whose category says that the model did not answer.
   From 13 to 15 December 2026 every review ended in one second, at no cost, on a refused request: the trace held no
   assistant message, only a result with is_error, and the category hid the cause (journal §252). It is read, in this

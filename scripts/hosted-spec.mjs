@@ -63,7 +63,7 @@ const paidStep = (stage) => ({
   step: 'Generate the reviewed package from the accepted merge',
 });
 
-/** The word claude-retry.yml reads, by the reason of a pause: the job it runs again goes on from what is kept. */
+/** The word job-retry.yml reads, by the reason of a pause: the job it runs again goes on from what is kept. */
 const PAUSED = { SPEC_MODEL_UNAVAILABLE: 'UNREACHED', SPEC_TIME_SPENT: 'TIME_SPENT' };
 
 /** What a stopped session leaves: the folder to go on from when it paused, else what explains the refusal. */

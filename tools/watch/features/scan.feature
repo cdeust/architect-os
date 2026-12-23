@@ -12,7 +12,7 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
     Given a repository that was scanned as ""
     When the job "select" of the scan runs
     Then it exits 0 and gives the parts "isolation 1, steps 1, steps 2, workflows 1, credentials 1, data 1, delivery 1, planning 1, gate 1, maintain 1"
-    And the files of its parts are, for each area, all its files, and for each part:
+    And it wrote down when it chose, "2026-03-31T05:43:00Z", for each area all its files, and for each part:
       | isolation 1 | packages/sandbox/profiles/reviewer.json, packages/sandbox/src/builder.ts |
       | steps 1     | packages/sandbox/prompts/build.md.txt, packages/sandbox/src/start.ts     |
       | steps 2     | packages/sandbox/src/step.ts                                             |
@@ -38,6 +38,30 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
     Given a repository whose parts were all read on the 24 with nothing new, then ""
     When the job "select" of the scan runs
     Then it exits 0 and gives the parts "isolation 1, steps 1, steps 2, workflows 1, credentials 1"
+
+  Scenario Outline: a run started again counts from the day it was, for what its new attempt did: <case>
+    GitHub starts a run again up to 30 days after it was created, whole or by its failed jobs, and keeps its first date.
+    Given a repository whose parts were all read on the 24 with nothing new, then ""
+    And a run of "<created>" that read "isolation 1", <first>, and was started again on "<again>", <second>
+    When the job "select" of the scan runs
+    Then it exits 0 and gives the parts "<parts>"
+
+    Examples:
+      | case                                                    | created    | first    | again      | second   | parts                                              |
+      | created before the slowest area was due                 | 2026-02-28 | failed   | 2026-03-29 | finished | steps 1, steps 2, workflows 1, credentials 1       |
+      | its second reading failed, whatever the first published | 2026-03-29 | finished | 2026-03-30 | failed   | steps 1, steps 2, workflows 1, credentials 1, isolation 1 |
+      | its second pass found nothing, the first one something  | 2026-03-29 | again    | 2026-03-30 | finished | steps 1, steps 2, workflows 1, credentials 1       |
+
+  Scenario Outline: a run that ended before the slowest area was due is not opened: ended on <again>
+    Given a repository that was scanned as ""
+    And a run of "2026-02-10" that read "isolation 1", finished, and was started again on "<again>", finished
+    When the job "select" of the scan runs
+    Then it asked for the jobs of <count> runs
+
+    Examples:
+      | again      | count |
+      | 2026-03-02 | 0     |
+      | 2026-03-03 | 1     |
 
   Scenario: a call is on the log with what became of it, then the choice
     Given a repository that was scanned as "isolation/1:finished:29 steps/2:failed:30"
@@ -72,10 +96,10 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
       | from another branch |
       | from a pull request |
 
-  Scenario: the days looked back on are those of the slowest area
+  Scenario: the days looked back on are those of the slowest area, and the 30 a run can be started again in
     Given a repository that was scanned as ""
     When the job "select" of the scan runs
-    Then it asked for the runs from "2026-03-03" to "2026-03-31"
+    Then it asked for the runs from "2026-02-01" to "2026-03-31"
 
   Scenario Outline: nothing is read when <case>
     Given a repository that was scanned as ""

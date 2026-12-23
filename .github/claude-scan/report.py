@@ -6,6 +6,8 @@ The repository is public and an alert is read by its maintainers alone ("You nee
 docs.github.com, "Assessing code scanning alerts"): so no text of a candidate is ever printed, nor how many there were,
 and every message of this script is fixed text.
 
+  report.py admit     before each session: writes the output `read`, false when another run asked a model about the part
+                      since this one chose it
   report.py prepare   for the first session: .scan/files.txt, the files of the part, and .scan/known.json, the flaws of
                       the area that are published already, so that a pass looks for the others
   report.py pack      reads the answer of that session where the action left it, ANSWER; writes the outputs
@@ -13,7 +15,7 @@ and every message of this script is fixed text.
   report.py unpack    for the second session: .scan/candidates.json, one object for each candidate, with its rank
   report.py judge     the same as `pack`, for the answer of the second session; writes the output `verdicts`, packed
   report.py publish   uploads the analysis of the area to GitHub, waits, and writes the outputs `alerts`, the numbers of
-                      the new ones, and `again`, true when the part has to be read again
+                      those this run opened or raised, and `again`, true when the part has to be read again
   report.py sarif     prints the analysis `publish` would upload; EARLIER names a file with what GitHub would answer:
                       the analysis before, and the files it was made of
 
@@ -32,6 +34,13 @@ pass reads one part, so every alert of the previous analysis whose line is still
 followed through the change, from the text of the commit analysed to the present one: another line of the same text is
 not it. The alert closes when its line changes or when a maintainer dismisses it, with a reason.
 
+An alert keeps its identity when it is found again. Confirmed with a higher severity, it takes that severity and what
+shows it, and says what it said before; the lower one of the two never replaces the higher.
+
+A run can be started again for thirty days. A session that did not answer is asked again only while no other run took
+the part up. A publication is made again without a model, on the commit of the analysis before when that one is newer:
+an older text would close the alerts of the lines it does not have.
+
 Only the standard library: the job installs nothing.
 """
 
@@ -44,6 +53,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,6 +61,7 @@ import time
 import urllib.parse
 import zlib
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -67,9 +78,11 @@ REF = "refs/heads/main"
 FOLDER = Path(".scan")
 # source: the bar of the security review (false-positive-filtering.txt, adapted from claude-code-security-review).
 CONFIDENCE = 0.8
-# source: "over 9.0 is critical, from 7.0 to 8.9 is high, from 4.0 to 6.9 is medium" ("SARIF support for code
-# scanning", docs.github.com): the middle of each interval. The most serious first.
-SEVERITY = {"HIGH": ("error", "8.0"), "MEDIUM": ("warning", "5.5")}
+# The most serious first. The severity is the level of the result, never a part of the rule: "The ruleId for a result
+# has to be the same across analysis" for GitHub to see one alert, and "This level overrides the default severity
+# defined by the rule" ("SARIF support for code scanning", docs.github.com). A `security-severity` belongs to a rule,
+# and would be shown in the place of the level ("Code scanning alerts"): the rules have none.
+SEVERITY = {"HIGH": "error", "MEDIUM": "warning"}
 RULES = {
     "injection": "What an attacker controls reaches a command, a query, a path or a template",
     "authorization": "A check is absent, can be passed by, or trusts the wrong party",
@@ -96,6 +109,21 @@ CALL_TIMEOUT_SECONDS = 60
 PAUSE_SECONDS = 4
 # source: the same page: "Otherwise, wait for at least one minute before retrying", for a limit that gives no time.
 LIMITED_SECONDS = 60
+
+
+# "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
+# shows the text of a result and the line it starts on, neither its fingerprint nor its level. What the next pass has to
+# know is therefore the end of the text, which this script writes and reads.
+TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+), identity ([0-9a-f]{16}:\d+)\]\Z")
+# The names of the workflow, of the job and of the step that ask a model to read a part: codebase-scan-part.yml, as
+# tools/watch/src/application/scan.ts counts them.
+WORKFLOW = "codebase-scan.yml"
+EVENTS = ("schedule", "workflow_dispatch")
+SCAN = "Scan"
+SCAN_STEP = "Ask Claude to read the part"
+# "You can re-run a workflow run [...] up to 30 days after its initial run."
+# source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
+REOPENED = timedelta(days=30)
 
 
 class Unavailable(RuntimeError):
@@ -204,55 +232,60 @@ def fingerprint(file: str, quote: str, category: str, taken: set[str]) -> str:
     return f"{digest}:{rank}"
 
 
-def category_in(rule: str) -> str:
-    """The category of a finding, from the name of its rule: `<category>-<severity>`."""
-    return rule.rpartition("-")[0]
-
-
 def said(text: str) -> str:
     """A text of the model as an alert may carry it: what a person sees, with no credential in it."""
     return review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
 
 
-def result(rule: str, level: str, message: str, place: tuple[str, int], held: str, mark: str) -> dict[str, Any]:
-    file, line = place
+def published(text: str) -> tuple[str, str, str, str]:
+    """What an alert says, its severity, the run that gave it both, and its identity: from its text alone."""
+    found = TRAILER.search(text)
+    if found is None:
+        raise Unavailable("an alert of the analysis before has no identity")
+    severity, run, mark = found.groups()
+    return text[: found.start()], severity, run, mark
+
+
+def result(flaw: str, severity: str, run: str, mark: str, place: Place, held: str) -> dict[str, Any]:
+    file, line, category = place
     start = len(held) - len(held.lstrip()) + 1
     region = {"startLine": line, "startColumn": start, "endLine": line, "endColumn": len(held.rstrip()) + 1}
     return {
-        "ruleId": rule,
-        "level": level,
-        "message": {"text": message},
+        "ruleId": category,
+        "level": SEVERITY[severity],
+        "message": {"text": f"{flaw} [{severity}, run {run}, identity {mark}]"},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": file}, "region": region}}],
         "partialFingerprints": {"primaryLocationLineHash": mark},
     }
 
 
-# An alert by its place: one flaw of a category on a line.
-Results = dict[tuple[str, int, str], dict[str, Any]]
+# An alert by its place: one flaw of a category on a line of a file.
+Place = tuple[str, int, str]
+Results = dict[Place, dict[str, Any]]
+# The lines of a file at one commit; none when the file is not there.
+Text = Callable[[str], list[str]]
 
 
-def carried(root: Path, earlier: dict[str, Any] | None, before: Callable[[str], list[str]]) -> Results:
+def carried(now: Text, earlier: dict[str, Any] | None, before: Text) -> Results:
     """The results of the previous analysis whose line is still there, at its present place, each with its identity."""
     kept: Results = {}
     texts: dict[str, tuple[list[str], list[str]]] = {}
     for held in (earlier or {"runs": [{"results": []}]})["runs"][0].get("results", []):
         place = held["locations"][0]["physicalLocation"]
-        file, mark = place["artifactLocation"]["uri"], held["partialFingerprints"]["primaryLocationLineHash"]
+        file, category = place["artifactLocation"]["uri"], held["ruleId"]
         if file not in texts:
-            now = lines(root, file)
-            texts[file] = (before(file) if now else [], now)
-        old, now = texts[file]
-        line = followed(old, now, place["region"]["startLine"]) if now else None
+            text = now(file)
+            texts[file] = (before(file) if text else [], text)
+        old, new = texts[file]
+        line = followed(old, new, place["region"]["startLine"]) if new else None
         if line is not None:
-            level, message = held.get("level", "warning"), held["message"]["text"]
-            kept[(file, line, category_in(held["ruleId"]))] = result(
-                held["ruleId"], level, message, (file, line), now[line - 1], mark
-            )
+            at = (file, line, category)
+            kept[at] = result(*published(held["message"]["text"]), at, new[line - 1])
     return kept
 
 
 def analysis(
-    root: Path, env: dict[str, str], results: Results, candidates: list[dict[str, Any]]
+    now: Text, env: dict[str, str], results: Results, candidates: list[dict[str, Any]]
 ) -> tuple[dict[str, Any], bool]:
     """The SARIF of the area, and whether a candidate has no verdict: what was carried, and what is confirmed.
 
@@ -260,7 +293,7 @@ def analysis(
     """
     files = set(json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["areas"][env["AREA"]])
     verdicts = judged(len(candidates), unpacked(env["VERDICTS"], "verdicts"))
-    counts = dict.fromkeys(("confirmed", "refuted", "unproven", "doubted", "unplaced", "repeated"), 0)
+    counts = dict.fromkeys(("confirmed", "refuted", "unproven", "doubted", "unplaced", "repeated", "raised"), 0)
     counts = {"candidates": len(candidates), "carried": len(results), **counts}
     marks = {held["partialFingerprints"]["primaryLocationLineHash"] for held in results.values()}
     for rank, candidate in enumerate(candidates, start=1):
@@ -272,33 +305,38 @@ def analysis(
             continue
         counts["confirmed"] += 1
         file, quote, category = candidate["file"], candidate["quote"].strip(), candidate["category"]
-        text = lines(root, file) if file in files else []
+        text = now(file) if file in files else []
         line = quoted(text, quote, candidate["line"])
-        if line is None or (file, line, category) in results:
-            counts["unplaced" if line is None else "repeated"] += 1
+        if line is None:
+            counts["unplaced"] += 1
             continue
-        mark = fingerprint(file, quote, category, marks)
-        marks.add(mark)
-        severity = candidate["severity"]
-        message = (
+        severity, place = candidate["severity"], (file, line, category)
+        flaw = (
             f"{said(candidate['description'])} Exploit scenario: {said(candidate['exploit_scenario'])} "
             f"Recommendation: {said(candidate['recommendation'])} "
             f"Validation: confirmed by a second session, confidence {verdict['confidence']:.2f}."
         )
-        rule, level = f"{category}-{severity.lower()}", SEVERITY[severity][0]
-        results[(file, line, category)] = result(rule, level, message, (file, line), text[line - 1], mark)
+        if place in results:
+            said_before, held_severity, _, mark = published(results[place]["message"]["text"])
+            if list(SEVERITY).index(severity) >= list(SEVERITY).index(held_severity):
+                counts["repeated"] += 1
+                continue
+            counts["raised"] += 1
+            flaw = f"{flaw} Published before as {held_severity}: {said_before}"
+        else:
+            mark = fingerprint(file, quote, category, marks)
+            marks.add(mark)
+        results[place] = result(flaw, severity, env["GITHUB_RUN_ID"], mark, place, text[line - 1])
     rules = [
         {
-            "id": f"{category}-{severity.lower()}",
-            "name": f"{category}-{severity.lower()}",
+            "id": category,
+            "name": category,
             "shortDescription": {"text": text},
             "fullDescription": {"text": text},
             "help": {"text": HELP},
-            "defaultConfiguration": {"level": level},
-            "properties": {"tags": ["security"], "security-severity": score},
+            "properties": {"tags": ["security"]},
         }
         for category, text in RULES.items()
-        for severity, (level, score) in SEVERITY.items()
     ]
     run = {
         "tool": {"driver": {"name": TOOL, "rules": rules}},
@@ -333,7 +371,8 @@ class Forge:
     """The repository on GitHub, through `gh`, in a closed environment."""
 
     def __init__(self, env: dict[str, str]) -> None:
-        self.base = f"repos/{env['GITHUB_REPOSITORY']}"
+        self.name = env["GITHUB_REPOSITORY"]
+        self.base = f"repos/{self.name}"
         self.env = {
             "PATH": env.get("PATH", "/usr/bin:/bin"),
             "GH_TOKEN": env["GH_TOKEN"],
@@ -382,51 +421,86 @@ class Forge:
                 return None
             wait = pause(status, headers)
             if wait is None:
-                named = "contents" if path.startswith("contents/") else path.split("?")[0].split("/")[1]
-                raise Unavailable(f"GitHub refused a call to {named}")
+                kind, name = path.split("?")[0].split("/")[:2]
+                raise Unavailable(f"GitHub refused a call to {name if kind in ('code-scanning', 'actions') else kind}")
             time.sleep(wait)
 
     def ask(self, path: str, *options: str, body: dict[str, Any] | None = None) -> Any:
         """The JSON of an answer, None for a 404."""
-        text = self.text(f"code-scanning/{path}", *options, body=body)
+        text = self.text(path, *options, body=body)
         return None if text is None else json.loads(text)
 
     def pages(self, path: str) -> Iterator[dict[str, Any]]:
         """Every entry of a list. A 404 is what GitHub answers before the first analysis of the repository."""
         page = 1
-        while listed := self.ask(f"{path}&per_page=100&page={page}"):
+        while listed := self.ask(f"code-scanning/{path}&per_page=100&page={page}"):
             yield from listed
             page += 1
 
-    def earlier(self, category: str) -> tuple[dict[str, Any] | None, Callable[[str], list[str]]]:
-        """The previous analysis of the area, and the files at the commit it was made of; none before the first."""
+    def actions(self, path: str, key: str) -> Iterator[dict[str, Any]]:
+        """Every entry of a list of runs or of jobs, which GitHub gives under a name. No list is a refusal."""
+        page = 1
+        while listed := (self.ask(f"actions/{path}&per_page=100&page={page}") or {})[key]:
+            yield from listed
+            page += 1
+
+    def taken_since(self, part: str, own: str, since: datetime) -> bool:
+        """Whether another run of the scan asked a model to read the part since that time.
+
+        A run of a pull request may name its jobs as it likes: only those of main count, as in tools/watch.
+        """
+        first = (since - REOPENED).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for run in self.actions(f"workflows/{WORKFLOW}/runs?branch=main&created=%3E%3D{first}", "workflow_runs"):
+            ours = (run["head_repository"] or {}).get("full_name") == self.name and run["event"] in EVENTS
+            if not ours or str(run["id"]) == own or datetime.fromisoformat(run["updated_at"]) < since:
+                continue
+            for job in self.actions(f"runs/{run['id']}/jobs?filter=all", "jobs"):
+                asked = any(step["name"] == SCAN_STEP and step["conclusion"] != "skipped" for step in job["steps"])
+                if job["name"] == f"{part} / {SCAN}" and asked and datetime.fromisoformat(job["started_at"]) >= since:
+                    return True
+        return False
+
+    def earlier(self, category: str) -> tuple[dict[str, Any] | None, Text, str | None]:
+        """The previous analysis of the area, the files at the commit it was made of, and that commit; or none."""
         for held in self.pages(f"analyses?ref={REF}"):
             if held["category"] == category and held["tool"]["name"] == TOOL:
                 raw = "Accept: application/vnd.github.raw+json"
                 sha = held["commit_sha"]
-                return self.ask(f"analyses/{held['id']}", "-H", "Accept: application/sarif+json"), lambda file: (
-                    lines_of(self.text(f"contents/{urllib.parse.quote(file)}?ref={sha}", "-H", raw) or "")
-                )
-        return None, lambda file: []
+                sarif = self.ask(f"code-scanning/analyses/{held['id']}", "-H", "Accept: application/sarif+json")
+                return sarif, lambda file: lines_of(self.text(at(file, sha), "-H", raw) or ""), sha
+        return None, lambda file: [], None
 
-    def open_alerts(self, category: str) -> set[int]:
+    def ahead(self, commit: str, base: str) -> bool:
+        """Whether a commit of main comes after another one."""
+        return self.ask(f"compare/{base}...{commit}?per_page=1")["status"] == "ahead"
+
+    def open_alerts(self, category: str, marks: set[str]) -> set[int]:
+        """The numbers of the open alerts of the area that have one of these identities."""
         return {
             alert["number"]
             for alert in self.pages(f"alerts?state=open&ref={REF}")
-            if alert["tool"]["name"] == TOOL and alert["most_recent_instance"]["category"] == category
+            if alert["tool"]["name"] == TOOL
+            and alert["most_recent_instance"]["category"] == category
+            and published(alert["most_recent_instance"]["message"]["text"])[3] in marks
         }
 
     def upload(self, sarif: dict[str, Any], sha: str) -> None:
         """Sends the analysis and waits until GitHub made its alerts of it: it says so, or the job reaches its end."""
-        sent = self.ask("sarifs", body={"commit_sha": sha, "ref": REF, "sarif": squeezed(sarif), "tool_name": TOOL})
+        body = {"commit_sha": sha, "ref": REF, "sarif": squeezed(sarif), "tool_name": TOOL}
+        sent = self.ask("code-scanning/sarifs", body=body)
         while True:
             # A 404, for a moment: GitHub does not know its own upload at once.
-            status = (self.ask(f"sarifs/{sent['id']}") or {"processing_status": "pending"})["processing_status"]
+            held = self.ask(f"code-scanning/sarifs/{sent['id']}") or {"processing_status": "pending"}
+            status = held["processing_status"]
             if status == "complete":
                 return
             if status == "failed":
                 raise Unavailable("GitHub could not process the analysis")
             time.sleep(PAUSE_SECONDS)
+
+
+def at(file: str, commit: str) -> str:
+    return f"contents/{urllib.parse.quote(file)}?ref={commit}"
 
 
 def squeezed(sarif: dict[str, Any]) -> str:
@@ -443,13 +517,25 @@ def keep(name: str, text: str) -> None:
     (FOLDER / name).write_text(text, encoding="utf-8")
 
 
+def checkout(file: str) -> list[str]:
+    return lines(Path.cwd(), file)
+
+
+def admit(env: dict[str, str]) -> None:
+    since = datetime.fromisoformat(json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["at"])
+    taken = Forge(env).taken_since(env["PART"], env["GITHUB_RUN_ID"], since)
+    print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": not taken}))
+    write_outputs(env, read=json.dumps(not taken))
+
+
 def prepare(env: dict[str, str]) -> None:
     files = json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["parts"][env["PART"]]
     keep("files.txt", "".join(f"{file}\n" for file in files))
-    known = [
-        {"file": file, "line": line, "category": category, "flaw": held["message"]["text"]}
-        for (file, line, category), held in carried(Path.cwd(), *Forge(env).earlier(category_of(env["AREA"]))).items()
-    ]
+    earlier, before, _ = Forge(env).earlier(category_of(env["AREA"]))
+    known = []
+    for (file, line, category), held in carried(checkout, earlier, before).items():
+        flaw, severity, *_ = published(held["message"]["text"])
+        known.append({"file": file, "line": line, "category": category, "severity": severity, "flaw": flaw})
     keep("known.json", json.dumps(known, indent=1))
 
 
@@ -471,23 +557,30 @@ def judge(env: dict[str, str]) -> None:
 
 def publish(env: dict[str, str]) -> None:
     forge, category = Forge(env), category_of(env["AREA"])
-    results = carried(Path.cwd(), *forge.earlier(category))
-    sarif, unjudged = analysis(Path.cwd(), env, results, unpacked(env["CANDIDATES"], "candidates"))
-    before = forge.open_alerts(category)
-    forge.upload(sarif, env["GITHUB_SHA"])
-    new = sorted(forge.open_alerts(category) - before)
+    earlier, before, made_of = forge.earlier(category)
+    now, commit = checkout, env["GITHUB_SHA"]
+    if made_of is not None and forge.ahead(made_of, commit):
+        now, commit = before, made_of
+    results = carried(now, earlier, before)
+    sarif, unjudged = analysis(now, env, results, unpacked(env["CANDIDATES"], "candidates"))
+    forge.upload(sarif, commit)
+    told = [published(held["message"]["text"]) for held in results.values()]
+    # By the run each alert names, not by what was open before: a publication made again gives the same numbers.
+    own = {mark for _, _, run, mark in told if run == env["GITHUB_RUN_ID"]}
+    new = sorted(forge.open_alerts(category, own))
     print(json.dumps({"event": "scan-published", "part": env["PART"], "new": len(new)}))
     write_outputs(env, alerts=json.dumps(new), again=json.dumps(unjudged or bool(new)))
 
 
 def show(env: dict[str, str]) -> None:
     held = json.loads(Path(env["EARLIER"]).read_text(encoding="utf-8")) if "EARLIER" in env else {"analysis": None}
-    results = carried(Path.cwd(), held["analysis"], lambda file: lines_of(held["files"][file]))
-    sarif, unjudged = analysis(Path.cwd(), env, results, unpacked(env["CANDIDATES"], "candidates"))
+    results = carried(checkout, held["analysis"], lambda file: lines_of(held["files"][file]))
+    sarif, unjudged = analysis(checkout, env, results, unpacked(env["CANDIDATES"], "candidates"))
     print(json.dumps({"unjudged": unjudged, "sarif": sarif}))
 
 
 COMMANDS = {
+    "admit": admit,
     "prepare": prepare,
     "pack": pack,
     "unpack": unpack,

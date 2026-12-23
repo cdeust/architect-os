@@ -120,11 +120,11 @@
         },
         {
           "kind": "text",
-          "text": "One review per commit, for an author the repository trusts. When the model does not answer, a schedule runs it again."
+          "text": "One review per commit, for an author the repository trusts. When the model does not answer, it runs again by itself."
         }
       ],
       "stop": "the review asks for a change",
-      "paths": [".github/workflows/claude-review.yml", ".github/workflows/claude-retry.yml", "REVIEW.md"]
+      "paths": [".github/workflows/claude-review.yml", ".github/workflows/job-retry.yml", "REVIEW.md"]
     },
     {
       "id": "resolver",

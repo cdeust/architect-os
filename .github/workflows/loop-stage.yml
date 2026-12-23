@@ -144,7 +144,7 @@ jobs:
     environment: claude-bot
     # No limit of ours: a generation takes the turns its sections need, and each session has its own
     # (scripts/planning-launcher.mjs). GitHub ends a job after six hours. What stops for want of the model goes on in a
-    # later attempt of this run (claude-retry.yml, scripts/stage-resume.mjs).
+    # later attempt of this run (job-retry.yml, scripts/stage-resume.mjs).
     permissions:
       contents: read
       actions: read # what the earlier attempts of this run started

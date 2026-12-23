@@ -114,8 +114,13 @@ Feature: A planning run is as long as its document, and a limit of the account s
       | 100   | 900  | answered answered answered                      | 600 600 600 |
       | 100   | 250  | answered answered SPEC_TIME_SPENT               | 250 150 50  |
       | 100   | 200  | answered answered SPEC_TIME_SPENT               | 200 100     |
+      | 1     | 1    | answered SPEC_TIME_SPENT SPEC_TIME_SPENT        | 1           |
       | 700   | 600  | SPEC_TIME_SPENT SPEC_TIME_SPENT SPEC_TIME_SPENT | 600         |
       | 700   | 1300 | SPEC_SESSION_REFUSED SPEC_SESSION_REFUSED SPEC_TIME_SPENT | 600 600 100 |
+
+  Scenario: A run that stops says why, and that it can go on
+    Then a run that stops for "SPEC_MODEL_UNAVAILABLE" says "limit of the account or overload; what is answered is kept, resume the run later"
+    And a run that stops for "SPEC_TIME_SPENT" says "the machine is taken back; what is answered is kept, resume the run"
 
   # The stream is what the Claude Code of the lockfile wrote on 23 December 2026 to an API that answered 429.
   Scenario Outline: A request that no model read for <reason> is told apart from a refused one, and no other is started

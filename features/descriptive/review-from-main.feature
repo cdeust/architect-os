@@ -156,6 +156,7 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan.yml          | that reads the parts one after the other                |
       | codebase-scan.yml          | whose failed part stops the others                      |
       | codebase-scan.yml          | whose rerun of one part reads the list of another attempt |
+      | codebase-scan.yml          | whose rerun of all its jobs may read an old commit      |
       | codebase-scan.yml          | that names the subscription token                       |
       | codebase-scan-part.yml     | started by a pull request event too                     |
       | codebase-scan-part.yml     | that any workflow of main may ask for                   |
@@ -164,6 +165,9 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-part.yml     | that decides a job on the findings                      |
       | codebase-scan-part.yml     | that gives the findings as an input                     |
       | codebase-scan-part.yml     | that forgets what a pass left out                       |
+      | codebase-scan-part.yml     | that asks the model again though another run read the part |
+      | codebase-scan-part.yml     | that may leave out the question whether another run read the part |
+      | codebase-scan-part.yml     | that holds an intent when nothing was published         |
       | codebase-scan-part.yml     | that checks out the default branch by its name          |
       | codebase-scan-report.yml   | started by a pull request event too                     |
       | codebase-scan-report.yml   | that any workflow of main may ask for                   |
@@ -171,6 +175,9 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-report.yml   | whose verdicts leave with the findings                  |
       | codebase-scan-report.yml   | that publishes two parts of an area at once             |
       | codebase-scan-report.yml   | that drops a part that waits to be published            |
+      | codebase-scan-report.yml   | that asks the model again though another run read the part |
+      | codebase-scan-report.yml   | that may leave out the question whether another run read the part |
+      | codebase-scan-report.yml   | that publishes without a verdict                        |
       | live.yml                   | started by a push too                                   |
       | live.yml                   | that tries the live version from another branch         |
       | live.yml                   | that asks the model about a failure already said        |
@@ -212,7 +219,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | that checks out the default branch by its name          |
       | claude-review.yml          | that checks out the head commit of the request          |
       | claude-security-review.yml | that checks out the head branch of the request          |
-      | claude-retry.yml           | that checks out the default branch by its name          |
+      | job-retry.yml           | that checks out the default branch by its name          |
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names another environment               |
       | claude-security-review.yml | whose model job names another environment               |

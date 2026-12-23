@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { AGAIN, PUBLISH, SCAN, SCAN_STEP } from '../../tools/watch/src/application/scan.js';
@@ -8,7 +9,7 @@ import { filesOf } from '../../tools/watch/src/domain/scan.js';
 import { COMMITTED, PARTS, SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { parseScans } from '../../tools/watch/src/infrastructure/scan-schema.js';
 import { ROOT, Then } from './helpers.js';
-import { SCAN as WORKFLOW, SCAN_PART, SCAN_REPORT } from './scan-caller.js';
+import { OLD_COMMIT, SCAN as WORKFLOW, SCAN_PART, SCAN_REPORT } from './scan-caller.js';
 
 /**
  * The hosted part of the recurring scan (docs/design/journal/421.md and 426.md): the names its three workflows share with
@@ -82,14 +83,17 @@ function assertAgrees(texts: Texts): void {
     ['scan-parts-${{ github.run_attempt }}', QUEUE],
   );
   assert.deepEqual(
-    [artifacts(scan?.steps, 'download'), artifacts(publish?.steps, 'download')],
-    [[LIST], [LIST]],
+    [scan, validate, publish].map((job) => artifacts(job?.steps, 'download')),
+    [[LIST], [LIST], [LIST]],
   );
-  const reads = [scan, publish].flatMap((job) => job?.steps ?? []).flatMap(({ env }) => env?.['PARTS'] ?? []);
-  assert.deepEqual(reads, [`${LIST.path}/${PARTS}`, `${LIST.path}/${PARTS}`]);
+  // What reads the list: `admit` twice, `prepare` and `publish`.
+  const reads = [scan, validate, publish]
+    .flatMap((job) => job?.steps ?? [])
+    .flatMap(({ env }) => env?.['PARTS'] ?? []);
+  assert.deepEqual(reads, Array<string>(4).fill(`${LIST.path}/${PARTS}`));
   assert.deepEqual(
     [scan, validate, publish].map((job) => commands(job?.steps)),
-    [['prepare', 'pack'], ['unpack', 'judge'], ['publish']],
+    [['admit', 'prepare', 'pack'], ['admit', 'unpack', 'judge'], ['publish']],
   );
   for (const job of [scan, validate, publish]) assert.deepEqual(job?.steps?.[0], DEBUG);
 }
@@ -98,6 +102,34 @@ const texts = (): Texts =>
 
 Then('the workflows of the scan agree with its code on every name they share', function () {
   assertAgrees(texts());
+});
+
+/** The step alone, in a repository whose remote is another one of this machine. */
+Then('a rerun of all the jobs of the scan is {} when main is {}', function (outcome: string, state: string) {
+  const root = mkdtempSync(join(tmpdir(), 'aos-scan-rerun-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]): string => {
+    const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return stdout.trim();
+  };
+  const commit = (): string => {
+    git('-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '-q', '--allow-empty', '-m', 'one more');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q', '-b', state === 'not there' ? 'other' : 'main');
+  git('remote', 'add', 'origin', root);
+  const sha = commit();
+  if (state === 'at a later commit') commit();
+  const { select } = (parse(committed(WORKFLOW)) as Workflow).jobs;
+  const step = select?.steps?.find(({ name }) => name === OLD_COMMIT);
+  const { status, stdout } = spawnSync('bash', ['-e', '-c', step!.run!], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { PATH: process.env['PATH'], GITHUB_SHA: sha },
+  });
+  assert.equal(status === 0 ? 'made' : 'refused', outcome);
+  assert.equal(stdout.startsWith('::error title=Old commit::'), state === 'at a later commit');
 });
 
 const REFUSAL = '      - name: Refuse a run with debug logging\n';
@@ -119,6 +151,7 @@ const CHANGES: Record<string, [string, string, string, 'last'?]> = {
   'a list of parts nobody reads': [SCAN_PART, `scan/${PARTS}`, 'scan/parts.json'],
   'a step that runs another entry': [SCAN_PART, 'scan-hosted.ts hold', 'scan-hosted.ts select'],
   'a session that is not told what is published': [SCAN_PART, 'report.py prepare', 'report.py unpack'],
+  'a validation that does not ask what other runs read': [SCAN_REPORT, 'report.py admit', 'report.py unpack'],
   'the two runs side by side': [WORKFLOW, '  cancel-in-progress: false\n', ''],
   'a session that goes on under debug logging': [SCAN_PART, REFUSAL, '      - name: Go on\n'],
   'a publisher that goes on under debug logging': [SCAN_REPORT, REFUSAL, '      - name: Go on\n', 'last'],

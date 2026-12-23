@@ -269,18 +269,21 @@ export const GATE_RUN = 'gate-run.yml';
 /** What the call job of an entry holds: the rights of the gate, and those the called file gives its job `sign`. */
 const CALL_PERMISSIONS = { contents: 'read', actions: 'read', 'id-token': 'write', attestations: 'write' };
 
-/** The two required checks, and the output of gate-run.yml each repeats. */
-const VERDICTS: [string, string][] = [
-  ['gate-linux', 'linux'],
-  ['gate-macos', 'macos'],
-];
+/** The two required checks: each repeats how the job of gate-run.yml of the same name ended. */
+const VERDICTS = ['gate-linux', 'gate-macos'];
+/** The jobs of this attempt of the run, those kept from an earlier one included, as GitHub records them. */
+const JOBS_OF_THE_RUN =
+  'repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100';
+const REPEATED = '.jobs[] | select(.name == env.JOB) | .conclusion';
+const REPEATS = `jobs="${JOBS_OF_THE_RUN}"\ntest "$(gh api --paginate "$jobs" --jq '${REPEATED}')" = success\n`;
 
 /**
  * An entry of the gate: its triggers, the rights of the gate, one job that calls gate-run.yml and gives it nothing (no
  * input, no secret, no condition, no matrix), and one job per required check. A job of a called workflow reports as
  * `<caller job> / <job>` while the ruleset of main requires gate-linux and gate-macos, so each entry keeps a job of
- * each name. It always runs (a skipped required job counts as passed), reads the result the called file gives of its
- * verdict job through its environment, and is green for `success` alone: an output never set is empty, and red.
+ * each name. It always runs (a skipped required job counts as passed), reads from the run how the verdict job of the
+ * called file ended, and is green for `success` alone. It takes no output of that file: GitHub drops them when the
+ * called run ended cancelled (docs/design/journal/426.md).
  */
 function assertGateEntry(text: string, file: string): void {
   const doc = workflow(text);
@@ -316,9 +319,9 @@ function assertGateEntry(text: string, file: string): void {
     CALL_PERMISSIONS,
     `the job gate of ${file} does not hold exactly the rights of the gate and of its receipt`,
   );
-  for (const [id, output] of VERDICTS) {
+  for (const id of VERDICTS) {
     const job = doc.jobs[id];
-    const repeats = `the job ${id} of ${file} does not repeat the ${output} verdict of the called gate`;
+    const repeats = `the job ${id} of ${file} does not repeat its verdict of the called gate`;
     assert.equal(job?.name, id, `the job ${id} has another name`);
     assert.equal(job?.needs, 'gate', `the job ${id} of ${file} does not wait for the called gate alone`);
     assert.equal(job?.if, '${{ always() }}', `the job ${id} of ${file} does not always run`);
@@ -329,8 +332,8 @@ function assertGateEntry(text: string, file: string): void {
     assert.equal(job?.steps.length, 1, repeats);
     const [step] = job?.steps ?? [];
     assert.ok(step?.uses === undefined && step?.if === undefined && step?.with === undefined, repeats);
-    assert.deepEqual(step?.env, { VERDICT: '${{ needs.gate.outputs.' + output + ' }}' }, repeats);
-    assert.equal(step?.run, 'test "$VERDICT" = success', repeats);
+    assert.deepEqual(step?.env, { GH_TOKEN: '${{ github.token }}', JOB: `gate / ${id}` }, repeats);
+    assert.equal(step?.run, REPEATS, repeats);
   }
 }
 
@@ -477,25 +480,14 @@ function assertGate(text: string, file: string): void {
   if (file !== GATE_RUN) return assertGateEntry(text, file);
   const doc = workflow(text);
   // A called workflow, and nothing else: no input and no secret, so that nothing a caller writes reaches a job, and
-  // the result of each verdict job as GitHub records it, which the entries repeat.
+  // nothing: the entries read from GitHub how its verdict jobs ended.
   assert.ok(typeof doc.on === 'object' && !Array.isArray(doc.on), 'on is a mapping');
   assert.ok(
     isDeepStrictEqual(Object.keys(doc.on), ['workflow_call']),
     `${file} is triggered by workflow_call alone`,
   );
   const called = doc.on['workflow_call'] as Record<string, unknown> | null;
-  assert.ok(
-    called !== null && isDeepStrictEqual(Object.keys(called), ['outputs']),
-    `${file} takes an input or a secret from its caller`,
-  );
-  const outputs = called['outputs'] as Record<string, { value?: unknown }>;
-  assert.ok(
-    isDeepStrictEqual(
-      Object.fromEntries(Object.entries(outputs).map(([name, output]) => [name, output.value])),
-      Object.fromEntries(VERDICTS.map(([id, output]) => [output, '${{ jobs.' + id + '.result }}'])),
-    ),
-    `${file} does not give its caller the results of its two verdict jobs`,
-  );
+  assert.equal(called, null, `${file} takes something from its caller, or gives it something`);
   assert.deepEqual(
     doc.permissions,
     { contents: 'read', actions: 'read' },
@@ -1271,7 +1263,7 @@ const afterFirst = (line: string, added: string) => first(line, line + added);
 
 const CALL = `    uses: ${GATE_RUN_CALL}\n`;
 const ALWAYS = '    if: ${{ always() }}\n';
-const REPEAT = '        run: test "$VERDICT" = success\n';
+const REPEAT = `select(.name == env.JOB) | .conclusion')" = success\n`;
 
 /** Each broken copy of an entry of the gate, as an edit of its text. */
 const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
@@ -1327,24 +1319,25 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
     );
   },
   'whose Linux verdict does not wait for the call': first('    needs: gate\n', ''),
-  'whose Linux verdict reads the macOS result': first(
-    'VERDICT: ${{ needs.gate.outputs.linux }}',
-    'VERDICT: ${{ needs.gate.outputs.macos }}',
+  'whose Linux verdict reads the macOS result': first('JOB: gate / gate-linux', 'JOB: gate / gate-macos'),
+  'whose macOS verdict is written in the file': (yaml) =>
+    yaml.slice(0, yaml.lastIndexOf('        run: |\n')) + "        run: 'true'\n",
+  // The form until journal 426: GitHub drops the outputs of a called run that ended cancelled.
+  'whose Linux verdict reads an output of the called file': first(
+    'JOB: gate / gate-linux',
+    'JOB: ${{ needs.gate.outputs.linux }}',
   ),
-  'whose macOS verdict is written in the file': first(
-    'VERDICT: ${{ needs.gate.outputs.macos }}',
-    'VERDICT: success',
-  ),
+  'whose Linux verdict reads another attempt': first('/attempts/$GITHUB_RUN_ATTEMPT/', '/attempts/1/'),
   'whose Linux verdict accepts every result but failure': first(
     REPEAT,
-    '        run: test "$VERDICT" != failure\n',
+    REPEAT.replace('= success', '!= failure'),
   ),
   'whose Linux verdict has a second step': afterFirst(REPEAT, "      - run: 'true'\n"),
   'whose Linux verdict may fail unseen': afterFirst(
     '    timeout-minutes: 5\n',
     '    continue-on-error: true\n',
   ),
-  'that names a secret': first('VERDICT: ${{ needs.gate.outputs.linux }}', 'VERDICT: ${{ secrets.VERDICT }}'),
+  'that names a secret': first('GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.TOKEN }}'),
 };
 
 Then('a copy of the entry of the gate {} is rejected: {string}', function (kind: string, refusal: string) {
@@ -1359,15 +1352,49 @@ Then('a copy of the entry of the gate {} is rejected: {string}', function (kind:
 });
 
 Then(
-  'its job {string}, given the result {string} of the called gate, exits {string}',
+  'its job {string}, given that the called job ended in {string}, exits {string}',
   function (id: string, result: string, outcome: string) {
-    const steps = workflow(text(this)).jobs[id]?.steps ?? [];
-    assert.equal(steps.length, 1);
-    const run = spawnSync('/bin/sh', ['-e', '-c', steps[0]?.run as string], {
-      env: { PATH: '/usr/bin:/bin', VERDICT: result },
-      encoding: 'utf8',
-    });
-    assert.equal(run.status === 0 ? 'green' : 'red', outcome, run.stderr);
+    const [step] = workflow(text(this)).jobs[id]?.steps ?? [];
+    const other = VERDICTS.find((each) => each !== id)!;
+    const jobs = [
+      { name: id, conclusion: null },
+      { name: `gate / ${other}`, conclusion: 'success' },
+    ].concat(
+      result === ''
+        ? []
+        : (result.split(', ').map((conclusion) => ({ name: step?.env?.['JOB'], conclusion })) as []),
+    );
+    const folder = mkdtempSync(join(tmpdir(), 'aos-verdict-'));
+    try {
+      // GitHub in one command: it answers the one path of this attempt, and applies the one filter as jq would.
+      writeFileSync(
+        join(folder, 'gh'),
+        `#!${process.execPath}
+const [api, all, path, option, filter] = process.argv.slice(2);
+const asked = [api, all, path, option, filter].join(' ');
+if (asked !== ${JSON.stringify(`api --paginate repos/o/r/actions/runs/51/attempts/2/jobs?per_page=100 --jq ${REPEATED}`)}) {
+  console.error('no answer for ' + asked);
+  process.exit(1);
+}
+for (const job of ${JSON.stringify(jobs)}) if (job.name === process.env.JOB) console.log(job.conclusion ?? '');
+`,
+        { mode: 0o755 },
+      );
+      const run = spawnSync('/bin/sh', ['-e', '-c', String(step?.run)], {
+        env: {
+          PATH: `${folder}:/usr/bin:/bin`,
+          JOB: String(step?.env?.['JOB']),
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_RUN_ID: '51',
+          GITHUB_RUN_ATTEMPT: '2',
+        },
+        encoding: 'utf8',
+      });
+      assert.equal(run.stderr, '');
+      assert.equal(run.status === 0 ? 'green' : 'red', outcome);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   },
 );
 
@@ -1396,13 +1423,9 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
     'on:\n  workflow_call:\n',
     'on:\n  pull_request:\n  workflow_call:\n',
   ),
-  'that gives its caller a result written in the file': first(
-    'value: ${{ jobs.gate-linux.result }}',
-    'value: success',
-  ),
-  'that gives its caller the result of another job': first(
-    'value: ${{ jobs.gate-macos.result }}',
-    'value: ${{ jobs.gate-linux-plan.result }}',
+  'that gives its caller an output': afterFirst(
+    '  workflow_call:\n',
+    '    outputs:\n      linux:\n        value: ${{ jobs.gate-linux.result }}\n',
   ),
   'whose refusal of a dispatch reads an input': (yaml) =>
     yaml.replaceAll('${{ github.event.inputs.sha }}', () => '${{ inputs.sha }}'),
