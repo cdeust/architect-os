@@ -91,6 +91,10 @@ Feature: Spec planning host wire protocol
       | submitting   |
       | acknowledged |
 
+  Scenario: A saved Spec journal says which turns wait, or does not speak of it
+    Then a saved Spec journal where "3" turns wait is kept as it is
+    And a saved Spec journal where "0" turns wait is refused
+
   Scenario Outline: Reject a malformed model route on a stored receipt
     Then a Spec journal receipt rejects model "<model>"
 
