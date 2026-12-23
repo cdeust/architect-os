@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,6 +25,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const FOLDER = join(ROOT, '.github/claude-scan');
 const SCRIPT = join(FOLDER, 'report.py');
+/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/430.md). */
+const RHYTHM = 'rattle/tables/scan_rhythm.tsv';
 
 interface Alert {
   ruleId: string;
@@ -110,9 +113,11 @@ const verdict = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const confirmed = (found: readonly unknown[]) => found.map((_, index) => verdict({ candidate: index + 1 }));
-const packed = (items: readonly unknown[]): string => gzipSync(JSON.stringify(items)).toString('base64');
-const unpacked = (text: string): Finding[] =>
-  JSON.parse(gunzipSync(Buffer.from(text, 'base64')).toString()) as Finding[];
+type Name = 'candidates' | 'verdicts';
+const packed = (name: Name, items: readonly unknown[]): string =>
+  gzipSync(JSON.stringify({ [name]: items })).toString('base64');
+const unpacked = (name: Name, text: string): Finding[] =>
+  (JSON.parse(gunzipSync(Buffer.from(text, 'base64')).toString()) as Record<Name, Finding[]>)[name];
 
 const sceneOf = (world: ArchitectWorld): Scene => stored<Scene>(world, 'scan');
 const put = ({ root }: Scene, path: string, text: string): void => {
@@ -121,13 +126,13 @@ const put = ({ root }: Scene, path: string, text: string): void => {
 };
 const textOf = ({ root }: Scene, path: string): string => readFileSync(join(root, path), 'utf8');
 
-function run(scene: Scene, command: string, env: Record<string, string>): void {
+function run(scene: Scene, command: string, env: Record<string, string>, script = SCRIPT): void {
   const { root, earlier } = scene;
   if (earlier !== undefined) {
     const held = { analysis: givenBack(earlier.analysis), files: earlier.files };
     put(scene, 'state/earlier.json', JSON.stringify(held));
   }
-  const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
+  const { status, stdout, stderr } = spawnSync('python3', ['-I', '-B', script, command], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: Infinity,
@@ -140,6 +145,8 @@ function run(scene: Scene, command: string, env: Record<string, string>): void {
       GITHUB_REPOSITORY: 'cdeust/architect-os',
       GITHUB_SHA: SHA,
       GITHUB_RUN_ID: '900',
+      GITHUB_RUN_ATTEMPT: '1',
+      NONE: 'false',
       GITHUB_OUTPUT: join(root, 'outputs'),
       GH_TOKEN: TOKEN,
       ...env,
@@ -148,7 +155,7 @@ function run(scene: Scene, command: string, env: Record<string, string>): void {
   scene.ran = { status, stdout, stderr };
 }
 const report = (scene: Scene, command: string, found: readonly unknown[], judged: readonly unknown[]): void =>
-  run(scene, command, { CANDIDATES: packed(found), VERDICTS: packed(judged) });
+  run(scene, command, { CANDIDATES: packed('candidates', found), VERDICTS: packed('verdicts', judged) });
 
 /** The outputs of the step, one a line. */
 function outputs({ root }: Scene): Record<string, string> {
@@ -184,7 +191,8 @@ function newScene(world: ArchitectWorld, text: string): Scene {
 Given(/^an area whose file "src\/run\.py" holds:$/, function (text: string) {
   newScene(this, `${text}\n`);
 });
-const spelled = (text: string): string => text.replaceAll('\\n', '\n').replaceAll('\\f', '\f');
+const spelled = (text: string): string =>
+  text.replaceAll('\\n', '\n').replaceAll('\\f', '\f').replaceAll('\\r', '\r');
 Given(/^an area whose file "src\/run\.py" holds "(.*)"$/, function (text: string) {
   newScene(this, `${spelled(text)}\n`);
 });
@@ -267,7 +275,7 @@ Then(
     const mark = alert!.partialFingerprints.primaryLocationLineHash;
     assert.equal(
       alert!.message.text,
-      `${description} Exploit scenario: ${exploit_scenario} Recommendation: ${recommendation} Validation: ${validation}. [HIGH, run 900, identity ${mark}]`,
+      `${description} Exploit scenario: ${exploit_scenario} Recommendation: ${recommendation} Validation: ${validation}. [HIGH, run 900 of steps 2, identity ${mark}]`,
     );
   },
 );
@@ -278,11 +286,12 @@ Then('the analysis counts {string}', function (text: string) {
   assert.deepEqual(Object.keys(counts).sort(), [
     'candidates',
     'carried',
-    'confirmed',
     'doubted',
+    'new',
     'raised',
     'refuted',
     'repeated',
+    'unjudged',
     'unplaced',
     'unproven',
   ]);
@@ -306,23 +315,24 @@ Then(
 );
 
 const CREDENTIAL = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
-When(
-  'the scan describes its finding with a credential, a line break and a character nobody sees',
-  function () {
-    const description = `The key ${CREDENTIAL} is\nsent\u200b.`;
-    report(sceneOf(this), 'sarif', [finding({ description })], [verdict()]);
-  },
-);
-Then(
-  'the message of its alert shows {string} in the place of the credential, on one line',
-  function (mark: string) {
-    const { ran } = sceneOf(this);
-    const { text } = made(sceneOf(this)).alerts[0]!.message;
-    assert.ok(!ran.stdout.includes(CREDENTIAL));
-    assert.ok(text.startsWith(`The key ${mark} is sent`), text);
-    assert.doesNotMatch(text, /[\n\u200b]/);
-  },
-);
+const DESCRIPTIONS: Record<string, string> = {
+  'a credential, a line break and a character nobody sees': `The key ${CREDENTIAL} is\nsent\u200b.`,
+  'a link': 'See [the fix](https://example.com/fix).',
+  'a link whose two halves a character nobody sees separates':
+    'See [the fix]\u200b(https://example.com/fix).',
+  'a link whose text is a credential': `See [the ${CREDENTIAL}](https://example.com/fix).`,
+};
+When('the scan describes its finding with {}', function (what: string) {
+  const description = DESCRIPTIONS[what];
+  assert.ok(description !== undefined, `no description with "${what}"`);
+  report(sceneOf(this), 'sarif', [finding({ description })], [verdict()]);
+});
+Then('the message of its alert starts with {string}', function (message: string) {
+  const { ran } = sceneOf(this);
+  const { text } = made(sceneOf(this)).alerts[0]!.message;
+  assert.ok(!ran.stdout.includes(CREDENTIAL));
+  assert.ok(text.startsWith(`${message} Exploit scenario: `), text);
+});
 
 /** The file where the action writes the messages of a session: its answer is in the last one. */
 const answered = (scene: Scene, answer: unknown): Record<string, string> => {
@@ -409,7 +419,7 @@ When('passes follow one another for as long as one asks for the next', function 
     assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
     const { candidates, left } = outputs(scene) as { candidates: string; left: string };
     assert.ok(Buffer.byteLength(`CANDIDATES=${candidates}\0`) <= VARIABLE_BYTES);
-    const sent = unpacked(candidates);
+    const sent = unpacked('candidates', candidates);
     run(scene, 'judge', answered(scene, structured({ verdicts: confirmed(sent) })));
     assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
     run(scene, 'sarif', { CANDIDATES: candidates, VERDICTS: outputs(scene)['verdicts']! });
@@ -443,9 +453,18 @@ Then(
 );
 
 /** The analysis before: the one the script makes of the finding, confirmed, for the run before unless another is named. */
-function heldBefore(scene: Scene, over: Partial<Finding> = {}, run_ = '899'): NonNullable<Scene['earlier']> {
+function heldBefore(
+  scene: Scene,
+  over: Partial<Finding> = {},
+  by: { GITHUB_RUN_ID?: string; PART?: string } = {},
+): NonNullable<Scene['earlier']> {
   const found = [finding({ description: 'Said before.', ...over })];
-  const env = { CANDIDATES: packed(found), VERDICTS: packed(confirmed(found)), GITHUB_RUN_ID: run_ };
+  const env = {
+    CANDIDATES: packed('candidates', found),
+    VERDICTS: packed('verdicts', confirmed(found)),
+    GITHUB_RUN_ID: '899',
+    ...by,
+  };
   run(scene, 'sarif', env);
   return { analysis: made(scene).analysis, files: { 'src/run.py': textOf(scene, 'src/run.py') } };
 }
@@ -453,6 +472,11 @@ Given('the analysis before held an alert on its line {int}', function (line: num
   const scene = sceneOf(this);
   scene.earlier = heldBefore(scene, { line });
   assert.deepEqual(scene.earlier.analysis.runs[0].results.map(lineOf), [line]);
+});
+/** A model may write what the end of an alert looks like: only the end the script wrote counts. */
+Given('the analysis before held an alert on its line 1, whose text holds {string}', function (text: string) {
+  const scene = sceneOf(this);
+  scene.earlier = heldBefore(scene, { description: text });
 });
 Given('the analysis before held an alert on its line 1 as {string}', function (severity: string) {
   const scene = sceneOf(this);
@@ -475,7 +499,7 @@ Then(
     const { text } = alerts[0]!.message;
     assert.ok(text.startsWith(TEXTS.description), text);
     assert.ok(text.includes(' Published before as MEDIUM: Said before. Exploit scenario: '), text);
-    assert.ok(text.endsWith(` [HIGH, run 900, identity ${MARK}]`), text);
+    assert.ok(text.endsWith(` [HIGH, run 900 of steps 2, identity ${MARK}]`), text);
   },
 );
 When(/^the file becomes "([^]*)" and the scan finds nothing$/, function (text: string) {
@@ -549,7 +573,7 @@ const alert = (number: number, { tool = TOOL, area = 'steps', mark = MARK } = {}
   tool: { name: tool },
   most_recent_instance: {
     category: `codebase-scan/${area}`,
-    message: { text: tool === TOOL ? `A flaw. [HIGH, run 900, identity ${mark}]` : 'A flaw.' },
+    message: { text: tool === TOOL ? `A flaw. [HIGH, run 900 of steps 2, identity ${mark}]` : 'A flaw.' },
   },
 });
 /** Of another flaw, whatever its rank among those of one text. */
@@ -569,8 +593,12 @@ const first: Record<string, Answer[]> = {
   'code-scanning/sarifs/one-upload': [COMPLETE],
 };
 /** The area has an analysis, made of the text of the checkout, at a commit that is not ahead of the run's. */
-const withEarlier = (scene: Scene, over: Partial<Finding> = {}, run_?: string): Record<string, Answer[]> => {
-  const { analysis, files } = heldBefore(scene, over, run_);
+const withEarlier = (
+  scene: Scene,
+  over: Partial<Finding> = {},
+  by?: { GITHUB_RUN_ID?: string; PART?: string },
+): Record<string, Answer[]> => {
+  const { analysis, files } = heldBefore(scene, over, by);
   return {
     ...first,
     'code-scanning/analyses': listed(
@@ -582,8 +610,30 @@ const withEarlier = (scene: Scene, over: Partial<Finding> = {}, run_?: string): 
     'code-scanning/analyses/3': [ok(givenBack(analysis))],
     [`contents/src/run.py?ref=${BEFORE}`]: [ok(files['src/run.py'])],
     [`compare/${SHA}...${BEFORE}`]: [ok({ status: 'behind' })],
+    'actions/runs/899': [ok({ id: 899 })],
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 1 / Hold', 'failure'],
+      ['steps 2 / Report / Publish / Alerts', 'success'],
+      ['steps 2 / Hold', 'success'],
+    ),
   };
 };
+/** The analysis the script sent, as GitHub holds it for the next publication. */
+const sentBy = (scene: Scene): Analysis => {
+  const sent = callsOf(scene).flatMap(({ body }) => (body === null ? [] : [body.sarif]));
+  return JSON.parse(gunzipSync(Buffer.from(sent.at(-1)!, 'base64')).toString()) as Analysis;
+};
+/** The jobs of a run, each started a minute after the one before. */
+const jobsThatEnded = (...ended: [name: string, conclusion: string][]): Answer[] => [
+  ok({
+    jobs: ended.map(([name, conclusion], minute) => ({
+      name,
+      conclusion,
+      started_at: `2026-03-30T02:${10 + minute}:00Z`,
+    })),
+  }),
+  ok({ jobs: [] }),
+];
 const LATER_TEXT = 'import os\neval(name)\nos.system(name)\n';
 const range = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1);
 const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
@@ -594,7 +644,35 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
     ...withEarlier(scene, { severity: 'MEDIUM' }),
     'code-scanning/alerts?state=open': listed(other(6)),
   }),
-  'this run sent that alert and stopped there': (scene) => withEarlier(scene, {}, '900'),
+  'this run sent that alert and stopped there': (scene) => withEarlier(scene, {}, { GITHUB_RUN_ID: '900' }),
+  'another part of this run gave that alert': (scene) =>
+    withEarlier(scene, {}, { GITHUB_RUN_ID: '900', PART: 'steps 1' }),
+  'the run that gave that alert could not tell the owner': (scene) => ({
+    ...withEarlier(scene),
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 1 / Report / Publish / Alerts', 'success'],
+      ['steps 1 / Hold', 'success'],
+      ['steps 2 / Report / Publish / Alerts', 'success'],
+      ['steps 2 / Hold', 'failure'],
+    ),
+  }),
+  'the run that gave that alert told the owner of an attempt before alone': (scene) => ({
+    ...withEarlier(scene),
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 2 / Report / Publish / Alerts', 'success'],
+      ['steps 2 / Hold', 'success'],
+      ['steps 2 / Report / Publish / Alerts', 'failure'],
+      ['steps 2 / Hold', 'skipped'],
+    ),
+  }),
+  'the run that gave that alert stopped before it told the owner': (scene) => ({
+    ...withEarlier(scene),
+    'actions/runs/899/jobs': jobsThatEnded(['steps 2 / Report / Publish / Alerts', 'success']),
+  }),
+  'GitHub no longer has the run that gave that alert': (scene) => ({
+    ...withEarlier(scene),
+    'actions/runs/899': [NOT_FOUND],
+  }),
   'the area has an analysis of a later commit, with a flaw on a line this one has not': (scene) => {
     const present = textOf(scene, 'src/run.py');
     put(scene, 'src/run.py', LATER_TEXT);
@@ -632,11 +710,19 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
     ...first,
     'code-scanning/sarifs/one-upload': [NOT_FOUND, COMPLETE],
   }),
+  'GitHub leaves the first call without an answer': () => ({
+    ...first,
+    'code-scanning/analyses': [{}, NOT_FOUND],
+  }),
   'GitHub answers each call later': () =>
     Object.fromEntries(Object.entries(first).map(([path, answers]) => [path, [...LATER, ...answers]])),
   'GitHub refuses the token': () => ({
     ...first,
     'code-scanning/analyses': [{ status: 403, body: `Forbidden ${TOKEN}` }],
+  }),
+  'GitHub lists an analysis it has not': (scene) => ({
+    ...withEarlier(scene),
+    'code-scanning/analyses/3': [NOT_FOUND],
   }),
   'GitHub refuses the analysis': () => ({
     ...first,
@@ -662,6 +748,31 @@ Given('a code scanning where {}', function (what: string) {
 });
 When('the scan is published with one confirmed finding', function () {
   report(sceneOf(this), 'publish', [finding()], [verdict()]);
+});
+/** Two publications, each after the one before: the calls of the second alone are kept. */
+When('the scan finds nothing, is published, and is published again by the next run', function () {
+  const scene = sceneOf(this);
+  const forge = JSON.parse(readFileSync(join(scene.root, 'forge.json'), 'utf8')) as Record<string, Answer[]>;
+  report(scene, 'publish', [], []);
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+  const analysis = sentBy(scene);
+  for (const file of ['calls', 'outputs']) rmSync(join(scene.root, file));
+  put(
+    scene,
+    'forge.json',
+    JSON.stringify({ ...forge, 'code-scanning/analyses/3': [ok(givenBack(analysis))] }),
+  );
+  const none = { CANDIDATES: packed('candidates', []), VERDICTS: packed('verdicts', []) };
+  run(scene, 'publish', { ...none, GITHUB_RUN_ID: '901' });
+});
+Then('the second publication asks nothing of the run that gave the alert', function () {
+  const scene = sceneOf(this);
+  assert.deepEqual([scene.ran.status, scene.ran.stderr, outputs(scene)['alerts']], [0, '', '[]']);
+  assert.deepEqual(
+    callsOf(scene).filter(({ path }) => path.includes('/actions/')),
+    [],
+  );
+  assert.match(sentBy(scene).runs[0].results[0]!.message.text, / \[HIGH, run 899 of steps 2, told, /);
 });
 When('the scan is published with one finding nobody judged', function () {
   report(sceneOf(this), 'publish', [finding()], []);
@@ -704,21 +815,22 @@ Then(
     assert.equal(analysis.runs[0].results.length, alerts);
     assert.equal(analysis.runs[0].tool.driver.name, TOOL);
     for (const { path, names } of calls) {
-      assert.match(path, /^repos\/cdeust\/architect-os\/(?:code-scanning|contents|compare)\//);
+      assert.match(path, /^repos\/cdeust\/architect-os\/(?:actions|code-scanning|contents|compare)\//);
       // No answer of the model is in the environment of `gh`.
       for (const name of ['CANDIDATES', 'VERDICTS']) assert.ok(!names.includes(name), name);
     }
   },
 );
-Then(
-  'GitHub received one analysis of main at that later commit, with both alerts at their lines there',
-  function () {
-    const [sent, ...others] = callsOf(sceneOf(this)).flatMap(({ body }) => (body === null ? [] : [body]));
-    assert.deepEqual([sent!.commit_sha, others], [LATER_SHA, []]);
-    const { runs } = JSON.parse(gunzipSync(Buffer.from(sent!.sarif, 'base64')).toString()) as Analysis;
-    assert.deepEqual(runs[0].results.map(lineOf), [3, 2]);
-  },
-);
+Then('it exits 0, sends GitHub nothing, gives no alert and says that the part is read again', function () {
+  const scene = sceneOf(this);
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+  assert.deepEqual(JSON.parse(scene.ran.stdout), { event: 'scan-late', part: 'steps 2' });
+  assert.deepEqual(outputs(scene), { alerts: '[]', again: 'true' });
+  assert.deepEqual(
+    callsOf(scene).filter(({ body }) => body !== null),
+    [],
+  );
+});
 Then('nothing it printed is a text of the finding', function () {
   assertSilent(sceneOf(this));
 });
@@ -745,7 +857,7 @@ Then('it is given the files of its part, and of the area the flaw published alre
   assert.match(flaw as string, /^Said before\. .* confidence 1\.00\.$/);
 });
 When('the second session of the scan is prepared for two findings', function () {
-  run(sceneOf(this), 'unpack', { CANDIDATES: packed([finding(), finding({ line: 9 })]) });
+  run(sceneOf(this), 'unpack', { CANDIDATES: packed('candidates', [finding(), finding({ line: 9 })]) });
 });
 Then('it is given both, each with its rank', function () {
   const scene = sceneOf(this);
@@ -756,17 +868,32 @@ Then('it is given both, each with its rank', function () {
   ]);
 });
 
-/** The file as the job `select` writes it, from the files of the last commit: `admit` reads the second of the choice. */
-Given('a list of the parts, written by the job "select" of {string}', async function (time: string) {
-  const listed = spawnSync('git', ['ls-tree', '-r', '-l', '-z', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
-  const state = new InMemoryFiles();
-  state.write(COMMITTED, listed.stdout);
-  const repository = new InMemoryFiles();
-  repository.write(SCANS, readFileSync(join(ROOT, SCANS), 'utf8'));
-  const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
-  assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
-  put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
-});
+/**
+ * The file as the job `select` writes it, for a repository of two files that each fill a part: `admit` reads the second
+ * of the choice, and asks about a part the choice holds.
+ */
+Given(
+  'a list of the parts, written by the job "select" of {string}, where {string} is one',
+  async function (time: string, part: string) {
+    const scans = JSON.parse(readFileSync(join(ROOT, SCANS), 'utf8')) as { sessionBytes: number };
+    const state = new InMemoryFiles();
+    const files = ['src/link.py', 'src/run.py'];
+    state.write(
+      COMMITTED,
+      files.map((file) => `100644 blob ${SHA} ${scans.sessionBytes}\t${file}\0`).join(''),
+    );
+    const repository = new InMemoryFiles();
+    const area = { id: 'steps', files: '^src/', everyDays: 7 };
+    repository.write(SCANS, JSON.stringify({ ...scans, areas: [area] }));
+    repository.write(RHYTHM, readFileSync(join(ROOT, RHYTHM), 'utf8'));
+    const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
+    assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
+    const { parts } = JSON.parse(state.read(PARTS)!) as { parts: Record<string, string[]> };
+    assert.deepEqual(parts, { 'steps 1': ['src/link.py'], 'steps 2': ['src/run.py'] });
+    assert.ok(part in parts, `the choice holds no part "${part}"`);
+    put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
+  },
+);
 
 /** The runs of the scan as GitHub lists them, the last one first, each with its jobs. */
 interface Made {
@@ -798,6 +925,7 @@ function scansOfMain(...runs: Made[]): Record<string, Answer[]> {
     id,
     event: 'schedule',
     head_repository: { full_name: 'cdeust/architect-os' },
+    head_branch: 'main',
     created_at: at,
     updated_at: again ?? at,
     ...over,
@@ -819,6 +947,11 @@ function scansOfMain(...runs: Made[]): Record<string, Answer[]> {
 /** A list with 100 others before it. */
 const last = <T>(item: T, before: (rank: number) => T): T[] => [...range(100).map(before), item];
 const SCANNED: Record<string, () => Record<string, Answer[]>> = {
+  'main is still at the commit of the run': () => ({
+    ...scansOfMain(),
+    'commits/main': [ok({ sha: SHA })],
+  }),
+  'main is at a later commit': () => ({ ...scansOfMain(), 'commits/main': [ok({ sha: LATER_SHA })] }),
   'no other run was made': () => scansOfMain(),
   'this run asked one, in an attempt before': () => scansOfMain({ id: 900, at: AFTER_CHOICE }),
   'a run asked one before the choice': () => scansOfMain({ at: BEFORE_CHOICE }),
@@ -855,6 +988,57 @@ Given('a scan of main where {}', function (what: string) {
 When('a session about the part {string} is asked for', function (part: string) {
   run(sceneOf(this), 'admit', { PART: part });
 });
+When(
+  'a session about the part {string} is asked for, in attempt {int} of its run',
+  function (part: string, attempt: number) {
+    run(sceneOf(this), 'admit', { PART: part, GITHUB_RUN_ATTEMPT: String(attempt) });
+  },
+);
+
+/** No compression makes random bytes shorter: this text alone is longer than a variable. */
+const long = (): Finding => finding({ description: randomBytes(VARIABLE_BYTES).toString('base64') });
+const FOUND: Record<string, () => Finding[]> = {
+  nothing: () => [],
+  'one flaw': () => [finding()],
+  'a flaw no variable holds and then nothing': () => [long()],
+  'a flaw no variable holds and then one flaw': () => [long(), finding()],
+};
+When('the first session of the scan finds {}', function (what: string) {
+  const scene = sceneOf(this);
+  run(scene, 'pack', answered(scene, structured({ candidates: FOUND[what]!() })));
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+});
+Then(
+  'the pass sends {}, has {} to judge, leaves something out and says that a flaw is in no alert',
+  function (others: string, left: string) {
+    const { candidates, ...said } = outputs(sceneOf(this));
+    assert.deepEqual(unpacked('candidates', candidates!), FOUND[others]!());
+    assert.deepEqual(said, { none: String(left === 'nothing'), left: 'true', unsent: 'true' });
+  },
+);
+Then('there is {} to judge', function (what: string) {
+  assert.equal(outputs(sceneOf(this))['none'], String(what === 'nothing'));
+});
+Then('the verdicts are an empty list, without an answer of a second session', function () {
+  const scene = sceneOf(this);
+  run(scene, 'judge', { ANSWER: '', NONE: outputs(scene)['none']! });
+  assert.deepEqual([scene.ran.status, scene.ran.stdout, scene.ran.stderr], [0, '', '']);
+  assert.deepEqual(unpacked('verdicts', outputs(scene)['verdicts']!), []);
+});
+/**
+ * The three jobs in a row, each given what GitHub hands from the one before. The candidates are a secret of the job
+ * that writes the verdicts: an output that holds one is never sent (docs.github.com, "Workflow syntax",
+ * `jobs.<job_id>.outputs`), and the next job reads an empty text in its place.
+ */
+When('its verdicts are written and published, each job given what GitHub hands it', function () {
+  const scene = sceneOf(this);
+  const { candidates, none } = outputs(scene) as { candidates: string; none: string };
+  run(scene, 'judge', { ANSWER: '', NONE: none });
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+  const verdicts = outputs(scene)['verdicts']!;
+  rmSync(join(scene.root, 'outputs'));
+  run(scene, 'publish', { CANDIDATES: candidates, VERDICTS: verdicts.includes(candidates) ? '' : verdicts });
+});
 Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: string) {
   const scene = sceneOf(this);
   const read = said === 'read';
@@ -863,28 +1047,165 @@ Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: s
   assert.deepEqual(outputs(scene), { read: String(read) });
 });
 
+Then(
+  /^after a reading that ended "(.*)" and left "(.*)", and a report that ended "(.*)" and says again "(.*)", the part is (\w+)$/,
+  function (SCAN: string, LEFT: string, REPORT: string, AGAIN: string, end: string) {
+    const scene = newScene(this, '');
+    run(scene, 'end', { SCAN, LEFT, REPORT, AGAIN });
+    assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+    assert.deepEqual(JSON.parse(scene.ran.stdout), { event: 'scan-ended', part: 'steps 2', end });
+    assert.deepEqual(outputs(scene), { end });
+  },
+);
+
+/** Each line of the tables asked of the reader by its facts: what it does not answer as the line does. */
+const ASK = `
+import importlib.util, json, pathlib, sys
+spec = importlib.util.spec_from_file_location("decisions", sys.argv[1])
+decisions = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(decisions)
+asked, wrong = 0, []
+for program in sys.argv[2:]:
+    titles = {}
+    for line in (decisions.TABLES / f"{program}.tsv").read_text().splitlines():
+        name, *cells, answer = line.split("\\t")
+        if name not in titles:
+            titles[name] = cells
+            continue
+        asked += 1
+        facts = {fact: cell == "1" for fact, cell in zip(titles[name], cells, strict=True)}
+        if decisions.decide(program, name, **facts) != answer:
+            wrong.append(line)
+print(json.dumps([asked, wrong]))
+`;
+Then(
+  'the script gives the answer of each line of {string}, {string} and {string}',
+  (waits: string, report: string, rhythm: string) => {
+    const programs = [waits, report, rhythm];
+    const script = join(ROOT, '.github/claude/decisions.py');
+    const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', ASK, script, ...programs], {
+      encoding: 'utf8',
+    });
+    assert.equal(stderr, '');
+    const lines = programs.flatMap((program) =>
+      readFileSync(join(ROOT, `rattle/tables/${program}.tsv`), 'utf8')
+        .split('\n')
+        .filter((line) => line !== '' && !line.endsWith('\tanswer')),
+    );
+    assert.deepEqual(JSON.parse(stdout), [lines.length, []]);
+  },
+);
+/** What becomes of the table of the rhythm in a copy of the script and of what it reads. */
+const TABLES_CHANGED: Record<string, (table: string) => string | undefined> = {
+  'no table of the rhythm': () => undefined,
+  'a table without one of its lines': (table) => table.replace('end\t1\t1\t1\t1\twhole\n', ''),
+  'a table whose facts are in another order': (table) =>
+    table.replace('end\tread\thanded_over', 'end\thanded_over\tread'),
+};
+Then(/^with (.+) the script exits 3 and says only "(.+)"$/, function (what: string, said: string) {
+  const scene = newScene(this, '');
+  for (const folder of ['claude', 'claude-scan', 'claude-security-review']) {
+    cpSync(join(ROOT, '.github', folder), join(scene.root, '.github', folder), { recursive: true });
+  }
+  const committed = readFileSync(join(ROOT, RHYTHM), 'utf8');
+  const changed = TABLES_CHANGED[what]!(committed);
+  assert.notEqual(changed, committed);
+  if (changed !== undefined) put(scene, RHYTHM, changed);
+  const read = { SCAN: 'success', LEFT: 'false', REPORT: 'success', AGAIN: 'false' };
+  run(scene, 'end', read, join(scene.root, '.github/claude-scan/report.py'));
+  assert.deepEqual(scene.ran, { status: 3, stdout: '', stderr: `${said}\n` });
+  assert.deepEqual(outputs(scene), {});
+});
+
 /** `pause` alone, at a clock that says 1000: the script would wait for that long. */
 const PAUSE = `
 import importlib.util, json, sys, time
 spec = importlib.util.spec_from_file_location("report", sys.argv[1])
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
-time.time = lambda: 1000
-print(json.dumps(report.pause(int(sys.argv[2]), json.loads(sys.argv[3]))))
+clock = [1000]
+time.time = time.monotonic = lambda: clock[0]
+patience, asked = report.Patience(), []
+for status, headers, text in json.loads(sys.argv[2]):
+    asked.append(patience.pause(status, headers, text))
+    clock[0] += asked[-1] or 0
+print(json.dumps(asked))
 `;
 Then(
   /^a call that ends with status (\d+) and (.+) is made again after (\d+) seconds$/,
   function (status: string, headers: string, seconds: string) {
-    assert.equal(pauseOf(status, headers), Number(seconds));
+    assert.deepEqual(pausesOf([Number(status), headers]), [Number(seconds)]);
   },
 );
-Then(/^a call that ends with status (\d+) and (.+) is not made again$/, function (status, headers) {
-  assert.equal(pauseOf(status as string, headers as string), null);
+const LIMIT = JSON.stringify({
+  message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
 });
-function pauseOf(status: string, headers: string): unknown {
-  const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', PAUSE, SCRIPT, status, headers], {
-    encoding: 'utf8',
-  });
+const NO_TIME = '{"x-ratelimit-remaining": "9"}';
+Then(
+  /^a call that meets a limit without a time, with status (\d+), is made again after "(.+)" seconds, then no more$/,
+  function (status: string, seconds: string) {
+    const waits = seconds.split(' ').map(Number);
+    const refused: Refused = [Number(status), NO_TIME, LIMIT];
+    assert.deepEqual(pausesOf(...Array<Refused>(waits.length + 1).fill(refused)), [...waits, null]);
+  },
+);
+/** What GitHub answers a call that goes on failing, and the waits: `null` is the end. */
+const LASTING: Record<string, { refusals: Refused[]; waits: (number | null)[] }> = {
+  'a limit that says when, each time': {
+    refusals: Array<Refused>(5).fill([403, '{"retry-after": "900"}', LIMIT]),
+    waits: [900, 900, 900, 900, null],
+  },
+  'limits that say when and limits that do not': {
+    refusals: [
+      [403, '{"retry-after": "900"}', LIMIT],
+      [429, NO_TIME],
+      [403, '{"retry-after": "1500"}', LIMIT],
+      [403, NO_TIME, LIMIT],
+      [429, '{"retry-after": "1021"}'],
+      [429, '{"retry-after": "1020"}'],
+      [429, NO_TIME],
+    ],
+    waits: [900, 60, 1500, 120, null, 1020, null],
+  },
+  'a limit that says when beside the limit of the hour': {
+    refusals: [
+      [403, '{"retry-after": "5400", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "4599"}'],
+      [429, '{"retry-after": "1800"}'],
+      [429, '{"retry-after": "1"}'],
+    ],
+    waits: [5400, 1800, null],
+  },
+  'the limit of the hour, over each time': {
+    refusals: Array<Refused>(1801).fill([403, '{"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}']),
+    waits: [...Array<number>(1800).fill(4), null],
+  },
+  'a limit that ends past the hour': { refusals: [[403, '{"retry-after": "3601"}']], waits: [null] },
+  'no answer, 900 times': {
+    refusals: Array<Refused>(901).fill([0, '{}']),
+    waits: [...Array<number>(900).fill(4), null],
+  },
+  'the limit of the hour, then one without a time': {
+    refusals: [
+      [403, '{"x-ratelimit-remaining": "0", "x-ratelimit-reset": "4599"}'],
+      ...Array<Refused>(6).fill([429, NO_TIME]),
+    ],
+    waits: [3600, 60, 120, 240, 480, 960, null],
+  },
+};
+Then(/^a call that meets (.+) waits no longer than it has, each wait a whole one$/, function (what: string) {
+  const lasting = LASTING[what];
+  assert.ok(lasting !== undefined, `nothing GitHub answers is named "${what}"`);
+  assert.deepEqual(pausesOf(...lasting.refusals), lasting.waits);
+});
+Then(/^a call that ends with status (\d+) and (.+) is not made again$/, function (status, headers) {
+  assert.deepEqual(pausesOf([Number(status), headers as string]), [null]);
+});
+type Refused = [status: number, headers: string, text?: string];
+/** The pause after each of the answers of one call, on a clock that the pauses alone move. */
+function pausesOf(...refusals: Refused[]): unknown {
+  const answers = refusals.map(([status, headers, text = '{}']) => [status, JSON.parse(headers), text]);
+  const args = ['-I', '-B', '-c', PAUSE, SCRIPT, JSON.stringify(answers)];
+  const { stdout, stderr } = spawnSync('python3', args, { encoding: 'utf8' });
   assert.equal(stderr, '');
   return JSON.parse(stdout);
 }

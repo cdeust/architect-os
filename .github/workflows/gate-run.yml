@@ -1,7 +1,8 @@
-# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict,
-# then the receipt of the run. A reusable workflow: the two entries of the gate, gate.yml for pull requests and
-# gate-push.yml for pushes, hold one job that calls this file, and one job per required check that repeats what this
-# file says of its verdict (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
+# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, proof of
+# the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate,
+# gate.yml for pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per required
+# check that repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
+# docs/design/journal/206.md).
 # No secret, no cache, no input: nothing a caller writes reaches a job of this file. The commit a job judges is the one
 # GitHub checks out for the event of the run, and the tree it runs is that commit's: this file fixes which jobs run and
 # what the receipt says, never what the scripts of the judged tree do.
@@ -195,12 +196,18 @@ jobs:
     with:
       lane: ${{ matrix.lane }}
 
+  # The programs of rattle/ are proved beside the suite, and their tables compared with the committed ones that the hosts
+  # read (docs/design/journal/430.md).
+  gate-linux-proof:
+    name: gate-linux-proof
+    uses: ./.github/workflows/gate-proof.yml
+
   gate-linux:
     name: gate-linux
     runs-on: ubuntu-24.04
     env:
       AOS_GATE_JOB: gate-linux
-    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]
+    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-proof]
     if: ${{ always() }}
     steps:
       - name: Require all producers
@@ -209,8 +216,11 @@ jobs:
           CUCUMBER_RESULT: ${{ needs.gate-linux-cucumber.result }}
           PLAN_RESULT: ${{ needs.gate-linux-plan.result }}
           LANES_RESULT: ${{ needs.gate-linux-lane.result }}
+          PROOF_RESULT: ${{ needs.gate-linux-proof.result }}
         # A plan job that failed or was cancelled leaves the lanes skipped: every result but success is red here.
-        run: test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success
+        run: >-
+          test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success
+          && test "$PROOF_RESULT" = success
 
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

@@ -1,0 +1,297 @@
+-- What becomes of what a scan found.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.scan_report.types use
+    Again, Age, Alert, All, Candidate, Clean, Current, Doubted, Earlier, Failed, Fate, FlawUnsent,
+    Found, Handover, Late, Leave, Made, Mark, New, Notice, Owner, Packing, Pass, Pending, Queue,
+    Raised, Ranks, Refused, Refuted, Repeated, RestWaits, Status, TakeOver, Taken, Told, Unjudged,
+    Unplaced, Unproven, Untold, Upload, Verdicts
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub handover : Packing → Handover
+handover it = cond it.each_fits_alone (cond it.all_that_fit_sent All RestWaits) FlawUnsent
+
+abbrev pub verdicts : Ranks → Verdicts
+verdicts it = cond it.one_each (cond it.all_known Taken Refused) Refused
+
+abbrev pub fate : Candidate → Fate
+fate it =
+    cond it.judged (cond it.refuted Refuted (cond it.confirmed (cond it.sure placed Doubted) Unproven)) Unjudged where
+  placed : Fate
+  placed =
+      cond it.in_the_area
+        (cond it.line_found (cond it.known (cond it.more_serious Raised Repeated) New) Unplaced)
+        Unplaced
+
+abbrev pub age : Earlier → Age
+age it = cond it.made (cond it.of_a_later_commit Late Current) Current
+
+abbrev pub pass : Found → Pass
+pass it = cond it.some_unjudged Again (cond it.some_new Again Clean)
+
+abbrev pub notice : Queue → Notice
+notice it = cond it.held (cond it.published (cond it.held_last Told Untold) Untold) Untold
+
+abbrev pub owner : Alert → Owner
+owner it = cond it.marked Leave (cond it.of_this_run Leave (cond it.told Mark TakeOver))
+
+abbrev pub upload : Status → Upload
+upload it = cond it.failed Failed (cond it.complete Made Pending)
+
+abbrev pub is_unjudged : Candidate → Bool
+is_unjudged it = elim (fate it) [
+    Unjudged ↦ true
+  | Refuted ↦ false
+  | Unproven ↦ false
+  | Doubted ↦ false
+  | Unplaced ↦ false
+  | Repeated ↦ false
+  | Raised ↦ false
+  | New ↦ false
+  ]
+
+abbrev pub is_judged : Candidate → Bool
+is_judged it = it.judged
+
+-- What the script writes in an alert of its own.
+abbrev pub is_written : Fate → Bool
+is_written it = elim it [
+    New ↦ true
+  | Raised ↦ true
+  | Unjudged ↦ false
+  | Refuted ↦ false
+  | Unproven ↦ false
+  | Doubted ↦ false
+  | Unplaced ↦ false
+  | Repeated ↦ false
+  ]
+
+abbrev pub found_among : (candidates : List Candidate) → (some_new : Bool) → Found
+found_among candidates some_new = record {
+  some_unjudged = is_over 0 (each is_unjudged candidates);
+  some_new = some_new;
+}
+
+-- ---- The table
+
+abbrev pub handover_name : Handover → List ℕ
+handover_name All = ascii "all"
+handover_name RestWaits = ascii "rest_waits"
+handover_name FlawUnsent = ascii "flaw_unsent"
+
+abbrev pub verdicts_name : Verdicts → List ℕ
+verdicts_name Taken = ascii "taken"
+verdicts_name Refused = ascii "refused"
+
+abbrev pub fate_name : Fate → List ℕ
+fate_name Unjudged = ascii "unjudged"
+fate_name Refuted = ascii "refuted"
+fate_name Unproven = ascii "unproven"
+fate_name Doubted = ascii "doubted"
+fate_name Unplaced = ascii "unplaced"
+fate_name Repeated = ascii "repeated"
+fate_name Raised = ascii "raised"
+fate_name New = ascii "new"
+
+abbrev pub age_name : Age → List ℕ
+age_name Current = ascii "current"
+age_name Late = ascii "late"
+
+abbrev pub pass_name : Pass → List ℕ
+pass_name Clean = ascii "clean"
+pass_name Again = ascii "again"
+
+abbrev pub notice_name : Notice → List ℕ
+notice_name Told = ascii "told"
+notice_name Untold = ascii "untold"
+
+abbrev pub owner_name : Owner → List ℕ
+owner_name Leave = ascii "leave"
+owner_name Mark = ascii "mark"
+owner_name TakeOver = ascii "take_over"
+
+abbrev pub upload_name : Upload → List ℕ
+upload_name Pending = ascii "pending"
+upload_name Made = ascii "made"
+upload_name Failed = ascii "failed"
+
+abbrev pub handover_cells : Packing → List Bool
+handover_cells it = [ it.each_fits_alone, it.all_that_fit_sent ]
+
+abbrev pub handover_of : (cells : List Bool) → Packing
+handover_of cells = record {
+  each_fits_alone = get_or cells 0 false;
+  all_that_fit_sent = get_or cells 1 false;
+}
+
+abbrev pub handover_answer : (cells : List Bool) → List ℕ
+handover_answer cells = handover_name (handover (handover_of cells))
+
+abbrev pub handover_section : Section
+handover_section = record {
+  name = ascii "handover\t";
+  title = ascii "each_fits_alone\tall_that_fit_sent\tanswer";
+  columns = 2;
+  answer = handover_answer;
+}
+
+abbrev pub verdicts_cells : Ranks → List Bool
+verdicts_cells it = [ it.one_each, it.all_known ]
+
+abbrev pub verdicts_of : (cells : List Bool) → Ranks
+verdicts_of cells = record {
+  one_each = get_or cells 0 false;
+  all_known = get_or cells 1 false;
+}
+
+abbrev pub verdicts_answer : (cells : List Bool) → List ℕ
+verdicts_answer cells = verdicts_name (verdicts (verdicts_of cells))
+
+abbrev pub verdicts_section : Section
+verdicts_section = record {
+  name = ascii "verdicts\t";
+  title = ascii "one_each\tall_known\tanswer";
+  columns = 2;
+  answer = verdicts_answer;
+}
+
+abbrev pub fate_cells : Candidate → List Bool
+fate_cells it =
+    [ it.judged, it.confirmed, it.refuted, it.sure, it.in_the_area, it.line_found, it.known,
+      it.more_serious ]
+
+abbrev pub fate_of : (cells : List Bool) → Candidate
+fate_of cells = record {
+  judged = get_or cells 0 false;
+  confirmed = get_or cells 1 false;
+  refuted = get_or cells 2 false;
+  sure = get_or cells 3 false;
+  in_the_area = get_or cells 4 false;
+  line_found = get_or cells 5 false;
+  known = get_or cells 6 false;
+  more_serious = get_or cells 7 false;
+}
+
+abbrev pub fate_answer : (cells : List Bool) → List ℕ
+fate_answer cells = fate_name (fate (fate_of cells))
+
+abbrev pub fate_section : Section
+fate_section = record {
+  name = ascii "fate\t";
+  title = ascii "judged\tconfirmed\trefuted\tsure\tin_the_area\tline_found\tknown\tmore_serious\tanswer";
+  columns = 8;
+  answer = fate_answer;
+}
+
+abbrev pub age_cells : Earlier → List Bool
+age_cells it = [ it.made, it.of_a_later_commit ]
+
+abbrev pub age_of : (cells : List Bool) → Earlier
+age_of cells = record {
+  made = get_or cells 0 false;
+  of_a_later_commit = get_or cells 1 false;
+}
+
+abbrev pub age_answer : (cells : List Bool) → List ℕ
+age_answer cells = age_name (age (age_of cells))
+
+abbrev pub age_section : Section
+age_section = record {
+  name = ascii "age\t";
+  title = ascii "made\tof_a_later_commit\tanswer";
+  columns = 2;
+  answer = age_answer;
+}
+
+abbrev pub pass_cells : Found → List Bool
+pass_cells it = [ it.some_unjudged, it.some_new ]
+
+abbrev pub pass_of : (cells : List Bool) → Found
+pass_of cells = record {
+  some_unjudged = get_or cells 0 false;
+  some_new = get_or cells 1 false;
+}
+
+abbrev pub pass_answer : (cells : List Bool) → List ℕ
+pass_answer cells = pass_name (pass (pass_of cells))
+
+abbrev pub pass_section : Section
+pass_section = record {
+  name = ascii "pass\t";
+  title = ascii "some_unjudged\tsome_new\tanswer";
+  columns = 2;
+  answer = pass_answer;
+}
+
+abbrev pub notice_cells : Queue → List Bool
+notice_cells it = [ it.held, it.published, it.held_last ]
+
+abbrev pub notice_of : (cells : List Bool) → Queue
+notice_of cells = record {
+  held = get_or cells 0 false;
+  published = get_or cells 1 false;
+  held_last = get_or cells 2 false;
+}
+
+abbrev pub notice_answer : (cells : List Bool) → List ℕ
+notice_answer cells = notice_name (notice (notice_of cells))
+
+abbrev pub notice_section : Section
+notice_section = record {
+  name = ascii "notice\t";
+  title = ascii "held\tpublished\theld_last\tanswer";
+  columns = 3;
+  answer = notice_answer;
+}
+
+abbrev pub owner_cells : Alert → List Bool
+owner_cells it = [ it.marked, it.of_this_run, it.told ]
+
+abbrev pub owner_of : (cells : List Bool) → Alert
+owner_of cells = record {
+  marked = get_or cells 0 false;
+  of_this_run = get_or cells 1 false;
+  told = get_or cells 2 false;
+}
+
+abbrev pub owner_answer : (cells : List Bool) → List ℕ
+owner_answer cells = owner_name (owner (owner_of cells))
+
+abbrev pub owner_section : Section
+owner_section = record {
+  name = ascii "owner\t";
+  title = ascii "marked\tof_this_run\ttold\tanswer";
+  columns = 3;
+  answer = owner_answer;
+}
+
+abbrev pub upload_cells : Status → List Bool
+upload_cells it = [ it.complete, it.failed ]
+
+abbrev pub upload_of : (cells : List Bool) → Status
+upload_of cells = record {
+  complete = get_or cells 0 false;
+  failed = get_or cells 1 false;
+}
+
+abbrev pub upload_answer : (cells : List Bool) → List ℕ
+upload_answer cells = upload_name (upload (upload_of cells))
+
+abbrev pub upload_section : Section
+upload_section = record {
+  name = ascii "upload\t";
+  title = ascii "complete\tfailed\tanswer";
+  columns = 2;
+  answer = upload_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ handover_section, verdicts_section, fate_section, age_section, pass_section, notice_section,
+        owner_section, upload_section ]

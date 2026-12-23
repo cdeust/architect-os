@@ -26,6 +26,8 @@ jobs:
     name: Select
     if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # A limit of GitHub lasts an hour at most, and is waited for ("Rate limits for the REST API", docs.github.com).
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: read # the runs and the jobs of this workflow

@@ -2,6 +2,7 @@
 // A run nobody let finish, a job no runner took and a dispatch for another commit judged nothing: they are counted
 // apart and said, never read as a pass or as a failure.
 import { BandsRefusal, type Metric } from './bands.js';
+import type { Decide } from './decision.js';
 
 export interface GateRun {
   readonly id: string;
@@ -43,13 +44,19 @@ export const jobsThatRan = (jobs: readonly GateJob[]): GateJob[] =>
 /**
  * Whether a run was started from the workflow file of the branch itself. A pull request may rewrite that file, and one
  * of a fork may come from a branch of the same name: GitHub lists such a run under the same workflow, and its author
- * chose what it says.
+ * chose what it says. `decide` is that of `rattle/scan_rhythm`.
  */
 export const madeBy = (
+  decide: Decide,
   run: GateRun,
   { repository, branch }: Pick<Metric, 'repository' | 'branch'>,
   events: readonly string[],
-): boolean => run.repository === repository && run.branch === branch && events.includes(run.event);
+): boolean =>
+  decide('origin', {
+    same_repository: run.repository === repository,
+    same_branch: run.branch === branch,
+    known_event: events.includes(run.event),
+  }) === 'counted';
 
 export type Unjudged = 'cancelled' | 'no-runner' | 'other-commit';
 export type Judgement =

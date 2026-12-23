@@ -4,15 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { AGAIN, PUBLISH, SCAN, SCAN_STEP } from '../../tools/watch/src/application/scan.js';
+import { SCAN, SCAN_STEP, WHOLE, WHOLE_STEP } from '../../tools/watch/src/application/scan.js';
 import { filesOf } from '../../tools/watch/src/domain/scan.js';
 import { COMMITTED, PARTS, SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { parseScans } from '../../tools/watch/src/infrastructure/scan-schema.js';
 import { ROOT, Then } from './helpers.js';
-import { OLD_COMMIT, SCAN as WORKFLOW, SCAN_PART, SCAN_REPORT } from './scan-caller.js';
+import { OLD_COMMIT, SCAN as WORKFLOW, SCAN_PART, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
 
 /**
- * The hosted part of the recurring scan (docs/design/journal/421.md): the names its three workflows share with
+ * The hosted part of the recurring scan (docs/design/journal/421.md): the names its four workflows share with
  * the code that counts them, and the instructions its first session reads. Its script is in scan-report.ts.
  */
 
@@ -29,7 +29,7 @@ interface Step {
 }
 interface Workflow {
   concurrency?: unknown;
-  jobs: Record<string, { name?: string; steps?: Step[] }>;
+  jobs: Record<string, { name?: string; 'timeout-minutes'?: number; steps?: Step[] }>;
 }
 const QUEUE = 'watch-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.part }}';
 const LIST = { name: '${{ inputs.list }}', path: '${{ runner.temp }}/scan' };
@@ -49,22 +49,42 @@ const artifacts = (steps: Steps, action: string): unknown[] =>
     .map((step) => step.with);
 
 type Texts = Record<string, string>;
+const FILES = [WORKFLOW, SCAN_PART, SCAN_REPORT, SCAN_PUBLISH];
 function assertAgrees(texts: Texts): void {
-  const [caller, part, report] = [WORKFLOW, SCAN_PART, SCAN_REPORT].map(
-    (file) => parse(texts[file]!) as Workflow,
-  ) as [Workflow, Workflow, Workflow];
+  const [caller, part, report, publication] = FILES.map((file) => parse(texts[file]!) as Workflow) as [
+    Workflow,
+    Workflow,
+    Workflow,
+    Workflow,
+  ];
   const { select } = caller.jobs;
-  const { scan, again, hold } = part.jobs;
+  const { scan, whole, unsent, hold } = part.jobs;
   const { validate, publish } = report.jobs;
+  const { alerts } = publication.jobs;
   // One run at a time: two of them would each pick the same parts.
   assert.deepEqual(caller.concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
   // The name GitHub gives a job of a called workflow: that of the calling job, then its own.
-  const names = [scan?.name, `${part.jobs['report']?.name} / ${publish?.name}`, again?.name];
-  assert.deepEqual(names, [SCAN, PUBLISH, AGAIN]);
+  assert.deepEqual([scan?.name, whole?.name], [SCAN, WHOLE]);
+  assert.equal(whole?.steps?.at(-1)?.name, WHOLE_STEP);
   const models = (scan?.steps ?? []).filter((step) => step.uses?.startsWith('anthropics/') === true);
   assert.deepEqual(
     models.map(({ name }) => name),
     [SCAN_STEP],
+  );
+  // `report.py publish` looks for the jobs that published a reading and told the owner of it, by their names.
+  const script = readFileSync(join(ROOT, FOLDER, 'report.py'), 'utf8');
+  const named = (name: string): string | undefined => new RegExp(`^${name} = "(.+)"$`, 'm').exec(script)?.[1];
+  assert.deepEqual(
+    [named('PUBLISH'), named('HOLD')],
+    [`${part.jobs['report']?.name} / ${publish?.name} / ${alerts?.name}`, hold?.name],
+    'the jobs the script looks for',
+  );
+  // GitHub's own limit is six hours. A job with no model says how long it may last: a call GitHub never answers would
+  // hold it, and with it the publications of the area that wait.
+  const own = [select, alerts, whole, unsent, hold].map((job) => job?.['timeout-minutes']);
+  assert.ok(
+    own.every((minutes) => Number.isInteger(minutes)),
+    `a job without a model has no time limit: ${own.join(', ')}`,
   );
   assert.deepEqual([entries(select?.steps, 'select'), entries(hold?.steps, 'hold')], [1, 1]);
   const lists = (select?.steps ?? []).map(({ run }) => run ?? '').join('\n');
@@ -83,22 +103,21 @@ function assertAgrees(texts: Texts): void {
     ['scan-parts-${{ github.run_attempt }}', QUEUE],
   );
   assert.deepEqual(
-    [scan, validate, publish].map((job) => artifacts(job?.steps, 'download')),
+    [scan, validate, alerts].map((job) => artifacts(job?.steps, 'download')),
     [[LIST], [LIST], [LIST]],
   );
   // What reads the list: `admit` twice, `prepare` and `publish`.
-  const reads = [scan, validate, publish]
+  const reads = [scan, validate, alerts]
     .flatMap((job) => job?.steps ?? [])
     .flatMap(({ env }) => env?.['PARTS'] ?? []);
   assert.deepEqual(reads, Array<string>(4).fill(`${LIST.path}/${PARTS}`));
   assert.deepEqual(
-    [scan, validate, publish].map((job) => commands(job?.steps)),
+    [scan, validate, alerts].map((job) => commands(job?.steps)),
     [['admit', 'prepare', 'pack'], ['admit', 'unpack', 'judge'], ['publish']],
   );
-  for (const job of [scan, validate, publish]) assert.deepEqual(job?.steps?.[0], DEBUG);
+  for (const job of [scan, validate, alerts]) assert.deepEqual(job?.steps?.[0], DEBUG);
 }
-const texts = (): Texts =>
-  Object.fromEntries([WORKFLOW, SCAN_PART, SCAN_REPORT].map((file) => [file, committed(file)]));
+const texts = (): Texts => Object.fromEntries(FILES.map((file) => [file, committed(file)]));
 
 Then('the workflows of the scan agree with its code on every name they share', function () {
   assertAgrees(texts());
@@ -133,17 +152,21 @@ Then('a rerun of all the jobs of the scan is {} when main is {}', function (outc
 });
 
 const REFUSAL = '      - name: Refuse a run with debug logging\n';
-const last = (text: string, find: string, replace: string): string => {
-  const index = text.lastIndexOf(find);
-  return text.slice(0, index) + replace + text.slice(index + find.length);
-};
-/** The file changed, and the change: the first place that holds the text unless it says the last. */
-const CHANGES: Record<string, [string, string, string, 'last'?]> = {
+/** The file changed, and the change. */
+const CHANGES: Record<string, [string, string, string]> = {
   'another name for the job of the model': [SCAN_PART, `name: ${SCAN}\n`, 'name: Read\n'],
   'another name for the step of the model': [SCAN_PART, `name: ${SCAN_STEP}`, 'name: Ask Claude'],
   'another name for the job that reports': [SCAN_PART, 'name: Report\n', 'name: Publish\n'],
-  'another name for the job that publishes': [SCAN_REPORT, 'name: Publish\n', 'name: Alerts\n'],
-  'another name for the job that asks for another pass': [SCAN_PART, `name: ${AGAIN}\n`, 'name: Once more\n'],
+  'another name for the job that asks for the publication': [SCAN_REPORT, 'name: Publish\n', 'name: Send\n'],
+  'another name for the job that publishes': [SCAN_PUBLISH, 'name: Alerts\n', 'name: Send\n'],
+  'another name for the job that says a part was read whole': [SCAN_PART, `name: ${WHOLE}\n`, 'name: Done\n'],
+  'another name for the step that says a part was read whole': [
+    SCAN_PART,
+    `name: ${WHOLE_STEP}`,
+    'name: Say it',
+  ],
+  'another name for the job that tells the owner': [SCAN_PART, 'name: Hold\n', 'name: Tell\n'],
+  'a publication that may wait for ever': [SCAN_PUBLISH, '    timeout-minutes: 120\n', ''],
   'another name for the queue': [SCAN_PART, 'name: watch-intent-', 'name: scan-intent-'],
   'one name for the intents of all its parts': [SCAN_PART, 'attempt }}-${{ inputs.part }}', 'attempt }}'],
   'a list of files under another name': [WORKFLOW, `state/${COMMITTED}`, 'state/files.txt'],
@@ -154,14 +177,15 @@ const CHANGES: Record<string, [string, string, string, 'last'?]> = {
   'a validation that does not ask what other runs read': [SCAN_REPORT, 'report.py admit', 'report.py unpack'],
   'the two runs side by side': [WORKFLOW, '  cancel-in-progress: false\n', ''],
   'a session that goes on under debug logging': [SCAN_PART, REFUSAL, '      - name: Go on\n'],
-  'a publisher that goes on under debug logging': [SCAN_REPORT, REFUSAL, '      - name: Go on\n', 'last'],
+  'a judge that goes on under debug logging': [SCAN_REPORT, REFUSAL, '      - name: Go on\n'],
+  'a publisher that goes on under debug logging': [SCAN_PUBLISH, REFUSAL, '      - name: Go on\n'],
 };
 Then('a workflow of the scan with {} is refused', function (change: string) {
-  const [file, find, replace, place] = CHANGES[change] ?? [];
+  const [file, find, replace] = CHANGES[change] ?? [];
   assert.ok(file !== undefined && find !== undefined && replace !== undefined, `no change named "${change}"`);
   const text = committed(file);
   assert.ok(text.includes(find), `the committed workflow no longer has: ${find}`);
-  const changed = place === 'last' ? last(text, find, replace) : text.replace(find, () => replace);
+  const changed = text.replace(find, () => replace);
   assert.throws(() => assertAgrees({ ...texts(), [file]: changed }), assert.AssertionError);
 });
 
@@ -262,3 +286,12 @@ Then(
     assert.deepEqual([...read, ...out].sort(), files.sort());
   },
 );
+Then('the area {string} of the scan reads {string}', function (id: string, path: string) {
+  const { areas, unscanned } = parseScans(readFileSync(join(ROOT, SCANS), 'utf8'));
+  assert.ok(existsSync(join(ROOT, path)), `${path} is not in the repository`);
+  const read = areas.filter((area) => filesOf(area, unscanned, [{ path }]).length > 0);
+  assert.deepEqual(
+    read.map((area) => area.id),
+    [id],
+  );
+});

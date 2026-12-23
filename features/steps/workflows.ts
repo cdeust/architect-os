@@ -82,21 +82,24 @@ export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml
  * How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there.
  */
 const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
+/** How it calls the proof of rattle/ (docs/design/journal/430.md), by the same rule. */
+const GATE_PROOF_CALL = './.github/workflows/gate-proof.yml';
 
 /**
- * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
- * from those jobs. A file that is not named calls no workflow.
+ * The workflows each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane and
+ * the proof from those jobs. A file that is not named calls no workflow.
  */
-const CALLED: Record<string, string> = {
+const CALLED: Record<string, string | string[]> = {
   'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
-  'gate-run.yml': GATE_LANE_CALL,
+  'gate-run.yml': [GATE_LANE_CALL, GATE_PROOF_CALL],
   // The draft that reverts a commit (docs/design/journal/406.md).
   'bands.yml': './.github/workflows/pull-request-delivery.yml',
   // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
   'codebase-scan.yml': './.github/workflows/codebase-scan-part.yml',
   'codebase-scan-part.yml': './.github/workflows/codebase-scan-report.yml',
+  'codebase-scan-report.yml': './.github/workflows/codebase-scan-publish.yml',
 };
 
 export function workflow(text: string): Workflow {
@@ -118,7 +121,10 @@ function assertPinned(text: string, file: string): void {
   for (const [id, { uses }] of Object.entries(workflow(text).jobs)) {
     const allowed = file === 'loop-stage.yml' ? loop[id] : CALLED[file];
     if (uses !== undefined)
-      assert.equal(uses, allowed, `a job of ${file} calls a workflow outside the closed list: ${uses}`);
+      assert.ok(
+        [allowed].flat().includes(uses),
+        `a job of ${file} calls a workflow outside the closed list: ${uses}`,
+      );
   }
 }
 
@@ -461,7 +467,14 @@ function assertSign(doc: Workflow, text: string): void {
 }
 
 /** The jobs of gate-run.yml that judge: every job but `sign`. */
-const JUDGING = ['gate-linux', 'gate-linux-cucumber', 'gate-linux-lane', 'gate-linux-plan', 'gate-macos'];
+const JUDGING = [
+  'gate-linux',
+  'gate-linux-cucumber',
+  'gate-linux-lane',
+  'gate-linux-plan',
+  'gate-linux-proof',
+  'gate-macos',
+];
 
 function assertGate(text: string, file: string): void {
   if (file !== GATE_RUN) return assertGateEntry(text, file);
@@ -496,14 +509,14 @@ function assertGate(text: string, file: string): void {
   assert.deepEqual(
     Object.keys(doc.jobs).sort(),
     [...JUDGING, 'sign'],
-    `the jobs of ${file} are not the five jobs of the gate and the job that signs its receipt`,
+    `the jobs of ${file} are not the six jobs of the gate and the job that signs its receipt`,
   );
   assertSign(doc, text);
   const judge = doc.jobs['gate-linux'];
   assert.deepEqual(
     judge?.needs,
-    ['gate-linux-cucumber', 'gate-linux-plan', 'gate-linux-lane'],
-    'the judge does not need the shards, the plan and the lanes',
+    ['gate-linux-cucumber', 'gate-linux-plan', 'gate-linux-lane', 'gate-linux-proof'],
+    'the judge does not need the shards, the plan, the lanes and the proof',
   );
   // The plan job announces the lanes; nothing may skip it, and nothing may let it fail unseen.
   const plan = doc.jobs['gate-linux-plan'];
@@ -566,6 +579,11 @@ function assertGate(text: string, file: string): void {
     { lane: '${{ matrix.lane }}' },
     'the lanes do not give gate-lane.yml their lane',
   );
+  assert.deepEqual(
+    doc.jobs['gate-linux-proof'],
+    { name: 'gate-linux-proof', uses: './.github/workflows/gate-proof.yml', steps: [] },
+    'the proof is not a call of gate-proof.yml, with no condition',
+  );
   assert.equal(doc.jobs['gate-linux']?.if, '${{ always() }}', 'the judge does not always run');
   const linuxSteps = doc.jobs['gate-linux']?.steps ?? [];
   assert.equal(linuxSteps[0]?.id, 'admission', 'the first step of the judge is not the admission');
@@ -580,13 +598,15 @@ function assertGate(text: string, file: string): void {
       CUCUMBER_RESULT: '${{ needs.gate-linux-cucumber.result }}',
       PLAN_RESULT: '${{ needs.gate-linux-plan.result }}',
       LANES_RESULT: '${{ needs.gate-linux-lane.result }}',
+      PROOF_RESULT: '${{ needs.gate-linux-proof.result }}',
     },
-    'the admission does not read the results of the shards, the plan and the lanes',
+    'the admission does not read the results of the shards, the plan, the lanes and the proof',
   );
   assert.equal(
     linuxSteps[0]?.run,
-    'test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
-    'the admission does not require the success of the shards, the plan and the lanes',
+    'test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success ' +
+      '&& test "$PROOF_RESULT" = success',
+    'the admission does not require the success of the shards, the plan, the lanes and the proof',
   );
   assert.equal(linuxSteps[0]?.if, undefined, 'the admission has a condition');
   // The judge derives the plan from its own checkout before it downloads, and judges on that plan alone.
@@ -904,34 +924,59 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
     ],
     ['    needs: gate-linux-plan\n', '', /^the lanes do not need the plan job alone$/],
     [
+      'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-proof]',
+      'needs: [gate-linux-cucumber, gate-linux-lane, gate-linux-proof]',
+      /^the judge does not need the shards, the plan, the lanes and the proof$/,
+    ],
+    [
+      'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-proof]',
       'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]',
-      'needs: [gate-linux-cucumber, gate-linux-lane]',
-      /^the judge does not need the shards, the plan and the lanes$/,
+      /^the judge does not need the shards, the plan, the lanes and the proof$/,
+    ],
+    [
+      '&& test "$PROOF_RESULT" = success',
+      '',
+      /^the admission does not require the success of the shards, the plan, the lanes and the proof$/,
+    ],
+    [
+      'PROOF_RESULT: ${{ needs.gate-linux-proof.result }}',
+      'PROOF_RESULT: success',
+      /^the admission does not read the results of the shards, the plan, the lanes and the proof$/,
+    ],
+    [
+      '    name: gate-linux-proof\n',
+      "    name: gate-linux-proof\n    if: github.event_name == 'push'\n",
+      /^the proof is not a call of gate-proof.yml, with no condition$/,
+    ],
+    [
+      'uses: ./.github/workflows/gate-proof.yml',
+      'uses: ./.github/workflows/gate-lane.yml',
+      /^the proof is not a call of gate-proof.yml, with no condition$/,
     ],
     [
       ' && test "$PLAN_RESULT" = success',
       '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the proof$/,
     ],
     [
       ' && test "$LANES_RESULT" = success',
       '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the proof$/,
     ],
     [
       'test "$PLAN_RESULT" = success',
       'test "$PLAN_RESULT" != failure',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the proof$/,
     ],
     [
       'PLAN_RESULT: ${{ needs.gate-linux-plan.result }}',
       'PLAN_RESULT: success',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
+      /^the admission does not read the results of the shards, the plan, the lanes and the proof$/,
     ],
     [
       'LANES_RESULT: ${{ needs.gate-linux-lane.result }}',
       'LANES_RESULT: ${{ needs.gate-linux-plan.result }}',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
+      /^the admission does not read the results of the shards, the plan, the lanes and the proof$/,
     ],
     [
       'hosted.ts collect "$AOS_ANNOUNCED_LANES"',
@@ -998,12 +1043,18 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
 });
 
 Then(
-  'its Linux admission step, given the results {string}, {string} and {string}, exits {string}',
-  function (cucumber: string, plan: string, lanes: string, outcome: string) {
+  'its Linux admission step, given the results {string}, {string}, {string} and {string}, exits {string}',
+  function (cucumber: string, plan: string, lanes: string, proof: string, outcome: string) {
     const step = workflow(text(this)).jobs['gate-linux']?.steps[0];
     assert.equal(step?.id, 'admission');
     const result = spawnSync('/bin/sh', ['-e', '-c', step?.run as string], {
-      env: { PATH: '/usr/bin:/bin', CUCUMBER_RESULT: cucumber, PLAN_RESULT: plan, LANES_RESULT: lanes },
+      env: {
+        PATH: '/usr/bin:/bin',
+        CUCUMBER_RESULT: cucumber,
+        PLAN_RESULT: plan,
+        LANES_RESULT: lanes,
+        PROOF_RESULT: proof,
+      },
       encoding: 'utf8',
     });
     assert.equal(result.status === 0 ? 'green' : 'red', outcome, result.stderr);
@@ -1555,17 +1606,19 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
-  // Its name on the run is all it says: the part is read again (docs/design/journal/421.md).
-  'codebase-scan-part.yml': ['again'],
+  // It says that a flaw is in no alert (docs/design/journal/421.md).
+  'codebase-scan-part.yml': ['unsent'],
 };
 /**
- * The jobs that check out a tree to read it, for a model or for a script of the standard library of Python, and run no
- * command of a package: a closed list too.
+ * The jobs that check out a tree to read it, for a model, for a script of the standard library of Python or for the proof
+ * of rattle/, and run no command of a package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
+  'gate-proof.yml': ['proof'],
   'bands.yml': ['diagnose'],
-  'codebase-scan-part.yml': ['scan'],
-  'codebase-scan-report.yml': ['validate', 'publish'],
+  'codebase-scan-part.yml': ['scan', 'whole'],
+  'codebase-scan-report.yml': ['validate'],
+  'codebase-scan-publish.yml': ['alerts'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

@@ -1,9 +1,8 @@
 # The second half of one part of the recurring scan (codebase-scan-part.yml, docs/design/journal/421.md): a
-# session that did not write the findings judges them, then a script without a model publishes those it confirmed as
-# code scanning alerts.
+# session that did not write the findings judges them, then codebase-scan-publish.yml publishes those it confirmed.
 #
 # A file of its own for one reason: a value given to a called workflow under `secrets` is masked in every log of its
-# jobs, and the output of a job is not. The verdicts hold a rank, a word and a number: nothing of a finding.
+# jobs, and the output of a job is not.
 name: codebase-scan-report
 
 on:
@@ -16,6 +15,10 @@ on:
         type: string
         required: true
       list:
+        type: string
+        required: true
+      none:
+        description: Whether the first session found nothing, true or false
         type: string
         required: true
     secrets:
@@ -68,9 +71,9 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
-      # A run can be started again for thirty days without its first job, which had
-      # chosen the part. The model is asked again only when no other run read the part since: the candidates are then old.
-      - name: Ask whether another run read the part since
+      # A run can be started again for thirty days without its first job, which had chosen the part. The model is asked
+      # again only when main has not moved and no other run read the part since: the candidates are then old.
+      - name: Ask whether the part is still to read
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,10 +120,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --version
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
+      # With nothing to judge, the list of the verdicts is empty and no model is asked.
       - name: Ask Claude to prove each finding wrong
         id: validation
         if: >-
-          steps.due.outputs.read == 'true'
+          steps.due.outputs.read == 'true' && inputs.none == 'false'
           && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
@@ -142,7 +146,6 @@ jobs:
             - refuted: you found what stops it, or an exclusion or a precedent covers it.
             - unproven: you could not follow it to its end.
             - confidence: how sure you are of the verdict, from 0 to 1.
-            An empty list of candidates has an empty list of verdicts.
           claude_args: |
             --strict-mcp-config
             --permission-mode default
@@ -155,50 +158,24 @@ jobs:
         if: steps.due.outputs.read == 'true'
         env:
           ANSWER: ${{ steps.validation.outputs.execution_file }}
+          NONE: ${{ inputs.none }}
         run: python3 -I .github/claude-scan/report.py judge
 
-  # The only job that writes: no model, and a script of the commit of the run that trusts neither answer. Started again
-  # alone, it asks no model and gives the same alerts.
+  # The verdicts say how many flaws were proposed, confirmed and refuted: they go the way of the candidates, as a secret
+  # of one more called file. Given to a step from the output of a job, they were in the log of its environment.
   publish:
     name: Publish
     needs: validate
     if: needs.validate.outputs.read == 'true'
-    runs-on: ubuntu-24.04
     permissions:
+      actions: read # whether an earlier reading left its alerts in the queue of the owner
       contents: read
       security-events: write # the alerts of code scanning
-    outputs:
-      alerts: ${{ steps.publish.outputs.alerts }}
-      again: ${{ steps.publish.outputs.again }}
-    # Two parts of an area add to the same analysis, which the second reads after the first wrote it. source: `queue:
-    # max` keeps up to 100 of them in line, cancels none ("Control the concurrency of workflows and jobs",
-    # docs.github.com); a part past them is not published, so it is due again the next day.
-    concurrency:
-      group: codebase-scan-publish-${{ inputs.area }}
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - name: Refuse a run with debug logging
-        if: runner.debug == '1'
-        run: exit 1
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Read the files of the part
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.list }}
-          path: ${{ runner.temp }}/scan
-      - name: Publish the confirmed findings as alerts
-        id: publish
-        env:
-          CANDIDATES: ${{ secrets.CANDIDATES }}
-          VERDICTS: ${{ needs.validate.outputs.verdicts }}
-          PARTS: ${{ runner.temp }}/scan/scan-parts.json
-          PART: ${{ inputs.part }}
-          AREA: ${{ inputs.area }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I .github/claude-scan/report.py publish
+    uses: ./.github/workflows/codebase-scan-publish.yml
+    with:
+      part: ${{ inputs.part }}
+      area: ${{ inputs.area }}
+      list: ${{ inputs.list }}
+    secrets:
+      CANDIDATES: ${{ secrets.CANDIDATES }}
+      VERDICTS: ${{ needs.validate.outputs.verdicts }}

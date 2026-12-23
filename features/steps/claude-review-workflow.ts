@@ -677,8 +677,10 @@ export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
 const READ = "steps.part.outcome == 'success'";
 /** The condition of the engine of the security review: after the credential, its settings, its proof and its part. */
 export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
-/** The condition of the two sessions of the scan: a part another run read since is not read again (journal §421). */
-const SCAN_WAITS = `steps.due.outputs.read == 'true' && ${WAITS}`;
+/** The conditions of the two sessions of the scan: a part still to read, and something to judge (journal §421). */
+const SCAN_DUE = "steps.due.outputs.read == 'true'";
+const SCAN_WAITS = `${SCAN_DUE} && ${WAITS}`;
+const JUDGE_WAITS = `${SCAN_DUE} && inputs.none == 'false' && ${WAITS}`;
 const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
@@ -780,7 +782,11 @@ export const ACTIONS: Record<string, ActionShape> = {
   },
   // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
   'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part', SCAN_WAITS),
-  'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong', SCAN_WAITS),
+  'codebase-scan-report.yml': scanSession(
+    'validation',
+    'Ask Claude to prove each finding wrong',
+    JUDGE_WAITS,
+  ),
   'claude.yml': {
     names: [
       'Checkout the settings of this run',
