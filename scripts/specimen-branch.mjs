@@ -5,8 +5,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { hostGit, NO_TIME_LIMIT } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
+import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { address, fetchRevision } from './stage-revision.mjs';
 
