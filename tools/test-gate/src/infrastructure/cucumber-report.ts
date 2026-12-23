@@ -133,7 +133,7 @@ export function parseCucumberReport(
         ...ended(results.get(`${start.id} ${step.id}`)),
       }));
       const line = pickle.location?.line;
-      const at = line === undefined ? null : pickle.uri + ':' + line;
+      const at = line === undefined ? null : { path: pickle.uri, line };
       const entry = executed.get(pickle.id) ?? {
         id: identities.get(pickle.id) as string,
         at,
@@ -147,7 +147,7 @@ export function parseCucumberReport(
         steps,
       });
       if (inScope(pickle.uri)) {
-        locations.push(at);
+        locations.push(at && `${at.path}:${at.line}`);
         executed.set(pickle.id, entry);
       }
     }

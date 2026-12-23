@@ -1,7 +1,15 @@
 import { summaryOf, toldOf } from '../domain/failing.js';
 import { parseCucumberReport } from './cucumber-report.js';
 import type { Output } from './gate-context.js';
-import type { Workspace } from './workspace.js';
+import { gateReportPath } from './report-paths.js';
+import { Workspace } from './workspace.js';
+
+/** What `failures.ts` uses of its process. */
+export interface Host {
+  readonly cwd: () => string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly stdout: Output;
+}
 
 /** The report cucumber.mjs asks for. */
 const REPORT = 'reports/cucumber.ndjson';
@@ -28,4 +36,10 @@ export function tellFailures(workspace: Workspace, env: NodeJS.ProcessEnv, out: 
   workspace.write(FAILURES, text);
   summarize(workspace, env, text, FAILURES);
   out.write(told.annotations.map((command) => `${command}\n`).join(''));
+}
+
+/** `failures.ts` in its own process, where the reports are those of its admitted run; its exit code. */
+export function tellFailuresOf({ cwd, env, stdout }: Host): number {
+  tellFailures(new Workspace(cwd(), (path) => gateReportPath(env, path)), env, stdout);
+  return 0;
 }

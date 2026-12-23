@@ -523,7 +523,7 @@ Then('the replay witness refuses malformed attempts, failing hooks and invalid s
       { name, status: 'FAILED' },
     ],
   };
-  const pickle = { id: 'runtime', at: location, name: 'runtime', pickleSteps: 1, attempts: [attempt] };
+  const pickle = { id: 'runtime', at: null, name: 'runtime', pickleSteps: 1, attempts: [attempt] };
   const valid: RunResult = { timedOut: false, run: { pickles: [pickle], runHooks: [] } };
   assert.equal(failureWitness(valid, [location]), location);
   const withAttempts = (attempts: ExecutedPickle['attempts']): RunResult => ({

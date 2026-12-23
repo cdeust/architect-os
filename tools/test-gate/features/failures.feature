@@ -31,6 +31,34 @@ Feature: What a part of the functional suite says of its failures
       ::error file=specs/failed.feature,line=3,title=Suite::specs/failed.feature:3 a failed step%0Astep « a failing step » : FAILED%0AError: fixture failure%0A    at World.<anonymous> (file://<suite>/specs/steps/steps.mjs:26:9)
       """
 
+  Scenario: the job reads the report of its own run, and leaves the file beside it
+    Given the gate cucumber report is the fixture "failed"
+    When the command that tells them runs in the admitted process of the job
+    Then the text of the failures holds the lines "Error: fixture failure"
+    And the summary of the step is the file "reports/suite-failures.md"
+    And 1 annotations are written
+
+  Scenario: a name that holds the end of a line stays on the line of its scenario
+    Given a report of the scenarios:
+      | name      | steps      |
+      | one\rtwo  | FAILED: no |
+    When the failures of this part of the suite are told
+    Then the summary of the step is the file "reports/suite-failures.md", which reads:
+      """
+      ## Suite : 1 en échec, 1 scénario(s) joué(s)
+
+      FAILED : 1
+
+          specs/many.feature:2 one two
+
+      ### La première erreur de chacun
+
+          specs/many.feature:2 one two
+            step « step 1 » : FAILED
+            no
+      """
+    And the annotation 1 starts with "::error file=specs/many.feature,line=2,title=Suite::specs/many.feature:2 one two%0A"
+
   Scenario: a part whose scenarios all passed says so, and annotates nothing
     Given the gate cucumber report is the fixture "green"
     When the failures of this part of the suite are told
@@ -118,7 +146,7 @@ Feature: What a part of the functional suite says of its failures
       | the three ends of a line          | specs/a.feature  | a\r\nb\rc\nd                 | a\nb\nc\nd                             | specs/a.feature        | a%0Ab%0Ac%0Ad                    |
       | a colour and a hidden character   | specs/a.feature  | \u001b[31ma\u202eb\tc        | \\u{1b}[31ma\\u{202e}b\tc              | specs/a.feature        | \\u{1b}[31ma\\u{202e}b\tc        |
       | an escape already written         | specs/a.feature  | 100%0A%                      | 100%0A%                                | specs/a.feature        | 100%250A%25                      |
-      | a path with the marks of a command | specs/a,b:c%.feature | no                       | no                                     | specs/a%2Cb%3Ac%25.feature | no                           |
+      | a path with the marks of a command | specs/a,b:c%\r.feature | no                       | no                                     | specs/a%2Cb%3Ac%25%0D.feature | no                           |
 
   Scenario Outline: a step has ten annotations: <case>
     Given a report of <failing> scenarios that failed

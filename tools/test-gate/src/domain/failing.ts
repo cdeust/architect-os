@@ -1,4 +1,11 @@
-import { outcomeViolations, PASSED, type CucumberRun, type ExecutedPickle, type StepOutcome } from './run.js';
+import {
+  outcomeViolations,
+  PASSED,
+  type CucumberRun,
+  type ExecutedPickle,
+  type Place,
+  type StepOutcome,
+} from './run.js';
 import type { ReadFailure } from './violation.js';
 
 // What one part of the functional suite says of itself on GitHub: each scenario that rule 2 refuses, its place, and the
@@ -13,8 +20,8 @@ const ANNOTATION_BYTES = 4096;
 
 /** A scenario, or a hook of the run, that rule 2 refuses. */
 export interface Failing {
-  /** `<path>:<line>`; null for a hook, whose name says it. */
-  readonly at: string | null;
+  /** Null for a hook, whose name says it. */
+  readonly at: Place | null;
   readonly name: string;
   /** The first step that did not pass, or what is wrong with a scenario whose steps all did. */
   readonly first: StepOutcome;
@@ -59,19 +66,17 @@ const shown = (text: string): string[] =>
       line.replace(/[^\P{C}\t]/gu, (control) => `\\u{${(control.codePointAt(0) as number).toString(16)}}`),
     );
 
-const placeOf = ({ at, name }: Failing): string => shown(at === null ? name : `${at} ${name}`).join(' ');
+const placeOf = ({ at, name }: Failing): string =>
+  shown(at === null ? name : `${at.path}:${at.line} ${name}`).join(' ');
 
 const errorOf = ({ first: { name, status, message } }: Failing): string[] =>
   [`${name} : ${status}`, ...(message === undefined ? [] : [message])].flatMap(shown);
 
 /** An error annotation, on the line of the scenario when it has one (docs.github.com, « Workflow commands »). */
-function annotation(at: string | null, lines: readonly string[]): string {
-  const data = (text: string) => text.replaceAll('%', '%25').replaceAll('\n', '%0A');
-  const [, path, line] = /^(.*):(\d+)$/.exec(String(at)) ?? [];
+function annotation(at: Place | null, lines: readonly string[]): string {
+  const data = (text: string) => text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
   const place =
-    path === undefined
-      ? ''
-      : `file=${data(path).replaceAll(':', '%3A').replaceAll(',', '%2C')},line=${line},`;
+    at === null ? '' : `file=${data(at.path).replaceAll(':', '%3A').replaceAll(',', '%2C')},line=${at.line},`;
   const message = fitted(lines, ANNOTATION_BYTES, 'La suite est dans le résumé de ce job.').join('\n');
   return `::error ${place}title=Suite::${data(message)}`;
 }

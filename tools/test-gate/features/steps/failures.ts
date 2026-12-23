@@ -2,9 +2,9 @@ import type { DataTable } from '@cucumber/cucumber';
 import { IdGenerator, TestStepResultStatus, type Pickle, type TestStepResult } from '@cucumber/messages';
 import { AstBuilder, compile, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { tellFailures } from '../../src/infrastructure/failures.js';
+import { tellFailures, tellFailuresOf } from '../../src/infrastructure/failures.js';
 import { FIXTURES, Given, Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/failures.feature: tools/test-gate/src/failures.ts on a Cucumber report, a fixture or one written here.
@@ -86,7 +86,7 @@ Given('the gate cucumber report is the fixture {string} without its end', functi
 Given('a report of the scenarios:', function (table: DataTable) {
   const scenarios = table.hashes().map(({ name, steps }): [string, Ended] => {
     const words = (steps as string).match(/[A-Z]+(?:: [a-z]+)?/g) ?? [];
-    return [name as string, words.map((word) => word.split(': ') as [string, string?])];
+    return [typed(name as string), words.map((word) => word.split(': ') as [string, string?])];
   });
   repository(this).write(CUCUMBER, reportOf(MANY, scenarios));
 });
@@ -116,7 +116,7 @@ function failed(world: GateWorld, uri: string, errors: readonly string[]): void 
 }
 
 Given('a scenario of the file {string} that failed with {string}', function (uri: string, error: string) {
-  failed(this, uri, [typed(error)]);
+  failed(this, typed(uri), [typed(error)]);
 });
 
 Given(
@@ -154,6 +154,21 @@ function tell(world: GateWorld, env: NodeJS.ProcessEnv): void {
 
 When('the failures of this part of the suite are told', function () {
   tell(this, { GITHUB_STEP_SUMMARY: repository(this).path('summary.md') });
+});
+
+When('the command that tells them runs in the admitted process of the job', function () {
+  const own = repository(this);
+  const env: NodeJS.ProcessEnv = {
+    ...own.admittedEnvironment(),
+    GITHUB_STEP_SUMMARY: own.path('summary.md'),
+  };
+  own.output = '';
+  const stdout = { write: (text: string) => (own.output += text) };
+  const report = join(env.ARCHITECT_OS_RUN_DIR as string, CUCUMBER);
+  mkdirSync(join(report, '..'), { recursive: true, mode: 0o700 });
+  renameSync(own.path(CUCUMBER), report);
+  assert.equal(tellFailuresOf({ cwd: () => own.dir, env, stdout }), 0);
+  own.write(FAILURES, readFileSync(join(env.ARCHITECT_OS_RUN_DIR as string, FAILURES), 'utf8'));
 });
 
 When(

@@ -17,10 +17,16 @@ export interface Attempt {
 }
 
 /** A pickle that was started at least once, with its identity text. */
+/** The line of a file. */
+export interface Place {
+  readonly path: string;
+  readonly line: number;
+}
+
 export interface ExecutedPickle {
   readonly id: string;
-  /** `<path>:<line>`, null when the report gives no line. */
-  readonly at: string | null;
+  /** Null when the report gives no line. */
+  readonly at: Place | null;
   readonly name: string;
   /** Number of steps of the pickle itself (hooks excluded). */
   readonly pickleSteps: number;
