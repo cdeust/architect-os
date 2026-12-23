@@ -35,6 +35,7 @@ import {
 } from '../../packages/sandbox/src/step-admission-issuer.js';
 import { readPlanningPolicy } from '../../packages/sandbox/src/planning-target.js';
 import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
+import { filePassJournals } from '../../packages/sandbox/src/pass-journal-file.js';
 import { FileStepStore } from '../../packages/sandbox/src/step-store-file.js';
 import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.js';
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
@@ -586,6 +587,7 @@ When(
       argv: [process.execPath, 'step', s.intakeFolder],
       stdout,
       stderr,
+      progress: new PassThrough().resume(),
       stdin: new PassThrough(),
     };
     const deps = stepDependencies(proc);
@@ -679,6 +681,11 @@ When(
 
     const stepStreams = join(s.root, 'step-streams');
     mkdirSync(stepStreams, { recursive: true });
+    const store = new FileStepStore((step) => {
+      const retained = join(s.root, 'retained', 'e2e-run', step);
+      mkdirSync(retained, { recursive: true, mode: 0o700 });
+      return { retained, streams: stepStreams, run: 'e2e-run' };
+    });
     try {
       const tampered = this.state['tampered'] as Tampered | undefined;
       const code = await runStep({
@@ -688,13 +695,10 @@ When(
             TAMPERINGS[tampered.how]!(s.worktree, join(s.worktree, 'steps', 'delivery', tampered.artifact));
           return deps.fingerprint(writeObjects);
         },
-        store: new FileStepStore((step) => {
-          const retained = join(s.root, 'retained', 'e2e-run', step);
-          mkdirSync(retained, { recursive: true, mode: 0o700 });
-          return { retained, streams: stepStreams, run: 'e2e-run' };
-        }),
-        streams: () => stepStreams,
-        run: () => 'e2e-run',
+        store,
+        streams: (step) => store.streams(step),
+        run: (step) => store.run(step),
+        journal: filePassJournals(join(s.root, 'retained'), (step) => store.retained(step)),
         readLauncher: (file) => readFileSync(join(s.launcher, 'packages', 'sandbox', file), 'utf8'),
         session: scriptedSession,
         builder: new ClaudeBuilder(scriptedSession),
