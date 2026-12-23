@@ -46,6 +46,9 @@ Feature: the delivery App opens the pull request of a working session
       | two-open    | DELIVERY_LIST_UNREAD          | branch, list                       |
       | owner-open  | DELIVERY_OPEN_BY_ANOTHER_AUTHOR | branch, list                     |
       | app-closed  | DELIVERY_ALREADY_DECIDED      | branch, list                       |
+      # A hundred older ones fill the first page: the one it closed on this commit is on the second.
+      | app-closed-next-page | DELIVERY_ALREADY_DECIDED | branch, list                      |
+      | no-page     | DELIVERY_LIST_UNREAD          | branch, list                       |
       | rejected    | DELIVERY_NOT_OPENED           | branch, list, post                 |
       | no-number   | DELIVERY_NUMBER_INVALID       | branch, list, post                 |
       | closed      | DELIVERY_NOT_VERIFIED         | branch, list, post, verify         |

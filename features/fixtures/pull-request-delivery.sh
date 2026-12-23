@@ -13,6 +13,7 @@ gh() {
       [[ "$CASE" != no-branch ]] ;;
     "pulls?state=all&head=cdeust:feat/demo&base=main&per_page=100")
       echo list >> calls
+      [[ "$3 $4" == '--paginate --slurp' && "$#" == 4 ]] || return 56
       jq -cn '
         def app(state; sha): {number:8,state:state,user:{login:"aos-livraison-cdeust[bot]"},head:{sha:sha}};
         def owner(state): {number:9,state:state,user:{login:"cdeust"},head:{sha:env.HEAD_SHA}};
@@ -23,7 +24,10 @@ gh() {
         elif env.CASE=="app-closed-earlier" then [app("closed"; "earlier")]
         elif env.CASE=="two-open" then [app("open"; env.HEAD_SHA), owner("open")]
         elif env.CASE=="malformed" then {}
-        else [] end'
+        elif env.CASE=="app-closed-next-page" then [range(100) | app("closed"; "earlier")]
+        else [] end |
+        if env.CASE=="no-page" then [] elif env.CASE=="app-closed-next-page" then [., [app("closed"; env.HEAD_SHA)]]
+        else [.] end'
       [[ "$CASE" != unavailable ]] ;;
     pulls)
       echo post >> calls
