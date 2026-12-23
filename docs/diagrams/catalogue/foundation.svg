@@ -72,7 +72,7 @@ label = 19 mono
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-aos-admission" role="group" aria-label="./aos admission · ready" data-status="ready" data-components="tools/runtime">
 <title>./aos admission · ready</title>
-<desc>A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance; a root too long for a sandbox socket refused.</desc>
+<desc>A marked runtime root and free-space floors; a private run owned through a FIFO; file modes that bind even the superuser; retired runs swept by provenance; a root too long for a sandbox socket refused.</desc>
 <rect x="35" y="1198" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1215" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
@@ -80,8 +80,9 @@ label = 19 mono
 <text x="664" y="1232" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/runtime</text>
 <text x="56" y="1270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">./aos admission</text>
 <text x="56" y="1302" data-type-role="brick-text" font-size="20" fill="#4b4038">A marked runtime root and free-space floors; a private run owned</text>
-<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">through a FIFO; retired runs swept by provenance; a root too long</text>
-<text x="56" y="1358" data-type-role="brick-text" font-size="20" fill="#4b4038">for a sandbox socket refused.</text>
+<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">through a FIFO; file modes that bind even the superuser; retired</text>
+<text x="56" y="1358" data-type-role="brick-text" font-size="20" fill="#4b4038">runs swept by provenance; a root too long for a sandbox socket</text>
+<text x="56" y="1386" data-type-role="brick-text" font-size="20" fill="#4b4038">refused.</text>
 <text x="56" y="1448" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the admission of a run, ours</text>
 </g>
 <!-- place foundation 4 -->

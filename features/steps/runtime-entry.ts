@@ -37,6 +37,7 @@ const LAUNCHER_FILES = [
   'tools/runtime/package.json',
   'tools/runtime/admission.json',
   'tools/runtime/node-locations',
+  'tools/runtime/account.sh',
   'tools/runtime/bundled-node.sh',
   'tools/runtime/node-bundle-pins',
   'tools/runtime/src',
@@ -220,6 +221,14 @@ Given('the launcher is given the runtime root setting {string}', function (setti
   launcher(this).setting = setting;
 });
 
+Given('the runtime root of the launcher leaves no room for the socket of a sandbox', function () {
+  // A last folder as long as a whole socket path of macOS (sys/un.h, less the NUL), wherever this suite keeps its run.
+  const long = join(launcher(this).root, 'r'.repeat(103));
+  mkdirSync(long, { mode: 0o700 });
+  cpSync(join(launcher(this).root, MARKER), join(long, MARKER));
+  launcher(this).setting = long;
+});
+
 Given('the launcher is given a runtime root setting below a directory that does not exist', function () {
   launcher(this).setting = join(launcher(this).root, 'gone', 'aos');
 });
@@ -383,6 +392,81 @@ function start(
     }),
   );
 }
+
+When(
+  'the account check reads the account {int}, whose process has {string}',
+  function (account: number, status: string) {
+    const path = join(launcher(this).work, 'status');
+    if (status !== 'no status') writeFileSync(path, `${unescape(status)}\n`);
+    const check = join(launcher(this).copy, 'tools/runtime/account.sh');
+    launcher(this).result = spawnSync('/bin/sh', [check, String(account), path], {
+      env: {},
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+  },
+);
+
+Then('the account check answers {string}', function (answer: string) {
+  const { status, stdout, stderr } = result(this);
+  assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: `${answer}\n`, stderr: '' });
+});
+
+Given('the working directory of the launcher holds the file {string} of mode 000', function (name: string) {
+  writeFileSync(join(launcher(this).work, name), 'a closed file\n', { mode: 0 });
+});
+
+/** Starts a command as the superuser of its own user namespace, which has every privilege over the files of this account. */
+function startAsSuperuser(world: ArchitectWorld, command: readonly string[]): void {
+  start(world, 'unshare', ['--user', '--map-root-user', ...command], launcher(world).work);
+}
+
+When('a superuser of Linux runs {string} through the launcher copy', function (command: string) {
+  startAsSuperuser(this, [join(launcher(this).copy, 'aos'), '--', ...command.split(' ')]);
+});
+
+When('a superuser of Linux runs {string} without the launcher', function (command: string) {
+  startAsSuperuser(this, command.split(' '));
+});
+
+When(
+  'a superuser of Linux that may not change its own privileges runs {string} through the launcher copy',
+  function (command: string) {
+    const entry = join(launcher(this).copy, 'aos');
+    startAsSuperuser(this, ['setpriv', '--bounding-set=-setpcap', entry, '--', ...command.split(' ')]);
+  },
+);
+
+/** What a superuser of Linux obtained; macOS starts none, since it has no such command. */
+function ofSuperuser(
+  world: ArchitectWorld,
+  expected: { status: number; stdout: string; stderr: RegExp },
+): void {
+  const outcome = launcher(world).result;
+  assert.ok(outcome !== undefined, 'the command was started');
+  if (process.platform === 'darwin') {
+    assert.equal((outcome.error as NodeJS.ErrnoException).code, 'ENOENT');
+    return;
+  }
+  assert.equal(outcome.error, undefined);
+  assert.match(outcome.stderr, expected.stderr);
+  assert.deepEqual(
+    { status: outcome.status, stdout: outcome.stdout },
+    { status: expected.status, stdout: expected.stdout },
+  );
+}
+
+Then('the command could not read the closed file', function () {
+  ofSuperuser(this, { status: 1, stdout: '', stderr: /^cat: closed: Permission denied\n$/ });
+});
+
+Then('the command read the closed file', function () {
+  ofSuperuser(this, { status: 0, stdout: 'a closed file\n', stderr: /^$/ });
+});
+
+Then('the launcher refused that superuser with {string}', function (code: string) {
+  ofSuperuser(this, { status: 2, stdout: '', stderr: new RegExp(`^aos: ${code}\n$`) });
+});
 
 When('the launcher copy runs {string} from the working directory', function (command: string) {
   start(this, join(launcher(this).copy, 'aos'), ['--', ...command.split(' ')], launcher(this).work);

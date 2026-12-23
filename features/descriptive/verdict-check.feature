@@ -3,7 +3,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
   nothing to GitHub: approve, block, already merged, or a wait, which writes no output. The job verdict posts the check
   run aos-verdict on the head with the token of the GitHub App aos-verdict-cdeust, whose key only the environment
   verdict holds: success for an approval, failure for a block. The job merge merges, its head pinned, after that check
-  is posted; test and close-issues follow it. The check states the gate and the review: a draft, a title, a label or an
+  is posted; test and close-issues follow it. When the merge before it changed what decides, the job merge takes nothing
+  that this run decided, and decide-again starts a new run, given the run that woke this one (journal/430.md). The check states the gate and the review: a draft, a title, a label or an
   approval of the owner that is missing hold the merge alone. The ruleset of main (docs/design/ruleset-main.json)
   requires it from that App alone (journal/419.md). Nothing here reaches GitHub: the conditions of the jobs are decided
   as GitHub decides them, and the programs the jobs start run in process, each with what its YAML hands it, over a
@@ -15,64 +16,73 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     disk, and starts its program with plain Node: no install, and never a file of a pull request. The job of the key
     mints its token once the program is in place, for the write of checks alone, and hands it to the next step alone.
 
-    Scenario: the three jobs that run a program are as decided, to the letter
+    Scenario: the three jobs that run a program, and the one that starts a new run, are as decided, to the letter
       Given the committed workflow "pipeline-after-merge.yml"
-      Then its jobs resolve, verdict and merge are as journal 407 decided them
+      Then its jobs resolve, verdict, merge and decide-again are as journal 407 decided them
 
     Scenario Outline: a copy whose job <job> <kind> is refused
       Given the committed workflow "pipeline-after-merge.yml"
       Then a copy whose job <job> "<kind>" is not as journal 407 decided it
 
       Examples:
-        | job     | kind                                                     |
-        | resolve | checks out the head of the run that woke it              |
-        | verdict | checks out the head of the run that woke it              |
-        | merge   | checks out the head of the run that woke it              |
-        | resolve | checks out the branch of the run that woke it            |
-        | verdict | checks out the branch of the run that woke it            |
-        | merge   | checks out the branch of the run that woke it            |
-        | resolve | checks out no commit it names                            |
-        | verdict | checks out no commit it names                            |
-        | merge   | checks out no commit it names                            |
-        | resolve | keeps the credentials of the checkout                    |
-        | verdict | keeps the credentials of the checkout                    |
-        | merge   | keeps the credentials of the checkout                    |
-        | verdict | checks out with the action at a tag                      |
-        | merge   | checks out the whole repository                          |
-        | verdict | restores a cache of packages                             |
-        | merge   | installs the packages                                    |
-        | resolve | has no time limit                                        |
-        | verdict | has no time limit                                        |
-        | merge   | has no time limit                                        |
-        | resolve | may write the contents                                   |
-        | resolve | may write the pull requests                              |
-        | verdict | names no environment                                     |
-        | verdict | runs in another environment                              |
-        | verdict | may write the runs of the workflows                      |
-        | verdict | mints with the action at a tag                           |
-        | verdict | mints a token that may write the contents                |
-        | verdict | mints a token with every right of the App                |
-        | verdict | keeps its token after the job                            |
-        | verdict | has a step between the token and the post                |
-        | verdict | mints the token before its program is in place           |
-        | verdict | puts the key of the App in a variable                    |
-        | verdict | posts with GITHUB_TOKEN                                  |
-        | verdict | reads with the token of the App                          |
-        | verdict | says it posted whatever its post did                     |
-        | verdict | puts the decision in its command                         |
-        | merge   | may write the pull requests                              |
-        | merge   | reads the token of the App                               |
-        | merge   | passes on the head as the tested commit                  |
-        | resolve | checks out no table of the decisions                     |
-        | merge   | checks out no table of the decisions                     |
-        | merge   | merges on no proof                                       |
-        | merge   | merges beside another merge                              |
-        | merge   | loses its place to a later merge                         |
-        | merge   | takes the proved decisions for those of main             |
-        | merge   | merges what the gate proved, whatever git makes of it    |
-        | merge   | makes the merge in reach of the modules of its directory |
-        | merge   | goes on when git does not make the merge                 |
-        | merge   | reads no review                                          |
+        | job          | kind                                                     |
+        | resolve      | checks out the head of the run that woke it              |
+        | verdict      | checks out the head of the run that woke it              |
+        | merge        | checks out the head of the run that woke it              |
+        | resolve      | checks out the branch of the run that woke it            |
+        | verdict      | checks out the branch of the run that woke it            |
+        | merge        | checks out the branch of the run that woke it            |
+        | resolve      | checks out no commit it names                            |
+        | verdict      | checks out no commit it names                            |
+        | merge        | checks out no commit it names                            |
+        | resolve      | keeps the credentials of the checkout                    |
+        | verdict      | keeps the credentials of the checkout                    |
+        | merge        | keeps the credentials of the checkout                    |
+        | verdict      | checks out with the action at a tag                      |
+        | merge        | checks out the whole repository                          |
+        | verdict      | restores a cache of packages                             |
+        | merge        | installs the packages                                    |
+        | resolve      | has no time limit                                        |
+        | verdict      | has no time limit                                        |
+        | merge        | has no time limit                                        |
+        | resolve      | may write the contents                                   |
+        | resolve      | may write the pull requests                              |
+        | verdict      | names no environment                                     |
+        | verdict      | runs in another environment                              |
+        | verdict      | may write the runs of the workflows                      |
+        | verdict      | mints with the action at a tag                           |
+        | verdict      | mints a token that may write the contents                |
+        | verdict      | mints a token with every right of the App                |
+        | verdict      | keeps its token after the job                            |
+        | verdict      | has a step between the token and the post                |
+        | verdict      | mints the token before its program is in place           |
+        | verdict      | puts the key of the App in a variable                    |
+        | verdict      | posts with GITHUB_TOKEN                                  |
+        | verdict      | reads with the token of the App                          |
+        | verdict      | says it posted whatever its post did                     |
+        | verdict      | puts the decision in its command                         |
+        | merge        | may write the pull requests                              |
+        | merge        | reads the token of the App                               |
+        | merge        | passes on the head as the tested commit                  |
+        | resolve      | checks out no table of the decisions                     |
+        | merge        | checks out no table of the decisions                     |
+        | merge        | merges on no proof                                       |
+        | merge        | merges beside another merge                              |
+        | merge        | loses its place to a later merge                         |
+        | merge        | takes the proved decisions for those of main             |
+        | merge        | merges what the gate proved, whatever git makes of it    |
+        | merge        | makes the merge in reach of the modules of its directory |
+        | merge        | goes on when git does not make the merge                 |
+        | merge        | takes the decisions of main for its own                  |
+        | merge        | does not say that a new run decides                      |
+        | decide-again | starts the file of another branch                        |
+        | decide-again | starts another file                                      |
+        | decide-again | takes the number unchecked                               |
+        | decide-again | gives its own number                                     |
+        | decide-again | loses the number that a run before it was given          |
+        | decide-again | may merge too                                            |
+        | decide-again | has no time limit                                        |
+        | merge        | reads no review                                          |
 
   Rule: the jobs after the resolver run on what it decided, and only a first attempt posts or merges
 
@@ -92,6 +102,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       Then after the resolver, the jobs that run are:
         | resolve ends | decision       | merge | attempt | kept from the attempt before                       | verdict ends             | tests | jobs that run                   |
         | success      | approve        | true  | 1       |                                                    | success                  | true  | verdict merge test close-issues |
+        | success      | approve        | true  | 1       |                                                    | success                  | again | verdict merge decide-again      |
+        | success      | approve        | true  | 2       | verdict:success merge:success                      |                          | again | decide-again                    |
         | success      | approve        | false | 1       |                                                    | success                  |       | verdict                         |
         | success      | approve        | true  | 1       |                                                    | failure                  | true  | verdict                         |
         | success      | approve        | true  | 1       |                                                    | cancelled                | true  | verdict                         |
@@ -119,6 +131,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       Then a copy "<kind>" does not run the jobs the committed one runs:
         | resolve ends | decision       | merge | attempt | kept from the attempt before | verdict ends             | tests | jobs that run                   |
         | success      | approve        | true  | 1       |                              | success                  | true  | verdict merge test close-issues |
+        | success      | approve        | true  | 1       |                              | success                  | again | verdict merge decide-again      |
         | success      | approve        | false | 1       |                              | success                  |       | verdict                         |
         | success      | approve        | true  | 1       |                              | failure                  | true  | verdict                         |
         | success      | approve        | true  | 1       |                              | cancelled                | true  | verdict                         |
@@ -144,8 +157,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | whose merge does not wait for the verdict         |
         | whose merge runs on a block                       |
         | whose merge runs while the merge waits            |
-        | whose merge is skipped on a re-run |
-        | whose merge runs on a re-run of a wait |
+        | whose merge is skipped on a re-run                |
+        | whose merge runs on a re-run of a wait            |
         | whose merge runs on a re-run of an approval alone |
         | whose merge runs unless the verdict failed        |
         | whose merge runs though nothing was posted        |
@@ -154,6 +167,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | whose merge needs the resolver alone              |
         | whose merge has no function of status             |
         | whose close-issues follows the resolver           |
+        | whose decide-again runs after any merge           |
+        | whose decide-again follows the resolver           |
         | whose test has no function of status              |
         | whose close-issues has no function of status      |
 
@@ -174,46 +189,46 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       Then it posts "<posts>", merges "<merges>", runs the jobs "<jobs that run>" and ends saying '<says>'
 
       Examples:
-        | situation                                       | posts   | merges | jobs that run                           | says                                                                                                                                                                                                                                |
-        | the base                                        | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | an approval woken by its review                 | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | the approval of the owner                       | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | no approval                                     | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                        |
-        | an approval of an older head                    | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                        |
-        | a pull request the owner opened                 | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                        |
-        | a draft                                         | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                        |
-        | decisions changed here alone                    | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | decisions changed on main alone                 | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | decisions changed here and on main              | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch, and its gate proves both together |
-        | a head that conflicts with main                 | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                   |
-        | a label that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR label holds merge                                                                                                                                                                                                         |
-        | a title that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR title holds merge                                                                                                                                                                                                         |
-        | a closed pull request                           | success | no     | resolve verdict merge                   | merge: PR is closed                                                                                                                                                                                                                 |
-        | the approvals refused                           | success | no     | resolve verdict merge                   | merge: GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                                                                          |
-        | a block                                         | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block woken by its review                     | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block + no approval                           | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block + a draft                               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block + a label that holds the merge          | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block + a title that holds the merge          | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block + a closed pull request                 | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | the approval of the owner on a blocked head     | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a newer block over the approval                 | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block whose gate run is refused               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a block whose required receipt is refused       | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                        |
-        | a review receipt required and refused           | nothing | no     | resolve                                 | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                                           |
-        | a gate run without a receipt                    | nothing | no     | resolve                                 | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                                      |
-        | no review run                                   | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: no Claude review ran on this head                                                                                                                                                        |
-        | a newer review running                          | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                   |
-        | an approval that came before the gate succeeded | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: Pipeline has not succeeded on this head                                                                                                                                                  |
-        | a merged pull request                           | nothing | no     | resolve merge test close-issues         | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
-        | a merged pull request already tested on main    | nothing | no     | resolve merge close-issues              | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                      |
+        | situation                                       | posts   | merges | jobs that run                           | says                                                                                                                                                                                                                                                                                             |
+        | the base                                        | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | an approval woken by its review                 | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | the approval of the owner                       | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | no approval                                     | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                                                                                     |
+        | an approval of an older head                    | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                                                                                     |
+        | a pull request the owner opened                 | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                                                                                     |
+        | a draft                                         | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                                                                                                                                     |
+        | decisions changed here alone                    | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | decisions changed on main alone                 | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | decisions changed here and on main              | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
+        | a head that conflicts with main                 | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
+        | a label that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR label holds merge                                                                                                                                                                                                                                                                      |
+        | a title that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR title holds merge                                                                                                                                                                                                                                                                      |
+        | a closed pull request                           | success | no     | resolve verdict merge                   | merge: PR is closed                                                                                                                                                                                                                                                                              |
+        | the approvals refused                           | success | no     | resolve verdict merge                   | merge: GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                                                                                                                                       |
+        | a block                                         | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block woken by its review                     | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block + no approval                           | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block + a draft                               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block + a label that holds the merge          | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block + a title that holds the merge          | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block + a closed pull request                 | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | the approval of the owner on a blocked head     | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a newer block over the approval                 | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block whose gate run is refused               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a block whose required receipt is refused       | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
+        | a review receipt required and refused           | nothing | no     | resolve                                 | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                                                                                                        |
+        | a gate run without a receipt                    | nothing | no     | resolve                                 | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                                                                                                   |
+        | no review run                                   | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: no Claude review ran on this head                                                                                                                                                                                                                     |
+        | a newer review running                          | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
+        | an approval that came before the gate succeeded | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: Pipeline has not succeeded on this head                                                                                                                                                                                                               |
+        | a merged pull request                           | nothing | no     | resolve merge test close-issues         | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
+        | a merged pull request already tested on main    | nothing | no     | resolve merge close-issues              | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
 
     Scenario Outline: on a re-run of <situation>, the chain posts nothing, merges nothing and is red
       What the first attempt failed to post stays to be posted by a new run of the workflow; the run says which.
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "<situation> + a re-run on a pull request still open"
-      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again'
+      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again'
 
       Examples:
         | situation   |
@@ -228,7 +243,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       When the chain runs on "the base", and GitHub cancels its job merge
       Then it posts "success", merges "no", runs the jobs "resolve verdict merge" and ends saying 'posted check run 900 by app 6125816: success'
       When the chain runs on "the base + a re-run on a pull request still open"
-      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again'
+      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again'
       When the chain runs on "<wake>"
       Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
 
@@ -237,6 +252,25 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | the base                        |
         | an approval woken by its review |
         | the approval of the owner       |
+
+    Scenario Outline: a merge that waited while what decides changed is decided again by a new run, whatever woke the first: <wake>
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "another merge changed what decides, and this one was judged with it + <wake>"
+      Then it posts "success", merges "no", runs the jobs "resolve verdict merge decide-again" and ends saying '::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now'
+      And its job decide-again starts the file of main with the number "<number>"
+      When the chain runs on "<case>"
+      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
+
+      Examples:
+        | wake                            | number | case                                     |
+        | an approval woken by its review | 12     | the number of the review run             |
+        | the approval of the owner       | 70     | the number of the notice of the approval |
+        | the number of the gate run      | 50     | the number of the gate run               |
+
+    Scenario: a run by hand on another branch decides nothing
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "the number of the gate run, on another branch"
+      Then it posts "nothing", merges "no", runs the jobs "" and ends saying ''
 
     Scenario: a review that ends on a superseded head is a wait
       Given the committed workflow "pipeline-after-merge.yml"

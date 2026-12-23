@@ -787,8 +787,14 @@ function assertProof(text: string): void {
     },
   });
   assert.ok(Number.isInteger(limit), 'the job of the proof says how long a machine may hang');
-  const [judged, judge, named, proof, ...more] = steps;
+  const [refusal, judged, judge, named, proof, ...more] = steps;
   assert.deepEqual(more, []);
+  // An empty name would check out the commit of the event, which is the one that is judged.
+  assert.deepEqual(refusal, {
+    name: 'Refuse a run that does not say which commit this file is of',
+    env: { JUDGE: expression('job.workflow_sha') },
+    run: `printf '%s' "$JUDGE" | grep -Eqx '[0-9a-f]{40}'`,
+  });
   for (const checkout of [judged, judge])
     assert.match(String(checkout?.['uses']), /^actions\/checkout@[0-9a-f]{40}$/);
   assert.deepEqual([judged?.['if'], judge?.['if']], [undefined, undefined]);
@@ -825,6 +831,10 @@ const BREAKS: Record<string, (text: string) => string> = {
   'that does not run for a change of what judges': swap('      - rattle/record.py\n', ''),
   'that judges with the files of the judged commit': swap('          ref: ${{ job.workflow_sha }}\n', ''),
   'that judges with the files of a branch': swap('ref: ${{ job.workflow_sha }}', 'ref: main'),
+  'that goes on without the commit of its own file': swap(
+    "        run: printf '%s' \"$JUDGE\" | grep -Eqx '[0-9a-f]{40}'\n",
+    "        run: 'true'\n",
+  ),
   'that names its record by the script of the judged commit': swap(
     'judge/rattle/prove.sh name',
     'judged/rattle/prove.sh name',

@@ -68,7 +68,7 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
       isRecord(value) ? canonical(value) : value,
     ]);
     const said = surfacesOf(Object.fromEntries(texts) as Record<string, string>);
-    return `proved ${said.proved}, main ${said.main}, merged ${said.merged}`.trimEnd();
+    return `run ${said.run}, proved ${said.proved}, main ${said.main}, merged ${said.merged}`.trimEnd();
   },
   'whether this attempt is a re-run': (value: string) => isRerun({ GITHUB_RUN_ATTEMPT: value }),
   'whether this names a review': (value: string) => isReview(value),

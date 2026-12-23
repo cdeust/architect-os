@@ -3,7 +3,7 @@
   "slot": 3,
   "title": "./aos admission",
   "status": "ready",
-  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance; a root too long for a sandbox socket refused.",
+  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; file modes that bind even the superuser; retired runs swept by provenance; a root too long for a sandbox socket refused.",
   "practice": {
     "name": "none",
     "reason": "the admission of a run, ours"

@@ -79,6 +79,7 @@ interface Step {
 }
 type Permissions = Record<string, string> | string;
 interface Job {
+  needs?: string | string[];
   uses?: string;
   name?: string;
   if?: string;
@@ -302,11 +303,15 @@ const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/
  * shape alone. It is a secret of the environment `verdict`, which GitHub gives only to a job of a branch that
  * environment admits; it is named once, as the input `private-key` of the pinned action that mints the token, in the
  * job `verdict` of the file of the merge chain. That job writes nothing with GITHUB_TOKEN, uses only the three actions
- * below, and takes on disk nothing but the commit of its run, with no credential left by the checkout.
+ * below, and takes on disk nothing but the commit of its run, with no credential left by the checkout. A dispatch names
+ * its branch (docs/design/journal/430.md): the first job takes one of main alone, and every other job needs that job.
  */
 const MERGE_CHAIN = 'pipeline-after-merge.yml';
 const VERDICT_KEY = 'AOS_VERDICT_APP_PRIVATE_KEY';
 const VERDICT_JOB = 'verdict';
+const CHAIN_EVENTS = ['workflow_dispatch', 'workflow_run'];
+const DISPATCH_OF_MAIN =
+  /^\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\) \|\| (?!.*(?:workflow_dispatch|event_name))/s;
 const VERDICT_ACTIONS = [
   'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
   'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
@@ -314,7 +319,20 @@ const VERDICT_ACTIONS = [
 ];
 
 function assertVerdictKey(file: string, doc: Workflow): void {
-  assert.deepEqual(Object.keys(doc.on), ['workflow_run'], `${file} holds the key of an App`);
+  assert.deepEqual(Object.keys(doc.on).sort(), CHAIN_EVENTS, `${file} holds the key of an App`);
+  assert.deepEqual(
+    Object.keys((doc.on['workflow_dispatch'] as { inputs?: object } | null)?.inputs ?? {}),
+    ['run'],
+    `${file} takes by hand another input than the number of a run`,
+  );
+  const { resolve, ...others } = doc.jobs;
+  assert.match(
+    resolve?.if ?? '',
+    DISPATCH_OF_MAIN,
+    `${file} decides on a dispatch of another branch than main`,
+  );
+  for (const [id, { needs }] of Object.entries(others))
+    assert.ok(needs !== undefined, `${file}: the job ${id} runs without the one that decides`);
   const mentions = expressions(doc).filter((held) => new RegExp(`\\b${VERDICT_KEY}\\b`, 'i').test(held));
   assert.equal(mentions.length, 1, `${file} names the key of the App more than once`);
   const job = doc.jobs[VERDICT_JOB];
@@ -638,10 +656,10 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     SCAN_CHECKS[file]?.(doc, MAIN);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
-    // A run by hand names its branch: the checks above hold the control bands and the scan to main,
-    // and the files the scan calls to the scan of main, so they follow the same rules.
+    // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the files the
+    // scan calls to the scan of main; assertVerdictKey does it for the merge chain. So they follow the same rules.
     const fromDefault =
-      [BANDS, ...Object.keys(SCAN_CHECKS)].includes(file) ||
+      [BANDS, MERGE_CHAIN, ...Object.keys(SCAN_CHECKS)].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -815,6 +833,20 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'started by a comment of a review too': (yaml) =>
     at(yaml, '\non:\n', '\non:\n  pull_request_review_comment:\n    types: [created]\n'),
   'started by pull_request_target': (yaml) => at(yaml, '\non:\n', '\non:\n  pull_request_target:\n'),
+  'whose run by hand decides on any branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main')", ')'),
+  'whose run by hand is known by the event alone, on a second path': (yaml) =>
+    at(
+      yaml,
+      "|| github.event.workflow_run.event == 'workflow_run'",
+      "|| github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'workflow_run'",
+    ),
+  'whose run by hand takes another input': (yaml) =>
+    at(
+      yaml,
+      '      run:\n        description:',
+      '      head:\n        type: string\n      run:\n        description:',
+    ),
+  'whose job of a merge needs no decision': (yaml) => at(yaml, '    needs: [resolve, verdict]\n', ''),
   'started by hand too': (yaml) => at(yaml, '\non:\n', '\non:\n  workflow_dispatch:\n'),
   'that checks out the default branch by its name': (yaml) =>
     yaml.includes(`          ref: ${RUN}\n`)
