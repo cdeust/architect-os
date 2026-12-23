@@ -127,50 +127,90 @@ Then('a workflow on call with {} is refused', function (change: string) {
 
 /** `urlopen` of the program of close-issues, on one merged pull request; it prints each change it is asked for. */
 const GITHUB = `
-import io, json, urllib.request
+import io, json, re, urllib.request
 NAMED = json.loads(os.environ["NAMED"])
+def page(entries, first, start):
+    """A page of GraphQL: the cursor of an entry is its rank."""
+    end = start + first
+    return {"pageInfo": {"hasNextPage": end < len(entries), "endCursor": str(end)}, "nodes": entries[start:end]}
+def named(issue, first):
+    return {**issue, "labels": page([{"name": name} for name in issue["labels"]], first, 0)}
 def urlopen(request, timeout):
     if request.full_url.endswith("/graphql"):
+        asked = json.loads(request.data)
+        first, labels = [int(size) for size in re.findall(r"first: ([0-9]+)", asked["query"])]
+        assert max(first, labels) <= 100
+        links = page([named(issue, labels) for issue in NAMED], first, int(asked["variables"]["after"] or 0))
         answer = {"data": {"repository": {"pullRequest": {"merged": True, "mergedBy": {"login": "github-actions"},
-            "closingIssuesReferences": {"pageInfo": {"hasNextPage": False}, "nodes": NAMED}}}}}
-        assert "labels(first: 100) { nodes { name } }" in json.loads(request.data)["query"]
+            "closingIssuesReferences": links}}}}
+    elif found := re.search(r"/issues/([0-9]+)/labels[?]per_page=100&page=([0-9]+)$", request.full_url):
+        assert request.method == "GET"
+        held = next(issue["labels"] for issue in NAMED if issue["number"] == int(found[1]))
+        start = 100 * (int(found[2]) - 1)
+        answer = [{"name": name} for name in sorted(held)[start:start + 100]]
     else:
         answer = {}
         print(request.method, request.full_url.removeprefix("https://api.github.com/repos/cdeust/architect-os"))
     return io.BytesIO(json.dumps(answer).encode())
 urllib.request.urlopen = urlopen
 `;
+/** What the program of close-issues does of the issues a merged pull request names, a line each. */
+function closeIssues(issues: readonly { number: number; labels: readonly string[] }[]): string[] {
+  const text = read('.github/workflows/pipeline-after-merge.yml');
+  const { steps } = (parse(text) as { jobs: Jobs }).jobs['close-issues']!;
+  const [, program] = /^python3 - <<'CLOSE'\n([\s\S]*)\nCLOSE\n$/.exec(steps![0]!.run!) ?? [];
+  const named = issues.map((issue) => ({
+    ...issue,
+    state: 'OPEN',
+    repository: { nameWithOwner: 'cdeust/architect-os' },
+  }));
+  const { status, stdout, stderr } = withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
+    spawnSync('python3', ['-I', '-'], {
+      encoding: 'utf8',
+      stdio: [stdin],
+      env: {
+        PATH: process.env['PATH'],
+        GH_TOKEN: 'a-token-of-nobody',
+        GITHUB_REPOSITORY: 'cdeust/architect-os',
+        PR_NUMBER: '7',
+        NAMED: JSON.stringify(named),
+      },
+    }),
+  );
+  assert.deepEqual([status, stderr], [0, '']);
+  return stdout.trimEnd().split('\n');
+}
+const closed = (issue: number): string[] => [
+  `PATCH /issues/${issue}`,
+  `POST /issues/${issue}/comments`,
+  `#${issue} closed by #7`,
+];
+const left = (incident: number): string => `#${incident} is an incident: a person closes it`;
 Then(
   'the merge of a pull request that names them closes {int} and leaves the incident {int}',
-  function (issue, incident) {
-    const text = read('.github/workflows/pipeline-after-merge.yml');
-    const { steps } = (parse(text) as { jobs: Jobs }).jobs['close-issues']!;
-    const [, program] = /^python3 - <<'CLOSE'\n([\s\S]*)\nCLOSE\n$/.exec(steps![0]!.run!) ?? [];
-    const named = [issue, incident].map((number: number) => ({
-      number,
-      state: 'OPEN',
-      repository: { nameWithOwner: 'cdeust/architect-os' },
-      labels: { nodes: number === incident ? [{ name: 'gate' }, { name: 'incident' }] : [] },
-    }));
-    const { status, stdout, stderr } = withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
-      spawnSync('python3', ['-I', '-'], {
-        encoding: 'utf8',
-        stdio: [stdin],
-        env: {
-          PATH: process.env['PATH'],
-          GH_TOKEN: 'a-token-of-nobody',
-          GITHUB_REPOSITORY: 'cdeust/architect-os',
-          PR_NUMBER: '7',
-          NAMED: JSON.stringify(named),
-        },
-      }),
-    );
-    assert.deepEqual([status, stderr], [0, '']);
-    assert.deepEqual(stdout.trimEnd().split('\n'), [
-      `PATCH /issues/${issue}`,
-      `POST /issues/${issue}/comments`,
-      `#${issue} closed by #7`,
-      `#${incident} is an incident: a person closes it`,
+  function (issue: number, incident: number) {
+    const lines = closeIssues([
+      { number: issue, labels: [] },
+      { number: incident, labels: ['gate', 'incident'] },
     ]);
+    assert.deepEqual(lines, [...closed(issue), left(incident)]);
+  },
+);
+Then('the merge of a pull request that names no issue closes none', function () {
+  assert.deepEqual(closeIssues([]), ['PR #7 names no issue to close']);
+});
+Then(
+  'the merge of a pull request that names {int} issues closes each, but the last, an incident under {int} other labels',
+  function (issues: number, others: number) {
+    const many = Array.from({ length: others }, (_, rank) => `area-${String(rank).padStart(4, '0')}`);
+    const numbers = Array.from({ length: issues }, (_, rank) => rank + 1);
+    const lines = closeIssues(
+      numbers.map((number) => ({
+        number,
+        // An issue of as many labels that is no incident is read to its end, and closed.
+        labels: number === issues ? [...many, 'incident'] : number === 1 ? many : ['gate'],
+      })),
+    );
+    assert.deepEqual(lines, [...numbers.slice(0, -1).flatMap(closed), left(issues)]);
   },
 );

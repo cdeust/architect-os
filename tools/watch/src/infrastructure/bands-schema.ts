@@ -59,10 +59,10 @@ function checked<T>(schema: z.ZodType<T>, raw: unknown, code: string): T {
   throw new BandsRefusal(code, parsed.error.issues[0]!.path.join('.') || 'root');
 }
 
-export function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
+export function json<T>(schema: z.ZodType<T>, text: string | undefined, code: string): T {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(String(text));
   } catch {
     throw new BandsRefusal(code, 'not JSON');
   }
@@ -134,14 +134,17 @@ const alertSchema = (): z.ZodType<Alert> =>
     commits: z.array(z.strictObject({ run: number(), sha: sha() })).min(1),
   });
 
-export const parseAlert = (text: string): Alert => json(alertSchema(), text, 'ALERT_REFUSED');
+export const parseAlert = (text: string | undefined): Alert => json(alertSchema(), text, 'ALERT_REFUSED');
 
 /**
  * The answer of the model. A character nobody can read, the mark of an HTML comment, which would make the Plan refuse
  * the intent, and the shape of a credential are refused by name: the answer is never corrected. Its length is no reason
  * to refuse it (`.github/claude-bands/diagnosis.schema.json` bounds none).
  */
-export function parseDiagnosis(text: string, credential: (text: string) => string | undefined): Diagnosis {
+export function parseDiagnosis(
+  text: string | undefined,
+  credential: (text: string) => string | undefined,
+): Diagnosis {
   const answer = z.string().trim().min(1);
   const diagnosis: Diagnosis = json(
     z.strictObject({

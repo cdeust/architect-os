@@ -148,8 +148,8 @@ export async function detectJob(
 }
 
 export interface HoldInput {
-  readonly alert: string;
-  readonly diagnosis: string;
+  readonly alert: string | undefined;
+  readonly diagnosis: string | undefined;
   readonly run: string;
   readonly attempt: string;
   readonly credential: (text: string) => string | undefined;

@@ -275,6 +275,8 @@ jobs:
 
           Sources:
           https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences)
+          https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api (100 entries a page)
+          https://docs.github.com/en/rest/issues/labels#list-labels-for-an-issue
           https://docs.github.com/en/rest/issues/issues#update-an-issue (state_reason)
           https://docs.github.com/en/rest/issues/comments#create-an-issue-comment
           """
@@ -290,14 +292,17 @@ jobs:
           # source: the label of .github/claude-oncall/oncall.py (docs/design/journal/423.md).
           INCIDENT = "incident"
           QUERY = """
-          query($owner: String!, $name: String!, $number: Int!) {
+          query($owner: String!, $name: String!, $number: Int!, $after: String) {
             repository(owner: $owner, name: $name) {
               pullRequest(number: $number) {
                 merged
                 mergedBy { login }
-                closingIssuesReferences(first: 50) {
-                  pageInfo { hasNextPage }
-                  nodes { number state repository { nameWithOwner } labels(first: 100) { nodes { name } } }
+                closingIssuesReferences(first: 100, after: $after) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    number state repository { nameWithOwner }
+                    labels(first: 100) { pageInfo { hasNextPage } nodes { name } }
+                  }
                 }
               }
             }
@@ -320,18 +325,41 @@ jobs:
                   return json.loads(response.read() or b"null")
 
 
-          def main():
-              repository = os.environ["GITHUB_REPOSITORY"]
+          def ask(repository, number, after):
+              """The pull request, with one page of the issues it closes."""
               owner, name = repository.split("/")
-              number = int(os.environ["PR_NUMBER"])
-              data = call(
-                  "POST",
-                  f"{API}/graphql",
-                  {"query": QUERY, "variables": {"owner": owner, "name": name, "number": number}},
-              )
+              variables = {"owner": owner, "name": name, "number": number, "after": after}
+              data = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
               if data.get("errors"):
                   raise SystemExit(f"close-issues: GraphQL errors: {data['errors']}")
-              pull = data["data"]["repository"]["pullRequest"]
+              return data["data"]["repository"]["pullRequest"]
+
+
+          def linked(repository, number, links):
+              """Every issue of the pull request, page after page."""
+              issues = list(links["nodes"])
+              while links["pageInfo"]["hasNextPage"]:
+                  links = ask(repository, number, links["pageInfo"]["endCursor"])["closingIssuesReferences"]
+                  issues += links["nodes"]
+              return issues
+
+
+          def is_incident(path, labels):
+              """Whether the issue has the label, read to its last page when the first one does not hold it."""
+              found, more, page = labels["nodes"], labels["pageInfo"]["hasNextPage"], 0
+              while INCIDENT not in [label["name"] for label in found]:
+                  if not more:
+                      return False
+                  # From the first page again: the two APIs promise no common order.
+                  page += 1
+                  found = more = call("GET", f"{path}/labels?per_page=100&page={page}")
+              return True
+
+
+          def main():
+              repository = os.environ["GITHUB_REPOSITORY"]
+              number = int(os.environ["PR_NUMBER"])
+              pull = ask(repository, number, None)
               if pull["merged"] is not True:
                   raise SystemExit(f"close-issues: PR #{number} is not merged")
               merger = (pull.get("mergedBy") or {}).get("login")
@@ -339,10 +367,8 @@ jobs:
                   # GitHub closes the issues itself when a person merges.
                   print(f"PR #{number} merged by {merger}: GitHub closes its issues")
                   return 0
-              links = pull["closingIssuesReferences"]
-              if links["pageInfo"]["hasNextPage"]:
-                  raise SystemExit(f"close-issues: PR #{number} links over 50 issues")
-              for issue in links["nodes"]:
+              issues = linked(repository, number, pull["closingIssuesReferences"])
+              for issue in issues:
                   owner_repo = issue["repository"]["nameWithOwner"]
                   if owner_repo != repository:
                       print(f"{owner_repo}#{issue['number']}: another repository, left alone")
@@ -350,17 +376,17 @@ jobs:
                   if issue["state"] != "OPEN":
                       print(f"#{issue['number']} already {issue['state'].lower()}")
                       continue
-                  if INCIDENT in [label["name"] for label in issue["labels"]["nodes"]]:
+                  path = f"{API}/repos/{repository}/issues/{issue['number']}"
+                  if is_incident(path, issue["labels"]):
                       # A fix is not a return to normal: its owner closes it, and that is what the lesson is drawn from.
                       print(f"#{issue['number']} is an incident: a person closes it")
                       continue
-                  path = f"{API}/repos/{repository}/issues/{issue['number']}"
                   # Close first: a failed close must not leave a "Closed by" comment.
                   call("PATCH", path, {"state": "closed", "state_reason": "completed"})
                   body = f"Closed by #{number}, merged by the resolver (its GITHUB_TOKEN merge does not trigger GitHub's closing keywords)."
                   call("POST", f"{path}/comments", {"body": body})
                   print(f"#{issue['number']} closed by #{number}")
-              if not links["nodes"]:
+              if not issues:
                   print(f"PR #{number} names no issue to close")
               return 0
 

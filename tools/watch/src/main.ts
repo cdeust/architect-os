@@ -218,8 +218,9 @@ async function hosted(
   }
 }
 
-/** What an earlier job handed over as a file; empty when it handed nothing, which every reader refuses by name. */
-const handedOver = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+/** What an earlier job handed over as a file; undefined when it handed nothing, which every reader refuses by name. */
+const handedOver = (file: string): string | undefined =>
+  existsSync(file) ? String(readFileSync(file)) : undefined;
 
 /** The two jobs of `bands.yml` that run this tool. */
 export const runBandsJob = (
