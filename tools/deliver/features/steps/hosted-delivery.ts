@@ -80,7 +80,10 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     'revert during CI': ['step/step', reverted],
     'moved main during CI': ['main', forward],
     'rewritten main during CI': ['main', commit],
+    'main removed during CI': ['main', ''],
   }[kind];
+  // A branch of the launcher answers to no name of the remote, whatever it is called.
+  if (kind === 'main removed during CI') git.git(c.launcher, 'branch', '--quiet', 'undefined', forward);
   if (moved) {
     const [branch, newHead] = moved;
     const wrapper = join(c.home, 'move-when-fetched');
@@ -222,7 +225,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       : effect === 'stopped'
         ? ['deliver/' + base, 'main', trial]
         : effect === 'trial'
-          ? ['main', trial]
+          ? [...(kind === 'main removed during CI' ? [] : ['main']), trial]
           : ['main'],
   );
   assert.equal(gh.created().length, published || kind === 'ready response' ? 1 : 0);
@@ -244,7 +247,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (kind === 'runner unavailable') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
-  if (moved?.[0] === 'main') assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), moved[1]);
+  if (moved?.[0] === 'main' && moved[1])
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), moved[1]);
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
   if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);

@@ -216,9 +216,11 @@ function passPath(file: string): string {
 }
 
 /** The passes a hosted Build refused before the one it delivers: each published its record in the same change. */
-function refusedPasses({ hosted, changedFiles = [] }: Delivered): string[] {
-  const records = hosted ? changedFiles.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]) : [];
-  return records.filter((name) => name !== undefined);
+function refusedPasses({ hosted, changedFiles }: Delivered): string[] | undefined {
+  const files = hosted && changedFiles;
+  return files
+    ?.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1])
+    .filter((name) => name !== undefined);
 }
 
 function passFiles(delivered: Delivered, whole: boolean): string[] {
@@ -226,7 +228,7 @@ function passFiles(delivered: Delivered, whole: boolean): string[] {
   const commit = `[this commit](${address(delivered, 'commit', delivered.hash)})`;
   return [
     '',
-    `### Files changed by ${refusedPasses(delivered).length ? 'these passes' : 'this pass'} outside ${code(`steps/${delivered.name}/`)}`,
+    `### Files changed by ${refusedPasses(delivered)?.length ? 'these passes' : 'this pass'} outside ${code(`steps/${delivered.name}/`)}`,
     '',
     ...listed(
       whole,
@@ -315,9 +317,9 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
 function deliveryPart(record: StepRecordView, delivered: Delivered, whole: boolean, cut: boolean): string[] {
   const refused = refusedPasses(delivered);
   const reports = whole
-    ? refused.map((name) => committed(delivered, REPORT_DOCUMENT, name)).join(', ')
+    ? refused?.map((name) => committed(delivered, REPORT_DOCUMENT, name)).join(', ')
     : `[this folder](${address(delivered, 'tree', delivered.hash, 'steps')})`;
-  const change = refused.length
+  const change = refused?.length
     ? ` and the change from ${code(delivered.hosted!.start)}`
     : ' and the change from its first parent';
   return [
@@ -328,7 +330,7 @@ function deliveryPart(record: StepRecordView, delivered: Delivered, whole: boole
       : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
     `The report above is ${committed(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${committed(delivered, 'record.json')} binds, with ${cut ? 'two differences: it stops where it says so, and' : 'one difference:'} everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
-    ...(refused.length
+    ...(refused?.length
       ? [
           '',
           `The checks or the reviews refused ${refused.length} ${refused.length === 1 ? 'pass' : 'passes'} before this one. The commit holds what each gave and why it was refused, with its sessions in its record: ${reports}.`,

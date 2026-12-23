@@ -22,6 +22,7 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | publisher run again, another trial | trial     |
       | rewritten main                     | refused   |
       | rewritten main during CI           | trial     |
+      | main removed during CI             | trial     |
       | later build                        | refused   |
       | other start                        | refused   |
       | previous failed trial              | published |

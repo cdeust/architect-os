@@ -132,6 +132,7 @@ Given('a hosted Build that refused the passes {string} delivers that step', func
   state.changedFiles = [
     'src/a.ts',
     'steps/_review/record.json.ts',
+    'docs/steps/example/record.json',
     ...refused.flatMap((name) =>
       ['brief.md', 'record.json', 'report.md'].map((file) => `steps/${name}/${file}`),
     ),
@@ -270,6 +271,11 @@ Then(
     assert.ok(body.length + lines[kept.length]!.length + 1 > 65_536, String(body.length));
   },
 );
+
+Then('the body of the pull request holds the paragraph {string}', function (expected: string) {
+  const body = scene(this).body as string;
+  assert.ok(body.includes(`\n\n${expected}\n\n`), body);
+});
 
 Then('the body of the pull request holds {string}', function (expected: string) {
   const body = scene(this).body as string;

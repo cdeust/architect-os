@@ -316,7 +316,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Then the body of the pull request holds "https://github.com/cdeust/architect-os/actions/runs/45/attempts/2"
       And the body of the pull request holds "<source>"
       And the body of the pull request holds "### Files changed by <who> outside `steps/step/`"
-      And the body of the pull request holds "<said>"
+      And the body of the pull request holds the paragraph "<said>"
 
       Examples:
         | count      | passes           | who         | source | said |
