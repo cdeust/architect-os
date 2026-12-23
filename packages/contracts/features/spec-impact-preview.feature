@@ -13,6 +13,9 @@ Feature: A Spec impact projection is shown beside a Plan only if it is the one t
       | simple  |
       | wide    |
 
+  Scenario: a projection of a thousand paths and facts is returned whole
+    Then a Spec impact projection of 1000 paths, 1000 facts and names of 1000 characters is returned whole
+
   Scenario Outline: a document outside its schema is refused as invalid: <document> <pointer>
     Then the "simple" Spec impact documents with the <document> at "<pointer>" set to <value> are refused with "PLAN_IMPACT_CONTEXT_INVALID"
 

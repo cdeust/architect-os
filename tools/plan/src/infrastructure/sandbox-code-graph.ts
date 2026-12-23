@@ -15,7 +15,6 @@ import {
   type CodeGraphProducer,
   type CodeGraphResult,
 } from '../domain/code-graph.js';
-import { withCited } from '../domain/grounding.js';
 import type { CodebasePin } from './codebase-pin.js';
 
 /** The profile of packages/sandbox/profiles/codebase.json: no network, writes only `${graph}` and `${tmp}`. */
@@ -74,9 +73,9 @@ const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
 
 type Projection<T> = (client: LineClient, graph: string, producer: CodeGraphProducer) => Promise<T>;
 
-// Codebase v0.16.0 src/prd_handlers.rs, feature mode; what it answers to each cited reference comes with the release
-// that holds its ADR-0060. Strip candidates, incidental symbol details and machine-local paths before crossing the Spec
-// boundary.
+// Codebase v0.16.0 src/prd_handlers.rs, feature mode; what it answers to each cited reference, and an answer in pages,
+// come with the release that holds its ADR-0060. Strip candidates, incidental symbol details and machine-local paths
+// before crossing the Spec boundary.
 const Observed = z.object({
   graph_stats: defineGrounding.shape.graph_stats,
   matched_symbols: z.array(defineGrounding.shape.matched_symbols.element.strip()),
@@ -86,7 +85,11 @@ const Prepared = z.object({
   status: z.literal('ok'),
   mode: z.literal('feature'),
   tool: z.literal('prepare_prd_input'),
+  /** The matches of the whole answer, whatever this page holds of them. */
   matched_symbol_count: z.number(),
+  /** The entries of all its lists together, and the entry the next page starts at. Release 0.16 has one page alone. */
+  total_count: z.number().optional(),
+  next_offset: z.number().nullish(),
   // Both answers to the cited references, or neither: one alone is no answer of any release.
   prd_context: z.union([
     Observed.extend({
@@ -236,6 +239,42 @@ async function callTool(client: LineClient, name: string, args: Record<string, u
   return parse(text);
 }
 
+type Observations = z.output<typeof Prepared>['prd_context'];
+
+/**
+ * What the graph answers to a feature, every page of it: a long answer comes in several, and none of its entries is
+ * left out (journal §426). Each page starts after the last and before the end the first one gave, so that a server
+ * cannot page without end.
+ */
+async function preparedPages(client: LineClient, graph: string, feature: string): Promise<Observations[]> {
+  const pages: Observations[] = [];
+  let offset = 0;
+  let matches = 0;
+  let total = 0;
+  for (;;) {
+    const prepared = Prepared.safeParse(
+      await callTool(client, 'prepare_prd_input', {
+        feature_description: feature,
+        graph_path: join(graph, 'graph'),
+        output_dir: graph,
+        ...(offset > 0 && { offset }),
+      }),
+    );
+    if (!prepared.success) throw invalid('prepare_prd_input: inconsistent feature response');
+    const { prd_context, matched_symbol_count, total_count, next_offset } = prepared.data;
+    if (pages.length === 0) total = total_count ?? 0;
+    pages.push(prd_context);
+    matches += prd_context.matched_symbols.length;
+    if (next_offset == null) {
+      if (matches !== matched_symbol_count) throw invalid('prepare_prd_input: inconsistent feature response');
+      return pages;
+    }
+    if (next_offset <= offset || next_offset >= total)
+      throw invalid('prepare_prd_input: a page that does not follow the last');
+    offset = next_offset;
+  }
+}
+
 /**
  * Every file of the graph: its count first, then its pages, each checked as it arrives against that count, so that a
  * server can neither repeat nor page without end. Each id follows the last in the order of the query, the files never
@@ -324,26 +363,18 @@ export class SandboxCodeGraph implements CodeGraph {
     interruption: AbortSignal = new AbortController().signal,
   ): Promise<DefineGrounding> {
     const result = await this.query(repo, interruption, async (client, graph, producer) => {
-      const prepared = Prepared.safeParse(
-        await callTool(client, 'prepare_prd_input', {
-          feature_description: feature,
-          graph_path: join(graph, 'graph'),
-          output_dir: graph,
+      const pages = await preparedPages(client, graph, feature);
+      const { graph_stats, matched_paths } = pages[0]!;
+      const packet = defineGrounding.safeParse({
+        ...snapshot,
+        producer,
+        graph_stats,
+        matched_symbols: pages.flatMap((page) => page.matched_symbols),
+        ...(matched_paths !== undefined && {
+          matched_paths: pages.flatMap((page) => page.matched_paths),
+          unresolved_references: pages.flatMap((page) => page.unresolved_references),
         }),
-      );
-      if (
-        !prepared.success ||
-        prepared.data.matched_symbol_count !== prepared.data.prd_context.matched_symbols.length
-      )
-        throw invalid('prepare_prd_input: inconsistent feature response');
-      const { prd_context: held } = prepared.data;
-      const { graph_stats, matched_symbols } = held;
-      const declared = { ...snapshot, producer, graph_stats, matched_symbols };
-      const packet = defineGrounding.safeParse(
-        held.matched_paths
-          ? withCited(declared, { paths: held.matched_paths, unresolved: held.unresolved_references })
-          : declared,
-      );
+      });
       if (!packet.success) throw invalid('prepare_prd_input: invalid Define observations');
       return packet.data;
     });

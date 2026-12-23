@@ -41,27 +41,17 @@ Then('only complete repository-relative Define observations fit the Spec envelop
     'src/\nfile',
     'src/\u200bfile',
     'src/\ud800file',
-    'x'.repeat(385),
   ])
     assert.ok(!accepts({ matched_symbols: [{ ...symbol, file_path }] }), file_path);
-  assert.ok(accepts({ matched_symbols: [{ ...symbol, file_path: 'a'.repeat(384) }] }));
+  assert.ok(accepts({ matched_symbols: [{ ...symbol, file_path: 'a'.repeat(4_000) }] }));
   assert.ok(!accepts({ matched_symbols: [symbol, symbol] }));
   assert.ok(!accepts({ matched_symbols: [{ ...symbol, match_mode: 'lexical' }] }));
   for (const binary_sha256 of ['a'.repeat(63), 'F'.repeat(64), 'a'.repeat(65)])
     assert.ok(!accepts({ producer: { ...source.producer, binary_sha256 } }));
   const unresolved = { reference: 'src/new.ts', reason: 'no_path' };
-  for (const reason of [
-    'no_path',
-    'not_a_name',
-    'no_declaration',
-    'several_declarations',
-    'several_files',
-    'over_limit',
-    'too_many_references',
-  ])
+  for (const reason of ['no_path', 'not_a_name', 'no_declaration', 'several_declarations', 'several_files'])
     assert.ok(accepts({ unresolved_references: [{ ...unresolved, reason }] }), reason);
   assert.ok(accepts({ matched_paths: ['docs/', 'docs', 'src/a.ts'], unresolved_references: [] }));
-  assert.ok(accepts({ omitted_references: 1 }));
   for (const delta of [
     { matched_paths: ['docs//'] },
     { matched_paths: ['/'] },
@@ -71,22 +61,18 @@ Then('only complete repository-relative Define observations fit the Spec envelop
     { unresolved_references: [{ ...unresolved, reason: 'moved' }] },
     { unresolved_references: [{ ...unresolved, since: 'today' }] },
     { unresolved_references: [{ ...unresolved, reference: '' }] },
-    { omitted_references: 0 },
+    { unresolved_references: [{ ...unresolved, reason: 'over_limit' }] },
+    { omitted_references: 1 },
   ])
     assert.ok(!accepts(delta), JSON.stringify(delta));
-  const matches = Array.from({ length: 32 }, (_, i) => ({ ...symbol, qualified_name: String(i) }));
-  assert.ok(!accepts({ matched_symbols: [...matches, symbol] }));
-  const bounded = { ...source, matched_symbols: matches };
-  let room = 8192 - Buffer.byteLength(JSON.stringify(bounded));
-  for (const entry of matches) {
-    const add = Math.min(380, room);
-    entry.qualified_name += 'x'.repeat(add);
-    room -= add;
-  }
-  assert.equal(Buffer.byteLength(JSON.stringify(bounded)), 8192);
-  assert.ok(accepts(bounded));
-  matches[0]!.qualified_name += 'x';
-  assert.ok(!accepts(bounded));
+  // A request may cite a thousand names, paths and references: the packet holds them all.
+  const many = Array.from({ length: 1_000 }, (_, rank) => `src/${rank}.ts`);
+  const large = {
+    matched_symbols: many.map((path) => ({ ...symbol, qualified_name: `${path}::total`, file_path: path })),
+    matched_paths: many,
+    unresolved_references: many.map((reference) => ({ ...unresolved, reference })),
+  };
+  assert.deepEqual(defineGrounding.parse({ ...source, ...large }), { ...source, ...large });
 });
 
 function exchange(change: string) {

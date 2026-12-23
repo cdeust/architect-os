@@ -62,8 +62,8 @@ function writeDocuments(dir: string, kind: string): [string, string] {
     writeFileSync(expected, JSON.stringify({ ...expectedDocument(kind), extra: true }));
   } else if (kind !== 'missing-expected') writeFileSync(expected, text);
   const shown = JSON.stringify(projectionDocument(kind));
-  if (kind === 'oversized-projection')
-    writeFileSync(projection, shown + ' '.repeat(64 * 1024 + 1 - shown.length));
+  // As long as a projection of a thousand facts: its JSON has no bound.
+  if (kind === 'long-projection') writeFileSync(projection, shown + ' '.repeat(1024 * 1024));
   else if (kind === 'folder-projection') mkdirSync(projection);
   else if (kind === 'malformed-projection') writeFileSync(projection, shown.slice(0, -1));
   else writeFileSync(projection, shown);

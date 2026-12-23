@@ -5,15 +5,18 @@ import { readableText, unseenCharacter } from './text.js';
 
 /**
  * What a plan names of the repository and of its risks (Anthropic's AI-native SDLC playbook, p. 19-20: the plan names
- * the files it will touch and what could go wrong), with the bounds and rules of its producer, Spec
+ * the files it will touch and what could go wrong), with the rules of its producer, Spec
  * (ai-architect-mcp-spec, packages/orchestration/src/types/plan-review.ts, `PLAN_NAMING_RULES`), so both refuse the
  * same entries (docs/design/journal/230.md). Read as written: no trim, no default, an absent key stays absent, so
- * `proposal_sha256` recomputed over the parsed proposal is the one the producer signed.
+ * `proposal_sha256` recomputed over the parsed proposal is the one the producer signed. How many files and risks a Plan
+ * names, and how long a risk is, have no bound: a Step touches the files it touches (docs/design/journal/426.md).
+ *
+ * No file can exist under a path longer than these two, in all and for one segment: `PATH_MAX`, 4,096 with its final
+ * NUL, and `NAME_MAX`. A path is ASCII here, so its characters are its bytes.
+ * source: https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/limits.h
  */
-export const PLAN_FILES_MAX = 64;
-export const PLAN_FILE_PATH_MAX = 256;
-export const PLAN_RISKS_MAX = 16;
-export const PLAN_RISK_MAX_CHARS = 300;
+const PLAN_FILE_PATH_MAX = 4_095;
+const PLAN_FILE_NAME_MAX = 255;
 
 /**
  * The name of the first rule a path of `files` breaks, if any. A path is data, never a pathspec, a glob or an argument
@@ -22,14 +25,15 @@ export const PLAN_RISK_MAX_CHARS = 300;
  * in any case (trailing dots or spaces and the short name `.git~1` included), no segment read as an option. Glob characters stay allowed: real names hold them (`[id].tsx`).
  */
 export function planFileRefusal(path: string): string | undefined {
-  if (path.length > PLAN_FILE_PATH_MAX) return 'PLAN_FILE_TOO_LONG';
+  const segments = path.split('/');
+  if (path.length > PLAN_FILE_PATH_MAX || segments.some(({ length }) => length > PLAN_FILE_NAME_MAX))
+    return 'PLAN_FILE_TOO_LONG';
   if (!/^[\x20-\x7e]*$/.test(path)) return 'PLAN_FILE_NOT_PRINTABLE_ASCII';
   if (path.trim() !== path) return 'PLAN_FILE_BLANK_EDGE';
   if (path.includes('\\')) return 'PLAN_FILE_BACKSLASH';
   if (path.includes(':')) return 'PLAN_FILE_COLON';
   if (path.startsWith('~')) return 'PLAN_FILE_HOME_PREFIX';
   if (path.startsWith('/')) return 'PLAN_FILE_ABSOLUTE';
-  const segments = path.split('/');
   if (segments.includes('')) return 'PLAN_FILE_EMPTY_SEGMENT';
   if (segments.includes('.')) return 'PLAN_FILE_DOT_SEGMENT';
   if (segments.includes('..')) return 'PLAN_FILE_PARENT_SEGMENT';
@@ -40,13 +44,12 @@ export function planFileRefusal(path: string): string | undefined {
 }
 
 /**
- * The name of the first rule a risk breaks, if any: one line within its bound that holds a letter or a digit, with no
+ * The name of the first rule a risk breaks, if any: one line that holds a letter or a digit, with no
  * line break and no character a person cannot read as written (`unseenCharacter`, the one class of
  * `text.ts`). Combining marks, markdown and HTML stay text: the Plan quotes a risk as written
  * (tools/plan/src/application/summary.ts).
  */
 export function planRiskRefusal(risk: string): string | undefined {
-  if (risk.length > PLAN_RISK_MAX_CHARS) return 'PLAN_RISK_TOO_LONG';
   // One line: a risk is one item of a list, so the line break a longer text keeps is refused too.
   if (unseenCharacter(risk, false) !== undefined) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
   if (!/[\p{L}\p{N}]/u.test(risk)) return 'PLAN_RISK_WITHOUT_LETTER_OR_DIGIT';
@@ -67,12 +70,11 @@ function distinctIgnoringCase(files: readonly string[]): boolean {
 
 const planFiles = z
   .array(namedEntry('PLAN_FILE_NOT_TEXT', planFileRefusal), { error: 'PLAN_FILES_NOT_LIST' })
-  .max(PLAN_FILES_MAX, { error: 'PLAN_FILES_TOO_MANY' })
   .refine(distinctIgnoringCase, { error: 'PLAN_FILE_DUPLICATE' });
 
-const planRisks = z
-  .array(namedEntry('PLAN_RISK_NOT_TEXT', planRiskRefusal), { error: 'PLAN_RISKS_NOT_LIST' })
-  .max(PLAN_RISKS_MAX, { error: 'PLAN_RISKS_TOO_MANY' });
+const planRisks = z.array(namedEntry('PLAN_RISK_NOT_TEXT', planRiskRefusal), {
+  error: 'PLAN_RISKS_NOT_LIST',
+});
 
 /** A key of the proposal that no schema declares is refused by name, as Spec's strict schema refuses it. */
 const proposalKeys = {
