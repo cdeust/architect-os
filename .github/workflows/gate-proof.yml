@@ -1,0 +1,47 @@
+# Proves the decisions of rattle/ (docs/design/journal/430.md): the theorems of each program, the table it prints against
+# the committed one that the hosts read, and the refusal of each weakened set. gate-run.yml calls it, and gate-linux
+# requires its result, for the commit that it judges itself. What an entry of the gate runs is the file of main: a pull
+# request that changes this one runs its own version too, on the event below, since the gate judges it with the one before.
+name: gate proof
+on:
+  workflow_call:
+    outputs:
+      commit:
+        description: The commit whose decisions are proved, empty when they are not
+        value: ${{ jobs.proof.outputs.commit }}
+  pull_request:
+    paths: ['.github/workflows/gate-proof.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  proof:
+    name: proof
+    runs-on: ubuntu-24.04
+    # What finds a machine that hangs, never what chooses the programs: ten times the 31 min 43 s that ten programs and
+    # five weakened sets took on four cores (docs/design/journal/430.md).
+    timeout-minutes: 320
+    outputs:
+      commit: ${{ steps.proof.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Prove the decisions
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash rattle/prove.sh
+
+      # It says which run to look at, and nothing in it is believed (rattle/record.py).
+      - name: Keep the record of what main proved
+        if: github.ref == 'refs/heads/main' && steps.proof.outputs.record != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.proof.outputs.record }}
+          path: rattle/tables/
+          if-no-files-found: error

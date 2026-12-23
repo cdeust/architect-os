@@ -1,0 +1,13 @@
+Every program reports success, whatever it wrote.
+
+Refused: proof_record/proofs/Lib.antt
+
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -237,3 +237,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}

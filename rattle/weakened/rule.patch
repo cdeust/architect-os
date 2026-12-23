@@ -1,0 +1,11 @@
+Every program decides one case wrongly. The code is no longer what `specs` say.
+
+Refused: proof_record/src/main.rt
+
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -71,3 +71,3 @@
+ {
+-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
++    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+         Receipt::Kept

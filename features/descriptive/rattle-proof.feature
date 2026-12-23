@@ -1,0 +1,132 @@
+Feature: The decisions of rattle/ are proved in the gate, and a table that is not proved does not pass (journal §430)
+  The proof itself takes minutes, on the machine of the job. Here a stand-in for Bazel gives each answer that the script
+  has to act on, and git, curl and GitHub are replaced too: nothing is fetched. A script that let pass a failed proof, a
+  table that differs, a checker that accepts a weakened program or a record that a pull request left would fail here.
+
+  Scenario: proved programs that print their tables pass, and nothing is left behind
+    When the proof runs
+    Then it exits 0 and says "rattle: every program proved, every table compared, every weakened set refused"
+    And it proved the programs, then one weakened set, with the pinned Rattle and the modules of the lock alone
+    And it left no file, and the folder is as it was
+
+  Scenario Outline: the proof is red when <case>
+    When the proof runs where <case>
+    Then it exits 1, says "<said>" and leaves no record
+
+    Examples:
+      | case                                       | said                                                    |
+      | a proof fails                              | Checking the theorem of //alpha:alpha failed            |
+      | a program prints another table             | rattle/tables/alpha.tsv is not what rattle/alpha prints |
+      | a table has no program                     | gamma                                                   |
+      | a program has no table                     | and its tables are                                      |
+      | a weakened set is accepted                 | Rattle did not refuse alpha/src/main.rt                 |
+      | one program of a weakened set is accepted  | Rattle did not refuse beta/src/main.rt                  |
+      | a weakened set is refused at another place | Rattle did not refuse alpha/src/main.rt                 |
+      | the build of a weakened set breaks         | Rattle did not refuse alpha/src/main.rt                 |
+      | a weakened set no longer applies           | hunk FAILED                                             |
+      | a weakened set names no file               | does not say which files are to be refused              |
+      | the compiler is not the pinned one         | the pinned file changed                                 |
+      | a pin is empty                             | bazel.sha256 must be a text that is not empty           |
+      | the system is not Linux                    | not Darwin x86_64                                       |
+      | the machine is not x86-64                  | not Linux aarch64                                       |
+      | a table is a link                          | rattle/tables/alpha.tsv has the mode 120000             |
+      | an input is a commit of another repository | rattle/gamma has the mode 160000                        |
+      | a file is not in the commit                | ?? rattle/alpha/proofs/New.antt                         |
+      | a file is not that of the commit           | M rattle/alpha/src/main.rt                              |
+
+  Scenario: nothing of the working directory is imported
+    A pull request could plant a module that names its files as main names others, or that calls any download the pinned one.
+    When the proof runs from a directory that has modules named as those it imports
+    Then it exits 0 and says "rattle: every program proved"
+
+  Scenario Outline: what a run of main proved is not proved again: <case>
+    When the proof runs on GitHub, and <case>
+    Then it exits 0 and says "rattle: a run of main has proved these very files"
+    And it asked GitHub alone, and gives the commit without a record
+
+    Examples:
+      | case                                                  |
+      | a push to main left the record                        |
+      | the merge chain left the record on main               |
+      | a branch and then main left the record                |
+      | the proof of main succeeded when it was started again |
+      | the artifact of main has expired and its run is there |
+      | main had another file beside the inputs               |
+
+  Scenario Outline: everything is proved, and the record is named, when <case>
+    Any run can leave an artifact of any name. What a request would say is not asked once the answer is known.
+    When the proof runs on GitHub, and <case>
+    Then it exits 0 and says "rattle: every program proved"
+    And it gives the commit and the name of its record, for which it asked GitHub
+    And it asked GitHub for <pages> pages
+
+    Examples:
+      | case                                        | pages |
+      | there is no record                          | 1     |
+      | a branch left the record                    | 2     |
+      | the main of a fork left the record          | 2     |
+      | a pull request from main left the record    | 3     |
+      | another workflow of main left the record    | 3     |
+      | the proof of that run failed                | 5     |
+      | that run has no job of the proof            | 5     |
+      | the proof of that run has not ended         | 5     |
+      | that run proved another program             | 5     |
+      | that run read a link where a table is       | 5     |
+      | that run had another reader of the tables   | 5     |
+      | that run had one file less                  | 5     |
+      | GitHub gives a part of the tree of that run | 5     |
+      | GitHub does not know the run                | 3     |
+      | GitHub does not answer                      | 1     |
+
+  Scenario: each file that can change the answer changes the name of the record
+    Then the record has another name after a change of each of these:
+      | alpha/proofs/Lib.antt    |
+      | alpha/src/main.rt        |
+      | weakened/rule.patch      |
+      | tables/alpha.tsv         |
+      | pins.json                |
+      | prove.sh                 |
+      | record.py                |
+      | the reader of the tables |
+      | the mode of a file       |
+      | a new file               |
+
+  Scenario: the committed folder holds a program for each table, and weakened sets that name every program
+    Then each program of rattle/ has its table, each table its program, and each program is in three weakened sets
+    And each crate that the programs share is in two weakened sets of its own
+
+  Scenario: the scripts of the CI read every line of the committed tables, by the rule the programs prove
+    A fact that costs a request is a function. It is asked only when the facts before it leave more than one answer.
+    Then the reader of the tables gives the answer of each line of each table, and asks no fact that changes nothing
+
+  Scenario Outline: the reader of the tables answers nothing by itself: <case>
+    Given the table "turn" with the facts "ended" and "days_over", whose lines are <lines>
+    Then the reader asked for "<decision>" of <facts> refuses, and says "<said>"
+
+    Examples:
+      | case                            | lines          | decision | facts               | said                                    |
+      | another decision                | 00 01 10 11    | due      | ended days_over     | probe, due: ended days_over answer      |
+      | a fact less                     | 00 01 10 11    | turn     | ended               | probe, turn: ended answer               |
+      | a fact more                     | 00 01 10 11    | turn     | ended days_over now | probe, turn: ended days_over now answer |
+      | the facts in another order      | 00 01 10 11    | turn     | days_over ended     | probe, turn: days_over ended answer     |
+      | a line missing after a function | 00 01 10       | turn     | ended days_over     | probe, turn: ended days_over answer     |
+      | a line twice                    | 00 01 10 11 11 | turn     | ended days_over     | probe, turn: ended days_over answer     |
+      | no line                         |                | turn     | ended days_over     | probe, turn: ended days_over answer     |
+
+  Scenario: the job of the proof runs that script and nothing else
+    Then the workflow "gate-proof.yml" follows the rules of the proof
+
+  Scenario Outline: a copy of the workflow of the proof <fault> is refused
+    Then a copy of "gate-proof.yml" <fault> breaks the rules of the proof
+
+    Examples:
+      | fault                                                        |
+      | that a pull request may leave out of its own judgement       |
+      | that takes an input                                          |
+      | that names the commit of the event and not the one it proved |
+      | with another permission                                      |
+      | that goes on after a failed proof                            |
+      | that proves on a condition                                   |
+      | that keeps the record of a pull request                      |
+      | that runs another command                                    |
+      | with a second job                                            |

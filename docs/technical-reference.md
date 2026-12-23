@@ -362,6 +362,7 @@ client --> gateway --> module (srt, MCP on stdio)      a data tool
 | `data/`               | The only component that imports `pg`; typed operations from `sql/`, served as MCP.                                                                            |
 | `services/memory/`    | The worker of a task, one sandbox per task, started by the gateway: it runs the intent tools `recall` and `remember` under the profile of `agents/memory.md`. |
 | `tools/test-gate/`    | The CI gate.                                                                                                                                                  |
+| `rattle/`             | The programs whose decisions are proved in Rattle, and the tables they print, which the scripts of the CI read.                                               |
 | `tools/evidence/`     | The evidence desk.                                                                                                                                            |
 | `tools/watch/`        | The watch of Anthropic.                                                                                                                                       |
 | `tools/define/`       | Drives Spec over MCP stdio and checks the Define handoff and independent review.                                                                              |

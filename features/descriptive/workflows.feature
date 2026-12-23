@@ -27,6 +27,7 @@ Feature: GitHub workflows
       | gate-push.yml              |
       | gate-run.yml               |
       | gate-lane.yml              |
+      | gate-proof.yml             |
       | owner-approval.yml         |
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
@@ -136,7 +137,7 @@ Feature: GitHub workflows
       | that gives its caller a result written in the file                            | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | that gives its caller the result of another job                               | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
-      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the five jobs of the gate and the job that signs its receipt                 |
+      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the six jobs of the gate and the job that signs its receipt                  |
       | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |
       | where every job may ask for the identity token                                | the permissions of gate-run.yml are not contents: read and actions: read                                      |
       | whose signing job holds one more right                                        | the job sign does not hold exactly the identity token of the run and the right to record an attestation       |
@@ -269,7 +270,7 @@ Feature: GitHub workflows
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
     A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
-    two entries and from them alone; the lane, of the same commit, from those jobs and from them alone.
+    two entries and from them alone; the lane and the proof, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
@@ -286,6 +287,8 @@ Feature: GitHub workflows
       | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-lane.yml@feat/x |
+      | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-proof.yml@main  |
+      | gate-push.yml | ./.github/workflows/gate-proof.yml                         |
 
   Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
     Given the committed workflow "<workflow>"
@@ -295,23 +298,37 @@ Feature: GitHub workflows
       | workflow     |
       | gate-run.yml |
 
-  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan> and the lanes <lanes>
+  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan>, the lanes <lanes> and the proof <proof>
     Given the committed workflow "<workflow>"
-    Then its Linux admission step, given the results "<cucumber>", "<plan>" and "<lanes>", exits "<outcome>"
+    Then its Linux admission step, given the results "<cucumber>", "<plan>", "<lanes>" and "<proof>", exits "<outcome>"
 
     Examples:
-      | workflow     | cucumber | plan      | lanes     | outcome |
-      | gate-run.yml | success  | success   | success   | green   |
-      | gate-run.yml | success  | failure   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | skipped   | red     |
-      | gate-run.yml | success  | skipped   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | cancelled | red     |
-      | gate-run.yml | success  | success   | skipped   | red     |
-      | gate-run.yml | success  | success   | failure   | red     |
-      | gate-run.yml | success  | success   | cancelled | red     |
-      | gate-run.yml | success  | failure   | success   | red     |
-      | gate-run.yml | failure  | success   | success   | red     |
-      | gate-run.yml | success  |           |           | red     |
+      | workflow     | cucumber | plan      | lanes     | proof     | outcome |
+      | gate-run.yml | success  | success   | success   | success   | green   |
+      | gate-run.yml | success  | success   | success   | failure   | red     |
+      | gate-run.yml | success  | success   | success   | cancelled | red     |
+      | gate-run.yml | success  | success   | success   | skipped   | red     |
+      | gate-run.yml | success  | failure   | skipped   | success   | red     |
+      | gate-run.yml | success  | cancelled | skipped   | success   | red     |
+      | gate-run.yml | success  | skipped   | skipped   | success   | red     |
+      | gate-run.yml | success  | cancelled | cancelled | success   | red     |
+      | gate-run.yml | success  | success   | skipped   | success   | red     |
+      | gate-run.yml | success  | success   | failure   | success   | red     |
+      | gate-run.yml | success  | success   | cancelled | success   | red     |
+      | gate-run.yml | success  | failure   | success   | success   | red     |
+      | gate-run.yml | failure  | success   | success   | success   | red     |
+      | gate-run.yml | success  |           |           |           | red     |
+
+  Scenario Outline: the Linux verdict of <workflow> is <outcome> when the proof is that of <commit>
+    The proof and the verdict check out the commit each on its own machine. A proof that is not of this one proves nothing.
+    Given the committed workflow "<workflow>"
+    Then its Linux judge, told that the proof is that of <commit>, exits "<outcome>"
+
+    Examples:
+      | workflow     | commit               | outcome |
+      | gate-run.yml | the commit it judges | green   |
+      | gate-run.yml | its first parent     | red     |
+      | gate-run.yml | no commit            | red     |
 
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.
@@ -574,17 +591,18 @@ Feature: GitHub workflows
     Then each hosted package job provisions its root before setup and admits its project commands
 
     Examples:
-      | file              |
-      | gate.yml          |
-      | gate-push.yml     |
-      | gate-run.yml      |
-      | gate-lane.yml     |
-      | broker-live.yml   |
-      | bands.yml         |
-      | watch.yml         |
-      | bench-sandbox.yml |
-      | stage-delivery.yml |
-      | build-delivery.yml |
+      | file                      |
+      | gate.yml                  |
+      | gate-push.yml             |
+      | gate-run.yml              |
+      | gate-lane.yml             |
+      | gate-proof.yml            |
+      | broker-live.yml           |
+      | bands.yml                 |
+      | watch.yml                 |
+      | bench-sandbox.yml         |
+      | stage-delivery.yml        |
+      | build-delivery.yml        |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"

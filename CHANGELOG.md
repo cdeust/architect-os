@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- A decision of the CI can be proved in [Rattle](https://github.com/anthropics/rattle), and the gate then requires the proof ([journal 430](docs/design/journal/430.md)). The job `gate-linux-proof` proves every program of `rattle/` again, compares the tables they print with the committed ones, and has the checker refuse five weakened sets of sources. `gate-linux` is red without it, and red when what was proved is not the commit it judges. The first decision proved this way is when a proof need not be made again: only when GitHub shows that a push of `main` proved the very same files.
+
 ### Changed
 
 - The jobs that call a model run on the owner's Claude subscription instead of API credits ([journal 420](docs/design/journal/420.md)): both reviews, the bot, the diagnosis of the bands, and the hosted Spec, Plan and Build. They read `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-bot`, which must admit `main` alone. Before you merge this change, store the token there and turn usage credits off on the Claude account: with them on, usage past the plan is billed at API rates (`docs/infrastructure.md`, "The subscription of the CI"). A hosted Spec or Plan session has no tool, and the public log of a Build names a refusal by its status, type or code alone. Hosted Spec and Plan now run Claude Code sessions, as a workstation does; the direct Messages adapter, the federation of the sessions and the job `spec-identity` are removed. `broker-live.yml` keeps its API credential.

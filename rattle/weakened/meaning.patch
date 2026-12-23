@@ -1,0 +1,19 @@
+The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
+properties of each program have to guarantee.
+
+Refused: proof_record/proofs/Properties.antt
+
+--- a/proof_record/specs/Lib.antt
++++ b/proof_record/specs/Lib.antt
+@@ -23,3 +23,3 @@
+           (cond it.known_workflow
+-            (cond it.proved (cond it.same_files Kept PassedOver) PassedOver)
++            (cond it.proved Kept PassedOver)
+             PassedOver)
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -71,3 +71,3 @@
+ {
+-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
++    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+         Receipt::Kept

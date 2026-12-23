@@ -88,6 +88,7 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | the signing job of gate-run.yml declares a group  | the job sign of gate-run.yml declares a concurrency key    |
         | gate-lane.yml declares a group                    | gate-lane.yml declares a concurrency key                   |
         | the replay job of gate-lane.yml declares a group  | the job replay of gate-lane.yml declares a concurrency key |
+        | gate-proof.yml declares a group                   | gate-proof.yml declares a concurrency key                  |
 
     Scenario: a copy where only a job of the push entry declares a group is refused
       Given a copy of the committed workflows of the gate where a job of gate-push.yml declares a group
