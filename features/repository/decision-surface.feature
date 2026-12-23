@@ -5,8 +5,10 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
 
   A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
   workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
-  and give its verdict its name. What describes them has none: the documents, the features with their steps, and the
-  areas of the scan, which name every folder.
+  and give its verdict its name. So have the workflows whose run is evidence for the merge, that of the review and that of
+  the approval; the workflows that one of the list calls, and the programs that it starts from main; and each file that one
+  of these loads or reads: they say what a decision is told. What describes them has none: the documents, the features
+  with their steps, and the areas of the scan, which name every folder.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
@@ -15,27 +17,41 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Then a copy of rattle/surface.json without "<path>" leaves out a file that has a part in a decision
 
     Examples:
-      | path                                       |
-      | .github/claude-review/publish.py           |
-      | .github/claude-scan/report.py              |
-      | .github/claude/admit.py                    |
-      | .github/claude/decisions.py                |
-      | .github/workflows/claude-review.yml        |
-      | .github/workflows/codebase-scan-part.yml   |
-      | .github/workflows/codebase-scan.yml        |
-      | .github/workflows/gate-proof.yml           |
-      | .github/workflows/gate-push.yml            |
-      | .github/workflows/gate-run.yml             |
-      | .github/workflows/gate.yml                 |
-      | .github/workflows/pipeline-after-merge.yml |
-      | rattle                                     |
-      | scripts/ci_review_input.py                 |
-      | scripts/ci_review_retry.py                 |
-      | scripts/ci_review_runs.py                  |
-      | scripts/ci_review_shown.py                 |
-      | tools/watch/src                            |
-      | tools/workflow-programs/package.json       |
-      | tools/workflow-programs/src                |
+      | path                                                |
+      | .github/claude-review                               |
+      | .github/claude-scan                                 |
+      | .github/claude-security-review/findings.schema.json |
+      | .github/claude-security-review/publish.py           |
+      | .github/claude/admit.py                             |
+      | .github/claude/answer.py                            |
+      | .github/claude/bot-guard.py                         |
+      | .github/claude/decisions.py                         |
+      | .github/claude/model.py                             |
+      | .github/claude/models.json                          |
+      | .github/workflows/claude-review.yml                 |
+      | .github/workflows/codebase-scan-part.yml            |
+      | .github/workflows/codebase-scan-publish.yml         |
+      | .github/workflows/codebase-scan-report.yml          |
+      | .github/workflows/codebase-scan.yml                 |
+      | .github/workflows/gate-lane.yml                     |
+      | .github/workflows/gate-proof.yml                    |
+      | .github/workflows/gate-push.yml                     |
+      | .github/workflows/gate-run.yml                      |
+      | .github/workflows/gate.yml                          |
+      | .github/workflows/owner-approval.yml                |
+      | .github/workflows/pipeline-after-merge.yml          |
+      | REVIEW.md                                           |
+      | rattle                                              |
+      | scripts/ci_review_budget.py                         |
+      | scripts/ci_review_git.py                            |
+      | scripts/ci_review_input.py                          |
+      | scripts/ci_review_parts.py                          |
+      | scripts/ci_review_retry.py                          |
+      | scripts/ci_review_runs.py                           |
+      | scripts/ci_review_shown.py                          |
+      | tools/watch/src                                     |
+      | tools/workflow-programs/package.json                |
+      | tools/workflow-programs/src                         |
 
   Scenario Outline: a file that is added: <file>, with the line <line>
     When a commit adds "<file>" with the line "<line>"
@@ -49,12 +65,25 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
 
+    Examples: a program of the list takes it as evidence, or a workflow of the list starts it
+      | file                                               | line                                                                 | left out                                                       |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                           | .github/workflows/watch.yml                                    |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude-bands/run-view-guard.py               | .github/claude-bands/run-view-guard.py                         |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude-bands/run-view-guard.py | .github/claude-bands/run-view-guard.py                         |
+      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')           | scripts/test-files-plugin.mjs                                  |
+      | .github/claude/admit.py                            | import mention                                                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py                         |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                                |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml                         | .github/workflows/build-delivery.yml                           |
+
     Examples: it has none
-      | file                      | line                                        | left out |
-      | docs/new.md               | uses: ./.github/workflows/gate-run.yml      | nothing  |
-      | features/steps/new.ts     | const TABLE = 'rattle/tables/new.tsv';      | nothing  |
-      | .github/workflows/new.yml | uses: ./.github/workflows/gate-lane.yml     | nothing  |
-      | .github/workflows/new.yml | # The gate is gate.yml, which calls another | nothing  |
+      | file                           | line                                              | left out |
+      | docs/new.md                    | uses: ./.github/workflows/gate-run.yml            | nothing  |
+      | features/steps/new.ts          | const TABLE = 'rattle/tables/new.tsv';            | nothing  |
+      | .github/workflows/new.yml      | uses: ./.github/workflows/build-delivery.yml      | nothing  |
+      | .github/workflows/new.yml      | # The gate is gate.yml, which calls another       | nothing  |
+      | .github/workflows/gate-run.yml | run: python3 -I tools/test-gate/with-tree-lock.py | nothing  |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
