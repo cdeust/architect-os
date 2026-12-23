@@ -73,7 +73,7 @@ export interface ScanCall {
   readonly finished: boolean;
 }
 
-export const dayOf = ({ at }: ScanCall): string => at.slice(0, 10);
+export const dayOf = ({ at }: Pick<ScanCall, 'at'>): string => at.slice(0, 10);
 
 /** The days a run looks back on: as many as the slowest area waits. */
 export const lookBackOf = ({ areas }: Scans): number => Math.max(...areas.map(({ everyDays }) => everyDays));

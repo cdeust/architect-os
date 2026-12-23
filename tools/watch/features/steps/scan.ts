@@ -156,13 +156,10 @@ Given(
     runs.push(heldRun(String(runs.length + 1), WORKFLOW, at, ['success', 'success'], over));
   },
 );
-Then('it asked for the jobs of no run', function () {
+Then('it asked for the jobs of {int} run(s)', function (count: number) {
   const { code, err, asked } = sceneOf(this);
   assert.deepEqual([code, err], [0, '']);
-  assert.deepEqual(
-    asked.filter((url) => url.includes('/jobs')),
-    [],
-  );
+  assert.equal(asked.filter((url) => url.includes('/jobs')).length, count);
 });
 Given(/^(\d+) files? as large as a session in the area "workflows"$/, function (count: string) {
   const large = Array.from({ length: Number(count) }, (_, index) => entry(`scripts/z${index}.mjs`, 2 * HALF));
