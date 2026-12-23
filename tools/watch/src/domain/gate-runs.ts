@@ -28,12 +28,25 @@ export interface GateJob {
 }
 
 /**
+ * The jobs that ran. "Re-run failed jobs" lists again, under the new attempt, the jobs it did not run: a copy ended
+ * when a job of an earlier attempt did, and it called nobody. A job that has not ended is no copy.
+ */
+export const jobsThatRan = (jobs: readonly GateJob[]): GateJob[] =>
+  jobs.filter(
+    ({ attempt, completedAt }) =>
+      completedAt === null || !jobs.some((job) => job.attempt < attempt && job.completedAt === completedAt),
+  );
+
+/**
  * Whether a run was started from the workflow file of the branch itself. A pull request may rewrite that file, and one
  * of a fork may come from a branch of the same name: GitHub lists such a run under the same workflow, and its author
  * chose what it says.
  */
-export const madeBy = (run: GateRun, { repository, branch }: Metric, events: readonly string[]): boolean =>
-  run.repository === repository && run.branch === branch && events.includes(run.event);
+export const madeBy = (
+  run: GateRun,
+  { repository, branch }: Pick<Metric, 'repository' | 'branch'>,
+  events: readonly string[],
+): boolean => run.repository === repository && run.branch === branch && events.includes(run.event);
 
 export type Unjudged = 'cancelled' | 'no-runner' | 'other-commit';
 export type Judgement =

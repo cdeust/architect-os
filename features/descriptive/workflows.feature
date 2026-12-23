@@ -13,6 +13,8 @@ Feature: GitHub workflows
     Examples:
       | file                       |
       | bands.yml                  |
+      | codebase-scan.yml          |
+      | codebase-scan-report.yml   |
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
@@ -581,6 +583,8 @@ Feature: GitHub workflows
       | gate-lane.yml     |
       | broker-live.yml   |
       | bands.yml         |
+      | codebase-scan.yml |
+      | codebase-scan-report.yml |
       | watch.yml         |
       | bench-sandbox.yml |
       | stage-delivery.yml |

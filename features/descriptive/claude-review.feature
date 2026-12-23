@@ -6,7 +6,7 @@ Feature: The Claude review
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
   without a model checks, guards and posts; one session that applies the passes of the policy itself and reads the
   whole diff before it answers, never the review agents of /review-pr (journal §223); one pin of the action for the
-  four workflows that use it. Each guard has
+  six workflows that use it. Each guard has
   a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review
@@ -32,7 +32,7 @@ Feature: The Claude review
     Then the completeness of the input reaches the publisher from the writer of the input alone
 
   Scenario: one pin of the action for every workflow that uses it
-    Then the four workflows that use the action pin it to one commit
+    Then the six workflows that use the action pin it to one commit
 
   Scenario Outline: a review workflow <kind> is rejected
     Given the committed review workflow
@@ -117,6 +117,8 @@ Feature: The Claude review
       | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |
+      | codebase-scan.yml          |
+      | codebase-scan-report.yml   |
 
   Scenario Outline: "<file>" <kind> is rejected
     Then "<file>" <kind> is rejected by the rule of the permission mode
@@ -132,6 +134,11 @@ Feature: The Claude review
       | bands.yml                  | with managed settings from the default branch |
       | bands.yml                  | with its settings checked out in cone mode    |
       | bands.yml                  | without the guard of its one command          |
+      | codebase-scan.yml          | in auto mode                                  |
+      | codebase-scan.yml          | with managed settings from the default branch |
+      | codebase-scan-report.yml   | in auto mode                                  |
+      | codebase-scan-report.yml   | without the scrub of its subprocesses         |
+      | codebase-scan-report.yml   | without its managed settings                  |
       | claude.yml                 | without the scrub of its subprocesses         |
       | claude-review.yml          | without the scrub of its subprocesses         |
       | claude-security-review.yml | without the scrub of its subprocesses         |
@@ -215,6 +222,8 @@ Feature: The Claude review
       | claude-review.yml          |
       | claude-security-review.yml |
       | claude.yml                 |
+      | codebase-scan.yml          |
+      | codebase-scan-report.yml   |
 
   Scenario Outline: "<file>" <kind> is refused
     Then "<file>" <kind> is rejected by the rule of bubblewrap
@@ -224,6 +233,8 @@ Feature: The Claude review
       | claude.yml                 | without the proof of bubblewrap                                                                        |
       | bands.yml                  | without the proof of bubblewrap                                                                        |
       | bands.yml                  | with an action that does not wait for the proof of bubblewrap                                          |
+      | codebase-scan.yml          | without the proof of bubblewrap                                                                        |
+      | codebase-scan-report.yml   | with an action that does not wait for the proof of bubblewrap                                          |
       | claude-review.yml          | without the proof of bubblewrap                                                                        |
       | claude-security-review.yml | without the proof of bubblewrap                                                                        |
       | claude.yml                 | with the proof of bubblewrap after the action                                                          |
@@ -311,6 +322,8 @@ Feature: The Claude review
     Examples:
       | file                       | changes | prompts |
       | bands.yml                  | 131     | 2       |
+      | codebase-scan.yml          | 131     | 2       |
+      | codebase-scan-report.yml   | 131     | 2       |
       | claude.yml                 | 131     | 2       |
       | claude-review.yml          | 136     | 2       |
       | claude-security-review.yml | 146     | 2       |
