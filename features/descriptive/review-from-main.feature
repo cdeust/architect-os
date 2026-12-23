@@ -157,6 +157,8 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-part.yml     | that decides a job on the findings                      |
       | codebase-scan-part.yml     | that gives the findings as an input                     |
       | codebase-scan-part.yml     | that forgets what a pass left out                       |
+      | codebase-scan-part.yml     | that ends green with a flaw in no alert                 |
+      | codebase-scan-part.yml     | that says a flaw is in no alert only when none was published |
       | codebase-scan-part.yml     | that asks the model again though another run read the part |
       | codebase-scan-part.yml     | that may leave out the question whether another run read the part |
       | codebase-scan-part.yml     | that holds an intent when nothing was published         |

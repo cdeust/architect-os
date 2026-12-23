@@ -274,7 +274,9 @@
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
-        ".github/workflows/bands.yml"
+        ".github/workflows/bands.yml",
+        ".github/workflows/codebase-scan-part.yml",
+        ".github/workflows/codebase-scan-report.yml"
       ],
       "relies": "The inputs of `anthropics/claude-code-action` the six workflows give.",
       "read": {
@@ -290,7 +292,9 @@
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
-        ".github/workflows/bands.yml"
+        ".github/workflows/bands.yml",
+        ".github/workflows/codebase-scan-part.yml",
+        ".github/workflows/codebase-scan-report.yml"
       ],
       "relies": "The inputs of `anthropics/claude-code-action` the six workflows give, among them `claude_code_oauth_token`, which makes the runs use the subscription instead of API billing, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `92108e37` (`main` of 21 December 2026), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin on 22 December 2026: the script starts Bun in the directory of the action (#2186) and passes five variables, among them `OVERRIDE_GITHUB_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, through a pipe (#2170); a final step removes the git credentials of the session (#2171).",
       "read": {

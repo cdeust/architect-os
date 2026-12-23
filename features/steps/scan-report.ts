@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -188,7 +188,8 @@ function newScene(world: ArchitectWorld, text: string): Scene {
 Given(/^an area whose file "src\/run\.py" holds:$/, function (text: string) {
   newScene(this, `${text}\n`);
 });
-const spelled = (text: string): string => text.replaceAll('\\n', '\n').replaceAll('\\f', '\f');
+const spelled = (text: string): string =>
+  text.replaceAll('\\n', '\n').replaceAll('\\f', '\f').replaceAll('\\r', '\r');
 Given(/^an area whose file "src\/run\.py" holds "(.*)"$/, function (text: string) {
   newScene(this, `${spelled(text)}\n`);
 });
@@ -854,18 +855,31 @@ Then('it is given both, each with its rank', function () {
   ]);
 });
 
-/** The file as the job `select` writes it, for a repository of one file: `admit` reads the second of the choice. */
-Given('a list of the parts, written by the job "select" of {string}', async function (time: string) {
-  const state = new InMemoryFiles();
-  state.write(COMMITTED, `100644 blob ${SHA} 12\tsrc/run.py\0`);
-  const repository = new InMemoryFiles();
-  const area = { id: 'steps', files: '^src/', everyDays: 7 };
-  const scans = JSON.parse(readFileSync(join(ROOT, SCANS), 'utf8')) as Record<string, unknown>;
-  repository.write(SCANS, JSON.stringify({ ...scans, areas: [area] }));
-  const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
-  assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
-  put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
-});
+/**
+ * The file as the job `select` writes it, for a repository of two files that each fill a part: `admit` reads the second
+ * of the choice, and asks about a part the choice holds.
+ */
+Given(
+  'a list of the parts, written by the job "select" of {string}, where {string} is one',
+  async function (time: string, part: string) {
+    const scans = JSON.parse(readFileSync(join(ROOT, SCANS), 'utf8')) as { sessionBytes: number };
+    const state = new InMemoryFiles();
+    const files = ['src/link.py', 'src/run.py'];
+    state.write(
+      COMMITTED,
+      files.map((file) => `100644 blob ${SHA} ${scans.sessionBytes}\t${file}\0`).join(''),
+    );
+    const repository = new InMemoryFiles();
+    const area = { id: 'steps', files: '^src/', everyDays: 7 };
+    repository.write(SCANS, JSON.stringify({ ...scans, areas: [area] }));
+    const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
+    assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
+    const { parts } = JSON.parse(state.read(PARTS)!) as { parts: Record<string, string[]> };
+    assert.deepEqual(parts, { 'steps 1': ['src/link.py'], 'steps 2': ['src/run.py'] });
+    assert.ok(part in parts, `the choice holds no part "${part}"`);
+    put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
+  },
+);
 
 /** The runs of the scan as GitHub lists them, the last one first, each with its jobs. */
 interface Made {
@@ -966,12 +980,27 @@ When(
   },
 );
 
+/** No compression makes random bytes shorter: this text alone is longer than a variable. */
+const long = (): Finding => finding({ description: randomBytes(VARIABLE_BYTES).toString('base64') });
+const FOUND: Record<string, () => Finding[]> = {
+  nothing: () => [],
+  'one flaw': () => [finding()],
+  'a flaw no variable holds and then nothing': () => [long()],
+  'a flaw no variable holds and then one flaw': () => [long(), finding()],
+};
 When('the first session of the scan finds {}', function (what: string) {
-  const found: Record<string, Finding[]> = { nothing: [], 'one flaw': [finding()] };
   const scene = sceneOf(this);
-  run(scene, 'pack', answered(scene, structured({ candidates: found[what] })));
+  run(scene, 'pack', answered(scene, structured({ candidates: FOUND[what]!() })));
   assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
 });
+Then(
+  'the pass sends {}, has {} to judge, leaves something out and says that a flaw is in no alert',
+  function (others: string, left: string) {
+    const { candidates, ...said } = outputs(sceneOf(this));
+    assert.deepEqual(unpacked('candidates', candidates!), FOUND[others]!());
+    assert.deepEqual(said, { none: String(left === 'nothing'), left: 'true', unsent: 'true' });
+  },
+);
 Then('there is {} to judge', function (what: string) {
   assert.equal(outputs(sceneOf(this))['none'], String(what === 'nothing'));
 });

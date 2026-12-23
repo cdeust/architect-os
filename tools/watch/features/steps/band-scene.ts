@@ -25,6 +25,9 @@ export interface BandScene {
   token: string | undefined;
   /** The part of an address GitHub answers with 404. */
   missing: string | undefined;
+  /** The seconds GitHub asks to wait before each of its first answers, and how long the last command waited. */
+  limited?: number[];
+  waited?: number[];
   /** The addresses the last command asked GitHub for. */
   asked: string[];
   code: number;
@@ -117,11 +120,22 @@ export async function run(
   };
   const requests: Request[] = [];
   const github = fakeGithub(scene.runs, requests);
-  const answer = ((input: string, init: RequestInit) =>
-    scene.missing !== undefined && input.includes(scene.missing)
-      ? Promise.resolve(new Response('{}', { status: 404 }))
-      : github(input, init)) as typeof fetch;
-  const deps = { ...watchDependencies(proc), root: scene.root, fetch: answer, clock: () => new Date(NOW) };
+  const answer = ((input: string, init: RequestInit) => {
+    if (scene.missing !== undefined && input.includes(scene.missing))
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    const after = scene.limited?.shift();
+    return after === undefined
+      ? github(input, init)
+      : Promise.resolve(new Response('{}', { status: 403, headers: { 'retry-after': String(after) } }));
+  }) as typeof fetch;
+  scene.waited = [];
+  const deps = {
+    ...watchDependencies(proc),
+    root: scene.root,
+    fetch: answer,
+    clock: () => new Date(NOW),
+    wait: (ms: number) => Promise.resolve(scene.waited!.push(ms)),
+  };
   scene.code = await start(proc, deps);
   scene.asked = requests.map(({ url }) => url);
 }

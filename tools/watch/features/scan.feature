@@ -102,6 +102,12 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
     When the job "select" of the scan runs
     Then it asked for the runs from "2026-02-01" to "2026-03-31"
 
+  Scenario: a limit of GitHub is waited for, and the day is not lost
+    Given a repository that was scanned as ""
+    And GitHub asks for 1800 seconds before it gives the runs of the scan
+    When the job "select" of the scan runs
+    Then it waited 1800 seconds, exits 0 and gives the parts of a first pass
+
   Scenario Outline: nothing is read when <case>
     Given a repository that was scanned as ""
     And <case>

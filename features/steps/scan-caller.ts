@@ -135,7 +135,7 @@ export function checkScanPart(doc: Document, main: string): void {
   assert.deepEqual(doc.on, {
     workflow_call: { inputs: INPUTS, secrets: { CLAUDE_CODE_OAUTH_TOKEN: { required: true } } },
   });
-  const { scan, report, again, hold, ...others } = doc.jobs;
+  const { scan, report, again, unsent, hold, ...others } = doc.jobs;
   assert.deepEqual(others, {}, 'the part holds another job');
   assert.equal(scan?.if, fromScan(main), 'another workflow may ask for the reading of a part');
   assertAdmitted(scan);
@@ -144,6 +144,7 @@ export function checkScanPart(doc: Document, main: string): void {
     candidates: `\${{ ${ANSWER} }}`,
     none: '${{ steps.pack.outputs.none }}',
     left: '${{ steps.pack.outputs.left }}',
+    unsent: '${{ steps.pack.outputs.unsent }}',
   });
   assert.deepEqual(
     { ...report },
@@ -161,6 +162,17 @@ export function checkScanPart(doc: Document, main: string): void {
     [again?.needs, again?.if, again?.permissions],
     [['scan', 'report'], "needs.scan.outputs.left == 'true' || needs.report.outputs.again == 'true'", {}],
   );
+  // A flaw no variable holds is in no alert, whatever became of the others: the run ends red beside their publication.
+  assert.deepEqual(
+    [unsent?.needs, unsent?.if, unsent?.permissions],
+    ['scan', "needs.scan.outputs.unsent == 'true'", {}],
+    'a flaw that is in no alert ends as a clean part',
+  );
+  assert.match(
+    unsent?.steps?.at(-1)?.run ?? '',
+    /\nexit 1\n$/,
+    'a flaw that is in no alert ends as a clean part',
+  );
   // Empty when nothing was published.
   assert.deepEqual(
     [hold?.needs, hold?.if],
@@ -173,11 +185,13 @@ export function checkScanPart(doc: Document, main: string): void {
       ANSWER,
       'steps.pack.outputs.none',
       'steps.pack.outputs.left',
+      'steps.pack.outputs.unsent',
       'steps.scan.outputs.execution_file',
       report!.if,
       'needs.scan.outputs.none',
       'needs.scan.outputs.candidates',
       again!.if,
+      unsent!.if,
     ],
     'a finding travels another way than the masked one',
   );
@@ -281,6 +295,13 @@ export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
   'that gives the findings as an input': (yaml) =>
     at(yaml, PART_INPUT, PART_INPUT.replace('inputs.part', 'needs.scan.outputs.candidates')),
   'that forgets what a pass left out': (yaml) => at(yaml, "needs.scan.outputs.left == 'true' || ", ''),
+  'that ends green with a flaw in no alert': (yaml) => at(yaml, '\n          exit 1\n', '\n'),
+  'that says a flaw is in no alert only when none was published': (yaml) =>
+    at(
+      yaml,
+      'needs: scan\n    if: needs.scan.outputs.unsent',
+      'needs: report\n    if: needs.scan.outputs.unsent',
+    ),
   'that any workflow of main may ask for': (yaml) =>
     at(
       yaml,

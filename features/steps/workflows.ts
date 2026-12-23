@@ -1555,8 +1555,8 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
-  // Its name on the run is all it says: the part is read again (docs/design/journal/421.md).
-  'codebase-scan-part.yml': ['again'],
+  // One says that the part is read again, the other that a flaw is in no alert (docs/design/journal/421.md).
+  'codebase-scan-part.yml': ['again', 'unsent'],
 };
 /**
  * The jobs that check out a tree to read it, for a model or for a script of the standard library of Python, and run no

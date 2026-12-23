@@ -47,6 +47,7 @@ jobs:
       candidates: ${{ steps.pack.outputs.candidates }}
       none: ${{ steps.pack.outputs.none }}
       left: ${{ steps.pack.outputs.left }}
+      unsent: ${{ steps.pack.outputs.unsent }}
     steps:
       # Under the debug logging of a rerun, the action prints the whole answer (parse-sdk-options.ts at 92108e37), and
       # this repository is public.
@@ -188,6 +189,22 @@ jobs:
     steps:
       - name: Ask for another pass over the part
         run: echo 'the next run reads this part again'
+
+  # No model, no secret and no permission. A flaw whose text no variable of an environment holds (VARIABLE_BYTES in
+  # report.py) stays in the job that found it. The others went on, and the part is due again. This run ends red, because
+  # no alert names that flaw and the part is not clean.
+  unsent:
+    name: Unsent
+    needs: scan
+    if: needs.scan.outputs.unsent == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # two lines of shell: past that, the machine is lost
+    permissions: {}
+    steps:
+      - name: Refuse to end as a clean part
+        run: |
+          echo '::error title=Flaw not sent::A flaw was found whose text is longer than one variable holds. No alert names it.'
+          exit 1
 
   # No model, no secret and no permission to write: the numbers of the new alerts, in the form of the Plan, left with
   # this run under the name Maintain gives its intents.

@@ -88,6 +88,8 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | answer                         | refusal                             |
       | with status 403                | METRIC_UNREAD: status 403           |
       | with status 404                | METRIC_UNREAD: status 404           |
+      | with status 429                | METRIC_UNREAD: status 429           |
+      | with status 502 and a page     | METRIC_UNREAD: status 502           |
       | with a network error           | METRIC_UNREAD: network              |
       | nothing in time                | METRIC_UNREAD: network              |
       | with a body that is not JSON   | METRIC_UNREAD: network              |
@@ -101,3 +103,30 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with more runs than announced  | METRIC_UNREAD: incomplete list      |
       | with a full page, 50 announced | METRIC_UNREAD: incomplete list      |
       | with 1001 results for one second | METRIC_UNREAD: too many results     |
+
+  Scenario Outline: a job that has the time waits for GitHub: <answer>
+    It is 05:43:00 for the job. The list is then read as if nothing had happened.
+    When GitHub answers <answer>, twice, to a job that waits
+    Then the job waited <seconds> seconds twice, and has the run
+
+    Examples:
+      | answer                                                             | seconds |
+      | 403 with "retry-after: 30"                                         | 30      |
+      | 429 with "retry-after: 7"                                          | 7       |
+      | 503 with "retry-after: 120"                                        | 120     |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
+      | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 1       |
+      | 429 with ""                                                        | 60      |
+      | 429 with "retry-after: in 30"                                      | 60      |
+      | 429 with "retry-after: 30 s"                                       | 60      |
+
+  Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
+    When GitHub answers <answer>, twice, to a job that waits
+    Then the job did not wait, and the refusal is "<refusal>"
+
+    Examples:
+      | answer                                                             | refusal                   |
+      | 403 with ""                                                        | METRIC_UNREAD: status 403 |
+      | 403 with "x-ratelimit-remaining: 9, x-ratelimit-reset: 1774937580" | METRIC_UNREAD: status 403 |
+      | 404 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | METRIC_UNREAD: status 404 |

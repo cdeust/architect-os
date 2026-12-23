@@ -166,12 +166,17 @@ def unpacked(text: str, name: str) -> list[dict[str, Any]]:
     return answer(raw, f"{name}.schema.json")[name]
 
 
+def fits(name: str, items: list[dict[str, Any]]) -> bool:
+    """Whether one variable holds them all."""
+    return len(packed(name, items)) <= VARIABLE_BYTES
+
+
 def fitting(name: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """As many of the first items as one variable holds."""
     low, high = 0, len(items)
     while low < high:
         middle = (low + high + 1) // 2
-        low, high = (middle, high) if len(packed(name, items[:middle])) <= VARIABLE_BYTES else (low, middle - 1)
+        low, high = (middle, high) if fits(name, items[:middle]) else (low, middle - 1)
     return items[:low]
 
 
@@ -201,7 +206,9 @@ def lines(root: Path, file: str) -> list[str]:
     path = root / file
     if path.is_symlink() or not path.is_file():
         return []
-    return lines_of(path.read_text(encoding="utf-8", errors="replace"))
+    # `newline=""`: Python would make a line feed of each carriage return too, and count more lines than GitHub.
+    with path.open(encoding="utf-8", errors="replace", newline="") as held:
+        return lines_of(held.read())
 
 
 def nearest(numbers: list[int], line: int) -> int | None:
@@ -428,16 +435,15 @@ class Forge:
                     command,
                     env={**self.env, "GH_CONFIG_DIR": scratch},
                     capture_output=True,
-                    encoding="utf-8",
-                    errors="replace",
                     timeout=CALL_TIMEOUT_SECONDS,
                     check=False,
                 )
             except subprocess.TimeoutExpired:
                 return 0, {}, ""
-        # `HTTP/2.0 200 OK`, a header on each line, an empty line, the text.
-        head, _, text = done.stdout.partition("\n\n")
-        first, *rest = head.split("\n")
+        # `HTTP/2.0 200 OK`, a header on each line, an empty line, then the text as GitHub holds it. gh 2.89.0 ends the
+        # first line with a line feed, and each other line of the head with a carriage return too.
+        head, _, text = done.stdout.decode("utf-8", "replace").partition("\n\r\n")
+        first, *rest = head.splitlines()
         status = [*first.split(" "), ""][1]
         headers = {name.lower(): value.strip() for name, _, value in (line.partition(":") for line in rest)}
         return int(status) if status.isdecimal() else 0, headers, text
@@ -595,9 +601,16 @@ def prepare(env: dict[str, str]) -> None:
 
 def pack(env: dict[str, str]) -> None:
     found = answer(answered(env["ANSWER"]), "candidates.schema.json")["candidates"]
-    sent = fitting("candidates", sorted(found, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
+    # One that no variable holds, even alone, would stop those after it, and at each pass again. It is set aside, and the
+    # job `unsent` ends the run red: a part where a flaw was found is not a clean one.
+    short = [candidate for candidate in found if fits("candidates", [candidate])]
+    sent = fitting("candidates", sorted(short, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
     write_outputs(
-        env, candidates=packed("candidates", sent), none=json.dumps(not sent), left=json.dumps(len(sent) < len(found))
+        env,
+        candidates=packed("candidates", sent),
+        none=json.dumps(not sent),
+        left=json.dumps(len(sent) < len(found)),
+        unsent=json.dumps(len(short) < len(found)),
     )
 
 

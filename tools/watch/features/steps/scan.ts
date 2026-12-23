@@ -170,6 +170,14 @@ Given(/^(\d+) files? as large as a session in the area "workflows"$/, function (
 Given('GitHub does not give the runs of the scan', function () {
   sceneOf(this).missing = WORKFLOW;
 });
+Given('GitHub asks for {int} seconds before it gives the runs of the scan', function (seconds: number) {
+  sceneOf(this).limited = [seconds];
+});
+Then('it waited {int} seconds, exits 0 and gives the parts of a first pass', function (seconds: number) {
+  const scene = sceneOf(this);
+  assert.deepEqual([scene.waited, scene.code, scene.err], [[seconds * 1000], 0, '']);
+  assert.equal(given(scene).length, 10);
+});
 Given('the file of the areas is gone', function () {
   rmSync(join(sceneOf(this).root, SCANS));
 });

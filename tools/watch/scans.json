@@ -48,11 +48,11 @@
     },
     {
       "id": "maintain",
-      "files": "^(tools/watch|plugins|\\.claude|\\.claude-plugin|\\.agents|agents|reflection)/",
+      "files": "^(tools/watch|plugins|\\.claude|\\.claude-plugin|\\.agents|agents|reflection)/|^(CLAUDE|REVIEW)\\.md$",
       "everyDays": 28
     }
   ],
-  "unscanned": "\\.(md|svg|png)$|(^|/)(features|fixtures)/|^(docs|steps|tasks|bench|baseline|packages/sandbox/specimens)/|^(package-lock|tsconfig[a-z.]*)\\.json$|^(LICENSE|\\.gitignore|\\.nvmrc|\\.prettier[a-z.]*)$|/LICENSE$",
+  "unscanned": "\\.(svg|png)$|(^|/)README\\.md$|^(CHANGELOG|CONTRIBUTING|JOURNAL-[A-Z-]+|SECURITY|SPEC-PLUG-PRODUCER)\\.md$|(^|/)(features|fixtures)/|^(docs|steps|tasks|bench|baseline|packages/sandbox/specimens)/|^(package-lock|tsconfig[a-z.]*)\\.json$|^(LICENSE|\\.gitignore|\\.nvmrc|\\.prettier[a-z.]*)$|/LICENSE$",
   "intent": {
     "title": "Correct the alerts of one scan of the codebase",
     "fields": {

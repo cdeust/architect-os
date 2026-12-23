@@ -11,6 +11,34 @@ const REPOSITORY = 'https://api.github.com/repos/cdeust/architect-os/actions';
 const PAGE = 100;
 const SEARCH_MAX = 1000;
 
+/** source: "Otherwise, wait for at least one minute before retrying" (the page below), for a limit that gives no time. */
+const LIMITED_MS = 60_000;
+
+/** The clock of a job that has the time to wait for a limit of GitHub to end: an hour at most. */
+export interface Waiting {
+  readonly clock: () => Date;
+  readonly wait: (ms: number) => Promise<unknown>;
+}
+
+/**
+ * How long GitHub asks to wait, undefined when it answered no, which asking again does not change.
+ * source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429 with `retry-after` in seconds, or
+ * with `x-ratelimit-remaining: 0` and the second of `x-ratelimit-reset`, or with neither.
+ */
+function pauseOf({ status, headers }: Response, now: Date): number | undefined {
+  const second = (name: string): number | undefined => {
+    const [text] = /^\d+$/.exec(String(headers.get(name))) ?? [];
+    return text === undefined ? undefined : Number(text);
+  };
+  const after = second('retry-after');
+  if (after !== undefined) return after * 1000;
+  const spent = (status === 403 || status === 429) && headers.get('x-ratelimit-remaining') === '0';
+  const reset = spent ? second('x-ratelimit-reset') : undefined;
+  // A second more: the one it names has to be over.
+  if (reset !== undefined) return Math.max(reset * 1000 - now.getTime(), 0) + 1000;
+  return status === 429 ? LIMITED_MS : undefined;
+}
+
 const id = () => z.int().positive().transform(String);
 const nullable = () => z.string().nullable();
 
@@ -71,6 +99,8 @@ export class GithubCi implements CiRuns {
     private readonly fetchFn: typeof fetch,
     private readonly token: string,
     private readonly timeoutMs: number,
+    /** Without it, a limit is a refusal said at once: a person waits, or a job that ends before the limit does. */
+    private readonly waiting?: Waiting,
   ) {}
 
   async runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]> {
@@ -125,10 +155,20 @@ export class GithubCi implements CiRuns {
     return parsed.data;
   }
 
+  /** The answer GitHub gives, once every limit it met is over: the time limit of the job bounds the wait. */
   private async get(path: string): Promise<unknown> {
-    let response: Response;
+    for (;;) {
+      const { body, response } = await this.ask(path);
+      if (response.status === 200) return body;
+      const ms = this.waiting && pauseOf(response, this.waiting.clock());
+      if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', `status ${response.status}`);
+      await this.waiting!.wait(ms);
+    }
+  }
+
+  private async ask(path: string): Promise<{ response: Response; body?: unknown }> {
     try {
-      response = await this.fetchFn(REPOSITORY + path, {
+      const response = await this.fetchFn(REPOSITORY + path, {
         redirect: 'error',
         headers: {
           accept: 'application/vnd.github+json',
@@ -137,11 +177,10 @@ export class GithubCi implements CiRuns {
         },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (response.status === 200) return await response.json();
+      return response.status === 200 ? { response, body: await response.json() } : { response };
     } catch {
       // The text of the error is not repeated: it can carry the address and what the network answered.
       throw new BandsRefusal('METRIC_UNREAD', 'network');
     }
-    throw new BandsRefusal('METRIC_UNREAD', `status ${response.status}`);
   }
 }

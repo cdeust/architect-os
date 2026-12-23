@@ -1,7 +1,8 @@
 Feature: the script that turns what a scan found into code scanning alerts
   Journal §421. Nothing here reaches GitHub or a model: .github/claude-scan/report.py is run by python3 as its jobs
   run it, over a checkout of this machine and a `gh` that answers from a table. The repository is public, so what the
-  script prints is read back each time: never a text of a finding, nor how many there were.
+  script prints is read back each time: never a text of a finding, and no count but that of the new alerts, whose
+  numbers the intent of the owner gives.
 
   Scenario: what the second session confirmed becomes one alert, on the line it quotes
     Given an area whose file "src/run.py" holds:
@@ -53,10 +54,16 @@ Feature: the script that turns what a scan found into code scanning alerts
     When the scan found "eval(name)" at the lines 1 and 3, both confirmed
     Then its alerts are at the lines 1 and 3, one identity each
 
-  Scenario: a line is counted as GitHub counts it, by its line feeds alone
-    Given an area whose file "src/run.py" holds "a\fb\neval(name)"
+  Scenario Outline: a line is counted as GitHub counts it, by its line feeds alone: "<before>"
+    Given an area whose file "src/run.py" holds "<before>\neval(name)"
     When the scan found "eval(name)" at line 2 of "src/run.py", confirmed at 1
     Then its alert 1 is "injection", "error", at line 2 from column 1 to column 11 of "src/run.py"
+
+    Examples:
+      | before |
+      | a\fb   |
+      | a\rb   |
+      | a\r    |
 
   Scenario Outline: two flaws on one line are <alerts> when they are <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -87,6 +94,18 @@ Feature: the script that turns what a scan found into code scanning alerts
     Given a session that finds 1000 flaws on as many lines, one in ten of them HIGH
     When passes follow one another for as long as one asks for the next
     Then every one of the 1000 flaws is an alert, the HIGH ones after the first pass
+
+  Scenario Outline: a flaw no variable holds stops none of the others, and does not end as a clean part: <others>
+    Its text, once compressed, is longer than what Linux gives one variable. The part is read again, and its run ends red:
+    no alert names that flaw.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    When the first session of the scan finds a flaw no variable holds and then <others>
+    Then the pass sends <others>, has <left> to judge, leaves something out and says that a flaw is in no alert
+
+    Examples:
+      | others    | left      |
+      | nothing   | nothing   |
+      | one flaw  | something |
 
   Scenario: a text of the model reaches the alert without a credential and without a character nobody sees
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -240,6 +259,14 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then it exits 0, gives the alerts "[]" and says that the part is done
     And GitHub received one analysis of main at the commit of the run, with 1 alert
 
+  Scenario: a line of the text GitHub gives is counted by its line feeds alone too
+    Given an area whose file "src/run.py" holds "a\rb\neval(name)"
+    And a code scanning where the area has an analysis with that alert
+    When the first session of the scan finds nothing
+    And its verdicts are written and published, each job given what GitHub hands it
+    Then it exits 0, gives the alerts "[]" and says that the part is done
+    And GitHub received one analysis of main at the commit of the run, with 1 alert
+
   Scenario: a first session that found something asks for the second one
     Given an area whose file "src/run.py" holds "eval(name)"
     When the first session of the scan finds one flaw
@@ -248,7 +275,7 @@ Feature: the script that turns what a scan found into code scanning alerts
   Scenario Outline: a session is asked only while no other run asked one about the part: <case>
     GitHub starts a run again for 30 days, without the job that chose its parts: what was due then may be read since.
     Given an area whose file "src/run.py" holds "eval(name)"
-    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z", where "steps 2" is one
     And a scan of main where <case>
     When a session about the part "steps 2" is asked for
     Then it exits 0 and says that the part is <read>
@@ -272,7 +299,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     An old commit would count as read today what is no longer there. The first attempt reads the commit its run was made
     for, wherever main goes meanwhile: on a busy day, no reading would ever be made.
     Given an area whose file "src/run.py" holds "eval(name)"
-    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z", where "steps 2" is one
     And a scan of main where <case>
     When a session about the part "steps 2" is asked for, in attempt <attempt> of its run
     Then it exits 0 and says that the part is <read>
@@ -286,7 +313,7 @@ Feature: the script that turns what a scan found into code scanning alerts
 
   Scenario Outline: no session is asked when GitHub does not say what the other runs did: <case>
     Given an area whose file "src/run.py" holds "eval(name)"
-    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z", where "steps 2" is one
     And a scan of main where <case>
     When a session about the part "steps 2" is asked for
     Then it exits 3, gives no alert and says only "<said>"

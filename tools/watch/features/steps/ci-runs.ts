@@ -321,6 +321,8 @@ const RUN = wireRun(heldRun('1', 'gate-push.yml', '2026-03-01T00:00:00Z', ['succ
 const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with status 403': () => Promise.resolve(new Response('{}', { status: 403 })),
   'with status 404': () => Promise.resolve(new Response('{}', { status: 404 })),
+  'with status 429': () => Promise.resolve(new Response('{}', { status: 429 })),
+  'with status 502 and a page': () => Promise.resolve(new Response('<html>', { status: 502 })),
   'with a network error': () => Promise.reject(new TypeError('getaddrinfo private.invalid')),
   'nothing in time': ({ signal }) =>
     new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))),
@@ -345,4 +347,45 @@ Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, r
     constructor: BandsRefusal,
     message: refusal,
   });
+});
+
+interface Waited {
+  waits: number[];
+  runs?: readonly GateRun[];
+  refusal?: unknown;
+}
+When(
+  /^GitHub answers (\d+) with "([^"]*)", twice, to a job that waits$/,
+  async function (status: string, headers: string) {
+    const said =
+      headers === '' ? [] : headers.split(', ').map((line) => line.split(': ') as [string, string]);
+    const answers = [1, 2].map(() => new Response('{}', { status: Number(status), headers: said }));
+    const waited: Waited = { waits: [] };
+    const waiting = {
+      clock: () => new Date('2026-03-31T05:43:00Z'),
+      wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
+    };
+    const answer = () => Promise.resolve(answers.shift() ?? list(1, [RUN])());
+    const ci = new GithubCi(answer as typeof fetch, 'fixture', 1000, waiting);
+    try {
+      waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
+    } catch (error) {
+      waited.refusal = error;
+    }
+    this.state['waited'] = waited;
+  },
+);
+Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
+  const { waits, runs } = this.state['waited'] as Waited;
+  assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);
+  assert.deepEqual(
+    runs?.map(({ id }) => id),
+    ['1'],
+  );
+});
+Then('the job did not wait, and the refusal is {string}', function (refusal: string) {
+  const { waits, refusal: error } = this.state['waited'] as Waited;
+  assert.deepEqual(waits, []);
+  assert.ok(error instanceof BandsRefusal);
+  assert.equal(error.message, refusal);
 });

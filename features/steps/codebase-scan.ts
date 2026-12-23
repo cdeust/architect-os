@@ -54,7 +54,7 @@ function assertAgrees(texts: Texts): void {
     (file) => parse(texts[file]!) as Workflow,
   ) as [Workflow, Workflow, Workflow];
   const { select } = caller.jobs;
-  const { scan, again, hold } = part.jobs;
+  const { scan, again, unsent, hold } = part.jobs;
   const { validate, publish } = report.jobs;
   // One run at a time: two of them would each pick the same parts.
   assert.deepEqual(caller.concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
@@ -72,7 +72,7 @@ function assertAgrees(texts: Texts): void {
   assert.deepEqual([named('PUBLISH'), named('HOLD')], [PUBLISH, hold?.name], 'the jobs the script looks for');
   // GitHub's own limit is six hours. A job with no model says how long it may last: a call GitHub never answers would
   // hold it, and with it the publications of the area that wait.
-  const own = [select, publish, again, hold].map((job) => job?.['timeout-minutes']);
+  const own = [select, publish, again, unsent, hold].map((job) => job?.['timeout-minutes']);
   assert.ok(
     own.every((minutes) => Number.isInteger(minutes)),
     `a job without a model has no time limit: ${own.join(', ')}`,
@@ -275,3 +275,12 @@ Then(
     assert.deepEqual([...read, ...out].sort(), files.sort());
   },
 );
+Then('the area {string} of the scan reads {string}', function (id: string, path: string) {
+  const { areas, unscanned } = parseScans(readFileSync(join(ROOT, SCANS), 'utf8'));
+  assert.ok(existsSync(join(ROOT, path)), `${path} is not in the repository`);
+  const read = areas.filter((area) => filesOf(area, unscanned, [{ path }]).length > 0);
+  assert.deepEqual(
+    read.map((area) => area.id),
+    [id],
+  );
+});

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { check } from './application/check.js';
 import { loadRegister } from './application/load.js';
@@ -23,7 +24,7 @@ import {
   type BandsHost,
   type Outputs,
 } from './infrastructure/bands-command.js';
-import { GithubCi } from './infrastructure/github-ci.js';
+import { GithubCi, type Waiting } from './infrastructure/github-ci.js';
 import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
 import { watchNeeds } from './infrastructure/github-needs.js';
 import { parseTiers } from './infrastructure/maintain-schema.js';
@@ -45,6 +46,8 @@ export interface WatchDependencies {
   readonly stderr: { write(text: string): unknown };
   readonly fetch: typeof fetch;
   readonly clock: () => Date;
+  /** Resolves once that many milliseconds are over. */
+  readonly wait: (ms: number) => Promise<unknown>;
   /** The time and size limits per source; a scenario gives small ones. */
   readonly limits: Limits;
   readonly maintainHost?: ScheduledWatchHost;
@@ -138,9 +141,9 @@ const bandsHost = (deps: WatchDependencies): BandsHost => ({
   warn: (line) => deps.stderr.write(line),
 });
 
-const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies): GithubCi => {
+const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies, waiting?: Waiting): GithubCi => {
   if (!ciToken) throw new BandsRefusal('METRIC_UNREAD', 'GH_TOKEN is not set');
-  return new GithubCi(fetchFn, ciToken, limits.timeoutMs);
+  return new GithubCi(fetchFn, ciToken, limits.timeoutMs, waiting);
 };
 
 /** The commands of the control bands (journal, §406) a person runs. None of them asks a model. */
@@ -242,7 +245,8 @@ export const runScanJob = (
   deps: WatchDependencies = watchDependencies(proc),
 ): Promise<number> =>
   hosted(proc, deps, 'codebase-scan.yml', {
-    select: ({ env, host, output }) => selectJob(host, ciOf(deps), new FsFiles(stateOf(env)), output),
+    // Its time limit is longer than a limit of GitHub: a day whose parts nobody chose is a day nothing is read.
+    select: ({ env, host, output }) => selectJob(host, ciOf(deps, deps), new FsFiles(stateOf(env)), output),
     hold: ({ env, host, queue }) =>
       holdAlertsJob(host, queue(), {
         part: env.PART!,
@@ -272,6 +276,7 @@ export function watchDependencies(proc: WatchProcess): WatchDependencies {
     stderr: proc.stderr,
     fetch,
     clock: () => new Date(),
+    wait: setTimeout,
     limits: defaultLimits(),
     ciToken: proc.env?.GH_TOKEN,
   };
