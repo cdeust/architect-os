@@ -5,7 +5,6 @@ import {
   JOBS_OF,
   type Json,
   MERGED,
-  REVIEW_LIST,
   REVIEW_PREDICATE,
   type Scenario,
   gateRun,
@@ -60,21 +59,3 @@ export const decisions =
     s.answers[APPROVALS] = given;
   };
 export const sourceOf = (s: Scenario): Json => (s.event as { workflow_run: Json }).workflow_run;
-
-/**
- * The review runs of other pull requests since #7 opened: `foreign` of them, newest first, then run 12 of this head,
- * paged by 100 as GitHub lists them. What the programs read grows with them.
- */
-export const foreignReviews =
-  (foreign: number) =>
-  (s: Scenario): void => {
-    const runs = [
-      ...Array.from({ length: foreign }, (_, index) =>
-        reviewRun(1000 + index, { display_title: `PR Review other ${'2'.repeat(40)}` }),
-      ),
-      reviewRun(12),
-    ];
-    for (let start = 0, number = 1; start <= runs.length; start += 100, number += 1) {
-      s.answers[page(REVIEW_LIST, number)] = { workflow_runs: runs.slice(start, start + 100) };
-    }
-  };

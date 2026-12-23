@@ -24,6 +24,12 @@ const VERDICT_STEPS: ReadonlyMap<unknown, Verdict> = new Map([
 
 export type Verdict = 'approve' | 'block';
 
+/**
+ * The name of the artifact each review leaves of the head it reviews, by which its run is found (journal 435). Any run
+ * can leave one of that name: `reviewedHead` decides what the run it names is.
+ */
+export const filedUnder = (head: string): string => `claude-review-of-${head}`;
+
 /** The head commit a run of the default branch's review file reviewed, or undefined for any other run. */
 export function reviewedHead(run: unknown): string | undefined {
   if (
@@ -104,24 +110,19 @@ export interface Latest {
  * is hidden (journal 407). A merge waits for it; a block does not.
  */
 export function latestOf(judged: readonly Judged[]): Latest {
-  const decided = new Map<number, Verdict>();
-  for (const { run, verdict } of judged) {
-    if (!(verdict === 'block' || (verdict === 'approve' && get(run, 'conclusion') === 'success'))) continue;
-    const id = item(run, 'id') as number;
-    // A run listed twice, as the pages of a list that moves can hold it, blocks as soon as one row of it does.
-    if (decided.get(id) !== 'block') decided.set(id, verdict);
-  }
-  const newest = Math.max(...decided.keys());
-  const verdict = decided.get(newest);
-  demand(verdict !== undefined, 'merge held: Claude has given no verdict on this head');
+  const idOf = (run: Fields): number => item(run, 'id') as number;
+  const decided = judged.flatMap(({ run, verdict }) =>
+    verdict === 'block' || (verdict === 'approve' && get(run, 'conclusion') === 'success')
+      ? [{ run, verdict }]
+      : [],
+  );
+  const [latest] = decided.sort((one, other) => idOf(other.run) - idOf(one.run));
+  demand(latest !== undefined, 'merge held: Claude has given no verdict on this head');
   const unsettled = judged.some(
     ({ run }) =>
-      (item(run, 'id') as number) > newest &&
-      (get(run, 'status') !== 'completed' || get(run, 'run_attempt') !== 1),
+      idOf(run) > idOf(latest.run) && (get(run, 'status') !== 'completed' || get(run, 'run_attempt') !== 1),
   );
-  // The first run of that id, as the list gives it.
-  const run = (judged.find((each) => item(each.run, 'id') === newest) as Judged).run;
-  return { run, verdict, unsettled };
+  return { ...latest, unsettled };
 }
 
 /** Whether the latest verdict, `latest`, is an approval newer than the review a block judged, both `id/attempt`. */

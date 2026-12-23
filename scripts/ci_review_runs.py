@@ -13,7 +13,8 @@ pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is 
 (features/descriptive/review-from-main.feature).
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
-https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
+https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
 https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
 """
 
@@ -120,46 +121,36 @@ def bound_to(file: str, title: Any) -> tuple[str, str] | None:
     return (match["branch"], match["head"]) if match else None
 
 
-def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
-    """The runs of this review that the default branch's file ran, created since `since`, each with what it reviewed.
+def filed(file: str, of: str | int) -> str:
+    """The name of the artifact a review leaves of what it was spent on: a head commit, or a pull request."""
+    return f"{file.removesuffix('.yml')}-of-{of}"
 
-    `since` is the creation of the pull request asked about: no review of it is older, and the list stays short.
+
+def review_runs(gh: Gh, repo: str, file: str, of: str | int) -> list[Record]:
+    """The runs of this review that the default branch's file spent on this head, or on this pull request.
+
+    GitHub gives the runs of a workflow all together, those of every pull request, and the artifacts by their name:
+    one answer, whatever the number of reviews of the repository (docs/design/journal/435.md). Any run can leave an
+    artifact of that name. So the name says where to look, and what GitHub says of the run decides.
     """
-    jq = (
-        ".workflow_runs[] | {id, status, conclusion, run_attempt, created_at, "
-        "event, path, head_branch, display_title}"
-    )
-    text = gh(
-        [
-            f"repos/{repo}/actions/workflows/{file}/runs",
-            "--method",
-            "GET",
-            "--paginate",
-            "--jq",
-            jq,
-            "-f",
-            f"event={EVENT}",
-            "-f",
-            f"branch={MAIN}",
-            "-f",
-            f"created=>={since}",
-            "-f",
-            f"per_page={PER_PAGE}",
-        ]
-    )
+    where = f"repos/{repo}/actions/artifacts?name={filed(file, of)}&per_page={PER_PAGE}"
+    ids = {row.get("run") for row in rows(gh([where, "--paginate", "--jq", ".artifacts[] | {run: .workflow_run.id}"]))}
+    if any(type(run_id) is not int for run_id in ids):
+        raise RunsError("protocol")
+    fields = "{id, status, conclusion, run_attempt, created_at, event, path, head_branch, display_title}"
     found = []
-    for run in rows(text):
-        # Asked of GitHub above, and read again here: a filter the API dropped would let a pull request's run in.
-        if run.get("event") != EVENT or run.get("head_branch") != MAIN:
-            continue
-        if run.get("path") != f".github/workflows/{file}":
-            continue
-        bound = bound_to(file, run.get("display_title"))
-        if bound is None:
-            continue
-        if type(run.get("id")) is not int or type(run.get("run_attempt")) is not int:
-            raise RunsError("protocol")
-        found.append({**run, "branch": bound[0], "head": bound[1]})
+    for run_id in sorted(ids):
+        for run in rows(gh([f"repos/{repo}/actions/runs/{run_id}", "--jq", fields])):
+            if run.get("event") != EVENT or run.get("head_branch") != MAIN:
+                continue
+            if run.get("path") != f".github/workflows/{file}":
+                continue
+            bound = bound_to(file, run.get("display_title"))
+            if bound is None:
+                continue
+            if run.get("id") != run_id or type(run.get("run_attempt")) is not int:
+                raise RunsError("protocol")
+            found.append({**run, "branch": bound[0], "head": bound[1]})
     return found
 
 

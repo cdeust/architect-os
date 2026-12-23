@@ -1,9 +1,10 @@
 // The reads the programs share: the pages of a list of GitHub, the review runs of one head, and what holds a merge.
 // Sources: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api,
-// https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow,
+// https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository,
+// https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run,
 // https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run,
 // https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request.
-import { type Fields, get, isInteger, isRecord, item } from '#workflow-programs/domain/json.js';
+import { type Fields, get, isPositive, item } from '#workflow-programs/domain/json.js';
 import type { Forge } from '#workflow-programs/domain/ports.js';
 import { approves, decidesForOwner, notOpenedByOwner } from '#workflow-programs/domain/approval.js';
 import { hold } from '#workflow-programs/domain/gate-run.js';
@@ -11,9 +12,8 @@ import { PostMergeError, demand } from '#workflow-programs/domain/refusal.js';
 import {
   type Judged,
   type Latest,
-  REVIEW_BRANCH,
-  REVIEW_EVENT,
   type Verdict,
+  filedUnder,
   latestOf,
   onlyVerdict,
   reviewedHead,
@@ -48,28 +48,31 @@ async function verdictOf(forge: Forge, prefix: string, run: Fields): Promise<Ver
 }
 
 /**
- * The run of the latest verdict of this exact head, that verdict, and whether a newer review is unsettled. A verdict
- * counts only from a run of the default branch's claude-review.yml whose title names this head: a review of an older
- * head names another commit, and a run of a pull request's own copy of the workflow has another event. The jobs
- * `verdict` and `merge` each read it again just before they act.
+ * The run of the latest verdict of this exact head, that verdict, and whether a newer review is unsettled. The reviews
+ * of the head are found by the artifact each left under it, whatever the number of reviews of the repository. A verdict
+ * counts only from a run of the default branch's claude-review.yml whose title names this head: any run can leave an
+ * artifact of that name, a review of an older head names another commit, and a run of a pull request's own copy of the
+ * workflow has another event. The jobs `verdict` and `merge` each read it again just before they act.
  */
-export async function latestReview(
-  forge: Forge,
-  pr: unknown,
-  head: string,
-  repository: string,
-): Promise<Latest> {
+export async function latestReview(forge: Forge, head: string, repository: string): Promise<Latest> {
   const prefix = `/repos/${repository}`;
-  const since = get(pr, 'created_at');
-  demand(typeof since === 'string' && /^[0-9TZ:-]+$/.test(since), 'invalid PR creation date');
-  const runs: Fields[] = [];
-  const listed = `${prefix}/actions/workflows/claude-review.yml/runs?event=${REVIEW_EVENT}&branch=${REVIEW_BRANCH}&created=%3E%3D${since}`;
-  for await (const run of records(forge, listed, 'workflow_runs')) {
-    if (reviewedHead(run) === head && isInteger(get(run, 'id'))) runs.push(run as Fields);
+  const ids = new Set<unknown>();
+  for await (const left of records(
+    forge,
+    `${prefix}/actions/artifacts?name=${filedUnder(head)}`,
+    'artifacts',
+  )) {
+    const id = get(get(left, 'workflow_run'), 'id');
+    demand(isPositive(id), 'an artifact of the Claude review names no run');
+    ids.add(id);
   }
-  demand(runs.length > 0, 'merge held: no Claude review ran on this head');
   const judged: Judged[] = [];
-  for (const run of runs) judged.push({ run, verdict: await verdictOf(forge, prefix, run) });
+  for (const id of ids) {
+    const run = await forge.request('GET', `${prefix}/actions/runs/${String(id)}`);
+    if (reviewedHead(run) !== head) continue;
+    judged.push({ run: run as Fields, verdict: await verdictOf(forge, prefix, run as Fields) });
+  }
+  demand(judged.length > 0, 'merge held: no Claude review ran on this head');
   return latestOf(judged);
 }
 

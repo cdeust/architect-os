@@ -1,6 +1,6 @@
 // The cases on the pull request read again and the review runs of its head.
 
-import { block, byReview, foreignReviews, merged, refused, withPr, withoutField } from './changes.js';
+import { block, byReview, merged, refused, withPr, withoutField } from './changes.js';
 import {
   GATE_JOBS,
   HEAD,
@@ -9,6 +9,8 @@ import {
   PUSH_RUNS,
   REVIEWS,
   REVIEW_LIST,
+  RUN_OF,
+  filedReviews,
   REVIEW_PREDICATE,
   type Scenario,
   gateRun,
@@ -20,10 +22,6 @@ import {
 
 /** Each case: the base scenario with one change. */
 export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
-  '99 review runs of other pull requests': foreignReviews(99),
-  '199 review runs of other pull requests': foreignReviews(199),
-  '1099 review runs of other pull requests': foreignReviews(1099),
-  '2199 review runs of other pull requests': foreignReviews(2199),
   'the base': () => undefined,
   'a block': block,
   'a block whose gate run is refused': (s) => {
@@ -96,34 +94,37 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
     s.answers['GET /repos/o/r/pulls/7'] = refused;
   },
   'no review run': (s) => {
-    s.answers[REVIEWS] = {
-      workflow_runs: [reviewRun(12, { display_title: `PR Review feature ${'2'.repeat(40)}` })],
-    };
+    Object.assign(
+      s.answers,
+      filedReviews(reviewRun(12, { display_title: `PR Review feature ${'2'.repeat(40)}` })),
+    );
   },
   'a review run without a verdict': (s) => {
     s.answers[JOBS_OF(12)] = verdictJobs('Verdict approve', 'skipped');
   },
   'an approval of a run that failed': (s) => {
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12, { conclusion: 'failure' })] };
+    Object.assign(s.answers, filedReviews(reviewRun(12, { conclusion: 'failure' })));
   },
   'a newer review running': (s) => {
-    s.answers[REVIEWS] = {
-      workflow_runs: [reviewRun(12), reviewRun(13, { status: 'in_progress', conclusion: null })],
-    };
+    Object.assign(
+      s.answers,
+      filedReviews(reviewRun(12), reviewRun(13, { status: 'in_progress', conclusion: null })),
+    );
     s.answers[JOBS_OF(13)] = { jobs: [] };
   },
   'a newer review run again without a verdict': (s) => {
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12), reviewRun(13, { run_attempt: 2 })] };
+    Object.assign(s.answers, filedReviews(reviewRun(12), reviewRun(13, { run_attempt: 2 })));
     s.answers[JOBS_OF(13)] = { jobs: [] };
   },
   'an older review running': (s) => {
-    s.answers[REVIEWS] = {
-      workflow_runs: [reviewRun(11, { status: 'in_progress', conclusion: null }), reviewRun(12)],
-    };
+    Object.assign(
+      s.answers,
+      filedReviews(reviewRun(11, { status: 'in_progress', conclusion: null }), reviewRun(12)),
+    );
     s.answers[JOBS_OF(11)] = { jobs: [] };
   },
   'a newer block over the approval': (s) => {
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12), reviewRun(13, { conclusion: 'failure' })] };
+    Object.assign(s.answers, filedReviews(reviewRun(12), reviewRun(13, { conclusion: 'failure' })));
     s.answers[JOBS_OF(13)] = verdictJobs('Verdict block');
     s.receipts[REVIEW_PREDICATE] = [
       reviewReceipt(
@@ -136,24 +137,25 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
   },
   'a newer approval over the block': (s) => {
     block(s);
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12), reviewRun(13)] };
+    Object.assign(s.answers, filedReviews(reviewRun(12), reviewRun(13)));
     s.answers[JOBS_OF(13)] = verdictJobs('Verdict approve');
   },
   'a review list of two pages': (s) => {
-    const others = Array.from({ length: 100 }, (_, index) =>
-      reviewRun(index + 100, { display_title: `PR Review feature ${'2'.repeat(40)}` }),
-    );
-    s.answers[REVIEWS] = { workflow_runs: others };
-    s.answers[page(REVIEW_LIST, 2)] = { workflow_runs: [reviewRun(12)] };
+    // A run of the pull request may leave as many of this name as it wants: it is asked for once, and is no review.
+    s.answers[REVIEWS] = { artifacts: Array.from({ length: 100 }, () => ({ workflow_run: { id: 11 } })) };
+    s.answers[page(REVIEW_LIST, 2)] = { artifacts: [{ workflow_run: { id: 12 } }] };
+    s.answers[RUN_OF(11)] = reviewRun(11, { event: 'pull_request' });
   },
   'a review list refused': (s) => {
     s.answers[REVIEWS] = { '(http status)': 500 };
   },
   'a review list that is not a list': (s) => {
-    s.answers[REVIEWS] = { workflow_runs: {} };
+    s.answers[REVIEWS] = { artifacts: {} };
   },
-  'a creation date that is not a date': (s) => withPr(s, { created_at: '2026-12-01 09:00' }),
-  'a creation date that is a number': (s) => withPr(s, { created_at: 20261201 }),
-  'a pull request without its creation date': (s) => withoutField(s, 'created_at'),
-  'a creation date that adds to the query': (s) => withPr(s, { created_at: '2026&x=1' }),
+  'a review list whose artifact names no run': (s) => {
+    s.answers[REVIEWS] = { artifacts: [{ workflow_run: {} }] };
+  },
+  'a review run refused': (s) => {
+    s.answers[RUN_OF(12)] = { '(http status)': 500 };
+  },
 };

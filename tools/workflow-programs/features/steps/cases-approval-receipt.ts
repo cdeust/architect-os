@@ -8,7 +8,7 @@ import {
   GATE_PREDICATE,
   HEAD,
   PULLS_OF_HEAD,
-  REVIEWS,
+  filedReviews,
   REVIEW_PREDICATE,
   type Scenario,
   bound,
@@ -36,7 +36,7 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   },
   'an approval that came before the review': (s) => {
     byApproval(s);
-    s.answers[REVIEWS] = { workflow_runs: [] };
+    Object.assign(s.answers, filedReviews());
   },
   'a notice of another file': (s) => {
     byApproval(s);
@@ -207,6 +207,6 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
     s.receipts[REVIEW_PREDICATE] = [reviewReceipt({ verdict: 'block', severity: { blocker: 1, note: 0 } })];
   },
   'a review run that names no attempt': (s) => {
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12, { run_attempt: null })] };
+    Object.assign(s.answers, filedReviews(reviewRun(12, { run_attempt: null })));
   },
 };

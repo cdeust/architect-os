@@ -13,20 +13,21 @@ It then reads workflow-run metadata only: no content of the pull request, no com
 spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 
 - claude-review.yml, once per head commit. The review runs unless another run of the default branch's file, bound by
-  its title to this head and created since the pull request was, ran its model step in success, in any attempt. A
+  its title to this head, ran its model step in success, in any attempt. A
   new head is reviewed again, without a count: the head the resolver merges is always one that was reviewed. A
   request asked again for the same head (reopened, marked ready, a request run started again, a request file that
   asks on more events) pays nothing. The run itself is not counted: "Re-run all jobs" of a review run, which only an
   account with write access can do, is the maintainer's explicit request for a new review of the head.
 - claude-security-review.yml, once per pull request: the same count on the runs bound to its head branch.
 
-Writes `pr` and `skip` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier review, since
-every review reads the whole pull request (docs/design/journal/201.md, § 4). `skip` is `false` only for a trusted
-pull request whose head (or, for the security review, whose pull request) has no review yet. Any API or protocol
+Writes `pr`, `skip` and `filed` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier
+review, since every review reads the whole pull request (docs/design/journal/201.md, § 4). `skip` is `false` only for
+a trusted pull request whose head (or, for the security review, whose pull request) has no review yet. `filed` is the
+name under which the job then leaves an artifact, so that the next reader finds this run (journal 435). Any API or protocol
 error exits non-zero with one named line (CI_REVIEW_BUDGET_GH_FAILED, CI_REVIEW_BUDGET_PROTOCOL), no traceback and no
 silent fallback to "review".
 
-Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+Sources: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
 """
 
@@ -67,14 +68,15 @@ def bound(file: str, run: Record, pull: Record, head: str) -> bool:
 def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
     pull = runs_module.pull_of(gh, repo, head)
     if pull is None:
-        return {"pr": "", "skip": "true"}
+        return {"pr": "", "skip": "true", "filed": ""}
+    of = head if REVIEWS[file]["once"] == "head" else pull["number"]
     earlier = [
         run
-        for run in runs_module.review_runs(gh, repo, file, pull["created_at"])
+        for run in runs_module.review_runs(gh, repo, file, of)
         if run["id"] != run_id and bound(file, run, pull, head)
     ]
     reviewed = any(runs_module.ran_the_model(gh, repo, file, run) for run in earlier)
-    return {"pr": pull["number"], "skip": "true" if reviewed else "false"}
+    return {"pr": pull["number"], "skip": "true" if reviewed else "false", "filed": runs_module.filed(file, of)}
 
 
 def output_file(env) -> str:

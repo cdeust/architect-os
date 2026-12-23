@@ -247,10 +247,15 @@ function reviewed(
 ): Record<string, unknown> {
   return {
     [page('/pulls/7/reviews')]: decisions,
-    [page(
-      `/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${String(OPEN_PR['created_at'])}`,
-    )]: { workflow_runs: given.map(([run]) => run) },
-    ...Object.fromEntries(given.map(([run, jobs]) => [page(`/actions/runs/${run.id}/jobs`), jobs])),
+    [page(`/actions/artifacts?name=claude-review-of-${HEAD}`)]: {
+      artifacts: given.map(([{ id }]) => ({ workflow_run: { id } })),
+    },
+    ...Object.fromEntries(
+      given.flatMap(([run, jobs]) => [
+        [`GET /repos/o/r/actions/runs/${run.id}`, run],
+        [page(`/actions/runs/${run.id}/jobs`), jobs],
+      ]),
+    ),
   };
 }
 
