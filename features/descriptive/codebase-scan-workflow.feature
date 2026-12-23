@@ -26,9 +26,19 @@ Feature: the hosted part of the recurring scan of the codebase
       | a list of parts nobody reads                      |
       | a step that runs another entry                    |
       | a session that is not told what is published      |
+      | a validation that does not ask what other runs read |
       | the two runs side by side                         |
       | a session that goes on under debug logging        |
       | a publisher that goes on under debug logging      |
+
+  Scenario Outline: a rerun of all the jobs keeps the commit of its run, and is <outcome> when main is <state>
+    Then a rerun of all the jobs of the scan is <outcome> when main is <state>
+
+    Examples:
+      | state                  | outcome |
+      | still at that commit   | made    |
+      | at a later commit      | refused |
+      | not there              | refused |
 
   Scenario: the instructions of the session lead to files, headings and categories that exist
     Then the first session of the scan is sent to read its instructions, which lead only to what exists

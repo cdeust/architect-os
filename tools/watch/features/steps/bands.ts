@@ -186,6 +186,7 @@ function attemptOf(breach: string, day: string, attempt: number, model: Ended, h
     attempt,
     conclusion,
     runner: 7,
+    startedAt: `${day}T0${4 + attempt}:${minute}:00Z`,
     completedAt: conclusion === null ? null : `${day}T0${5 + attempt}:${minute}:00Z`,
     steps,
   });

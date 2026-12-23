@@ -13,16 +13,20 @@ export const COMMITTED = 'committed.txt';
 export const PARTS = 'scan-parts.json';
 
 /**
- * The job `select`: the parts that are due, by name, for the matrix; and in a file, the paths of each area and part. The
- * paths are those of a public repository, and as many as they are: no variable and no output has to hold them.
+ * The job `select`: the parts that are due, by name, for the matrix; and in a file, the paths of each area and part, and
+ * the second of the choice. The paths are those of a public repository, and as many as they are: no variable and no
+ * output has to hold them.
  */
 export async function selectJob(host: BandsHost, ci: CiRuns, state: Files, output: Outputs): Promise<number> {
   const scans = parseScans(required(host.repository, SCANS));
   const committed = parseCommitted(required(state, COMMITTED));
+  // Before the runs are read: what starts from here on is not in the choice, and a job started again looks for it
+  // (`report.py admit`). GitHub writes its times by the second.
+  const at = `${host.clock().toISOString().slice(0, 19)}Z`;
   const run = { ci, scans, committed, today: today(host), log: logOf(host) };
   const { areas, parts } = await chooseParts(run);
   const files = Object.fromEntries(parts.map((part) => [part.name, part.files]));
-  state.write(PARTS, `${JSON.stringify({ areas, parts: files })}\n`);
+  state.write(PARTS, `${JSON.stringify({ at, areas, parts: files })}\n`);
   output({ parts: JSON.stringify(parts.map(({ name, area }) => ({ name, area: area.id }))) });
   return 0;
 }

@@ -14,8 +14,8 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | claude-review.yml          | review          | contents:read pull-requests:read                         | denied | off                        | none                                |
       | claude-security-review.yml | security-review | contents:read pull-requests:read                         | denied | off                        | none                                |
       | claude.yml                 | claude          | contents:read issues:read pull-requests:read | denied | managed, empty environment | none                                |
-      | codebase-scan-part.yml     | scan            | contents:read security-events:read | denied | off                        | none                                |
-      | codebase-scan-report.yml   | validate        | contents:read | denied | off                        | none                                |
+      | codebase-scan-part.yml     | scan            | actions:read contents:read security-events:read | denied | off                        | none                                |
+      | codebase-scan-report.yml   | validate        | actions:read contents:read | denied | off                        | none                                |
 
   Scenario: in the files that run a model, the jobs that may write on the forge
     Every publisher and signer is a separate job without a model.

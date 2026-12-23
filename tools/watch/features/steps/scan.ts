@@ -69,14 +69,17 @@ const list = ({ root }: BandScene, ...entries: string[]): void =>
   writeFileSync(join(root, COMMITTED), entries.join(''));
 
 type Ended = 'success' | 'failure' | 'skipped';
-const jobOf = (name: string, conclusion: Ended, steps: GateJob['steps']): GateJob => ({
-  name,
-  attempt: 1,
-  conclusion,
-  runner: 7,
-  completedAt: '2026-03-01T03:00:00Z',
-  steps,
-});
+const jobOf =
+  (attempt: number, startedAt: string) =>
+  (name: string, conclusion: Ended, steps: GateJob['steps']): GateJob => ({
+    name,
+    attempt,
+    conclusion,
+    runner: 7,
+    startedAt,
+    completedAt: startedAt,
+    steps,
+  });
 /** The jobs of a part by what became of it: how its step of the model, the publication and the wish for a pass ended. */
 const OUTCOMES: Record<string, { model?: Ended; publication: Ended; again: Ended }> = {
   finished: { model: 'success', publication: 'success', again: 'skipped' },
@@ -86,25 +89,26 @@ const OUTCOMES: Record<string, { model?: Ended; publication: Ended; again: Ended
   skipped: { model: 'skipped', publication: 'skipped', again: 'skipped' },
   absent: { publication: 'skipped', again: 'skipped' },
 };
-function jobsOf(part: string, outcome: string): GateJob[] {
+function jobsOf(part: string, outcome: string, at: string, attempt = 1): GateJob[] {
+  const job = jobOf(attempt, at);
   const { model, publication, again } = OUTCOMES[outcome]!;
   const asked = model === undefined ? [] : [{ name: SCAN_STEP, conclusion: model }];
   const answered = [{ name: SCAN_STEP, conclusion: 'success' }];
   return [
     // No other job with a step of that name, and no other part, is a scan of this one.
-    jobOf('Select', 'success', answered),
-    jobOf(`${part} / ${SCAN} / ${SCAN}`, 'success', answered),
-    jobOf(`${part} / Report / Validate`, 'success', answered),
-    jobOf(`${part} / ${SCAN}`, model ?? 'failure', [{ name: 'Checkout', conclusion: 'success' }, ...asked]),
-    jobOf(`${part} / ${PUBLISH}`, publication, []),
-    jobOf(`${part} / ${AGAIN}`, again, []),
-    jobOf(`another 1 / ${PUBLISH}`, 'success', []),
-    jobOf(`another 1 / ${AGAIN}`, 'success', []),
+    job('Select', 'success', answered),
+    job(`${part} / ${SCAN} / ${SCAN}`, 'success', answered),
+    job(`${part} / Report / Validate`, 'success', answered),
+    job(`${part} / ${SCAN}`, model ?? 'failure', [{ name: 'Checkout', conclusion: 'success' }, ...asked]),
+    job(`${part} / ${PUBLISH}`, publication, []),
+    job(`${part} / ${AGAIN}`, again, []),
+    job(`another 1 / ${PUBLISH}`, 'success', []),
+    job(`another 1 / ${AGAIN}`, 'success', []),
   ];
 }
 /** One run that read some parts, each of which ended the same way. */
 const scanned = (scene: BandScene, at: string, parts: string[], outcome: string, over = {}): void => {
-  const jobs = parts.flatMap((part) => jobsOf(part, outcome));
+  const jobs = parts.flatMap((part) => jobsOf(part, outcome, at));
   scene.runs.push(heldRun(String(scene.runs.length + 1), WORKFLOW, at, ['success'], { ...over, jobs }));
 };
 function newScan(world: WatchWorld): BandScene {
@@ -142,6 +146,24 @@ Given(
     calls(scene, text);
   },
 );
+Given(
+  'a run of {string} that read {string}, {word}, and was started again on {string}, {word}',
+  function (created: string, part: string, first: string, again: string, second: string) {
+    const { runs } = sceneOf(this);
+    const [at, later] = [created, again].map((day) => `${day}T02:17:00Z`) as [string, string];
+    const jobs = [...jobsOf(part, first, at), ...jobsOf(part, second, later, 2)];
+    const over = { jobs, updatedAt: later };
+    runs.push(heldRun(String(runs.length + 1), WORKFLOW, at, ['success', 'success'], over));
+  },
+);
+Then('it asked for the jobs of no run', function () {
+  const { code, err, asked } = sceneOf(this);
+  assert.deepEqual([code, err], [0, '']);
+  assert.deepEqual(
+    asked.filter((url) => url.includes('/jobs')),
+    [],
+  );
+});
 Given(/^(\d+) files? as large as a session in the area "workflows"$/, function (count: string) {
   const large = Array.from({ length: Number(count) }, (_, index) => entry(`scripts/z${index}.mjs`, 2 * HALF));
   list(sceneOf(this), ...LISTED.map(([path, bytes]) => entry(path, bytes)), ...large);
@@ -259,13 +281,15 @@ Then('its runs read {} parts, no part twice', function (counts: string) {
   assert.equal(new Set(read.flat()).size, read.flat().length);
 });
 Then(
-  'the files of its parts are, for each area, all its files, and for each part:',
-  function (table: DataTable) {
+  'it wrote down when it chose, {string}, for each area all its files, and for each part:',
+  function (time: string, table: DataTable) {
     const scene = sceneOf(this);
-    const { areas, parts } = JSON.parse(readFileSync(join(scene.root, 'run/state', PARTS), 'utf8')) as Record<
+    const written = readFileSync(join(scene.root, 'run/state', PARTS), 'utf8');
+    const { at, areas, parts } = JSON.parse(written) as { at: string } & Record<
       'areas' | 'parts',
       Record<string, string[]>
     >;
+    assert.equal(at, time);
     const scans = parseScans(committed(SCANS));
     const paths = LISTED.map(([path]) => ({ path }));
     const all = scans.areas.map((area) => [
