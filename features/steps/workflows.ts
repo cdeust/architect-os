@@ -2084,18 +2084,22 @@ Then(
         [
           '#!/bin/sh',
           'set -eu',
+          'bounded=',
+          'if [ "$1" = timeout ]; then test "$2 $3 $4" = "-k 10 240"; bounded="bounded "; shift 4; fi',
           'test "$1" = apt-get',
-          'test "$2" = -o',
-          'test "$4" = -o',
-          'test "$3" = Dir::Etc::sourcelist=/dev/null',
-          'parts=${5#Dir::Etc::sourceparts=}',
-          'shift 5',
+          'shift',
+          'said=${*%% -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=*}',
+          'test "$said" != "$*"',
+          'parts=${*##* -o Dir::Etc::sourceparts=}',
           'phase=ubuntu',
           'if [ -f "$parts/pgdg.sources" ]; then phase=pgdg; fi',
           'ls -1 "$parts" > "$FIXTURE/$phase-$1.files"',
           'for source in "$parts"/*.sources; do /bin/cp "$source" "$FIXTURE/$phase-$1-${source##*/}"; done',
-          'echo "$phase $*" >> "$FIXTURE/commands"',
-          'if [ "$FAILURE" = "$phase-$1" ]; then exit 37; fi',
+          'echo "$bounded$phase $said" >> "$FIXTURE/commands"',
+          'case "$FAILURE" in',
+          '  "$phase-$1") exit 37 ;;',
+          '  silent-*) if [ -n "$bounded" ] && [ "$(wc -l < "$FIXTURE/commands")" -le "${FAILURE#silent-}" ]; then exit 124; fi ;;',
+          'esac',
           '',
         ].join('\n'),
         { mode: 0o700 },
@@ -2104,19 +2108,29 @@ Then(
         env: { PATH: dir + ':/usr/bin:/bin', TMPDIR: dir, FIXTURE: dir, FAILURE: failure },
         encoding: 'utf8',
       });
+      // What reads the network is bounded; what unpacks reads none and is never stopped halfway.
+      const adds = (phase: string, packages: string) => {
+        const add = `${phase} install -y --no-install-recommends`;
+        return [`bounded ${add} --download-only ${packages}`, `${add} --no-download ${packages}`];
+      };
       const commands = [
-        'ubuntu update --error-on=any',
-        'ubuntu install -y --no-install-recommends bubblewrap socat ripgrep postgresql-common',
-        'pgdg update --error-on=any',
-        'pgdg install -y --no-install-recommends postgresql-17' +
-          (mode === 'gate' ? ' postgresql-17-pgvector' : ''),
+        'bounded ubuntu update --error-on=any',
+        ...adds('ubuntu', 'bubblewrap socat ripgrep postgresql-common'),
+        'bounded pgdg update --error-on=any',
+        ...adds('pgdg', 'postgresql-17' + (mode === 'gate' ? ' postgresql-17-pgvector' : '')),
       ];
-      const failed = commands.findIndex((cmd) => cmd.split(' ').slice(0, 2).join('-') === failure);
-      const expected = failed < 0 ? commands : commands.slice(0, failed + 1);
-      assert.equal(result.status, failed < 0 ? 0 : 37, result.stderr);
+      const silent = Number(/^silent-(\d)$/.exec(failure)?.[1] ?? 0);
+      const failed = commands.findIndex((cmd) =>
+        cmd.replace('bounded ', '').startsWith(failure.replace('-', ' ')),
+      );
+      const repeated = Array<string>(silent).fill(commands[0] as string);
+      const expected =
+        silent === 3 ? repeated : [...repeated, ...(failed < 0 ? commands : commands.slice(0, failed + 1))];
+      assert.equal(result.status, silent === 3 ? 124 : failed < 0 ? 0 : 37, result.stderr);
+      assert.equal(result.stderr.split('no answer in 240 seconds').length - 1, silent);
       assert.deepEqual(readFileSync(join(dir, 'commands'), 'utf8').trim().split('\n'), expected);
       for (const line of expected) {
-        const [phase, action] = line.split(' ');
+        const [phase, action] = line.replace('bounded ', '').split(' ');
         const saved = join(dir, phase + '-' + action);
         const names = readFileSync(saved + '.files', 'utf8')
           .trim()

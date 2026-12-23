@@ -14,16 +14,34 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp /etc/apt/sources.list.d/ubuntu.sources "$dir/ubuntu.sources"
 test -s "$dir/ubuntu.sources"
-apt() {
-  sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$dir" "$@"
+as_root() {
+  sudo "$@" -o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$dir"
+}
+# An archive that stops answering keeps apt waiting without an end: on 22 December 2026 it held a job of run
+# 51032414070 until its limit, 360 minutes. What reads the network is stopped after 240 seconds, three times the
+# longest that this whole step took over 121 jobs (79 s), and asked again, twice. Any other failure is final at once.
+fetch() {
+  for try in 1 2 3; do
+    status=0
+    as_root timeout -k 10 240 apt-get "$@" || status=$?
+    # 124 when timeout stopped it, 137 when it had to kill it (coreutils, `timeout --help`).
+    case "$status" in 124|137) ;; *) return "$status" ;; esac
+    echo "the package archive gave no answer in 240 seconds (try $try)" >&2
+  done
+  return "$status"
+}
+# dpkg is never stopped halfway: the packages are all here before the first is unpacked.
+add() {
+  fetch install -y --no-install-recommends --download-only "$@"
+  as_root apt-get install -y --no-install-recommends --no-download "$@"
 }
 
-apt update --error-on=any
+fetch update --error-on=any
 if [ "$#" -eq 0 ]; then
-  apt install -y --no-install-recommends bubblewrap socat ripgrep
+  add bubblewrap socat ripgrep
   exit
 fi
-apt install -y --no-install-recommends bubblewrap socat ripgrep postgresql-common
+add bubblewrap socat ripgrep postgresql-common
 
 # postgresql-common owns the key at this path, including on prebuilt runners. Keep the Ubuntu stanzas
 # for server dependencies and add exactly the PGDG archive under that key.
@@ -34,5 +52,5 @@ Suites: noble-pgdg
 Components: main
 Signed-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
 PGDG
-apt update --error-on=any
-apt install -y --no-install-recommends "$@"
+fetch update --error-on=any
+add "$@"

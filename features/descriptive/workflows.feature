@@ -646,6 +646,9 @@ Feature: GitHub workflows
     Then a disabled package installer with trailing whitespace is rejected
 
   Scenario Outline: The host requests postgresql-common before using its package-managed PGDG key
+    What reads the network is stopped after 240 seconds without an end, and asked three times in all: an archive that
+    stopped answering held a job of the gate for 360 minutes (run 51032414070). `silent-2` answers the third time.
+
     Then the <mode> package install with <failure> failure uses only its required archives
 
     Examples:
@@ -656,3 +659,6 @@ Feature: GitHub workflows
       | gate  | ubuntu-install |
       | gate  | pgdg-update    |
       | gate  | pgdg-install   |
+      | gate  | silent-1       |
+      | gate  | silent-2       |
+      | bench | silent-3       |
