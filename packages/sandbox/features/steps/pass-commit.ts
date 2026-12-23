@@ -30,6 +30,7 @@ import {
 } from '../../src/pass-commit.js';
 import { gitPassRepository } from '../../src/pass-repository.js';
 import { requireStepAdmission } from '../../src/step-admission.js';
+import { noTree } from '../../src/cited-trees.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
@@ -427,8 +428,8 @@ async function play(
     folderArguments: [folder],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => (path === 'reflection/errors.json' ? emptyErrorBase : undefined),
-    readCommitted: () => () => undefined,
-    locateSource: () => undefined,
+    sourceFiles: noTree,
+    committedFiles: () => noTree,
     readRunnerFile: () => undefined,
     writeFile: (path, content) => writeFileSync(path, content),
     store,

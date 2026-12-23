@@ -234,7 +234,6 @@ Feature: the review verdict contract
         | are refused for a level outside the rubric         | proposal,rule                     | correctness,proposal                    | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)            |
         | are refused for a scenario that is not there       | correctness+missing               | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
         | are refused for a scenario cited by a proposal     | proposal+missing                  | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
-        | are refused for a scenario read but not located    | correctness+unlocated             | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
         | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
         | ask a replay per finding, one scenario cited twice                         | correctness+scenario,correctness+scenario | correctness,proposal            | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
         | are refused for a proposal citing a lost file      | proposal@lost                     | correctness,rule,contradiction,proposal | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |

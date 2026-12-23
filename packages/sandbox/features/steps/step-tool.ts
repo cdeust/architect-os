@@ -46,6 +46,7 @@ import { stepsFolder } from '../../src/steps-folder.js';
 import { inMemoryFreshStage } from '../../src/fresh-stage.js';
 import { repoOf } from './runner.js';
 import { parseStepFile } from '../../src/step-file.js';
+import { textFiles } from '../../src/cited-trees.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import type { TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -165,9 +166,9 @@ interface Step {
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
   replaced: Map<string, string>;
-  /** The files of the worktree that `locateSource` cannot name, though `readSource` reads them. */
+  /** The files of the worktree that the file system does not name: a citation of one leads to no file. */
   unlocated: Set<string>;
-  /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
+  /** The files of the commit the build started from, as `committedFiles` gives them, and the commits it was asked for. */
   committed: Map<string, string>;
   committedAt: string[];
   /** Whether git fails to list the commit the build started from. */
@@ -225,7 +226,7 @@ export function playedStep(world: SandboxWorld): {
 }
 
 /**
- * The commit the build of a step started from, as `readCommitted` reads it: its files, which a scenario sets, the
+ * The commit the build of a step started from, as `committedFiles` reads it: its files, which a scenario sets, the
  * commits the step asked it for, and the commit of the fingerprint the step took before any session.
  */
 export function startingCommit(world: SandboxWorld): {
@@ -667,11 +668,9 @@ Given('the step has {string} admission evidence', function (reason: string) {
   step(this).refusedAdmission = reason;
 });
 
-/** The in-memory `locateSource`: a file by its key; nothing else is a file. */
-const memoryLocator =
-  (source: ReadonlyMap<string, string>) =>
-  (path: string): string | undefined =>
-    source.has(path) ? path : undefined;
+/** The in-memory files of a tree: a file by its key; nothing else is a file. */
+const memoryFiles = (source: ReadonlyMap<string, string>, unnamed: ReadonlySet<string> = new Set()) =>
+  textFiles((path) => (unnamed.has(path) ? undefined : source.get(path)));
 
 const start = (s: Step, args: string): Promise<void> => {
   const stdout = new PassThrough();
@@ -694,13 +693,13 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
-    readCommitted: (commit) => {
+    sourceFiles: memoryFiles(s.source, s.unlocated),
+    committedFiles: (commit) => {
       // As `hostGit` fails: its words, git's error output in `cause`.
       if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
       s.committedAt.push(commit);
-      return (path) => s.committed.get(path);
+      return memoryFiles(s.committed);
     },
-    locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
     writeFile: (path, content) => writeFileSync(path, content),
     store,
@@ -1928,13 +1927,13 @@ Then(
   },
 );
 
-// The contract of locateSource, on its two adapters: the in-memory one of these scenarios and the real one.
+// The contract of the name of a file (`SourceFiles.file`), on its two adapters: the in-memory one of these scenarios and the real one.
 Then(
   /^the (in-memory|real) locator of a worktree holding "src\/a\.ts" names "([^"]*)" as "([^"]*)"$/,
   function (adapter: string, path: string, expected: string) {
     let locate: (path: string) => string | undefined;
     if (adapter === 'in-memory') {
-      locate = memoryLocator(new Map([['src/a.ts', 'export const a = 1;\n']]));
+      locate = memoryFiles(new Map([['src/a.ts', 'export const a = 1;\n']])).file;
     } else {
       const root = mkdtempSync(join(tmpdir(), 'aos-locate-'));
       this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -1947,7 +1946,7 @@ Then(
         stdout: new PassThrough(),
         stderr: new PassThrough(),
       } as unknown as CodeProcess;
-      locate = stepDependencies(proc).locateSource;
+      locate = stepDependencies(proc).sourceFiles.file;
     }
     assert.equal(locate(path) ?? 'undefined', expected);
   },
@@ -1955,7 +1954,7 @@ Then(
 
 Then('the step dependencies locate {string} as {string}', function (path: string, expected: string) {
   const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
-  assert.equal(deps.locateSource(path) ?? 'undefined', expected);
+  assert.equal(deps.sourceFiles.file(path) ?? 'undefined', expected);
 });
 
 Then(
@@ -1964,7 +1963,7 @@ Then(
     const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
     const worktree = stored<string>(this, 'worktree');
     assert.equal(
-      deps.locateSource(path) ?? 'undefined',
+      deps.sourceFiles.file(path) ?? 'undefined',
       existsSync(join(worktree, path)) ? expected : 'undefined',
     );
   },

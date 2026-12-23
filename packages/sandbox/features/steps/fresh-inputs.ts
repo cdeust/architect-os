@@ -131,7 +131,7 @@ When('the host receives the fresh output for a count of {int}', function (count:
   const state = fresh(this);
   state.result = receiveFreshInputs(structuredClone(state.output), count, (path) => {
     state.read.push(path);
-    return path === 'src/a.ts' ? 'export const a = 1;\n' : undefined;
+    return path === 'src/a.ts';
   });
 });
 
@@ -189,7 +189,7 @@ When(
   'the host writes the scenario of the fresh input {int} of the step {string}',
   function (n: number, name: string) {
     // The input goes through the schema first, as the step gives it: a value the schema refuses is never written.
-    const received = receiveFreshInputs(fresh(this).output, 1, () => 'a file');
+    const received = receiveFreshInputs(fresh(this).output, 1, () => true);
     assert.equal(typeof received, 'object', `refused: ${String(received)}`);
     this.state['freshScenario'] = renderFreshScenario(
       name,

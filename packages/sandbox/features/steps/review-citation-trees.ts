@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { citedIn, type CitedTrees } from '../../src/cited-trees.js';
-import { committedSourceReader } from '../../src/committed-source.js';
+import { citedPlaces, textFiles, type CitedTrees, type SourceFiles } from '../../src/cited-trees.js';
+import { committedFiles } from '../../src/committed-source.js';
 import type { CodeProcess } from '../../src/code-tool.js';
 import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
@@ -119,11 +119,18 @@ Given(
   },
 );
 
+/** The text a citation reads of a file, `undefined` when it leads to none, or to one that is not text. */
+const textOf = (files: SourceFiles, path: string): string | undefined => {
+  const file = files.file(path);
+  const pieces = file === undefined ? undefined : files.pieces(file);
+  return pieces && Buffer.concat([...pieces]).toString();
+};
+
 When(
   'the host reads {string} at that commit, with a bound of {int} bytes',
   function (path: string, max: number) {
     const { root, commit } = committed(this);
-    this.state['committedText'] = committedSourceReader(root, commit, max)(path);
+    this.state['committedText'] = textOf(committedFiles(root, commit, max), path);
   },
 );
 
@@ -152,7 +159,7 @@ When(
       stdout: new PassThrough(),
       stderr: new PassThrough(),
     } as unknown as CodeProcess;
-    this.state['committedText'] = stepDependencies(proc).readCommitted(commit)(path);
+    this.state['committedText'] = textOf(stepDependencies(proc).committedFiles(commit), path);
   },
 );
 
@@ -161,8 +168,8 @@ Given(
   'the worktree holds {string} and the starting commit holds {string} at the line 1 of {string}',
   function (this: SandboxWorld, built: string, base: string, path: string) {
     const trees: CitedTrees = {
-      built: (asked) => (asked === path ? built + '\n' : undefined),
-      base: (asked) => (asked === path ? base + '\n' : undefined),
+      built: textFiles((asked) => (asked === path ? built + '\n' : undefined)),
+      base: textFiles((asked) => (asked === path ? base + '\n' : undefined)),
     };
     this.state['citedTrees'] = trees;
   },
@@ -171,11 +178,12 @@ Given(
 When(
   'the host looks for the line {int} of {string} quoting {string}',
   function (this: SandboxWorld, line: number, file: string, quote: string) {
-    this.state['citedFound'] = citedIn({ file, line, quote }, stored<CitedTrees>(this, 'citedTrees'));
+    const cited = { file, line, quote };
+    this.state['citedFound'] = citedPlaces([cited], [], stored<CitedTrees>(this, 'citedTrees')).line(cited);
   },
 );
 
-/** What `citedIn` answers, in the words of the scenarios. */
+/** What `citedPlaces` answers, in the words of the scenarios. */
 const TREES: Readonly<Record<string, (found: unknown) => boolean>> = {
   'the worktree': (found) => found === 'built',
   'the starting commit': (found) => found === 'base',

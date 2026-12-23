@@ -9,6 +9,7 @@ import {
 } from '../../src/error-base.js';
 import { renderFreshOutcomes } from '../../src/fresh-inputs.js';
 import { renderReviewPolicy } from '../../src/review-policy.js';
+import { textFiles } from '../../src/cited-trees.js';
 import { renderFacts, verifyFacts } from '../../src/scout-facts.js';
 import { renderChecks } from '../../src/step-checks.js';
 import { Then, When, type SandboxWorld } from './helpers.js';
@@ -110,7 +111,10 @@ Then('one JSON string of the block reads back into the hidden text', function (t
 
 Then('a fact on the file {string} is refused with {string}', function (file: string, rejection: string) {
   const path = JSON.parse(`"${file}"`) as string;
-  const { rejected } = verifyFacts([{ file: path, line: 1, quote: 'a', note: 'n' }], () => 'a\n');
+  const { rejected } = verifyFacts(
+    [{ file: path, line: 1, quote: 'a', note: 'n' }],
+    textFiles(() => 'a\n'),
+  );
   assert.deepEqual(
     rejected.map(({ reason }) => reason),
     [rejection],

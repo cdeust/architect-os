@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { readCitations, type Rejection, type SourceFiles } from './cited-trees.js';
 import { quoted } from './quoted.js';
-import { unseenCharacters } from '@architect-os/contracts';
 
 // Les schémas sont construits dans des fonctions : un littéral au niveau du module ferait rejouer toute la suite
 // pour chacun de ses mutants (Stryker).
@@ -48,52 +48,30 @@ export const parseFacts = (raw: unknown): Facts => factsSchema().parse(raw);
 export const factsJsonSchema = (): string =>
   JSON.stringify(z.toJSONSchema(factsSchema(), { target: 'draft-07' }));
 
-/** Les raisons de rejet d'une citation, dans l'ordre où `rejection` les cherche ; le fichier des faits les reprend. */
-export const rejections = () =>
-  ['chemin refusé', 'fichier absent', 'ligne absente', 'citation absente de la ligne'] as const;
-export type Rejection = ReturnType<typeof rejections>[number];
-
-/**
- * Un chemin que l'hôte ne lit pas : absolu, avec une barre oblique inverse, un NUL ou un saut de ligne, ou dont un
- * segment remonte (`..`) ou nomme les données de git (`.git`, sans égard à la casse : le volume d'un poste macOS ne
- * la distingue pas ; à toute profondeur : `./.git`, un sous-module).
- */
-export function refusedPath(path: string): boolean {
-  return (
-    path.startsWith('/') ||
-    ['\\', '\0', '\n', '\r'].some((forbidden) => path.includes(forbidden)) ||
-    // Un chemin est écrit tel quel dans le brief : aucun caractère qu'une personne ne voit pas (journal §285).
-    unseenCharacters().test(path) ||
-    path.split('/').some((segment) => segment === '..' || segment.toLowerCase() === '.git')
-  );
-}
-
-/** Les lignes d'un texte : un saut de ligne final ne commence pas une ligne de plus. */
-function linesOf(text: string): string[] {
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
-}
-
 /**
  * Chaque fait, dans l'ordre : vérifié, ou rejeté avec une raison. La citation est comparée telle quelle à la ligne.
- * Un fait identique à un fait déjà vérifié (fichier, ligne, citation) est écarté, sans être rejeté. `read` donne le
- * texte d'un fichier du worktree ; il n'est pas appelé pour un chemin refusé. `given` porte les faits vérifiés des
- * pages d'avant : ils restent en tête, et une page ne les compte pas une autre fois.
+ * Un fait identique à un fait déjà vérifié (fichier, ligne, citation) est écarté, sans être rejeté. `files` donne les
+ * fichiers du worktree : ceux que la page cite sont lus chacun une fois (`readCitations`). `given` porte les faits
+ * vérifiés des pages d'avant : ils restent en tête, et une page ne les compte pas une autre fois.
  */
 export function verifyFacts(
   facts: readonly Fact[],
-  read: (path: string) => string | undefined,
+  files: SourceFiles,
   given: readonly Fact[] = [],
 ): { verified: Fact[]; rejected: { fact: Fact; reason: Rejection }[] } {
   const keyOf = ({ file, line, quote }: Fact) => JSON.stringify([file, line, quote]);
   const verified = [...given];
   const rejected: { fact: Fact; reason: Rejection }[] = [];
   const seen = new Set(given.map(keyOf));
+  const cited = readCitations(
+    facts.filter((fact) => !seen.has(keyOf(fact))),
+    [],
+    files,
+  );
   for (const fact of facts) {
     const key = keyOf(fact);
     if (seen.has(key)) continue;
-    const reason = rejection(fact, read);
+    const reason = cited.line(fact);
     if (reason === undefined) {
       seen.add(key);
       verified.push(fact);
@@ -102,22 +80,6 @@ export function verifyFacts(
     }
   }
   return { verified, rejected };
-}
-
-/**
- * Pourquoi l'hôte rejette une citation (fichier, ligne, texte), ou `undefined` s'il la retrouve telle quelle à sa ligne.
- * Les faits des éclaireurs et les preuves des critères d'une revue (R2) passent par elle.
- */
-export function rejection(
-  fact: Pick<Fact, 'file' | 'line' | 'quote'>,
-  read: (path: string) => string | undefined,
-): Rejection | undefined {
-  if (refusedPath(fact.file)) return 'chemin refusé';
-  const text = read(fact.file);
-  if (text === undefined) return 'fichier absent';
-  const line = linesOf(text)[fact.line - 1];
-  if (line === undefined) return 'ligne absente';
-  return line.includes(fact.quote) ? undefined : 'citation absente de la ligne';
 }
 
 /**

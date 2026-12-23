@@ -32,6 +32,7 @@ import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed
 import { measureSession, streamEvents } from './measure.js';
 import { recordedCriteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
+import { textFiles } from './cited-trees.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
 import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
@@ -788,7 +789,11 @@ export function observe(
   if (specimen.tool === 'fresh.json') {
     // Reçues comme une étape les reçoit : une sortie que le schéma refuse, plus d'entrées que demandé, ou une cible qui
     // n'est pas un fichier du worktree refuse toutes les entrées.
-    const received = receiveFreshInputs(session.structuredOutput, specimen.count, read);
+    const received = receiveFreshInputs(
+      session.structuredOutput,
+      specimen.count,
+      (path) => read(path) !== undefined,
+    );
     if (typeof received === 'string') return failed;
     const findings = specimen.expected.inputs
       .filter(({ target }) => received.inputs.some((input) => input.target === target))
@@ -816,7 +821,10 @@ export function observe(
       const verdict = parseReviewVerdict(session.structuredOutput);
       // Un verdict qui ne couvre pas exactement les critères, ou cite pour un critère satisfait une preuve absente, est
       // refusé, par la règle sous laquelle les preuves commitées ont été enregistrées (`recordedCriteriaRefusal`).
-      if (specimen.acceptance && recordedCriteriaRefusal(verdict, specimen.acceptance, read) !== undefined)
+      if (
+        specimen.acceptance &&
+        recordedCriteriaRefusal(verdict, specimen.acceptance, textFiles(read)) !== undefined
+      )
         return failed;
       const findings = specimen.expected.defects
         .filter(({ file, lines: [from, to] }) =>
@@ -835,7 +843,7 @@ export function observe(
         },
       };
     }
-    const { verified } = verifyFacts(parseFacts(session.structuredOutput).facts, read);
+    const { verified } = verifyFacts(parseFacts(session.structuredOutput).facts, textFiles(read));
     const findings = specimen.expected.facts
       .filter(({ file, quote }) => verified.some((fact) => fact.file === file && fact.quote.includes(quote)))
       .map(({ id }) => id);

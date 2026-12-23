@@ -4,7 +4,7 @@
 // donne à un exécuteur fixe que le fichier de l'étape nomme. Rien n'en atteint un shell.
 import { readableLine } from '@architect-os/contracts';
 import { z } from 'zod';
-import { refusedPath } from './scout-facts.js';
+import { refusedPath } from './cited-trees.js';
 import { passed } from './step-checks.js';
 import { quoted } from './quoted.js';
 
@@ -97,12 +97,13 @@ export const freshInputId = (index: number): string => `fresh-${index + 1}`;
 /**
  * Les entrées que l'hôte reçoit, ou pourquoi il les refuse toutes. Refusé : ce que le schéma refuse, plus d'entrées que
  * `count`, et une cible que l'hôte ne lit pas (chemin refusé, comme une citation d'éclaireur, ou qui n'est pas un
- * fichier du worktree). `read` donne le texte d'un fichier du worktree ; il n'est pas appelé pour un chemin refusé.
+ * fichier du worktree). `isFile` dit si un chemin mène à un fichier du worktree ; il n'est pas appelé pour un
+ * chemin refusé.
  */
 export function receiveFreshInputs(
   output: unknown,
   count: number,
-  read: (path: string) => string | undefined,
+  isFile: (path: string) => boolean,
 ): FreshInputs | string {
   const parsed = freshInputsSchema().safeParse(output);
   if (!parsed.success)
@@ -110,7 +111,7 @@ export function receiveFreshInputs(
   const { inputs } = parsed.data;
   if (inputs.length > count) return `${inputs.length} inputs, at most ${count} asked`;
   for (const [index, { target }] of inputs.entries()) {
-    if (refusedPath(target) || read(target) === undefined)
+    if (refusedPath(target) || !isFile(target))
       return `${freshInputId(index)}: the target is not a file of the worktree`;
   }
   return parsed.data;

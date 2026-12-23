@@ -45,7 +45,7 @@ Trois formes de décision :
 4. L'hôte (`criteriaRefusal`, appelé une seule fois dans `verdictOf` de `step-tool.ts`) rend invalide un verdict dans trois cas :
    - les critères du verdict ne sont pas exactement ceux de l'étape, dans le même ordre ;
    - un critère est `met` sans preuve ;
-   - une preuve n'est pas retrouvée telle quelle à sa ligne du worktree. La vérification est celle des citations d’éclaireurs (`rejection` de `scout-facts.ts`), avec les mêmes refus de chemin : absolu, `..`, `.git`.
+   - une preuve n'est pas retrouvée telle quelle à sa ligne du worktree. La vérification est celle des citations d’éclaireurs (`readCitations` de `cited-trees.ts`), avec les mêmes refus de chemin : absolu, `..`, `.git`.
 
    `blocks` bloque l'étape dès qu'un critère n'est pas `met`, quel que soit le verdict affiché. Le relevé public garde `criteria: [{ id, status }]` pour chaque revue valide.
 5. La revue de PR (`npm run review`) emploie le même prompt et le même schéma. Son brief ne porte pas de critère : `criteria` y est vide. Le schéma reste en draft-07, que Claude Code exige (journal, §29).
@@ -67,8 +67,8 @@ Soit deux appels réels par modèle de revue, sur l'abonnement du propriétaire 
 | Altération | Le constructeur peut écrire le worktree, et donc une ligne que le relecteur citera. C'est pourquoi l'hôte vérifie seulement l'existence d'une preuve, jamais sa pertinence. Le texte des critères arrive au relecteur dans le brief approuvé, que la sandbox ne peut pas écrire ; les identifiants arrivent dans un bloc encodé en JSON |
 | Répudiation | `record.json`, écrit par l'hôte seul, garde le statut de chaque critère pour chaque revue valide. Le verdict complet, preuves comprises, reste dans l'état de l'hôte (`review.<nom>.verdict.json`) |
 | Divulgation | Rien de nouveau ne sort : le relevé public ne porte que des identifiants et des statuts, jamais une preuve ni une raison |
-| Déni de service | Un verdict qui ne couvre pas les critères est invalide : l'étape est refusée, sans boucle. Au plus 10 preuves par critère, des citations d'une ligne de 300 caractères au plus |
-| Élévation de privilège | La lecture des preuves passe par `readSource`, qui refuse chemin absolu, `..` et `.git`, comme pour les éclaireurs |
+| Déni de service | Un verdict qui ne couvre pas les critères est invalide : l'étape est refusée, sans boucle. Au plus 10 preuves par critère, des citations d'une ligne de 300 caractères au plus. Chaque fichier cité est lu une fois, par morceaux, quel que soit le nombre de citations (journal §427) |
+| Élévation de privilège | La lecture des preuves passe par `worktreeFiles`, qui refuse chemin absolu, `..` et `.git`, comme pour les éclaireurs |
 
 **Preuves jouées.**
 

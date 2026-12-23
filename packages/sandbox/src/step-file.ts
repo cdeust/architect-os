@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { acceptanceIdSchema, coversAcceptance, ticketsSchema } from '@architect-os/contracts';
 import { reviewDimensionSchema } from './review-rubric.js';
-import { refusedPath } from './scout-facts.js';
+import { refusedPath } from './cited-trees.js';
 
 export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
 export type CodexModel = z.infer<typeof codexModelSchema>;

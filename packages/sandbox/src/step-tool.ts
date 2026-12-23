@@ -43,6 +43,7 @@ import {
   findingLevels,
   findingsReplays,
   replayRefusal,
+  verdictPlaces,
   parseReviewVerdict,
   renderAcceptance,
   verdictJsonSchema,
@@ -147,8 +148,9 @@ import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
 import type { KeptVerdict } from './review-report.js';
 import { reportedRecord, reportInputs, type ReportReaders } from './step-report.js';
-import { committedSourceReader } from './committed-source.js';
-import type { CitedLine } from './cited-trees.js';
+import { committedFiles } from './committed-source.js';
+import type { CitedLine, CitedPlaces, CitedTrees, SourceFiles } from './cited-trees.js';
+import { worktreeFiles } from './worktree-files.js';
 import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
@@ -168,18 +170,15 @@ export interface StepDependencies {
   readonly folderArguments: readonly string[];
   /** Le contenu d'un fichier, `undefined` s'il manque. */
   readonly readFile: (path: string) => string | undefined;
-  /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
+  /** Le texte entier d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
   /**
-   * La lecture des fichiers d'un commit du worktree, comme `readSource` les donne (`committedSourceReader`) ; lève si
-   * git ne peut pas lister ce commit.
+   * Les fichiers du worktree où l'étape tourne, tels qu'une citation les lit (`worktreeFiles`) : `file` donne le chemin,
+   * relatif à la racine, tel que le système de fichiers le nomme (liens suivis, casse du disque).
    */
-  readonly readCommitted: (commit: string) => (path: string) => string | undefined;
-  /**
-   * Le chemin, relatif à la racine du worktree, du fichier que `path` désigne, tel que le système de fichiers le nomme
-   * (liens suivis, casse du disque) ; `undefined` hors du worktree, absent, ou qui n'est pas un fichier.
-   */
-  readonly locateSource: (path: string) => string | undefined;
+  readonly sourceFiles: SourceFiles;
+  /** Les fichiers d'un commit du worktree, de même (`committedFiles`) ; lève si git ne peut pas lister ce commit. */
+  readonly committedFiles: (commit: string) => SourceFiles;
   /** Le texte d'un fichier de configuration de l'exécuteur (`runnerFiles`), sans suivre aucun lien symbolique. */
   readonly readRunnerFile: (path: string) => string | undefined;
   /** Crée un fichier des flux bruts, qui ne sont pas de l'état de l'étape. */
@@ -505,9 +504,8 @@ interface ReviewOutcome extends PlayedSession {
 interface VerdictContext {
   readonly acceptance: readonly string[];
   readonly claims: readonly string[];
-  readonly read: (path: string) => string | undefined;
-  readonly base: (path: string) => string | undefined;
-  readonly locate: (path: string) => string | undefined;
+  /** Le worktree que la construction a laissé, et le commit de départ de la passe. */
+  readonly trees: CitedTrees;
   readonly cap: number;
   readonly replay:
     ((target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }>) | undefined;
@@ -655,7 +653,11 @@ async function inventedInputs(
     );
     sessions.push(session);
     const page = sessionSucceeded(session)
-      ? receiveFreshInputs(session.measure.structuredOutput, asked, deps.readSource)
+      ? receiveFreshInputs(
+          session.measure.structuredOutput,
+          asked,
+          (path) => deps.sourceFiles.file(path) !== undefined,
+        )
       : 'la session n’a pas abouti';
     if (typeof page === 'string') return { sessions, received: page };
     const before = received.inputs.length;
@@ -814,7 +816,7 @@ async function scout(
       incomplete = page;
       break;
     }
-    const next = verifyFacts(page.facts, deps.readSource, verified);
+    const next = verifyFacts(page.facts, deps.sourceFiles, verified);
     checked = { verified: next.verified, rejected: [...checked.rejected, ...next.rejected] };
     open.push(...page.open);
     if (!fullFacts(page)) break;
@@ -882,11 +884,11 @@ async function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape ou les écarts déclarés, ou qui cite une preuve absente, est invalide.
-  const trees = { built: context.read, base: context.base };
+  const places: CitedPlaces = verdictPlaces(verdict, context.trees);
   const refused =
-    criteriaRefusal(verdict, context.acceptance, trees) ?? claimsRefusal(verdict, context.claims, trees);
+    criteriaRefusal(verdict, context.acceptance, places) ?? claimsRefusal(verdict, context.claims, places);
   if (refused !== undefined) return invalid(refused);
-  const planned = findingsReplays(verdict, context);
+  const planned = findingsReplays(verdict, { levels: context.levels, places });
   if ('refused' in planned) return invalid(planned.refused);
   const played = planned.replays.slice(0, context.cap);
   for (const { finding, target } of played) {
@@ -906,7 +908,7 @@ async function verdictOf(
     ) as Record<FindingLevel, number>,
     scenarios: played.length,
     unplayed: planned.replays.length - played.length,
-    base: baseLines(verdict, trees),
+    base: baseLines(verdict, places),
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -1109,9 +1111,9 @@ function replayer(
  * La lecture du commit d'où la passe part, que l'empreinte a fixé, pour les lignes qu'une revue cite (journal, §287) :
  * son arbre est listé ici, avant toute session, pour qu'un échec de git ne coûte aucune session payée.
  */
-function readStartingTree(deps: StepDependencies, commit: string): (path: string) => string | undefined {
+function readStartingTree(deps: StepDependencies, commit: string): SourceFiles {
   try {
-    return deps.readCommitted(commit);
+    return deps.committedFiles(commit);
   } catch (error) {
     // Ce que git a dit (`cause` de `hostGit`), sur une ligne de JSON où tout caractère invisible est échappé.
     const said = String((error as Error).cause);
@@ -1288,10 +1290,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const context: VerdictContext = {
       acceptance: step.acceptance ?? [],
       claims: given.map(({ id }) => id),
-      read: deps.readSource,
       // Le commit que l'empreinte de départ a pris, que l'admission lie : jamais un `HEAD` relu après les sessions.
-      base: startingTree,
-      locate: deps.locateSource,
+      trees: { built: deps.sourceFiles, base: startingTree },
       // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
       cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
       replay: step.replay && replayer(deps, step.replay),
@@ -1614,25 +1614,6 @@ export const toolDependencies =
     processDependencies(proc, isatty, tool, undefined, undefined, launcherCredential);
 
 /**
- * Le chemin d'un fichier ordinaire du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
- * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ;
- * `undefined` pour ce qui est absent, hors du worktree ou n'est pas un fichier. C'est ce nom que le rejeu passe au lanceur.
- */
-const sourceLocator =
-  (cwd: string) =>
-  (path: string): string | undefined => {
-    try {
-      const root = realpathSync.native(cwd);
-      const real = realpathSync.native(resolve(cwd, path));
-      if (real.startsWith(root + sep) && statSync(real).isFile())
-        return relative(root, real).split(sep).join('/');
-    } catch {
-      // Absent, ou illisible pour ce processus.
-    }
-    return undefined;
-  };
-
-/**
  * La lecture d'un fichier du worktree où l'étape tourne : le chemin est résolu depuis `cwd`, et rien n'est lu si le
  * chemin réel du fichier (liens suivis) n'est pas un fichier ordinaire sous le chemin réel de `cwd`, ou s'il est plus
  * grand qu'un fichier que le dépôt peut porter (`STEP_ARTIFACT_MAX_BYTES`).
@@ -1738,8 +1719,8 @@ export function stepDependencies(
     folderArguments: proc.argv.slice(2),
     readFile: readStepFolderFile,
     readSource: sourceReader(cwd),
-    readCommitted: (commit) => committedSourceReader(root(), commit, STEP_ARTIFACT_MAX_BYTES),
-    locateSource: sourceLocator(cwd),
+    sourceFiles: worktreeFiles(cwd),
+    committedFiles: (commit) => committedFiles(root(), commit, STEP_ARTIFACT_MAX_BYTES),
     readRunnerFile: runnerFileReader(cwd),
     store,
     streams: (name) => store.streams(name),

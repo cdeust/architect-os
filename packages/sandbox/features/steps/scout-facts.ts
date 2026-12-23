@@ -8,6 +8,7 @@ import {
   type Fact,
   type Facts,
 } from '../../src/scout-facts.js';
+import { textFiles } from '../../src/cited-trees.js';
 import { Given, Then, When, stored } from './helpers.js';
 
 const valid = (): Record<string, any> => ({
@@ -151,9 +152,13 @@ Given(
 
 When('I verify these facts:', function (table: DataTable) {
   const tree = worktree(this);
-  this.state['outcome'] = verifyFacts(factsOf(table), (path) => {
-    tree.reads.push(path);
-    return tree.files.get(path);
+  const files = textFiles((path) => tree.files.get(path));
+  this.state['outcome'] = verifyFacts(factsOf(table), {
+    file: files.file,
+    pieces: (file) => {
+      tree.reads.push(file);
+      return files.pieces(file);
+    },
   });
 });
 

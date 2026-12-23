@@ -18,7 +18,8 @@ import { findWrittenCredential } from './credential-shapes.js';
 import { ReviewVerdictSchema } from './review-verdict.js';
 import { buildClaimsSchema } from './build-claims.js';
 import { keptFreshInputsSchema } from './fresh-inputs.js';
-import { factsSchema, rejections } from './scout-facts.js';
+import { rejections } from './cited-trees.js';
+import { factsSchema } from './scout-facts.js';
 
 export { STEP_ARTIFACT_MAX_BYTES, type StepArtifactKind, type StepEvent };
 

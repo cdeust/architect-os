@@ -1601,7 +1601,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | independent | correctness |
         | justesse | general |
 
-  Rule: locateSource names a file of the worktree as the file system does (O.3d), on both adapters
+  Rule: a citation names a file of the worktree as the file system does (O.3d), on both adapters
 
     Scenario Outline: the <adapter> locator names "<path>" as "<expected>"
       Then the <adapter> locator of a worktree holding "src/a.ts" names "<path>" as "<expected>"

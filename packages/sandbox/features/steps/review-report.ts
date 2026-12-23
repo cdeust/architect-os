@@ -14,13 +14,14 @@ import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { loadPlanForm, readPlanFormText } from '../../src/intent-source.js';
 import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { renderReport, reportLines, type KeptVerdict, type ReportSource } from '../../src/review-report.js';
-import type { CitedLine } from '../../src/cited-trees.js';
+import { textFiles, type CitedLine } from '../../src/cited-trees.js';
 import {
   baseLines,
   claimsRefusal,
   criteriaRefusal,
   findingLevels,
   findingsReplays,
+  verdictPlaces,
 } from '../../src/review-verdict.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { buildRecord, stepRecordSchema, type RecordParts } from '../../src/step-record.js';
@@ -245,22 +246,22 @@ const worktree = (quote: string) =>
 
 Then('the host receives each verdict the page shows, against the worktree its lines cite', function () {
   const { source: shown, quote } = scene(this);
-  const read = (path: string) => worktree(quote).get(path);
-  const base = (path: string) => BASE.get(path);
-  const context = { levels: findingLevels(), read, base, locate: (path: string) => path };
+  const built = textFiles((path) => worktree(quote).get(path));
+  const base = textFiles((path) => BASE.get(path));
   const based: CitedLine[] = [];
   for (const [name, kept] of Object.entries(shown.verdicts)) {
     if ('invalid' in kept) continue;
+    const places = verdictPlaces(kept, { built, base });
     const refused =
-      criteriaRefusal(kept, shown.step.acceptance ?? [], { built: read, base }) ??
+      criteriaRefusal(kept, shown.step.acceptance ?? [], places) ??
       claimsRefusal(
         kept,
         shown.claims.map(({ id }) => id),
-        { built: read, base },
+        places,
       );
     assert.equal(refused, undefined, name);
-    based.push(...baseLines(kept, { built: read, base }));
-    assert.ok(!('refused' in findingsReplays(kept, context)), name);
+    based.push(...baseLines(kept, places));
+    assert.ok(!('refused' in findingsReplays(kept, { levels: findingLevels(), places })), name);
   }
   // The lines the page says the host found before the build are those the host finds there, and no other.
   assert.deepEqual(shown.based, based);

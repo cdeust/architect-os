@@ -11,13 +11,13 @@ import {
   findingsReplays,
   replayRefusal,
   parseReviewVerdict,
-  scenarioRejection,
+  verdictPlaces,
   type FindingLevel,
   renderAcceptance,
   ReviewVerdictSchema,
   type ReviewVerdict,
 } from '../../src/review-verdict.js';
-import { noTree } from '../../src/cited-trees.js';
+import { citedPlaces, noTree, textFiles, type SourceFiles } from '../../src/cited-trees.js';
 import { Given, PKG, Then, When, stored } from './helpers.js';
 
 const valid = (): Record<string, any> => ({
@@ -191,18 +191,19 @@ Then('a verdict of {int} quote characters on the boundary parses', function (len
   assert.doesNotThrow(() => parseReviewVerdict(verdict));
 });
 
+const filesOf = (files: ReadonlyMap<string, string>): SourceFiles => textFiles((path) => files.get(path));
+
+/** Where the host finds what a verdict cites in a worktree of these files, the build having removed no line. */
+const inWorktree = (verdict: ReviewVerdict, files: ReadonlyMap<string, string>) =>
+  verdictPlaces(verdict, { built: filesOf(files), base: noTree });
+
 Then(
   /^the criteria of the valid verdict against "([^"]*)" are refused with: (.*)$/,
   function (ids: string, reason: string) {
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
-    assert.equal(
-      criteriaRefusal(parseReviewVerdict(valid()), expected, {
-        built: (path) => files.get(path),
-        base: noTree,
-      }) ?? 'none',
-      reason,
-    );
+    const verdict = parseReviewVerdict(valid());
+    assert.equal(criteriaRefusal(verdict, expected, inWorktree(verdict, files)) ?? 'none', reason);
   },
 );
 
@@ -246,7 +247,6 @@ const FEATURE = [
 Given('the worktree feature {string} of the verdict tests', function (path: string) {
   this.state['files'] = new Map([
     [path, FEATURE],
-    ['features/unlocated.feature', FEATURE],
     ['features/renamed.feature', FEATURE],
     ['src/a.ts', 'export const a = 1;\n'],
   ]);
@@ -256,10 +256,9 @@ Then(
   /^the cited scenario "([^"]*)" at line (\d+) with the step "([^"]*)" is refused with: (.*)$/,
   function (file: string, line: string, step: string, reason: string) {
     const files = stored<Map<string, string>>(this, 'files');
-    assert.equal(
-      scenarioRejection({ file, line: Number(line), step }, (path) => files.get(path)) ?? 'none',
-      reason,
-    );
+    const scenario = { file, line: Number(line), step };
+    const found = citedPlaces([], [scenario], { built: filesOf(files), base: noTree }).scenario(scenario);
+    assert.deepEqual(found, reason === 'none' ? { file } : { refused: reason });
   },
 );
 
@@ -268,13 +267,8 @@ Then(
   function (ids: string, reason: string) {
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
-    assert.equal(
-      claimsRefusal(parseReviewVerdict(valid()), expected, {
-        built: (path) => files.get(path),
-        base: noTree,
-      }) ?? 'none',
-      reason,
-    );
+    const verdict = parseReviewVerdict(valid());
+    assert.equal(claimsRefusal(verdict, expected, inWorktree(verdict, files)) ?? 'none', reason);
   },
 );
 
@@ -300,13 +294,15 @@ function finding(spec: string): Record<string, unknown> {
   return { ...base, scenario: { file, line: 3, step: 'Then the sum is 3' } };
 }
 
-/** The locator of the verdict tests: a path as written, but `unlocated` nowhere and `renamed` under an unsafe name. */
-const locate = (path: string): string | undefined =>
-  path === 'features/unlocated.feature'
-    ? undefined
-    : path === 'features/renamed.feature'
-      ? 'features/a:b.feature'
-      : path;
+/** The worktree of the verdict tests: a path is the name of its file, but `renamed` leads to one of an unsafe name. */
+function renamedOnDisk(files: ReadonlyMap<string, string>): SourceFiles {
+  const paths: Record<string, string> = { 'features/renamed.feature': 'features/a:b.feature' };
+  const { file, pieces } = filesOf(files);
+  return {
+    file: (path) => (file(path) === undefined ? undefined : (paths[path] ?? path)),
+    pieces: (name) => pieces(Object.keys(paths).find((path) => paths[path] === name) ?? name),
+  };
+}
 
 Then(
   /^the findings "([^"]*)" with the levels "([^"]*)" give: (.*)$/,
@@ -321,9 +317,7 @@ Then(
     });
     const planned = findingsReplays(verdict, {
       levels: levels.split(',') as FindingLevel[],
-      read: (path) => files.get(path),
-      base: noTree,
-      locate,
+      places: verdictPlaces(verdict, { built: renamedOnDisk(files), base: noTree }),
     });
     const said =
       'refused' in planned
@@ -344,11 +338,10 @@ Then('the scenario file {string} is refused as unsafe before the worktree is rea
     claims: [],
   });
   const touched: string[] = [];
+  const watched = textFiles((path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'));
   const planned = findingsReplays(verdict, {
     levels: ['correctness'],
-    read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
-    base: (path) => (touched.push(path), undefined),
-    locate: (path) => (touched.push(path), path),
+    places: verdictPlaces(verdict, { built: watched, base: watched }),
   });
   assert.deepEqual(planned, { refused: 'constat 1 : REVIEW_SCENARIO_UNSAFE' });
   assert.deepEqual(touched, []);
@@ -378,13 +371,8 @@ Then(
     const verdict = valid();
     verdict['claims'][0]['status'] = status;
     verdict['claims'][0]['evidence'] = JSON.parse(evidence) as unknown;
-    assert.equal(
-      claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], {
-        built: (path) => files.get(path),
-        base: noTree,
-      }) ?? 'none',
-      reason,
-    );
+    const parsed = parseReviewVerdict(verdict);
+    assert.equal(claimsRefusal(parsed, ['CL-1'], inWorktree(parsed, files)) ?? 'none', reason);
   },
 );
 
@@ -394,22 +382,22 @@ function citingCriterion(status: string, evidence: string) {
   const verdict = valid();
   verdict['criteria'][0]['status'] = status;
   verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
-  return { verdict: parseReviewVerdict(verdict), read: (path: string) => files.get(path) };
+  return { verdict: parseReviewVerdict(verdict), files };
 }
 
 Then(
   'a verdict whose criterion {string} cites {string} is refused with: {string}',
   function (status: string, evidence: string, reason: string) {
-    const { verdict, read } = citingCriterion(status, evidence);
-    assert.equal(criteriaRefusal(verdict, ['AC-001'], { built: read, base: noTree }) ?? 'none', reason);
+    const { verdict, files } = citingCriterion(status, evidence);
+    assert.equal(criteriaRefusal(verdict, ['AC-001'], inWorktree(verdict, files)) ?? 'none', reason);
   },
 );
 
 Then(
   'a verdict whose criterion {string} cites {string} is refused under the rule of the recorded replays with: {string}',
   function (status: string, evidence: string, reason: string) {
-    const { verdict, read } = citingCriterion(status, evidence);
-    assert.equal(recordedCriteriaRefusal(verdict, ['AC-001'], read) ?? 'none', reason);
+    const { verdict, files } = citingCriterion(status, evidence);
+    assert.equal(recordedCriteriaRefusal(verdict, ['AC-001'], filesOf(files)) ?? 'none', reason);
   },
 );
 
@@ -428,21 +416,16 @@ function ghostVerdict(id: string, file: string, line: number) {
 Then(
   'a verdict whose criterion {string} is unmet citing {string} at line {int}, with a proposal at that line, read where no file is, is refused with: {string}',
   function (id: string, file: string, line: number, reason: string) {
-    this.state['ghost'] = ghostVerdict(id, file, line);
-    assert.equal(
-      criteriaRefusal(stored(this, 'ghost'), [id], { built: noTree, base: noTree }) ?? 'none',
-      reason,
-    );
+    const ghost = ghostVerdict(id, file, line);
+    this.state['ghost'] = ghost;
+    assert.equal(criteriaRefusal(ghost, [id], inWorktree(ghost, new Map())) ?? 'none', reason);
   },
 );
 
 Then('its findings alone are refused with: {string}', function (reason: string) {
-  const planned = findingsReplays(stored(this, 'ghost'), {
-    levels: findingLevels(),
-    read: noTree,
-    base: noTree,
-    locate: (path) => path,
-  });
+  const ghost = stored<ReviewVerdict>(this, 'ghost');
+  const places = verdictPlaces(ghost, { built: noTree, base: noTree });
+  const planned = findingsReplays(ghost, { levels: findingLevels(), places });
   assert.deepEqual(planned, { refused: reason });
 });
 
@@ -458,8 +441,8 @@ Then(
       evidence: [{ file: 'src/a.ts', line: 12, quote: 'y = 2' }],
       reason: 'r',
     });
-    const trees = { built: (path: string) => files.get(path), base: noTree };
-    assert.equal(claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], trees) ?? 'none', reason);
+    const parsed = parseReviewVerdict(verdict);
+    assert.equal(claimsRefusal(parsed, ['CL-1', 'CL-2'], inWorktree(parsed, files)) ?? 'none', reason);
   },
 );
 
