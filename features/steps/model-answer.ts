@@ -286,6 +286,16 @@ const AGAIN: Record<string, readonly [first: string, second: string]> = {
   'gives no answer': [findings(1, 2), ''],
   'answers at last': ['', findings(1, 2)],
 };
+/** What each attempt at each part answered, when none of the last answers can be published. */
+const NONE_AT_LAST: Record<string, readonly (readonly string[])[]> = {
+  'two findings, then nothing': [[findings(1, 2), '']],
+  'two findings, then an answer that is refused': [[findings(1, 2), '{']],
+  'two findings, nothing, then an answer that is refused': [[findings(1, 2), '', '{']],
+  'two findings, then nothing, and nothing about a second part': [[findings(1, 2), ''], ['']],
+  'no finding, then nothing': [[findings(), '']],
+  'no finding, then an answer that is refused': [[findings(), '{']],
+  'an answer that is refused, then nothing': [['{', '']],
+};
 function findings(...ranks: number[]): string {
   return JSON.stringify({ findings: ranks.map((rank) => finding(rank)) });
 }
@@ -293,6 +303,11 @@ When('a session of the security review is started again and {string}', function 
   const attempts = AGAIN[how];
   assert.ok(attempts !== undefined, `no session "${how}"`);
   postAll(this, SECURITY, [attempts, findings()]);
+});
+When(/^the sessions of the security review answer (.+)$/, function (attempts: string) {
+  const answers = NONE_AT_LAST[attempts];
+  assert.ok(answers !== undefined, `no attempts "${attempts}"`);
+  postAll(this, SECURITY, [...answers]);
 });
 Then('both findings are posted once, and the comment names "{}" as not read', function (unread: string) {
   const [body = '', ...others] = postedAnswer(this).bodies;
@@ -303,7 +318,7 @@ Then('both findings are posted once, and the comment names "{}" as not read', fu
   );
   assert.deepEqual(
     [...body.matchAll(/No answer could be published for (.+) of the pull request/g)].map(([, part]) => part),
-    unread === 'no part' ? [] : [unread],
+    unread === 'no part' ? [] : unread.split(' and '),
   );
 });
 When(
@@ -491,14 +506,18 @@ Then('the last comment alone gives a verdict, after the link of the run', functi
   for (const body of bodies.slice(0, -1)) assert.doesNotMatch(body, /verdict/i);
   assert.equal(outputs, 'verdict=block\n');
 });
+const assertRefusedNotice = ({ code, bodies }: Posted): void => {
+  assert.deepEqual([code, bodies.length], [0, 1]);
+  assert.match(
+    bodies[0]!,
+    /^### Claude security review\n\nThe review returned an output that failed validation/,
+  );
+};
+Then('the fixed notice of a refused answer is the one comment posted', function () {
+  assertRefusedNotice(postedAnswer(this));
+});
 Then('the fixed notice of a refused answer is the one comment posted, each time', function () {
-  for (const { code, bodies } of stored<Posted[]>(this, 'each time')) {
-    assert.deepEqual([code, bodies.length], [0, 1]);
-    assert.match(
-      bodies[0]!,
-      /^### Claude security review\n\nThe review returned an output that failed validation/,
-    );
-  }
+  stored<Posted[]>(this, 'each time').forEach(assertRefusedNotice);
 });
 Then('the review posted {int} comment and gives no verdict', function (count: number) {
   const { code, bodies, outputs } = postedAnswer(this);

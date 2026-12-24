@@ -75,7 +75,7 @@ Refused: scan_rhythm/proofs/Properties.antt
          Silent)
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -156,3 +156,3 @@
+@@ -167,3 +167,3 @@
      }
 -    if !it.has_parts || it.some_unanswered {
 +    if !it.has_parts {

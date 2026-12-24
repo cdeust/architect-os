@@ -1,0 +1,20 @@
+What an attempt of the security review found is no reason to publish it, in `specs` as well. The other sets weaken the
+verdict of the review, which this one doesn't have: none of their refusals stands for this.
+
+Refused: pull_review/proofs/Properties.antt
+
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -32,4 +32,3 @@
+ reported it =
+-    cond it.some_found Findings
+-      (cond it.some_answered Findings (cond it.some_given Refused Absent))
++    cond it.some_answered Findings (cond it.some_given Refused Absent)
+ 
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -188,3 +188,3 @@
+ {
+-    if it.some_found || it.some_answered {
++    if it.some_answered {
+         return Comment::Findings;

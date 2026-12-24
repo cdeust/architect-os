@@ -15,8 +15,9 @@ needs for the whole answer (docs/design/journal/429.md).
                        writes the input and the sessions ended, INPUT_COMPLETE, INPUT_CUT and INPUT_REFUSED, what the
                        writer said of its input, GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose
                        JSON is refused, or that has none, is named, and so are a session that failed and what was cut of
-                       the input; the findings of the others are posted. When every one is refused, or none was given, a
-                       fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number
+                       the input; the findings of the others are posted, and so is what an attempt found before one that
+                       gave no answer. When there is neither a finding nor an answer, a fixed notice is (`reported` of
+                       rattle/pull_review). The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number
                        (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
@@ -168,11 +169,9 @@ class NoAnswer(Exception):
 
 def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     """The findings about the parts of the pull request, in order, and the places of the parts without an answer. What
-    an attempt before found stays: the session of this one was not told of it."""
-    found, unread = [], []
-    given = answers(env)
-    if not any(raw.strip() for _, attempts in given for raw in attempts):
-        raise NoAnswer()
+    an attempt found stays, whatever the ones after it answered: their session was not told of it."""
+    found: list[dict[str, Any]] = []
+    given, unread = answers(env), {}
     for where, attempts in given:
         refused = None
         for raw in attempts:
@@ -182,11 +181,21 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
             except Refused as error:
                 refused = error
         if refused is not None:
-            summary(f"The output of the review was refused{where and f' for {where}'}: `{refused}`.")
-            unread.append(where)
-    if len(unread) == len(given):
+            unread[where] = refused
+    reported = decide(
+        "pull_review",
+        "reported",
+        some_given=any(raw.strip() for _, attempts in given for raw in attempts),
+        some_answered=len(unread) < len(given),
+        some_found=bool(found),
+    )
+    if reported == "absent":
+        raise NoAnswer()
+    for where, refused in unread.items():
+        summary(f"The output of the review was refused{where and f' for {where}'}: `{refused}`.")
+    if reported == "refused":
         raise Refused("no part of the pull request has an answer")
-    return found, unread
+    return found, list(unread)
 
 
 def incomplete(env: Any) -> str | None:
@@ -211,7 +220,7 @@ def missing_of(unread: Iterable[str], env: Any) -> str:
     started, and what no session was given. The one that failed handed nothing over: what it answered before says what
     it found then, and no more."""
     named = [
-        f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n"
+        f"\nNo answer could be published for {where or 'the whole'} of the pull request: its files are not reviewed.\n"
         for where in unread
     ]
     failed = "" if env.get("SESSIONS") == "success" else FAILED

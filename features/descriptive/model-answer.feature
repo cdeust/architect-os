@@ -53,6 +53,29 @@ Feature: an answer of Claude travels whole from its session to the job that publ
       | gives no answer            | part 1 of 2 |
       | answers at last            | no part     |
 
+  Scenario Outline: what a session of the security review found is published when no last answer can be: <attempts>
+    Nothing of the last attempts can be published, and yet a session has named two flaws. The comment names them, and
+    says which part has no answer.
+    When the sessions of the security review answer <attempts>
+    Then both findings are posted once, and the comment names "<unread>" as not read
+
+    Examples:
+      | attempts                                                  | unread                      |
+      | two findings, then nothing                                | the whole                   |
+      | two findings, then an answer that is refused              | the whole                   |
+      | two findings, nothing, then an answer that is refused     | the whole                   |
+      | two findings, then nothing, and nothing about a second part | part 1 of 2 and part 2 of 2 |
+
+  Scenario Outline: a security review with neither a finding nor a last answer is replaced by a fixed notice: <attempts>
+    When the sessions of the security review answer <attempts>
+    Then the fixed notice of a refused answer is the one comment posted
+
+    Examples:
+      | attempts                                      |
+      | no finding, then nothing                      |
+      | no finding, then an answer that is refused    |
+      | an answer that is refused, then nothing       |
+
   Scenario Outline: a session of the security review that ended "<result>" is said beside what the others found
     What it answered before is still there, and says nothing of the session that failed since.
     When the security review finds <count> of 2 parts to blame and its sessions end "<result>"

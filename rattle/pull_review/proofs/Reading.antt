@@ -3,15 +3,15 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.pull_review.specs use
-    count_name, counted, counted_cells, counted_of, counted_section, display, display_cells,
-    display_name, display_of, display_section, given, given_cells, given_name, given_of,
-    given_section, retry, retry_cells, retry_name, retry_of, retry_section, said, said_cells,
-    said_name, said_of, said_section, table, verdict, verdict_cells, verdict_name, verdict_of,
-    verdict_section
+    comment_name, count_name, counted, counted_cells, counted_of, counted_section, display,
+    display_cells, display_name, display_of, display_section, given, given_cells, given_name,
+    given_of, given_section, reported, reported_cells, reported_of, reported_section, retry,
+    retry_cells, retry_name, retry_of, retry_section, said, said_cells, said_name, said_of,
+    said_section, table, verdict, verdict_cells, verdict_name, verdict_of, verdict_section
 from Rattle.pull_review.types use
-    Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Count, Display, Ended, Given,
-    Input, Leave, Made, Named, NoAnswer, Nothing, Retry, Review, Said, Sessions, Short, Shown,
-    Silent, Spent, Unmade, Unread, Verdict, Whole
+    Absent, Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Comment, Count, Display,
+    Ended, Findings, Given, Heard, Input, Leave, Made, Named, NoAnswer, Nothing, Refused, Retry,
+    Review, Said, Sessions, Short, Shown, Silent, Spent, Unmade, Unread, Verdict, Whole
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -36,6 +36,11 @@ verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
 verdict_name_fits Approve = refl
 verdict_name_fits Block = refl
 verdict_name_fits Silent = refl
+
+comment_name_fits : (it : Comment) → is_in_line (comment_name it) ≡ true
+comment_name_fits Findings = refl
+comment_name_fits Refused = refl
+comment_name_fits Absent = refl
 
 retry_name_fits : (it : Retry) → is_in_line (retry_name it) ≡ true
 retry_name_fits Again = refl
@@ -67,6 +72,11 @@ verdict_fits =
     (refl, refl, refl, λ (cells : List Bool).
       verdict_name_fits (verdict (verdict_of cells)))
 
+reported_fits : Fits reported_section
+reported_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      comment_name_fits (reported (reported_of cells)))
+
 counted_fits : Fits counted_section
 counted_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -84,7 +94,8 @@ reads_display it =
     reads_back
       []
       display_section
-      [ given_section, said_section, verdict_section, counted_section, retry_section ]
+      [ given_section, said_section, verdict_section, reported_section, counted_section,
+        retry_section ]
       (display_cells it)
       tt
       display_fits refl
@@ -96,7 +107,7 @@ reads_given it =
     reads_back
       [ display_section ]
       given_section
-      [ said_section, verdict_section, counted_section, retry_section ]
+      [ said_section, verdict_section, reported_section, counted_section, retry_section ]
       (given_cells it)
       ((refl, display_fits), tt)
       given_fits refl
@@ -108,7 +119,7 @@ reads_said it =
     reads_back
       [ display_section, given_section ]
       said_section
-      [ verdict_section, counted_section, retry_section ]
+      [ verdict_section, reported_section, counted_section, retry_section ]
       (said_cells it)
       ((refl, display_fits), ((refl, given_fits), tt))
       said_fits refl
@@ -120,21 +131,34 @@ reads_verdict it =
     reads_back
       [ display_section, given_section, said_section ]
       verdict_section
-      [ counted_section, retry_section ]
+      [ reported_section, counted_section, retry_section ]
       (verdict_cells it)
       ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), tt)))
       verdict_fits refl
+
+pub reads_reported : (it : Heard)
+    → read reported_section.name (reported_cells it) table
+      ≡ some (comment_name (reported it))
+reads_reported it =
+    reads_back
+      [ display_section, given_section, said_section, verdict_section ]
+      reported_section
+      [ counted_section, retry_section ]
+      (reported_cells it)
+      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), tt))))
+      reported_fits refl
 
 pub reads_counted : (it : Sessions)
     → read counted_section.name (counted_cells it) table
       ≡ some (count_name (counted it))
 reads_counted it =
     reads_back
-      [ display_section, given_section, said_section, verdict_section ]
+      [ display_section, given_section, said_section, verdict_section, reported_section ]
       counted_section
       [ retry_section ]
       (counted_cells it)
-      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), tt))))
+      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), ((refl,
+        reported_fits), tt)))))
       counted_fits refl
 
 pub reads_retry : (it : Ended)
@@ -142,10 +166,11 @@ pub reads_retry : (it : Ended)
       ≡ some (retry_name (retry it))
 reads_retry it =
     reads_back
-      [ display_section, given_section, said_section, verdict_section, counted_section ]
+      [ display_section, given_section, said_section, verdict_section, reported_section,
+        counted_section ]
       retry_section
       []
       (retry_cells it)
       ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), ((refl,
-        counted_fits), tt)))))
+        reported_fits), ((refl, counted_fits), tt))))))
       retry_fits refl

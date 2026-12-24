@@ -1,11 +1,11 @@
 -- What a review guarantees. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.pull_review.specs use
-    counted, display, given, input_with, is_approving, is_blocking, is_said, is_some, is_unanswered, is_unread, retry,
-    review_with, said, verdict
+    Attempts, counted, display, given, has_found, heard_of, input_with, is_approving, is_blocking, is_said, is_some,
+    is_unanswered, is_unread, reported, retry, review_with, said, verdict, was_answered, was_given
 from Rattle.pull_review.types use
-    Again, Answer, Approve, Approves, Block, Bytes, Ended, Input, Leave, Made, Nothing, Review, Sessions, Shown, Silent,
-    Whole
+    Absent, Again, Answer, Approve, Approves, Block, Bytes, Ended, Findings, Heard, Input, Leave, Made, Nothing, Refused,
+    Review, Sessions, Shown, Silent, Whole
 from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
 from std.Bool use Bool, false, true
@@ -83,6 +83,30 @@ pub unanswered_is_silent : (input_whole : Bool) (answers : List Answer)
     → verdict (review_with false input_whole answers) ≡ Silent
 unanswered_is_silent input_whole answers somewhere =
     grind_qf (somewhere_is_found is_unanswered answers somewhere)
+
+-- Over any number of parts: a flaw that an attempt found is published, wherever it is and whatever came after it.
+pub found_is_published : (parts : List Attempts)
+    → Somewhere has_found parts
+    → reported (heard_of parts) ≡ Findings
+found_is_published parts somewhere = grind_qf (somewhere_is_found has_found parts somewhere)
+
+-- So is the answer about one part, when nothing can be published of the others.
+pub answered_is_published : (parts : List Attempts)
+    → Somewhere was_answered parts
+    → reported (heard_of parts) ≡ Findings
+answered_is_published parts somewhere = grind_qf (somewhere_is_found was_answered parts somewhere)
+
+-- What was handed over and can't be published is said to be refused, and never to be absent.
+pub given_is_not_absent : (parts : List Attempts)
+    → Somewhere was_given parts
+    → reported (heard_of parts) ≡ Absent
+    → ⊥
+given_is_not_absent parts somewhere is = grind_qf (somewhere_is_found was_given parts somewhere)
+
+pub refused_has_neither : (it : Heard)
+    → reported it ≡ Refused
+    → (it.some_given ≡ true) × (it.some_answered ≡ false) × (it.some_found ≡ false)
+refused_has_neither it is = grind_qf
 
 -- A head is held to be reviewed only when each part of it was.
 pub made_ran_every_part : (it : Sessions)

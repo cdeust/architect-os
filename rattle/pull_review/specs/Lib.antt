@@ -4,9 +4,9 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.pull_review.types use
-    Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Count, Display, Ended, Given,
-    Input, Leave, Made, Named, NoAnswer, Nothing, Retry, Review, Said, Sessions, Short, Shown,
-    Silent, Spent, Unmade, Unread, Verdict, Whole
+    Absent, Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Comment, Count, Display,
+    Ended, Findings, Given, Heard, Input, Leave, Made, Named, NoAnswer, Nothing, Refused, Retry,
+    Review, Said, Sessions, Short, Shown, Silent, Spent, Unmade, Unread, Verdict, Whole
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -27,6 +27,11 @@ verdict it =
       (cond it.has_parts
         (cond it.some_unanswered Silent (cond it.some_block Block (cond it.input_whole Approve Block)))
         Silent)
+
+abbrev pub reported : Heard → Comment
+reported it =
+    cond it.some_found Findings
+      (cond it.some_answered Findings (cond it.some_given Refused Absent))
 
 abbrev pub counted : Sessions → Count
 counted it = cond it.has_parts (cond it.some_never_ran Unmade Made) Unmade
@@ -76,6 +81,28 @@ review_with refused input_whole answers = record {
   some_block = is_over 0 (each is_blocking answers);
 }
 
+-- What the attempts at one part gave: something was handed over, the last answer has the shape that was
+-- asked for, and one of that shape names a flaw.
+abbrev pub Attempts : Type 0
+Attempts = Bool × Bool × Bool
+
+abbrev pub was_given : Attempts → Bool
+was_given it = it.0
+
+abbrev pub was_answered : Attempts → Bool
+was_answered it = it.1
+
+abbrev pub has_found : Attempts → Bool
+has_found it = it.2
+
+-- What was heard about each part.
+abbrev pub heard_of : (parts : List Attempts) → Heard
+heard_of parts = record {
+  some_given = is_over 0 (each was_given parts);
+  some_answered = is_over 0 (each was_answered parts);
+  some_found = is_over 0 (each has_found parts);
+}
+
 -- ---- The table
 
 abbrev pub display_name : Display → List ℕ
@@ -97,6 +124,11 @@ abbrev pub verdict_name : Verdict → List ℕ
 verdict_name Approve = ascii "approve"
 verdict_name Block = ascii "block"
 verdict_name Silent = ascii "none"
+
+abbrev pub comment_name : Comment → List ℕ
+comment_name Findings = ascii "findings"
+comment_name Refused = ascii "refused"
+comment_name Absent = ascii "absent"
 
 abbrev pub retry_name : Retry → List ℕ
 retry_name Again = ascii "again"
@@ -194,6 +226,27 @@ verdict_section = record {
   answer = verdict_answer;
 }
 
+abbrev pub reported_cells : Heard → List Bool
+reported_cells it = [ it.some_given, it.some_answered, it.some_found ]
+
+abbrev pub reported_of : (cells : List Bool) → Heard
+reported_of cells = record {
+  some_given = get_or cells 0 false;
+  some_answered = get_or cells 1 false;
+  some_found = get_or cells 2 false;
+}
+
+abbrev pub reported_answer : (cells : List Bool) → List ℕ
+reported_answer cells = comment_name (reported (reported_of cells))
+
+abbrev pub reported_section : Section
+reported_section = record {
+  name = ascii "reported\t";
+  title = ascii "some_given\tsome_answered\tsome_found\tanswer";
+  columns = 3;
+  answer = reported_answer;
+}
+
 abbrev pub counted_cells : Sessions → List Bool
 counted_cells it = [ it.has_parts, it.some_never_ran ]
 
@@ -242,5 +295,5 @@ retry_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ display_section, given_section, said_section, verdict_section, counted_section,
-        retry_section ]
+      [ display_section, given_section, said_section, verdict_section, reported_section,
+        counted_section, retry_section ]

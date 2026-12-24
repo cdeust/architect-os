@@ -58,6 +58,15 @@ verdict	1	1	1	0	0	block
 verdict	1	1	1	0	1	block
 verdict	1	1	1	1	0	block
 verdict	1	1	1	1	1	block
+reported	some_given	some_answered	some_found	answer
+reported	0	0	0	absent
+reported	0	0	1	findings
+reported	0	1	0	findings
+reported	0	1	1	findings
+reported	1	0	0	refused
+reported	1	0	1	findings
+reported	1	1	0	findings
+reported	1	1	1	findings
 counted	has_parts	some_never_ran	answer
 counted	0	0	unmade
 counted	0	1	unmade

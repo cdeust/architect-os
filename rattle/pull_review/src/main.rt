@@ -48,6 +48,17 @@ pub enum Verdict {
     Silent,
 }
 
+/// What the security review, which gives no verdict, says of the pull request.
+#[derive(Clone, Copy)]
+pub enum Comment {
+    /// What was found, and each part without an answer.
+    Findings,
+    /// That no answer can be published.
+    Refused,
+    /// That no session handed anything over.
+    Absent,
+}
+
 /// What is done of the last review of a head.
 #[derive(Clone, Copy)]
 pub enum Retry {
@@ -160,6 +171,27 @@ pub fn verdict(it: Review) -> Verdict
     if it.some_block || !it.input_whole { Verdict::Block } else { Verdict::Approve }
 }
 
+/// What the sessions of the security review handed over, about every part and in every attempt.
+#[derive(Clone, Copy)]
+pub struct Heard {
+    /// One of them handed something over.
+    some_given: bool,
+    /// The last answer about a part has the shape that was asked for.
+    some_answered: bool,
+    /// An answer of that shape, the last one or not, names a flaw.
+    some_found: bool,
+}
+
+#[total]
+pub fn reported(it: Heard) -> Comment
+    ensures { result ≡ specs.reported it }
+{
+    if it.some_found || it.some_answered {
+        return Comment::Findings;
+    }
+    if it.some_given { Comment::Refused } else { Comment::Absent }
+}
+
 /// What GitHub says of the sessions of a run, over its attempts.
 #[derive(Clone, Copy)]
 pub struct Sessions {
@@ -246,6 +278,17 @@ fn verdict_name(it: Verdict) -> &'static str
         Verdict::Approve => "approve",
         Verdict::Block => "block",
         Verdict::Silent => "none",
+    }
+}
+
+#[total]
+fn comment_name(it: Comment) -> &'static str
+    ensures { result.now ≡ specs.comment_name it }
+{
+    match it {
+        Comment::Findings => "findings",
+        Comment::Refused => "refused",
+        Comment::Absent => "absent",
     }
 }
 
@@ -405,6 +448,39 @@ impl Decision for VerdictTable {
     }
 }
 
+struct ReportedTable;
+
+impl Decision for ReportedTable {
+    ghost name = { specs.reported_section.name };
+    ghost title = { specs.reported_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.reported_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reported\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_given\tsome_answered\tsome_found\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        comment_name(reported(Heard {
+            some_given: cells[0],
+            some_answered: cells[1],
+            some_found: cells[2],
+        }))
+    }
+}
+
 struct CountedTable;
 
 impl Decision for CountedTable {
@@ -482,6 +558,7 @@ fn table() -> Vec<u8>
     push_table::<GivenTable>(&mut text);
     push_table::<SaidTable>(&mut text);
     push_table::<VerdictTable>(&mut text);
+    push_table::<ReportedTable>(&mut text);
     push_table::<CountedTable>(&mut text);
     push_table::<RetryTable>(&mut text);
     text
