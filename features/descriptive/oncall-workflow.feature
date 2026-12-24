@@ -46,6 +46,7 @@ Feature: the workflows on call and their script agree
       | an error beside the whole data                      |
       | an error beside a part of the data                  |
       | an error on the second page                         |
+      | nothing at all                                      |
       | no data and no error                                |
       | a pull request without its issues and no error      |
       | a merge without the one who made it and no error    |

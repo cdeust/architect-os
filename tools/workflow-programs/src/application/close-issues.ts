@@ -44,14 +44,14 @@ function isWhole(value: unknown): boolean {
   if (Array.isArray(value)) return value.every(isWhole);
   if (isRecord(value))
     return Object.entries(value).every(([name, held]) => name === 'endCursor' || isWhole(held));
-  return !isEmpty(value);
+  return value !== null;
 }
 
 /** The pull request with one page of the issues it closes. */
 async function pageOf(number: number, after: unknown, { forge, repository }: AfterMerge): Promise<unknown> {
   const [owner, name] = repository.split('/');
   const variables = { owner, name, number, after };
-  const data = get(await forge.request('POST', '/graphql', { query: QUERY, variables }), 'data');
+  const data = get(await forge.request('POST', '/graphql', { query: QUERY, variables }), 'data', null);
   if (!isWhole(data)) throw new LostAnswer(`GitHub did not give the whole of what #${number} closes`);
   return item(item(data, 'repository'), 'pullRequest');
 }

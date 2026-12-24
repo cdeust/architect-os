@@ -241,6 +241,7 @@ const FAULTS: Record<string, (built: Built) => void> = {
   },
   'an error on the second page': onSecond(({ answer }) => (answer.errors = BROKEN)),
   'no data and no error': ({ answer }) => (answer.data = null),
+  'nothing at all': ({ answer }) => delete answer.data,
   'a pull request without its issues and no error': ({ pull }) => (pull['closingIssuesReferences'] = null),
   'a merge without the one who made it and no error': ({ pull }) => (pull['mergedBy'] = null),
   'nothing in the place of the last issue and no error': onSecond(

@@ -31,7 +31,7 @@ export interface Pull {
 }
 /** The answers of GraphQL as they are built, for a scenario that spoils one. */
 export interface Built {
-  answer: { data: unknown; errors?: unknown };
+  answer: { data?: unknown; errors?: unknown };
   pull: Record<string, unknown>;
   /** The cursor that was asked for. */
   after: string | null;
