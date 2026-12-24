@@ -1,13 +1,14 @@
 -- What a review guarantees. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.pull_review.specs use
-    Attempts, counted, display, given, has_found, heard_of, input_with, is_approving, is_blocking, is_said, is_some,
-    is_unanswered, is_unread, reported, retry, review_with, said, verdict, was_answered, was_given
+    Attempts, answered_or_limited, counted, display, ended_with, given, has_found, heard_of, input_with, is_approving,
+    is_blocking, is_failed, is_limited, is_said, is_some, is_unanswered, is_unread, reported, retry, review_with, said,
+    session, verdict, was_answered, was_given
 from Rattle.pull_review.types use
-    Absent, Again, Answer, Approve, Approves, Block, Bytes, Ended, Findings, Heard, Input, Leave, Made, Nothing, Refused,
-    Review, Sessions, Shown, Silent, Whole
+    Absent, Again, Answer, Approve, Approves, Block, Bytes, Ended, Findings, Heard, Input, Job, Leave, Limited, Made,
+    Nothing, Refused, Review, Sessions, Shown, Silent, Whole
 from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
-from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, left_everywhere, somewhere_is_found
 from std.Bool use Bool, false, true
 from std.List use List
 from std.Path use refl, ◌≡◌
@@ -114,19 +115,45 @@ pub made_ran_every_part : (it : Sessions)
     → (it.has_parts ≡ true) × (it.some_never_ran ≡ false)
 made_ran_every_part it is = grind_qf
 
--- What runs again had stopped on the limit, and nothing else.
-pub again_was_limited : (it : Ended)
-    → retry it ≡ Again
-    → (it.completed ≡ true) × (it.succeeded ≡ false) × (it.failed ≡ true) × (it.some_limited ≡ true)
-      × (it.attempts_left ≡ true)
-again_was_limited it is = grind_qf
+-- A part is held to be on the limit only when its job says so, and it gave no answer.
+pub limited_says_so : (it : Job) → session it ≡ Limited → (it.succeeded ≡ false) × (it.names_the_limit ≡ true)
+limited_says_so it is = grind_qf
 
--- A review that the limit stopped runs again or is said to be given up: it is never left in silence.
-pub limited_is_not_left : (it : Ended)
-    → it.completed ≡ true
-    → it.succeeded ≡ false
-    → it.failed ≡ true
-    → it.some_limited ≡ true
-    → retry it ≡ Leave
+startable_if_not_failed : (it : Job)
+    → is_failed it ≡ false
+    → is_failed it ≡ false
+    → answered_or_limited it ≡ true
+startable_if_not_failed it is _ = grind_qf
+
+-- Over any number of parts: GitHub starts every failed session of a run at once, so sessions are started again only
+-- when the limit stopped each one that gave no answer, and there is one.
+pub again_was_limited : (completed succeeded waited attempts_left : Bool) (jobs : List Job)
+    → retry (ended_with completed succeeded waited attempts_left jobs) ≡ Again
+    → Everywhere answered_or_limited jobs × Somewhere is_limited jobs
+      × (completed ≡ true) × (succeeded ≡ false) × (attempts_left ≡ true)
+again_was_limited completed succeeded waited attempts_left jobs is =
+    let facts : (is_over 0 (each is_failed jobs) ≡ false) × (is_over 0 (each is_limited jobs) ≡ true)
+        × (completed ≡ true) × (succeeded ≡ false) × (attempts_left ≡ true) =
+      grind_qf in
+    (left_everywhere is_failed is_failed answered_or_limited jobs startable_if_not_failed facts.0 facts.0,
+     found_somewhere is_limited jobs facts.1, facts.2, facts.3, facts.4)
+
+-- One part that failed for another reason is enough: nothing is started, wherever it is.
+pub failed_is_not_started : (completed succeeded waited attempts_left : Bool) (jobs : List Job)
+    → Somewhere is_failed jobs
+    → retry (ended_with completed succeeded waited attempts_left jobs) ≡ Again
     → ⊥
-limited_is_not_left it completed unsuccessful failed limited is = grind_qf
+failed_is_not_started completed succeeded waited attempts_left jobs somewhere is =
+    grind_qf (somewhere_is_found is_failed jobs somewhere)
+
+-- A part that the limit stopped, wherever it is, is started again or named to a person: it is never left in silence.
+pub limited_is_not_left : (waited attempts_left : Bool) (jobs : List Job)
+    → Somewhere is_limited jobs
+    → retry (ended_with true false waited attempts_left jobs) ≡ Leave
+    → ⊥
+limited_is_not_left waited attempts_left jobs somewhere is =
+    grind_qf (somewhere_is_found is_limited jobs somewhere)
+
+-- What a head says of a wait doesn't outlive the run that ended.
+pub wait_is_not_left : (it : Ended) → it.completed ≡ true → it.waited ≡ true → retry it ≡ Leave → ⊥
+wait_is_not_left it completed waited is = grind_qf

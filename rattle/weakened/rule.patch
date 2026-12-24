@@ -39,7 +39,7 @@ Refused: scan_rhythm/src/main.rt
  }
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -167,3 +167,3 @@
+@@ -179,3 +179,3 @@
      }
 -    if !it.has_parts || it.some_unanswered {
 +    if !it.has_parts {

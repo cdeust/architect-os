@@ -1,0 +1,21 @@
+The sessions of a review are started again although one of them failed for another reason than the limit of the account,
+in `specs` as well. GitHub starts that one too, and it fails again. The other sets weaken the verdict of the review, which
+this one doesn't have: none of their refusals stands for this.
+
+Refused: pull_review/proofs/Properties.antt
+
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -48,3 +48,3 @@
+         (cond it.some_limited
+-          (cond it.some_failed Held (cond it.attempts_left Again Spent))
++          (cond it.attempts_left Again Spent)
+           (cond it.waited Held Leave)))
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -267,5 +267,2 @@
+     }
+-    if it.some_failed {
+-        return Retry::Held;
+-    }
+     if it.attempts_left { Retry::Again } else { Retry::Spent }

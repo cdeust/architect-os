@@ -59,13 +59,25 @@ pub enum Comment {
     Absent,
 }
 
+/// How the session about a part ended, the last time it was started.
+#[derive(Clone, Copy)]
+pub enum Session {
+    Answered,
+    /// The limit of the account stopped it.
+    Limited,
+    /// Anything else did.
+    Failed,
+}
+
 /// What is done of the last review of a head.
 #[derive(Clone, Copy)]
 pub enum Retry {
-    /// Its failed jobs run again: a part, and not the others.
+    /// Its failed sessions are started again, and the limit had stopped each of them.
     Again,
-    /// The pull request says that a person has to decide.
+    /// None is started, and the pull request says that the limit held to the last attempt.
     Spent,
+    /// None is started, and the pull request says which parts a person has to look at.
+    Held,
     /// The pull request says that the review it waited for ran.
     Clear,
     Leave,
@@ -208,17 +220,36 @@ pub fn counted(it: Sessions) -> Count
     if it.has_parts && !it.some_never_ran { Count::Made } else { Count::Unmade }
 }
 
+/// What GitHub says of the job of a session, where it ran.
+#[derive(Clone, Copy)]
+pub struct Job {
+    succeeded: bool,
+    /// An annotation of it names the limit of the account.
+    names_the_limit: bool,
+}
+
+#[total]
+pub fn session(it: Job) -> Session
+    ensures { result ≡ specs.session it }
+{
+    if it.succeeded {
+        return Session::Answered;
+    }
+    if it.names_the_limit { Session::Limited } else { Session::Failed }
+}
+
 /// What GitHub says of the last review of a head.
 #[derive(Clone, Copy)]
 pub struct Ended {
     completed: bool,
     succeeded: bool,
-    failed: bool,
-    /// A part stopped on the limit of the account.
-    some_limited: bool,
-    attempts_left: bool,
     /// The head says that its review waits, or was given up.
     waited: bool,
+    /// The session about a part is `Limited`.
+    some_limited: bool,
+    /// The session about a part is `Failed`.
+    some_failed: bool,
+    attempts_left: bool,
 }
 
 #[total]
@@ -231,8 +262,11 @@ pub fn retry(it: Ended) -> Retry
     if it.succeeded {
         return if it.waited { Retry::Clear } else { Retry::Leave };
     }
-    if !it.failed || !it.some_limited {
-        return Retry::Leave;
+    if !it.some_limited {
+        return if it.waited { Retry::Held } else { Retry::Leave };
+    }
+    if it.some_failed {
+        return Retry::Held;
     }
     if it.attempts_left { Retry::Again } else { Retry::Spent }
 }
@@ -293,12 +327,24 @@ fn comment_name(it: Comment) -> &'static str
 }
 
 #[total]
+fn session_name(it: Session) -> &'static str
+    ensures { result.now ≡ specs.session_name it }
+{
+    match it {
+        Session::Answered => "answered",
+        Session::Limited => "limited",
+        Session::Failed => "failed",
+    }
+}
+
+#[total]
 fn retry_name(it: Retry) -> &'static str
     ensures { result.now ≡ specs.retry_name it }
 {
     match it {
         Retry::Again => "again",
         Retry::Spent => "spent",
+        Retry::Held => "held",
         Retry::Clear => "clear",
         Retry::Leave => "leave",
     }
@@ -513,6 +559,38 @@ impl Decision for CountedTable {
     }
 }
 
+struct SessionTable;
+
+impl Decision for SessionTable {
+    ghost name = { specs.session_section.name };
+    ghost title = { specs.session_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.session_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "session\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "succeeded\tnames_the_limit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        session_name(session(Job {
+            succeeded: cells[0],
+            names_the_limit: cells[1],
+        }))
+    }
+}
+
 struct RetryTable;
 
 impl Decision for RetryTable {
@@ -528,7 +606,7 @@ impl Decision for RetryTable {
 
     #[total]
     fn title() -> &'static str {
-        "completed\tsucceeded\tfailed\tsome_limited\tattempts_left\twaited\tanswer"
+        "completed\tsucceeded\twaited\tsome_limited\tsome_failed\tattempts_left\tanswer"
     }
 
     #[total]
@@ -541,10 +619,10 @@ impl Decision for RetryTable {
         retry_name(retry(Ended {
             completed: cells[0],
             succeeded: cells[1],
-            failed: cells[2],
+            waited: cells[2],
             some_limited: cells[3],
-            attempts_left: cells[4],
-            waited: cells[5],
+            some_failed: cells[4],
+            attempts_left: cells[5],
         }))
     }
 }
@@ -560,6 +638,7 @@ fn table() -> Vec<u8>
     push_table::<VerdictTable>(&mut text);
     push_table::<ReportedTable>(&mut text);
     push_table::<CountedTable>(&mut text);
+    push_table::<SessionTable>(&mut text);
     push_table::<RetryTable>(&mut text);
     text
 }

@@ -46,7 +46,7 @@ Refused: scan_rhythm/proofs/Lib.antt
 +}
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
-@@ -571,3 +571,4 @@
+@@ -650,3 +650,4 @@
  {
 -    print(&table())
 -}

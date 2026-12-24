@@ -72,7 +72,12 @@ counted	0	0	unmade
 counted	0	1	unmade
 counted	1	0	made
 counted	1	1	unmade
-retry	completed	succeeded	failed	some_limited	attempts_left	waited	answer
+session	succeeded	names_the_limit	answer
+session	0	0	failed
+session	0	1	limited
+session	1	0	answered
+session	1	1	answered
+retry	completed	succeeded	waited	some_limited	some_failed	attempts_left	answer
 retry	0	0	0	0	0	0	leave
 retry	0	0	0	0	0	1	leave
 retry	0	0	0	0	1	0	leave
@@ -109,31 +114,31 @@ retry	1	0	0	0	0	0	leave
 retry	1	0	0	0	0	1	leave
 retry	1	0	0	0	1	0	leave
 retry	1	0	0	0	1	1	leave
-retry	1	0	0	1	0	0	leave
-retry	1	0	0	1	0	1	leave
-retry	1	0	0	1	1	0	leave
-retry	1	0	0	1	1	1	leave
-retry	1	0	1	0	0	0	leave
-retry	1	0	1	0	0	1	leave
-retry	1	0	1	0	1	0	leave
-retry	1	0	1	0	1	1	leave
+retry	1	0	0	1	0	0	spent
+retry	1	0	0	1	0	1	again
+retry	1	0	0	1	1	0	held
+retry	1	0	0	1	1	1	held
+retry	1	0	1	0	0	0	held
+retry	1	0	1	0	0	1	held
+retry	1	0	1	0	1	0	held
+retry	1	0	1	0	1	1	held
 retry	1	0	1	1	0	0	spent
-retry	1	0	1	1	0	1	spent
-retry	1	0	1	1	1	0	again
-retry	1	0	1	1	1	1	again
+retry	1	0	1	1	0	1	again
+retry	1	0	1	1	1	0	held
+retry	1	0	1	1	1	1	held
 retry	1	1	0	0	0	0	leave
-retry	1	1	0	0	0	1	clear
+retry	1	1	0	0	0	1	leave
 retry	1	1	0	0	1	0	leave
-retry	1	1	0	0	1	1	clear
+retry	1	1	0	0	1	1	leave
 retry	1	1	0	1	0	0	leave
-retry	1	1	0	1	0	1	clear
+retry	1	1	0	1	0	1	leave
 retry	1	1	0	1	1	0	leave
-retry	1	1	0	1	1	1	clear
-retry	1	1	1	0	0	0	leave
+retry	1	1	0	1	1	1	leave
+retry	1	1	1	0	0	0	clear
 retry	1	1	1	0	0	1	clear
-retry	1	1	1	0	1	0	leave
+retry	1	1	1	0	1	0	clear
 retry	1	1	1	0	1	1	clear
-retry	1	1	1	1	0	0	leave
+retry	1	1	1	1	0	0	clear
 retry	1	1	1	1	0	1	clear
-retry	1	1	1	1	1	0	leave
+retry	1	1	1	1	1	0	clear
 retry	1	1	1	1	1	1	clear

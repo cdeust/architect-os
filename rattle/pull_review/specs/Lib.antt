@@ -4,9 +4,10 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.pull_review.types use
-    Absent, Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Comment, Count, Display,
-    Ended, Findings, Given, Heard, Input, Leave, Made, Named, NoAnswer, Nothing, Refused, Retry,
-    Review, Said, Sessions, Short, Shown, Silent, Spent, Unmade, Unread, Verdict, Whole
+    Absent, Again, Answer, Answered, Approve, Approves, Block, Blocks, Bytes, Clear, Comment, Count,
+    Display, Ended, Failed, Findings, Given, Heard, Held, Input, Job, Leave, Limited, Made, Named,
+    NoAnswer, Nothing, Refused, Retry, Review, Said, Session, Sessions, Short, Shown, Silent, Spent,
+    Unmade, Unread, Verdict, Whole
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -36,12 +37,17 @@ reported it =
 abbrev pub counted : Sessions → Count
 counted it = cond it.has_parts (cond it.some_never_ran Unmade Made) Unmade
 
+abbrev pub session : Job → Session
+session it = cond it.succeeded Answered (cond it.names_the_limit Limited Failed)
+
 abbrev pub retry : Ended → Retry
 retry it =
     cond it.completed
       (cond it.succeeded
         (cond it.waited Clear Leave)
-        (cond it.failed (cond it.some_limited (cond it.attempts_left Again Spent) Leave) Leave))
+        (cond it.some_limited
+          (cond it.some_failed Held (cond it.attempts_left Again Spent))
+          (cond it.waited Held Leave)))
       Leave
 
 abbrev pub is_unanswered : Answer → Bool
@@ -103,6 +109,26 @@ heard_of parts = record {
   some_found = is_over 0 (each has_found parts);
 }
 
+abbrev pub is_limited : Job → Bool
+is_limited it = elim (session it) [ Answered ↦ false | Limited ↦ true | Failed ↦ false ]
+
+abbrev pub is_failed : Job → Bool
+is_failed it = elim (session it) [ Answered ↦ false | Limited ↦ false | Failed ↦ true ]
+
+abbrev pub answered_or_limited : Job → Bool
+answered_or_limited it = elim (session it) [ Answered ↦ true | Limited ↦ true | Failed ↦ false ]
+
+-- The last review of a head with the job of the session about each part.
+abbrev pub ended_with : (completed succeeded waited attempts_left : Bool) → (jobs : List Job) → Ended
+ended_with completed succeeded waited attempts_left jobs = record {
+  completed = completed;
+  succeeded = succeeded;
+  waited = waited;
+  some_limited = is_over 0 (each is_limited jobs);
+  some_failed = is_over 0 (each is_failed jobs);
+  attempts_left = attempts_left;
+}
+
 -- ---- The table
 
 abbrev pub display_name : Display → List ℕ
@@ -130,9 +156,15 @@ comment_name Findings = ascii "findings"
 comment_name Refused = ascii "refused"
 comment_name Absent = ascii "absent"
 
+abbrev pub session_name : Session → List ℕ
+session_name Answered = ascii "answered"
+session_name Limited = ascii "limited"
+session_name Failed = ascii "failed"
+
 abbrev pub retry_name : Retry → List ℕ
 retry_name Again = ascii "again"
 retry_name Spent = ascii "spent"
+retry_name Held = ascii "held"
 retry_name Clear = ascii "clear"
 retry_name Leave = ascii "leave"
 
@@ -267,18 +299,38 @@ counted_section = record {
   answer = counted_answer;
 }
 
+abbrev pub session_cells : Job → List Bool
+session_cells it = [ it.succeeded, it.names_the_limit ]
+
+abbrev pub session_of : (cells : List Bool) → Job
+session_of cells = record {
+  succeeded = get_or cells 0 false;
+  names_the_limit = get_or cells 1 false;
+}
+
+abbrev pub session_answer : (cells : List Bool) → List ℕ
+session_answer cells = session_name (session (session_of cells))
+
+abbrev pub session_section : Section
+session_section = record {
+  name = ascii "session\t";
+  title = ascii "succeeded\tnames_the_limit\tanswer";
+  columns = 2;
+  answer = session_answer;
+}
+
 abbrev pub retry_cells : Ended → List Bool
 retry_cells it =
-    [ it.completed, it.succeeded, it.failed, it.some_limited, it.attempts_left, it.waited ]
+    [ it.completed, it.succeeded, it.waited, it.some_limited, it.some_failed, it.attempts_left ]
 
 abbrev pub retry_of : (cells : List Bool) → Ended
 retry_of cells = record {
   completed = get_or cells 0 false;
   succeeded = get_or cells 1 false;
-  failed = get_or cells 2 false;
+  waited = get_or cells 2 false;
   some_limited = get_or cells 3 false;
-  attempts_left = get_or cells 4 false;
-  waited = get_or cells 5 false;
+  some_failed = get_or cells 4 false;
+  attempts_left = get_or cells 5 false;
 }
 
 abbrev pub retry_answer : (cells : List Bool) → List ℕ
@@ -287,7 +339,7 @@ retry_answer cells = retry_name (retry (retry_of cells))
 abbrev pub retry_section : Section
 retry_section = record {
   name = ascii "retry\t";
-  title = ascii "completed\tsucceeded\tfailed\tsome_limited\tattempts_left\twaited\tanswer";
+  title = ascii "completed\tsucceeded\twaited\tsome_limited\tsome_failed\tattempts_left\tanswer";
   columns = 6;
   answer = retry_answer;
 }
@@ -296,4 +348,4 @@ abbrev pub table : List ℕ
 table =
     tables
       [ display_section, given_section, said_section, verdict_section, reported_section,
-        counted_section, retry_section ]
+        counted_section, session_section, retry_section ]
