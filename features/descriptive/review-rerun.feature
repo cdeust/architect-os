@@ -44,6 +44,7 @@ Feature: a review stopped by the rate limit is run again, a bounded number of ti
       | one part stopped on the rate limit and another failed for good, the wait already written | |
       | one part stopped on the rate limit and another went over its time                        | failure: rate limit on part 2 of 3; part 3 of 3 failed for another reason; push again or rerun |
       | one part stopped on the rate limit and another lost its machine                          | failure: rate limit on part 2 of 3; part 3 of 3 failed for another reason; push again or rerun |
+      | one part stopped on the rate limit and another gave no answer                            | failure: rate limit on part 2 of 3; part 3 of 3 failed for another reason; push again or rerun |
       | one part stopped on the rate limit and another failed for good at attempt 4              | failure: rate limit on part 2 of 3; part 3 of 3 failed for another reason; push again or rerun |
       | its parts are 256, one in two on the rate limit and the others failed for good           | failure: rate limit on part 1 of 256 and 127 more; part 2 of 256 and 127 more failed for another reason; push again or rerun |
 
@@ -57,6 +58,7 @@ Feature: a review stopped by the rate limit is run again, a bounded number of ti
       | a person started again the part that had failed for good, and it answered | yes  | pending: rate limit: run again, attempt 3 of 4 |
       | a person started again the part on the rate limit, and it answered        | no   | failure: part 3 of 3 failed for another reason; push again or rerun |
       | a part that waited for the rate limit failed for good at attempt 2        | no   | failure: part 2 of 2 failed for another reason; push again or rerun |
+      | a part that waited for the rate limit gave no answer at attempt 2         | no   | failure: part 2 of 2 failed for another reason; push again or rerun |
       | its parts answered after a wait, and what publishes them failed           | no   | failure: the review failed outside its sessions; push again or rerun |
       | a newer review of it, after a wait, failed before any session             | no   | failure: the review failed outside its sessions; push again or rerun |
 

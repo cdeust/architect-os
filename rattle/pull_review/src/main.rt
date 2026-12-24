@@ -31,6 +31,19 @@ pub enum Given {
     Nothing,
 }
 
+/// What becomes of the output of a session.
+#[derive(Clone, Copy)]
+pub enum Handed {
+    /// It is handed over, and the session is a success.
+    Taken,
+    /// It is handed over, for the publisher to say what is wrong with it, and the session fails.
+    Malformed,
+    /// Nothing of it is handed over, and the session fails.
+    Withheld,
+    /// There is none, and the session fails.
+    Missing,
+}
+
 /// What the answer about one part amounts to.
 #[derive(Clone, Copy)]
 pub enum Said {
@@ -134,6 +147,29 @@ pub fn given(it: Input) -> Given
         return Given::Nothing;
     }
     if it.lists_agree && !it.some_unread { Given::Whole } else { Given::Short }
+}
+
+/// What is known of the output of a session.
+#[derive(Clone, Copy)]
+pub struct Output {
+    given: bool,
+    /// It holds the shape of a credential.
+    has_credential: bool,
+    /// The publisher takes it: it has the shape that was asked for.
+    valid: bool,
+}
+
+#[total]
+pub fn handed(it: Output) -> Handed
+    ensures { result ≡ specs.handed it }
+{
+    if !it.given {
+        return Handed::Missing;
+    }
+    if it.has_credential {
+        return Handed::Withheld;
+    }
+    if it.valid { Handed::Taken } else { Handed::Malformed }
 }
 
 /// What a session handed over about its part.
@@ -294,6 +330,18 @@ fn given_name(it: Given) -> &'static str
 }
 
 #[total]
+fn handed_name(it: Handed) -> &'static str
+    ensures { result.now ≡ specs.handed_name it }
+{
+    match it {
+        Handed::Taken => "taken",
+        Handed::Malformed => "malformed",
+        Handed::Withheld => "withheld",
+        Handed::Missing => "missing",
+    }
+}
+
+#[total]
 fn said_name(it: Said) -> &'static str
     ensures { result.now ≡ specs.said_name it }
 {
@@ -422,6 +470,39 @@ impl Decision for GivenTable {
             lists_agree: cells[0],
             some_unread: cells[1],
             has_controls: cells[2],
+        }))
+    }
+}
+
+struct HandedTable;
+
+impl Decision for HandedTable {
+    ghost name = { specs.handed_section.name };
+    ghost title = { specs.handed_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.handed_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "handed\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "given\thas_credential\tvalid\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        handed_name(handed(Output {
+            given: cells[0],
+            has_credential: cells[1],
+            valid: cells[2],
         }))
     }
 }
@@ -634,6 +715,7 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<DisplayTable>(&mut text);
     push_table::<GivenTable>(&mut text);
+    push_table::<HandedTable>(&mut text);
     push_table::<SaidTable>(&mut text);
     push_table::<VerdictTable>(&mut text);
     push_table::<ReportedTable>(&mut text);

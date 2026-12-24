@@ -18,10 +18,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { REVIEWS, assertParts } from '../support/review-parts.js';
+import { type Kept, type Review, conclusionOf, keepAnswer, publisherOf } from '../support/session-answer.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
-const PROGRAM = '.github/claude/answer.py';
 const CREDENTIAL = `${['sk', 'ant', 'api03'].join('-')}-AbCdEfGh123456`;
 // source: what the REST API of GitHub answers to a longer comment, "body is too long (maximum is 65536 characters)".
 const COMMENT_MAX = 65_536;
@@ -66,63 +66,57 @@ const finding = (rank: number, description = `Finding number ${rank}. `.repeat(8
 });
 const many = (count: number) => Array.from({ length: count }, (_, index) => finding(index + 1));
 
-const SESSIONS: Record<string, unknown[]> = {
-  'a session that answers with 1000 findings': [{ structured_output: { findings: many(1000) } }],
-  'a session without a structured output': [{ result: 'WALRUS' }],
-  'a session whose answer quotes a credential': [{ structured_output: { cause: `WALRUS ${CREDENTIAL}` } }],
+const approval = { verdict: 'approve', summary: 'The part was read.', blockers: [], notes: [] };
+const WITHOUT_ANSWER = [{ result: 'WALRUS' }];
+const quoting = (answer: object): object[] => [{ structured_output: answer }];
+/** Each session, by its review and by the messages it ends with. */
+const SESSIONS: Record<string, readonly [review: Review, results: object[]]> = {
+  'a session that answers with 1000 findings': [
+    'claude-security-review',
+    [{ structured_output: { findings: many(1000) } }],
+  ],
+  'a session without a structured output': ['claude-review', WITHOUT_ANSWER],
+  'a session whose answer quotes a credential': [
+    'claude-review',
+    quoting({ ...approval, summary: `WALRUS ${CREDENTIAL}` }),
+  ],
   'a session whose answer hides a credential in a key': [
-    { structured_output: { claims: [{ [CREDENTIAL]: 1 }] } },
+    'claude-security-review',
+    quoting({ findings: [{ [CREDENTIAL]: 1 }] }),
   ],
   'a session whose answer cuts a credential with a hidden character': [
-    { structured_output: { cause: `WALRUS ${CREDENTIAL.slice(0, 9)}\u200b${CREDENTIAL.slice(9)}` } },
+    'claude-review',
+    quoting({ ...approval, summary: `WALRUS ${CREDENTIAL.slice(0, 9)}\u200b${CREDENTIAL.slice(9)}` }),
+  ],
+  'a session of the security review that names no findings': ['claude-security-review', quoting({})],
+  'a session of the review that gives a verdict of its own': [
+    'claude-review',
+    quoting({ ...approval, verdict: 'WALRUS' }),
   ],
   'a session that answers twice': [
-    { structured_output: { cause: 'one' } },
-    { structured_output: { cause: 'two' } },
+    'claude-security-review',
+    [{ structured_output: { findings: [finding(1)] } }, { structured_output: { findings: [finding(2)] } }],
   ],
 };
-interface Kept {
-  stdout: string;
-  outputs: string;
-  file: string;
-}
 When(/^(a session .+) hands its answer over$/, function (session: string) {
   const [, part, attempt = '1'] =
     /^a session that answers for part (\d+) in the attempt (\d+)$/.exec(session) ?? [];
-  const results = part === undefined ? SESSIONS[session] : [{ structured_output: { part } }];
-  assert.ok(results !== undefined, `no session named "${session}"`);
-  const root = folder(this);
-  const execution = join(root, 'claude-execution-output.json');
-  const messages = results.map((result) => ({ type: 'result', subtype: 'success', ...(result as object) }));
-  writeFileSync(
-    execution,
-    JSON.stringify([{ type: 'system' }, { type: 'assistant', message: 'WALRUS' }, ...messages]),
-  );
-  writeFileSync(join(root, 'outputs'), '');
-  const { status, stdout, stderr } = spawnSync('python3', ['-I', join(ROOT, PROGRAM)], {
-    encoding: 'utf8',
-    env: {
-      PATH: process.env['PATH'],
-      EXECUTION_FILE: execution,
-      RUNNER_TEMP: root,
-      GITHUB_OUTPUT: join(root, 'outputs'),
-      PART: part ?? '1',
-      ATTEMPT: attempt,
-    },
-  });
-  assert.equal(stderr, '');
-  assert.equal(status, 0);
-  this.state['kept'] = {
-    stdout,
-    outputs: readFileSync(join(root, 'outputs'), 'utf8'),
-    file: join(root, `model-answer/${part ?? '1'}-${attempt}.json`),
-  } satisfies Kept;
+  const [review, results] =
+    part === undefined ? (SESSIONS[session] ?? []) : (['claude-review', quoting(approval)] as const);
+  assert.ok(review !== undefined && results !== undefined, `no session named "${session}"`);
+  this.state['given'] = (results.at(-1) as { structured_output?: unknown }).structured_output;
+  this.state['kept'] = keepAnswer(folder(this), review, results, part, attempt);
 });
 
 const keptAnswer = ({ outputs, file }: Kept): string => {
   assert.equal(outputs, `file=${file}\n`);
   return readFileSync(file, 'utf8');
 };
+Then(/^the session is a (success|failure)$/, function (conclusion: string) {
+  const kept = stored<Kept>(this, 'kept');
+  assert.equal(kept.stderr, '');
+  assert.equal(conclusionOf(kept), conclusion);
+});
 Then(
   'the file of the answer holds the {int} findings, over {int} bytes',
   function (count: number, bytes: number) {
@@ -132,31 +126,76 @@ Then(
   },
 );
 Then('the file of the answer holds the second answer', function () {
-  assert.deepEqual(JSON.parse(keptAnswer(stored<Kept>(this, 'kept'))), { cause: 'two' });
+  assert.deepEqual(JSON.parse(keptAnswer(stored<Kept>(this, 'kept'))), { findings: [finding(2)] });
 });
 Then(
   'the answer is in the file of the attempt {int} of part {int}',
   function (attempt: number, part: number) {
     const kept = stored<Kept>(this, 'kept');
     assert.ok(kept.file.endsWith(`/model-answer/${part}-${attempt}.json`), kept.file);
-    assert.deepEqual(JSON.parse(keptAnswer(kept)), { part: String(part) });
+    assert.deepEqual(JSON.parse(keptAnswer(kept)), approval);
   },
 );
 Then('the log says nothing of the answer', function () {
   assert.equal(stored<Kept>(this, 'kept').stdout, '');
 });
-Then('the file of the answer is empty, and the log warns: {string}', function (warning: string) {
+const logged = (error: string): string => `::error title=Claude answer::${error}\n`;
+Then('the file of the answer is empty, and the log says the error: {string}', function (error: string) {
   const kept = stored<Kept>(this, 'kept');
-  assert.equal(kept.stdout, `::warning title=Claude answer::${warning}\n`);
+  assert.equal(kept.stdout, logged(error));
   assert.equal(keptAnswer(kept), '');
+});
+Then(
+  'the file of the answer holds it as it was given, and the log says the error: {string}',
+  function (error: string) {
+    const kept = stored<Kept>(this, 'kept');
+    assert.equal(kept.stdout, logged(error));
+    assert.deepEqual(JSON.parse(keptAnswer(kept)), this.state['given']);
+  },
+);
+
+/** What the second session of a review ends with, when it gives no answer that the publisher takes. */
+const NO_ANSWER: Record<string, object[]> = {
+  'gives no structured output': WITHOUT_ANSWER,
+  'quotes a credential': quoting({ ...approval, summary: CREDENTIAL }),
+  'gives a verdict of its own': quoting({ ...approval, verdict: 'WALRUS' }),
+  'names no findings': quoting({}),
+};
+When(
+  /^the second of the two sessions of the (review|security review) (.+), and what both handed over is published$/,
+  function (name: string, gives: string) {
+    const review: Review = name === 'review' ? 'claude-review' : 'claude-security-review';
+    const second = NO_ANSWER[gives];
+    assert.ok(second !== undefined, `no session that "${gives}"`);
+    const first = quoting(name === 'review' ? approval : { findings: [] });
+    // Each on its own machine: what it hands over is its file.
+    const kept = [first, second].map((results, index) =>
+      keepAnswer(folder(this), review, results, String(index + 1)),
+    );
+    this.state['both kept'] = kept;
+    postAll(this, publisherOf(review), kept.map(keptAnswer), 0, {
+      // What GitHub says of a matrix: a success only when each of its jobs is one.
+      SESSIONS: kept.every((one) => conclusionOf(one) === 'success') ? 'success' : 'failure',
+    });
+  },
+);
+Then('the first session is a success and the second a failure', function () {
+  const kept = stored<Kept[]>(this, 'both kept');
+  assert.deepEqual(kept.map(conclusionOf), ['success', 'failure']);
+});
+Then('the one comment says that part 2 of 2 has no answer, and the review gives no verdict', function () {
+  const { code, bodies, outputs } = postedAnswer(this);
+  assert.deepEqual([code, bodies.length, outputs], [0, 1, '']);
+  assert.match(
+    bodies[0]!,
+    /There is no answer that can be published about part 2 of 2|No answer could be published for part 2 of 2 of/,
+  );
+  assert.doesNotMatch(bodies[0]!, /part 1 of 2/);
 });
 
 interface Step {
   id?: string;
-  if?: string;
   uses?: string;
-  run?: string;
-  env?: Record<string, string>;
 }
 interface Workflow {
   file: string;
@@ -174,23 +213,9 @@ When('the workflows of the two reviews are read', function () {
 Then('each session is followed by the program that keeps its answer, and hands that file over', function () {
   for (const { file, text, steps } of workflows(this)) {
     const session = steps.findIndex((step) => step.uses?.startsWith('anthropics/claude-code-action@'));
-    const id = String(steps[session]?.id);
     const kept = steps.findIndex((step) => step.id === 'kept');
     assert.ok(session >= 0 && kept > session, file);
-    assert.deepEqual(
-      { if: steps[kept]?.if, env: steps[kept]?.env, run: steps[kept]?.run },
-      {
-        if: `steps.${id}.outcome == 'success'`,
-        env: {
-          EXECUTION_FILE: `\${{ steps.${id}.outputs.execution_file }}`,
-          PART: '${{ matrix.part }}',
-          ATTEMPT: '${{ github.run_attempt }}',
-        },
-        run: `python3 -I ${PROGRAM}`,
-      },
-      file,
-    );
-    // The file it kept, by its part and its attempt, and the publisher that takes the files of all of them.
+    // The step that keeps it, whole, the file it is in, and the publisher that takes the files of all of them.
     assertParts(file, text);
   }
 });

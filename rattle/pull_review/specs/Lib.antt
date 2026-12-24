@@ -5,9 +5,9 @@ pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.pull_review.types use
     Absent, Again, Answer, Answered, Approve, Approves, Block, Blocks, Bytes, Clear, Comment, Count,
-    Display, Ended, Failed, Findings, Given, Heard, Held, Input, Job, Leave, Limited, Made, Named,
-    NoAnswer, Nothing, Refused, Retry, Review, Said, Session, Sessions, Short, Shown, Silent, Spent,
-    Unmade, Unread, Verdict, Whole
+    Display, Ended, Failed, Findings, Given, Handed, Heard, Held, Input, Job, Leave, Limited, Made,
+    Malformed, Missing, Named, NoAnswer, Nothing, Output, Refused, Retry, Review, Said, Session,
+    Sessions, Short, Shown, Silent, Spent, Taken, Unmade, Unread, Verdict, Whole, Withheld
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -18,6 +18,9 @@ display it = cond it.known_type Named (cond it.readable Shown (cond it.removed N
 
 abbrev pub given : Input → Given
 given it = cond it.has_controls Nothing (cond it.lists_agree (cond it.some_unread Short Whole) Short)
+
+abbrev pub handed : Output → Handed
+handed it = cond it.given (cond it.has_credential Withheld (cond it.valid Taken Malformed)) Missing
 
 abbrev pub said : Answer → Said
 said it = cond it.valid (cond it.approves (cond it.names_a_blocker Blocks Approves) Blocks) NoAnswer
@@ -58,6 +61,9 @@ is_blocking it = elim (said it) [ Approves ↦ false | Blocks ↦ true | NoAnswe
 
 abbrev pub is_approving : Answer → Bool
 is_approving it = elim (said it) [ Approves ↦ true | Blocks ↦ false | NoAnswer ↦ false ]
+
+abbrev pub is_valid : Answer → Bool
+is_valid it = it.valid
 
 abbrev pub is_unread : Bytes → Bool
 is_unread it = elim (display it) [ Shown ↦ false | Named ↦ false | Unread ↦ true ]
@@ -129,6 +135,40 @@ ended_with completed succeeded waited attempts_left jobs = record {
   attempts_left = attempts_left;
 }
 
+-- The only end of a session that is a success.
+abbrev pub is_taken : Output → Bool
+is_taken it = elim (handed it) [ Taken ↦ true | Malformed ↦ false | Withheld ↦ false | Missing ↦ false ]
+
+-- What the session about a part came to: its output, whether every other step of its job succeeded, and whether an
+-- annotation of it names the limit.
+abbrev pub Ran : Type 0
+Ran = Output × Bool × Bool
+
+-- GitHub says of a job that it succeeded when each of its steps did.
+abbrev pub job_of : Ran → Job
+job_of it = record { succeeded = cond it.1 (is_taken it.0) false; names_the_limit = it.2; }
+
+abbrev pub was_limited : Ran → Bool
+was_limited it = is_limited (job_of it)
+
+abbrev pub has_failed : Ran → Bool
+has_failed it = is_failed (job_of it)
+
+-- Its answer is one that the publisher takes, or the limit stopped it.
+abbrev pub taken_or_limited : Ran → Bool
+taken_or_limited it = cond (is_taken it.0) true it.2
+
+-- The last review of a head with what the session about each part came to.
+abbrev pub ended_of : (completed succeeded waited attempts_left : Bool) → (parts : List Ran) → Ended
+ended_of completed succeeded waited attempts_left parts = record {
+  completed = completed;
+  succeeded = succeeded;
+  waited = waited;
+  some_limited = is_over 0 (each was_limited parts);
+  some_failed = is_over 0 (each has_failed parts);
+  attempts_left = attempts_left;
+}
+
 -- ---- The table
 
 abbrev pub display_name : Display → List ℕ
@@ -140,6 +180,12 @@ abbrev pub given_name : Given → List ℕ
 given_name Whole = ascii "whole"
 given_name Short = ascii "cut"
 given_name Nothing = ascii "refused"
+
+abbrev pub handed_name : Handed → List ℕ
+handed_name Taken = ascii "taken"
+handed_name Malformed = ascii "malformed"
+handed_name Withheld = ascii "withheld"
+handed_name Missing = ascii "missing"
 
 abbrev pub said_name : Said → List ℕ
 said_name Approves = ascii "approves"
@@ -212,6 +258,27 @@ given_section = record {
   title = ascii "lists_agree\tsome_unread\thas_controls\tanswer";
   columns = 3;
   answer = given_answer;
+}
+
+abbrev pub handed_cells : Output → List Bool
+handed_cells it = [ it.given, it.has_credential, it.valid ]
+
+abbrev pub handed_of : (cells : List Bool) → Output
+handed_of cells = record {
+  given = get_or cells 0 false;
+  has_credential = get_or cells 1 false;
+  valid = get_or cells 2 false;
+}
+
+abbrev pub handed_answer : (cells : List Bool) → List ℕ
+handed_answer cells = handed_name (handed (handed_of cells))
+
+abbrev pub handed_section : Section
+handed_section = record {
+  name = ascii "handed\t";
+  title = ascii "given\thas_credential\tvalid\tanswer";
+  columns = 3;
+  answer = handed_answer;
 }
 
 abbrev pub said_cells : Answer → List Bool
@@ -347,5 +414,5 @@ retry_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ display_section, given_section, said_section, verdict_section, reported_section,
-        counted_section, session_section, retry_section ]
+      [ display_section, given_section, handed_section, said_section, verdict_section,
+        reported_section, counted_section, session_section, retry_section ]

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { conclusionWithoutAnswer } from '../support/session-answer.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -163,7 +164,16 @@ const failed = session('failure', 'failure');
 const skipped = session('success', 'skipped');
 /** Its model answered, and the hand-over of the answer or a clean-up step failed: GitHub calls the job a failure. */
 const failedAfter = session('failure', 'success');
-const SITUATIONS: Record<string, [file: string, answers: Record<string, string>, branch?: string]> = {
+type Situation = [file: string, answers: Record<string, string>, branch?: string];
+/** A review of this head whose model ran to its end, in a session that gave no answer. */
+function withoutAnswer(file: typeof REVIEW | typeof SECURITY, head: string): Situation {
+  const conclusion = conclusionWithoutAnswer(file === REVIEW ? 'claude-review' : 'claude-security-review');
+  return [
+    file,
+    answers(file, [pull()], [head], (run) => ({ ...run, conclusion }), session(conclusion, 'success')),
+  ];
+}
+const SITUATIONS: Record<string, Situation> = {
   // claude-review.yml: one model call per head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
   'one review of this head': [REVIEW, answers(REVIEW, [pull()], [HEAD])],
@@ -190,6 +200,10 @@ const SITUATIONS: Record<string, [file: string, answers: Record<string, string>,
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' }), failedAfter),
   ],
+  // Read when it is asked for: the program that keeps the answer says how the session ended.
+  get 'a run of this head whose session ran its model and gave no answer'() {
+    return withoutAnswer(REVIEW, HEAD);
+  },
   'a run of this head whose input could not be written, so no session ran': [
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' }), neverStarted),
@@ -292,6 +306,9 @@ const SITUATIONS: Record<string, [file: string, answers: Record<string, string>,
     SECURITY,
     answers(SECURITY, [pull()], [EARLIER], (run) => run, failedAfter),
   ],
+  get 'a security review whose session ran its model and gave no answer'() {
+    return withoutAnswer(SECURITY, EARLIER);
+  },
   'a security review of another head branch': [
     SECURITY,
     answers(SECURITY, [pull()], [EARLIER], (run, { title }) => ({

@@ -15,6 +15,13 @@ wrong with the answer is said in fixed text, never with a byte of it.
 A session that ends without an answer hands an empty file over. A session can be started again: with no file of its own,
 the answer of the attempt before would stand for it, and an approval that nobody gave this time would be published.
 
+Exit 0 only for an answer that the job which publishes it takes: PUBLISHER, the script of that job, is asked by its own
+`parse`. Else exit 1, once the file is written, so that the session is one that failed: GitHub starts it again with the
+others that did, the budget does not count the head as reviewed (scripts/ci_review_runs.py), and the retry names its part
+(scripts/ci_review_retry.py). An answer that is refused is handed over as it is, for its reason to be said where the
+review is published. What becomes of an output is the decision `handed` of the program rattle/pull_review, read from the
+table it printed (decisions.py).
+
 Only the standard library: the job installs nothing.
 """
 
@@ -23,12 +30,14 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import sys
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
 guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
 strings = runpy.run_path(str(HERE / "bot-guard.py"))["strings"]
+decide = runpy.run_path(str(HERE / "decisions.py"))["decide"]
 
 
 def holds_a_credential(answer: Any) -> bool:
@@ -36,21 +45,38 @@ def holds_a_credential(answer: Any) -> bool:
     return any(shape.search(guard["visible"](text)) for text in strings(answer) for shape in shapes)
 
 
-def main(env: dict[str, str]) -> None:
+def refusal(raw: str, publisher: str) -> str:
+    """Why this publisher does not take the answer, in words that hold no byte of it; empty when it takes it."""
+    module = runpy.run_path(str(HERE.parents[1] / publisher))
+    try:
+        module["parse"](raw)
+    except module["Refused"] as error:
+        return str(error)
+    return ""
+
+
+def main(env: dict[str, str]) -> int:
     messages = json.loads(Path(env["EXECUTION_FILE"]).read_text(encoding="utf-8"))
-    given = [message["structured_output"] for message in messages if "structured_output" in message]
-    answer = json.dumps(given[-1]) if given else ""
-    if not given:
-        print("::warning title=Claude answer::the session gave no structured output, an empty answer is handed over")
-    elif holds_a_credential(given[-1]):
-        print("::warning title=Claude answer::withheld: the answer holds the shape of a credential")
-        answer = ""
+    last = [message["structured_output"] for message in messages if "structured_output" in message][-1:]
+    raw = "".join(map(json.dumps, last))
+    refused = refusal(raw, env["PUBLISHER"])
+    facts = {"given": bool(last), "has_credential": holds_a_credential(last), "valid": not refused}
+    handed = decide("pull_review", "handed", **facts)
     file = Path(env["RUNNER_TEMP"]) / "model-answer" / f"{int(env['PART'])}-{int(env['ATTEMPT'])}.json"
     file.parent.mkdir()
-    file.write_text(answer, encoding="utf-8")
+    file.write_text(raw if handed in ("taken", "malformed") else "", encoding="utf-8")
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"file={file}\n")
+    if handed == "taken":
+        return 0
+    why = {
+        "malformed": f"the publisher does not take the answer: {refused}",
+        "withheld": "withheld: the answer holds the shape of a credential",
+        "missing": "the session gave no structured output, an empty answer is handed over",
+    }
+    print(f"::error title=Claude answer::{why[handed]}")
+    return 1
 
 
 if __name__ == "__main__":
-    main(dict(os.environ))
+    sys.exit(main(dict(os.environ)))

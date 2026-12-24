@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
+import { PROGRAM, type Review, publisherOf } from './session-answer.js';
 
 /**
  * How a workflow of a Claude review gives a pull request of any size to its sessions (docs/design/journal/429.md): the
@@ -10,8 +11,10 @@ interface Shape {
   /** The name of the job of the sessions, and the one its check runs start with. */
   job: string;
   title: string;
+  /** The step of the model, by its id. */
+  model: string;
   /** What starts the names of the files the jobs hand to each other. */
-  files: string;
+  files: Review;
   /** What the step that writes the input is told beyond the pull request. */
   env: Record<string, string>;
   /** When there is something to say of a pull request that was to be reviewed. */
@@ -23,6 +26,7 @@ export const REVIEWS: Record<string, Shape> = {
   'claude-review.yml': {
     job: 'review',
     title: 'Claude review',
+    model: 'review',
     files: 'claude-review',
     env: { HEAD_FILES: '1', REVIEW_POLICY: '1' },
     // A session that failed, or got no machine, takes nothing from what the others found.
@@ -32,6 +36,7 @@ export const REVIEWS: Record<string, Shape> = {
   'claude-security-review.yml': {
     job: 'security-review',
     title: 'Claude security review',
+    model: 'engine',
     files: 'claude-security-review',
     env: {},
     // Advisory: without the token of the subscription its sessions review nothing, and succeed.
@@ -120,11 +125,24 @@ const TAKES = [
 ];
 /**
  * The last word of a session: its answer, in a file named by its part and its attempt. A session started again gives one
- * more: what the one before found stays, and its approval stands for no other.
+ * more: what the one before found stays, and its approval stands for no other. The first step fails when there is no
+ * answer that the publisher takes, and the file goes all the same.
  */
+const keeps = ({ files, model }: Shape): object => ({
+  name: 'Keep the answer of the session',
+  id: 'kept',
+  if: `steps.${model}.outcome == 'success'`,
+  env: {
+    EXECUTION_FILE: `\${{ steps.${model}.outputs.execution_file }}`,
+    PUBLISHER: publisherOf(files),
+    PART: '${{ matrix.part }}',
+    ATTEMPT: '${{ github.run_attempt }}',
+  },
+  run: `python3 -I ${PROGRAM}`,
+});
 const handsOver = ({ files }: Shape): object => ({
   name: 'Hand the answer over',
-  if: "steps.kept.outputs.file != ''",
+  if: "!cancelled() && steps.kept.outputs.file != ''",
   uses: UPLOAD,
   with: {
     name: `${files}-answer-\${{ needs.input.outputs.artifact }}-\${{ matrix.part }}-\${{ github.run_attempt }}`,
@@ -168,14 +186,7 @@ export function assertParts(file: string, text: string): void {
   const { name, needs, if: starts, strategy } = session ?? {};
   assert.deepEqual({ name, needs, if: starts, strategy }, sessions(shape), 'the sessions of the review');
   assertSteps(session, TAKES, 'what gives a session its part');
-  const kept = session?.steps?.find((step) => step['id'] === 'kept');
-  const { PART, ATTEMPT } = (kept?.['env'] ?? {}) as Record<string, string>;
-  assert.deepEqual(
-    { PART, ATTEMPT },
-    { PART: '${{ matrix.part }}', ATTEMPT: '${{ github.run_attempt }}' },
-    'the part and the attempt the answer is named by',
-  );
-  assertSteps(session, [handsOver(shape)], 'what hands the answer over');
+  assertSteps(session, [keeps(shape), handsOver(shape)], 'what keeps the answer and hands it over');
   const model = session?.steps?.find((step) => String(step['uses']).startsWith('anthropics/'));
   assert.match(
     String(model?.['if']),
@@ -233,6 +244,14 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
   'whose answers all have one name': () => [
     '          PART: ${{ matrix.part }}\n          ATTEMPT:',
     '          ATTEMPT:',
+  ],
+  'whose session is a success without an answer': () => [
+    `        run: python3 -I ${PROGRAM}\n`,
+    `        continue-on-error: true\n        run: python3 -I ${PROGRAM}\n`,
+  ],
+  'whose session without an answer hands nothing over': () => [
+    `        if: "!cancelled() && steps.kept.outputs.file != ''"\n`,
+    "        if: steps.kept.outputs.file != ''\n",
   ],
   'whose session started again takes the place of the one before': () => [
     '-${{ matrix.part }}-${{ github.run_attempt }}\n          path: ${{ steps.kept.outputs.file }}\n',

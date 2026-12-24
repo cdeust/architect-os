@@ -323,6 +323,10 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | claude-security-review.yml | whose model does not wait for its part                           |
       | claude-review.yml          | whose answers all have one name                                  |
       | claude-security-review.yml | whose answers all have one name                                  |
+      | claude-review.yml          | whose session is a success without an answer                     |
+      | claude-security-review.yml | whose session is a success without an answer                     |
+      | claude-review.yml          | whose session without an answer hands nothing over               |
+      | claude-security-review.yml | whose session without an answer hands nothing over               |
       | claude-review.yml          | whose session started again takes the place of the one before    |
       | claude-security-review.yml | whose session started again takes the place of the one before    |
       | claude-review.yml          | that publishes the answers another input had                     |

@@ -16,6 +16,15 @@ given	1	0	0	whole
 given	1	0	1	refused
 given	1	1	0	cut
 given	1	1	1	refused
+handed	given	has_credential	valid	answer
+handed	0	0	0	missing
+handed	0	0	1	missing
+handed	0	1	0	missing
+handed	0	1	1	missing
+handed	1	0	0	malformed
+handed	1	0	1	taken
+handed	1	1	0	withheld
+handed	1	1	1	withheld
 said	valid	approves	names_a_blocker	answer
 said	0	0	0	none
 said	0	0	1	none

@@ -248,19 +248,23 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
-      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py).
+      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py). This
+      # step fails when there is no answer that the publisher takes: "Re-run failed jobs" starts a session again only
+      # when it is one that failed, and the budget counts a session that succeeded as a part that was reviewed.
       - name: Keep the answer of the session
         id: kept
         if: steps.engine.outcome == 'success'
         env:
           EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
+          PUBLISHER: .github/claude-security-review/publish.py
           PART: ${{ matrix.part }}
           ATTEMPT: ${{ github.run_attempt }}
         run: python3 -I .github/claude/answer.py
       # Named by the input it answers for: the answers of another input are never taken. A session that is run again
-      # gives one more, beside that of the attempt before: the last one counts, and what the first one found stays.
+      # gives one more, beside that of the attempt before: the last one counts, and what the first one found stays. That
+      # of a session without an answer goes too, empty or as it was refused, so none before it stands in its place.
       - name: Hand the answer over
-        if: steps.kept.outputs.file != ''
+        if: "!cancelled() && steps.kept.outputs.file != ''"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: claude-security-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}-${{ github.run_attempt }}

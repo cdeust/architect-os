@@ -4,27 +4,45 @@ Feature: an answer of Claude travels whole from its session to the job that publ
   no program starts, and the answer was lost whole. `.github/claude/answer.py` keeps the answer as a file, an artifact
   carries it, and the publishers cut a text at what GitHub takes in one comment, never at a number of findings.
 
+  A session is a success only with an answer that its publisher takes. "Re-run failed jobs" starts the sessions that
+  failed and no other, and the budget and the retry of the reviews read how each one ended: without this, a part without
+  an answer would be held to be reviewed.
+
   Scenario: the answer of a session is kept as a file, past what one variable holds
     When a session that answers with 1000 findings hands its answer over
     Then the file of the answer holds the 1000 findings, over 131072 bytes
     And the log says nothing of the answer
+    And the session is a success
 
-  Scenario Outline: an empty answer is handed over by <session>, and the log says why without a byte of it
+  Scenario Outline: an empty answer is handed over by <session>, which fails, and the log says why without a byte of it
     A session can be started again. Without a file of its own, the answer of the attempt before would be published as
     the one of this attempt, and could approve.
     When <session> hands its answer over
-    Then the file of the answer is empty, and the log warns: "<warning>"
+    Then the file of the answer is empty, and the log says the error: "<error>"
+    And the session is a failure
 
     Examples:
-      | session                                                  | warning                                                          |
+      | session                                                  | error                                                            |
       | a session without a structured output                    | the session gave no structured output, an empty answer is handed over |
       | a session whose answer quotes a credential               | withheld: the answer holds the shape of a credential             |
       | a session whose answer hides a credential in a key       | withheld: the answer holds the shape of a credential             |
       | a session whose answer cuts a credential with a hidden character | withheld: the answer holds the shape of a credential     |
 
+  Scenario Outline: an answer that its publisher refuses is handed over by <session>, which fails, and the log says why
+    The publisher reads the answer again and trusts nothing of it. The session asks it first, by the same function.
+    When <session> hands its answer over
+    Then the file of the answer holds it as it was given, and the log says the error: "<error>"
+    And the session is a failure
+
+    Examples:
+      | session                                                  | error                                                            |
+      | a session of the security review that names no findings  | the publisher does not take the answer: $: missing findings       |
+      | a session of the review that gives a verdict of its own  | the publisher does not take the answer: $.verdict: not one of ['approve', 'block'] |
+
   Scenario: the last answer of a session is the one handed over
     When a session that answers twice hands its answer over
     Then the file of the answer holds the second answer
+    And the session is a success
 
   Scenario: a session keeps its answer under the number of its part and of the attempt it answers in
     When a session that answers for part 12 in the attempt 3 hands its answer over
@@ -34,6 +52,21 @@ Feature: an answer of Claude travels whole from its session to the job that publ
     When the workflows of the two reviews are read
     Then each session is followed by the program that keeps its answer, and hands that file over
     And no review reads the answer as an output of the action
+
+  Scenario Outline: a part whose session <gives> has no answer, and its session is one that failed: <review>
+    The first of the two sessions answers. The comment names the part, and "Re-run failed jobs" starts its session again.
+    When the second of the two sessions of the <review> <gives>, and what both handed over is published
+    Then the first session is a success and the second a failure
+    And the one comment says that part 2 of 2 has no answer, and the review gives no verdict
+
+    Examples:
+      | review          | gives                              |
+      | review          | gives no structured output         |
+      | review          | quotes a credential                |
+      | review          | gives a verdict of its own         |
+      | security review | gives no structured output         |
+      | security review | quotes a credential                |
+      | security review | names no findings                  |
 
   Scenario: 1000 findings of the security review are all posted, in comments GitHub takes
     When the security review posts 1000 findings

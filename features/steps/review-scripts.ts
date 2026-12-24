@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { withInput } from '@architect-os/sandbox/child-input';
+import { conclusionWithoutAnswer } from '../support/session-answer.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -89,6 +90,13 @@ const ENDS = {
   late: { conclusion: 'timed_out', notes: [] },
   lost: { conclusion: 'cancelled', notes: [] },
   never: { conclusion: 'skipped', notes: [] },
+  /** Its model ran to the end and gave no answer: the program that keeps the answer says how the session ended. */
+  silent: {
+    get conclusion() {
+      return conclusionWithoutAnswer('claude-review');
+    },
+    notes: [],
+  },
 } as const;
 type End = keyof typeof ENDS;
 /** The sessions that each attempt of a run started, by the number of their part; the first attempt starts them all. */
@@ -252,6 +260,9 @@ const RETRY: Record<string, Swept> = {
   'one part stopped on the rate limit and another lost its machine': {
     attempts: [{ 1: 'answered', 2: 'limited', 3: 'lost' }],
   },
+  'one part stopped on the rate limit and another gave no answer': {
+    attempts: [{ 1: 'answered', 2: 'limited', 3: 'silent' }],
+  },
   'one part stopped on the rate limit and another failed for good at attempt 4': {
     attempts: [
       { 1: 'answered', 2: 'limited', 3: 'limited' },
@@ -271,6 +282,16 @@ const RETRY: Record<string, Swept> = {
   },
   'a part that waited for the rate limit failed for good at attempt 2': {
     attempts: [{ 1: 'answered', 2: 'limited' }, { 2: 'refused' }],
+    wait: again(2),
+  },
+  'a part that waited for the rate limit gave no answer at attempt 2': {
+    attempts: [{ 1: 'answered', 2: 'limited' }, { 2: 'silent' }],
+    // The job that publishes them succeeds: the run ends as its sessions did.
+    run: {
+      get conclusion() {
+        return ENDS.silent.conclusion;
+      },
+    },
     wait: again(2),
   },
   'its parts answered after a wait, and what publishes them failed': {
