@@ -179,10 +179,11 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "git.log"), "
     file.write(json.dumps({"args": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
 os.execv(${JSON.stringify(real)}, ["git", *sys.argv[1:]])
 `;
-/** The `git` of the machine, whose server answers so. */
+/** The `git` of the machine, whose server answers so, after a byte that is no text. */
 const FAILING_GIT = (real: string, said: string): string => `#!/usr/bin/env python3
 import os, sys
 if "fetch" in sys.argv:
+    sys.stderr.buffer.write(b"\\xff")
     sys.exit(${JSON.stringify(said)})
 os.execv(${JSON.stringify(real)}, ["git", *sys.argv[1:]])
 `;
