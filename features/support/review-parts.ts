@@ -42,7 +42,7 @@ export const REVIEWS: Record<string, Shape> = {
     published:
       "!cancelled() && needs.input.result != 'skipped' && (needs.input.result != 'success' || " +
       "needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')",
-    ended: { INPUT: '${{ needs.input.result }}' },
+    ended: { INPUT: '${{ needs.input.result }}', SESSIONS: '${{ needs.security-review.result }}' },
   },
 };
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';

@@ -205,6 +205,7 @@ function postAll(
   publisher: string,
   answers: Parameters<typeof answersOf>[1][],
   refuses = 0,
+  told: Record<string, string> = {},
 ): void {
   const root = folder(world);
   mkdirSync(join(root, 'bin'));
@@ -232,6 +233,7 @@ function postAll(
       INPUT_COMPLETE: 'true',
       GH_TOKEN: 'a-token-of-nobody',
       ...answersOf(world, ...answers),
+      ...told,
       GITHUB_OUTPUT: join(root, 'output'),
       GITHUB_STEP_SUMMARY: join(root, 'summary'),
     },
@@ -294,6 +296,30 @@ Then('both findings are posted once, and the comment names "{}" as not read', fu
     [...body.matchAll(/No answer could be published for (.+) of the pull request/g)].map(([, part]) => part),
     unread === 'no part' ? [] : [unread],
   );
+});
+When(
+  'the security review finds {int} of 2 parts to blame and its sessions end {string}',
+  function (count: number, ended: string) {
+    const blamed = JSON.stringify({ findings: many(count) });
+    postAll(this, SECURITY, [blamed, findings()], 0, { SESSIONS: ended });
+  },
+);
+const SAYS: Record<string, string> = {
+  'nothing found': '\nNo security finding passed the filter.\n',
+  'the finding': '\n**1. HIGH** `injection` `src/file-1.ts:1`',
+  'not whole, nothing found':
+    '\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n' +
+    '\nNo security finding passed the filter in the answers that there are.\n',
+  'not whole, the finding':
+    '\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n' +
+    '\n**1. HIGH** `injection` `src/file-1.ts:1`',
+};
+Then('its comment says: {string}', function (says: string) {
+  const [body = '', ...others] = postedAnswer(this).bodies;
+  assert.deepEqual(others, []);
+  // Right under the heading, and nothing before it.
+  const [, read = ''] = body.split('(docs/infrastructure.md).\n');
+  assert.ok(read.startsWith(SAYS[says] ?? '\0'), body.slice(0, 600));
 });
 When('the security review posts a finding of {int} characters', function (length: number) {
   post(this, SECURITY, { findings: [finding(1, numbers(length))] });

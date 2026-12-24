@@ -288,6 +288,7 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
   assert.equal(post?.run, `python3 -I ${CONFIG_PATH}/${PUBLISHER} post`);
   assert.deepEqual(post?.env, {
     INPUT: '${{ needs.input.result }}',
+    SESSIONS: '${{ needs.security-review.result }}',
     PARTS: '${{ needs.input.outputs.parts }}',
     ANSWERS: '${{ runner.temp }}/model-answer',
     GH_TOKEN: '${{ github.token }}',
@@ -890,6 +891,7 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
         GITHUB_STEP_SUMMARY: summary,
         RUN_URL: 'https://github.com/owner/repo/actions/runs/42',
         INPUT: 'success',
+        SESSIONS: 'success',
         PARTS: '[1]',
         ANSWERS: join(dir, 'answers'),
         ...env,

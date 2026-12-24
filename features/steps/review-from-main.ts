@@ -1812,19 +1812,19 @@ const UNANSWERED: Record<string, { says: string; summary: string; ends?: string 
   'the input could not be written': {
     says:
       'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
-      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+      'job that writes it says why. When the pull request has a newer commit, its own run judges that one.\n',
     summary:
       'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
-      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+      'job that writes it says why. When the pull request has a newer commit, its own run judges that one.\n',
     ends: `\n${LINK}\n`,
   },
   'the job of the input got no machine': {
     says:
       'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
-      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+      'job that writes it says why. When the pull request has a newer commit, its own run judges that one.\n',
     summary:
       'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
-      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+      'job that writes it says why. When the pull request has a newer commit, its own run judges that one.\n',
     ends: `\n${LINK}\n`,
   },
 };

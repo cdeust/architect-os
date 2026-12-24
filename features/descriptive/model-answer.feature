@@ -53,6 +53,19 @@ Feature: an answer of Claude travels whole from its session to the job that publ
       | gives no answer            | part 1 of 2 |
       | answers at last            | no part     |
 
+  Scenario Outline: a session of the security review that ended "<result>" is said beside what the others found
+    What it answered before is still there, and says nothing of the session that failed since.
+    When the security review finds <count> of 2 parts to blame and its sessions end "<result>"
+    Then its comment says: "<says>"
+
+    Examples:
+      | result    | count | says                        |
+      | success   | 0     | nothing found               |
+      | success   | 1     | the finding                 |
+      | failure   | 0     | not whole, nothing found    |
+      | failure   | 1     | not whole, the finding      |
+      | cancelled | 0     | not whole, nothing found    |
+
   Scenario: a finding longer than a comment is posted whole, and no piece of it leaves its code span
     When the security review posts a finding of 200000 characters
     Then every comment holds at most 65536 characters

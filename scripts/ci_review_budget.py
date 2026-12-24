@@ -5,9 +5,9 @@ Runs from the checkout of the default branch's commit, in the first job of claud
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
 is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
-open pull request of this repository whose head it is and whose author the repository trusts (ci_review_runs.py,
-`pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no draft, not
-Dependabot's). Without one, no review runs, and no model is called.
+open pull request whose head it is and that a review can be asked for, by the proved table of rattle/review_request
+(ci_review_runs.py, `pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no
+draft, not Dependabot's). Without one, no review runs, and no model is called.
 
 It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A model call is
 spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):

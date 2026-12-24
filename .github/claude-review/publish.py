@@ -83,7 +83,7 @@ NO_ANSWER = "There is no answer that can be published{}: this review gives no ve
 FAILED = "A session failed the last time it was started: this review gives no verdict.\n"
 NO_INPUT = (
     "What the sessions were to read could not be written this time, so no session read anything: the log of the job that "
-    "writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+    "writes it says why. When the pull request has a newer commit, its own run judges that one.\n"
 )
 SHA = re.compile(r"[0-9a-f]{40}")
 # What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull

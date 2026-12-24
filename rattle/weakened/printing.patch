@@ -4,12 +4,13 @@ Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
+Refused: review_request/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
 
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -237,3 +237,4 @@
+@@ -250,3 +250,4 @@
  {
 -    print(&table())
 -}
@@ -37,6 +38,15 @@ Refused: scan_rhythm/proofs/Lib.antt
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
 @@ -494,3 +494,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -246,3 +246,4 @@
  {
 -    print(&table())
 -}

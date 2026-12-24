@@ -77,6 +77,7 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # the author, so that neither an account nor another App under this name is taken for it (docs/design/journal/404.md).
 # source: https://api.github.com/users/aos-livraison-cdeust%5Bbot%5D
 DELIVERY_APP = {"login": "aos-livraison-cdeust[bot]", "id": 366754102, "type": "Bot"}
+DEPENDABOT = "dependabot[bot]"
 # The job of claude-review.yml that publishes, and the step of it that GitHub marks in success for each verdict.
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
@@ -163,19 +164,35 @@ def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
     return found
 
 
-def trusted(pull: Record) -> bool:
-    """True for an author the repository trusts: an association it granted, or its delivery App."""
+def is_candidate(pull: Record, repo: str, head: str) -> bool:
+    """Whether a review can be asked for this pull request (`candidate` of rattle/review_request), by what GitHub says of
+    it and of its author. One that is no candidate is as if it were not there."""
     author = {"login": pull.get("author"), "id": pull.get("author_id"), "type": pull.get("author_type")}
-    return pull.get("association") in TRUSTED or author == DELIVERY_APP
+    opener = decisions.decide(
+        "review_request",
+        "author",
+        trusted=pull.get("association") in TRUSTED,
+        its_app=author == DELIVERY_APP,
+        dependabot=author["login"] == DEPENDABOT,
+    )
+    answer = decisions.decide(
+        "review_request",
+        "candidate",
+        is_open=pull.get("state") == "open",
+        this_head=pull.get("head") == head,
+        from_here=pull.get("repo") == repo,
+        into_default=pull.get("base") == MAIN,
+        into_here=pull.get("base_repo") == repo,
+        admitted=opener == "admitted",
+    )
+    return bool(answer == "candidate")
 
 
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The open pull request of this repository into the default branch whose head is this commit, or None.
+    """The pull request that a request for a review of this commit is of, or None (`found` of rattle/review_request).
 
-    The trust rule of the reviews, in one place: a head in this repository, never a fork; an author the repository
-    trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
-    head is not counted, so it can neither get a review nor take one from a trusted pull request. None too when two
-    trusted pull requests share the head: the review would not know which one it speaks of.
+    With two candidates on the commit, the review would not know which one it speaks of. The pull request of a stranger
+    is none, so it can neither get a review nor take one from another pull request.
     """
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
@@ -185,21 +202,11 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         "author: .user.login, author_id: .user.id, author_type: .user.type, association: .author_association}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    pulls = [
-        pull
-        for pull in rows(text)
-        if pull.get("state") == "open"
-        and pull.get("head") == head
-        and pull.get("repo") == repo
-        and pull.get("base") == MAIN
-        and pull.get("base_repo") == repo
-        and trusted(pull)
-    ]
-    if len(pulls) != 1:
+    pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
+    ready = any(pull.get("draft") is False for pull in pulls)
+    if decisions.decide("review_request", "found", some=bool(pulls), several=len(pulls) > 1, ready=ready) != "one":
         return None
     pull = pulls[0]
-    if pull.get("draft") is not False or pull.get("author") == "dependabot[bot]":
-        return None
     if type(pull.get("number")) is not int or not isinstance(pull.get("created_at"), str):
         raise RunsError("protocol")
     if not isinstance(pull.get("branch"), str):
