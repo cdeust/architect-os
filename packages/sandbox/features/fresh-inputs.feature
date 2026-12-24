@@ -211,7 +211,6 @@ Feature: the fresh inputs of a step: the output a fresh session gives, what the 
         {"target":"a.feature","title":"An empty list"}
         {"target":"b.feature","title":"A \"quoted\" one"}
         ```
-
         """
       And what two fresh sessions could not reach is kept in their order
 

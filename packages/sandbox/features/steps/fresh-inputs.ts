@@ -278,7 +278,7 @@ Then(
   'the fresh request for {int} inputs, once {string} and {string} are invented, ends with:',
   function (count: number, one: string, other: string, text: string) {
     const request = renderFreshRequest(count, 'c0', [invented(one), invented(other)]);
-    assert.equal(request, `${renderFreshRequest(count, 'c0')}${text}\n`);
+    assert.equal(request, `${renderFreshRequest(count, 'c0')}\n${text}\n`);
   },
 );
 
