@@ -47,6 +47,13 @@ Feature: the change of a pass, read once by the host and given to what judges it
       Then they include "profiles/checker.json"
       And they include none of "change-check.mjs git-closed.json src/change-check.ts"
 
+    Scenario: the launcher freezes the program when one check of several plays it
+      When I take the launcher files of a step with the checks:
+        | command                                          |
+        | ["npm","test"]                                   |
+        | ["node","${launcher}/change-check.mjs","compile"] |
+      Then they include "change-check.mjs git-closed.json profiles/checker.json src/change-check.ts"
+
     Scenario: the frozen copy of the launcher holds the program, which runs from there
       When the launcher freezes the files of a step with the check '["node","${launcher}/change-check.mjs","witness"]'
       And the frozen program is started on "witness" with the input '{"outputBytes":4000}'
@@ -80,7 +87,23 @@ Feature: the change of a pass, read once by the host and given to what judges it
       Then the input of the fake sandbox is ended
       And the input of the fake sandbox holds "the facts"
 
+    Scenario: a real check that is given nothing reads nothing
+      Given a fake sandbox runner whose limit is scheduled by hand
+      When I start the real check "npm test" in "/work" with the limit of 7 seconds
+      And the fake sandbox exits with the code 0
+      And I wait for the real check
+      Then the input of the fake sandbox is ended
+      And the input of the fake sandbox holds ""
+
   Rule: one reading, after the build, for every check and every review, and the pass commits that tree
+
+    Scenario: the real step reads the change of the worktree it runs in
+      Given a linked worktree whose commit holds "kept.txt" and "gone.txt"
+      When "gone.txt" is removed from it and "new.txt" is written in it
+      Then the change the real step reads there, from that commit, is:
+        | status | path     |
+        | D      | gone.txt |
+        | A      | new.txt  |
 
     Scenario: each check and each review gets the change of the starting commit, read before them
       Given a step folder
@@ -145,6 +168,14 @@ Feature: the change of a pass, read once by the host and given to what judges it
     Scenario: a build that did not complete has no change read
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types" and the reviews "a=claude-opus-5-5"
+      And the build session writes the fixture "result-error.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the change was read 0 times
+
+    Scenario: a build that did not complete is refused as such when a criterion names a check
+      Given a step folder
+      And the Step binds its acceptance criterion to the second of two checks
       And the build session writes the fixture "result-error.jsonl"
       When I run the step with the arguments "<folder>"
       Then the step exits with 1

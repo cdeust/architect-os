@@ -3,14 +3,22 @@
 import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withInput } from '../../src/child-input.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { checkSchema, parseStepFile } from '../../src/step-file.js';
-import { checkInput, checkVariables, launcherFiles, reviewBrief } from '../../src/step-tool.js';
+import {
+  checkInput,
+  checkVariables,
+  launcherFiles,
+  reviewBrief,
+  stepDependencies,
+} from '../../src/step-tool.js';
+import type { CodeProcess } from '../../src/code-tool.js';
 import type { ChangedFile, TreeChange } from '../../src/tree-fingerprint.js';
+import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, PKG, stored, Then, When } from './helpers.js';
 import { startingCommit, stepChange } from './step-tool.js';
 
@@ -55,17 +63,25 @@ Then('the host gives it nothing on its input, for a change of the file {string}'
 // --- what the program of the launcher is given --------------------------------------------------------------
 
 const read = (file: string) => readFileSync(join(PKG, file), 'utf8');
-const filesOf = (command: string) =>
+const filesOf = (...commands: string[]) =>
   launcherFiles(
     read,
     parseStepFile({
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 60 },
-      checks: [{ name: 'judge', command: JSON.parse(command) as string[], limitSeconds: 60 }],
+      checks: commands.map((command, at) => ({
+        name: `judge-${at}`,
+        command: JSON.parse(command) as string[],
+        limitSeconds: 60,
+      })),
     }),
   );
 
 When('I take the launcher files of a step with the check {string}', function (command: string) {
   this.state['launcher'] = filesOf(command);
+});
+
+When('I take the launcher files of a step with the checks:', function (table: DataTable) {
+  this.state['launcher'] = filesOf(...table.hashes().map(({ command }) => command!));
 });
 
 Then('they include {string}', function (names: string) {
@@ -163,6 +179,39 @@ Given('the check {int} changes the tree of the worktree', function (n: number) {
 Given('the review sessions change the tree of the worktree', function () {
   const { change, writeFile } = stepChange(this);
   change.onReview = () => void writeFile();
+});
+
+Given('a linked worktree whose commit holds {string} and {string}', function (first: string, second: string) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-step-change-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const checkout = join(root, 'checkout');
+  const worktree = join(checkout, '.claude', 'worktrees', 'step');
+  mkdirSync(checkout);
+  gitInFixture(checkout, ['init', '-q']);
+  for (const name of [first, second]) writeFileSync(join(checkout, name), `${name}\n`);
+  commitAllInFixture(checkout, 'the start');
+  gitInFixture(checkout, ['worktree', 'add', '-q', '--detach', worktree]);
+  this.state['worktree'] = worktree;
+});
+
+When('{string} is removed from it and {string} is written in it', function (gone: string, added: string) {
+  const worktree = stored<string>(this, 'worktree');
+  rmSync(join(worktree, gone));
+  writeFileSync(join(worktree, added), 'new\n');
+});
+
+Then('the change the real step reads there, from that commit, is:', function (table: DataTable) {
+  const worktree = stored<string>(this, 'worktree');
+  const start = gitInFixture(worktree, ['rev-parse', 'HEAD']).trim();
+  const deps = stepDependencies({
+    argv: ['node', 'step.ts'],
+    env: { INIT_CWD: worktree },
+    cwd: () => PKG,
+  } as unknown as CodeProcess);
+  const { files, ...read } = deps.change(start);
+  assert.deepEqual(files, table.hashes());
+  gitInFixture(worktree, ['add', '-A']);
+  assert.deepEqual(read, { start, tree: gitInFixture(worktree, ['write-tree']).trim() });
 });
 
 Then('the change was read 1 time, from the commit the step started from', function () {
