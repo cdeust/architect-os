@@ -2,7 +2,7 @@
 
 `rattle/` proves what each table of `rattle/tables` says for every combination of the facts, and that this rule of
 reading gives back the decision itself: the answer is what follows the first line that begins with the name of the
-decision and its cells.
+decision and its cells. tools/watch/src/infrastructure/decision-table.ts reads them by the same rule.
 
 Only the standard library: the jobs that import it install nothing.
 """

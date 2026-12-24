@@ -1,0 +1,62 @@
+-- What a caller of GitHub guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.github_wait.specs use keeps_reset, keeps_retry_after, patience, wait
+from Rattle.github_wait.types use Answer, Budget, Longer, Never, Shortly, Waits
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A time that a limit names is waited for, whatever else the answer says.
+pub retry_after_is_kept : (it : Answer)
+    → it.answered ≡ true
+    → it.server_error ≡ false
+    → it.limit ≡ true
+    → it.retry_after ≡ true
+    → keeps_retry_after (wait it) ≡ true
+retry_after_is_kept it answered no_error limit named = grind_qf
+
+pub reset_is_kept : (it : Answer)
+    → it.answered ≡ true
+    → it.server_error ≡ false
+    → it.limit ≡ true
+    → it.spent ≡ true
+    → keeps_reset (wait it) ≡ true
+reset_is_kept it answered no_error limit spent = grind_qf
+
+-- So is the one that a server names while it fails.
+pub failing_server_is_heard : (it : Answer)
+    → it.answered ≡ true
+    → it.server_error ≡ true
+    → it.retry_after ≡ true
+    → keeps_retry_after (wait it) ≡ true
+failing_server_is_heard it answered error named = grind_qf
+
+-- A limit is never asked again shortly.
+pub limit_is_not_hurried : (it : Answer)
+    → it.answered ≡ true
+    → it.server_error ≡ false
+    → wait it ≡ Shortly
+    → ⊥
+limit_is_not_hurried it answered no_error is = grind_qf
+
+-- A limit without a time is one that the status or the message names, and no time was there to keep.
+pub longer_has_no_time : (it : Answer)
+    → wait it ≡ Longer
+    → (it.limit ≡ true) × (it.retry_after ≡ false) × (it.spent ≡ false)
+      × ((it.too_many ≡ true) ⊎ (it.names_a_limit ≡ true))
+longer_has_no_time it is = grind_qf
+
+-- An answer that is no is final: neither an error of the server nor a limit.
+pub no_is_final : (it : Answer)
+    → it.answered ≡ true
+    → it.server_error ≡ false
+    → it.limit ≡ false
+    → wait it ≡ Never
+no_is_final it answered no_error no_limit = grind_qf
+
+pub never_is_an_answer : (it : Answer) → wait it ≡ Never → (it.answered ≡ true) × (it.server_error ≡ false)
+never_is_an_answer it is = grind_qf
+
+-- A wait is made whole, or the call gives up.
+pub waits_whole : (it : Budget) → patience it ≡ Waits → (it.asked_again ≡ true) × (it.fits ≡ true)
+waits_whole it is = grind_qf

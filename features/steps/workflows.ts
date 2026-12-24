@@ -96,6 +96,10 @@ const CALLED: Record<string, string | string[]> = {
   'gate-run.yml': [GATE_LANE_CALL, GATE_PROOF_CALL],
   // The draft that reverts a commit (docs/design/journal/406.md).
   'bands.yml': './.github/workflows/pull-request-delivery.yml',
+  // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
+  'codebase-scan.yml': './.github/workflows/codebase-scan-part.yml',
+  'codebase-scan-part.yml': './.github/workflows/codebase-scan-report.yml',
+  'codebase-scan-report.yml': './.github/workflows/codebase-scan-publish.yml',
 };
 
 export function workflow(text: string): Workflow {
@@ -1678,15 +1682,20 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
+  // It says that a flaw is in no alert (docs/design/journal/421.md).
+  'codebase-scan-part.yml': ['unsent'],
 };
 /**
- * The jobs that check out a tree to read it, for a model or for the proof of rattle/, and run no command of a package: a
- * closed list too.
+ * The jobs that check out a tree to read it, for a model, for a script of the standard library of Python or for the proof
+ * of rattle/, and run no command of a package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
   'gate-run.yml': ['gate-linux-admission', RECORDS],
   'gate-proof.yml': ['proof'],
   'bands.yml': ['diagnose'],
+  'codebase-scan-part.yml': ['scan', 'whole'],
+  'codebase-scan-report.yml': ['validate'],
+  'codebase-scan-publish.yml': ['alerts'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

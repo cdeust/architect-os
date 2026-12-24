@@ -112,7 +112,7 @@
       "number": 7,
       "name": "Reflect",
       "commands": ["reflect", "step:next", "step:cost", "watch"],
-      "owners": ["packages/sandbox", "reflection", "tools/watch"],
+      "owners": ["packages/sandbox", "reflection", "tools/watch", "rattle"],
       "practices": [
         {
           "name": "Closing the loop",

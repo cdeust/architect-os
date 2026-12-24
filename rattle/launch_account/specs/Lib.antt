@@ -1,0 +1,54 @@
+-- Whether a command that `aos` admits may start under the account that asks for it.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.launch_account.types use
+    Account, BeginsAgain, GoesOn, Launch, Refused
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub launch : Account → Launch
+launch it =
+    cond it.told
+      (cond it.exempt (cond it.gives_up BeginsAgain Refused) GoesOn)
+      (cond it.superuser Refused GoesOn)
+
+-- The modes of files bind the account: by its privileges where the host tells them, by its number elsewhere.
+abbrev pub is_bound : Account → Bool
+is_bound it = cond it.told (cond it.exempt false true) (cond it.superuser false true)
+
+-- ---- The table
+
+abbrev pub launch_name : Launch → List ℕ
+launch_name GoesOn = ascii "goes_on"
+launch_name BeginsAgain = ascii "begins_again"
+launch_name Refused = ascii "refused"
+
+abbrev pub launch_cells : Account → List Bool
+launch_cells it = [ it.told, it.exempt, it.superuser, it.gives_up ]
+
+abbrev pub launch_of : (cells : List Bool) → Account
+launch_of cells = record {
+  told = get_or cells 0 false;
+  exempt = get_or cells 1 false;
+  superuser = get_or cells 2 false;
+  gives_up = get_or cells 3 false;
+}
+
+abbrev pub launch_answer : (cells : List Bool) → List ℕ
+launch_answer cells = launch_name (launch (launch_of cells))
+
+abbrev pub launch_section : Section
+launch_section = record {
+  name = ascii "launch\t";
+  title = ascii "told\texempt\tsuperuser\tgives_up\tanswer";
+  columns = 4;
+  answer = launch_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ launch_section ]

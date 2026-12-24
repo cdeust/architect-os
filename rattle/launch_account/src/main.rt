@@ -1,0 +1,112 @@
+//! Whether a command that `aos` admits may start under the account that asks for it, decided for every combination of
+//! what the host says of that account.
+//!
+//! A refusal of the host that rests on the mode of a file says nothing to an account that the modes do not bind.
+//! source: capabilities(7): CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH are what passes over the modes in Linux.
+//!
+//! `launch` is proved to be `specs.launch`. `proofs/Properties.antt` says what it amounts to: a command starts exactly
+//! when the modes bind its account, and `aos` begins again once at most. `main` is proved to write `specs.table`
+//! and nothing else. `rattle/tables/launch_account.tsv` is that output: tools/runtime/account.sh reads each decision
+//! from there (docs/design/journal/436.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What `aos` does next.
+#[derive(Clone, Copy)]
+pub enum Launch {
+    /// The modes bind the account.
+    GoesOn,
+    /// It gives up the exemption, for itself and all that it starts, and asks again.
+    BeginsAgain,
+    Refused,
+}
+
+/// What the host says of the account.
+#[derive(Clone, Copy)]
+pub struct Account {
+    /// Linux says which privileges the process has.
+    told: bool,
+    /// One of them passes over the modes.
+    exempt: bool,
+    /// Its number is 0.
+    superuser: bool,
+    /// Both privileges were taken away from a trial command.
+    gives_up: bool,
+}
+
+#[total]
+pub fn launch(it: Account) -> Launch
+    ensures { result ≡ specs.launch it }
+{
+    if !it.told {
+        return if it.superuser { Launch::Refused } else { Launch::GoesOn };
+    }
+    if !it.exempt {
+        return Launch::GoesOn;
+    }
+    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
+}
+
+#[total]
+fn launch_name(it: Launch) -> &'static str
+    ensures { result.now ≡ specs.launch_name it }
+{
+    match it {
+        Launch::GoesOn => "goes_on",
+        Launch::BeginsAgain => "begins_again",
+        Launch::Refused => "refused",
+    }
+}
+
+struct LaunchTable;
+
+impl Decision for LaunchTable {
+    ghost name = { specs.launch_section.name };
+    ghost title = { specs.launch_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.launch_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "launch\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "told\texempt\tsuperuser\tgives_up\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        launch_name(launch(Account {
+            told: cells[0],
+            exempt: cells[1],
+            superuser: cells[2],
+            gives_up: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<LaunchTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

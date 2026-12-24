@@ -1,14 +1,32 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
 Refused: gate_admission/src/main.rt
+Refused: github_wait/src/main.rt
+Refused: launch_account/src/main.rt
 Refused: proof_record/src/main.rt
+Refused: scan_report/src/main.rt
+Refused: scan_rhythm/src/main.rt
 
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -51,3 +51,3 @@
+@@ -53,3 +53,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
+ }
+--- a/github_wait/src/main.rt
++++ b/github_wait/src/main.rt
+@@ -71,3 +71,3 @@
+     if it.retry_after {
+-        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
++        return Wait::RetryAfter;
+     }
+--- a/launch_account/src/main.rt
++++ b/launch_account/src/main.rt
+@@ -48,3 +48,3 @@
+     }
+-    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
++    Launch::BeginsAgain
  }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
@@ -16,4 +34,18 @@ Refused: proof_record/src/main.rt
  {
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
 +    if it.this_kind && it.this_signer && it.this_run && it.these_commits { Receipt::Kept } else { Receipt::PassedOver }
+ }
+--- a/scan_report/src/main.rt
++++ b/scan_report/src/main.rt
+@@ -193,3 +193,3 @@
+ {
+-    if it.some_unjudged || it.some_new { Pass::Again } else { Pass::Clean }
++    if it.some_new { Pass::Again } else { Pass::Clean }
+ }
+--- a/scan_rhythm/src/main.rt
++++ b/scan_rhythm/src/main.rt
+@@ -127,3 +127,3 @@
+ {
+-    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
++    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
  }

@@ -12,7 +12,7 @@ import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
  * (examples/pr-review-comprehensive.yml at 92108e37: `track_progress`, the comment tools of the action), and
  * this repository keeps it stricter: Claude Code restricted by managed settings and a hook that guards each comment,
  * installed by a trusted step from the commit of the run; no shell; a diff written by a trusted step; the action
- * pinned once for the four workflows that use it. The budget job and the step names stay, since the resolver and
+ * pinned once for the six workflows that use it. The budget job and the step names stay, since the resolver and
  * scripts/ci_review_budget.py read them.
  */
 const WORKFLOW = '.github/workflows/claude-review.yml';
@@ -325,11 +325,11 @@ Then(
   },
 );
 
-Then('the four workflows that use the action pin it to one commit', function () {
+Then('the six workflows that use the action pin it to one commit', function () {
   const pins = workflowTexts().flatMap(({ file, text }) =>
     actionsOf(parse(text) as RawWorkflow).map(({ steps, at }) => ({ file, uses: steps[at]?.['uses'] })),
   );
-  assert.equal(new Set(pins.map(({ file }) => file)).size, 4, 'the workflow files that run the action');
+  assert.equal(new Set(pins.map(({ file }) => file)).size, 6, 'the workflow files that run the action');
   for (const { file, uses } of pins) assert.equal(uses, ACTION_PIN, `${file} pins another commit`);
 });
 
@@ -728,6 +728,10 @@ export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
 const READ = "steps.diff.outputs.refused == 'false'";
 /** The condition of the engine of the security review: after the credential, its settings, its proof and a read input. */
 export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
+/** The conditions of the two sessions of the scan: a part still to read, and something to judge (journal §421). */
+const SCAN_DUE = "steps.due.outputs.read == 'true'";
+const SCAN_WAITS = `${SCAN_DUE} && ${WAITS}`;
+const JUDGE_WAITS = `${SCAN_DUE} && inputs.none == 'false' && ${WAITS}`;
 const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
@@ -752,28 +756,51 @@ const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 /** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]';
+/** What the rule holds of the action of one file. */
+interface ActionShape {
+  directory: string;
+  path: string;
+  run: string;
+  /** The names of the checkout and of the installer of the managed settings, then the id and the name of the action. */
+  names: [string, string, string, string];
+  prompt: boolean;
+  /** The condition decided for the action of this file. */
+  waits: string;
+  inputs: Record<string, unknown>;
+}
+/** A session of the recurring scan: it reads the checkout and returns one JSON value, as the security review does. */
+const scanSession = (id: string, name: string, waits = WAITS): ActionShape => ({
+  names: ['Checkout the settings of this run', 'Restrict Claude Code to reading the checkout', id, name],
+  directory: '.github/claude-security-review',
+  path: 'scan-config',
+  run: script(
+    install('scan-config/.github/claude-security-review', 'managed-settings.json', '0644'),
+    'rm -rf scan-config',
+  ),
+  prompt: true,
+  waits,
+  inputs: {
+    ...SUBSCRIPTION,
+    github_token: '${{ github.token }}',
+    claude_args: lines(
+      '--strict-mcp-config',
+      '--permission-mode default',
+      '--tools "Read,Grep,Glob"',
+      '--allowedTools "Read,Grep,Glob"',
+      MODEL,
+      "--json-schema '${{ steps.schema.outputs.json }}'",
+    ),
+  },
+});
 /**
- * The four actions, by the name of their workflow file: the directory of their managed settings, where it is checked
+ * The actions, by the name of their workflow file: the directory of their managed settings, where it is checked
  * out, the command that installs it, the names of the steps, and every input of the action to the letter, but the
  * text of its prompt: whether the action has a prompt is written, and a prompt is a text that is not empty. The name selects
  * the entry, never the contents: a file cannot choose what it is compared with. The action keeps the last permission
  * mode it is given, in either spelling (`lastPermissionMode`, base-action/src/parse-sdk-options.ts at 92108e37), so
  * the arguments are compared whole, never searched.
  */
-export const ACTIONS: Record<
-  string,
-  {
-    directory: string;
-    path: string;
-    run: string;
-    /** The names of the checkout and of the installer of the managed settings, then the id and the name of the action. */
-    names: [string, string, string, string];
-    prompt: boolean;
-    /** The condition decided for the action of this file. */
-    waits: string;
-    inputs: Record<string, unknown>;
-  }
-> = {
+export const ACTIONS: Record<string, ActionShape> = {
   // The diagnosis of the control bands (journal §406): its tools are those of the tier in tools/watch/bands.yaml.
   'bands.yml': {
     names: [
@@ -804,6 +831,13 @@ export const ACTIONS: Record<
       ),
     },
   },
+  // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
+  'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part', SCAN_WAITS),
+  'codebase-scan-report.yml': scanSession(
+    'validation',
+    'Ask Claude to prove each finding wrong',
+    JUDGE_WAITS,
+  ),
   'claude.yml': {
     names: [
       'Checkout the settings of this run',
@@ -1139,7 +1173,7 @@ const MODE_BREAKS: Record<string, [(yaml: string) => string, RegExp]> = {
   'with managed settings from the default branch': [
     (yaml) =>
       yaml.replace(
-        / (review-config|claude-config|bands-config)\/(\.github\/\S+\/managed-settings\.json)/,
+        / (review-config|claude-config|bands-config|scan-config)\/(\.github\/\S+\/managed-settings\.json)/,
         ' $2',
       ),
     /^the step settings is not the installer written for this file$/,

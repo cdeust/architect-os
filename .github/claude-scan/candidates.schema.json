@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "line",
+          "quote",
+          "severity",
+          "category",
+          "description",
+          "exploit_scenario",
+          "recommendation"
+        ],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1 },
+          "quote": { "type": "string", "minLength": 1 },
+          "severity": { "enum": ["HIGH", "MEDIUM"] },
+          "category": {
+            "enum": [
+              "injection",
+              "authorization",
+              "credential",
+              "isolation",
+              "supply-chain",
+              "exposure",
+              "other"
+            ]
+          },
+          "description": { "type": "string", "minLength": 1 },
+          "exploit_scenario": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

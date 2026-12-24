@@ -3,9 +3,11 @@ import type { DataTable } from '@cucumber/cucumber';
 import { BandsRefusal } from '../../src/domain/bands.js';
 import type { GateJob, GateRun } from '../../src/domain/gate-runs.js';
 import type { CiRuns } from '../../src/domain/ports.js';
+import { decisionsOf } from '../../src/infrastructure/decision-table.js';
+import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { GithubCi } from '../../src/infrastructure/github-ci.js';
 import { InMemoryCi, type HeldRun } from '../../src/infrastructure/in-memory-ci.js';
-import { Given, Then, When, type Request } from './support.js';
+import { Given, REPOSITORY, Then, When, type Request } from './support.js';
 
 const ACTIONS = 'https://api.github.com/repos/cdeust/architect-os/actions';
 
@@ -25,6 +27,7 @@ export function heldRun(
     id,
     workflow,
     createdAt,
+    updatedAt: completedAt,
     sha: shaOf(id),
     repository: 'cdeust/architect-os',
     branch: 'main',
@@ -38,6 +41,7 @@ export function heldRun(
       attempt: index + 1,
       conclusion,
       runner: 7,
+      startedAt: createdAt,
       completedAt,
       steps: [{ name: 'Gate', conclusion }],
     })),
@@ -52,6 +56,7 @@ const wireRun = (run: GateRun) => ({
   head_repository: run.repository === '' ? null : { full_name: run.repository, id: 7 },
   event: run.event,
   created_at: run.createdAt,
+  updated_at: run.updatedAt,
   status: run.status,
   conclusion: run.conclusion,
   run_attempt: run.attempts,
@@ -62,6 +67,7 @@ const wireJob = (job: GateJob) => ({
   run_attempt: job.attempt,
   conclusion: job.conclusion,
   runner_id: job.runner === 0 ? null : job.runner,
+  started_at: job.startedAt,
   completed_at: job.completedAt,
   steps: job.steps.map((step) => ({ ...step, number: 1 })),
 });
@@ -83,8 +89,9 @@ export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): 
     const list = /^\/workflows\/([a-z-]+\.yml)\/runs$/.exec(path);
     if (list !== null) {
       const [from, to] = url.searchParams.get('created')!.split('..') as [string, string];
-      const day = (run: HeldRun) => run.createdAt.slice(0, 10);
-      const kept = runs.filter((run) => run.workflow === list[1] && day(run) >= from && day(run) <= to);
+      const kept = runs.filter(
+        ({ workflow, createdAt }) => workflow === list[1] && createdAt >= from && createdAt <= to,
+      );
       return page('workflow_runs', kept.map(wireRun).reverse());
     }
     const one = /^\/runs\/(\d+)\/(?:attempts\/(\d+)|jobs)$/.exec(path);
@@ -96,6 +103,21 @@ export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): 
     return page('jobs', run.jobs.map(wireJob));
   }) as typeof fetch;
 }
+
+const JOB = heldRun('1', 'codebase-scan.yml', '2026-03-02T10:00:00Z', ['success']).jobs[0]!;
+Given('a CI of the {word} adapter that kept a run of {int} jobs', function (adapter: string, count: number) {
+  const jobs = Array.from({ length: count }, (_, index) => ({ ...JOB, name: `part ${index}` }));
+  this.state['ci'] = build(adapter, [
+    heldRun('1', 'codebase-scan.yml', '2026-03-02T10:00:00Z', ['success'], { jobs }),
+  ]);
+});
+Then('it gives the {int} jobs of that run', async function (count: number) {
+  const jobs = await sceneOf(this).ci.jobs('1');
+  assert.deepEqual([jobs.length, new Set(jobs.map(({ name }) => name)).size], [count, count]);
+});
+
+const secondsAfter = (time: string, seconds: number): string =>
+  new Date(Date.parse(time) + seconds * 1000).toISOString().replace('.000Z', 'Z');
 
 interface CiScene {
   ci: CiRuns;
@@ -134,6 +156,7 @@ Given('a CI of the {word} adapter that kept these runs:', function (adapter: str
     attempt: 2,
     conclusion: 'cancelled',
     runner: 0,
+    startedAt: '2026-03-01T00:30:00Z',
     completedAt: null,
     steps: [],
   };
@@ -145,7 +168,7 @@ Given('a CI of the {word} adapter that kept these runs:', function (adapter: str
 
 Given('a CI of the {word} adapter that kept {int} runs on {string}', function (adapter, count: number, day) {
   const held = Array.from({ length: count }, (_, index) =>
-    heldRun(String(index + 1), 'gate-push.yml', `${day}T10:00:00Z`, ['success']),
+    heldRun(String(index + 1), 'gate-push.yml', secondsAfter(`${day}T10:00:00Z`, index), ['success']),
   );
   this.state['ci'] = build(adapter as string, held);
 });
@@ -170,8 +193,8 @@ Then(
       table.raw(),
     );
     assert.deepEqual(
-      runs.map(({ sha }) => sha),
-      runs.map(({ id }) => shaOf(id)),
+      runs.map(({ sha, updatedAt }) => [sha, updatedAt]),
+      runs.map(({ id, createdAt }) => [shaOf(id), secondsAfter(createdAt, 3600)]),
     );
   },
 );
@@ -191,6 +214,7 @@ Then(
   'the jobs of the run {int} are those of its two attempts, with their steps and their runners',
   async function (run: number) {
     const { ci } = sceneOf(this);
+    const startedAt = '2026-03-01T00:00:00Z';
     const completedAt = '2026-03-01T01:00:00Z';
     assert.deepEqual(await ci.jobs(String(run)), [
       {
@@ -198,6 +222,7 @@ Then(
         attempt: 1,
         conclusion: 'failure',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'failure' }],
       },
@@ -206,13 +231,31 @@ Then(
         attempt: 2,
         conclusion: 'success',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'success' }],
       },
-      { name: 'gate-macos', attempt: 2, conclusion: 'cancelled', runner: 0, completedAt: null, steps: [] },
+      {
+        name: 'gate-macos',
+        attempt: 2,
+        conclusion: 'cancelled',
+        runner: 0,
+        startedAt: '2026-03-01T00:30:00Z',
+        completedAt: null,
+        steps: [],
+      },
     ]);
   },
 );
+
+Then('its searches were:', function (table: DataTable) {
+  const asked = sceneOf(this).requests.map(({ url }) => new URL(url).searchParams);
+  const searches = asked.filter((query) => query.get('page') === '1').map((query) => query.get('created'));
+  assert.deepEqual(
+    searches,
+    table.raw().map((ends) => ends.join('..')),
+  );
+});
 
 Then(
   'it gives {int} different runs of {string} from {string} to {string}',
@@ -253,12 +296,35 @@ Then(
   },
 );
 
+Then(
+  'a run created while the pages of 150 are read is not in the list, and none of them is there twice',
+  async () => {
+    const held = Array.from({ length: 151 }, (_, index) =>
+      heldRun(String(index + 1), 'gate-push.yml', secondsAfter('2026-03-02T10:00:00Z', index), ['success']),
+    );
+    let asked = 0;
+    const growing = ((input: string, init: RequestInit) =>
+      fakeGithub(held.slice(0, asked++ === 0 ? 150 : 151))(input, init)) as typeof fetch;
+    const runs = await new GithubCi(growing, 'fixture', 1000).runs(
+      'gate-push.yml',
+      '2026-03-02',
+      '2026-03-02',
+    );
+    assert.deepEqual(
+      runs.map(({ id }) => Number(id)).sort((a, b) => a - b),
+      held.slice(0, 150).map(({ id }) => Number(id)),
+    );
+  },
+);
+
 const list = (total: unknown, runs: readonly unknown[]) => () =>
   Promise.resolve(new Response(JSON.stringify({ total_count: total, workflow_runs: runs })));
 const RUN = wireRun(heldRun('1', 'gate-push.yml', '2026-03-01T00:00:00Z', ['success']));
 const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with status 403': () => Promise.resolve(new Response('{}', { status: 403 })),
   'with status 404': () => Promise.resolve(new Response('{}', { status: 404 })),
+  'with status 429': () => Promise.resolve(new Response('{}', { status: 429 })),
+  'with status 502 and a page': () => Promise.resolve(new Response('<html>', { status: 502 })),
   'with a network error': () => Promise.reject(new TypeError('getaddrinfo private.invalid')),
   'nothing in time': ({ signal }) =>
     new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))),
@@ -272,7 +338,7 @@ const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with fewer runs than announced': list(2, [RUN]),
   'with more runs than announced': list(1, [RUN, RUN]),
   'with a full page, 50 announced': list(50, Array<unknown>(100).fill(RUN)),
-  'with 1001 results': list(1001, [RUN]),
+  'with 1001 results for one second': list(1001, [RUN]),
 };
 
 Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, refusal: string) => {
@@ -283,4 +349,133 @@ Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, r
     constructor: BandsRefusal,
     message: refusal,
   });
+});
+
+interface Waited {
+  waits: number[];
+  runs?: readonly GateRun[];
+  refusal?: unknown;
+}
+const LIMIT = JSON.stringify({
+  message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
+});
+/** One failure of GitHub: its status, its headers and its text, or nothing at all. */
+type Failure = readonly [status: number, headers?: string, text?: string] | null;
+const failure = (said: Failure): Promise<Response> => {
+  if (said === null) return Promise.reject(new TypeError('fetch failed'));
+  const [status, headers = '', text = '{}'] = said;
+  const lines = headers === '' ? [] : headers.split(', ').map((line) => line.split(': ') as [string, string]);
+  return Promise.resolve(new Response(text, { status, headers: lines }));
+};
+/** Asks for a list that GitHub gives after these failures, on a clock that the waits alone move. */
+async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
+  const waited: Waited = { waits: [] };
+  const from = Date.parse('2026-03-31T05:43:00Z');
+  const waiting = {
+    clock: () => new Date(waited.waits.reduce((sum, ms) => sum + ms, from)),
+    wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
+    decide: decisionsOf(new FsFiles(REPOSITORY), 'github_wait'),
+  };
+  const left = [...failures];
+  const answer = () => (left.length > 0 ? failure(left.shift()!) : list(1, [RUN])());
+  const ci = new GithubCi(answer as typeof fetch, 'fixture', 1000, waiting);
+  try {
+    waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
+  } catch (error) {
+    waited.refusal = error;
+  }
+  return waited;
+}
+When(
+  /^GitHub answers (?:(\d+) with "([^"]*)"( and a message that names the limit)?|nothing), (?:twice|(\d+) times?), to a job that waits$/,
+  async function (status: string | null, headers: string | null, named: string | null, times: string | null) {
+    const said: Failure = status === null ? null : [Number(status), headers!, named ? LIMIT : '{}'];
+    this.state['waited'] = await waitedFor(Array<Failure>(Number(times ?? 2)).fill(said));
+  },
+);
+/** What GitHub answers a job it goes on refusing, and the waits, in seconds, before the refusal. */
+const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
+  'a limit that says when, each time': {
+    failures: Array<Failure>(5).fill([403, 'retry-after: 900', LIMIT]),
+    waits: [900, 900, 900, 900],
+  },
+  'limits that say when and limits that do not': {
+    failures: [
+      [403, 'retry-after: 900', LIMIT],
+      [429],
+      [403, 'retry-after: 1500'],
+      [403, '', LIMIT],
+      [429, 'retry-after: 1021'],
+    ],
+    waits: [900, 60, 1500, 120],
+  },
+  'a limit that says when beside the limit of the hour': {
+    failures: [
+      [403, 'retry-after: 5400, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
+      [429, 'retry-after: 2'],
+    ],
+    waits: [5400],
+  },
+  'the limit of the hour, over each time': {
+    failures: Array<Failure>(1801).fill([403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000']),
+    waits: Array<number>(1800).fill(4),
+  },
+  'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [] },
+  nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(900).fill(4) },
+  'the limit of the hour, then one without a time': {
+    failures: [
+      [403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
+      ...Array<Failure>(7).fill([429]),
+    ],
+    waits: [1801, 60, 120, 240, 480, 960],
+  },
+};
+When('GitHub goes on answering {} to a job that waits', async function (what: string) {
+  const lasting = LASTING[what];
+  assert.ok(lasting !== undefined, `nothing GitHub answers is named "${what}"`);
+  this.state['waited'] = await waitedFor(lasting.failures);
+  this.state['expected'] = lasting.waits;
+});
+Then(
+  'the job waited no longer than it has, each wait a whole one, and the refusal is {string}',
+  function (refusal: string) {
+    const { waits, refusal: error } = this.state['waited'] as Waited;
+    assert.deepEqual(
+      waits,
+      (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
+    );
+    assert.ok(error instanceof BandsRefusal);
+    assert.equal(error.message, refusal);
+  },
+);
+Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
+  const { waits, runs } = this.state['waited'] as Waited;
+  assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);
+  assert.deepEqual(
+    runs?.map(({ id }) => id),
+    ['1'],
+  );
+});
+Then(
+  /^the job waited "(.*)" seconds, and has (?:the run|the refusal of status (\d+))$/,
+  function (seconds: string, status: string | null) {
+    const { waits, runs, refusal } = this.state['waited'] as Waited;
+    assert.deepEqual(
+      waits,
+      seconds
+        .split(' ')
+        .filter(Boolean)
+        .map((second) => Number(second) * 1000),
+    );
+    assert.deepEqual(
+      [runs?.map(({ id }) => id), (refusal as Error | undefined)?.message],
+      status === null ? [['1'], undefined] : [undefined, `METRIC_UNREAD: status ${status}`],
+    );
+  },
+);
+Then('the job did not wait, and the refusal is {string}', function (refusal: string) {
+  const { waits, refusal: error } = this.state['waited'] as Waited;
+  assert.deepEqual(waits, []);
+  assert.ok(error instanceof BandsRefusal);
+  assert.equal(error.message, refusal);
 });

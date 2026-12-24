@@ -1,0 +1,34 @@
+-- The entry `aos` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.launch_account.specs use
+    launch, launch_cells, launch_name, launch_of, launch_section, table
+from Rattle.launch_account.types use
+    Account, BeginsAgain, GoesOn, Launch, Refused
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+launch_name_fits : (it : Launch) → is_in_line (launch_name it) ≡ true
+launch_name_fits GoesOn = refl
+launch_name_fits BeginsAgain = refl
+launch_name_fits Refused = refl
+
+launch_fits : Fits launch_section
+launch_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      launch_name_fits (launch (launch_of cells)))
+
+pub reads_launch : (it : Account)
+    → read launch_section.name (launch_cells it) table
+      ≡ some (launch_name (launch it))
+reads_launch it =
+    reads_back
+      []
+      launch_section
+      []
+      (launch_cells it)
+      tt
+      launch_fits refl

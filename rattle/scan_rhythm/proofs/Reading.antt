@@ -1,0 +1,193 @@
+-- The reader of the scan gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.scan_rhythm.specs use
+    admission, admission_cells, admission_name, admission_of, admission_section, call, call_cells,
+    call_of, call_section, claim, claim_cells, claim_name, claim_of, claim_section, end, end_cells,
+    end_name, end_of, end_section, ending, ending_cells, ending_name, ending_of, ending_section,
+    origin, origin_cells, origin_name, origin_of, origin_section, reading_name, request,
+    request_cells, request_name, request_of, request_section, table, turn, turn_cells, turn_name,
+    turn_of, turn_section
+from Rattle.scan_rhythm.types use
+    Admission, Asked, Asking, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended,
+    Ending, Evidence, Free, Job, Leave, NoCall, NoEnd, NotAsked, Origin, Part, PassedOver, Read,
+    Reading, Request, Rival, Run, Taken, Turn, Waits, Whole
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+origin_name_fits : (it : Origin) → is_in_line (origin_name it) ≡ true
+origin_name_fits Counted = refl
+origin_name_fits PassedOver = refl
+
+reading_name_fits : (it : Reading) → is_in_line (reading_name it) ≡ true
+reading_name_fits Call = refl
+reading_name_fits NoCall = refl
+
+end_name_fits : (it : End) → is_in_line (end_name it) ≡ true
+end_name_fits Whole = refl
+end_name_fits DueAgain = refl
+
+ending_name_fits : (it : Ending) → is_in_line (ending_name it) ≡ true
+ending_name_fits Ended = refl
+ending_name_fits NoEnd = refl
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Due = refl
+turn_name_fits Waits = refl
+
+request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
+request_name_fits Asked = refl
+request_name_fits NotAsked = refl
+
+claim_name_fits : (it : Claim) → is_in_line (claim_name it) ≡ true
+claim_name_fits Taken = refl
+claim_name_fits Free = refl
+
+admission_name_fits : (it : Admission) → is_in_line (admission_name it) ≡ true
+admission_name_fits Read = refl
+admission_name_fits Leave = refl
+
+origin_fits : Fits origin_section
+origin_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      origin_name_fits (origin (origin_of cells)))
+
+call_fits : Fits call_section
+call_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reading_name_fits (call (call_of cells)))
+
+end_fits : Fits end_section
+end_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      end_name_fits (end (end_of cells)))
+
+ending_fits : Fits ending_section
+ending_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      ending_name_fits (ending (ending_of cells)))
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
+
+request_fits : Fits request_section
+request_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      request_name_fits (request (request_of cells)))
+
+claim_fits : Fits claim_section
+claim_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      claim_name_fits (claim (claim_of cells)))
+
+admission_fits : Fits admission_section
+admission_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      admission_name_fits (admission (admission_of cells)))
+
+pub reads_origin : (it : Run)
+    → read origin_section.name (origin_cells it) table
+      ≡ some (origin_name (origin it))
+reads_origin it =
+    reads_back
+      []
+      origin_section
+      [ call_section, end_section, ending_section, turn_section, request_section, claim_section,
+        admission_section ]
+      (origin_cells it)
+      tt
+      origin_fits refl
+
+pub reads_call : (it : Job)
+    → read call_section.name (call_cells it) table
+      ≡ some (reading_name (call it))
+reads_call it =
+    reads_back
+      [ origin_section ]
+      call_section
+      [ end_section, ending_section, turn_section, request_section, claim_section, admission_section
+        ]
+      (call_cells it)
+      ((refl, origin_fits), tt)
+      call_fits refl
+
+pub reads_end : (it : Evidence)
+    → read end_section.name (end_cells it) table
+      ≡ some (end_name (end it))
+reads_end it =
+    reads_back
+      [ origin_section, call_section ]
+      end_section
+      [ ending_section, turn_section, request_section, claim_section, admission_section ]
+      (end_cells it)
+      ((refl, origin_fits), ((refl, call_fits), tt))
+      end_fits refl
+
+pub reads_ending : (it : Closing)
+    → read ending_section.name (ending_cells it) table
+      ≡ some (ending_name (ending it))
+reads_ending it =
+    reads_back
+      [ origin_section, call_section, end_section ]
+      ending_section
+      [ turn_section, request_section, claim_section, admission_section ]
+      (ending_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), tt)))
+      ending_fits refl
+
+pub reads_turn : (it : Part)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      [ origin_section, call_section, end_section, ending_section ]
+      turn_section
+      [ request_section, claim_section, admission_section ]
+      (turn_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), tt))))
+      turn_fits refl
+
+pub reads_request : (it : Asking)
+    → read request_section.name (request_cells it) table
+      ≡ some (request_name (request it))
+reads_request it =
+    reads_back
+      [ origin_section, call_section, end_section, ending_section, turn_section ]
+      request_section
+      [ claim_section, admission_section ]
+      (request_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
+        turn_fits), tt)))))
+      request_fits refl
+
+pub reads_claim : (it : Rival)
+    → read claim_section.name (claim_cells it) table
+      ≡ some (claim_name (claim it))
+reads_claim it =
+    reads_back
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section ]
+      claim_section
+      [ admission_section ]
+      (claim_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
+        turn_fits), ((refl, request_fits), tt))))))
+      claim_fits refl
+
+pub reads_admission : (it : Attempt)
+    → read admission_section.name (admission_cells it) table
+      ≡ some (admission_name (admission it))
+reads_admission it =
+    reads_back
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section,
+        claim_section ]
+      admission_section
+      []
+      (admission_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
+        turn_fits), ((refl, request_fits), ((refl, claim_fits), tt)))))))
+      admission_fits refl

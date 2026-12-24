@@ -2,6 +2,7 @@
 // A run nobody let finish, a job no runner took and a dispatch for another commit judged nothing: they are counted
 // apart and said, never read as a pass or as a failure.
 import { BandsRefusal, type Metric } from './bands.js';
+import type { Decide } from './decision.js';
 
 export interface GateRun {
   readonly id: string;
@@ -11,6 +12,8 @@ export interface GateRun {
   readonly branch: string;
   readonly event: string;
   readonly createdAt: string;
+  /** When its last change was: a run can be started again long after it was created. */
+  readonly updatedAt: string;
   readonly status: string;
   /** The conclusion of the latest attempt; null while it runs. */
   readonly conclusion: string | null;
@@ -23,17 +26,37 @@ export interface GateJob {
   readonly conclusion: string | null;
   /** 0 when no runner took the job. */
   readonly runner: number;
+  readonly startedAt: string;
   readonly completedAt: string | null;
   readonly steps: readonly { readonly name: string; readonly conclusion: string | null }[];
 }
 
 /**
+ * The jobs that ran. "Re-run failed jobs" lists again, under the new attempt, the jobs it did not run: a copy ended
+ * when a job of an earlier attempt did, and it called nobody. A job that has not ended is no copy.
+ */
+export const jobsThatRan = (jobs: readonly GateJob[]): GateJob[] =>
+  jobs.filter(
+    ({ attempt, completedAt }) =>
+      completedAt === null || !jobs.some((job) => job.attempt < attempt && job.completedAt === completedAt),
+  );
+
+/**
  * Whether a run was started from the workflow file of the branch itself. A pull request may rewrite that file, and one
  * of a fork may come from a branch of the same name: GitHub lists such a run under the same workflow, and its author
- * chose what it says.
+ * chose what it says. `decide` is that of `rattle/scan_rhythm`.
  */
-export const madeBy = (run: GateRun, { repository, branch }: Metric, events: readonly string[]): boolean =>
-  run.repository === repository && run.branch === branch && events.includes(run.event);
+export const madeBy = (
+  decide: Decide,
+  run: GateRun,
+  { repository, branch }: Pick<Metric, 'repository' | 'branch'>,
+  events: readonly string[],
+): boolean =>
+  decide('origin', {
+    same_repository: run.repository === repository,
+    same_branch: run.branch === branch,
+    known_event: events.includes(run.event),
+  }) === 'counted';
 
 export type Unjudged = 'cancelled' | 'no-runner' | 'other-commit';
 export type Judgement =

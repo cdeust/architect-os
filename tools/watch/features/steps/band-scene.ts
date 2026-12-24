@@ -6,7 +6,7 @@ import { BANDS, LEDGER, METRIC, SPECIMENS } from '../../src/infrastructure/bands
 import type { HeldRun } from '../../src/infrastructure/in-memory-ci.js';
 import { runBandsJob, watchDependencies, type WatchDependencies } from '../../src/main.js';
 import { fakeGithub, heldRun } from './ci-runs.js';
-import { REPOSITORY, throwawayRoot, type WatchWorld } from './support.js';
+import { REPOSITORY, throwawayRoot, type Request, type WatchWorld } from './support.js';
 
 /** A throwaway repository, its fake GitHub and its clock, for the scenarios of the control bands. */
 
@@ -25,6 +25,11 @@ export interface BandScene {
   token: string | undefined;
   /** The part of an address GitHub answers with 404. */
   missing: string | undefined;
+  /** The seconds GitHub asks to wait before each of its first answers, and how long the last command waited. */
+  limited?: number[];
+  waited?: number[];
+  /** The addresses the last command asked GitHub for. */
+  asked: string[];
   code: number;
   out: string;
   err: string;
@@ -50,22 +55,38 @@ export function outputsOf({ root }: BandScene): Record<string, string> {
   );
 }
 
+/** What the programs of `rattle/` print, as the hosted jobs read it (docs/design/journal/430.md). */
+export const TABLES = ['rattle/tables/scan_rhythm.tsv', 'rattle/tables/github_wait.tsv'];
+
 export function newScene(world: WatchWorld): BandScene {
   const root = throwawayRoot(world);
-  for (const path of [BANDS, METRIC, LEDGER, SPECIMENS, intentFormPath()]) {
+  for (const path of [BANDS, METRIC, LEDGER, SPECIMENS, intentFormPath(), ...TABLES]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     cpSync(join(REPOSITORY, path), join(root, path));
   }
   mkdirSync(join(root, 'run/state'), { recursive: true });
-  const scene = { root, runs: [], token: 'fixture', missing: undefined, code: -1, out: '', err: '' };
+  const scene = {
+    root,
+    runs: [],
+    token: 'fixture',
+    missing: undefined,
+    asked: [],
+    code: -1,
+    out: '',
+    err: '',
+  };
   world.state['bands'] = scene;
   return scene;
 }
 
+/** The number of the next run. GitHub never gives one twice, even after a run is deleted. */
+export const nextRun = ({ runs }: Pick<BandScene, 'runs'>): string =>
+  String(Math.max(0, ...runs.map(({ id }) => Number(id))) + 1);
+
 /** Adds the runs of one day: one commit an hour, the first ones refused, and the first of these the last to end. */
 export function judge(scene: BandScene, day: string, refused: number, judged: number): void {
   for (let hour = 0; hour < judged; hour++) {
-    const id = String(scene.runs.length + 1);
+    const id = nextRun(scene);
     const conclusion = hour < refused ? 'failure' : 'success';
     const made = heldRun(id, 'gate-push.yml', `${day}T0${hour}:00:00Z`, [conclusion]);
     const completedAt = `${day}T${hour === 0 ? '10' : '09'}:00:00Z`;
@@ -100,13 +121,26 @@ export async function run(
     stdout: { write: (text: string) => (scene.out += text) },
     stderr: { write: (text: string) => (scene.err += text) },
   };
-  const github = fakeGithub(scene.runs);
-  const answer = ((input: string, init: RequestInit) =>
-    scene.missing !== undefined && input.includes(scene.missing)
-      ? Promise.resolve(new Response('{}', { status: 404 }))
-      : github(input, init)) as typeof fetch;
-  const deps = { ...watchDependencies(proc), root: scene.root, fetch: answer, clock: () => new Date(NOW) };
+  const requests: Request[] = [];
+  const github = fakeGithub(scene.runs, requests);
+  const answer = ((input: string, init: RequestInit) => {
+    if (scene.missing !== undefined && input.includes(scene.missing))
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    const after = scene.limited?.shift();
+    return after === undefined
+      ? github(input, init)
+      : Promise.resolve(new Response('{}', { status: 403, headers: { 'retry-after': String(after) } }));
+  }) as typeof fetch;
+  scene.waited = [];
+  const deps = {
+    ...watchDependencies(proc),
+    root: scene.root,
+    fetch: answer,
+    clock: () => new Date(NOW),
+    wait: (ms: number) => Promise.resolve(scene.waited!.push(ms)),
+  };
   scene.code = await start(proc, deps);
+  scene.asked = requests.map(({ url }) => url);
 }
 
 export const hostedEnv = ({ root }: BandScene): NodeJS.ProcessEnv => ({

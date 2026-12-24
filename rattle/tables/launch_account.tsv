@@ -1,0 +1,17 @@
+launch	told	exempt	superuser	gives_up	answer
+launch	0	0	0	0	goes_on
+launch	0	0	0	1	goes_on
+launch	0	0	1	0	refused
+launch	0	0	1	1	refused
+launch	0	1	0	0	goes_on
+launch	0	1	0	1	goes_on
+launch	0	1	1	0	refused
+launch	0	1	1	1	refused
+launch	1	0	0	0	goes_on
+launch	1	0	0	1	goes_on
+launch	1	0	1	0	goes_on
+launch	1	0	1	1	goes_on
+launch	1	1	0	0	refused
+launch	1	1	0	1	begins_again
+launch	1	1	1	0	refused
+launch	1	1	1	1	begins_again

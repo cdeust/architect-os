@@ -97,17 +97,18 @@ label = 19 mono
 </g>
 <!-- place reflect 5 -->
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-codebase-scans" role="group" aria-label="Recurring codebase scans · n/a" data-status="na">
-<title>Recurring codebase scans · n/a</title>
-<desc>No scheduled scan of the codebase runs. Not applicable: not a play of the PDF; a scheduled scan is kept within gap C-3.</desc>
+<g id="brick-codebase-scans" role="group" aria-label="Recurring codebase scans · ready" data-status="ready">
+<title>Recurring codebase scans · ready</title>
+<desc>Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first hosted scan is owed.</desc>
 <rect x="35" y="1742" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="1736" width="656" height="280" rx="18" fill="#e6e1d7" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="1759" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
-<text x="88" y="1776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">n/a</text>
+<rect x="32" y="1736" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="1759" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="1776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1814" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Recurring codebase scans</text>
-<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">No scheduled scan of the codebase runs. Not applicable: not a play</text>
-<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">of the PDF; a scheduled scan is kept within gap C-3.</text>
-<text x="56" y="1992" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not in the PDF</text>
+<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">Each day the parts that are due are read, a second session doubts</text>
+<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">each finding, a script makes alerts of the rest. The first hosted scan</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">is owed.</text>
+<text x="56" y="1992" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, in the web edition, not in the PDF</text>
 </g>
 <!-- place reflect 6 -->
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
@@ -178,4 +179,17 @@ label = 19 mono
 <text x="56" y="3492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 11 -->
+<rect x="32" y="3536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-proved-decisions" role="group" aria-label="Decisions of the scan, proved · ready" data-status="ready">
+<title>Decisions of the scan, proved · ready</title>
+<desc>Three programs proved in Rattle print the tables that the scan reads its decisions from. The gate requires their proof.</desc>
+<rect x="35" y="3542" width="656" height="280" rx="18" fill="#e2ddd6"/>
+<rect x="32" y="3536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="3559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="3576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Decisions of the scan, proved</text>
+<text x="56" y="3646" data-type-role="brick-text" font-size="20" fill="#4b4038">Three programs proved in Rattle print the tables that the scan reads</text>
+<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">its decisions from. The gate requires their proof.</text>
+<text x="56" y="3792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the playbook asks for no proof</text>
+</g>
 </svg>

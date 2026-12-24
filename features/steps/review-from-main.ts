@@ -19,6 +19,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
+import { SCAN_BREAKS, SCAN_CHECKS, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
   type ReviewResolver,
@@ -52,6 +53,8 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'claude-review.yml': { on: ['workflow_run'], jobs: ['review'] },
   'claude-security-review.yml': { on: ['workflow_run'], jobs: ['security-review'] },
   'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
+  'codebase-scan-part.yml': { on: ['workflow_call'], jobs: ['scan'] },
+  'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
 };
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
@@ -233,6 +236,53 @@ function assertSubscription(file: string, doc: Workflow): void {
     `${file} gives a model another stored credential`,
   );
 }
+
+const CREDENTIALS = 'docs/diagrams/architecture/explain/credentials.json';
+interface Card {
+  id: string;
+  parts: {
+    nodes?: { name: string; lines: string[] }[];
+    rows?: { job?: { workflow: string; name: string } }[];
+  }[];
+  paths: string[];
+}
+const COUNTS = ['six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** The card of the subscription draws the jobs of MODEL_JOBS, counts them and names their files, and no other. */
+function assertDrawn(text: string): void {
+  const { cards } = JSON.parse(text) as { cards: Card[] };
+  const card = cards.find(({ id }) => id === 'subscription');
+  const drawn = (card?.parts ?? []).flatMap(({ rows }) => rows ?? []).map(({ job }) => job);
+  const held = Object.entries(MODEL_JOBS).flatMap(([file, { jobs }]) =>
+    jobs.map((name) => `${WORKFLOWS}/${file} ${name}`),
+  );
+  assert.deepEqual(drawn.map((job) => `${job?.workflow} ${job?.name}`).sort(), held.sort());
+  const holder = (card?.parts ?? []).flatMap(({ nodes }) => nodes ?? []).find(({ name }) => name === 'Job');
+  assert.equal(holder?.lines[0], `${COUNTS[held.length - 6]} jobs`);
+  assert.deepEqual(
+    [...(card?.paths ?? [])].sort(),
+    Object.keys(MODEL_JOBS)
+      .map((f) => `${WORKFLOWS}/${f}`)
+      .sort(),
+  );
+}
+Then(
+  'the drawing of the credentials names each job that holds the subscription, and counts them',
+  function () {
+    assertDrawn(readFileSync(join(ROOT, CREDENTIALS), 'utf8'));
+  },
+);
+const DRAWN: Record<string, [string, string]> = {
+  'one job fewer': ['"name": "scan"', '"name": "select"'],
+  'the count of before': ['"eight jobs"', '"six jobs"'],
+  'a file it does not name': ['"paths": [\n        ".github/workflows/claude-review.yml",', '"paths": ['],
+};
+Then('a drawing of the credentials with {} is refused', function (change: string) {
+  const [find, replace] = DRAWN[change] ?? [];
+  assert.ok(find !== undefined && replace !== undefined, `no change named "${change}"`);
+  const text = readFileSync(join(ROOT, CREDENTIALS), 'utf8');
+  assert.ok(text.includes(find), `the committed drawing no longer has: ${find}`);
+  assert.throws(() => assertDrawn(text.replace(find, replace)), assert.AssertionError);
+});
 
 const DELIVERY = 'delivery-witness.yml';
 const INTENT_DELIVERY = 'intent-delivery.yml';
@@ -602,13 +652,13 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
+    SCAN_CHECKS[file]?.(doc, MAIN);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
-    // A run by hand names its branch: checkBandsCaller holds the control bands to main, and assertVerdictKey the merge
-    // chain, so they follow the same rules.
+    // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the files the
+    // scan calls to the scan of main; assertVerdictKey does it for the merge chain. So they follow the same rules.
     const fromDefault =
-      file === BANDS ||
-      file === MERGE_CHAIN ||
+      [BANDS, MERGE_CHAIN, ...Object.keys(SCAN_CHECKS)].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -628,7 +678,12 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     else if (file === PULL_REQUEST_DELIVERY) assertPullRequestDelivery(doc);
     else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
-    const stored = delivery ? [DELIVERY_KEY] : file === MERGE_CHAIN ? [VERDICT_KEY] : [];
+    const others: Record<string, string[]> = {
+      [MERGE_CHAIN]: [VERDICT_KEY],
+      [SCAN_REPORT]: ['CANDIDATES'],
+      [SCAN_PUBLISH]: ['CANDIDATES', 'VERDICTS'],
+    };
+    const stored = delivery ? [DELIVERY_KEY] : (others[file] ?? []);
     assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
     if (file === MERGE_CHAIN) assertVerdictKey(file, doc);
     if (file === BOT) {
@@ -755,6 +810,7 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that a called workflow may use for a request ready to merge': (yaml) =>
     at(yaml, '      && inputs.draft == true))', '      ))'),
   ...BANDS_BREAKS,
+  ...SCAN_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
@@ -1842,6 +1898,8 @@ const SESSIONS: Record<string, string> = {
   'claude.yml': 'bot',
   'claude-review.yml': 'review',
   'claude-security-review.yml': 'security-review',
+  'codebase-scan-part.yml': 'scan',
+  'codebase-scan-report.yml': 'scan',
 };
 
 function readModel(models: string, session: string): { code: number | null; out: string } {

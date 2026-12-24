@@ -34,7 +34,7 @@ For a new default setup, with no custom runtime configured:
 sh scripts/install-workstation
 ```
 
-Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
+Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. Use your own account: file modes must bind every command, so the launcher gives up the superuser's exemption on Linux and refuses the superuser on macOS. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
 
 ### 3. Try a Plan preview
 
@@ -142,6 +142,8 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 ![E4: a refused pass committed by the host, the next brief and its receipt, the stop after two relaunches, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
+
+A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. No hosted scan has run yet. [How to run it and answer an alert](docs/infrastructure.md#which-commit-a-run-takes-its-files-from).
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 

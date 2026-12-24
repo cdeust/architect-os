@@ -1,0 +1,106 @@
+# The recurring scan of the codebase (docs/design/journal/421.md; the playbook, "Recurring codebase
+# scans"). Each day, a script without a model picks every part of tools/watch/scans.json that is due, from the runs
+# GitHub kept. For each, one session of Claude reads the part, a second one tries to prove each finding wrong, and a
+# script publishes what is left as code scanning alerts (codebase-scan-part.yml). A part that gave a new alert is read
+# again the next day, until a pass finds nothing new. The first passes over every area are the baseline.
+#
+# The rhythm is counted by the names of the jobs and of the step of the model: rename them in
+# tools/watch/src/application/scan.ts too.
+name: codebase-scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Every day, 02:17 UTC: away from the control bands. GitHub runs a schedule on the default branch only.
+    - cron: '17 2 * * *'
+
+permissions: {}
+
+# One run at a time: two of them would each pick the same parts.
+concurrency:
+  group: codebase-scan
+  cancel-in-progress: false
+
+jobs:
+  select:
+    name: Select
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # A limit of GitHub lasts an hour at most, and is waited for ("Rate limits for the REST API", docs.github.com).
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read # the runs and the jobs of this workflow
+    outputs:
+      parts: ${{ steps.select.outputs.parts }}
+      # The list belongs to the attempt that made it: a rerun of the failed jobs alone reads the one it was given.
+      list: scan-parts-${{ github.run_attempt }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      # A rerun of all the jobs has the commit of its run. An old one would count as read what is no longer there.
+      - name: Refuse to read again a commit main has left
+        if: github.run_attempt > 1
+        run: |
+          set -euo pipefail
+          now="$(git ls-remote --exit-code origin refs/heads/main | cut -f 1)"
+          test "$now" = "$GITHUB_SHA" || { echo '::error title=Old commit::main has moved on, start a new run'; exit 1; }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install (lockfile, scripts disabled)
+        run: ./aos -- npm ci --ignore-scripts
+
+      - name: Build Watch and its workspace dependencies
+        run: ./aos -- npm exec --no -- tsc -b tools/watch
+
+      - name: Pick the parts that are due
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+          git ls-tree -r -l -z HEAD > "$ARCHITECT_OS_RUN_DIR/state/committed.txt"
+          node --import tsx tools/watch/src/scan-hosted.ts select
+          printf 'list=%s\n' "$ARCHITECT_OS_RUN_DIR/state/scan-parts.json" >> "$GITHUB_OUTPUT"
+          ADMITTED
+
+      # Paths of a public repository, as many as they are.
+      - name: Leave the files of each part to its jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scan-parts-${{ github.run_attempt }}
+          path: ${{ steps.select.outputs.list }}
+          if-no-files-found: error
+
+  part:
+    name: ${{ matrix.part.name }}
+    needs: select
+    if: needs.select.outputs.parts != '[]'
+    strategy:
+      # The parts run side by side, as many at a time as GitHub gives machines: a run lasts about what one part does. A
+      # part that fails is due again the next day, and stops no other.
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.select.outputs.parts) }}
+    permissions:
+      actions: read # whether another run read the part since
+      contents: read
+      security-events: write # the alerts of code scanning, in the job that runs no model
+    uses: ./.github/workflows/codebase-scan-part.yml
+    with:
+      part: ${{ matrix.part.name }}
+      area: ${{ matrix.part.area }}
+      list: ${{ needs.select.outputs.list }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

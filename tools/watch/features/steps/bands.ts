@@ -24,6 +24,7 @@ import {
   logOf,
   outputsOf,
   newScene,
+  nextRun,
   judge,
   replaceDay,
   edit,
@@ -50,7 +51,7 @@ Given('on {string} the gate also had these runs:', function (day: string, table:
   const scene = sceneOf(this);
   table.hashes().forEach(({ commit, conclusions, what }, hour) => {
     const ended = conclusions!.split(' ').map((word) => (word === 'null' ? null : word));
-    const id = String(scene.runs.length + 1);
+    const id = nextRun(scene);
     const made = heldRun(id, 'gate-push.yml', `${day}T${String(hour).padStart(2, '0')}:00:00Z`, ended, {
       sha: shaOf(commit!),
     });
@@ -185,6 +186,7 @@ function attemptOf(breach: string, day: string, attempt: number, model: Ended, h
     attempt,
     conclusion,
     runner: 7,
+    startedAt: `${day}T0${4 + attempt}:${minute}:00Z`,
     completedAt: conclusion === null ? null : `${day}T0${5 + attempt}:${minute}:00Z`,
     steps,
   });
@@ -233,7 +235,7 @@ Given(
     for (const call of calls.split(' ').filter((entry) => entry !== '')) {
       const [breach, outcome, day] = call.split(':') as [string, string, string];
       scene.runs.push(
-        heldRun(String(scene.runs.length + 1), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
+        heldRun(nextRun(scene), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
           ...origin,
           jobs: CALLS[outcome]!(PREFIX + breach, `2026-03-${day}`),
         }),

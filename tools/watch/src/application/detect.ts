@@ -1,11 +1,13 @@
 // The detection (journal, §406): the runs of the gate become points, the points become readings, and the readings
 // open breaches. No model takes part. Every fact is recorded as it is found, before anything acts on it.
 import { dayAfter, type Bands, type Metric } from '../domain/bands.js';
+import type { Decide } from '../domain/decision.js';
 import { breachesOf, choose, type Breach, type Choice, type Invocation } from '../domain/breach.js';
 import { readChart, type Reading } from '../domain/control-chart.js';
 import {
   judgeConclusion,
   judgeJobs,
+  jobsThatRan,
   madeBy,
   pointsOf,
   rateOf,
@@ -27,6 +29,8 @@ export interface DetectRun {
   /** The current UTC day. It is not complete, so it is never judged. */
   readonly today: string;
   readonly log: Log;
+  /** The decisions of `rattle/scan_rhythm`: which run counts. */
+  readonly decide: Decide;
 }
 
 /** The first attempt that judged the commit: a rerun that passes later does not undo what the gate first said. */
@@ -46,8 +50,14 @@ async function judge(ci: CiRuns, run: GateRun, metric: Metric): Promise<Judgemen
 }
 
 /** The commits the gate judged from one day to another. A commit is counted once, by the first run that judged it. */
-async function judgedCommits({ ci, metric, log }: DetectRun, from: string, to: string): Promise<Judged[]> {
-  const runs = (await ci.runs(metric.workflow, from, to)).filter((run) => madeBy(run, metric, metric.events));
+async function judgedCommits(
+  { ci, metric, log, decide }: DetectRun,
+  from: string,
+  to: string,
+): Promise<Judged[]> {
+  const runs = (await ci.runs(metric.workflow, from, to)).filter((run) =>
+    madeBy(decide, run, metric, metric.events),
+  );
   const judged = new Map<string, Judged>();
   const aside: Record<string, number> = {
     pending: 0,
@@ -143,21 +153,15 @@ export const HOLD = 'Hold ';
 export const MODEL_STEP = 'Ask Claude for a read-only diagnosis';
 
 /** The calls the workflow made since the look-back began. A read that fails throws: no count, no call. */
-async function invocationsOf({ ci, metric, today }: DetectRun): Promise<Invocation[]> {
+async function invocationsOf({ ci, metric, today, decide }: DetectRun): Promise<Invocation[]> {
   const { workflow, events } = metric.diagnoses;
   const runs = (await ci.runs(workflow, dayAfter(today, 1 - metric.lookBackDays), today)).filter((run) =>
-    madeBy(run, metric, events),
+    madeBy(decide, run, metric, events),
   );
   const calls: Invocation[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
-    // "Re-run failed jobs" lists again, under the new attempt, the jobs it did not run: a copy ended when a job of an
-    // earlier attempt did, and it called nobody. A job that has not ended is no copy.
-    const isCopy = ({ attempt, completedAt }: GateJob) =>
-      completedAt !== null && jobs.some((job) => job.attempt < attempt && job.completedAt === completedAt);
-    for (const job of jobs) {
-      if (isCopy(job)) continue;
-      const { name, attempt, steps } = job;
+    for (const { name, attempt, steps } of jobsThatRan(jobs)) {
       // A step that never started, or that a failed one before it skipped, called nobody.
       const step = steps.find((candidate) => candidate.name === MODEL_STEP);
       if (!name.startsWith(DIAGNOSE) || step === undefined || step.conclusion === 'skipped') continue;

@@ -1,0 +1,113 @@
+-- Whether a call that GitHub did not answer is made again, and after which wait.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.github_wait.types use
+    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reset, RetryAfter, Shortly, Wait,
+    Waits
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub wait : Answer → Wait
+wait it =
+    cond it.answered
+      (cond it.server_error (cond it.retry_after RetryAfter Shortly) (cond it.limit limited Never))
+      Shortly where
+  limited : Wait
+  limited =
+      cond it.retry_after
+        (cond it.spent LaterOfBoth RetryAfter)
+        (cond it.spent Reset (cond it.too_many Longer (cond it.names_a_limit Longer Never)))
+
+abbrev pub patience : Budget → Patience
+patience it = cond it.asked_again (cond it.fits Waits GivesUp) GivesUp
+
+-- What is waited for reaches past `retry-after`,
+abbrev pub keeps_retry_after : Wait → Bool
+keeps_retry_after it = elim it [
+    RetryAfter ↦ true
+  | LaterOfBoth ↦ true
+  | Never ↦ false
+  | Shortly ↦ false
+  | Reset ↦ false
+  | Longer ↦ false
+  ]
+
+-- and past `x-ratelimit-reset`.
+abbrev pub keeps_reset : Wait → Bool
+keeps_reset it = elim it [
+    Reset ↦ true
+  | LaterOfBoth ↦ true
+  | Never ↦ false
+  | Shortly ↦ false
+  | RetryAfter ↦ false
+  | Longer ↦ false
+  ]
+
+-- ---- The table
+
+abbrev pub wait_name : Wait → List ℕ
+wait_name Never = ascii "never"
+wait_name Shortly = ascii "shortly"
+wait_name RetryAfter = ascii "retry_after"
+wait_name Reset = ascii "reset"
+wait_name LaterOfBoth = ascii "later_of_both"
+wait_name Longer = ascii "longer"
+
+abbrev pub patience_name : Patience → List ℕ
+patience_name Waits = ascii "waits"
+patience_name GivesUp = ascii "gives_up"
+
+abbrev pub wait_cells : Answer → List Bool
+wait_cells it =
+    [ it.answered, it.server_error, it.limit, it.too_many, it.retry_after, it.spent,
+      it.names_a_limit ]
+
+abbrev pub wait_of : (cells : List Bool) → Answer
+wait_of cells = record {
+  answered = get_or cells 0 false;
+  server_error = get_or cells 1 false;
+  limit = get_or cells 2 false;
+  too_many = get_or cells 3 false;
+  retry_after = get_or cells 4 false;
+  spent = get_or cells 5 false;
+  names_a_limit = get_or cells 6 false;
+}
+
+abbrev pub wait_answer : (cells : List Bool) → List ℕ
+wait_answer cells = wait_name (wait (wait_of cells))
+
+abbrev pub wait_section : Section
+wait_section = record {
+  name = ascii "wait\t";
+  title = ascii "answered\tserver_error\tlimit\ttoo_many\tretry_after\tspent\tnames_a_limit\tanswer";
+  columns = 7;
+  answer = wait_answer;
+}
+
+abbrev pub patience_cells : Budget → List Bool
+patience_cells it = [ it.asked_again, it.fits ]
+
+abbrev pub patience_of : (cells : List Bool) → Budget
+patience_of cells = record {
+  asked_again = get_or cells 0 false;
+  fits = get_or cells 1 false;
+}
+
+abbrev pub patience_answer : (cells : List Bool) → List ℕ
+patience_answer cells = patience_name (patience (patience_of cells))
+
+abbrev pub patience_section : Section
+patience_section = record {
+  name = ascii "patience\t";
+  title = ascii "asked_again\tfits\tanswer";
+  columns = 2;
+  answer = patience_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ wait_section, patience_section ]

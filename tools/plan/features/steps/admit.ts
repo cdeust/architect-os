@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
+  chownSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -972,10 +973,16 @@ Then(
     const path = join(base, 'private', 'specimens.json');
     const account = process.getuid!();
     requirePrivateOutputs('OUTPUT', [path], account);
+    // What the superuser owns is refused to nobody: in its suite, the ancestor is first given to a third account, and
+    // taken back before it is removed. Anyone may pass through it, so that only its owner is wrong.
+    const owner = account === 0 ? account + 2 : account;
+    chmodSync(base, 0o711);
+    chownSync(base, owner, -1);
+    this.cleanups.push(() => chownSync(base, account, -1));
     // The refusal names the first ancestor the other account does not own, with its owner and its mode.
     assert.throws(
       () => requirePrivateOutputs('OUTPUT', [path], account + 1),
-      new Error(`unsafe ancestor of a private output: ${base} (owner ${account}, mode 700)`),
+      new Error(`unsafe ancestor of a private output: ${base} (owner ${owner}, mode 711)`),
     );
   },
 );

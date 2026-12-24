@@ -1004,6 +1004,14 @@ Given(
   },
 );
 
+Given(
+  'the process of the delivery command has no variable {string} nor {string}',
+  function (first: string, second: string) {
+    delete commandOf(this).environment[first];
+    delete commandOf(this).environment[second];
+  },
+);
+
 Given('the process of the delivery command has a GIT_DIR that names another repository', function () {
   const command = commandOf(this);
   const other = join(command.git.root, 'elsewhere.git');

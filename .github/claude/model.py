@@ -4,10 +4,10 @@
 The model of each session was written in the workflow that runs it; it is one descriptive file now, read from the
 commit of the default branch a run takes its files from (docs/design/journal/201.md):
 
-  model.py review | security-review | bot | bands    prints the model on one line; exit 0, or 2 with the reason on stderr
+  model.py review | security-review | bot | bands | scan    prints the model on one line; exit 0, or 2 with the reason on stderr
 
-The file holds exactly the four sessions, each with the identifier of a Claude model: a file with another key,
-without one of the four, or with a value that is not such an identifier is refused whole. The value reaches the
+The file holds exactly the five sessions, each with the identifier of a Claude model: a file with another key,
+without one of the five, or with a value that is not such an identifier is refused whole. The value reaches the
 command line of Claude Code between quotes, so its alphabet is closed here.
 
 Only the standard library: the job installs nothing.
@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 MODELS = Path(__file__).with_name("models.json")
-SESSIONS = ("review", "security-review", "bot", "bands")
+SESSIONS = ("review", "security-review", "bot", "bands", "scan")
 # The identifier of a Claude model: `claude-`, then lower-case letters, digits and hyphens.
 MODEL = re.compile(r"claude-[a-z0-9]+(-[a-z0-9]+)*")
 

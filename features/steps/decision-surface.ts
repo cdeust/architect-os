@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path/posix';
+import { basename, dirname, join } from 'node:path/posix';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { commit, git, put } from './rattle-proof.js';
 import { surfaceOf } from './rattle-surface.js';
 
-/** The programs and their tables, by their folder; the two scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */
-const NAMES = /rattle\/|['"]rattle['"]|\b(?:decisions|admit)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
+/** The programs and their tables, by their folder; their proof; and the reader in TypeScript, by the names that its package gives its files. */
+const NAMES = /rattle\/|['"]rattle['"]|\bgate-proof\.yml\b|#workflow-programs\//;
+/** A script that opens a table: who asks it applies what it answers, whatever that one is written in. */
+const OPENS = /\.(?:py|sh)$/;
+const TABLES = /\brattle(?:\/|['"] \/ ['"])tables\b/;
 /** The workflow of this repository that a job calls: that of its own commit, or of a branch. */
 const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
 /** The workflow whose run a program of the list takes as evidence, by its path: the gate, the review, the approval of the owner. */
@@ -20,7 +23,7 @@ const IMPORTS = /^\s*(?:from|import) (\w+)/gm;
 /** Python runs a compiled file of this folder in place of the source beside it. */
 const COMPILED = /(?:^|\/)__pycache__\//;
 const DOCUMENT = 'docs/engineering.md';
-const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\//;
+const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
 
 type Files = Readonly<Record<string, string>>;
 const committed = (): Files =>
@@ -51,6 +54,11 @@ function leftOut(list: readonly string[], files: Files): string[] {
   const isHeld = (file: string): boolean => list.some((path) => file === path || file.startsWith(`${path}/`));
   const calls = (text: string): boolean => [...text.matchAll(CALLS)].some(([, called]) => isHeld(called!));
   const parts = Object.keys(files).filter((file) => isHeld(file) && !DESCRIBES.test(file));
+  const readers = Object.keys(files)
+    .filter((file) => OPENS.test(file) && !DESCRIBES.test(file) && TABLES.test(files[file]!))
+    .map((file) => basename(file));
+  const asks = (text: string): boolean =>
+    (text.match(/[\w-]+\.(?:py|sh)\b/g) ?? []).some((name) => readers.includes(name));
   const taken = new Set<string>();
   // The walk ends: a file is added once, and there are as many as the commit has.
   for (const file of parts)
@@ -63,7 +71,9 @@ function leftOut(list: readonly string[], files: Files): string[] {
     .filter(
       ([file, text]) =>
         taken.has(file) ||
-        (!DESCRIBES.test(file) && !isHeld(file) && (COMPILED.test(file) || NAMES.test(text) || calls(text))),
+        (!DESCRIBES.test(file) &&
+          !isHeld(file) &&
+          (COMPILED.test(file) || NAMES.test(text) || asks(text) || calls(text))),
     )
     .map(([file]) => file);
 }
