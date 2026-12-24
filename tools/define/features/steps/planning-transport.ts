@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { Then, type IWorld } from '@cucumber/cucumber';
 import { INTENT_MAX_BYTES, specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
-import { fixture } from './spec-host-recovery.js';
+import { fixture, noBatch } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
 import { runHostedDefine, runSpecPlanning, type ClaudeModelDispatcher } from '../../src/planning.js';
 
@@ -515,7 +515,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     const outcome = await run().catch((error: unknown) => error);
     assert.deepEqual(outcome, {
       status: 'needs_attention',
-      activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
+      activity: noBatch,
       run_id: 'run_fixture_native',
       action: {
         kind: 'done',

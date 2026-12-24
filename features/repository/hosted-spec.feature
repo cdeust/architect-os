@@ -56,9 +56,9 @@ Feature: A hosted Define starts only for a new proposal
       | spec.json   | none             |
       | review.json | Bash, Edit, Read |
 
-  # journal 425: the producer bounds its own work, and a smaller count here stopped it in the middle of a repair
-  Scenario: No count of the launcher stops a Define before its producer or its job does
-    Then the planning roles of the launcher share one account, and a job of 6 hours has no time to reach its turns or its verdicts
+  # journal 425: a count of turns stopped the producer in the middle of a repair; the size of one review has its own bound
+  Scenario: No count of turns stops a repair, and one review has a bound of its own
+    Then the planning roles of the launcher share one account without a count of turns, and one review asks for 60 verdicts at most
 
   # A Build that writes and runs tests lasts longer than the 900 seconds it had (journal, §122 and §16)
   Scenario: A session has the longest time a Step allows

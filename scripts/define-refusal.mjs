@@ -5,10 +5,10 @@ function category(reason, activity) {
   if (reason.startsWith('review_budget_exceeded:')) return 'verdict_budget';
   if (reason.startsWith('review_share:')) return 'review_capacity';
   if (reason.startsWith('judge_reply_unreadable:')) return 'judge_reply';
-  // The producer names every failed batch a refused route. The counters of the driver tell a batch the host refused
-  // before any call from an answer without a receipt (§425).
+  // The producer names every failed batch a refused route, and the last one ends the run. The counters of the driver tell
+  // whether the host refused that batch before any call, or an answer came without a receipt (§425).
   if (reason.startsWith('route_refused ('))
-    return activity.account_refused > 0 ? 'host_limit' : 'model_route';
+    return activity.last_batch_refused > 0 ? 'host_limit' : 'model_route';
   if (reason.startsWith('semantic_review:')) return 'scope_review';
   if (reason === 'The current verification policy requires attention.') return 'verification_policy';
   if (reason === 'hard-output score is 0.00') return 'hard_output';

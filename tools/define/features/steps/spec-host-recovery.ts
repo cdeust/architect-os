@@ -40,6 +40,17 @@ const json = (value: unknown) => JSON.stringify(value) + '\n';
 function page(action: unknown, offset = 0, count = 1, total = 1, next_offset: number | null = null) {
   return { run_id: run, action, __page: { offset, count, total, next_offset } };
 }
+
+/** The counters of a run that asked no batch of the host. */
+export const noBatch = {
+  last_batch: 'none',
+  reserved: 0,
+  received: 0,
+  account_refused: 0,
+  last_batch_refused: 0,
+  receipt_refused: 0,
+};
+
 export function fixture() {
   const config = specPlanningConfig.parse({
     bundle_sha256: 'a'.repeat(64),
