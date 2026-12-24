@@ -48,7 +48,7 @@ def asked():
     files = [one for one in rest if one.startswith("version/")]
     named = ["--repo", "o/r", "--target", "c" * 40, "--title", tag, "--notes"]
     assert rest == [*files, *named, rest[-3], "--draft", "--prerelease"], args
-    texts = [pathlib.Path(file).read_text() for file in files]
+    texts = [pathlib.Path(file).read_text() for file in sorted(files)]
     if kept["done"] == "a part":
         texts.pop()
     release = {"id": 900 + kept["made"], "tag_name": tag, "draft": True, "prerelease": True, "body": rest[-3], "files": texts}

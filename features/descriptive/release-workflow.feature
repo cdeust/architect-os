@@ -68,6 +68,7 @@ Feature: the hosted part of deploy, status and rollback
       | a release of another tag of this run, on the second page   |
       | a draft of another run for the same tag                    |
       | a draft of a run whose number begins with that of this one |
+      | a draft without a word for the same tag                    |
 
   Scenario Outline: the answer about <call> is lost, which GitHub <did>: the job that starts again publishes one release
     What a lost attempt left is a draft that may not hold every file, or the release itself (docs/design/journal/445.md).
@@ -87,11 +88,16 @@ Feature: the hosted part of deploy, status and rollback
       | two drafts of this run | the deletion    | did           | one release with every file, that no user is sent to |
       | two drafts of this run | the deletion    | did not do    | one release with every file, that no user is sent to |
 
-  Scenario: GitHub does not list yet the draft that it has just made: that is no answer
-    Given a version to publish, where there is nothing
+  Scenario Outline: GitHub does not list yet the draft that it has just made, beside <before>: that is no answer
+    Given a version to publish, where there is <before>
     And GitHub does not list yet what was just made
     When the job is lost, and the run publishes it again
-    Then it is one release with every file, that no user is sent to
+    Then it is one release with every file, that no user is sent to, and nothing else has moved
+
+    Examples:
+      | before                                  |
+      | nothing                                 |
+      | a draft of another run for the same tag |
 
   Scenario: a run whose version is published does nothing more
     Given a version to publish, where there is the release of this run

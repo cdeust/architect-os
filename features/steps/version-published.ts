@@ -70,6 +70,7 @@ const BEFORE: Record<string, Release[]> = {
   'a draft of a run whose number begins with that of this one': [
     { ...published(101, TAG, NOTES(`${RUN}1`)), draft: true },
   ],
+  'a draft without a word for the same tag': [{ ...published(101, TAG, null), draft: true }],
   'the release of another run for the same tag': [published(101, TAG, NOTES('41'))],
   'the release of this run': [published(101, TAG, NOTES(RUN))],
   'two drafts of this run': [101, 102].map((id) => ({ ...published(id, TAG, NOTES(RUN)), draft: true })),

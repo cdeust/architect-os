@@ -75,7 +75,7 @@ def publish(repo: str, tag: str, sha: str, run: str, files: list[str]) -> str:
 
 
 def main(directory: str) -> int:
-    files = sorted(str(file) for file in Path(directory).iterdir())
+    files = [str(file) for file in Path(directory).iterdir()]
     repo, tag, sha, run = (os.environ[name] for name in ("GITHUB_REPOSITORY", "TAG", "GITHUB_SHA", "GITHUB_RUN_ID"))
     try:
         print(publish(repo, tag, sha, run, files))
