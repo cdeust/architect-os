@@ -235,6 +235,7 @@ function published(world: World, review: Handed, input: Record<string, string>):
       GITHUB_SERVER_URL: 'https://github.com',
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_RUN_ID: '42',
+      GITHUB_RUN_ATTEMPT: '1',
       ROUND: '1',
       CAP: '3',
       HEAD_SHA: HEAD,

@@ -1991,8 +1991,8 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
-  // One publishes the archives of the job before it, the other waits for the owner (docs/design/journal/422.md).
-  'release.yml': ['publish', 'authorise'],
+  // It waits for the owner (docs/design/journal/422.md).
+  'release.yml': ['authorise'],
   // It says that a flaw is in no alert (docs/design/journal/421.md).
   'codebase-scan-part.yml': ['unsent'],
 };
@@ -2008,7 +2008,7 @@ const READ_ONLY: Record<string, string[]> = {
   'codebase-scan-part.yml': ['scan', 'whole'],
   'codebase-scan-report.yml': ['validate'],
   'codebase-scan-publish.yml': ['alerts'],
-  'release.yml': ['build'],
+  'release.yml': ['build', 'publish'],
   'release-try.yml': ['install'],
   'live.yml': ['rules', 'read', 'judge', 'diagnose', 'report', 'explain'],
   'oncall.yml': ['decide', 'confirm', 'draft', 'learn'],
