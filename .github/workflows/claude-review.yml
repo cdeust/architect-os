@@ -449,6 +449,7 @@ jobs:
           VERDICT: ${{ steps.publish.outputs.verdict }}
           INPUT_COMPLETE: ${{ needs.input.outputs.complete }}
           INPUT_CUT: ${{ needs.input.outputs.cut }}
+          INPUT_REFUSED: ${{ needs.input.outputs.refused }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}

@@ -62,6 +62,7 @@ const answer = (changed: Record<string, unknown> = {}): string =>
 type Handed = (string | null | readonly string[])[];
 const ANSWERS: Record<string, Handed> = {
   'that approves': [answer()],
+  'that no session gave': [],
   'that approves with two notes': [answer({ notes: ['one', 'two'] })],
   'that blocks with two blockers': [answer({ verdict: 'block', blockers: [BLOCKER, BLOCKER] })],
   'that approves and holds a blocker': [answer({ blockers: [BLOCKER] })],
@@ -76,6 +77,14 @@ const ANSWERS: Record<string, Handed> = {
 const INPUTS: Record<string, Record<string, string>> = {
   'said to be whole': { INPUT_COMPLETE: 'true', INPUT_CUT: '' },
   'whose diff was cut': { INPUT_COMPLETE: 'false', INPUT_CUT: 'pr.diff cut at 1048576 of 2000000 bytes' },
+  // No model ran: there is no session, no part and no answer.
+  'that was refused': {
+    INPUT_COMPLETE: 'false',
+    INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+    INPUT_REFUSED: 'true',
+    SESSIONS: 'skipped',
+    PARTS: '[]',
+  },
 };
 
 const CODEX = { login: 'chatgpt-codex-connector[bot]', type: 'Bot', id: 199175422 };
@@ -512,6 +521,7 @@ function assertFieldsStep(yaml: string): void {
       VERDICT: '${{ steps.publish.outputs.verdict }}',
       INPUT_COMPLETE: '${{ needs.input.outputs.complete }}',
       INPUT_CUT: '${{ needs.input.outputs.cut }}',
+      INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
       GH_TOKEN: '${{ github.token }}',
       PR: '${{ needs.budget.outputs.pr }}',
       HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
