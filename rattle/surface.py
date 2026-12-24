@@ -22,10 +22,15 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import overload
 
 LIST = "rattle/surface.json"
 
 
+@overload
+def git(*arguments: str) -> str: ...
+@overload
+def git(*arguments: str, conflict: bool) -> str | None: ...
 def git(*arguments: str, conflict: bool = False) -> str | None:
     """What git prints. With `conflict`, None when it ends in 1: the two sides of a merge conflict."""
     ended = subprocess.run(["git", *arguments], stdout=subprocess.PIPE, check=False)
@@ -37,10 +42,10 @@ def git(*arguments: str, conflict: bool = False) -> str | None:
 
 def surface_of(repository: str, tree: str) -> dict[str, str]:
     """The surface of a commit or a tree; ValueError when its list is not one of paths that are there, in order."""
-    said = json.loads(git("-C", repository, "cat-file", "blob", f"{tree}:{LIST}") or "")
+    said = json.loads(git("-C", repository, "cat-file", "blob", f"{tree}:{LIST}"))
     if not isinstance(said, list) or not all(isinstance(path, str) and path.isascii() for path in said):
         raise ValueError(f"{LIST} is not a list of paths in ASCII")
-    rows = (git("-C", repository, "ls-tree", "-z", "--full-tree", tree, "--", *said) or "").split("\0")
+    rows = git("-C", repository, "ls-tree", "-z", "--full-tree", tree, "--", *said).split("\0")
     held = (row.partition("\t") for row in rows if row)
     surface = {path: " ".join(entry.split(" ")[::2]) for entry, _, path in held}
     if "rattle" not in said or list(surface) != said:
@@ -72,7 +77,7 @@ def merged(head: str, run: str) -> dict[str, str]:
         git("-C", folder, "fetch", "--quiet", "--no-tags", "origin", head)
         tree = git("-C", folder, "merge-tree", "--write-tree", "--no-messages", "main", head, conflict=True)
         return {
-            "main_sha": (git("-C", folder, "rev-parse", "main") or "").strip(),
+            "main_sha": git("-C", folder, "rev-parse", "main").strip(),
             "main_surface": canonical(surface_of(folder, "main")),
             "merged_surface": "" if tree is None else canonical(surface_of(folder, tree.strip())),
             "run_surface": canonical(surface_of(folder, run)),
