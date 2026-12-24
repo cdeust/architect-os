@@ -41,6 +41,11 @@ const READERS: Record<string, { answer: string; asked: string; said: unknown }> 
     asked: 'module["verified"](pathlib.Path("manifest"), "o/r")',
     said: [{ verificationResult: 'a \uFFFD b' }],
   },
+  'scripts/ci_publish_version.py': {
+    answer: '{"tag_name": "v1", "body": "a BYTE b"}\n{"tag_name": "v2", "body": "c"}\n',
+    asked: 'module["releases"]("o/r", "v1")',
+    said: [{ tag_name: 'v1', body: 'a \uFFFD b' }],
+  },
   'scripts/ci_review_input.py': {
     answer: '{"filename": "a BYTE b"}\n{"filename": "c", "previous_filename": null}\n',
     asked: 'module["listed_files"](module["gh_api"], "o/r", 1)',

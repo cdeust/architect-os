@@ -6,8 +6,9 @@ import { ROOT, Then, When, stored } from './helpers.js';
 import { commit, git, put } from '../support/rattle-proof.js';
 import { surfaceOf } from './rattle-surface.js';
 
-/** The programs and their tables, by their folder; the two scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */
-const NAMES = /rattle\/|['"]rattle['"]|\b(?:decisions|admit)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
+/** The programs and their tables, by their folder; the three scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */
+const NAMES =
+  /rattle\/|['"]rattle['"]|\b(?:decisions|admit|silence)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
 /** The workflow of this repository that a job calls: that of its own commit, or of a branch. */
 const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
 /** The workflow whose run a program of the list takes as evidence, by its path: the gate, the review, the approval of the owner. */
@@ -88,7 +89,10 @@ Then(
   },
 );
 When('a commit adds {string} with the line {string}', function (file: string, line: string) {
-  this.state['left out'] = leftOut(listed(), { ...committed(), [file]: `  ${line}\n` });
+  const before = (this.state['files'] as Files | undefined) ?? committed();
+  const files: Files = { ...before, [file]: `  ${line}\n` };
+  this.state['files'] = files;
+  this.state['left out'] = leftOut(listed(), files);
 });
 /** A commit with the files of this repository that decide, and one document; then a revision of one of them. */
 When('a commit revises {string}', function (file: string) {

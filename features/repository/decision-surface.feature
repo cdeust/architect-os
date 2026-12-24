@@ -18,18 +18,16 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
 
     Examples:
       | path                                                |
+      | .github/claude-bands/diagnosis.schema.json          |
+      | .github/claude-oncall                               |
       | .github/claude-review                               |
       | .github/claude-scan                                 |
       | .github/claude-security-review/findings.schema.json |
       | .github/claude-security-review/publish.py           |
-      | .github/claude/admit.py                             |
-      | .github/claude/answer.py                            |
-      | .github/claude/bot-guard.py                         |
-      | .github/claude/decisions.py                         |
-      | .github/claude/failure.py                           |
-      | .github/claude/model.py                             |
-      | .github/claude/models.json                          |
+      | .github/claude                                      |
       | .github/workflows/claude-review.yml                 |
+      | .github/workflows/claude-security-review.yml        |
+      | .github/workflows/claude.yml                        |
       | .github/workflows/codebase-scan-part.yml            |
       | .github/workflows/codebase-scan-publish.yml         |
       | .github/workflows/codebase-scan-report.yml          |
@@ -47,12 +45,15 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/src/proved-decisions.ts            |
       | rattle                                              |
       | scripts/ci_job_retry.py                             |
+      | scripts/ci_publish_version.py                       |
       | scripts/ci_review_budget.py                         |
       | scripts/ci_review_git.py                            |
       | scripts/ci_review_input.py                          |
       | scripts/ci_review_parts.py                          |
       | scripts/ci_review_runs.py                           |
       | scripts/ci_review_shown.py                          |
+      | scripts/ci_rulesets.py                              |
+      | scripts/ci_run_awaited.py                           |
       | scripts/hosted-specimens.mjs                        |
       | tools/deliver/src/domain/trial.ts                   |
       | tools/evidence/src/domain/decide.ts                 |
@@ -74,16 +75,15 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
 
     Examples: a program of the list takes it as evidence, or a workflow of the list starts it
-      | file                                               | line                                                                 | left out                                                       |
-      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                           | .github/workflows/watch.yml                                    |
-      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude-bands/run-view-guard.py               | .github/claude-bands/run-view-guard.py                         |
-      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude-bands/run-view-guard.py | .github/claude-bands/run-view-guard.py                         |
-      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')           | scripts/test-files-plugin.mjs                                  |
-      | .github/claude/admit.py                            | import mention                                                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py                         |
-      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                                |
-      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml                         | .github/workflows/build-delivery.yml                           |
+      | file                                               | line                                                                 | left out                                           |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                           | .github/workflows/watch.yml                        |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude-bands/run-view-guard.py               | .github/claude-bands/run-view-guard.py             |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude-bands/run-view-guard.py | .github/claude-bands/run-view-guard.py             |
+      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')           | scripts/test-files-plugin.mjs                      |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py             |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                    |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml                         | .github/workflows/build-delivery.yml               |
 
     Examples: it has none
       | file                           | line                                              | left out |
@@ -92,6 +92,12 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml      | uses: ./.github/workflows/build-delivery.yml      | nothing  |
       | .github/workflows/new.yml      | # The gate is gate.yml, which calls another       | nothing  |
       | .github/workflows/gate-run.yml | run: python3 -I tools/test-gate/with-tree-lock.py | nothing  |
+
+  Scenario: a module that a program of the list imports has a part in its decision, with what that module reads
+    When a commit adds "scripts/new.py" with the line "POLICY = 'CONTRIBUTING.md'"
+    Then rattle/surface.json leaves out "nothing"
+    When a commit adds "scripts/ci_job_retry.py" with the line "import new"
+    Then rattle/surface.json leaves out "CONTRIBUTING.md, scripts/new.py"
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
