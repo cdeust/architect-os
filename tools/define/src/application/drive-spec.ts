@@ -205,12 +205,20 @@ function servedAnotherModel(state: SpecHostJournal, { session_id, model }: SpecR
 
 // The host reserves the whole batch or none. Only dispatched turns can have receipts (§381).
 function batchActivity({ history }: SpecHostJournal) {
-  const activity = { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 };
+  const activity = {
+    last_batch: 'none',
+    reserved: 0,
+    received: 0,
+    account_refused: 0,
+    last_batch_refused: 0,
+    receipt_refused: 0,
+  };
   for (const { action, reservations, receipts } of history) {
     if (action.kind !== 'spawn_subagents') continue;
     activity.last_batch = action.purpose;
     activity.reserved += reservations.length;
-    activity.account_refused += action.invocations.length - reservations.length;
+    activity.last_batch_refused = action.invocations.length - reservations.length;
+    activity.account_refused += activity.last_batch_refused;
     for (const response of receipts) {
       if ('model_receipt' in response) activity.received++;
       else activity.receipt_refused++;

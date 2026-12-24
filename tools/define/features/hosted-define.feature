@@ -46,5 +46,14 @@ Feature: A merged intent starts one reviewed Define independently of Plan
   Scenario: A producer failure gives no projection to publish
     Then a failed hosted Define stops before reading any document
 
+  # journal 425: the counters are of the whole run, and only its last batch ends it
+  Scenario Outline: The counters of a failed Define tell what its last batch was refused by
+    Then a hosted Define whose batches are "<batches>" counts 2 turns refused by the host, <last> of them in its last batch
+
+    Examples:
+      | batches                                              | last |
+      | refused by the host, then without a receipt          | 0    |
+      | without a receipt, then refused by the host          | 2    |
+
   Scenario: A lost review reply can only be recovered with the original producer
     Then hosted Define refuses a different producer before recovering the original review

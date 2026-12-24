@@ -142,9 +142,9 @@ jobs:
       && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}
     runs-on: ubuntu-24.04
     environment: claude-bot
-    # source: operational cap. The generation of runs 50690829018 and 50848092562 took eleven minutes; each request now
-    # starts a session of its own, bounded by session_limit_seconds (scripts/planning-launcher.mjs).
-    timeout-minutes: 45
+    # source: "Actions limits", docs.github.com: GitHub ends a job of its own runners after 6 hours. The producer bounds
+    # its work itself (journal 425): the run 51634898690 took seven minutes for a Define, and a repair drafts it again.
+    timeout-minutes: 360
     permissions:
       contents: read
     outputs:

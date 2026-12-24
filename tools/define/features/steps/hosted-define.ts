@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Then } from '@cucumber/cucumber';
 import { defineGrounding, specHostJournal, specPlanningConfig } from '@architect-os/contracts';
 import { driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
-import { fixture, passedProducer } from './spec-host-recovery.js';
+import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const other = sha('other');
@@ -237,7 +237,7 @@ Then('the hosted Define reports the finding without asking for a decision', asyn
   const { host, config, run_id, files, calls } = exchange('open');
   assert.deepEqual(await driveHostedDefine(host, config), {
     status: 'needs_attention',
-    activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
+    activity: noBatch,
     run_id,
     action: { kind: 'done', summary: '', outcome: { status: 'needs_attention', reasons: ['scope'] } },
   });
@@ -282,13 +282,56 @@ Then('a failed hosted Define stops before reading any document', async () => {
   const { host, config, run_id, files, calls } = exchange('failed');
   assert.deepEqual(await driveHostedDefine(host, config), {
     status: 'failed',
-    activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
+    activity: noBatch,
     run_id,
     action: { kind: 'failed', step: 'verify', reason: 'failed check' },
   });
   assert.equal(calls(), 2);
   assert.equal(files.size, 0);
 });
+Then(
+  'a hosted Define whose batches are {string} counts 2 turns refused by the host, {int} of them in its last batch',
+  async (batches: string, last: number) => {
+    const { host, config, run_id } = exchange('failed');
+    const trials = batches.split(', then ');
+    const call = host.call;
+    let batch = 0;
+    host.call = async (tool, args) => {
+      if (tool === 'submit_action_result') {
+        batch++;
+        return JSON.stringify({ run_id });
+      }
+      const reply = await call(tool, args);
+      if (args['format'] !== 'action' || batch === trials.length) return reply;
+      const invocations = ['first', 'second'].map((name) => ({
+        invocation_id: name + '_' + batch,
+        subagent_type: 'reviewer',
+        description: 'Judge',
+        prompt: 'claims',
+        model_route: config.reviewer.route,
+        model: config.reviewer.route.model,
+        isolation: 'none',
+      }));
+      const action = { kind: 'spawn_subagents', purpose: 'judge', batch_id: 'batch_' + batch, invocations };
+      const __page = { offset: 0, count: invocations.length, total: invocations.length, next_offset: null };
+      return JSON.stringify({ run_id, action, __page });
+    };
+    host.authorize = async () => trials[batch] === 'without a receipt';
+    host.invoke = async () => {
+      throw Error('no receipt');
+    };
+    const result = await driveHostedDefine(host, config);
+    assert.equal(result.status, 'failed');
+    assert.deepEqual('activity' in result && result.activity, {
+      last_batch: 'judge',
+      reserved: 2,
+      received: 0,
+      account_refused: 2,
+      last_batch_refused: last,
+      receipt_refused: 2,
+    });
+  },
+);
 Then('hosted Define refuses a different producer before recovering the original review', async () => {
   const { host, config, define, review, run_id, calls } = exchange('clear');
   const call = host.call;

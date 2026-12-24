@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A hosted Define refused by its review is repaired instead of ending the run ([journal 425](docs/design/journal/425.md)). The pinned Spec of 21 December stopped at the first refusal; the new one drafts the document again from the findings, twice at most, and no longer refuses a sound one for the word "minimal". The job had 24 turns where the first repair alone needs 32, and a Build had 900 seconds for a session: the number of turns no longer stops a run, one review still asks for 60 verdicts at most, and a session has the longest time a Step allows.
+
 - File modes bind every command started with `./aos`, even when the superuser starts it ([journal 436](docs/design/journal/436.md)). The superuser of Linux reads and writes what a mode forbids, so each refusal of the host that rests on a mode let everything through in a container that runs as root. The launcher gives that exemption up first, and refuses with `RUNTIME_ACCOUNT_UNBOUND` where it cannot. The suite now passes whole on such a machine, database scenarios included, with no list of known failures.
 
 - A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.

@@ -1,10 +1,14 @@
 import { specDefineRefusal } from '@architect-os/contracts';
 
 // Match only known categories from the pinned Spec producer (§381). No producer text is public.
-function category(reason) {
+function category(reason, activity) {
   if (reason.startsWith('review_budget_exceeded:')) return 'verdict_budget';
   if (reason.startsWith('review_share:')) return 'review_capacity';
-  if (reason.startsWith('route_refused (')) return 'model_route';
+  if (reason.startsWith('judge_reply_unreadable:')) return 'judge_reply';
+  // The producer names every failed batch a refused route, and the last one ends the run. The counters of the driver tell
+  // whether the host refused that batch before any call, or an answer came without a receipt (§425).
+  if (reason.startsWith('route_refused ('))
+    return activity.last_batch_refused > 0 ? 'host_limit' : 'model_route';
   if (reason.startsWith('semantic_review:')) return 'scope_review';
   if (reason === 'The current verification policy requires attention.') return 'verification_policy';
   if (reason === 'hard-output score is 0.00') return 'hard_output';
@@ -20,7 +24,7 @@ export function requireReviewedDefine({ status, action, activity }) {
   if (status === 'define_reviewed') return;
   if (status !== 'failed' && status !== 'needs_attention') throw Error('SPEC_GENERATION_FAILED');
   const reasons = status === 'failed' ? [action.reason] : action.outcome.reasons;
-  const categories = [...new Set(reasons.map(category))];
+  const categories = [...new Set(reasons.map((reason) => category(reason, activity)))];
   // The trusted driver constructs activity from its own reservations and validated receipt variants.
   // Validate again at the public sink. Never copy a producer object or a parser error into stderr.
   const diagnostic = status === 'needs_attention' && specDefineRefusal.safeParse(action.define_refusal_v1);

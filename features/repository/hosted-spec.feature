@@ -56,6 +56,14 @@ Feature: A hosted Define starts only for a new proposal
       | spec.json   | none             |
       | review.json | Bash, Edit, Read |
 
+  # journal 425: a count of turns stopped the producer in the middle of a repair; the size of one review has its own bound
+  Scenario: No count of turns stops a repair, and one review has a bound of its own
+    Then the planning roles of the launcher share one account without a count of turns, and one review asks for 60 verdicts at most
+
+  # A Build that writes and runs tests lasts longer than the 900 seconds it had (journal, §122 and §16)
+  Scenario: A session has the longest time a Step allows
+    Then every session of the launcher may last 7200 seconds, and a Step admits no longer one
+
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
 
@@ -64,6 +72,8 @@ Feature: A hosted Define starts only for a new proposal
       | budget             | SPEC_DEFINE_FAILED          | verdict_budget                                                 |
       | capacity           | SPEC_DEFINE_FAILED          | review_capacity                                                |
       | route              | SPEC_DEFINE_FAILED          | model_route                                                    |
+      | refused by the host | SPEC_DEFINE_FAILED         | host_limit                                                     |
+      | reply              | SPEC_DEFINE_FAILED          | judge_reply                                                    |
       | unknown failure    | SPEC_DEFINE_FAILED          | unclassified                                                   |
       | scope and sections | SPEC_DEFINE_NEEDS_ATTENTION | scope_review,section_validation,critical_violation,hard_output |
       | judgments          | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,judge_disagreement,judge_coverage,unclassified |
