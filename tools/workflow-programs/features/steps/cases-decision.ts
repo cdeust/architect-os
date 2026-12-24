@@ -180,6 +180,11 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
       ],
     };
   },
+  'a merge read again into another branch': (s) => {
+    s.answers['GET /repos/o/r/pulls/7'] = {
+      '(in turn)': [pullRequest(), { ...merged(), base: { ref: 'other', repo: { full_name: 'o/r' } } }],
+    };
+  },
   'a merge confirmed': (s) => {
     s.answers['GET /repos/o/r/pulls/7'] = { '(in turn)': [pullRequest(), merged()] };
   },

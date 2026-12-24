@@ -129,14 +129,17 @@ export async function merge(
   demand(isRecord(result) && get(result, 'merged') === true, 'GitHub did not confirm a completed merge');
   const sha = fullSha(get(result, 'sha'));
   // The merge constrains only the head, not the base: the pull request read again must report this exact merge commit
-  // and the head decided on.
+  // and the head decided on. The merge is made: nothing waits any more, and another head is no confirmation, a failure
+  // (journal §429). It is asked first, since a head that moved before a merge is what `prIdentity` lets wait.
   const after = await forge.request('GET', path);
   demand(isRecord(after), 'GitHub returned no pull request');
-  prIdentity(after, repository, head);
   demand(
-    get(after, 'merged') === true && get(after, 'merge_commit_sha') === sha,
+    get(after, 'merged') === true &&
+      get(after, 'merge_commit_sha') === sha &&
+      get(get(after, 'head', {}), 'sha') === head,
     'PR does not confirm the returned merge commit',
   );
+  prIdentity(after, repository, head);
   return {
     tested_sha: sha,
     run_tests: 'true',

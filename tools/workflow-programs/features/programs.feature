@@ -499,7 +499,6 @@ Feature: The programs of the merge chain (application and composition root, over
         | a pull request the owner opened           | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                                                                               |
         | a success judged on another review        | merge held: a newer review of this head decides                                                                                                                                                                                                                   |
         | a newer review running                    | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
-        | a merge read again on a moved head        | PR head advanced after testing                                                                                                                                                                                                                                    |
 
     Scenario Outline: the job merge fails on <case>
       When the program "merge" runs on "<case>"
@@ -518,6 +517,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | a merge the pull request does not confirm           | PR does not confirm the returned merge commit                                                                                                                  |
         | a merge the pull request confirms as not merged     | PR does not confirm the returned merge commit                                                                                                                  |
         | a merge read again as nothing                       | GitHub returned no pull request                                                                                                                                |
+        | a merge read again on a moved head                  | PR does not confirm the returned merge commit                                                                                                                  |
+        | a merge read again into another branch              | PR base is not this main                                                                                                                                       |
         | a merge GitHub did not make                         | GitHub did not confirm a completed merge                                                                                                                       |
         | a merge whose commit is short                       | GitHub did not return a full commit SHA                                                                                                                        |
         | a merge already made, its test unnamed              | the resolver did not say whether to test                                                                                                                       |
