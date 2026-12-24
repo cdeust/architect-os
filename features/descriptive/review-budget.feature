@@ -27,6 +27,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a run of this head whose model step failed                              | false |
       | a run of this head whose input was refused, so no model ran             | false |
       | a run of this head whose session failed after its model step succeeded  | false |
+      | a run of this head whose input could not be written, so no session ran  | false |
+      | a run of this head whose input could not be written, then was, and was reviewed | true |
       | a run of this head that failed after its session succeeded              | true  |
       | a run of this head whose model step succeeded in its first attempt only | true  |
       | its own run, which reviewed this head in an earlier attempt             | false |

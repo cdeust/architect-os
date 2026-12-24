@@ -88,6 +88,20 @@ const session =
   ];
 
 /**
+ * The one job that GitHub gives for the sessions of a run that starts none: it does not fill in the name of a matrix it
+ * skips. source: read on 24 December 2026, run 51507930935 of cdeust/ai-architect-mcp-codebase.
+ */
+const neverStarted = ({ job }: { job: string }): Job[] => [
+  {
+    id: 49,
+    name: `${job} (\${{ matrix.part }} of \${{ strategy.job-total }})`,
+    run_attempt: 1,
+    conclusion: 'skipped',
+    steps: [],
+  },
+];
+
+/**
  * What GitHub lists for a branch: of the pull requests given, those whose head it is, whatever repository it is in. It
  * leaves out by itself those that are closed or go to another branch, and those of a fork, whose owner is another. They
  * are left in here, for the script reads each fact again on what it is given.
@@ -175,6 +189,23 @@ const SITUATIONS: Record<string, [file: string, answers: Record<string, string>,
   'a run of this head whose session failed after its model step succeeded': [
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' }), failedAfter),
+  ],
+  'a run of this head whose input could not be written, so no session ran': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' }), neverStarted),
+  ],
+  'a run of this head whose input could not be written, then was, and was reviewed': [
+    REVIEW,
+    answers(
+      REVIEW,
+      [pull()],
+      [HEAD],
+      (run) => ({ ...run, run_attempt: 2 }),
+      (names) => [
+        ...neverStarted(names),
+        ...session('success', 'success')({ ...names, job: `${names.job} (1 of 1)` }),
+      ],
+    ),
   ],
   'a run of this head that failed after its session succeeded': [
     REVIEW,

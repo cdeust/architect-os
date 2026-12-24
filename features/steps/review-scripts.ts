@@ -8,9 +8,9 @@ import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
  * scripts/ci_review_retry.py, which runs again a review that failed on the rate limit, run as its workflow runs it,
- * with `gh` replaced by a table: each call is answered by all its arguments but the program of `--jq`, with the text
- * that this program would print, and recorded. For a status, the fields written are left out: the scenario reads them.
- * A call the table does not hold fails the run.
+ * with `gh` replaced by a table: each call is found by all its arguments but the program of `--jq`, answered with what
+ * this program makes of the body that GitHub gives, by `jq` itself, and recorded. For a status, the fields written are
+ * left out: the scenario reads them. A call the table does not hold fails the run.
  */
 interface Ran {
   code: number | null;
@@ -20,7 +20,7 @@ interface Ran {
 }
 
 const DRIVER = [
-  'import json, os, sys',
+  'import json, os, subprocess, sys',
   'sys.path.insert(0, os.environ["SCRIPTS"])',
   'module = __import__(os.environ["MODULE"])',
   'answers = json.load(sys.stdin)',
@@ -31,7 +31,11 @@ const DRIVER = [
   '    asked = [arg for before, arg in zip([""] + args, args[:written]) if "--jq" not in (before, arg)]',
   '    if " ".join(asked) not in answers:',
   '        raise SystemExit("no answer for " + " ".join(asked))',
-  '    return answers[" ".join(asked)]',
+  '    if "--jq" not in args:',
+  '        return ""',
+  '    program = ["jq", "-rc", args[args.index("--jq") + 1]]',
+  '    body = json.dumps(answers[" ".join(asked)])',
+  '    return subprocess.run(program, input=body, capture_output=True, text=True, check=True).stdout',
   'try:',
   '    result = module.sweep(gh, "o/r")',
   'finally:',
@@ -39,7 +43,7 @@ const DRIVER = [
   'print(json.dumps(result))',
 ].join('\n');
 
-function runScript(module: string, answers: Record<string, string>): Ran {
+function runScript(module: string, answers: Record<string, unknown>): Ran {
   const run = withInput(JSON.stringify(answers), (stdin) =>
     spawnSync('python3', ['-c', DRIVER], {
       encoding: 'utf8',
@@ -62,7 +66,6 @@ function runScript(module: string, answers: Record<string, string>): Ran {
   };
 }
 
-const lines = (rows: object[]): string => rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
 const HEAD = 'a'.repeat(40);
 
 /** A run of the default branch's review file, as scripts/ci_review_runs.py asks GitHub for it: its title names the head. */
@@ -85,6 +88,7 @@ const ENDS = {
   other: { conclusion: 'failure', notes: [{ title: 'Another note', message: 'RATE_LIMIT' }] },
   late: { conclusion: 'timed_out', notes: [] },
   lost: { conclusion: 'cancelled', notes: [] },
+  never: { conclusion: 'skipped', notes: [] },
 } as const;
 type End = keyof typeof ENDS;
 /** The sessions that each attempt of a run started, by the number of their part; the first attempt starts them all. */
@@ -96,10 +100,17 @@ type Attempts = readonly Readonly<Record<number, End>>[];
  * source: read of GitHub on 24 December 2026, `jobs?filter=all` and the annotations of the runs 51395503630 of
  * cdeust/architect-os (2 annotations on a failed job, 0 on its copy) and 51537229102 of cdeust/ai-architect-mcp-codebase.
  */
-function sessionsOf(attempts: Attempts, name: (part: number, of: number) => string): Record<string, string> {
+function sessionsOf(attempts: Attempts, name: (part: number, of: number) => string): Record<string, unknown> {
   const parts = Object.keys(attempts[0] ?? {}).map(Number);
-  const rows: object[] = [];
-  const annotations: Record<string, string> = {};
+  // The jobs of the run that are no session are listed with them.
+  const jobs: object[] = ['Claude review budget', 'Claude review verdict'].map((job, at) => ({
+    id: at + 1,
+    name: job,
+    run_attempt: 1,
+    conclusion: 'success',
+    started_at: '2026-11-21T00:00:00Z',
+  }));
+  const annotations: Record<string, object[]> = {};
   const started = new Map<number, { conclusion: string; started_at: string }>();
   attempts.forEach((ends, before) => {
     for (const part of parts) {
@@ -109,18 +120,19 @@ function sessionsOf(attempts: Attempts, name: (part: number, of: number) => stri
         const { conclusion } = ENDS[end];
         started.set(part, { conclusion, started_at: `2026-11-21T0${String(before)}:00:00Z` });
       }
-      rows.push({ id, name: name(part, parts.length), run_attempt: before + 1, ...started.get(part) });
+      jobs.push({ id, name: name(part, parts.length), run_attempt: before + 1, ...started.get(part) });
       if (end !== 'answered' && started.get(part)?.conclusion !== 'success')
-        annotations[`repos/o/r/check-runs/${String(id)}/annotations?per_page=100 --paginate`] = lines(
-          end === undefined ? [] : [...ENDS[end].notes],
-        );
+        annotations[`repos/o/r/check-runs/${String(id)}/annotations?per_page=100 --paginate`] =
+          end === undefined ? [] : [...ENDS[end].notes];
     }
   });
   return {
-    'repos/o/r/actions/runs/41/jobs?filter=all&per_page=100 --paginate': lines(rows),
+    [JOBS]: { jobs },
     ...annotations,
   };
 }
+
+const JOBS = 'repos/o/r/actions/runs/41/jobs?filter=all&per_page=100 --paginate';
 
 interface Swept {
   /** What each attempt of the run 41 started; none when the head has no run. */
@@ -134,27 +146,33 @@ interface Swept {
 const RUN = 'https://github.com/o/r/actions/runs/41';
 
 /** A pull request open, ready, of this repository, whose head has one review run, 41, in the state given. */
-function retryAnswers({ attempts, run, wait, pull, others, name }: Swept): Record<string, string> {
+function retryAnswers({ attempts, run, wait, pull, others, name }: Swept): Record<string, unknown> {
   const held = { conclusion: 'failure', run_attempt: attempts.length, ...run };
   const said = wait && { state: wait[0], description: wait[1], target_url: RUN };
   return {
-    'repos/o/r/pulls?state=open&per_page=100 --paginate': lines([
+    'repos/o/r/pulls?state=open&per_page=100 --paginate': [
       {
         number: 7,
         draft: false,
         created_at: '2026-11-20T00:00:00Z',
-        head: HEAD,
-        repo: 'o/r',
-        author: 'someone',
+        head: { sha: HEAD, repo: { full_name: 'o/r' } },
+        user: { login: 'someone' },
         ...pull,
       },
-    ]),
+    ],
     [[
       'repos/o/r/actions/workflows/claude-review.yml/runs --method GET --paginate',
       '-f event=workflow_run -f branch=main -f created=>=2026-11-20T00:00:00Z -f per_page=100',
-    ].join(' ')]: lines([...(attempts.length === 0 ? [] : [reviewRun(41, held)]), ...(others ?? [])]),
+    ].join(' ')]: {
+      workflow_runs: [...(attempts.length === 0 ? [] : [reviewRun(41, held)]), ...(others ?? [])],
+    },
     ...sessionsOf(attempts, name ?? ((part, of) => `Claude review (${String(part)} of ${String(of)})`)),
-    [`repos/o/r/commits/${HEAD}/status`]: lines(said === undefined ? [] : [said]),
+    [`repos/o/r/commits/${HEAD}/status`]: {
+      statuses: [
+        { context: 'gate', state: 'failure', description: 'another status', target_url: RUN },
+        ...(said === undefined ? [] : [{ context: 'Claude review wait', ...said }]),
+      ],
+    },
     'repos/o/r/actions/runs/41/rerun-failed-jobs --method POST': '',
     [`repos/o/r/statuses/${HEAD} --method POST`]: '',
   };
@@ -259,6 +277,13 @@ const RETRY: Record<string, Swept> = {
     attempts: [{ 1: 'answered', 2: 'limited' }, { 2: 'answered' }],
     wait: again(2),
   },
+  // GitHub gives a matrix that it skips one job, whose name it does not fill in: read on 24 December 2026, run
+  // 51507930935 of cdeust/ai-architect-mcp-codebase.
+  'a newer review of it, after a wait, failed before any session': {
+    attempts: [{ 1: 'never' }],
+    name: () => 'Claude review (${{ matrix.part }} of ${{ strategy.job-total }})',
+    wait: again(2),
+  },
   'its parts are 256, one in two on the rate limit and the others failed for good': { attempts: [MANY] },
   'its review failed on an authentication error': { attempts: [{ 1: 'refused' }] },
   'its review failed with the category written by another step': { attempts: [{ 1: 'other' }] },
@@ -280,7 +305,7 @@ const RETRY: Record<string, Swept> = {
   },
   'it comes from a fork and its review failed on the rate limit': {
     attempts: [{ 1: 'limited' }],
-    pull: { repo: 'fork/r' },
+    pull: { head: { sha: HEAD, repo: { full_name: 'fork/r' } } },
   },
 };
 
@@ -294,13 +319,11 @@ When(
   'the retry of the Claude review sweeps a pull request where GitHub gives a session without its {string}',
   function (field: string) {
     const answers = retryAnswers({ attempts: [{ 1: 'limited' }] });
-    const jobs = 'repos/o/r/actions/runs/41/jobs?filter=all&per_page=100 --paginate';
-    const job = JSON.parse(answers[jobs]!) as Record<string, unknown>;
-    assert.ok(field in job, `a session has no field "${field}"`);
-    this.state['script'] = runScript('ci_review_retry', {
-      ...answers,
-      [jobs]: lines([{ ...job, [field]: undefined }]),
-    });
+    const { jobs } = answers[JOBS] as { jobs: Record<string, unknown>[] };
+    const session = jobs.find(({ name }) => name === 'Claude review (1 of 1)');
+    assert.ok(session !== undefined && field in session, `a session has no field "${field}"`);
+    delete session[field];
+    this.state['script'] = runScript('ci_review_retry', answers);
   },
 );
 Then('the retry stops with the error {string}, having started and written nothing', function (error: string) {

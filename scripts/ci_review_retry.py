@@ -208,7 +208,7 @@ def left(sessions: dict[str, str], end: str) -> str:
     def said(shown: int) -> str:
         parts = [f"rate limit on {named(limited, shown)}"] if limited else []
         parts += [f"{named(failed, shown)} failed for another reason"] if failed else []
-        return "; ".join(parts or ["the review failed after its sessions"])
+        return "; ".join(parts or ["the review failed outside its sessions"])
 
     room = DESCRIPTION_MAX - len(end)
     return next((text for shown in range(len(sessions), 1, -1) if len(text := said(shown)) <= room), said(1)) + end

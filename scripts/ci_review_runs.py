@@ -225,9 +225,12 @@ def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
 
 def of_job(file: str) -> str:
     """The condition, for jq, on a job that runs the model of this review: one for each part of the pull request, whose
-    name says which part of how many ("Claude review (2 of 5)"); the job of a run before journal §429 says none."""
+    name says which part of how many ("Claude review (2 of 5)"); the job of a run before journal §429 says none.
+
+    A run whose input could not be written starts no session: GitHub gives one job in their place, skipped, under the name
+    of the matrix as the file writes it (read on 24 December 2026). It is about no part."""
     job = REVIEWS[file]["job"]
-    return f'.name == "{job}" or (.name | startswith("{job} ("))'
+    return f'(.name == "{job}" or (.name | startswith("{job} ("))) and .conclusion != "skipped"'
 
 
 def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
