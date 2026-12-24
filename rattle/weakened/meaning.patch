@@ -3,6 +3,7 @@ properties of each program have to guarantee.
 
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
+Refused: launch_account/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
@@ -16,7 +17,7 @@ Refused: scan_rhythm/proofs/Properties.antt
          Refused)
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -51,3 +51,3 @@
+@@ -53,3 +53,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
@@ -35,6 +36,20 @@ Refused: scan_rhythm/proofs/Properties.antt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/launch_account/specs/Lib.antt
++++ b/launch_account/specs/Lib.antt
+@@ -14,3 +14,3 @@
+     cond it.told
+-      (cond it.exempt (cond it.gives_up BeginsAgain Refused) GoesOn)
++      (cond it.exempt BeginsAgain GoesOn)
+       (cond it.superuser Refused GoesOn)
+--- a/launch_account/src/main.rt
++++ b/launch_account/src/main.rt
+@@ -48,3 +48,3 @@
+     }
+-    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
++    Launch::BeginsAgain
+ }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
 @@ -36,3 +36,3 @@

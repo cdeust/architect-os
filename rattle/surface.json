@@ -24,6 +24,7 @@
   "scripts/ci_review_budget.py",
   "scripts/ci_review_input.py",
   "scripts/ci_review_runs.py",
+  "tools/runtime/account.sh",
   "tools/watch/src",
   "tools/workflow-programs/package.json",
   "tools/workflow-programs/src"

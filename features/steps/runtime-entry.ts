@@ -38,6 +38,7 @@ const LAUNCHER_FILES = [
   'tools/runtime/admission.json',
   'tools/runtime/node-locations',
   'tools/runtime/account.sh',
+  'rattle/tables/launch_account.tsv',
   'tools/runtime/bundled-node.sh',
   'tools/runtime/node-bundle-pins',
   'tools/runtime/src',
@@ -393,17 +394,43 @@ function start(
   );
 }
 
+const ACCOUNTS = 'rattle/tables/launch_account.tsv';
+
+/** What a trial of the account check runs: it ends well, badly, or well after it left a file in the working directory. */
+const TRIALS = new Map<string, readonly string[]>([
+  ['succeeds', ['/bin/sh', '-c', ':']],
+  ['fails', ['/bin/sh', '-c', 'exit 1']],
+  ['leaves a mark', ['/bin/sh', '-c', ': >mark']],
+]);
+
 When(
-  'the account check reads the account {int}, whose process has {string}',
-  function (account: number, status: string) {
-    const path = join(launcher(this).work, 'status');
+  /^the account check reads the account (\d+), whose process has "([^"]+)", with a trial that (succeeds|fails|leaves a mark)$/,
+  function (account: number, status: string, trial: string) {
+    const { copy, work } = launcher(this);
+    const path = join(work, 'status');
     if (status !== 'no status') writeFileSync(path, `${unescape(status)}\n`);
-    const check = join(launcher(this).copy, 'tools/runtime/account.sh');
-    launcher(this).result = spawnSync('/bin/sh', [check, String(account), path], {
-      env: {},
-      encoding: 'utf8',
-      timeout: 20_000,
-    });
+    const check = join(copy, 'tools/runtime/account.sh');
+    launcher(this).result = spawnSync(
+      '/bin/sh',
+      [check, String(account), path, ...(TRIALS.get(trial) as readonly string[])],
+      { cwd: work, env: {}, encoding: 'utf8', timeout: 20_000 },
+    );
+  },
+);
+
+Then(/^the trial left (no|its) mark$/, function (left: string) {
+  assert.equal(existsSync(join(launcher(this).work, 'mark')), left === 'its');
+});
+
+Given(
+  /^the table of the accounts in the launcher copy (is not there|names its cells in another order|has no line but its title)$/,
+  function (table: string) {
+    const path = join(launcher(this).copy, ACCOUNTS);
+    const [title, ...lines] = readFileSync(path, 'utf8').split('\n') as [string, ...string[]];
+    rmSync(path);
+    if (table === 'names its cells in another order')
+      writeFileSync(path, [title.replace('told\texempt', 'exempt\ttold'), ...lines].join('\n'));
+    if (table === 'has no line but its title') writeFileSync(path, `${title}\n`);
   },
 );
 
@@ -417,13 +444,31 @@ Given('the working directory of the launcher holds the file {string} of mode 000
 });
 
 /** Starts a command as the superuser of its own user namespace, which has every privilege over the files of this account. */
-function startAsSuperuser(world: ArchitectWorld, command: readonly string[]): void {
-  start(world, 'unshare', ['--user', '--map-root-user', ...command], launcher(world).work);
+function startAsSuperuser(
+  world: ArchitectWorld,
+  command: readonly string[],
+  cwd = launcher(world).work,
+): void {
+  start(world, 'unshare', ['--user', '--map-root-user', ...command], cwd);
 }
 
 When('a superuser of Linux runs {string} through the launcher copy', function (command: string) {
   startAsSuperuser(this, [join(launcher(this).copy, 'aos'), '--', ...command.split(' ')]);
 });
+
+When(
+  'a superuser of Linux gives sh the launcher copy from its own folder by the name {string}, with the command {string}',
+  function (name: string, command: string) {
+    startAsSuperuser(this, ['/bin/sh', name, '--', ...command.split(' ')], launcher(this).copy);
+  },
+);
+
+When(
+  'sh runs the launcher copy from its own folder by the name {string}, with the command {string}',
+  function (name: string, command: string) {
+    start(this, '/bin/sh', [name, '--', ...command.split(' ')], launcher(this).copy);
+  },
+);
 
 When('a superuser of Linux runs {string} without the launcher', function (command: string) {
   startAsSuperuser(this, command.split(' '));
@@ -462,6 +507,18 @@ Then('the command could not read the closed file', function () {
 
 Then('the command read the closed file', function () {
   ofSuperuser(this, { status: 0, stdout: 'a closed file\n', stderr: /^$/ });
+});
+
+/** The .nvmrc beside the launcher copy: what `cat .nvmrc` prints from its folder. */
+const pinOf = (world: ArchitectWorld): string => readFileSync(join(launcher(world).copy, '.nvmrc'), 'utf8');
+
+Then('the superuser read the .nvmrc of the launcher copy', function () {
+  ofSuperuser(this, { status: 0, stdout: pinOf(this), stderr: /^$/ });
+});
+
+Then('the command printed the .nvmrc of the launcher copy', function () {
+  const { status, stdout, stderr } = result(this);
+  assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: pinOf(this), stderr: '' });
 });
 
 Then('the launcher refused that superuser with {string}', function (code: string) {

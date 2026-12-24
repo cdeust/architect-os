@@ -1,7 +1,7 @@
 Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture »)
   `./aos -- PROGRAM [ARG ...]` admits a run, then replaces itself with PROGRAM. These scenarios start it as a host
-  process, from a copy of the launcher that holds only `aos`, `.nvmrc` and `tools/runtime` without node_modules nor dist,
-  at paths that hold a space: the admission runs before any install. The copy's list of trusted Node locations names
+  process, from a copy of the launcher that holds only `aos`, `.nvmrc`, `tools/runtime` without node_modules nor dist, and
+  the one table of `rattle/` that it reads, at paths that hold a space: the admission runs before any install. The copy's list of trusted Node locations names
   one directory, which holds the Node of this suite; a spy npm on the PATH records whether it was entered. The copy's
   policy has floors of one byte unless a scenario says otherwise, so that the witnesses do not depend on the free space
   of the machine; the committed floors are judged by tools/runtime/features/policy.feature.
@@ -119,24 +119,49 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
     # A refusal of the host that rests on a mode (a closed directory, a file of mode 000) says nothing to an account that
     # the modes do not bind. Such a launch gives its exemption up before anything else, or it is refused.
 
-    Scenario Outline: the account check answers <answer> for the account <account>, whose process has <status>
-      When the account check reads the account <account>, whose process has "<status>"
+    # What follows from each combination is proved, and printed in rattle/tables/launch_account.tsv: rattle/launch_account.
+    # Here: what the host says is read as it is, and the answer is the one of the table.
+    Scenario Outline: the account <account>, whose process has "<status>", with a trial that <trial>: <answer>
+      When the account check reads the account <account>, whose process has "<status>", with a trial that <trial>
       Then the account check answers "<answer>"
 
       Examples:
-        | account | status                                                 | answer  |
-        | 501     | no status                                              | bound   |
-        | 0       | no status                                              | unbound |
-        | 0       | CapInh:\t0000000000000000\nCapEff:\t000001ffffffffff    | exempt  |
-        | 0       | CapEff:\t0000000000000002                              | exempt  |
-        | 0       | CapEff:\t0000000000000004                              | exempt  |
-        | 0       | CapEff:\t000001fffefffff9                              | bound   |
-        | 0       | CapEff:\t000000000000000a                              | exempt  |
-        | 0       | CapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff    | bound   |
-        | 1000    | CapEff:\t0000000000000000                              | bound   |
-        | 1000    | CapEff:\t0000000000000002                              | exempt  |
-        | 0       | CapPrm:\t000001ffffffffff                              | unbound |
-        | 0       | CapEff:\tnot a number                                  | unbound |
+        | account | status                                                 | trial    | answer       |
+        | 501     | no status                                              | succeeds | goes_on      |
+        | 0       | no status                                              | succeeds | refused      |
+        | 0       | CapInh:\t0000000000000000\nCapEff:\t000001ffffffffff    | succeeds | begins_again |
+        | 0       | CapEff:\t000001ffffffffff                              | fails    | refused      |
+        | 0       | CapEff:\t0000000000000002                              | succeeds | begins_again |
+        | 0       | CapEff:\t0000000000000004                              | succeeds | begins_again |
+        | 0       | CapEff:\t000001fffefffff9                              | succeeds | goes_on      |
+        | 0       | CapEff:\t000000000000000a                              | succeeds | begins_again |
+        | 0       | CapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff    | succeeds | goes_on      |
+        | 1000    | CapEff:\t0000000000000000                              | succeeds | goes_on      |
+        | 1000    | CapEff:\t0000000000000002                              | succeeds | begins_again |
+        | 1000    | CapEff:\t0000000000000002                              | fails    | refused      |
+        | 0       | CapPrm:\t000001ffffffffff                              | succeeds | refused      |
+        | 0       | CapEff:\tnot a number                                  | succeeds | refused      |
+
+    Scenario: an account that the modes bind makes no trial
+      When the account check reads the account 0, whose process has "CapEff:\t000001fffefffff9", with a trial that leaves a mark
+      Then the account check answers "goes_on"
+      And the trial left no mark
+      When the account check reads the account 0, whose process has "CapEff:\t000001ffffffffff", with a trial that leaves a mark
+      Then the account check answers "begins_again"
+      And the trial left its mark
+
+    Scenario Outline: without its answer, the launcher starts nothing: a table that <table>
+      Given the table of the accounts in the launcher copy <table>
+      When the launcher copy runs "npm run gate" from the working directory
+      Then the launcher exits 3, its stderr ending with "aos: RUNTIME_UNEXPECTED"
+      And the spy npm was never entered
+      And nothing was written under the runtime root of the launcher
+
+      Examples:
+        | table                            |
+        | is not there                     |
+        | names its cells in another order |
+        | has no line but its title        |
 
     # `unshare --map-root-user` makes any account the superuser of its own user namespace: user_namespaces(7). macOS has no
     # `unshare`: its superuser has no exemption to give up, and the first scenario above refuses it.
@@ -152,6 +177,21 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       Then the launcher refused that superuser with "RUNTIME_ACCOUNT_UNBOUND"
       And the spy npm was never entered
       And nothing was written under the runtime root of the launcher
+
+  Rule: the launcher finds its own files from its path, however a shell was given it
+
+    Scenario Outline: from its own folder, sh is given <name>
+      When sh runs the launcher copy from its own folder by the name "<name>", with the command "cat .nvmrc"
+      Then the command printed the .nvmrc of the launcher copy
+
+      Examples:
+        | name  |
+        | aos   |
+        | ./aos |
+
+    Scenario: so does the launcher that a superuser starts, which begins again
+      When a superuser of Linux gives sh the launcher copy from its own folder by the name "aos", with the command "cat .nvmrc"
+      Then the superuser read the .nvmrc of the launcher copy
 
   Rule: the Node of the admission comes from a trusted location, never from the caller's PATH
 

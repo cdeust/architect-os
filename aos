@@ -43,30 +43,29 @@ case $2 in
   -*) refuse USAGE ;;
 esac
 
-# The account. A mode does not bind the superuser: it reads a file of mode 000 and writes in a directory closed to it, so
-# each refusal of the host that rests on a mode would let everything through. tools/runtime/account.sh says whether the
-# modes bind this process. Linux carries the exemption in two capabilities, which are taken away here, from this script
-# and from all that it starts; then it begins again. Nowhere else can it be taken away, and the superuser is refused.
-unbound=dac_override,-dac_read_search
-case $(/bin/sh "${0%/*}/tools/runtime/account.sh" "$(/usr/bin/id -u)" /proc/self/status) in
-  bound) ;;
-  exempt)
-    set -- /usr/bin/setpriv "--inh-caps=-$unbound" "--bounding-set=-$unbound" /bin/sh "$0" "$@"
-    "$1" "$2" "$3" /bin/sh -c : </dev/null 2>/dev/null || refuse RUNTIME_ACCOUNT_UNBOUND
-    exec "$@"
-    ;;
-  *) refuse RUNTIME_ACCOUNT_UNBOUND ;;
-esac
-shift
-root=${ARCHITECT_OS_RUNTIME_ROOT-}
-[ -n "$root" ] || refuse RUNTIME_ROOT_REQUIRED
-
-# The checkout of this script, found from its own path, never from the caller's directory, git or npm.
+# The checkout of this script, found from its own path, never from the caller's directory, git or npm. `sh aos` gives a
+# path without a folder: the script is then in the working directory.
 case $0 in
   */*) here=${0%/*} ;;
   *) here=. ;;
 esac
 checkout=$(CDPATH='' cd -P -- "$here" && pwd -P) || fail
+
+# The account. A mode does not bind the superuser: it reads a file of mode 000 and writes in a directory closed to it, so
+# each refusal of the host that rests on a mode would let everything through. Linux carries the exemption in two
+# capabilities, which are taken away here, from this script and from all that it starts; then it begins again. Nowhere
+# else can it be taken away, and the superuser is refused. Which of the three it is, tools/runtime/account.sh says.
+unbound=dac_override,-dac_read_search
+case $(/bin/sh "$checkout/tools/runtime/account.sh" "$(/usr/bin/id -u)" /proc/self/status \
+  /usr/bin/setpriv "--inh-caps=-$unbound" "--bounding-set=-$unbound" /bin/sh -c : </dev/null) in
+  goes_on) ;;
+  begins_again) exec /usr/bin/setpriv "--inh-caps=-$unbound" "--bounding-set=-$unbound" /bin/sh "$0" "$@" ;;
+  refused) refuse RUNTIME_ACCOUNT_UNBOUND ;;
+  *) fail ;;
+esac
+shift
+root=${ARCHITECT_OS_RUNTIME_ROOT-}
+[ -n "$root" ] || refuse RUNTIME_ROOT_REQUIRED
 
 IFS= read -r pin <"$checkout/.nvmrc" || fail
 if [ ! -e "$checkout/.aos-bundle" ] && [ ! -L "$checkout/.aos-bundle" ]; then
