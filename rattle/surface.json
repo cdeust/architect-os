@@ -20,6 +20,7 @@
   ".github/workflows/owner-approval.yml",
   ".github/workflows/pipeline-after-merge.yml",
   "REVIEW.md",
+  "aos",
   "rattle",
   "scripts/ci_review_budget.py",
   "scripts/ci_review_input.py",
