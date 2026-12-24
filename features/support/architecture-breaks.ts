@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   type Copy,
   FX_CHECKER,
+  FX_GATE,
   FX_KIT,
   FX_MODELS,
   FX_NIGHTLY,
@@ -23,6 +24,7 @@ import {
   rowsOf,
 } from './architecture-copy.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from './architecture-files.js';
+import { MODEL_EVIDENCE } from './diagram-model.js';
 
 // Broken copies.
 
@@ -35,6 +37,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'a ready brick that names no scenario': (c) => void delete brick(c, 'fx-ship-core')['evidence'],
   'a ready brick whose scenario the tree does not hold': (c) =>
     void (brick(c, 'fx-ship-core')['evidence'] = ['features/arch/absent.feature']),
+  'a ready brick whose scenario file holds no scenario': (c) =>
+    rewrite(c, MODEL_EVIDENCE, () => 'Feature: shown\n  # Scenario: it was shown\n'),
   'a ready brick whose only proof is a pull request': (c) =>
     void (brick(c, 'fx-ship-core')['evidence'] = ['https://github.com/cdeust/architect-os/pull/1']),
   'a ready brick that also names a roadmap row': (c) =>
@@ -263,8 +267,39 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     ),
   'a schedule the reader cannot say': (c) =>
     rewrite(c, FX_NIGHTLY, (text) => text.replace('17 3 * * *', '17 3 1 * *')),
+  'a schedule of a second time': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text.replace("    - cron: '17 3 * * *'\n", (at) => `${at}    - cron: 5 9 * * *\n`),
+    ),
   'a workflow that starts to run on a schedule': (c) =>
     rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', "schedule:\n    - cron: '5 1 * * 1'")),
+  'a workflow that starts to run on a schedule written without quotes': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('workflow_call:', 'schedule:\n    # each week\n    - cron: 5 1 * * 1'),
+    ),
+  'a workflow that starts to run on a schedule written on one line': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', 'schedule: [{ cron: "5 1 * * 1" }]')),
+  'a size that is no whole number of GiB': (c) =>
+    rewrite(c, FX_MODELS, (text) => text.replace('2147483648', '2147483647')),
+  'a job that starts to run the files of main': (c) =>
+    rewrite(c, FX_GATE, (text) =>
+      text.replace(
+        /(gate-linux:\n    steps:\n      - uses: \S+\n)/,
+        '$1        with:\n          ref: ${{ job.workflow_sha }}\n',
+      ),
+    ),
+  'a job that starts to run the files of the change': (c) =>
+    rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
+  'a job that takes a commit the reader cannot say': (c) =>
+    rewrite(c, FX_GATE, (text) => text.replace('${{ job.workflow_sha }}', 'v1')),
+  'rows of jobs that hold a word': (c) =>
+    void (rowsOf(part(c, 'nightly', 'judges'))[0] = { from: 'a person', to: 'judges it' }),
+  'the checks of a workflow that gives none of them': (c) =>
+    rewrite(c, FX_RULESET, (text) => text.replaceAll('gate-', 'review-')),
+  'a text true while a brick is owed, once it owes nothing': (c) =>
+    void (brick(c, 'fx-approve-core')['text'] = 'A ready brick.'),
+  'a text true while a brick is owed, of no brick': (c) =>
+    void (part(c, 'nightly', 'judges', 3)['while'] = 'fx-absent'),
   'a proved program that prints no table': (c) =>
     void (rowsOf(part(c, 'nightly', 'clock', 1))[0]!['program'] = 'fx_absent'),
   'a proved program that no row shows': (c) => {

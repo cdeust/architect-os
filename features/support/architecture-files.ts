@@ -194,6 +194,9 @@ function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading
 /** A component is a top-level directory of the shape COMPONENT of .dependency-cruiser.cjs names, or one of packages/*. */
 const COMPONENT = /^(gateway|data|(services|modules|tools|packages)\/[a-z][a-z0-9-]*)$/;
 
+/** A scenario of a feature file, as Gherkin opens one: the proof of a ready brick, which an emptied file is not. */
+const SCENARIO = /^\s*(?:Scenario|Scenario Outline|Example):/m;
+
 function readBrick(
   name: string,
   value: unknown,
@@ -233,18 +236,26 @@ function readBrick(
     roadmap: o['roadmap'] === undefined ? [] : r.strings(o['roadmap'], 'roadmap', 'label'),
     gap: o['gap'] === undefined ? [] : r.strings(o['gap'], 'gap'),
     reason: o['reason'] === undefined ? '' : r.string(o['reason'], 'reason'),
-    beyond: undefined,
+    beyond: o['beyond'] === undefined ? undefined : readBeyond(o['beyond'], r),
   };
-  if (o['beyond'] !== undefined) {
-    const b = r.object(o['beyond'], 'beyond', { required: ['slot', 'playbook', 'ours'] });
-    brick.beyond = {
-      slot: r.integer(b['slot'], 'beyond.slot', 0),
-      playbook: r.practice(b['playbook'], 'beyond.playbook', false),
-      ours: r.string(b['ours'], 'beyond.ours'),
-    };
-    if (brick.status !== 'ready') r.fail('beyond is said of a brick that is not ready');
-  }
-  // The proof each mark asks for, and nothing that belongs to another mark.
+  if (brick.beyond && brick.status !== 'ready') r.fail('beyond is said of a brick that is not ready');
+  checkProof(brick, r);
+  checkNames(brick, sources, r);
+  checkWords(brick, r);
+  return brick;
+}
+
+function readBeyond(value: unknown, r: Reader): Brick['beyond'] {
+  const b = r.object(value, 'beyond', { required: ['slot', 'playbook', 'ours'] });
+  return {
+    slot: r.integer(b['slot'], 'beyond.slot', 0),
+    playbook: r.practice(b['playbook'], 'beyond.playbook', false),
+    ours: r.string(b['ours'], 'beyond.ours'),
+  };
+}
+
+/** The proof each mark asks for, and nothing that belongs to another mark. */
+function checkProof(brick: Brick, r: Reader): void {
   const wanted: Record<Status, keyof Brick> = {
     ready: 'evidence',
     next: 'roadmap',
@@ -257,9 +268,15 @@ function readBrick(
     if (status !== brick.status && present)
       r.fail(`a brick marked ${brick.status} gives ${key}, which belongs to ${status}`);
   }
+}
+
+/** Every file, component and row of the roadmap a brick names is there. */
+function checkNames(brick: Brick, sources: Sources, r: Reader): void {
   for (const path of brick.evidence)
     if (!path.endsWith('.feature') || sources.kindOf(path) !== 'file')
       r.fail(`evidence names ${path}, which is not a .feature file of the tree`);
+    else if (!SCENARIO.test(sources.readText(path) ?? ''))
+      r.fail(`evidence names ${path}, which holds no scenario`);
   for (const path of brick.paths)
     if (sources.kindOf(path.replace(/\/$/, '')) === undefined)
       r.fail(`paths names ${path}, which the tree does not hold`);
@@ -273,6 +290,10 @@ function readBrick(
       r.fail(`roadmap names "${label}", which What comes next does not hold as a next row`);
   for (const gap of brick.gap)
     if (!gaps.has(gap)) r.fail(`gap names ${gap}, which What comes next does not hold as a gap row`);
+}
+
+/** The sentences of a brick hold no fact that moves, and cite no page. */
+function checkWords(brick: Brick, r: Reader): void {
   for (const [key, content] of [
     ['title', brick.title],
     ['text', brick.text],
@@ -281,7 +302,6 @@ function readBrick(
     movingFacts(r, key, content);
     if (PAGE.test(content)) r.fail(`${key} cites a page of the playbook; a page belongs to practice`);
   }
-  return brick;
 }
 
 /**

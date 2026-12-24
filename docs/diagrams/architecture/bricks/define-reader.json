@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 1,
-  "title": "Define v1, from a pinned bundle",
+  "title": "The Spec, from a pinned release",
   "status": "ready",
-  "text": "The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with the pinned bundle (§388).",
+  "text": "The host checks that Spec is the exact release it pinned and that its answer is whole. A fresh session checks its review again for the Plan. Tested without network (journal §388).",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

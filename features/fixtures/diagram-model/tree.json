@@ -1,7 +1,7 @@
 {
   "files": {
     "package.json": "{\"scripts\": {\"fx-ask\": \"true\", \"fx-approve\": \"true\", \"fx-build\": \"true\", \"fx-gate\": \"true\", \"fx-deliver\": \"true\", \"fx-learn\": \"true\"}}",
-    "features/fixture/shown.feature": "",
+    "features/fixture/shown.feature": "Feature: shown\n  Scenario: it is shown\n",
     "tools/fx-ask/src/ask.ts": "",
     "tools/fx-ask/src/approve.ts": "export function approve() {}\n",
     "tools/fx-ask/src/build-reader.ts": "readFixtureReceipt(",
@@ -11,9 +11,9 @@
     "packages/fx-kit/src/kit.ts": "export const LAST_TRY = 3;\nexport function buildKit() {}\n",
     "packages/sandbox/profiles/fx-checker.json": "{\"srt\": {\"network\": {\"allowedDomains\": []}}}",
     "plugins/fx/lib/commands.mjs": "case 'request':\ncase 'admit':\ncase 'run-step':\ncase 'deliver':\n",
-    "ci/fx-gate.yml": "permissions:\n  contents: read\njobs:\n  gate-linux:\n    steps: []\n  gate-macos:\n    steps: []\n",
+    "ci/fx-gate.yml": "permissions:\n  contents: read\njobs:\n  gate-linux:\n    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n  gate-macos:\n    steps:\n      - name: Take the files of main\n        uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          ref: ${{ job.workflow_sha }}\n",
     "ci/fx-ruleset.json": "{\"rules\": [{\"type\": \"required_status_checks\", \"parameters\": {\"required_status_checks\": [{\"context\": \"gate-linux\"}, {\"context\": \"gate-macos\"}]}}]}",
-    "ci/fx-models.json": "{\"writer\": \"claude-opus-5-5\", \"stages\": [\"ask\", \"build\", \"ship\"]}",
+    "ci/fx-models.json": "{\"writer\": \"claude-opus-5-5\", \"stages\": [\"ask\", \"build\", \"ship\"], \"room\": \"2147483648\"}",
     "ci/fx-pin.json": "{\"commit\": \"0123456789abcdef0123456789abcdef01234567\"}",
     ".github/workflows/fx-nightly.yml": "on:\n  schedule:\n    - cron: '17 3 * * *'\npermissions:\n  contents: read\njobs:\n  read:\n    steps:\n      - run: read ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n  sign:\n    permissions:\n      id-token: write\n    steps:\n      - run: sign\n  hand-over:\n    uses: ./.github/workflows/fx-other.yml\n    secrets:\n      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n",
     ".github/workflows/fx-other.yml": "on:\n  workflow_call:\njobs:\n  read:\n    steps:\n      - run: report\n",

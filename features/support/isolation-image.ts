@@ -18,7 +18,7 @@ import {
   type Piece,
   type Wrap,
 } from './card-view.js';
-import { hopOf, isLoopback, tokenOf } from './explanation-file.js';
+import { hopOf, isLoopback, tokenOf } from './reach.js';
 import { PAPER } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
 import { NO_FACTS, inWords } from './view-facts.js';

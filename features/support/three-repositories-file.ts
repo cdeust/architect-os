@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { completeReviewTree, reviewFolder } from '@architect-os/contracts';
 import { ARCHITECTURE_DIR, Reader, type Sources } from './architecture-files.js';
 import { readExample, type Example } from './example-run.js';
-import { heldToken, profileFile } from './explanation-file.js';
+import { heldToken, profileFile } from './reach.js';
 import { capital, inWords, placeDefect, readFacts } from './view-facts.js';
 
 // docs/diagrams/architecture/three-repositories.json read against its schema (journal §409): the words of the view that

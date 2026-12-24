@@ -39,18 +39,18 @@ label = 19 mono
 </g>
 <!-- place intent-spec 1 -->
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-define-reader" role="group" aria-label="Define v1, from a pinned bundle · ready" data-status="ready" data-components="tools/define">
-<title>Define v1, from a pinned bundle · ready</title>
-<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with the pinned bundle (§388).</desc>
+<g id="brick-define-reader" role="group" aria-label="The Spec, from a pinned release · ready" data-status="ready" data-components="tools/define">
+<title>The Spec, from a pinned release · ready</title>
+<desc>The host checks that Spec is the exact release it pinned and that its answer is whole. A fresh session checks its review again for the Plan. Tested without network (journal §388).</desc>
 <rect x="35" y="542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="576" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/define</text>
-<text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Define v1, from a pinned bundle</text>
-<text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">The reader verifies the pinned bundle and the Define handoff. The</text>
-<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">Plan adapter checks the original review in a fresh session. Tested</text>
-<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">offline with the pinned bundle (§388).</text>
+<text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The Spec, from a pinned release</text>
+<text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">The host checks that Spec is the exact release it pinned and that its</text>
+<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">answer is whole. A fresh session checks its review again for the</text>
+<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">Plan. Tested without network (journal §388).</text>
 <text x="56" y="792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 2 -->
@@ -87,16 +87,16 @@ label = 19 mono
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-intent-merge-trigger" role="group" aria-label="Select a stage at the approved merge · ready" data-status="ready" data-components="tools/loop">
 <title>Select a stage at the approved merge · ready</title>
-<desc>§373, §411. The host reserves each stage at its merge SHA, seen on live PRs (§397). Spec and Plan share a pinned bundle. A refusal keeps its texts and its reasons.</desc>
+<desc>When you merge an approved page, the host reserves the next stage for that exact commit. A refusal keeps its texts and its reasons. Seen on live pull requests: journals §373, §397, §411.</desc>
 <rect x="35" y="1442" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1459" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="1476" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/loop</text>
 <text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Select a stage at the approved merge</text>
-<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">§373, §411. The host reserves each stage at its merge SHA, seen</text>
-<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">on live PRs (§397). Spec and Plan share a pinned bundle. A refusal</text>
-<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">keeps its texts and its reasons.</text>
+<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">When you merge an approved page, the host reserves the next</text>
+<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">stage for that exact commit. A refusal keeps its texts and its</text>
+<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">reasons. Seen on live pull requests: journals §373, §397, §411.</text>
 <text x="56" y="1692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->
@@ -118,44 +118,44 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-intent-committed" role="group" aria-label="Bind the committed intent to the Plan · gap C-2" data-status="gap">
 <title>Bind the committed intent to the Plan · gap C-2</title>
-<desc>§372. The Build decision binds the intent, base and Plan merge. Owed: a completed Step on the hosted path.</desc>
+<desc>On GitHub a Build starts only from the approved intent, its base commit and the merge of its Plan. Owed: one build completed there. See journal §372.</desc>
 <rect x="35" y="2042" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-2</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Bind the committed intent to the Plan</text>
-<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">§372. The Build decision binds the intent, base and Plan merge.</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: a completed Step on the hosted path.</text>
+<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub a Build starts only from the approved intent, its base</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">commit and the merge of its Plan. Owed: one build completed there.</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">See journal §372.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-policy-skills" role="group" aria-label="Spec to Step: one policy snapshot · ready" data-status="ready">
 <title>Spec to Step: one policy snapshot · ready</title>
-<desc>Define, Plan and both reviews share one policy. On change, replan before admission. In §244 the Plan and the Step record match on commit and skill digest.</desc>
+<desc>The Spec, the Plan and their reviews read the same rules of the repository. If these change, you plan again before the build. A local run shows both ends agree on them (journal §244).</desc>
 <rect x="35" y="2342" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2359" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="2376" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2414" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Spec to Step: one policy snapshot</text>
-<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">Define, Plan and both reviews share one policy. On change, replan</text>
-<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">before admission. In §244 the Plan and the Step record match on</text>
-<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">commit and skill digest.</text>
+<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">The Spec, the Plan and their reviews read the same rules of the</text>
+<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">repository. If these change, you plan again before the build. A local</text>
+<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">run shows both ends agree on them (journal §244).</text>
 <text x="56" y="2592" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 8 -->
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-spec-release" role="group" aria-label="A Spec release, sandboxed and gated · next" data-status="next">
 <title>A Spec release, sandboxed and gated · next</title>
-<desc>Both the live demo (§162) and local replay (§244) pinned source builds. Still due: pin a published Spec release and run it in its own sandbox with no network; then deliver on architect-os itself, with its gate and its CI.</desc>
+<desc>So far Spec ran from a build of its source (journals §162 and §244). Owed: run a published release of Spec in a sandbox of its own, with no network, then deliver a change of architect-os with it.</desc>
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2659" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2676" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A Spec release, sandboxed and gated</text>
-<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Both the live demo (§162) and local replay (§244) pinned source</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">builds. Still due: pin a published Spec release and run it in its own</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">sandbox with no network; then deliver on architect-os itself, with its</text>
-<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">gate and its CI.</text>
+<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">So far Spec ran from a build of its source (journals §162 and §244).</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: run a published release of Spec in a sandbox of its own, with</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">no network, then deliver a change of architect-os with it.</text>
 <text x="56" y="2892" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 9 -->

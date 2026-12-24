@@ -83,6 +83,7 @@ export function rewrite(c: Copy, path: string, change: (text: string) => string)
 }
 export const FX_CHECKER = 'packages/sandbox/profiles/fx-checker.json';
 export const FX_RULESET = 'ci/fx-ruleset.json';
+export const FX_GATE = 'ci/fx-gate.yml';
 export const FX_KIT = 'packages/fx-kit/src/kit.ts';
 export const FX_MODELS = 'ci/fx-models.json';
 export const FX_PIN = 'ci/fx-pin.json';

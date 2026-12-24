@@ -3,7 +3,7 @@
   "slot": 11,
   "title": "Codebase as a sandboxed module",
   "status": "next",
-  "text": "Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: its read-only and state flags, then review and scouts.",
+  "text": "Codebase already checks the files of a Plan and finds what an intent names (journals §276 and §405). Left: start it with its own read-only option, then use it in the reviews and by the scouts.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"

@@ -114,15 +114,15 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Built: rolling bands on the gate of main, a read-only diagnosis, one queue (§406). The daily run passes on GitHub. Owed: a real breach diagnosed there, then triaged.</desc>
+<desc>Built: each day a script compares the failures of the gate with the days before, and a session looks for the cause (journal §406). Owed: a real rise diagnosed on GitHub, then sorted by the owner.</desc>
 <rect x="35" y="2042" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">Built: rolling bands on the gate of main, a read-only diagnosis, one</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">queue (§406). The daily run passes on GitHub. Owed: a real breach</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">diagnosed there, then triaged.</text>
+<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">Built: each day a script compares the failures of the gate with the</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">days before, and a session looks for the cause (journal §406).</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: a real rise diagnosed on GitHub, then sorted by the owner.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->
@@ -169,13 +169,14 @@ label = 19 mono
 <rect x="32" y="3236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next" data-status="next">
 <title>The exact cost of a planning · next</title>
-<desc>Since §283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.</desc>
+<desc>A planning shows its cost as a range (journal §283). Left: record which session gave each answer, and how long the provider keeps its cache.</desc>
 <rect x="32" y="3236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3259" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3276" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3314" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The exact cost of a planning</text>
-<text x="56" y="3346" data-type-role="brick-text" font-size="20" fill="#4b4038">Since §283 a planning shows its cost as a range; the cache-write</text>
-<text x="56" y="3374" data-type-role="brick-text" font-size="20" fill="#4b4038">duration and the session of each answer are not recorded.</text>
+<text x="56" y="3346" data-type-role="brick-text" font-size="20" fill="#4b4038">A planning shows its cost as a range (journal §283). Left: record</text>
+<text x="56" y="3374" data-type-role="brick-text" font-size="20" fill="#4b4038">which session gave each answer, and how long the provider keeps</text>
+<text x="56" y="3402" data-type-role="brick-text" font-size="20" fill="#4b4038">its cache.</text>
 <text x="56" y="3492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 11 -->

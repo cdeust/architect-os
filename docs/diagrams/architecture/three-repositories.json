@@ -17,15 +17,16 @@
     ],
     "lines": [
       {
-        "text": "A request without a valid token"
+        "text": "A constant must name",
+        "cited": "the root"
       },
       {
-        "text": "is answered",
-        "cited": "401"
+        "text": "Once compiled, it names",
+        "cited": "packages"
       },
       {
-        "text": "and",
-        "cited": "the body is not read"
+        "text": "A scenario",
+        "cited": "fails on the present code"
       }
     ]
   },
@@ -46,11 +47,11 @@
     "finds": [
       {
         "from": "a name you wrote",
-        "name": "createHttpHost"
+        "name": "LAUNCHER_CHECKOUT"
       },
       {
         "from": "another name",
-        "name": "AuditLog"
+        "name": "PKG"
       }
     ],
     "unclear": {

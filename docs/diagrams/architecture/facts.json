@@ -82,5 +82,23 @@
     "folder": "rattle/tables",
     "ending": ".tsv",
     "as": "Word"
+  },
+  "room-for-runs": {
+    "read": "json",
+    "file": "tools/runtime/admission.json",
+    "at": "environments.workstation.rootFloorBytes",
+    "as": "GiB"
+  },
+  "room-at-home": {
+    "read": "json",
+    "file": "tools/runtime/admission.json",
+    "at": "environments.workstation.homeFloorBytes",
+    "as": "GiB"
+  },
+  "task-calls": {
+    "read": "json",
+    "file": "topology/clients.json",
+    "at": "profiles.0.max_calls",
+    "as": "digits"
   }
 }

@@ -1,6 +1,7 @@
 import { ID, PAGE, Reader, movingFacts, type Reading, type Sources } from './architecture-reader.js';
 import { caseLabels, placeDefect } from './view-facts.js';
-import { cadenceOf, heldBy, jobsHolding, jobsOf, scheduled } from './workflow-jobs.js';
+import { heldToken, outside, profileFile, profileReach, requiredContexts, type Reach } from './reach.js';
+import { RUNS, cadenceOf, heldBy, jobsHolding, jobsOf, runsOf, scheduled } from './workflow-jobs.js';
 
 // docs/diagrams/architecture/explain/<id>.json: one question about how architect-os works, answered by a few cards read
 // from top to bottom (journal §410). A card makes one claim and shows its mechanism in parts of a closed list: a flow
@@ -10,6 +11,8 @@ import { cadenceOf, heldBy, jobsHolding, jobsOf, scheduled } from './workflow-jo
 // tree by its name: a job is a job of its workflow, a command a case of its file in its order, a script a script of
 // package.json, a program one that prints a table of rattle/. Each card names at least one symbol of the code that does
 // what it says, as path#symbol, and rows that say they show every job, schedule or program of a kind leave none out.
+// Rows of jobs may say whose files they run, which the checkouts of each job confirm. A text that is true only while a
+// brick owes something names that brick, and is refused once the brick owes nothing.
 
 export const ZONES = ['operator', 'host', 'sandbox', 'github', 'provider', 'repository'] as const;
 export type Zone = (typeof ZONES)[number];
@@ -74,83 +77,6 @@ const CARDS = { least: 2, most: 8 };
 const TABLES = 'rattle/tables';
 const tableOf = (program: string) => `${TABLES}/${program}.tsv`;
 
-const HOPS = new Map([
-  ['${authProxyPort}', 'host proxy'],
-  ['${brokerPort}', 'broker'],
-  ['${callbackPort}', 'gateway'],
-]);
-const TOKENS = new Map([
-  ['${sessionToken}', 'session token'],
-  ['${taskToken}', 'task token'],
-]);
-const LOOPBACK = '127.0.0.1:';
-const NO_TOKEN = 'no token';
-
-/** Whether a host of a network list is a port of this machine. */
-export const isLoopback = (domain: string) => domain.startsWith(LOOPBACK);
-/** What a loopback address of a network list reaches; undefined for a port this reader does not know. */
-export const hopOf = (domain: string) => HOPS.get(domain.slice(LOOPBACK.length));
-/** The token a value of an environment carries; undefined for any other value. */
-export const tokenOf = (value: unknown) => TOKENS.get(String(value));
-
-export interface Reach {
-  /** What the session reaches on the loopback of the host; `nothing` when its network list is empty. */
-  hop: string;
-  /** The hosts of the internet its network list holds. */
-  hosts: string[];
-  /** The token its environment holds in place of a key. */
-  token: string;
-}
-
-/**
- * What a profile of packages/sandbox/profiles gives a session, read from its network list and its environment;
- * undefined when it says something this reader does not know, so a new port or a new token is never drawn as nothing.
- */
-export function profileReach(text: string | undefined): Reach | undefined {
-  let profile: {
-    srt?: { network?: { allowedDomains?: unknown } };
-    env?: { set?: Record<string, unknown> };
-  };
-  try {
-    profile = JSON.parse(text ?? '') as typeof profile;
-  } catch {
-    return undefined;
-  }
-  const domains = profile.srt?.network?.allowedDomains;
-  if (!Array.isArray(domains) || domains.some((d) => typeof d !== 'string')) return undefined;
-  const all = domains as string[];
-  const ports = all.filter(isLoopback).map(hopOf);
-  const hosts = all.filter((d) => !isLoopback(d));
-  const key = profile.env?.set?.['ANTHROPIC_API_KEY'];
-  const token = key === undefined ? NO_TOKEN : tokenOf(key);
-  if (ports.length > 1 || ports.includes(undefined) || token === undefined) return undefined;
-  return { hop: ports[0] ?? (hosts.length === 0 ? 'nothing' : 'no host process'), hosts, token };
-}
-
-/** What a sealed room holds, in the words of its pill; undefined when its profile cannot be read. */
-export function heldToken(profile: string | undefined): string | undefined {
-  const reach = profileReach(profile);
-  return reach && (reach.token === NO_TOKEN ? NO_TOKEN : 'one token');
-}
-
-/** The hosts of the internet a session reaches, counted: their names stay in the view of the profiles, which lists them. */
-const outside = (hosts: number) => (hosts === 0 ? '' : `${hosts} internet host${hosts === 1 ? '' : 's'}`);
-
-/** The contexts a ruleset of GitHub requires, in its order. */
-export function requiredContexts(text: string | undefined): string[] | undefined {
-  try {
-    const ruleset = JSON.parse(text ?? '') as {
-      rules?: { type?: string; parameters?: { required_status_checks?: { context?: string }[] } }[];
-    };
-    const rule = ruleset.rules?.find((r) => r.type === 'required_status_checks');
-    return rule?.parameters?.required_status_checks?.map((c) => String(c.context));
-  } catch {
-    return undefined;
-  }
-}
-
-export const profileFile = (name: string) => `packages/sandbox/profiles/${name}.json`;
-
 /** The reader of one explanation file: its refusals, and the files of the tree its names are held to. */
 class ExplanationReader {
   /** The commands the rows name, in their order, each with its card. */
@@ -198,7 +124,7 @@ class ExplanationReader {
   }
 
   /** A job of a workflow, what it holds, and its place in the tree. */
-  private job(value: unknown, where: string, card: string): Named {
+  private job(value: unknown, where: string, card: string, runs: string): Named {
     const o = this.r.object(value, where, { required: ['workflow', 'name'] });
     const workflow = this.r.string(o['workflow'], `${where}.workflow`);
     const from = this.r.string(o['name'], `${where}.name`);
@@ -207,6 +133,8 @@ class ExplanationReader {
     const holds = heldBy(job ?? '');
     if (holds === undefined)
       this.r.fail(`card ${card} names the job ${from}, which reads a secret this reader has no word for`);
+    if (job !== undefined && runs !== '' && runsOf(job) !== runs)
+      this.r.fail(`card ${card} says that ${from} runs the files of ${runs}, and its checkouts do not`);
     return { from, holds: holds ?? '', key: `${workflow}#${from}` };
   }
 
@@ -241,13 +169,15 @@ class ExplanationReader {
       if (!all.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key}`);
   }
 
-  private row(value: unknown, where: string, card: string): Row & { key: string } {
+  private row(value: unknown, where: string, card: string, runs: string): Row & { key: string } {
     const read = ['job', 'schedule', 'program'] as const;
     const kinds = ['from', 'command', 'script', 'profile', ...read] as const;
     const o = this.r.object(value, where, { required: [], optional: [...kinds, 'to', 'under', 'holds'] });
     const named = kinds.filter((k) => o[k] !== undefined);
     if (named.length !== 1) this.r.fail(`${where} names one of ${kinds.join(', ')}, and only one`);
     const kind = named[0] ?? 'from';
+    if (runs !== '' && kind !== 'job')
+      this.r.fail(`${where} is no job, and its rows say whose files they run`);
     const typed = (keys: string[], whose: string) => {
       for (const key of keys)
         if (o[key] !== undefined) this.r.fail(`${where} types ${key}, which the file of its ${whose} says`);
@@ -266,7 +196,7 @@ class ExplanationReader {
     const reader = read.find((k) => k === kind);
     if (reader) {
       typed(['holds'], kind);
-      return { kind: reader, ...words, ...this[reader](o[kind], `${where}.${kind}`, card) };
+      return { kind: reader, ...words, ...this[reader](o[kind], `${where}.${kind}`, card, runs) };
     }
     const from = this.r.string(o[kind], `${where}.${kind}`);
     if (kind === 'command') this.commands.push({ card, command: from });
@@ -299,7 +229,8 @@ class ExplanationReader {
   }
 
   private rows(o: Record<string, unknown>, where: string, card: string): Row[] {
-    const read = this.some(o['rows'], `${where}.rows`, 1, 8, (v, w) => this.row(v, w, card));
+    const runs = o['runs'] === undefined ? '' : this.r.oneOf(o['runs'], `${where}.runs`, RUNS);
+    const read = this.some(o['rows'], `${where}.rows`, 1, 8, (v, w) => this.row(v, w, card, runs));
     // Two jobs of one name are told apart by their workflow: its name is written in place of theirs.
     const rows = read.map((row) =>
       row.kind === 'job' && read.filter((other) => other.from === row.from).length > 1
@@ -314,8 +245,35 @@ class ExplanationReader {
     return same ? rows.map((row) => ({ ...row, holds: '' })) : rows;
   }
 
+  /** The checks a ruleset requires; with `of`, those alone that are jobs of that workflow. */
+  private required(o: Record<string, unknown>, where: string, card: string): string[] {
+    const ruleset = this.r.string(o['ruleset'], `${where}.ruleset`);
+    const checks = requiredContexts(this.sources.readText(ruleset)) ?? [];
+    if (o['of'] === undefined) {
+      if (checks.length === 0) this.r.fail(`card ${card} reads no required check from ${ruleset}`);
+      return checks;
+    }
+    const workflow = this.r.string(o['of'], `${where}.of`);
+    const jobs = jobsOf(this.sources.readText(workflow) ?? '');
+    const given = checks.filter((check) => jobs.has(check));
+    if (given.length === 0) this.r.fail(`card ${card} reads no check ${workflow} gives from ${ruleset}`);
+    return given;
+  }
+
+  /**
+   * A text that is true only while a brick owes something: the brick is next or a gap, or its own text says what is
+   * owed. Refused once it owes nothing, or once the catalogue holds it no more.
+   */
+  private owed(value: unknown, where: string, card: string): void {
+    const id = this.r.string(value, where);
+    const brick = Object(this.sources.bricks.get(`${id}.json`)) as { status?: unknown; text?: unknown };
+    if (['next', 'gap'].includes(String(brick.status)) || /\bowed\b/i.test(String(brick.text))) return;
+    this.r.fail(`card ${card} says what the brick ${id} still owes, and the catalogue owes nothing there`);
+  }
+
   private part(value: unknown, where: string, card: string): Part {
-    const keys = ['nodes', 'go', 'back', 'rows', 'points', 'sheets', 'text', 'strong', 'ruleset', 'every'];
+    const drawn = ['nodes', 'go', 'back', 'rows', 'points', 'sheets', 'text', 'strong'];
+    const keys = [...drawn, 'ruleset', 'of', 'every', 'runs', 'while'];
     const any = this.r.object(value, where, { required: ['kind'], optional: keys });
     const kind = this.r.oneOf(any['kind'], `${where}.kind`, PARTS);
     const only = (required: string[], optional: string[] = []) =>
@@ -329,7 +287,7 @@ class ExplanationReader {
         return { kind, nodes, go, back };
       }
       case 'rows':
-        return { kind, rows: this.rows(only(['rows'], ['every']), where, card) };
+        return { kind, rows: this.rows(only(['rows'], ['every', 'runs']), where, card) };
       case 'track':
         return {
           kind,
@@ -346,14 +304,11 @@ class ExplanationReader {
             };
           }),
         };
-      case 'required': {
-        const ruleset = this.r.string(only(['ruleset'])['ruleset'], `${where}.ruleset`);
-        const checks = requiredContexts(this.sources.readText(ruleset));
-        if (!checks?.length) this.r.fail(`card ${card} reads no required check from ${ruleset}`);
-        return { kind, checks: checks ?? [] };
-      }
+      case 'required':
+        return { kind, checks: this.required(only(['ruleset'], ['of']), where, card) };
       case 'text': {
-        const o = only(['text'], ['strong']);
+        const o = only(['text'], ['strong', 'while']);
+        if (o['while'] !== undefined) this.owed(o['while'], `${where}.while`, card);
         if (o['strong'] !== undefined && o['strong'] !== true) this.r.fail(`${where}.strong is not true`);
         return { kind, text: this.r.string(o['text'], `${where}.text`), strong: o['strong'] === true };
       }

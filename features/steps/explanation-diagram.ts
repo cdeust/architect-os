@@ -39,6 +39,13 @@ When('the ruleset of the copy requires {string} and {string}', function (one: st
   rewrite(copy(this), FX_RULESET, () => JSON.stringify({ rules: [{ type: 'deletion' }, rule] }));
 });
 
+When(
+  'the last text of the card {string} of the copy is true while {string} is owed',
+  function (name: string, id: string) {
+    (card(copy(this), 'nightly', name)['parts'] as Record<string, unknown>[]).at(-1)!['while'] = id;
+  },
+);
+
 /** The texts of a card of a view the copy gives, in the order the image draws them. */
 function textsOfCard(c: Copy, path: string, id: string): string[] {
   const svg = views(c).get(path);

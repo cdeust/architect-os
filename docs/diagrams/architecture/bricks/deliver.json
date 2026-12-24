@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "Spec to local Git: branch delivered",
   "status": "ready",
-  "text": "§244: local Git, no target gate or CI. §287: the PR body opens with the step's report.md, at the digest its record binds. Deliver never merges.",
+  "text": "The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on a local Git, with no gate or CI (journals §244 and §287).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

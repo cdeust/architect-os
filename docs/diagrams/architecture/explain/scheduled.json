@@ -153,6 +153,11 @@
         {
           "kind": "text",
           "text": "A flaw becomes an alert that only the maintainers can read."
+        },
+        {
+          "kind": "text",
+          "while": "codebase-scans",
+          "text": "The first run on GitHub is still owed."
         }
       ],
       "stop": "the part was not read whole",

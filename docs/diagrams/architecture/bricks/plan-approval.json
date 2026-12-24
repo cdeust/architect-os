@@ -22,6 +22,6 @@
       "name": "PR review",
       "pages": "p. 39"
     },
-    "ours": "a human approves the Plan, bound to the text shown. Partial until the merge requires the receipts of the review and of the gate"
+    "ours": "a human approves the Plan, bound to the text shown. Partial until the merge also requires the signed verdict of the review"
   }
 }

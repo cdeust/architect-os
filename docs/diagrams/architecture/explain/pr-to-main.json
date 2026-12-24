@@ -45,7 +45,13 @@
       "title": "Main's rules, on your change",
       "parts": [
         {
+          "kind": "text",
+          "text": "Every job is main's. These run your change:",
+          "strong": true
+        },
+        {
           "kind": "rows",
+          "runs": "the change",
           "rows": [
             {
               "job": {
@@ -67,13 +73,24 @@
                 "name": "replay"
               },
               "to": "checks again the verdicts of the job above"
-            },
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "These judge it with the files of main alone:",
+          "strong": true
+        },
+        {
+          "kind": "rows",
+          "runs": "main",
+          "rows": [
             {
               "job": {
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves the decisions of rattle/ with the script of main"
+              "to": "proves the decisions of rattle/"
             },
             {
               "job": {
@@ -100,12 +117,8 @@
         },
         {
           "kind": "required",
-          "ruleset": "docs/design/ruleset-main.json"
-        },
-        {
-          "kind": "text",
-          "text": "These jobs are main's. The scripts they run are the pull request's, except for the proof.",
-          "strong": true
+          "ruleset": "docs/design/ruleset-main.json",
+          "of": ".github/workflows/gate-run.yml"
         }
       ],
       "stop": "Linux or macOS is not green",
@@ -154,7 +167,7 @@
                 "workflow": ".github/workflows/claude-security-review.yml",
                 "name": "security-review"
               },
-              "to": "reads it for flaws"
+              "to": "looks for flaws and comments; it does not stop the merge"
             },
             {
               "job": {
@@ -293,7 +306,16 @@
         },
         {
           "kind": "text",
-          "text": "The ruleset file of main asks everyone for a pull request, your approval and the checks above. The owner applies it on GitHub."
+          "text": "The ruleset file of main asks everyone for a pull request, your approval and these checks:"
+        },
+        {
+          "kind": "required",
+          "ruleset": "docs/design/ruleset-main.json"
+        },
+        {
+          "kind": "text",
+          "while": "ruleset-applied",
+          "text": "GitHub does not ask for aos-verdict yet: you have still to apply that file there. The resolver asks for it already."
         }
       ],
       "paths": [

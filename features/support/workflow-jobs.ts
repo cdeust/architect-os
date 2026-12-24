@@ -62,6 +62,21 @@ export function heldBy(job: string): string | undefined {
   return [...new Set(words)].filter((word) => word !== '').join(' + ');
 }
 
+/** Whose files a job of the gate runs: those of the change it judges, or those of main. */
+export const RUNS = ['the change', 'main'] as const;
+
+/**
+ * Whose files a job runs, from what it checks out: main's once it takes the commit of its own workflow file, which the
+ * entry of the gate names on main, or when it takes no file at all; the change's when it takes the commit it judges
+ * alone. Undefined for any other commit, which this reader cannot say.
+ */
+export function runsOf(job: string): (typeof RUNS)[number] | undefined {
+  const takes = job.split(/^ {6}- /m).filter((step) => /\buses: actions\/checkout@/.test(step));
+  const refs = takes.map((step) => /^\s+ref: (.*)$/m.exec(step)?.[1]);
+  if (refs.some((ref) => ref !== undefined && ref !== '${{ job.workflow_sha }}')) return undefined;
+  return refs.length > 0 && refs.every((ref) => ref === undefined) ? 'the change' : 'main';
+}
+
 /** The workflow files of the tree, by their path. */
 function workflows(sources: Pick<Sources, 'listFiles' | 'readText'>): [string, string][] {
   const files = sources.listFiles(WORKFLOWS).filter((path) => path.endsWith('.yml'));
@@ -78,17 +93,33 @@ export function jobsHolding(name: string, sources: Pick<Sources, 'listFiles' | '
 /** Every workflow GitHub starts on a schedule, by its path. */
 export const scheduled = (sources: Pick<Sources, 'listFiles' | 'readText'>): string[] =>
   workflows(sources)
-    .filter(([, text]) => cronOf(text) !== undefined)
+    .filter(([, text]) => cronsOf(text).length > 0)
     .map(([path]) => path);
 
-const cronOf = (text: string): string | undefined => /^\s*- cron: '([^']+)'/m.exec(text)?.[1];
+/**
+ * Every time of the schedule of a workflow, with or without quotes: what its `on:` block writes, never a command of a job
+ * that holds the same word. A schedule written on one line, or by an alias, gives a time no cadence below can say.
+ */
+function cronsOf(text: string): string[] {
+  const on = /^(['"]?)on\1:(?:.*\n)(?:(?:[ #].*)?\n)*/m.exec(`${text}\n`)?.[0] ?? '';
+  const live = on.replace(/(^|\s)#.*$/gm, '');
+  return [...live.matchAll(/\bcron['"]?\s*:\s*(.*)$/gm)].map((m) =>
+    m[1]!.trim().replace(/^(['"])(.*)\1$/, '$2'),
+  );
+}
 
-/** How often the schedule of a workflow starts it, in words; undefined for a form this reader does not know. */
+/**
+ * How often the schedule of a workflow starts it, in words; undefined for a form this reader does not know. A workflow
+ * with two times is one of them: a picture that said the first alone would hide the other.
+ */
 export function cadenceOf(text: string | undefined): string | undefined {
-  const [, hour, day, month, weekday] = cronOf(text ?? '')?.split(' ') ?? [];
-  if (hour === undefined || day !== '*' || month !== '*') return undefined;
-  const step = /^\*\/(\d+)$/.exec(hour);
+  const crons = cronsOf(text ?? '');
+  const parts = crons[0]?.split(/\s+/) ?? [];
+  const [minute, hour, day, month, weekday] = parts;
+  if (crons.length !== 1 || parts.length !== 5 || day !== '*' || month !== '*') return undefined;
+  if (!/^\d+$/.test(minute!)) return undefined;
+  const step = /^\*\/(\d+)$/.exec(hour!);
   if (step && weekday === '*') return `every ${step[1]} hours`;
-  if (!/^\d+$/.test(hour)) return undefined;
-  return weekday === '*' ? 'every day' : /^\d$/.test(weekday ?? '') ? 'every week' : undefined;
+  if (!/^\d+$/.test(hour!)) return undefined;
+  return weekday === '*' ? 'every day' : /^\d$/.test(weekday!) ? 'every week' : undefined;
 }

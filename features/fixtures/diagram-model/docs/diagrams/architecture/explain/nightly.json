@@ -11,7 +11,7 @@
       "parts": [
         {
           "kind": "text",
-          "text": "A build is tried again {tries} at most, over {stages} stages and {commands} commands. {writer} writes, and a refused page is repaired {repairs} at most."
+          "text": "A build is tried again {tries} at most, over {stages} stages and {commands} commands. {writer} writes, and a refused page is repaired {repairs} at most. It takes {room}."
         }
       ],
       "paths": ["packages/fx-kit/src/kit.ts#LAST_TRY"]
@@ -92,6 +92,51 @@
         }
       ],
       "paths": [".github/workflows/fx-nightly.yml#cron", "rattle/tables"]
+    },
+    {
+      "id": "judges",
+      "zone": "github",
+      "tag": "FORGE",
+      "title": "Whose files a job runs",
+      "parts": [
+        {
+          "kind": "rows",
+          "runs": "the change",
+          "rows": [
+            {
+              "job": {
+                "workflow": "ci/fx-gate.yml",
+                "name": "gate-linux"
+              },
+              "to": "plays the change"
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "runs": "main",
+          "rows": [
+            {
+              "job": {
+                "workflow": "ci/fx-gate.yml",
+                "name": "gate-macos"
+              },
+              "to": "judges it"
+            }
+          ]
+        },
+        {
+          "kind": "required",
+          "ruleset": "ci/fx-ruleset.json",
+          "of": "ci/fx-gate.yml"
+        },
+        {
+          "kind": "text",
+          "while": "fx-approve-core",
+          "text": "Nobody learns from it yet."
+        }
+      ],
+      "paths": ["ci/fx-gate.yml#gate-macos"]
     }
   ],
   "footer": "Drawn from explain/nightly.json of the synthetic model."

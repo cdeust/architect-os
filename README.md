@@ -10,7 +10,7 @@
 
 ### What do you need to see a first Plan on your machine?
 
-![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without calling a model; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it, when the disks have the free space it says; the host checks sample files and shows you a Plan, without calling a model; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
 
 ### 1. Get a trusted copy
 
@@ -71,7 +71,7 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 384, and each station says what stops it. It shows how the loop works; [the catalogue](docs/catalogue.md) says how far each brick is built.
+**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 412, and each station says what stops it. Its Spec and its Plan were merged; its first build was refused, so nothing of it is on `main`. It shows how the loop works; [the catalogue](docs/catalogue.md) says how far each brick is built.
 
 ![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, holding no credential, and the host calls the models; a refused Spec is repaired within a fixed bound. You approve each merge, and each merge opens the next stage. Isolated sessions build, test and review; the credential stays with the host, and a refused build on GitHub ends the run. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
 
@@ -83,7 +83,7 @@ The plugin ZIP, Spec over MCP stdio, admission and SRT were real. The model repl
 
 The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree, and they are held to the `REVIEW.md` the destination of the change holds, which the host reads in the destination commit and never in the tree under review. The build gets, the same way and as data, the skills the target declares, each `SKILL.md` hashed in the record ([journal §222](docs/design/journal/222.md)). Delivery binds the target description in the admission receipt and opens a pull request (never a direct push to the destination) with a host-rendered body for an external reader.
 
-Spec's independent review judges each architecture claim of the Define twice, under two models that did not draft it. The plugin's planning request names both from `tools/plan/models.json`: Opus 5.5 reviews, Sonnet 5.5 is the second judge ([journal §279](docs/design/journal/279.md)).
+Spec's independent review judges each architecture claim of the Define twice, under two models that did not draft it. The plugin's planning request takes both from [`tools/plan/models.json`](tools/plan/models.json), as the picture of the three repositories does ([journal §279](docs/design/journal/279.md)).
 
 When a target names policy skills, pass its description and worktree [before planning](docs/define.md#drive-spec-planning). Define, Plan and their reviewers get the same repository practices as data. The Plan shows the commit and digests; admission and Step recheck them. No skill grants a tool or replaces a check.
 
@@ -119,7 +119,7 @@ Merging the approved Plan selects Build. The [trusted launcher](docs/design/jour
 
 **Verification in progress.** [Intent #367](https://github.com/cdeust/architect-os/actions/runs/50663007221/job/156330026588) and [Intent #369](https://github.com/cdeust/architect-os/actions/runs/50670821115/job/156354416876) automatically started Define. Both stopped at the same fixed output limit during drafting. [Hosted Spec and Plan](docs/design/journal/395.md) now use each model’s reported capacity and require a complete streamed reply. After [Intent #371](https://github.com/cdeust/architect-os/pull/371), GitHub published [Spec #372](https://github.com/cdeust/architect-os/pull/372) and [Plan #373](https://github.com/cdeust/architect-os/pull/373) automatically after each approved merge. The [Build review](https://github.com/cdeust/architect-os/actions/runs/50698246492/job/156441203835) requested changes. No delivery PR was opened.
 
-A [local replay of Intent #371](docs/design/journal/400.md) ran Codebase 0.15.0 and the Spec server together, and a [replay of Intent #384](docs/design/journal/405.md) ran the pinned Codebase 0.16.0. With controlled model replies, the Build reader accepted the seven files and rejected a changed grounding digest. A live Build and its independent review remain to be verified.
+A [local replay of Intent #371](docs/design/journal/400.md) ran Codebase 0.15.0 and the Spec server together, and a [replay of Intent #384](docs/design/journal/405.md) ran the pinned Codebase 0.16.0. With controlled model replies, the Build reader accepted the seven files and rejected a changed grounding digest. [Intent #412](https://github.com/cdeust/architect-os/pull/412) then went as far on GitHub: its [Spec](https://github.com/cdeust/architect-os/pull/413) and its [Plan](https://github.com/cdeust/architect-os/pull/414) were merged. Its [Build](https://github.com/cdeust/architect-os/actions/runs/51666479986) ended, and the review requested changes, so no delivery PR was opened. A Build that its review accepts remains to be verified.
 
 [Intent #357](https://github.com/cdeust/architect-os/pull/357) triggered [Spec generation](https://github.com/cdeust/architect-os/actions/runs/50587819587). Federation succeeded. Generation stopped before publication. The original log cannot identify the cause. The [job diagnostics](docs/design/journal/381.md) now distinguish an execution failure from a completed review that needs attention. [The local replay](docs/design/journal/373.md) used simulated model responses. A successful Build and delivery still need [live verification](docs/technical-reference.md#what-comes-next).
 
@@ -133,7 +133,7 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
-![E3: the App opens the pull request, so that the owner can approve it; the jobs of the gate, as main holds them, play every scenario, break each changed line and prove the decisions of rattle; the Claude review reads the rules of main; the resolver posts aos-verdict, then merges the approved commit alone, on the signed gate, the review and the owner's approval; then the gate runs once more on the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the App opens the pull request, so that the owner can approve it; the jobs of the gate are those of main: some run your change, play every scenario and break each changed line, the others judge it with the files of main alone; the Claude review reads the rules of main; the resolver posts aos-verdict, then merges the approved commit alone, on the signed gate, the review and the owner's approval; then the gate runs once more on the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
 ### Which decisions of architect-os are proved rather than tested, who checks the proof, and what happens without it?
 
@@ -151,7 +151,13 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 
-A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. No hosted scan has run yet. [How to run it and answer an alert](docs/infrastructure.md#which-commit-a-run-takes-its-files-from).
+A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. On 24 December 2026, no hosted scan had run yet. [How to run it and answer an alert](docs/infrastructure.md#which-commit-a-run-takes-its-files-from).
+
+### What happens when a client calls a tool?
+
+![E8: one call to the MCP platform. A client names a tool and shows its token to the gateway, the only way in. The gateway checks the tool, the token and the quota, then opens a task with its own token and its own limits. A sealed worker runs the agent, and only the broker holds the API key. A module asks for named operations, and only the data process opens the database. The client gets a result or a named refusal, and the gateway writes one line that keeps neither the input nor the answer.](docs/diagrams/explain/gateway-call.svg)
+
+This path is separate from the loop that builds a feature. [How to run a gateway on your machine](docs/operating.md#run-a-local-mcp-gateway).
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 

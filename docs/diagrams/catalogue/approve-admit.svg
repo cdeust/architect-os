@@ -43,16 +43,16 @@ label = 19 mono
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-one-issuer" role="group" aria-label="One issuer of admission receipts · ready" data-status="ready">
 <title>One issuer of admission receipts · ready</title>
-<desc>Only admit seals a receipt. It checks approval and the proof held in memory or saved by admit proof. Sharing requires a separate terminal decision.</desc>
+<desc>One command alone seals the receipt a build needs. It checks your approval and the proof that the prompts were replayed. Sharing a receipt is another decision, taken in a terminal.</desc>
 <rect x="35" y="542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="164" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">One issuer of admission receipts</text>
-<text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">Only admit seals a receipt. It checks approval and the proof held in</text>
-<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">memory or saved by admit proof. Sharing requires a separate</text>
-<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">terminal decision.</text>
+<text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">One command alone seals the receipt a build needs. It checks your</text>
+<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">approval and the proof that the prompts were replayed. Sharing a</text>
+<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">receipt is another decision, taken in a terminal.</text>
 <text x="56" y="792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 2 -->
@@ -87,15 +87,15 @@ label = 19 mono
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-plan-files-risks" role="group" aria-label="plan.md: the files and the risks · ready" data-status="ready">
 <title>plan.md: the files and the risks · ready</title>
-<desc>Quoted data, one per line, bound to the approval (§230); one real Spec run on subscription sessions carried both from the drafter to this screen (§233).</desc>
+<desc>The Plan lists the files to change and the risks, one per line, and your approval covers them. A real run of Spec carried both to this screen. See journals §230 and §233.</desc>
 <rect x="35" y="1442" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1459" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">plan.md: the files and the risks</text>
-<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">Quoted data, one per line, bound to the approval (§230); one real</text>
-<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">Spec run on subscription sessions carried both from the drafter to</text>
-<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">this screen (§233).</text>
+<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">The Plan lists the files to change and the risks, one per line, and</text>
+<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">your approval covers them. A real run of Spec carried both to this</text>
+<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">screen. See journals §230 and §233.</text>
 <text x="56" y="1692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 5 -->
@@ -116,30 +116,29 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-codebase-plan-files" role="group" aria-label="The files of a Plan in the code graph · ready" data-status="ready">
 <title>The files of a Plan in the code graph · ready</title>
-<desc>The pinned, attested Codebase reads the repository in its sandbox, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.</desc>
+<desc>Codebase reads the repository in its sandbox, with no network, and says which files of the Plan it knows (journal §276). A separate preview shows facts your approval does not cover.</desc>
 <rect x="35" y="2042" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The files of a Plan in the code graph</text>
-<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned, attested Codebase reads the repository in its sandbox,</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">with no network; plan prepare-graph names known and unknown</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">files (§276). The separate Spec impact preview shows supplied</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">facts without approval binding.</text>
+<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">Codebase reads the repository in its sandbox, with no network, and</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">says which files of the Plan it knows (journal §276). A separate</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">preview shows facts your approval does not cover.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 7 -->
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
 <title>Verify the hosted loop through Build · next</title>
-<desc>§383. Seen on GitHub: Spec and Plan pull requests opened by the App, and a Build that was refused. Owed: an accepted Build, its Gate and the App&apos;s trial push.</desc>
+<desc>Seen on GitHub: the Spec and Plan pull requests the App opened, and a Build that was refused. Owed: an accepted Build, its gate, and the App&apos;s trial push. See journal §383.</desc>
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2359" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2376" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2414" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
-<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">§383. Seen on GitHub: Spec and Plan pull requests opened by the</text>
-<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">App, and a Build that was refused. Owed: an accepted Build, its</text>
-<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">Gate and the App&apos;s trial push.</text>
+<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">Seen on GitHub: the Spec and Plan pull requests the App opened,</text>
+<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">and a Build that was refused. Owed: an accepted Build, its gate, and</text>
+<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">the App&apos;s trial push. See journal §383.</text>
 <text x="56" y="2592" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->

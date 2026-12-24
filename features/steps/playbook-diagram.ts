@@ -435,7 +435,7 @@ Then('the footnote of the committed playbook view counts the bricks that cite no
   const svg = readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8');
   const none = readModel(loadSources(ROOT)).bricks.filter((b) => b.practice.name === 'none').length;
   assert.ok(
-    svg.includes('>Beyond the playbook</text>') && svg.includes(`>${none} bricks cite no practice`),
+    svg.includes('>Beyond the playbook</text>') && svg.includes(`>${none} bricks answer no practice`),
     'the footnote does not count them',
   );
   assert.ok(!svg.includes('id="practice-none"'), 'none is drawn as a practice');

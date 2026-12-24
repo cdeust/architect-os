@@ -321,7 +321,7 @@ export function togetherImage(t: Together): string {
     );
   // The rail stops under the number of the last station, whose disc hides its end.
   const end = tops.at(-1)! + 30;
-  const height = foot + 92;
+  const height = foot + 64 + 28 * t.example.length;
   return [
     ...paperHead(WIDTH, height, t.title.join(' '), t.desc, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),

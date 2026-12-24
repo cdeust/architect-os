@@ -69,6 +69,7 @@
     "${home}/.config/gh": "your GitHub login",
     "${home}/.npmrc": "your saved npm and network logins",
     "${home}/.netrc": "your saved npm and network logins",
+    "${home}/Library/Keychains": "the password stores of your system",
     "${home}/.local/share/keyrings": "the password stores of your system",
     "${home}/.local/share/kwalletd": "the password stores of your system",
     "${home}/.claude": "your own Claude Code",

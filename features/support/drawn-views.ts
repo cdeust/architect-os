@@ -16,6 +16,7 @@ export const EXPLANATIONS = [
   'docs/diagrams/explain/proofs.svg',
   'docs/diagrams/explain/refused-pass.svg',
   'docs/diagrams/explain/scheduled.svg',
+  'docs/diagrams/explain/gateway-call.svg',
 ];
 // The view of the playbook, embedded after the explanations; its static reading is features/arch/playbook-diagram.feature.
 export const PLAYBOOK = 'docs/diagrams/playbook.svg';

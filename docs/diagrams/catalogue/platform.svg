@@ -183,14 +183,14 @@ label = 19 mono
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next" data-status="next">
 <title>Codebase as a sandboxed module · next</title>
-<desc>Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: its read-only and state flags, then review and scouts.</desc>
+<desc>Codebase already checks the files of a Plan and finds what an intent names (journals §276 and §405). Left: start it with its own read-only option, then use it in the reviews and by the scouts.</desc>
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3615" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3632" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3670" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
-<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">Built for the files of a Plan (§276) and the declarations an Intent</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">points to, passed to Define as data (§405). Left: its read-only and</text>
-<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">state flags, then review and scouts.</text>
+<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">Codebase already checks the files of a Plan and finds what an intent</text>
+<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">names (journals §276 and §405). Left: start it with its own read-only</text>
+<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">option, then use it in the reviews and by the scouts.</text>
 <text x="56" y="3848" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 </svg>

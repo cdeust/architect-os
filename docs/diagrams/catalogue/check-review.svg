@@ -101,14 +101,15 @@ label = 19 mono
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-review-specimens" role="group" aria-label="Specimens of the CI review · ready" data-status="ready">
 <title>Specimens of the CI review · ready</title>
-<desc>The CI review replayed on a clean change and a seeded leak; REVIEW.md bound; check red when it changes unreplayed.</desc>
+<desc>The review of a pull request is replayed on a clean change and on one with a planted leak. When its rules in REVIEW.md change without a new replay, a check turns red.</desc>
 <rect x="35" y="1742" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1759" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1814" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Specimens of the CI review</text>
-<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">The CI review replayed on a clean change and a seeded leak;</text>
-<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">REVIEW.md bound; check red when it changes unreplayed.</text>
+<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">The review of a pull request is replayed on a clean change and on</text>
+<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">one with a planted leak. When its rules in REVIEW.md change</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">without a new replay, a check turns red.</text>
 <text x="56" y="1992" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 6 -->
@@ -141,14 +142,14 @@ label = 19 mono
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-verification-e2e" role="group" aria-label="Gated replay across subjects · next" data-status="next">
 <title>Gated replay across subjects · next</title>
-<desc>Repeat the loop with a gate, more than once and on more than one subject. Run scenarios from one replay against code from another. The local run (§244) had no target gate.</desc>
+<desc>The whole loop ran on a small local project that had no gate (journal §244). Owed: run it again with a gate and on other projects, and try the tests of one run on the code of another.</desc>
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2659" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2676" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gated replay across subjects</text>
-<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Repeat the loop with a gate, more than once and on more than one</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">subject. Run scenarios from one replay against code from another.</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">The local run (§244) had no target gate.</text>
+<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">The whole loop ran on a small local project that had no gate (journal</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">§244). Owed: run it again with a gate and on other projects, and try</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">the tests of one run on the code of another.</text>
 <text x="56" y="2892" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
 </g>
 <!-- place check-review 9 -->

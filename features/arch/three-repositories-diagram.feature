@@ -13,10 +13,11 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
   text, a shape over a text, a text out of the image, a text too small on a phone of 390 px), and the generator refuses
   a view with one of them, or with anything the check does not read.
 
-  The picture says how the loop works. How far a run went is the catalogue's and the roadmap's to say, never the
-  picture's (journal §410). Not shown by a scenario: that each sentence is true, which a reviewer reads, that two shapes
-  with no text do not touch, and what a font outside the stacks of features/support/paper-kit.ts would draw. It is under
-  features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
+  The picture says how the loop works, and its last lines how the run it follows ended (journal §447). How far each
+  brick is built is the catalogue's and the roadmap's to say (journal §410). Not shown by a scenario: that each sentence
+  is true, the end of the run among them, which a reviewer reads, that two shapes with no text do not touch, and what a
+  font outside the stacks of features/support/paper-kit.ts would draw. It is under features/arch, which the mutation
+  profile leaves out; why is written in cucumber.mjs.
 
   Rule: the committed view is exactly what its files give
 

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 6168" width="720" height="6168" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 6160" width="720" height="6160" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -17,7 +17,7 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="6168" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="6160" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · THE SIX SANDBOX PROFILES</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">What each session may</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">touch</text>
@@ -26,7 +26,7 @@ label = 19 mono
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">The host starts each session in a sandbox, under one of six profiles. A</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">card says what its profile opens and what it closes, each with the exact</text>
 <text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">value in the file. The last card says what is closed to all of them.</text>
-<!-- the first card stands at 340, the cards are 1063, 790, 609, 749, 665, 506, 1226 tall -->
+<!-- the first card stands at 340, the cards are 1063, 790, 609, 749, 665, 506, 1218 tall -->
 <rect x="39" y="326" width="38" height="4606" rx="19" fill="#e2ded7"/>
 <g transform="translate(0 340)">
 <g id="profile-builder" role="group" aria-label="BUILDER. Writes the code. A session that builds one step in its own worktree. The host keeps the Git metadata and commits. May write: its working folder (${worktree}); its own settings folder (${config}); its own temporary folder (${tmp}). Cannot write: Git metadata (${repo}/.git, ${worktree}/.git); the project settings of Claude Code (${worktree}/.claude/settings.json, ${worktree}/.claude/settings.local.json); the records of the steps (${worktree}/steps); the known errors of the loop (${worktree}/reflection); its own permission rules (${config}/settings.json). Reaches: the host proxy, on this machine (127.0.0.1:${authProxyPort}); the public npm registry (registry.npmjs.org). Receives a token as: a session token, not the key of the provider (ANTHROPIC_API_KEY).">
@@ -253,9 +253,9 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 4902)">
-<g id="profile-all" role="group" aria-label="EVERY PROFILE. Closed to all of them. Reading is open everywhere else on the disk. Writing is open only where a card says so. None may write: the temporary folder sessions would share (/tmp/claude, /private/tmp/claude); the cache of the runtime (${runtime}/cache); the state of the runtime (${runtime}/state). None may read: your SSH, AWS and GPG keys (${home}/.ssh, ${home}/.aws, ${home}/.gnupg); your GitHub login (${home}/.config/gh); the authority files of the host (${home}/.config/architect-os); your saved npm and network logins (${home}/.npmrc, ${home}/.netrc); your own Claude Code (${home}/.claude, ${home}/.claude.json); ${home}/Library/Keychains; the password stores of your system (${home}/.local/share/keyrings, ${home}/.local/share/kwalletd); the folders of the other sessions (${sandboxes}); your npm cache (${home}/.npm); the runs in progress (${runtime}/run); the state of the runtime (${runtime}/state).">
-<rect x="125" y="7" width="574" height="1226" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="1226" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="profile-all" role="group" aria-label="EVERY PROFILE. Closed to all of them. Reading is open everywhere else on the disk. Writing is open only where a card says so. None may write: the temporary folder sessions would share (/tmp/claude, /private/tmp/claude); the cache of the runtime (${runtime}/cache); the state of the runtime (${runtime}/state). None may read: your SSH, AWS and GPG keys (${home}/.ssh, ${home}/.aws, ${home}/.gnupg); your GitHub login (${home}/.config/gh); the authority files of the host (${home}/.config/architect-os); your saved npm and network logins (${home}/.npmrc, ${home}/.netrc); your own Claude Code (${home}/.claude, ${home}/.claude.json); the password stores of your system (${home}/Library/Keychains, ${home}/.local/share/keyrings, ${home}/.local/share/kwalletd); the folders of the other sessions (${sandboxes}); your npm cache (${home}/.npm); the runs in progress (${runtime}/run); the state of the runtime (${runtime}/state).">
+<rect x="125" y="7" width="574" height="1218" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="1218" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#845b00" stroke-width="3.5"/>
 <text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#845b00">7</text>
 <path d="M88 44L115 44" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -291,18 +291,18 @@ label = 19 mono
 <text x="180" y="791" data-type-role="brick-text" font-size="20" fill="#4b4038">your own Claude Code</text>
 <text x="180" y="816" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.claude</text>
 <text x="180" y="841" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.claude.json</text>
-<text x="180" y="874" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/Library/Keychains</text>
-<text x="180" y="908" data-type-role="brick-text" font-size="20" fill="#4b4038">the password stores of your system</text>
-<text x="180" y="933" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/keyrings</text>
-<text x="180" y="958" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/kwalletd</text>
-<text x="180" y="992" data-type-role="brick-text" font-size="20" fill="#4b4038">the folders of the other sessions</text>
-<text x="180" y="1017" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${sandboxes}</text>
-<text x="180" y="1051" data-type-role="brick-text" font-size="20" fill="#4b4038">your npm cache</text>
-<text x="180" y="1076" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.npm</text>
-<text x="180" y="1110" data-type-role="brick-text" font-size="20" fill="#4b4038">the runs in progress</text>
-<text x="180" y="1135" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/run</text>
-<text x="180" y="1169" data-type-role="brick-text" font-size="20" fill="#4b4038">the state of the runtime</text>
-<text x="180" y="1194" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/state</text>
+<text x="180" y="875" data-type-role="brick-text" font-size="20" fill="#4b4038">the password stores of your system</text>
+<text x="180" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/Library/Keychains</text>
+<text x="180" y="925" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/keyrings</text>
+<text x="180" y="950" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/kwalletd</text>
+<text x="180" y="984" data-type-role="brick-text" font-size="20" fill="#4b4038">the folders of the other sessions</text>
+<text x="180" y="1009" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${sandboxes}</text>
+<text x="180" y="1043" data-type-role="brick-text" font-size="20" fill="#4b4038">your npm cache</text>
+<text x="180" y="1068" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.npm</text>
+<text x="180" y="1102" data-type-role="brick-text" font-size="20" fill="#4b4038">the runs in progress</text>
+<text x="180" y="1127" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/run</text>
+<text x="180" y="1161" data-type-role="brick-text" font-size="20" fill="#4b4038">the state of the runtime</text>
+<text x="180" y="1186" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/state</text>
 </g>
 </g>
 </svg>

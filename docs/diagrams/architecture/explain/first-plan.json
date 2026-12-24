@@ -42,6 +42,19 @@
       "title": "The installer builds it",
       "parts": [
         {
+          "kind": "rows",
+          "rows": [
+            {
+              "from": "more than {room-for-runs} free",
+              "to": "on the disk of the private folder"
+            },
+            {
+              "from": "more than {room-at-home} free",
+              "to": "on the disk of your home folder"
+            }
+          ]
+        },
+        {
           "kind": "track",
           "points": [
             {
@@ -68,7 +81,13 @@
         }
       ],
       "stop": "a folder it did not make has that name",
-      "paths": ["scripts/install-workstation", "aos#admission", "package-lock.json"]
+      "paths": [
+        "scripts/install-workstation",
+        "aos#admission",
+        "tools/runtime/src/domain/space.ts#compare",
+        "tools/runtime/admission.json#rootFloorBytes",
+        "package-lock.json"
+      ]
     },
     {
       "id": "preview",
@@ -139,5 +158,5 @@
       ]
     }
   ],
-  "footer": "No model account, API key, database or container is needed."
+  "footer": "No model account, API key, database or container for this first Plan."
 }

@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "Gated replay across subjects",
   "status": "next",
-  "text": "Repeat the loop with a gate, more than once and on more than one subject. Run scenarios from one replay against code from another. The local run (§244) had no target gate.",
+  "text": "The whole loop ran on a small local project that had no gate (journal §244). Owed: run it again with a gate and on other projects, and try the tests of one run on the code of another.",
   "practice": {
     "name": "Feedback loop",
     "pages": "p. 31-33"

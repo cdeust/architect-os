@@ -96,6 +96,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/proofs.svg          |
         | docs/diagrams/explain/refused-pass.svg    |
         | docs/diagrams/explain/scheduled.svg       |
+        | docs/diagrams/explain/gateway-call.svg    |
       And the second run wrote nothing and changed nothing
 
     Scenario: the cards are the stations of our loop and three bands, in this order, as the catalogue draws them
@@ -147,6 +148,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/proofs.svg       |
         | docs/diagrams/explain/refused-pass.svg |
         | docs/diagrams/explain/scheduled.svg    |
+        | docs/diagrams/explain/gateway-call.svg |
 
   Rule: every brick file draws one sheet of the catalogue, whole, in the look of its status and at its slot, read from the image the files give
 
@@ -308,6 +310,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a brick with an unknown status                         | bricks/fx-ship-core.json: status is not one of ready, next, gap, n/a                                         |
         | a ready brick that names no scenario                   | bricks/fx-ship-core.json: a brick marked ready gives no evidence                                             |
         | a ready brick whose scenario the tree does not hold    | bricks/fx-ship-core.json: evidence names features/arch/absent.feature, which is not a .feature file of the tree |
+        | a ready brick whose scenario file holds no scenario    | bricks/fx-ship-core.json: evidence names features/fixture/shown.feature, which holds no scenario |
         | a ready brick whose only proof is a pull request       | bricks/fx-ship-core.json: evidence names https://github.com/cdeust/architect-os/pull/1, which is not a .feature file of the tree |
         | a ready brick that also names a roadmap row            | bricks/fx-ship-core.json: a brick marked ready gives roadmap, which belongs to next                          |
         | a next brick that names no roadmap row                 | bricks/fx-approve-next.json: a brick marked next gives no roadmap                                            |

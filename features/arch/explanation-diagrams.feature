@@ -2,7 +2,8 @@ Feature: each explanation answers one question about how architect-os works, dra
   docs/diagrams/explain/<id>.svg holds one explanation a question (journal §205): E1, one feature end to end through
   our commands; E2, where each credential lives and what each session can reach; E3, how a pull request goes from
   review to main; E4, a refused pass and how the next one learns from it; E5, from the install to a first Plan; E6, what
-  GitHub starts by the clock; E7, which decisions are proved (journal §447). Each is generated from one file of
+  GitHub starts by the clock; E7, which decisions are proved; E8, what a call of a client goes through (journal §447).
+  Each is generated from one file of
   docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature, on the portrait
   model of the view the three repositories share (journal §410): 720 units wide for a phone, two to eight cards read
   from top to bottom, one claim per card and its mechanism under it, in parts of a closed list (a flow from one holder
@@ -18,7 +19,8 @@ Feature: each explanation answers one question about how architect-os works, dra
   profiles lists them. Held by name: the commands of E1 are cases of the plugin's deliver.mjs, in their order; a job is
   a job of its workflow file; a script is one of package.json; a path is a path of the tree, and each card names at least one
   symbol there, path#symbol. A card that says it shows every job that holds a credential, every schedule or every proved
-  program leaves none out. A profile that says
+  program leaves none out. Rows of jobs that say whose files they run are held to what each job checks out. A sentence
+  that is true only while a brick is owed names the brick, and is refused once the catalogue owes nothing there. A profile that says
   something the reader does not know is refused, so a new port is never drawn as nothing.
 
   Each view passes the reading of a figure of three-repositories-diagram.feature: two texts that touch, an edge on a
@@ -49,6 +51,7 @@ Feature: each explanation answers one question about how architect-os works, dra
         | docs/diagrams/explain/first-plan.svg   |
         | docs/diagrams/explain/scheduled.svg    |
         | docs/diagrams/explain/proofs.svg       |
+        | docs/diagrams/explain/gateway-call.svg |
 
     Scenario: every fact of facts.json is written by a view
       Given the files of the views of the architecture, as committed
@@ -84,15 +87,35 @@ Feature: each explanation answers one question about how architect-os works, dra
         | Stops if       |
         | a check is red |
 
+    Scenario: a card of the checks of one workflow leaves out a check another one gives
+      Given the files of the synthetic model of the views
+      When the ruleset of the copy requires "gate-linux" and "review"
+      Then the card "judges" of the view "docs/diagrams/explain/nightly.svg" the copy gives ends with the texts:
+        | judges it                 |
+        | gate-linux                |
+        | Nobody learns from it yet. |
+
+    Scenario Outline: a sentence true only while a brick is owed stays while <brick> is <owed>
+      Given the files of the synthetic model of the views
+      When the last text of the card "judges" of the copy is true while "<brick>" is owed
+      Then the card "judges" of the view "docs/diagrams/explain/nightly.svg" the copy gives ends with the texts:
+        | Nobody learns from it yet. |
+
+      Examples:
+        | brick           | owed                                       |
+        | fx-approve-core | ready, and its text says what is owed      |
+        | fx-approve-next | next                                       |
+        | fx-learn-gap    | a gap                                      |
+
     Scenario: a fact is written as the code holds it
       Given the files of the synthetic model of the views
-      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most."
+      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: a bound that moves in the code makes the committed view refused, then drawn with its new value
       Given the files of the synthetic model of the views
       When the file "packages/fx-kit/src/kit.ts" of the copy has "LAST_TRY = 4" for "LAST_TRY = 3"
       Then the committed view "docs/diagrams/explain/nightly.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
-      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most."
+      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: what a job holds is drawn from its workflow, once for a card that shows every job that holds it
       A job that only hands a secret to the workflow it calls holds none. Two jobs of one name are written by the name of
@@ -110,6 +133,16 @@ Feature: each explanation answers one question about how architect-os works, dra
         | 5 4 * * *    | every day     |
         | 0 4 * * 1    | every week    |
         | 17 */2 * * * | every 2 hours |
+
+    Scenario Outline: a time written <form> is read as well
+      Given the files of the synthetic model of the views
+      When the file ".github/workflows/fx-nightly.yml" of the copy has "<written>" for "'17 3 * * *'"
+      Then the card "clock" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: fx-nightly, reads the code, every day, fx wait, how long to wait
+
+      Examples:
+        | form             | written                    |
+        | without quotes   | 5 4 * * *                  |
+        | before a comment | 5 4 * * * # each morning   |
 
   Rule: a broken copy of an explanation is refused, by its name
 
@@ -186,6 +219,17 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job that gains the credential of a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
         | a job without the credential on a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, and shows .github/workflows/fx-nightly.yml#sign |
         | a schedule the reader cannot say | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
+        | a schedule of a second time | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
         | a workflow that starts to run on a schedule | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
+        | a workflow that starts to run on a schedule written without quotes | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
+        | a workflow that starts to run on a schedule written on one line | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
+        | a size that is no whole number of GiB | facts.json: room cannot be written as GiB |
+        | a job that starts to run the files of main | explain/nightly.json: card judges says that gate-linux runs the files of the change, and its checkouts do not |
+        | a job that starts to run the files of the change | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | rows of jobs that hold a word | explain/nightly.json: cards[3].parts[0].rows[0] is no job, and its rows say whose files they run |
+        | the checks of a workflow that gives none of them | explain/nightly.json: card judges reads no check ci/fx-gate.yml gives from ci/fx-ruleset.json |
+        | a text true while a brick is owed, once it owes nothing | explain/nightly.json: card judges says what the brick fx-approve-core still owes, and the catalogue owes nothing there |
+        | a text true while a brick is owed, of no brick | explain/nightly.json: card judges says what the brick fx-absent still owes, and the catalogue owes nothing there |
         | a proved program that prints no table | explain/nightly.json: card clock names the program fx_absent, which prints no table of rattle/tables |
         | a proved program that no row shows | explain/nightly.json: card clock says every program, without rattle/tables/fx_new.tsv |

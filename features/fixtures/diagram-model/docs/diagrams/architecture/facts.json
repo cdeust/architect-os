@@ -43,5 +43,11 @@
     "symbol": "REPAIRS",
     "value": 2,
     "as": "times"
+  },
+  "room": {
+    "read": "json",
+    "file": "ci/fx-models.json",
+    "at": "room",
+    "as": "GiB"
   }
 }

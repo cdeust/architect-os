@@ -40,6 +40,7 @@ const FORMS: Record<string, (value: unknown) => string | undefined> = {
   WORD: (n) => NUMBERS[Number(n)]?.toUpperCase(),
   times: (n) => ['never', 'once', 'twice'][Number(n)] ?? `${NUMBERS[Number(n)] ?? n} times`,
   model: modelName,
+  GiB: (n) => (Number.isInteger(Number(n) / 2 ** 30) ? `${Number(n) / 2 ** 30} GiB` : undefined),
 };
 
 /** A value of a parsed JSON file at `a.b.c`; the length of a list, for a count. */

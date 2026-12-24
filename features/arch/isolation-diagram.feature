@@ -106,6 +106,13 @@ Feature: the image of the profiles is produced from the profile files, the image
       Then the view they give says ">${tmp}/a&amp;b&lt;c&gt;&apos;d</text>"
       And the view they give does not say "a&b"
 
+    Scenario: no path and no host of the committed profiles is left without its words
+      A value without words is drawn by itself, so that a card never hides one: a reader then meets a path no one explains.
+      Given the six committed profile files of packages/sandbox
+      Then the paths and hosts the words leave out are ""
+      When the profile "checker" gains "${home}/Library/Cookies" in its "denied reads" list
+      Then the paths and hosts the words leave out are "${home}/Library/Cookies"
+
     Scenario: a token is said by the name of its variable and by what it is, never by its value
       The variable of a session is ANTHROPIC_API_KEY, which reads like the key of the provider. The card says it is not.
       Given the six committed profile files of packages/sandbox
