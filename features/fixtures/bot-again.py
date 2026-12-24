@@ -27,6 +27,8 @@ Forge, NEW, SOURCE = bot["Forge"], bot["NEW"], bot["SOURCE"]
 ANSWER = {"answer": "word " * 14_000, "changes": bot["PROPOSAL"]["changes"]}
 SILENCE = "::notice title=No answer::GITHUB\n"
 BOT, STRANGER = {"login": "github-actions[bot]"}, {"login": "someone"}
+# What GitHub could name in the place of the commit it was to make: the head that was there, None, or no commit at all.
+NO_COMMIT = {"the commit is the head it stands on": None, "the commit is main": "main"}
 WRITES = {"the branch": "/git/refs", "the commit": "graphql", "a comment": "/issues/17/comments"}
 
 
@@ -191,6 +193,9 @@ def refused(pr, message, said):
             return keep(path, body)
         if message.endswith(")"):
             raise failed(message)
+        if message in NO_COMMIT:
+            named = NO_COMMIT[message] or forge.head
+            return json.dumps({"data": {"createCommitOnBranch": {"commit": {"oid": named}}}}).encode()
         return json.dumps({"data": {"createCommitOnBranch": None}, "errors": [{"message": message}]}).encode()
 
     forge.keep = answer

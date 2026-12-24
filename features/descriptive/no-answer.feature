@@ -204,3 +204,5 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
       | API rate limit exceeded for installation (HTTP 403) | silence |
       | Expected branch to point to another commit          | refusal |
       | Something went wrong while executing your query     | silence |
+      | the commit is the head it stands on                 | refusal |
+      | the commit is main                                  | refusal |

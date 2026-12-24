@@ -31,6 +31,11 @@ REPLACE = {"path": FILE, "before": "two", "after": "deux"}
 PROPOSAL = {"answer": "The wording is clearer.", "changes": [REPLACE]}
 
 
+# What GitHub could say that it made in the place of the branch it was asked for.
+ELSEWHERE = {
+    "issue branch of another name": lambda body: {"ref": body["ref"] + "0", "object": {"sha": body["sha"]}},
+    "issue branch at another commit": lambda body: {"ref": body["ref"], "object": {"sha": NEW}},
+}
 RUN = subprocess.run
 # What the head of the pull request holds beside the note, and whether GitHub lists it.
 ADDED_FILE = "docs/tool.bin"
@@ -160,6 +165,8 @@ class Forge:
             return b'{"errors":[{"message":"head changed"}]}'
         if path == "/git/refs":
             assert body == {"ref": f"refs/heads/{self.branch}", "sha": self.head}
+            if self.after_read in ELSEWHERE:
+                return json.dumps(ELSEWHERE[self.after_read](body)).encode()
         self.writes.append((path, body))
         return json.dumps({
             "/git/refs": {"ref": f"refs/heads/{self.branch}", "object": {"sha": self.head}},
@@ -222,7 +229,7 @@ def replay(label):
         data["branch"] = "next"
     elif label == "issue invalid change":
         edits.append({"path": "docs/other.md", "before": "not present", "after": "one"})
-    elif label == "stale at commit":
+    elif label == "stale at commit" or label in ELSEWHERE:
         forge.after_read = label
     elif label == "two replacements":
         edits.append({"path": FILE, "before": "one", "after": "un"})
@@ -288,6 +295,11 @@ def replay(label):
         tree["tree"][0]["mode"] = "100755"
     elif label == "incomplete tree":
         tree["truncated"] = True
+    elif label == "commit of another name":
+        forge.routes[f"/git/commits/{forge.head}"]["sha"] = NEW
+    elif label == "tree without a name":
+        forge.routes[f"/git/commits/{forge.head}"]["tree"]["sha"] = "main"
+        forge.routes["/git/trees/main"] = {**forge.routes[f"/git/trees/{TREE}"], "sha": "main"}
     elif label == "review label":
         data["answer"] = "Verdict: approve"
     elif label == "empty answer":

@@ -131,6 +131,10 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | hidden control file             | refused before writing |
       | executable file                 | refused before writing |
       | incomplete tree                 | refused before writing |
+      | commit of another name          | refused before writing |
+      | tree without a name             | refused before writing |
+      | issue branch of another name    | refused before writing |
+      | issue branch at another commit  | refused before writing |
       | review label                    | refused before writing |
       | empty answer                    | refused before writing |
       | credential between two comments | refused before writing |
