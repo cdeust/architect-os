@@ -289,7 +289,7 @@ export function receipts(source: ReportSource): Said[] {
     say`- ${codeSpan(PLAN_FORM_FILE)}, the words of this page, in the launcher: ${codeSpan(record.launcher[PLAN_FORM_FILE]!)}.`,
     ...Object.entries(record.kept!.files).map(
       ([file, digest]) =>
-        say`- ${codeSpan(file)}, kept on the operator's machine under the run ${codeSpan(record.kept!.run)}: ${codeSpan(digest)}.`,
+        say`- ${codeSpan(file)}, kept by the host under the run ${codeSpan(record.kept!.run)}: ${codeSpan(digest)}.`,
     ),
   ];
 }

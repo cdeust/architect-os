@@ -992,7 +992,7 @@ function assertReportIsTheBody(s: E2EState, body: string): void {
   assert.ok(report.startsWith('# Report: `delivery`\n'), report);
   // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
   assert.ok(report.includes('\n      feature.js:1: export const delivered = true;\n'), report);
-  assert.ok(report.includes('`review.security.verdict.json`, kept on the operator'), report);
+  assert.ok(report.includes('`review.security.verdict.json`, kept by the host'), report);
 }
 
 /** What the delivery alone knows, after the report: who opened the pull request, what was asked, the paths it changed. */
