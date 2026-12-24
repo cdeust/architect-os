@@ -52,9 +52,12 @@ export interface Delivered {
   targetDigests: { readonly admittedSha256: string; readonly appliedSha256: string };
   /** Paths the commit holds under `steps/<name>/`, sorted. */
   stepFiles: readonly string[];
-  /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
+  /**
+   * Sorted paths outside this Step's dossier, to this exact pass commit: from its admitted parent, or from the start of a
+   * hosted Build, whose refused passes are delivered with the accepted one.
+   */
   changedFiles?: readonly string[];
-  hosted?: { run: number; attempt: number } | undefined;
+  hosted?: { run: number; attempt: number; start: string } | undefined;
 }
 
 /** The most characters GitHub takes in the body of a pull request. */
@@ -197,11 +200,17 @@ function passPath(file: string): string {
   return code(inertAddress(file.split('/').map(encodeURIComponent).join('/')));
 }
 
+/** The passes a hosted Build refused before the one it delivers: each published its record in the same change. */
+function refusedPasses({ hosted, changedFiles = [] }: Delivered): string[] {
+  const records = hosted ? changedFiles.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]) : [];
+  return records.filter((name) => name !== undefined);
+}
+
 function passFiles(delivered: Delivered): string[] {
   if (!delivered.changedFiles?.length) return [];
   return [
     '',
-    `### Files changed by this pass outside ${code(`steps/${delivered.name}/`)}`,
+    `### Files changed by ${refusedPasses(delivered).length ? 'these passes' : 'this pass'} outside ${code(`steps/${delivered.name}/`)}`,
     '',
     ...delivered.changedFiles.map((file) => `- ${passPath(file)}`),
   ];
@@ -214,15 +223,8 @@ function addedStepFiles(delivered: Delivered): string[] {
 }
 
 /** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
-function blobAddress(delivered: Delivered, file: string): string {
-  const segments = [
-    ...delivered.repository.split('/'),
-    'blob',
-    delivered.hash,
-    'steps',
-    delivered.name,
-    file,
-  ];
+function blobAddress(delivered: Delivered, file: string, name = delivered.name): string {
+  const segments = [...delivered.repository.split('/'), 'blob', delivered.hash, 'steps', name, file];
   // `encodeURIComponent` leaves `(`, `)`, `'`, `*` and `!`: a `)` would end the address of the link.
   const encode = (segment: string): string =>
     encodeURIComponent(segment).replace(
@@ -253,15 +255,24 @@ export function committedReport(
 
 /**
  * The body for a stranger: the report of the step as it stands (journal, §287), then what the delivery alone knows:
- * what opened the pull request, what was asked, the paths of this pass, the sessions and costs, the launcher digests,
- * the tree the step saw, what the delivery required (including any post-admission change), what this does not
- * establish and the files under `steps/<name>/`. Every value of that part is inert. Then the whole body, the report and
- * the words of the host included, has each word by which GitHub ends an issue at merge made inert (`inertWords`): GitHub
- * reads those words in the description of a pull request and says nothing of a code block or a code span, and this is
- * the one place where no such word can pass, whatever wrote it, a model, a check or the host. The addresses of its links
- * have theirs encoded first (`inertAddress`), so the space never breaks one. The committed report keeps its text.
+ * what opened the pull request, the passes refused before this one, what was asked, the paths of this pass, the
+ * sessions and costs, the launcher digests, the tree the step saw, what the delivery required (including any
+ * post-admission change), what this does not establish and the files under `steps/<name>/`. Every value of that part is
+ * inert. Then the whole body, the report and the words of the host included, has each word by which GitHub ends an
+ * issue at merge made inert (`inertWords`): GitHub reads those words in the description of a pull request and says
+ * nothing of a code block or a code span, and this is the one place where no such word can pass, whatever wrote it, a
+ * model, a check or the host. The addresses of its links have theirs encoded first (`inertAddress`), so the space never
+ * breaks one. The committed report keeps its text.
  */
 export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
+  const refused = refusedPasses(delivered);
+  const reports = refused.map(
+    (name) =>
+      `[${code(`steps/${name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT, name)})`,
+  );
+  const change = refused.length
+    ? ` and the change from ${code(delivered.hosted!.start)}`
+    : ' and the change from its first parent';
   const body = [
     report,
     '## Delivery',
@@ -270,7 +281,13 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
       ? `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${delivered.repository}/actions/runs/${delivered.hosted.run}/attempts/${delivered.hosted.attempt}) for ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
       : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
+    ...(refused.length
+      ? [
+          '',
+          `The checks or the reviews refused ${refused.length} ${refused.length === 1 ? 'pass' : 'passes'} before this one. The commit holds what each gave and why it was refused, with its sessions in its record: ${reports.join(', ')}.`,
+        ]
+      : []),
     '',
     '### What was asked',
     '',

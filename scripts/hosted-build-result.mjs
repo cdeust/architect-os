@@ -35,34 +35,42 @@ function evidence(worktree, step, commit) {
 }
 
 /**
- * Step can commit a refusal. Select the child for transport only after comparing its immutable
- * evidence with the private receipt issued to this invocation. Deliver still owns publication.
- * @param {Awaited<ReturnType<typeof import('./hosted-build.mjs').admitHostedBuild>>} admitted
- * @param {string} executionSha
- * @param {number} status
+ * What a sealed policy asks of a pass that passed: every check, every review and each of its criteria, in the declared
+ * order. A pass that refused stops at what refused it, so it owes none of them.
+ * @param {ReturnType<typeof evidence>} found
  */
-export function verifyHostedBuildResult(admitted, executionSha, status) {
-  if (status !== 0) throw Error('BUILD_RESULT_INVALID');
-  return verifyHostedCommit(admitted, executionSha);
+function judgedWhole({ record, policy }) {
+  return (
+    isDeepStrictEqual(
+      record.checks.map(({ name }) => name),
+      policy.checks.map(({ name }) => name),
+    ) &&
+    isDeepStrictEqual(
+      record.reviews.map(({ name, criteria }) => [name, criteria?.map(({ id }) => id)]),
+      policy.reviews.map(({ name }) => [name, policy.acceptance]),
+    )
+  );
 }
 
 /**
- * A receiving runner has its own freshly issued admission for the approved parent. It verifies
- * the imported commit against that receipt without rerunning Step or inferring its exit code.
- * @param {Awaited<ReturnType<typeof import('./hosted-build.mjs').admitHostedBuild>>} admitted
- * @param {string} executionSha
+ * The commit a pass left at the head of its worktree, once its evidence agrees with the private receipt issued here for
+ * it: the runner that built it reads its own admission, a receiving runner the one it issued anew for the same parent,
+ * without playing Step again or inferring its exit code. Step commits a refusal too: the caller says which outcome it
+ * expects, and Deliver still owns publication.
+ * @param {import('./hosted-build.mjs').Admission} admitted
+ * @param {'passed' | 'refused'} outcome
  */
-export function verifyHostedCommit(admitted, executionSha) {
+export function verifyHostedCommit(admitted, outcome) {
   try {
-    const { step, worktree, path, approved_sha256 } = admitted;
-    if (!isStepName(step)) throw Error('BUILD_RESULT_INVALID');
+    const { step, base, parent, worktree, path, approved_sha256 } = admitted;
+    if (!isStepName(step) || !isStepName(base)) throw Error('BUILD_RESULT_INVALID');
     const receipt = parseSealedStepAdmission(readStepAdmission(path, worktree));
     if (
       !receipt ||
       receipt.approved_sha256 !== approved_sha256 ||
       receipt.payload.step !== step ||
       receipt.payload.worktree.root !== worktree ||
-      receipt.payload.worktree.commit !== executionSha ||
+      receipt.payload.worktree.commit !== parent ||
       !receipt.payload.worktree.clean
     )
       throw Error('BUILD_RESULT_INVALID');
@@ -72,32 +80,25 @@ export function verifyHostedCommit(admitted, executionSha) {
       env: { PATH: process.env.PATH },
     });
     const parents = git.parents(commit);
-    if (branch !== 'step/' + step || parents.length !== 1 || parents[0] !== executionSha || !git.isClean())
+    if (branch !== 'step/' + base || parents.length !== 1 || parents[0] !== parent || !git.isClean())
       throw Error('BUILD_RESULT_INVALID');
-    const { record, policy, report, inputs } = evidence(worktree, step, commit);
-    // Step preserves the declared order. Its record schema checks the outcomes of the entries
-    // present, while the sealed step.json tells us which checks, reviews and criteria must exist.
+    const found = evidence(worktree, step, commit);
+    const { record, report, inputs } = found;
+    // The record schema checks the outcomes of the entries present against the outcome of the pass.
     if (
       record.step !== step ||
-      record.outcome !== 'passed' ||
+      record.outcome !== outcome ||
       record.admission_sha256 !== approved_sha256 ||
       !record.tree.clean ||
-      record.tree.commit !== executionSha ||
+      record.tree.commit !== parent ||
       record.tree.tree !== receipt.payload.worktree.tree ||
       !sameFileDigests(record.inputs, receipt.payload.inputs_sha256) ||
       !sameFileDigests(inputs, receipt.payload.inputs_sha256) ||
-      !isDeepStrictEqual(
-        record.checks.map(({ name }) => name),
-        policy.checks.map(({ name }) => name),
-      ) ||
-      !isDeepStrictEqual(
-        record.reviews.map(({ name, criteria }) => [name, criteria?.map(({ id }) => id)]),
-        policy.reviews.map(({ name }) => [name, policy.acceptance]),
-      ) ||
+      (outcome === 'passed' && !judgedWhole(found)) ||
       'reason' in report
     )
       throw Error('BUILD_RESULT_INVALID');
-    return { step, parent: executionSha, commit };
+    return { step, parent, commit, kept: record.kept, record };
   } catch {
     // A Git or decoding error can include raw output. No receipt or Step text goes to the runner log.
     throw Error('BUILD_RESULT_INVALID');

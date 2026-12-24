@@ -61,6 +61,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | that publishes an unverified Build  |
       | that reuses a Build attempt         |
       | that uploads the whole Build workspace |
+      | whose refused Build is not kept |
       | that selects a different Build workflow |
       | whose generation is outside the environment of the subscription |
       | whose build is outside the environment of the subscription |
