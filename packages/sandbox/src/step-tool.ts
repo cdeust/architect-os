@@ -1308,11 +1308,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       },
       always('done'),
     );
-    const held = deps.repository.pausedWork(name);
-    const journal = deps.journal(name, passIdentity({ step: name, start: tree, inputs, launcher }), held);
+    const kept = deps.repository.pausedWork(name);
+    const journal = deps.journal(name, passIdentity({ step: name, start: tree, inputs, launcher }), kept);
     const { earlier } = journal;
-    // Le travail gardé pour une passe qui n'est plus celle-ci : ses entrées ou son départ ont changé, rien ne le reprendra.
-    if (earlier === undefined) deps.repository.keepPausedWork(name, undefined);
     const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
     const seconds = Math.floor(startedAt.getTime() / 1000);
     const cut = [...(earlier?.cut ?? [])];
@@ -1659,6 +1657,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       },
     });
     journal.close();
+    // Celui de cette passe, revenu dans son commit, ou celui d'une passe d'avant que rien ne reprendra.
     deps.repository.keepPausedWork(name, undefined);
     const summary = {
       outcome: record.outcome,
