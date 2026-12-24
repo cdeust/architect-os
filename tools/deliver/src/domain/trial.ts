@@ -19,6 +19,16 @@ export interface LauncherFacts {
   readonly descends: boolean;
 }
 
+/** Whether git has to be asked if `main` descends from the commit of the launcher: only a read one that is another. */
+export const asksDescent = (launcher: string, main: string | undefined): main is string =>
+  main !== undefined && main !== launcher;
+
+export const launcherFacts = (
+  launcher: string,
+  main: string | undefined,
+  descends: boolean,
+): LauncherFacts => ({ read: main !== undefined, same: main === launcher, descends });
+
 /**
  * The default branch still holds the commit of the launcher. Others merge while a Build runs, and that stops nothing:
  * only a branch that lost this commit does.

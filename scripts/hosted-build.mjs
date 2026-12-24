@@ -9,7 +9,7 @@ import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/s
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
-import { holdsLauncher } from '../tools/deliver/dist/src/domain/trial.js';
+import { asksDescent, holdsLauncher, launcherFacts } from '../tools/deliver/dist/src/domain/trial.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
@@ -147,10 +147,9 @@ export async function admitHostedBuild() {
   await verifyBuildDispatch(decision, loopDependencies(process));
   // A Build lasts hours, and others merge meanwhile. The Gate judges the candidate against the commit of this launcher;
   // the pull request is then judged against the main of its day. Only a main that lost this commit stops the Build.
-  const destination = await forge.branchHead('main');
-  const same = destination === launcher;
-  const descends = destination !== undefined && !same && (await forge.descends(launcher, destination));
-  if (!holdsLauncher(provedIn('delivery'), { read: destination !== undefined, same, descends }))
+  const main = await forge.branchHead('main');
+  const descends = asksDescent(launcher, main) && (await forge.descends(launcher, main));
+  if (!holdsLauncher(provedIn('delivery'), launcherFacts(launcher, main, descends)))
     throw Error('BUILD_DESTINATION_MOVED');
   productionIssuers.approve(plan.approval);
   const specimens = productionIssuers.proof(request);

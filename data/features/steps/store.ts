@@ -70,6 +70,16 @@ When('I keep the answer id as {string}', function (name: string) {
   data.vars[name] = (data.answer as { id: string }).id;
 });
 
+When(
+  /^I keep the place that the page gives as "([a-z]+)"(?:, and the id of its first item as "([a-z]+)")?$/,
+  function (place: string, first: string | null) {
+    const { vars, answer } = scenario(this);
+    const page = answer as { items: { id: string }[]; next: unknown };
+    vars[place] = JSON.stringify(page.next);
+    if (first !== null) vars[first] = page.items[0]!.id;
+  },
+);
+
 // --- the answer ---
 
 Then('the answer matches {string}', function (expected: string) {
@@ -106,6 +116,11 @@ Then('item {int} of the answer has no field {string}', function (index: number, 
   const item = itemsOf(scenario(this).answer)[index] as Record<string, unknown> | undefined;
   assert.ok(item !== undefined, `no item ${index}`);
   assert.equal(Object.hasOwn(item, field), false, `item ${index} has ${field}`);
+});
+
+Then('the id of its first item is not {string}', function (other: string) {
+  const data = scenario(this);
+  assert.notEqual((itemsOf(data.answer)[0] as { id: string }).id, text(data, other));
 });
 
 Then('the answer has {int} items', function (count: number) {
@@ -152,6 +167,14 @@ Then('the failure message contains {string}', function (fragment: string) {
   const failure = scenario(this).failure;
   assert.ok(failure instanceof Error, 'the failure is an Error');
   assert.ok(failure.message.includes(fragment), `"${failure.message}" does not contain "${fragment}"`);
+});
+
+Then('the failure names the field {string}', function (field: string) {
+  const issues = JSON.parse((scenario(this).failure as Error).message) as { path: PropertyKey[] }[];
+  assert.deepEqual(
+    issues.map(({ path }) => path[0]),
+    [field],
+  );
 });
 
 // --- DataOperations catalogue ---

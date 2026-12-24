@@ -73,7 +73,7 @@ export class InMemoryDataStore implements DataStore {
     'runs.get': ({ run_id }) => ({ ...this.run(run_id) }),
     'runs.events': ({ run_id, limit, after }) =>
       pageOf(
-        (this.eventLog.get(this.run(run_id).id) ?? []).filter((e) => after === undefined || e.seq > after),
+        this.eventLog.get(this.run(run_id).id)!.filter((e) => after === undefined || e.seq > after),
         limit,
         (e) => ({ ...e }),
         (e) => e.seq,

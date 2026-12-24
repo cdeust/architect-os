@@ -41,6 +41,19 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
     Scenario: a name that ends with a line break
       Then the trial branch for the name "step\n" is refused
 
+  Rule: whether main still holds the commit of the launcher is asked of git only when a comparison cannot say it
+
+    Scenario Outline: the launcher ran at "c1" and main is <main>
+      When the launcher ran at "c1" and main is now <main>
+      Then git is <asked> whether main descends from the launcher
+      And the facts of the decision are read <read>, same <same>, and descends as git said
+
+      Examples:
+        | main   | asked     | read | same |
+        | unread | not asked | no   | no   |
+        | "c1"   | not asked | yes  | yes  |
+        | "c2"   | asked     | yes  | no   |
+
   Rule: the state of the CI is decided in order: missing, waiting, green, no-runner, failed
 
     Scenario Outline: the state of a run

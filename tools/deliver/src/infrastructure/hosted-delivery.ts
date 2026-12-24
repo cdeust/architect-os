@@ -3,7 +3,7 @@ import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { z } from 'zod';
 import type { Gate, GateVerdict } from '../domain/ports.js';
 import type { Target } from '../domain/target.js';
-import { holdsLauncher } from '../domain/trial.js';
+import { asksDescent, holdsLauncher, launcherFacts } from '../domain/trial.js';
 import { GitRepository } from './git-repository.js';
 import type { GhForge } from './gh-forge.js';
 
@@ -109,10 +109,9 @@ export class HostedRepository extends GitRepository {
     // Others merge while a Build runs. The Gate judged this commit against the launcher's, which main still holds; the
     // gate of the pull request judges the merge with the main of its day.
     const main = this.remoteHead('main');
-    const same = main === destination;
-    const descends = main !== undefined && !same && this.isAncestor(destination, main);
+    const descends = asksDescent(destination, main) && this.isAncestor(destination, main);
     if (
-      !holdsLauncher(provedIn('delivery'), { read: main !== undefined, same, descends }) ||
+      !holdsLauncher(provedIn('delivery'), launcherFacts(destination, main, descends)) ||
       !isDeepStrictEqual([this.head(), this.remoteHead(branch)], [hash, head])
     )
       throw new Error();

@@ -90,6 +90,9 @@ Feature: DataStore contract
     Then the answer ids are "$first"
     And item 0 of the answer matches '{"tags":["ops"]}'
     And the answer has no field "next"
+    When I execute "memory.search" with the input '{"query":"key $tag","limit":1}'
+    Then the answer ids are "$first"
+    And the answer has no field "next"
     When I execute "memory.insert" with the input '{"content":"alpha $tag one","tags":[]}'
     And I execute "memory.search" with the input '{"query":"alpha $tag","limit":1}'
     Then the answer has 1 items
@@ -176,6 +179,7 @@ Feature: DataStore contract
     And I execute "memory.insert" with the input '{"content":"near","tags":[],"embedding":"$axis0"}'
     And I execute "memory.search" with the input '{"query":"","embedding":"$axis0","limit":2}'
     Then item 0 of the answer matches '{"content":"near","score":1}'
+    And item 1 of the answer matches '{"content":"far","score":0}'
 
     @in-memory
     Examples:

@@ -60,11 +60,55 @@ Feature: Data operations
     When I execute "memory.search" with the input '<input>' and it is refused
     Then the failure code is "INVALID_INPUT"
     And the failure message contains "does not continue one by similarity"
+    And the failure names the field "after"
 
     Examples:
       | search     | input                                                                                                   |
       | text       | {"query":"a","after":{"distance":0.5,"id":"00000000-0000-4000-8000-000000000000"}}                      |
       | similarity | {"query":"","embedding":"$axis0","after":{"at":"2026-12-23T10:00:00.000000Z","id":"00000000-0000-4000-8000-000000000000"}} |
+
+  Scenario Outline: continues a search by <search> from the place its page gives, one memory at a time
+    Given data operations over an in-memory store
+    When I execute "memory.insert" with the input '{"content":"note one","embedding":"$axis0"}'
+    And I execute "memory.insert" with the input '{"content":"note two","embedding":"$axis0"}'
+    And I execute "memory.search" with the input '{"query":"note",<vector>"limit":1}'
+    Then the answer has 1 items
+    When I keep the place that the page gives as "place", and the id of its first item as "first"
+    And I execute "memory.search" with the input '{"query":"note",<vector>"limit":1,"after":$place}'
+    Then the answer has 1 items
+    And the answer has no field "next"
+    And the id of its first item is not "$first"
+
+    Examples:
+      | search     | vector                 |
+      | text       |                        |
+      | similarity | "embedding":"$axis0",  |
+
+  Scenario: refuses a place of a search by text that is not to the microsecond, as the store keeps it
+    Given data operations over an in-memory store
+    When I execute "memory.search" with the input '{"query":"a","after":{"at":"2026-12-23T10:00:00.000Z","id":"00000000-0000-4000-8000-000000000000"}}' and it is refused
+    Then the failure code is "INVALID_INPUT"
+    And the failure names the field "after"
+
+  Scenario: the events of a run come 1 to 1000 at a time
+    Given data operations over an in-memory store
+    When I execute "runs.create" with the input '{"service":"memory","tool":"recall","input":{}}'
+    And I keep the answer id as "run"
+    And I execute "runs.events" with the input '{"run_id":"$run","limit":1000}'
+    Then the answer has 0 items
+    When I execute "runs.events" with the input '{"run_id":"$run","limit":1001}' and it is refused
+    Then the failure code is "INVALID_INPUT"
+    When I execute "runs.events" with the input '{"run_id":"$run","limit":0}' and it is refused
+    Then the failure code is "INVALID_INPUT"
+
+  Scenario: continues an aggregate from the place its page gives
+    Given data operations over an in-memory store
+    When I execute "usage.append" with the input '{"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200}'
+    And I execute "usage.append" with the input '{"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200,"model":"m1"}'
+    And I execute "usage.aggregate" with the input '{"limit":1}'
+    And I keep the place that the page gives as "place"
+    And I execute "usage.aggregate" with the input '{"limit":1,"after":$place}'
+    Then the answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":1}]}'
 
   Scenario: refuses an embedding without a direction, which nothing is near
     Given data operations over an in-memory store

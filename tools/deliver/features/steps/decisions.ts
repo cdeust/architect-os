@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ciState } from '../../src/domain/ci.js';
 import { planPublication, type Plan } from '../../src/domain/plan.js';
 import type { CiJob, CiRun } from '../../src/domain/ports.js';
-import { trialBranch } from '../../src/domain/trial.js';
+import { asksDescent, launcherFacts, trialBranch } from '../../src/domain/trial.js';
 import { Then, When } from './support.js';
 
 /** A step argument cannot hold a line break as itself. */
@@ -134,5 +134,29 @@ Then(
     const bytes = (text: string) =>
       text === 'none' ? undefined : Buffer.from(text.replaceAll('{lf}', '\n'));
     assert.equal(onlyAppended(bytes(before), bytes(after)), expected === 'yes');
+  },
+);
+
+/** The commit of main in the scenario, absent when the forge names none. */
+const mainOf = (world: { state: Record<string, unknown> }) => world.state['main'] as string | undefined;
+const LAUNCHER = 'c1';
+
+When(/^the launcher ran at "c1" and main is now (unread|"c[12]")$/, function (main: string) {
+  this.state['main'] = main === 'unread' ? undefined : main.slice(1, -1);
+});
+
+Then(/^git is (asked|not asked) whether main descends from the launcher$/, function (asked: string) {
+  assert.equal(asksDescent(LAUNCHER, mainOf(this)), asked === 'asked');
+});
+
+Then(
+  /^the facts of the decision are read (yes|no), same (yes|no), and descends as git said$/,
+  function (read: string, same: string) {
+    for (const descends of [true, false])
+      assert.deepEqual(launcherFacts(LAUNCHER, mainOf(this), descends), {
+        read: read === 'yes',
+        same: same === 'yes',
+        descends,
+      });
   },
 );
