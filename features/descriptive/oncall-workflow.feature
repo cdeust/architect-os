@@ -28,6 +28,9 @@ Feature: the workflows on call and their script agree
     Then the merge of a pull request that names 1000 issues closes each, but the last, an incident under 1000 other labels
     And the merge of a pull request that names no issue closes none
 
+  Scenario: a byte that is no text does not stop the resolver
+    Then the merge of a pull request closes the issue 12, a label of which holds such a byte
+
   Scenario Outline: <answer> is no answer on the issues that a pull request repairs
     The issues that GitHub did not give would stay open, and nothing would say so. The new run finds the pull request
     merged and reads them again (journal 445).
@@ -35,10 +38,16 @@ Feature: the workflows on call and their script agree
     Then the job fails, closes no issue, and its chain starts a new run
 
     Examples:
-      | answer                                         |
-      | an error and no data                           |
-      | an error beside the whole data                 |
-      | an error beside a part of the data             |
-      | an error on the second page                    |
-      | no data and no error                           |
-      | a pull request without its issues and no error |
+      | answer                                              |
+      | an error and no data                                |
+      | an error beside the whole data                      |
+      | an error beside a part of the data                  |
+      | an error on the second page                         |
+      | no data and no error                                |
+      | a pull request without its issues and no error      |
+      | a merge without the one who made it and no error    |
+      | nothing in the place of the last issue and no error |
+      | the last issue without its labels and no error      |
+
+  Scenario: the chain reads what the job that closes the issues says of itself
+    Then a copy of that job that says it is settled leaves the issues open, and its chain starts nothing

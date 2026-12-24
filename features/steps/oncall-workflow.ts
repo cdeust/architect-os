@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { withInput } from '@architect-os/sandbox/child-input';
 import { baseScenario } from '../../tools/workflow-programs/features/steps/fixtures.js';
-import { play, startedBy } from '../support/merge-chain.js';
+import { copyWith, play, startedBy } from '../support/merge-chain.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /** What the workflows on call and `.github/claude-oncall/oncall.py` say to each other (docs/design/journal/423.md). */
@@ -128,14 +129,17 @@ Then('a workflow on call with {} is refused', function (change: string) {
   assert.throws(() => assertAgrees(changed), assert.AssertionError);
 });
 
-/** `urlopen` of the program of close-issues, on one merged pull request; it prints each change it is asked for. */
+/**
+ * `urlopen` of the program of close-issues, on one merged pull request; it prints each change it is asked for. BYTE is one
+ * that is no text.
+ */
 const GITHUB = `
 import io, json, re, urllib.request
 NAMED = json.loads(os.environ["NAMED"])
 def page(entries, first, start):
-    """A page of GraphQL: the cursor of an entry is its rank."""
-    end = start + first
-    return {"pageInfo": {"hasNextPage": end < len(entries), "endCursor": str(end)}, "nodes": entries[start:end]}
+    """A page of GraphQL: the cursor of an entry is its rank, and an empty page has none."""
+    end, nodes = start + first, entries[start:start + first]
+    return {"pageInfo": {"hasNextPage": end < len(entries), "endCursor": str(end) if nodes else None}, "nodes": nodes}
 def named(issue, first):
     return {**issue, "labels": page([{"name": name} for name in issue["labels"]], first, 0)}
 def urlopen(request, timeout):
@@ -155,37 +159,50 @@ def urlopen(request, timeout):
     else:
         answer = {}
         print(request.method, request.full_url.removeprefix("https://api.github.com/repos/cdeust/architect-os"))
-    return io.BytesIO(json.dumps(answer).encode())
+    return io.BytesIO(json.dumps(answer).encode().replace(b"BYTE", b"\\xff"))
 urllib.request.urlopen = urlopen
 `;
 const CHAIN = '.github/workflows/pipeline-after-merge.yml';
 type Named = readonly { number: number; labels: readonly string[] }[];
+interface Closing {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  /** What it wrote in the file of its outputs, which GitHub gives every step. */
+  wrote: string;
+}
 /** Runs the program of close-issues on a merged pull request that names these issues; `fault` spoils what GitHub says. */
-function startClosing(
-  issues: Named,
-  fault: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const { steps } = (parse(read(CHAIN)) as { jobs: Jobs }).jobs['close-issues']!;
+function startClosing(issues: Named, fault: string, chain = read(CHAIN)): Closing {
+  const { steps } = (parse(chain) as { jobs: Jobs }).jobs['close-issues']!;
   const [, program] = /^python3 - <<'CLOSE'\n([\s\S]*)\nCLOSE\n$/.exec(steps![0]!.run!) ?? [];
   const named = issues.map((issue) => ({
     ...issue,
     state: 'OPEN',
     repository: { nameWithOwner: 'cdeust/architect-os' },
   }));
-  return withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
-    spawnSync('python3', ['-I', '-'], {
-      encoding: 'utf8',
-      stdio: [stdin],
-      env: {
-        PATH: process.env['PATH'],
-        GH_TOKEN: 'a-token-of-nobody',
-        GITHUB_REPOSITORY: 'cdeust/architect-os',
-        PR_NUMBER: '7',
-        NAMED: JSON.stringify(named),
-        FAULT: fault,
-      },
-    }),
-  );
+  const folder = mkdtempSync(join(tmpdir(), 'aos-close-issues-'));
+  const output = join(folder, 'output');
+  writeFileSync(output, '');
+  try {
+    const { status, stdout, stderr } = withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
+      spawnSync('python3', ['-I', '-'], {
+        encoding: 'utf8',
+        stdio: [stdin],
+        env: {
+          PATH: process.env['PATH'],
+          GH_TOKEN: 'a-token-of-nobody',
+          GITHUB_REPOSITORY: 'cdeust/architect-os',
+          GITHUB_OUTPUT: output,
+          PR_NUMBER: '7',
+          NAMED: JSON.stringify(named),
+          FAULT: fault,
+        },
+      }),
+    );
+    return { status, stdout, stderr, wrote: readFileSync(output, 'utf8') };
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 }
 /** What the program of close-issues does of the issues a merged pull request names, a line each. */
 function closeIssues(issues: Named): string[] {
@@ -228,6 +245,13 @@ Then(
   },
 );
 
+Then(
+  'the merge of a pull request closes the issue {int}, a label of which holds such a byte',
+  function (issue: number) {
+    assert.deepEqual(closeIssues([{ number: issue, labels: ['a BYTE b'] }]), closed(issue));
+  },
+);
+
 /** What GitHub says beside, or in the place of, what close-issues asks for: `answer` and `pull` are changed in place. */
 const FAULTS: Record<string, string> = {
   'an error and no data': 'answer.update(data=None, errors=[{"type": "INTERNAL"}])',
@@ -237,23 +261,53 @@ const FAULTS: Record<string, string> = {
   'an error on the second page': 'if asked["variables"]["after"]: answer["errors"] = [{"type": "INTERNAL"}]',
   'no data and no error': 'answer["data"] = None',
   'a pull request without its issues and no error': 'pull["closingIssuesReferences"] = None',
+  'a merge without the one who made it and no error': 'pull["mergedBy"] = None',
+  'nothing in the place of the last issue and no error':
+    'if asked["variables"]["after"]: links["nodes"][-1] = None',
+  'the last issue without its labels and no error':
+    'if asked["variables"]["after"]: links["nodes"][-1]["labels"] = None',
+};
+/** One issue more than a page holds: the job reads two. */
+const TWO_PAGES: Named = Array.from({ length: 101 }, (_, rank) => ({ number: rank + 1, labels: [] }));
+/** The run that the chain starts after the end of that job, given what the job wrote. */
+const startedAfter = async ({ wrote }: Closing, chain: string): Promise<string> => {
+  const played = await play(chain, baseScenario(), {}, {}, { 'close-issues': { wrote } });
+  assert.deepEqual(played.ran.slice(-2), ['close-issues', 'decide-again']);
+  return startedBy(played);
 };
 When('GitHub answers the job that closes the issues with {}', function (fault: string) {
   assert.ok(FAULTS[fault] !== undefined, `no fault named "${fault}"`);
-  // One more than a page holds: the job reads two.
-  const issues = Array.from({ length: 101 }, (_, rank) => ({ number: rank + 1, labels: [] }));
-  this.state['closing'] = startClosing(issues, FAULTS[fault]);
+  this.state['closing'] = startClosing(TWO_PAGES, FAULTS[fault]);
 });
 Then('the job fails, closes no issue, and its chain starts a new run', async function () {
-  const { status, stdout } = stored<ReturnType<typeof startClosing>>(this, 'closing');
-  assert.deepEqual([status, stdout], [1, '']);
-  const { ran, done, ...played } = await play(
-    read(CHAIN),
-    baseScenario(),
-    {},
-    {},
-    { 'close-issues': 'failure' },
-  );
-  assert.deepEqual(ran.slice(-2), ['close-issues', 'decide-again']);
-  assert.equal(startedBy({ ran, done, ...played }), 'run 50 after 1 min');
+  const closing = stored<Closing>(this, 'closing');
+  assert.deepEqual([closing.status, closing.stdout], [1, '']);
+  assert.equal(await startedAfter(closing, read(CHAIN)), 'run 50 after 1 min');
 });
+/** The same job, which says that it refuses for what it read before it reads anything. */
+const settling = (): string =>
+  (
+    [
+      [
+        '    permissions:\n      issues: write\n',
+        '    outputs:\n      settled: ${{ steps.close.outputs.settled }}\n',
+      ],
+      [
+        '        env:\n          GH_TOKEN: ${{ github.token }}\n          PR_NUMBER: ${{ needs.merge.',
+        '        id: close\n',
+      ],
+      [
+        '              repository = os.environ["GITHUB_REPOSITORY"]\n',
+        '              open(os.environ["GITHUB_OUTPUT"], "a").write("settled=true\\n")\n',
+      ],
+    ] as const
+  ).reduce((chain, [before, added]) => copyWith(chain, before, added + before), read(CHAIN));
+Then(
+  'a copy of that job that says it is settled leaves the issues open, and its chain starts nothing',
+  async () => {
+    const chain = settling();
+    const closing = startClosing(TWO_PAGES, FAULTS['an error and no data']!, chain);
+    assert.deepEqual([closing.status, closing.stdout], [1, '']);
+    assert.equal(await startedAfter(closing, chain), 'none');
+  },
+);

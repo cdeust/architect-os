@@ -330,7 +330,8 @@ jobs:
           """Close the open issues GitHub links to a PR the resolver merged.
 
           Sources:
-          https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences)
+          https://docs.github.com/en/graphql/reference/objects#pullrequest (closingIssuesReferences; `mergedBy` may be null)
+          https://docs.github.com/en/graphql/reference/objects#issueconnection (`nodes`, and each of them, may be null)
           https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api (100 entries a page)
           https://docs.github.com/en/rest/issues/labels#list-labels-for-an-issue
           https://docs.github.com/en/rest/issues/issues#update-an-issue (state_reason)
@@ -378,17 +379,26 @@ jobs:
                   },
               )
               with urlopen(request, timeout=30) as response:
-                  return json.loads(response.read() or b"null")
+                  # A byte that is no text becomes U+FFFD, and the rest is read.
+                  return json.loads(response.read().decode("utf-8", "replace") or "null")
+
+
+          def is_whole(value):
+              """Whether nothing that was asked for is null: GraphQL may leave out a part so, without an error."""
+              if isinstance(value, dict):
+                  # An empty page has no last entry, so no cursor.
+                  return all(name == "endCursor" or is_whole(held) for name, held in value.items())
+              return all(map(is_whole, value)) if isinstance(value, list) else value is not None
 
 
           def ask(repository, number, after):
-              """The pull request, with one page of the issues it closes."""
+              """The pull request, with one page of the issues it closes. An answer that is not whole is none."""
               owner, name = repository.split("/")
               variables = {"owner": owner, "name": name, "number": number, "after": after}
-              data = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
-              if data.get("errors"):
-                  raise SystemExit(f"close-issues: GraphQL errors: {data['errors']}")
-              return data["data"]["repository"]["pullRequest"]
+              answer = call("POST", f"{API}/graphql", {"query": QUERY, "variables": variables})
+              if answer.get("errors") or not is_whole(answer.get("data")):
+                  raise SystemExit(f"close-issues: GitHub did not give the whole answer, errors: {answer.get('errors')}")
+              return answer["data"]["repository"]["pullRequest"]
 
 
           def linked(repository, number, links):
@@ -418,7 +428,7 @@ jobs:
               pull = ask(repository, number, None)
               if pull["merged"] is not True:
                   raise SystemExit(f"close-issues: PR #{number} is not merged")
-              merger = (pull.get("mergedBy") or {}).get("login")
+              merger = pull["mergedBy"]["login"]
               if merger != RESOLVER:
                   # GitHub closes the issues itself when a person merges.
                   print(f"PR #{number} merged by {merger}: GitHub closes its issues")

@@ -284,6 +284,9 @@ export const contextOf = ({ event, environment }: Scenario): Record<string, unkn
   event,
 });
 
+/** How a job that is not played ended: GitHub cancelled it, or its one step failed once it had written its outputs. */
+export type Stopped = 'cancelled' | { wrote: string };
+
 /**
  * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
  * between the decision and the jobs that act on it. `stopped` holds the jobs that are not played, and how each ended:
@@ -294,7 +297,7 @@ export async function play(
   scenario: Scenario,
   given: Given = {},
   before: Readonly<Record<string, (scenario: Scenario) => void>> = {},
-  stopped: Readonly<Record<string, 'cancelled' | 'failure'>> = {},
+  stopped: Readonly<Record<string, Stopped>> = {},
 ): Promise<Played> {
   const programs: Record<string, Ran> = {};
   const runner = Object.fromEntries(
@@ -304,8 +307,8 @@ export async function play(
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
     const end = stopped[name];
-    if (end !== undefined) return { result: end, outputs: {} };
-    const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
+    if (end === 'cancelled') return { result: end, outputs: {} };
+    const started = (job.steps ?? []).find((step) => end !== undefined || COMMAND.test(step.run ?? ''));
     if (started === undefined) return { result: 'success', outputs: {} };
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
     const inGit = (job.steps ?? []).find((step) => step.run === MERGED_IN_GIT);
@@ -327,19 +330,18 @@ export async function play(
       const [, needed, written] = NEED_OUTPUT.exec(path) ?? [];
       return needed === undefined ? undefined : (results[needed]?.outputs[written as string] ?? '');
     };
-    const step = Object.fromEntries(
-      Object.entries(started.env ?? {}).map(([key, value]) => [key, expression(value, read)]),
-    );
+    const readAll = (texts: Record<string, string> = {}): Record<string, string> =>
+      Object.fromEntries(Object.entries(texts).map(([key, value]) => [key, expression(value, read)]));
+    if (end !== undefined) {
+      stepOutputs[started.id ?? ''] = outputsOf(end.wrote);
+      return { result: 'failure', outputs: readAll(job.outputs) };
+    }
+    const step = readAll(started.env);
     const program = COMMAND.exec(started.run as string)?.[1] as string;
     const did = await runNamed(program, scenario, { ...runner, ...step }, given);
     programs[name] = did;
     stepOutputs[started.id ?? ''] = outputsOf(did.outputs);
-    return {
-      result: did.code === 0 ? 'success' : 'failure',
-      outputs: Object.fromEntries(
-        Object.entries(job.outputs ?? {}).map(([key, value]) => [key, expression(value, read)]),
-      ),
-    };
+    return { result: did.code === 0 ? 'success' : 'failure', outputs: readAll(job.outputs) };
   });
   return { ran, done, programs };
 }
