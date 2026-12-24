@@ -76,12 +76,13 @@ Feature: A merge gives main only decisions that a run proved together (journal Â
     Then what decides is not said, and the step fails on "<words>"
 
     Examples:
-      | list                           | words                                   |
-      | is not JSON                    | JSONDecodeError                         |
-      | is not a list                  | is not a list of paths in ASCII         |
-      | names what is not a path       | is not a list of paths in ASCII         |
-      | has a name that is not ASCII   | is not a list of paths in ASCII         |
-      | has not the programs           | must have the folder rattle             |
-      | is in another order            | paths of the commit in the order of git |
-      | names a path that main has not | paths of the commit in the order of git |
-      | is empty                       | must have the folder rattle             |
+      | list                            | words                                   |
+      | is not JSON                     | JSONDecodeError                         |
+      | is not a list                   | is not a list of paths in ASCII         |
+      | names what is not a path        | is not a list of paths in ASCII         |
+      | has a name that is not ASCII    | is not a list of paths in ASCII         |
+      | has not the programs            | must have the folder rattle             |
+      | is in another order             | paths of the commit in the order of git |
+      | names a path that main has not  | paths of the commit in the order of git |
+      | has a name written as an option | paths of the commit in the order of git |
+      | is empty                        | must have the folder rattle             |

@@ -222,6 +222,7 @@ const LISTS: Record<string, string> = {
   'has not the programs': '["reader.py"]',
   'is in another order': '["reader.py", "rattle"]',
   'names a path that main has not': '["rattle", "reader.py", "zero.py"]',
+  'has a name written as an option': '["--x", "rattle"]',
   'is empty': '[]',
 };
 
