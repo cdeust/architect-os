@@ -366,7 +366,8 @@ def cleared(gh: Gh, repo: str, run: Record, last: datetime) -> str | None:
 
 
 def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
-    """What was done for each run, and whether it could be: a run GitHub refuses to answer for stops no other one."""
+    """What was done for each run, and whether it could be: a run GitHub refuses to answer for, or answers in a form this
+    program cannot read, stops no other one. It is named, and the sweep fails, so the next one reads it again."""
     since = now - REOPENED
     last = last_sweep(gh, repo) or since
     review = REVIEW.rpartition("/")[2]
@@ -380,7 +381,7 @@ def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
         for run in ended_runs(gh, repo, asked, since, now):
             try:
                 done = act(run)
-            except (runs_module.RunsError, decisions.Undecided, subprocess.SubprocessError) as error:
+            except Exception as error:  # any: one kind left out would stop every later sweep at the same run
                 yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
             else:
                 if done:

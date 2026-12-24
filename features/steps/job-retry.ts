@@ -411,27 +411,41 @@ Then(
   },
 );
 
+const addRunsLikeTheFirst = (hub: Hub, count: number) => {
+  for (let id = 42; id < 42 + count; id++) {
+    // GitHub gives a time to the second, and a repository does not start 1,000 runs in one.
+    const created = new Date(Date.parse(hub.runs[0]!.created_at) + (id - 41) * 1000);
+    hub.runs.push({ ...hub.runs[0]!, id, created_at: created.toISOString().slice(0, 19) + 'Z' });
+    hub.words[id] = hub.words['41']!;
+  }
+};
 Given(
   '{int} other runs like it, the first of which GitHub refuses',
   function (this: ArchitectWorld, count: number) {
     const hub = hubOf(this);
-    for (let id = 42; id < 42 + count; id++) {
-      // GitHub gives a time to the second, and a repository does not start 1,000 runs in one.
-      const created = new Date(Date.parse(hub.runs[0]!.created_at) + (id - 41) * 1000);
-      hub.runs.push({ ...hub.runs[0]!, id, created_at: created.toISOString().slice(0, 19) + 'Z' });
-      hub.words[id] = hub.words['41']!;
-    }
+    addRunsLikeTheFirst(hub, count);
     hub.refused = [41];
   },
 );
-Then('it runs {int} again and names the one it could not', function (this: ArchitectWorld, count: number) {
-  const { reran, lines } = sweptOf(this);
-  assert.equal(reran.length, count);
-  assert.deepEqual(
-    lines.filter(([done]) => !done),
-    [[false, '::error title=Job retry::run 41: CalledProcessError']],
-  );
-});
+Given(
+  /^(\d+) other runs like it, the first of which ended at (null|".+")$/,
+  function (this: ArchitectWorld, count: number, ended: string) {
+    const hub = hubOf(this);
+    addRunsLikeTheFirst(hub, count);
+    hub.runs[0]!.updated_at = JSON.parse(ended) as string;
+  },
+);
+Then(
+  'it runs {int} again and names the one it could not: {string}',
+  function (this: ArchitectWorld, count: number, error: string) {
+    const { reran, lines } = sweptOf(this);
+    assert.equal(reran.length, count);
+    assert.deepEqual(
+      lines.filter(([done]) => !done),
+      [[false, `::error title=Job retry::run 41: ${error}`]],
+    );
+  },
+);
 
 Then('each job that repeats what others came to is red for them at the step the retry knows', function () {
   const driver =

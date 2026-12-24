@@ -8,8 +8,8 @@ const { journalCostLedger } = await import('./infrastructure/journal-cost-ledger
 const { loadPricing } = await import('./infrastructure/pricing.js');
 
 // The answers this command was given, one line each, as the proxies of its own sessions record them (journal 444).
-const answers: string[] = [];
-const sessions = codeToolSession(metered(toolDependencies(process), (line) => answers.push(line)));
+const { answers, dependencies } = metered(toolDependencies(process));
+const sessions = codeToolSession(dependencies);
 // The billing of every session is the host's, from the Claude mode its proxy holds the credential of (journal 283).
 // It is read when the dispatcher is made, the one thing that can throw there: an unknown mode is refused by name
 // (SPEC_CLAUDE_AUTH_INVALID).
