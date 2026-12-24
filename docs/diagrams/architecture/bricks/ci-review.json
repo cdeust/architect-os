@@ -12,6 +12,7 @@
     ".github/workflows/claude-review.yml",
     ".github/workflows/claude-security-review.yml",
     ".github/claude-review",
+    ".github/claude-security-review",
     "scripts/ci_review_input.py",
     "scripts/ci_review_git.py",
     "scripts/ci_review_shown.py",
@@ -23,6 +24,8 @@
     "features/descriptive/security-review.feature",
     "features/descriptive/review-from-main.feature",
     "features/descriptive/review-input.feature",
-    "features/descriptive/model-answer.feature"
+    "features/descriptive/model-answer.feature",
+    "features/descriptive/gh-bytes.feature",
+    "features/repository/workflow-folders.feature"
   ]
 }
