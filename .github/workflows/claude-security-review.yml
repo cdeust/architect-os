@@ -84,6 +84,8 @@ jobs:
     outputs:
       artifact: ${{ steps.input.outputs.artifact-id }}
       parts: ${{ steps.diff.outputs.parts }}
+      complete: ${{ steps.diff.outputs.complete }}
+      cut: ${{ steps.diff.outputs.cut }}
       # `true` when the writer refused the pull request (terminal control characters): no model runs (journal §232).
       refused: ${{ steps.diff.outputs.refused }}
     steps:
@@ -317,6 +319,9 @@ jobs:
           ANSWERS: ${{ runner.temp }}/model-answer
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
+          # From the writer of the input, not from the reviewer: the comment says what no session was given.
+          INPUT_COMPLETE: ${{ needs.input.outputs.complete }}
+          INPUT_CUT: ${{ needs.input.outputs.cut }}
           INPUT_REFUSED: ${{ needs.input.outputs.refused }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 -I review-config/.github/claude-security-review/publish.py post

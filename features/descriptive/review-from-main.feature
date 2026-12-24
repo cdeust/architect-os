@@ -412,6 +412,7 @@ Feature: the Claude reviews run from the files of the default branch
       | that approves                 | whose head has files not given              | block   | 3 of 250 files of the head not given                                               |
       | that approves                 | cut in both ways                            | block   | pr.diff cut at 1048576 of 2000000 bytes; 3 of 250 files of the head not given     |
       | that blocks with a blocker    | whose diff was cut                          | block   | pr.diff cut at 1048576 of 2000000 bytes                                            |
+      | that approves                 | cut in many ways                            | block   | 1 files of a kind not given; 2 files of a kind not given; 3 files of a kind not given; 4 files of a kind not given; 5 files of a kind not given; 6 files of a kind not given; 7 files of a kind not given; 8 files of a kind not given |
       | that approves                 | the writer said nothing of                  | block   | the writer of the input did not say that it is complete                            |
       | that approves                 | the writer left empty                       | block   | the writer of the input did not say that it is complete                            |
       | that approves                 | said to be whole by another word            | block   | the writer of the input did not say that it is complete                            |

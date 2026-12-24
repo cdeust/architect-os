@@ -107,7 +107,7 @@ When(
     const publisher = join(ROOT, '.github/claude-security-review/publish.py');
     const gh = { out: NO_TEXT, err: NO_TEXT, code };
     this.state['bytes of gh'] = python(this, gh, ['-I', publisher, 'post'], {
-      RUN_URL: '',
+      INPUT_COMPLETE: 'true',
       ...answersOf(this, JSON.stringify({ findings: [] })),
     });
   },
@@ -127,7 +127,6 @@ When(
     this.state['bytes of gh'] = python(this, gh, ['-I', receipt, 'fields'], {
       ...answersOf(this, JSON.stringify(approval)),
       INPUT_COMPLETE: 'true',
-      INPUT_CUT: '',
       VERDICT: 'approve',
       HEAD_SHA: HEAD,
     });

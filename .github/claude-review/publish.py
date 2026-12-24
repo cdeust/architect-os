@@ -66,7 +66,8 @@ def _load(name: str, path: Path) -> Any:
     return module
 
 
-# One checker of a schema, one code span and one way to post for the two publishers; one guard for every comment.
+# One checker of a schema, one code span, one reading of what the writer of the input says and one way to post for the
+# two publishers; one guard for every comment.
 shared = _load("security_publish", HERE.parent / "claude-security-review" / "publish.py")
 guard = _load("comment_guard", HERE / "comment-guard.py")
 decisions = _load("decisions", HERE.parent / "claude" / "decisions.py")
@@ -86,10 +87,6 @@ NO_INPUT = (
     "writes it says why. When the pull request has a newer commit, its own run judges that one.\n"
 )
 SHA = re.compile(r"[0-9a-f]{40}")
-# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
-# request. A value outside this alphabet is not the writer's, and is not published.
-CUT = re.compile(r"[a-z0-9 .;]{1,200}")
-UNSAID = "the writer of the input did not say that it is complete"
 
 
 class Unanswered(Refused):
@@ -179,16 +176,6 @@ def review_of(env) -> dict[str, Any]:
     return review
 
 
-def incomplete(env) -> str | None:
-    """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
-    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
-    if complete == "true" and cut == "":
-        return None
-    if complete == "false" and CUT.fullmatch(cut):
-        return cut
-    return UNSAID
-
-
 def verdict_of(review: dict[str, Any], env) -> str:
     """`approve`, `block`, or `none` when the answers give none. Only the writer's own word, `true`, says that the input
     was refused and that no model ran."""
@@ -196,7 +183,7 @@ def verdict_of(review: dict[str, Any], env) -> str:
         "pull_review",
         "verdict",
         refused=env.get("INPUT_REFUSED") == "true",
-        input_whole=incomplete(env) is None,
+        input_whole=shared.incomplete(env) is None,
         has_parts=bool(review["said"]),
         some_unanswered="none" in review["said"],
         some_block="blocks" in review["said"],
@@ -234,9 +221,7 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     parts.append(listed("Blockers that an attempt before this one found, still open", before, len(blockers) + 1))
     if notes:
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
-    cut = incomplete(env)
-    if cut is not None:
-        parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
+    parts.append(shared.not_whole(shared.incomplete(env)))
     return guarded("".join(parts), f"\n{link}\nVerdict: {verdict_of(review, env)}\n")
 
 
@@ -326,7 +311,7 @@ def main(argv: list[str]) -> int:
             reason = str(error) if isinstance(error, Refused) else type(error).__name__
             shared.summary(f"The output of the review was refused: `{reason}`.")
             return shared.post(*shared.comments(*refusal(error)))
-        cut = incomplete(env)
+        cut = shared.incomplete(env)
         if cut is not None:
             shared.summary(f"review input incomplete: {cut}")
         code = shared.post(*shared.comments(text, last))

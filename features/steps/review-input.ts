@@ -365,8 +365,8 @@ Then('the input holds the diff as GitHub presents it, the paths it changes, and 
 function assertSaid(input: Written, said: string, parts: number): void {
   assert.equal(input.status, 0, input.stdout + input.stderr);
   const cut = said === 'complete' ? '' : said;
-  // The alphabet and the length the publisher takes a cut in (.github/claude-review/publish.py, CUT).
-  assert.match(cut, /^[a-z0-9 .;]{0,200}$/);
+  // The alphabet the publishers take a cut in (.github/claude-security-review/publish.py, CUT).
+  assert.match(cut, /^[a-z0-9 .;]*$/);
   const ranks = Array.from({ length: parts }, (_, rank) => rank + 1).join(', ');
   assert.equal(
     input.output,

@@ -293,6 +293,8 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
     ANSWERS: '${{ runner.temp }}/model-answer',
     GH_TOKEN: '${{ github.token }}',
     PR: '${{ needs.budget.outputs.pr }}',
+    INPUT_COMPLETE: '${{ needs.input.outputs.complete }}',
+    INPUT_CUT: '${{ needs.input.outputs.cut }}',
     INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
     RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}',
   });
@@ -894,6 +896,8 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
         SESSIONS: 'success',
         PARTS: '[1]',
         ANSWERS: join(dir, 'answers'),
+        INPUT_COMPLETE: 'true',
+        INPUT_CUT: '',
         ...env,
       },
     });

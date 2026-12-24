@@ -66,6 +66,18 @@ Feature: an answer of Claude travels whole from its session to the job that publ
       | failure   | 1     | not whole, the finding      |
       | cancelled | 0     | not whole, nothing found    |
 
+  Scenario Outline: the security review of an input that <was> says so beside what it found: <count>
+    No session was given a file that nobody can read. Without a word of it, "no finding" would speak of that file too.
+    When the security review finds <count> of 2 parts to blame in an input that <was>
+    Then its comment says: "<says>"
+
+    Examples:
+      | was                                         | count | says                                     |
+      | was cut                                     | 0     | cut, nothing found                       |
+      | was cut                                     | 1     | cut, the finding                         |
+      | was not said to be whole                    | 0     | cut for an unknown reason, nothing found |
+      | was cut in words that are not of its writer | 0     | cut for an unknown reason, nothing found |
+
   Scenario: a finding longer than a comment is posted whole, and no piece of it leaves its code span
     When the security review posts a finding of 200000 characters
     Then every comment holds at most 65536 characters

@@ -14,8 +14,6 @@ interface Shape {
   files: string;
   /** What the step that writes the input is told beyond the pull request. */
   env: Record<string, string>;
-  /** What the writer says of the input that this review tells its publisher, beside the parts and `refused`. */
-  said: string[];
   /** When there is something to say of a pull request that was to be reviewed. */
   published: string;
   /** What the publisher is told beside: how the jobs before it ended the last time they were started. */
@@ -27,7 +25,6 @@ export const REVIEWS: Record<string, Shape> = {
     title: 'Claude review',
     files: 'claude-review',
     env: { HEAD_FILES: '1', REVIEW_POLICY: '1' },
-    said: ['complete', 'cut'],
     // A session that failed, or got no machine, takes nothing from what the others found.
     published: "!cancelled() && needs.input.result != 'skipped'",
     ended: { INPUT: '${{ needs.input.result }}', SESSIONS: '${{ needs.review.result }}' },
@@ -37,7 +34,6 @@ export const REVIEWS: Record<string, Shape> = {
     title: 'Claude security review',
     files: 'claude-security-review',
     env: {},
-    said: [],
     // Advisory: without the token of the subscription its sessions review nothing, and succeed.
     published:
       "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'",
@@ -48,8 +44,10 @@ const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const UPLOAD = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02';
 const DOWNLOAD = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
 const ANSWERS = '${{ runner.temp }}/model-answer';
+/** What the writer says of its input, beside its parts, and what the publisher of a review is told of it. */
+const SAID = ['complete', 'cut', 'refused'];
 
-const inputJob = ({ title, files, env, said }: Shape): object => ({
+const inputJob = ({ title, files, env }: Shape): object => ({
   name: `${title} input`,
   needs: 'budget',
   // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
@@ -60,7 +58,7 @@ const inputJob = ({ title, files, env, said }: Shape): object => ({
   permissions: { contents: 'read', 'pull-requests': 'read' },
   outputs: Object.fromEntries([
     ['artifact', '${{ steps.input.outputs.artifact-id }}'],
-    ...['parts', ...said, 'refused'].map((name) => [name, `\${{ steps.diff.outputs.${name} }}`]),
+    ...['parts', ...SAID].map((name) => [name, `\${{ steps.diff.outputs.${name} }}`]),
   ]),
   steps: [
     {
@@ -198,9 +196,8 @@ export function assertParts(file: string, text: string): void {
     ...shape.ended,
     PARTS: '${{ needs.input.outputs.parts }}',
     ANSWERS,
-    INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
     ...Object.fromEntries(
-      shape.said.map((one) => [`INPUT_${one.toUpperCase()}`, `\${{ needs.input.outputs.${one} }}`]),
+      SAID.map((one) => [`INPUT_${one.toUpperCase()}`, `\${{ needs.input.outputs.${one} }}`]),
     ),
   }))
     assert.equal(given[variable], value, `${variable} of the publisher`);
@@ -217,8 +214,8 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
     '        run: gh pr diff "$PR" > review-input/pr.diff\n',
   ],
   'whose sessions start on an input that was refused': () => [
-    "    if: needs.input.outputs.refused == 'false'\n    strategy:",
-    '    if: always()\n    strategy:',
+    "    if: needs.input.outputs.refused == 'false'\n",
+    '    if: always()\n',
   ],
   'that reviews the first part alone': () => [
     '        part: ${{ fromJSON(needs.input.outputs.parts) }}\n',
@@ -246,7 +243,7 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
     `          pattern: ${files}-answer-*\n`,
   ],
   // Without a status function, GitHub starts a job only when every job it needs succeeded.
-  'whose publisher waits for every session to succeed': () => ['      !cancelled()\n      && ', '      '],
+  'whose publisher waits for every session to succeed': () => ['!cancelled()', 'true'],
   'that says nothing of an input that could not be written': () => [
     "needs.input.result != 'skipped'",
     "needs.input.result == 'success'",
@@ -255,14 +252,23 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
     '          INPUT: ${{ needs.input.result }}\n',
     '',
   ],
-  'that does not tell its publisher how the sessions ended': () => [
-    '          SESSIONS: ${{ needs.review.result }}\n          PARTS: ${{ needs.input.outputs.parts }}\n          ANSWERS: ${{ runner.temp }}/model-answer\n          # From',
-    '          PARTS: ${{ needs.input.outputs.parts }}\n          ANSWERS: ${{ runner.temp }}/model-answer\n          # From',
+  'that does not tell its publisher how the sessions ended': ({ ended }) => [
+    `          SESSIONS: ${ended['SESSIONS']}\n`,
+    '',
   ],
   'that posts a review its sessions had no token for': () => [
-    "needs.security-review.outputs.present == 'true'",
-    'always()',
+    " && needs.security-review.outputs.present != 'false'",
+    '',
   ],
+  'that does not tell its publisher that something was cut': () => [
+    '          INPUT_COMPLETE: ${{ needs.input.outputs.complete }}\n          INPUT_CUT',
+    '          INPUT_CUT',
+  ],
+  'that does not tell its publisher what was cut': () => [
+    '          INPUT_CUT: ${{ needs.input.outputs.cut }}\n',
+    '',
+  ],
+  'whose writer does not hand on what was cut': () => ['      cut: ${{ steps.diff.outputs.cut }}\n', ''],
   'that tells its publisher of one part': () => [
     '          PARTS: ${{ needs.input.outputs.parts }}\n',
     "          PARTS: '[1]'\n",

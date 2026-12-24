@@ -12,11 +12,12 @@ needs for the whole answer (docs/design/journal/429.md).
   publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
                        (.github/claude/answer.py), then PR, INPUT and SESSIONS, how GitHub says that the job which
-                       writes the input and the sessions ended, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
-                       comments with gh. A part whose JSON is refused, or that has none, is named, and so is a session
-                       that failed; the findings of the others are posted. When every one is refused, or none was
-                       given, a fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a
-                       number (nothing posted), or 3 when gh fails
+                       writes the input and the sessions ended, INPUT_COMPLETE, INPUT_CUT and INPUT_REFUSED, what the
+                       writer said of its input, GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose
+                       JSON is refused, or that has none, is named, and so are a session that failed and what was cut of
+                       the input; the findings of the others are posted. When every one is refused, or none was given, a
+                       fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number
+                       (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -57,6 +58,10 @@ NO_ANSWER = (
 FAILED = (
     "\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n"
 )
+# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
+# request. A value outside this alphabet is not the writer's, and is not published.
+CUT = re.compile(r"[a-z0-9 .;]+")
+UNSAID = "the writer of the input did not say that it is complete"
 NOTHING = "\nNo security finding passed the filter.\n"
 NOTHING_IN_IT = "\nNo security finding passed the filter in the answers that there are.\n"
 # The comment of a pull request the writer of the input refused (terminal control characters, docs/design/journal/
@@ -183,14 +188,33 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     return found, unread
 
 
+def incomplete(env: Any) -> str | None:
+    """What was cut of the input of a review, in the words of its writer; None for an input said to be whole."""
+    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
+    if complete == "true" and cut == "":
+        return None
+    if complete == "false" and CUT.fullmatch(cut):
+        return cut
+    return UNSAID
+
+
+def not_whole(cut: str | None) -> str:
+    """What the comment of a review says of a cut; nothing for an input that is whole."""
+    if cut is None:
+        return ""
+    return f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n"
+
+
 def missing_of(unread: Iterable[str], env: Any) -> str:
-    """What this review lacks, for its reader: the parts without an answer, and a session that failed the last time it
-    was started. That one handed nothing over: what it answered before says what it found then, and no more."""
+    """What this review lacks, for its reader: the parts without an answer, a session that failed the last time it was
+    started, and what no session was given. The one that failed handed nothing over: what it answered before says what
+    it found then, and no more."""
     named = [
         f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n"
         for where in unread
     ]
-    return "".join([*named, "" if env.get("SESSIONS") == "success" else FAILED])
+    failed = "" if env.get("SESSIONS") == "success" else FAILED
+    return "".join([*named, failed, not_whole(incomplete(env))])
 
 
 def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "") -> str:

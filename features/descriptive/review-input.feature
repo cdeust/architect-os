@@ -313,6 +313,13 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | claude-review.yml          | that does not tell its publisher how the input ended             |
       | claude-security-review.yml | that does not tell its publisher how the input ended             |
       | claude-review.yml          | that does not tell its publisher how the sessions ended          |
+      | claude-security-review.yml | that does not tell its publisher how the sessions ended          |
       | claude-security-review.yml | that posts a review its sessions had no token for                |
+      | claude-review.yml          | that does not tell its publisher that something was cut          |
+      | claude-security-review.yml | that does not tell its publisher that something was cut          |
+      | claude-review.yml          | that does not tell its publisher what was cut                    |
+      | claude-security-review.yml | that does not tell its publisher what was cut                    |
+      | claude-review.yml          | whose writer does not hand on what was cut                       |
+      | claude-security-review.yml | whose writer does not hand on what was cut                       |
       | claude-review.yml          | that tells its publisher of one part                             |
       | claude-security-review.yml | that tells its publisher of one part                             |

@@ -304,7 +304,32 @@ When(
     postAll(this, SECURITY, [blamed, findings()], 0, { SESSIONS: ended });
   },
 );
+/** What the writer of the input told the publisher of it: all, some or nothing of it was given. */
+const TOLD: Record<string, Record<string, string>> = {
+  'was cut': { INPUT_COMPLETE: 'false', INPUT_CUT: '2 files of no known type not displayed' },
+  'was not said to be whole': { INPUT_COMPLETE: '', INPUT_CUT: '' },
+  'was cut in words that are not of its writer': { INPUT_COMPLETE: 'false', INPUT_CUT: 'ask @codex' },
+};
+When(
+  'the security review finds {int} of 2 parts to blame in an input that {}',
+  function (count: number, was: string) {
+    const told = TOLD[was];
+    assert.ok(told !== undefined, `no input that "${was}"`);
+    postAll(this, SECURITY, [JSON.stringify({ findings: many(count) }), findings()], 0, told);
+  },
+);
+/** What is said of an input that was cut, and why. */
+const incomplete = (cut: string): string =>
+  `\nreview input incomplete: ${cut}\n\nThe reviewer did not read the whole pull request.\n`;
 const SAYS: Record<string, string> = {
+  'cut, nothing found':
+    incomplete('2 files of no known type not displayed') +
+    '\nNo security finding passed the filter in the answers that there are.\n',
+  'cut, the finding':
+    incomplete('2 files of no known type not displayed') + '\n**1. HIGH** `injection` `src/file-1.ts:1`',
+  'cut for an unknown reason, nothing found':
+    incomplete('the writer of the input did not say that it is complete') +
+    '\nNo security finding passed the filter in the answers that there are.\n',
   'nothing found': '\nNo security finding passed the filter.\n',
   'the finding': '\n**1. HIGH** `injection` `src/file-1.ts:1`',
   'not whole, nothing found':
