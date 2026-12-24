@@ -1,6 +1,5 @@
 import {
   AXIS,
-  CARD,
   IN,
   IN_W,
   LEFT,
@@ -28,6 +27,7 @@ import {
   type Zone,
 } from './explanation-file.js';
 import { figureDefects } from './figure-check.js';
+import { dot, downTheCards } from './motion-kit.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
 
@@ -56,8 +56,8 @@ const LEAD = 28;
 interface Laid {
   height: number;
   draw(y: number, pen: Pen): void;
-  /** The way a pulse follows along the part, from the top it is given. */
-  pulse?: (y: number) => string;
+  /** The legs of the way a pulse follows along the part, one after the other, from the top it is given. */
+  pulse?: (y: number) => string[];
 }
 
 /** Wraps a text for its room, or says by name that one of its words does not fit. */
@@ -69,6 +69,8 @@ const NODE = { w: 148, h: 166, bare: 112 };
 function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): Laid {
   const between = (IN_W - p.nodes.length * NODE.w) / (p.nodes.length - 1);
   const left = (i: number) => IN + i * (NODE.w + between);
+  /** From one end to the other of the arrow that leads to the holder `i`. */
+  const gap = (i: number) => [left(i) - between + 8, left(i) - 8] as const;
   const h = p.nodes.some((n) => n.holds !== '') ? NODE.h : NODE.bare;
   const [out, back] = p.back === '' ? [h / 2, 0] : [h / 2 - 20, h / 2 + 20];
   return {
@@ -90,9 +92,9 @@ function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): La
           pen(text(mid, y + 138, 'legend', n.holds, ink, 'middle'));
         }
         if (i === 0) return;
-        const [from, to] = [x - between + 8, x - 8];
+        const [from, to] = gap(i);
         pen(...arrow(from, to, y + out, look.ink));
-        if (p.go !== '') pen(text((from + to) / 2, y + out - 14, 'legend', p.go, look.ink, 'middle'));
+        if (p.go !== '') pen(text((from + to) / 2, y + out - 16, 'legend', p.go, look.ink, 'middle'));
         if (p.back !== '')
           pen(
             ...arrow(to, from, y + back, look.ink),
@@ -100,7 +102,8 @@ function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): La
           );
       });
     },
-    pulse: (y) => through([left(0) + NODE.w, y + out], [left(p.nodes.length - 1), y + out]),
+    // Along each arrow in turn, never across a holder, whose words it would hide.
+    pulse: (y) => p.nodes.slice(1).map((_, i) => through([gap(i + 1)[0], y + out], [gap(i + 1)[1], y + out])),
   };
 }
 
@@ -171,7 +174,7 @@ function track(p: Extract<Part, { kind: 'track' }>, look: (typeof LOOK)[Zone]): 
         if (x.under !== '') pen(text(at(i), y + 88, 'brick-text', x.under, PAPER.text, 'middle'));
       });
     },
-    pulse: (y) => through([at(0), y + 21], [at(last), y + 21]),
+    pulse: (y) => [through([at(0), y + 21], [at(last), y + 21])],
   };
 }
 
@@ -244,7 +247,7 @@ function drawn(c: Card, number: number, wrap: Wrap) {
   const parts = c.parts.map((p) => laidOut(p, look, wrap));
   const inner = parts.reduce((sum, p) => sum + p.height + BETWEEN, 0);
   const height = HEAD + inner + (c.stop === '' ? 6 : 62);
-  const pulses: string[] = [];
+  const pulses: string[][] = [];
   const lines = cardLines(0, number, c, {
     height,
     ...look,
@@ -262,24 +265,18 @@ function drawn(c: Card, number: number, wrap: Wrap) {
   return { height, lines, pulses, label };
 }
 
-const loop = (attributes: string, dur: number) =>
-  `<animate ${attributes} calcMode="linear" dur="${dur}s" repeatCount="indefinite"/>`;
-
-/** The dot that goes down the axis and into each card, and one more along each flow and each track. */
-function motion(tops: readonly number[], pulses: readonly (readonly string[])[]): string[] {
-  const way = `M${AXIS} ${tops[0]! + 44}${tops.map((y) => `V${y + 44}H${CARD}H${AXIS}`).join('')}`;
-  const dot = (r: number, path: string, dur: number, times: string) =>
-    `<g><circle cx="0" cy="0" r="${r}" fill="${PAPER.accent}" stroke="${PAPER.sheet}" stroke-width="3" opacity="0">${loop(`attributeName="opacity" values="0;1;1;0" keyTimes="${times}"`, dur)}</circle><animateMotion path="${path}" calcMode="linear" dur="${dur}s" repeatCount="indefinite"/></g>`;
+/** The dot that goes down the cards and into each of them, and one more along each flow and each track. */
+function motion(tops: readonly number[], pulses: readonly (readonly (readonly string[])[])[]): string[] {
   return [
     '<g class="motion">',
     ...pulses.flatMap((ways, i) =>
       ways.length === 0
         ? []
         : [
-            `<g transform="translate(0 ${tops[i]})">${ways.map((w) => dot(7, w, 4, '0;0.15;0.85;1')).join('')}</g>`,
+            `<g transform="translate(0 ${tops[i]})">${ways.flatMap((way) => way.map((leg, k) => dot(7, leg, 4, 0.15, k, way.length))).join('')}</g>`,
           ],
     ),
-    dot(9, way, 4 * tops.length, '0;0.03;0.97;1'),
+    dot(9, downTheCards(tops[0]! + 44, tops), 4 * tops.length, 0.03),
     '</g>',
   ];
 }

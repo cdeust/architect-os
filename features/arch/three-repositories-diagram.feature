@@ -11,7 +11,9 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
   A picture can be equal to its source and still be unreadable: a label ran on a line in a mockup that every other
   check accepted. features/support/figure-check.ts reads the geometry of the figure (texts that touch, an edge on a
   text, a shape over a text, a text out of the image, a text too small on a phone of 390 px), and the generator refuses
-  a view with one of them, or with anything the check does not read.
+  a view with one of them, or with anything the check does not read. A picture that moves is read at every moment:
+  features/support/motion-check.ts follows each mark along its whole way, and a mark that passes over a text refuses the
+  view, since a reader, or a still image, may stop there (journal §447: a dot hid the number of the first station).
 
   The picture says how the loop works, and its last lines how the run it follows ended (journal §447). How far each
   brick is built is the catalogue's and the roadmap's to say (journal §410). Not shown by a scenario: that each sentence
@@ -101,7 +103,10 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a shape that starts before the image | <rect x="-5" y="20" width="20" height="9" fill="#ffffff"/> |
         | a group moved down, its text clear of a line above it | <path d="M20 60H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"><text x="40" y="60" data-type-role="legend">lowered</text></g> |
         | a group closed before a text, which stays in place | <path d="M20 160H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"></g><text x="40" y="60" data-type-role="legend">still</text> |
-        | a shape of the motion that crosses a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="50" cy="55" r="9" fill="#ffffff"/>\n</g> |
+        | a dot that passes beside a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 20V120" dur="4s"/></g>\n</g> |
+        | a dot that goes under a text, clear of its descender | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 78H200" dur="4s"/></g>\n</g> |
+        | a dot moved down, clear of the text it would cross | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g transform="translate(0 100)"><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 55H200" dur="4s"/></g>\n</g> |
+        | a ring that grows beside a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="150" cy="55" r="9" fill="none" stroke="#000000" stroke-width="2"><animate attributeName="r" values="9;28;28" dur="4s"/></circle>\n</g> |
 
     Scenario Outline: <case>
       Then a figure that holds '<fragment>' is refused, because '<defect>'
@@ -141,6 +146,23 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a text anchored by another word | <text x="60" y="60" text-anchor="centre" data-type-role="legend">where</text> | "where" is anchored in a way this check does not read |
         | a text anchored by a word of the language | <text x="60" y="60" text-anchor="constructor" data-type-role="legend">where</text> | "where" is anchored in a way this check does not read |
         | a text in the motion | <g class="motion">\n<text x="60" y="60" data-type-role="legend">passing</text>\n</g> | the motion holds a text |
+        | a mark of the motion that stands on a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="50" cy="55" r="9" fill="#ffffff"/>\n</g> | a moving mark passes over "still" |
+        | a dot that passes over a text on its way | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 55H200" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot that turns onto a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 120V55H60V120" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot that stands on a text, on a path of one point | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M50 55" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot whose edge alone passes over a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 74H200" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot whose outline alone passes over a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff" stroke="#000000" stroke-width="12"/><animateMotion path="M20 78H200" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot moved down onto a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g transform="translate(0 40)"><circle cx="0" cy="0" r="9" fill="#ffffff"/><animateMotion path="M20 15H200" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a dot that passes over a text while it is not seen | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<g><circle cx="0" cy="0" r="9" fill="#ffffff"/><animate attributeName="opacity" values="0;0" dur="4s"/><animateMotion path="M20 55H200" dur="4s"/></g>\n</g> | a moving mark passes over "still" |
+        | a ring that grows onto a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="110" cy="55" r="9" fill="none" stroke="#000000" stroke-width="2"><animate attributeName="r" values="9;40;28" dur="4s"/></circle>\n</g> | a moving mark passes over "still" |
+        | a shape of the motion that is no circle | <g class="motion">\n<rect x="20" y="20" width="9" height="9"/>\n</g> | the motion holds "rect", which this check does not read |
+        | a mark that is turned | <g class="motion">\n<g transform="rotate(9)"><circle cx="0" cy="0" r="9"/></g>\n</g> | a g of the motion is placed in a way this check does not read |
+        | a mark whose place moves another way | <g class="motion">\n<circle cx="9" cy="9" r="9"><animate attributeName="cx" values="9;90" dur="4s"/></circle>\n</g> | the motion animates in a way this check does not read |
+        | a mark whose place is given otherwise | <g class="motion">\n<circle cx="9" cy="9" r="9" style="cx:90"/>\n</g> | a circle of the motion holds "style", which this check does not read |
+        | a mark with no size | <g class="motion">\n<circle cx="9" cy="9"/>\n</g> | a circle of the motion has no plain number for its place or its size |
+        | a mark along a path of relative steps | <g class="motion">\n<g><circle cx="0" cy="0" r="9"/><animateMotion path="M20 20h9" dur="4s"/></g>\n</g> | a mark moves along a path this check does not read |
+        | a moving group in a moving group | <g class="motion">\n<g><animateMotion path="M20 20H90" dur="4s"/><g><circle cx="0" cy="0" r="9"/></g></g>\n</g> | the motion moves a group in a group, which this check does not read |
+        | words between the marks of the motion | <g class="motion">\nloose\n</g> | this check does not read "loose" in the motion |
         | a text in another size than its role | <text x="60" y="60" font-size="60" data-type-role="legend">big</text> | "big" is not in the size of its role |
         | a text in parts | <text x="40" y="60" data-type-role="legend"><tspan>part</tspan></text> | the figure holds "tspan", which this check does not read |
         | an ellipse | <ellipse cx="60" cy="60" rx="9" ry="9"/> | the figure holds "ellipse", which this check does not read |

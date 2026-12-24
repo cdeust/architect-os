@@ -23,7 +23,7 @@
             },
             {
               "schedule": ".github/workflows/claude-review-retry.yml",
-              "to": "runs again a review that met a rate limit"
+              "to": "runs again a review that a rate limit alone stopped"
             },
             {
               "schedule": ".github/workflows/watch.yml",

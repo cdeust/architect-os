@@ -65,8 +65,8 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 738)">
-<desc>tools/runtime/account.sh#launch_account.tsv rattle/tables</desc>
-<g id="card-programs" role="group" aria-label="2. Eight decisions so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. review request. which pull request a review is of, and who may ask for one. pull review. what the answers about its parts amount to: approve, block, or no verdict. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
+<desc>tools/runtime/account.sh#launch_account.tsv scripts/ci_review_runs.py#review_request .github/claude-review/publish.py#pull_review rattle/tables</desc>
+<g id="card-programs" role="group" aria-label="2. Eight programs so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. review request. which pull request is reviewed, and for which authors. pull review. when a review approves, blocks or gives no verdict, and when it runs again. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
 <rect x="125" y="7" width="574" height="692" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="692" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
@@ -74,7 +74,7 @@ label = 19 mono
 <path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">WHAT IS PROVED</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Eight decisions so far</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Eight programs so far</text>
 <text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">gate admission</text>
 <path d="M319 116L355 116" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 107L357 116L346 125" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -99,14 +99,14 @@ label = 19 mono
 <text x="146" y="408" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">review request</text>
 <path d="M319 401L355 401" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 392L357 401L346 410" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">which pull request a review is of,</text>
-<text x="369" y="433" data-type-role="brick-text" font-size="20" fill="#261d17">and who may ask for one</text>
+<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">which pull request is reviewed,</text>
+<text x="369" y="433" data-type-role="brick-text" font-size="20" fill="#261d17">and for which authors</text>
 <text x="146" y="473" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">pull review</text>
 <path d="M319 466L355 466" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 457L357 466L346 475" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="473" data-type-role="brick-text" font-size="20" fill="#261d17">what the answers about its parts</text>
-<text x="369" y="498" data-type-role="brick-text" font-size="20" fill="#261d17">amount to: approve, block, or no</text>
-<text x="369" y="523" data-type-role="brick-text" font-size="20" fill="#261d17">verdict</text>
+<text x="369" y="473" data-type-role="brick-text" font-size="20" fill="#261d17">when a review approves, blocks</text>
+<text x="369" y="498" data-type-role="brick-text" font-size="20" fill="#261d17">or gives no verdict, and when it</text>
+<text x="369" y="523" data-type-role="brick-text" font-size="20" fill="#261d17">runs again</text>
 <text x="146" y="563" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">scan rhythm</text>
 <path d="M319 556L355 556" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 547L357 556L346 565" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -203,8 +203,8 @@ label = 19 mono
 <text x="32" y="2491" data-type-role="brick-text" font-size="20" fill="#61554e">Each program is one that prints a table of rattle/tables. The proof is of the</text>
 <text x="32" y="2519" data-type-role="brick-text" font-size="20" fill="#61554e">rule as written: a wrong rule stays wrong.</text>
 <g class="motion">
-<g transform="translate(0 316)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 160L524 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 1460)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 160L524 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="16s" repeatCount="indefinite"/></circle><animateMotion path="M58 360V360H122H58V782H122H58V1504H122H58V1900H122H58" calcMode="linear" dur="16s" repeatCount="indefinite"/></g>
+<g transform="translate(0 316)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 1460)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="16s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V782H122H103V1504H122H103V1900H122H103" calcMode="linear" dur="16s" repeatCount="indefinite"/></g>
 </g>
 </svg>

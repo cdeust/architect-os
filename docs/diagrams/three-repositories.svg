@@ -420,6 +420,6 @@ label = 19 mono
 <g class="motion">
 <circle cx="296" cy="774" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;28;28" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;0" keyTimes="0;0.5;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
 <circle cx="546" cy="818" r="12" fill="none" stroke="#cf6e39" stroke-width="3" opacity="0"><animate attributeName="r" values="12;12;28;28" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4;0.9;1" calcMode="linear" dur="3s" repeatCount="indefinite"/></circle>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M58 318V362H122H58V664H122H58V1254H122H58V1862H122H58V2198H122H58V2676H122H58" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 318V362H122H103V664H122H103V1254H122H103V1862H122H103V2198H122H103V2676H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

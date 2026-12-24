@@ -133,24 +133,28 @@
       "id": "review",
       "zone": "github",
       "tag": "THE CLAUDE REVIEW",
-      "title": "It reads the rules of main",
+      "title": "Read whole, part by part",
       "parts": [
         {
           "kind": "flow",
           "nodes": [
             {
-              "name": "main",
-              "lines": ["workflow and", "REVIEW.md"]
+              "name": "Change",
+              "lines": ["cut into", "parts by main"]
             },
             {
-              "name": "Claude",
-              "lines": ["reads the", "change"]
+              "name": "Sessions",
+              "lines": ["one for", "each part"]
             },
             {
               "name": "Verdict",
-              "lines": ["the step it", "ended in"]
+              "lines": ["yes only if", "all say yes"]
             }
           ]
+        },
+        {
+          "kind": "text",
+          "text": "A small change is one part. Every job runs main's files, and each session follows the REVIEW.md of main."
         },
         {
           "kind": "rows",
@@ -158,16 +162,30 @@
             {
               "job": {
                 "workflow": ".github/workflows/claude-review.yml",
-                "name": "review"
+                "name": "budget"
               },
-              "to": "reads the change as a whole"
+              "to": "lets each commit be reviewed once, for an author the repository trusts"
             },
             {
               "job": {
-                "workflow": ".github/workflows/claude-security-review.yml",
-                "name": "security-review"
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "input"
               },
-              "to": "looks for flaws and comments; it does not stop the merge"
+              "to": "cuts the change into parts, without a model"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "review"
+              },
+              "to": "one session per part, side by side, with the whole change at hand"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "publish"
+              },
+              "to": "approves only if nothing was left out and every part is approved"
             },
             {
               "job": {
@@ -175,19 +193,28 @@
                 "name": "attest"
               },
               "to": "signs the verdict"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-security-review.yml",
+                "name": "security-review"
+              },
+              "to": "looks for flaws in the same way and comments; it does not stop the merge"
             }
           ]
         },
         {
           "kind": "text",
-          "text": "One review per commit, in as many sessions as the change is large, for an author the repository trusts. After a rate limit, a schedule runs it again."
+          "text": "When a rate limit alone stopped a review, a schedule starts again the sessions that gave no answer."
         }
       ],
-      "stop": "the review asks for a change",
+      "stop": "a part is refused or has no answer",
       "paths": [
         ".github/workflows/claude-review.yml#review",
         ".github/workflows/claude-security-review.yml#security-review",
         ".github/workflows/claude-review-retry.yml#retry",
+        "scripts/ci_review_parts.py#parts_of",
+        ".github/claude-review/publish.py#Unanswered",
         "REVIEW.md"
       ]
     },

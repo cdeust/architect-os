@@ -29,7 +29,7 @@ label = 19 mono
 <!-- the first card stands at 316, the cards are 521, 531, 654, 267, 292 tall, the view 2829 -->
 <g transform="translate(0 316)">
 <desc>.github/workflows/bands.yml#cron .github/workflows/codebase-scan.yml#cron .github/workflows/watch.yml#cron</desc>
-<g id="card-clock" role="group" aria-label="1. Each job on a schedule. bands. counts how often the gate of main fails. every day. codebase-scan. looks for flaws in the parts of the code that are due. every day. claude-review-retry. runs again a review that met a rate limit. every 2 hours. watch. compares the sources we rely on with what we last read. every week. broker-live. sends a few small paid requests to the real Claude API. every week.">
+<g id="card-clock" role="group" aria-label="1. Each job on a schedule. bands. counts how often the gate of main fails. every day. codebase-scan. looks for flaws in the parts of the code that are due. every day. claude-review-retry. runs again a review that a rate limit alone stopped. every 2 hours. watch. compares the sources we rely on with what we last read. every week. broker-live. sends a few small paid requests to the real Claude API. every week.">
 <rect x="125" y="7" width="574" height="521" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="521" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -55,8 +55,8 @@ label = 19 mono
 <text x="146" y="269" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">claude-review-retry</text>
 <path d="M376 262L412 262" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M403 253L414 262L403 271" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="426" y="269" data-type-role="brick-text" font-size="20" fill="#261d17">runs again a review that</text>
-<text x="426" y="294" data-type-role="brick-text" font-size="20" fill="#261d17">met a rate limit</text>
+<text x="426" y="269" data-type-role="brick-text" font-size="20" fill="#261d17">runs again a review that a</text>
+<text x="426" y="294" data-type-role="brick-text" font-size="20" fill="#261d17">rate limit alone stopped</text>
 <rect x="146" y="280" width="158.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
 <text x="225" y="302" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every 2 hours</text>
 <text x="146" y="342" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">watch</text>
@@ -244,8 +244,8 @@ label = 19 mono
 <text x="32" y="2755" data-type-role="brick-text" font-size="20" fill="#61554e">Each schedule and each job is read from its workflow file. No other</text>
 <text x="32" y="2783" data-type-role="brick-text" font-size="20" fill="#61554e">workflow runs by the clock.</text>
 <g class="motion">
-<g transform="translate(0 1428)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 160L524 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 1428)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
 <g transform="translate(0 2409)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M58 360V360H122H58V911H122H58V1472H122H58V2156H122H58V2453H122H58" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V911H122H103V1472H122H103V2156H122H103V2453H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

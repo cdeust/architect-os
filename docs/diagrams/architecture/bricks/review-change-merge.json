@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "The trials of the reviews from main",
   "status": "next",
-  "text": "The reviews run from main on each pull request. Not tried on GitHub: a blocked head must stay blocked after an unrelated commit, and a change too large to read must end in a block.",
+  "text": "The reviews run from main on each pull request. Not tried on GitHub: a blocked head must stay blocked after an unrelated commit, and a change of several parts must get one verdict.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

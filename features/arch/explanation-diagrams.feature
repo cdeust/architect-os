@@ -9,7 +9,8 @@ Feature: each explanation answers one question about how architect-os works, dra
   from top to bottom, one claim per card and its mechanism under it, in parts of a closed list (a flow from one holder
   to the next, rows, a track, sheets, a text, the checks a ruleset requires), and what stops it at its foot. An
   explanation says how the loop works; how far it is built is the catalogue's and the roadmap's to say, so it holds no
-  mark of a brick. The motion is a dot that goes down the cards, and one along each flow and each track.
+  mark of a brick. The motion is a dot that goes down between the numbers and the cards, one along
+  each arrow of a flow in turn, and one along each track; none passes over a text.
 
   Where the code can say it, the drawing is read from the code or held to it. Read, never typed: what a session
   reaches and the token it holds, from its profile (its network list and its environment); the checks of E3, from the
@@ -24,7 +25,8 @@ Feature: each explanation answers one question about how architect-os works, dra
   something the reader does not know is refused, so a new port is never drawn as nothing.
 
   Each view passes the reading of a figure of three-repositories-diagram.feature: two texts that touch, an edge on a
-  text, a text out of the image or too small on a phone refuse the view that holds them.
+  text, a text out of the image or too small on a phone, a moving mark that passes over a text refuse the view that holds
+  them.
 
   The first rule reads the committed explanations of architect-os, whatever they hold. The scenarios that edit a view
   or break a copy start from the explanations of the synthetic model of features/fixtures/diagram-model/ (journal

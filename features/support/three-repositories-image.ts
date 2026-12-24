@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
 import {
   AXIS,
-  CARD,
   IN,
   IN_W,
   LEFT,
@@ -26,6 +25,7 @@ import {
 import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
 import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
+import { dot, downTheCards, loop } from './motion-kit.js';
 import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
 import { EXAMPLE_FILE } from './example-run.js';
@@ -276,22 +276,14 @@ const githubBody = (s: Together['github']): Body => ({
   },
 });
 
-/** The request that goes down the axis and into each station, and the two names found, that ring one after the other. */
+/** The request that goes down the stations and into each, and the two names found, that ring one after the other. */
 function motion(tops: readonly number[]): string[] {
-  const way = `M${AXIS} ${tops[0]}${tops.map((y) => `V${y + 44}H${CARD}H${AXIS}`).join('')}`;
-  const loop = (attributes: string, dur: number) =>
-    `<animate ${attributes} calcMode="linear" dur="${dur}s" repeatCount="indefinite"/>`;
   const rings = foundAt(tops[1]!).map(([x, y], i) => {
     const times = i === 0 ? '0;0.5;1' : '0;0.4;0.9;1';
     const [r, o] = i === 0 ? ['12;28;28', '1;0;0'] : ['12;12;28;28', '0;1;0;0'];
     return `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="${PAPER.accent}" stroke-width="3" opacity="0">${loop(`attributeName="r" values="${r}" keyTimes="${times}"`, 3)}${loop(`attributeName="opacity" values="${o}" keyTimes="${times}"`, 3)}</circle>`;
   });
-  return [
-    '<g class="motion">',
-    ...rings,
-    `<g><circle cx="0" cy="0" r="9" fill="${PAPER.accent}" stroke="${PAPER.sheet}" stroke-width="3" opacity="0">${loop('attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1"', 20)}</circle><animateMotion path="${way}" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>`,
-    '</g>',
-  ];
+  return ['<g class="motion">', ...rings, dot(9, downTheCards(tops[0]!, tops), 20, 0.03), '</g>'];
 }
 
 /** The view, from its words. */

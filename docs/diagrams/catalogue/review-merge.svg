@@ -115,14 +115,14 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-review-change-merge" role="group" aria-label="The trials of the reviews from main · next" data-status="next">
 <title>The trials of the reviews from main · next</title>
-<desc>The reviews run from main on each pull request. Not tried on GitHub: a blocked head must stay blocked after an unrelated commit, and a change too large to read must end in a block.</desc>
+<desc>The reviews run from main on each pull request. Not tried on GitHub: a blocked head must stay blocked after an unrelated commit, and a change of several parts must get one verdict.</desc>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The trials of the reviews from main</text>
 <text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">The reviews run from main on each pull request. Not tried on</text>
 <text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">GitHub: a blocked head must stay blocked after an unrelated</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">commit, and a change too large to read must end in a block.</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">commit, and a change of several parts must get one verdict.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 7 -->

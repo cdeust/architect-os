@@ -38,7 +38,7 @@
       "id": "programs",
       "zone": "host",
       "tag": "WHAT IS PROVED",
-      "title": "{Programs} decisions so far",
+      "title": "{Programs} programs so far",
       "parts": [
         {
           "kind": "rows",
@@ -62,11 +62,11 @@
             },
             {
               "program": "review_request",
-              "to": "which pull request a review is of, and who may ask for one"
+              "to": "which pull request is reviewed, and for which authors"
             },
             {
               "program": "pull_review",
-              "to": "what the answers about its parts amount to: approve, block, or no verdict"
+              "to": "when a review approves, blocks or gives no verdict, and when it runs again"
             },
             {
               "program": "scan_rhythm",
@@ -79,7 +79,12 @@
           ]
         }
       ],
-      "paths": ["tools/runtime/account.sh#launch_account.tsv", "rattle/tables"]
+      "paths": [
+        "tools/runtime/account.sh#launch_account.tsv",
+        "scripts/ci_review_runs.py#review_request",
+        ".github/claude-review/publish.py#pull_review",
+        "rattle/tables"
+      ]
     },
     {
       "id": "read",
