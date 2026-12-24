@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { completeReviewTree, reviewFolder, PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { isStepName } from '@architect-os/sandbox';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
@@ -160,7 +160,7 @@ function proposalBase(kind, name, base, token) {
   };
   const repo = process.cwd();
   const auth = tokenConfiguration({ address, token });
-  // Same bound as prepare-project.mjs. Only network calls receive the repository credential.
+  // Only network calls receive the repository credential.
   function git(args, extra = {}, cwd = repo, input) {
     const env = machineIndependentGitEnvironment({
       GIT_TERMINAL_PROMPT: '0',
@@ -168,7 +168,7 @@ function proposalBase(kind, name, base, token) {
       ...extra,
     });
     try {
-      return hostGit(kind, cwd, args, env, 60_000, input);
+      return hostGit(kind, cwd, args, env, NO_TIME_LIMIT, input);
     } catch {
       if (kind !== 'intent' && args[0] === 'push') refuse('PUSH_FAILED');
       refuse('GIT_FAILED');

@@ -3,7 +3,7 @@ import { hash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/hosted-request.js';
@@ -26,7 +26,7 @@ export async function observe(root, parent, decision, graph) {
     root,
     ['rev-parse', commit + '^{tree}'],
     machineIndependentGitEnvironment(),
-    60_000,
+    NO_TIME_LIMIT,
   )
     .toString()
     .trim();

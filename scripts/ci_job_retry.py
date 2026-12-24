@@ -104,8 +104,8 @@ NO_MACHINE = "The job was not acquired by Runner"
 # And of a job whose machine it lost, read on the run 51539066578 of 24 December 2026: "The hosted runner lost
 # communication with the server."
 LOST = "The hosted runner "
-# The steps GitHub adds to a job.
-ADDED = ("Set up job", "Complete job")
+# The step GitHub adds to a job before the others: it takes the actions from their repositories.
+SET_UP = "Set up job"
 # The jobs that repeat what others came to, and the step with which each is red for them. Failed there and nowhere else,
 # it failed for the others and not for the commit. job-retry.feature holds this table to the workflows.
 AGGREGATES = {
@@ -193,8 +193,7 @@ def ended_runs(gh: Gh, repo: str, asked: Asked, since: datetime, until: datetime
     if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
         raise runs_module.RunsError("protocol")
     # Read again: a filter the API dropped would let a run in.
-    kept = [run for run in found if run.get("conclusion") == asked.conclusion]
-    return [run for run in kept if of_main(repo, run)] if asked.of is MAIN_RUNS else kept
+    return [run for run in found if run.get("conclusion") == asked.conclusion]
 
 
 def of_main(repo: str, run: Record) -> bool:
@@ -224,8 +223,8 @@ def asking_steps() -> frozenset[str]:
 
 
 def asks(step: str) -> bool:
-    """True for a step that only asks, or for what GitHub adds to a job: its ends, and the end of each such step."""
-    return step in ADDED or step.removeprefix("Post ") in asking_steps()
+    """True for a step that only asks, for the end of one, which GitHub adds, and for the set-up of the job."""
+    return step == SET_UP or step.removeprefix("Post ") in asking_steps()
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:

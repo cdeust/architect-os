@@ -70,3 +70,16 @@ Feature: no production file that starts git gives process.env to a launch (docs/
         | variable     |
         | HOME         |
         | PYTHONSTARTUP |
+
+  Rule: the size of the repository sets how long a git of the host takes, and no script a limit
+
+    A limit of 60 seconds refuses a repository large enough, whatever the machine (docs/design/journal/427.md). What
+    hangs is stopped by the time limit of the job.
+
+    Scenario: each script that starts a git of the host gives it no time limit
+      Then no script gives a git of the host a time limit
+
+    Scenario: a copy that gives one is refused
+      Given the text of the committed file "scripts/stage-git.mjs"
+      When the text "env, NO_TIME_LIMIT, input" is replaced by "env, 60_000, input"
+      Then the text gives a git of the host a time limit

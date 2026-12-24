@@ -114,7 +114,20 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of a closed pull request lost its machine                      |       |
       | a job of a push to a branch lost its machine, under a newer head     |       |
       | a job of a push to a branch lost its machine, and the branch is gone |       |
-      | a job of a push to a branch says the model did not answer            |       |
+
+  Scenario Outline: what a job writes starts nothing outside the files of the default branch: <change>
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples:
+      | change                                               | again   |
+      | it was dispatched on the default branch              | job 410 |
+      | it was pushed to another branch                      |         |
+      | it is of a pull request                              |         |
+      | it is of a pull request from the default branch      |         |
+      | it is of the approval of one from the default branch |         |
 
   Scenario Outline: a job that GitHub loses again waits as long as its run lasts: attempt <attempt> of <file>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -124,12 +137,12 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     And it says "<line>"
 
     Examples:
-      | file              | attempt | change                                   | last     | now      | again   | wait                                                                    | line                                                                      |
-      | gate.yml          | 1       | a job failed at its checkout             | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                              |
-      | gate.yml          | 2       | a job failed at its checkout             | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z    |
-      | gate.yml          | 2       | a job of a pull request lost its machine | 01:17:00 | 02:17:00 | job 410 |                                                                         | run 41: GitHub lost a job again: attempt 3 started                        |
-      | claude-review.yml | 1       | a job lost its machine                   | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                              |
-      | claude-review.yml | 2       | a job lost its machine                   | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z    |
+      | file              | attempt | change                                   | last     | now      | again   | wait                                                                    | line                                                                   |
+      | gate.yml          | 1       | a job failed at its checkout             | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
+      | gate.yml          | 2       | a job failed at its checkout             | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+      | gate.yml          | 2       | a job of a pull request lost its machine | 01:17:00 | 02:17:00 | job 410 |                                                                         | run 41: GitHub lost a job again: attempt 3 started                     |
+      | claude-review.yml | 1       | a job lost its machine                   | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
+      | claude-review.yml | 2       | a job lost its machine                   | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
 
   Scenario Outline: a run of the merge chain where <change>, swept at <now>
     Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"

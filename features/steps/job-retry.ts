@@ -420,10 +420,11 @@ function losses(): Record<string, (hub: Hub) => void> {
       'refs/heads/step/one/more': HEAD,
     }),
     'a job of a push to a branch lost its machine, and the branch is gone': pushed({}),
-    'a job of a push to a branch says the model did not answer': pushed(
-      { 'refs/heads/step/one': HEAD },
-      jobs([FAILURE, 'RATE_LIMIT']),
-    ),
+    'it was dispatched on the default branch': of({ event: 'workflow_dispatch' }, () => {}),
+    'it was pushed to another branch': pushed({ 'refs/heads/step/one': HEAD }, () => {}),
+    'it is of a pull request': of(pulled, () => {}),
+    'it is of a pull request from the default branch': of({ event: 'pull_request' }, () => {}),
+    'it is of the approval of one from the default branch': of({ event: 'pull_request_review' }, () => {}),
   };
 }
 

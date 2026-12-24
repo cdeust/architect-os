@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -41,4 +41,27 @@ Then('the guard of the checkout is started with an empty environment', function 
 
 Then('the guard of the checkout is not started with an empty environment', function () {
   assert.equal(startsGuardEmpty(stored<string>(this, 'sourceText')), false);
+});
+
+/** A call of `hostGit` whose arguments do not say that it has no time limit. */
+function limitsGit(text: string): boolean {
+  return text
+    .split('hostGit(')
+    .slice(1)
+    .some((call) => !call.split(';')[0]!.includes('NO_TIME_LIMIT'));
+}
+
+Then('no script gives a git of the host a time limit', function () {
+  const texts = globSync('scripts/*.mjs', { cwd: ROOT })
+    .map((file) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') }))
+    .filter(({ text }) => text.includes('hostGit('));
+  assert.ok(texts.length > 0);
+  assert.deepEqual(
+    texts.filter(({ text }) => limitsGit(text)).map(({ file }) => file),
+    [],
+  );
+});
+
+Then('the text gives a git of the host a time limit', function () {
+  assert.equal(limitsGit(stored<string>(this, 'sourceText')), true);
 });

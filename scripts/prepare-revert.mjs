@@ -2,7 +2,7 @@
 // The commit was found in the list of the detection before it came here. Only the push receives the token.
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { address } from './stage-revision.mjs';
@@ -15,7 +15,7 @@ const refuse = (code) => {
 function git(args, code, environment = {}) {
   const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', ...environment });
   try {
-    return hostGit('revert', process.cwd(), args, env, 60_000).toString().trim();
+    return hostGit('revert', process.cwd(), args, env, NO_TIME_LIMIT).toString().trim();
   } catch {
     return refuse(code);
   }

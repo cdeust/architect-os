@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync }
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { machineIndependentGitEnvironment } from '../packages/sandbox/dist/src/git-closed.js';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '../packages/sandbox/dist/src/git-closed.js';
 import { hostGit, fingerprintTree } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { containsGitlink } from '../packages/sandbox/dist/src/git-worktree.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
@@ -39,7 +39,7 @@ function prepare(path, name) {
   // What each call sets for itself goes through machineIndependentGitEnvironment, which refuses a name it fixes.
   const git = (cwd, args, own = {}, input) => {
     const env = { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', ...own };
-    return hostGit('prepare-project', cwd, args, machineIndependentGitEnvironment(env), 60_000, input);
+    return hostGit('prepare-project', cwd, args, machineIndependentGitEnvironment(env), NO_TIME_LIMIT, input);
   };
   const gitText = (cwd, ...args) => git(cwd, args).toString('utf8').trim();
   const toplevel = gitText(repo, 'rev-parse', '--show-toplevel');

@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { resolveExecutable, subscriptionCredential } from '@architect-os/sandbox';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 
 /**
@@ -104,9 +104,15 @@ export function sessionProcess({ root, run, PATH, worktree }) {
 export function planningWorktree(launcher, name) {
   const worktree = join(launcher, '.claude', 'worktrees', name);
   try {
-    // Same host Git timeout and closed environment as the admission of a Build.
+    // Same closed environment as the admission of a Build.
     const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' });
-    hostGit('planning', launcher, ['worktree', 'add', '-q', '--detach', worktree, 'HEAD'], env, 60_000);
+    hostGit(
+      'planning',
+      launcher,
+      ['worktree', 'add', '-q', '--detach', worktree, 'HEAD'],
+      env,
+      NO_TIME_LIMIT,
+    );
   } catch {
     throw Error('SPEC_WORKTREE_FAILED');
   }
