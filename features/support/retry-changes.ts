@@ -263,6 +263,7 @@ function chains(): Record<string, (hub: Hub) => void> {
     'its job resolve failed and decide-again succeeded': jobs(other, asked),
     'its job merge met no machine and decide-again succeeded': jobs(queued, asked),
     'its job resolve says the model did not answer': jobs([FAILURE, 'RATE_LIMIT'], asked),
+    'its job resolve says that its time is spent': jobs([FAILURE, 'TIME_SPENT'], asked),
     'a person cancelled its job decide-again': jobs(['decide-again on a machine', 'The run was canceled']),
   };
 }
@@ -417,6 +418,8 @@ export const CHANGES: Record<string, (hub: Hub) => void> = {
   },
   'its title names no commit': ({ runs }) => (runs[0]!.display_title = 'PR Review feature'),
   'the review is the one of security': ofSecurity,
+  'it succeeded, and its title names no commit': ({ runs }) =>
+    Object.assign(runs[0]!, { conclusion: 'success', display_title: 'PR Review feature' }),
   'it succeeded, no wait written': ({ runs }) => (runs[0]!.conclusion = 'success'),
   'it succeeded, and only found its head reviewed already': (hub) => {
     hub.runs[0]!.conclusion = 'success';

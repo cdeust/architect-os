@@ -104,12 +104,15 @@ def gh(args):
         return through(args, {"artifacts": [{"workflow_run": {"id": run}} for run in filed]})
     elif found := at(r"actions/runs/(\\d+)/jobs", "filter", "per_page"):
         run = int(found[1])
+        [attempt] = [one["run_attempt"] for one in hub["runs"] if one["id"] == run]
+        assert query["filter"] == "latest" or (query["filter"] == "all" and attempt > 1), "no attempt before this one"
         # An earlier attempt is read with filter=all alone, and gives another id to the job of the same name.
         attempts = [(run * 10, hub["words"][str(run)])] + [(0, hub["before"])] * (query["filter"] == "all")
         return through(args, {"jobs": [
             job_as_given({"id": first + place, "name": f"job {place}", **RAN, **hub["ended"].get(title, {})})
             for first, jobs in attempts for place, (title, _) in enumerate(jobs)]})
     elif found := at(r"check-runs/(\\d+)/annotations"):
+        assert calls.count(args[0]) == 1, "read already"
         job = int(found[1])
         title, word = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
         return through(args, [{"title": title, "message": word, "annotation_level": "notice"}] * bool(word))

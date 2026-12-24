@@ -65,6 +65,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | it says to wait, and GitHub gives the runs of every end              | job 410 | pending: a job got no answer: attempt 3 started                  |
       | it succeeded, its wait written                                       |         | success: the review ran                                          |
       | it succeeded, no wait written                                        |         |                                                                  |
+      | it succeeded, and its title names no commit                          |         |                                                                  |
       | it succeeded at its first attempt, its wait written by another run   |         | success: the review ran                                          |
       | it succeeded, and only found its head reviewed already               |         |                                                                  |
 
@@ -265,6 +266,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | its job merge lost its machine and decide-again succeeded         | 00:17:00 | 01:17:00 |       |
       | its job resolve failed at its checkout and decide-again succeeded | 00:17:00 | 01:17:00 |       |
       | its job resolve says the model did not answer                     | 01:17:00 | 02:17:00 |       |
+      | its job resolve says that its time is spent                       | 01:17:00 | 02:17:00 |       |
       | a person cancelled its job decide-again                           | 01:17:00 | 02:17:00 |       |
 
   Scenario Outline: what is said of a run of the merge chain where <change>
@@ -277,6 +279,28 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | change                              | line                                                    |
       | its job decide-again failed         | run 41: a job got no answer: attempt 2 started          |
       | its job decide-again met no machine | run 41: GitHub gave a job no machine: attempt 2 started |
+
+  Scenario Outline: what is said of a run of loop.yml that says <word>, whose attempt <attempt> <change>
+    Given a run of "loop.yml" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "<word>"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it says "<line>"
+
+    Examples:
+      | word      | attempt | change                 | line                                               |
+      | UNREACHED | 1       | what it names is there | run 41: a job got no answer: attempt 2 started     |
+      | AUTH      | 2       | a job lost its machine | run 41: GitHub lost a job again: attempt 3 started |
+
+  Scenario Outline: what is said of a run of loop.yml, swept as it ended, where <word> is written and <change>
+    Given a run of "loop.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "<word>"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T01:17:00Z", the last sweep having run at "2026-12-20T00:17:00Z"
+    Then it says "<line>"
+
+    Examples:
+      | word       | change                 | line                                                    |
+      | TIME_SPENT | what it names is there | run 41: a stage is longer than a job: attempt 2 started |
+      | AUTH       | a job lost its machine | run 41: GitHub lost a job: attempt 2 started            |
 
   Scenario Outline: a run that ended in the second the last sweep began is looked at by the next one: <change>
     Given a run of "claude-review.yml" created at "2026-12-20T01:00:00Z" whose attempt 2 failed at "2026-12-20T01:17:00Z", saying "RATE_LIMIT"
