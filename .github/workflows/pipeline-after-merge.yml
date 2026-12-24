@@ -98,7 +98,7 @@ jobs:
       || (github.event.workflow_run.event == 'pull_request_review'
         && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, API reads and two attestations, each capped.
+    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, API reads, the receipts of the review and of each gate.
     # It decides and reads; the write of the merge belongs to the job merge, after the check of the verdict.
     permissions:
       contents: read # the checkout
