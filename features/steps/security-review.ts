@@ -144,11 +144,15 @@ const REVIEW_FILES = {
   'sparse-checkout': '.github/claude-security-review',
   'sparse-checkout-cone-mode': false,
 };
-/** The files of the job that publishes: with the publisher, the guard of the comments and the shapes it reads. */
+/**
+ * The files of the job that publishes: with the publisher, the guard of the comments, the shapes it reads, and the
+ * decisions with their reader.
+ */
 const PUBLISH_FILES = {
   ...REVIEW_FILES,
   'sparse-checkout':
-    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n',
+    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n' +
+    '/.github/claude/decisions.py\n/rattle/tables/\n',
 };
 
 /** The trust rule of the Claude review: the condition of the budget job of claude-review.yml. */
@@ -400,6 +404,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     without(yaml, '          sparse-checkout: .github/claude-security-review\n'),
   'that publishes without the shapes of a credential': (yaml) =>
     without(yaml, '            /.github/claude-review/credential-shapes.json\n'),
+  'that publishes without the decisions': (yaml) => without(yaml, '            /rattle/tables/\n'),
   // From the parsed document: a condition folded across lines is the same condition, and is still broken here.
   'without the credential guard on the engine': (yaml) => {
     const doc = parse(yaml) as { jobs: Record<string, { steps: Step[] }> };
@@ -491,8 +496,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with a publish job that may write contents': (yaml) =>
     at(
       yaml,
-      '      pull-requests: write # the one',
-      '      contents: write\n      pull-requests: write # the one',
+      '      pull-requests: write # the comments of the findings',
+      '      contents: write\n      pull-requests: write # the comments of the findings',
     ),
   'with a publish job that runs a script of the default branch': (yaml) =>
     at(

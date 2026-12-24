@@ -189,7 +189,7 @@ Then(
     const { change, status, says } = SHAPES_FILES[kind]!;
     const root = mkdtempSync(join(tmpdir(), 'aos-shapes-'));
     this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-    for (const name of ['claude-security-review', 'claude-review'])
+    for (const name of ['claude-security-review', 'claude-review', 'claude/decisions.py'])
       cpSync(join(ROOT, '.github', name), join(root, name), { recursive: true });
     const file = join(root, 'claude-review/credential-shapes.json');
     writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')) as Shapes)));

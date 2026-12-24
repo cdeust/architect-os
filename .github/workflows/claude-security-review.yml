@@ -3,8 +3,8 @@ name: Claude security review
 # Advisory security review of a pull request by Claude, run from the files of the default branch
 # (docs/infrastructure.md, "The Claude security review"; docs/design/journal/201.md). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
 # ruleset of main names it. The reviewer publishes nothing: it returns JSON, and the job `publish`, without a
-# model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts one comment as
-# github-actions[bot], whose comments the resolver never reads (features/descriptive/security-review.feature).
+# model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts it as github-actions[bot],
+# in as many comments as it needs; the resolver never reads them (features/descriptive/security-review.feature).
 # The guards hold whatever engine runs in the step `engine`: the trust rule of the other review, the default
 # branch as Claude's working directory, the credential looked for before the engine, Claude Code restricted to
 # reading. The audit and its filter are adapted from anthropics/claude-code-security-review (provenance at the
@@ -273,7 +273,7 @@ jobs:
           {
             echo '### Claude security review'
             echo
-            echo "Engine: ${OUTCOME}. The job publish posts the findings in one comment. Advisory: it blocks no merge."
+            echo "Engine: ${OUTCOME}. The job publish posts the findings, in as many comments as they need. Advisory: it blocks no merge."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The only job that writes to the pull request: no model, no secret but its own token, and a script from the
@@ -289,7 +289,7 @@ jobs:
     # Finds a hang: a review of one part takes 12 seconds. The longest takes a second for each comment it needs.
     timeout-minutes: 30
     permissions:
-      pull-requests: write # the one comment of the findings
+      pull-requests: write # the comments of the findings
     steps:
       - name: Checkout the review files of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,6 +302,8 @@ jobs:
             /.github/claude-security-review/
             /.github/claude-review/comment-guard.py
             /.github/claude-review/credential-shapes.json
+            /.github/claude/decisions.py
+            /rattle/tables/
           sparse-checkout-cone-mode: false
       - name: Take the answers of the sessions
         if: needs.input.result == 'success'

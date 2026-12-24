@@ -4,9 +4,18 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { REVIEWS, assertParts } from '../support/review-parts.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -223,7 +232,7 @@ function postAll(
   );
   chmodSync(join(root, 'bin/gh'), 0o755);
   for (const file of ['output', 'summary']) writeFileSync(join(root, file), '');
-  const { status } = spawnSync('python3', ['-I', join(ROOT, publisher), 'post'], {
+  const { status } = spawnSync('python3', ['-I', resolve(ROOT, publisher), 'post'], {
     encoding: 'utf8',
     env: {
       PATH: `${join(root, 'bin')}:${process.env['PATH'] ?? ''}`,
@@ -318,6 +327,24 @@ When(
     postAll(this, SECURITY, [JSON.stringify({ findings: many(count) }), findings()], 0, told);
   },
 );
+/** What the lines of the table that approve a review say, beside the publisher. */
+const APPROVING: Record<string, string> = {
+  'the committed table': 'approve',
+  'a table that approves no review': 'none',
+};
+When('the security review finds nothing beside {}', function (table: string) {
+  const answer = APPROVING[table];
+  assert.ok(answer !== undefined, `no table "${table}"`);
+  const root = folder(this);
+  const publisher = ['.github/claude-review', '.github/claude-security-review', '.github/claude/decisions.py'];
+  for (const name of [...publisher, 'rattle/tables'])
+    cpSync(join(ROOT, name), join(root, name), { recursive: true });
+  const file = join(root, 'rattle/tables/pull_review.tsv');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  assert.equal(lines.filter((line) => line.endsWith('\tapprove')).length, 1);
+  writeFileSync(file, lines.map((line) => line.replace(/\tapprove$/, `\t${answer}`)).join('\n'));
+  postAll(this, join(root, SECURITY), [findings()]);
+});
 /** What is said of an input that was cut, and why. */
 const incomplete = (cut: string): string =>
   `\nreview input incomplete: ${cut}\n\nThe reviewer did not read the whole pull request.\n`;
@@ -331,6 +358,7 @@ const SAYS: Record<string, string> = {
     incomplete('the writer of the input did not say that it is complete') +
     '\nNo security finding passed the filter in the answers that there are.\n',
   'nothing found': '\nNo security finding passed the filter.\n',
+  'nothing found in the answers': '\nNo security finding passed the filter in the answers that there are.\n',
   'the finding': '\n**1. HIGH** `injection` `src/file-1.ts:1`',
   'not whole, nothing found':
     '\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n' +

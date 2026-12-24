@@ -78,6 +78,17 @@ Feature: an answer of Claude travels whole from its session to the job that publ
       | was not said to be whole                    | 0     | cut for an unknown reason, nothing found |
       | was cut in words that are not of its writer | 0     | cut for an unknown reason, nothing found |
 
+  Scenario Outline: the security review that finds nothing says what its proved decision answers, beside <table>
+    It is the decision `verdict` of rattle/pull_review, that of the other review: "no finding" is said of a pull request
+    when that one would approve, and of the answers alone when it would not.
+    When the security review finds nothing beside <table>
+    Then its comment says: "<says>"
+
+    Examples:
+      | table                           | says                         |
+      | the committed table             | nothing found                |
+      | a table that approves no review | nothing found in the answers |
+
   Scenario: a finding longer than a comment is posted whole, and no piece of it leaves its code span
     When the security review posts a finding of 200000 characters
     Then every comment holds at most 65536 characters

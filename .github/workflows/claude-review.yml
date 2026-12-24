@@ -381,7 +381,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read # the checkout of the publisher
-      pull-requests: write # the one comment of the review
+      pull-requests: write # the comments of the review
     # What the job `attest` signs: the verdict the publisher wrote, and the tally and the Codex count of the same answer.
     outputs:
       verdict: ${{ steps.publish.outputs.verdict }}

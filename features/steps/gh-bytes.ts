@@ -28,6 +28,9 @@ interface Ran {
   summary: string;
 }
 
+/** The publisher of the security review, whose `post_one` posts a comment for the two reviews. */
+const PUBLISHER = join(ROOT, '.github/claude-security-review/publish.py');
+
 /** Runs python with a `gh` of the scenario first on its PATH, and the files of a job of GitHub. */
 function python(
   world: ArchitectWorld,
@@ -44,6 +47,7 @@ function python(
   chmodSync(file('gh'), 0o755);
   for (const name of ['output', 'summary']) writeFileSync(file(name), '');
   const run = spawnSync('python3', args, {
+    cwd: root,
     encoding: 'utf8',
     env: {
       PATH: `${root}:${process.env['PATH'] ?? ''}`,
@@ -78,37 +82,68 @@ When('the budget of a review asks a gh that fails with a byte that is no text in
   });
 });
 
-/** The one call of `gh` that the budget and the retry of the reviews share, its answer written as JSON. */
-const READER = [
-  'import json, os, sys',
-  'sys.path.insert(0, os.environ["SCRIPTS"])',
-  'import ci_review_runs',
-  'print(json.dumps(ci_review_runs.gh_api(["repos/o/r"])))',
-].join('\n');
-When(
-  'the reader of the review runs asks a gh that answers {string}, a byte that is no text and {string}',
-  function (before: string, after: string) {
-    const out = Buffer.concat([Buffer.from(before), NO_TEXT, Buffer.from(after)]);
-    this.state['bytes of gh'] = python(this, { out }, ['-c', READER], { SCRIPTS: join(ROOT, 'scripts') });
-  },
-);
-Then('it reads {string}, the replacement character and {string}', function (before: string, after: string) {
-  const { code, out, err } = stored<Ran>(this, 'bytes of gh');
-  assert.equal(code, 0, err);
-  assert.equal(JSON.parse(out), `${before}\uFFFD${after}`);
+/** What GitHub says of the pull request: its head, the branch that it goes to and the commit of that branch. */
+const PULLS: Record<string, Buffer> = {
+  'with a byte that is no text in the name of the branch it goes to': Buffer.concat([
+    Buffer.from(`${HEAD}\nma`),
+    NO_TEXT,
+    Buffer.from(`in\n${'b'.repeat(40)}\n`),
+  ]),
+  'with a byte that is no text in the commit of its base': Buffer.concat([
+    Buffer.from(`${HEAD}\nmain\n${'b'.repeat(39)}`),
+    NO_TEXT,
+    Buffer.from('\n'),
+  ]),
+  'with nothing': Buffer.alloc(0),
+};
+When('the writer of the input of a review asks a gh that answers {}', function (what: string) {
+  const out = PULLS[what];
+  assert.ok(out !== undefined, `no answer "${what}"`);
+  this.state['bytes of gh'] = python(this, { out }, ['-I', join(ROOT, 'scripts/ci_review_input.py')], {
+    GH_REPO: 'o/r',
+    HEAD_SHA: HEAD,
+    GITHUB_SERVER_URL: 'https://github.com',
+  });
+});
+Then('the writer of the input ends with the line {string} alone', function (line: string) {
+  const { code, err, output } = stored<Ran>(this, 'bytes of gh');
+  assert.deepEqual({ code, err, output }, { code: 1, err: `${line}\n`, output: '' });
 });
 
 When(
   'the publisher of the security review posts with a gh that writes a byte that is no text and ends with {int}',
   function (code: number) {
-    const publisher = join(ROOT, '.github/claude-security-review/publish.py');
     const gh = { out: NO_TEXT, err: NO_TEXT, code };
-    this.state['bytes of gh'] = python(this, gh, ['-I', publisher, 'post'], {
+    this.state['bytes of gh'] = python(this, gh, ['-I', PUBLISHER, 'post'], {
       INPUT_COMPLETE: 'true',
       ...answersOf(this, JSON.stringify({ findings: [] })),
     });
   },
 );
+/** One comment, posted by the committed function in a time of two seconds, on the PATH of the case. */
+const POST = [
+  'import importlib.util, os, sys',
+  'spec = importlib.util.spec_from_file_location("publish", sys.argv[1])',
+  'publish = importlib.util.module_from_spec(spec)',
+  'spec.loader.exec_module(publish)',
+  'publish.GH_TIMEOUT_SECONDS = 2',
+  'os.environ["PATH"] = os.environ["GH_PATH"]',
+  'sys.exit(publish.post("a comment"))',
+].join('\n');
+/** The programs of each machine. */
+const MACHINES: Record<string, Record<string, string>> = {
+  'gh gives no answer in its time': { gh: '#!/bin/sh\nexec /bin/sleep 30\n' },
+  'there is no gh': {},
+};
+When('the publisher of the security review posts on a machine where {}', function (what: string) {
+  const programs = MACHINES[what];
+  assert.ok(programs !== undefined, `no machine where "${what}"`);
+  const folder = mkdtempSync(join(tmpdir(), 'aos-gh-ended-'));
+  this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(programs))
+    writeFileSync(join(folder, name), text, { mode: 0o755 });
+  this.state['bytes of gh'] = python(this, {}, ['-I', '-c', POST, PUBLISHER], { GH_PATH: folder });
+});
 Then(
   'the publisher ends with {int}, and the job summary says {string}',
   function (end: number, said: string) {

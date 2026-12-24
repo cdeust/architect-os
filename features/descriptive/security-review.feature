@@ -39,6 +39,7 @@ Feature: The Claude security review
       | that checks out the review files in cone mode                    |
       | that checks out the whole run commit                             |
       | that publishes without the shapes of a credential                |
+      | that publishes without the decisions                             |
       | without the credential guard on the engine                       |
       | without its skip notice                                          |
       | without the restriction                                          |

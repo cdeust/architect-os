@@ -29,6 +29,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/model.py                             |
       | .github/claude/models.json                          |
       | .github/workflows/claude-review.yml                 |
+      | .github/workflows/claude-security-review.yml        |
       | .github/workflows/codebase-scan-part.yml            |
       | .github/workflows/codebase-scan-publish.yml         |
       | .github/workflows/codebase-scan-report.yml          |

@@ -42,6 +42,7 @@ SCHEMA = HERE / "findings.schema.json"
 guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
 visible = guard["visible"]
 CREDENTIALS = guard["credential_shapes"]()
+decide = runpy.run_path(str(HERE.parent / "claude" / "decisions.py"))["decide"]
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
@@ -217,13 +218,28 @@ def missing_of(unread: Iterable[str], env: Any) -> str:
     return "".join([*named, failed, not_whole(incomplete(env))])
 
 
-def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "") -> str:
+def nothing_of(unread: list[str], env: Any) -> str:
+    """What a review without a finding says: that there is none in the pull request when the decision `verdict` of
+    rattle/pull_review, that of the other review, approves; else that there is none in what was answered."""
+    verdict = decide(
+        "pull_review",
+        "verdict",
+        refused=env.get("INPUT_REFUSED") == "true",
+        input_whole=incomplete(env) is None,
+        has_parts=True,
+        some_unanswered=bool(unread) or env.get("SESSIONS") != "success",
+        some_block=False,
+    )
+    return NOTHING if verdict == "approve" else NOTHING_IN_IT
+
+
+def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "", nothing: str = NOTHING) -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
     parts.append(missing)
     if not findings:
-        parts.append(NOTHING_IN_IT if missing else NOTHING)
+        parts.append(nothing)
     for index, finding in enumerate(findings, start=1):
         parts.append(
             f"\n**{index}. {finding['severity']}** {span(finding['category'])} "
@@ -324,16 +340,18 @@ def post_one(body: str) -> int:
             "GH_CONFIG_DIR": scratch,
             "GH_PROMPT_DISABLED": "1",
         }
-        done = subprocess.run(
-            ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
-            env=env,
-            # Read by nobody, so not decoded: it may hold a byte that is no text.
-            capture_output=True,
-            timeout=GH_TIMEOUT_SECONDS,
-            check=False,
-        )
-    if done.returncode != 0:
-        summary("The findings could not be posted (gh exited with %d)." % done.returncode)
+        command = ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)]
+        try:
+            # What gh writes is read by nobody, so not decoded: it may hold a byte that is no text.
+            done = subprocess.run(command, env=env, capture_output=True, timeout=GH_TIMEOUT_SECONDS, check=False)
+            failure = f"gh exited with {done.returncode}" if done.returncode != 0 else ""
+        except subprocess.TimeoutExpired:
+            # GitHub may have taken the comment all the same: only its answer is missing.
+            failure = f"gh gave no answer in {GH_TIMEOUT_SECONDS} seconds"
+        except OSError:
+            failure = "gh could not be started"
+    if failure:
+        summary(f"The findings could not be posted ({failure}).")
         return 3
     return 0
 
@@ -359,7 +377,7 @@ def main(argv: list[str]) -> int:
             if os.environ.get("INPUT") != "success":
                 raise NoAnswer()
             found, unread = findings_of(os.environ)
-            text = render(found, run_url, missing_of(unread, os.environ))
+            text = render(found, run_url, missing_of(unread, os.environ), nothing_of(unread, os.environ))
         except NoAnswer:
             summary("No answer of the review reached this job.")
             return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))
