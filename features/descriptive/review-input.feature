@@ -239,6 +239,10 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | git     | is on a server that goes silent       | CI_REVIEW_GIT_FAILED: git exited 1   | starts again            |
       | git     | is on a server that refuses the token | CI_REVIEW_GIT_FAILED: git exited 1   | nothing starts it again |
 
+  Scenario: a list that GitHub does not give in the time of a call is a silence
+    When the input of a review is written, by a writer that waits a fifth of a second for the list, for a pull request that "has files GitHub never lists"
+    Then the writer stops with the one line "CI_REVIEW_GH_FAILED: gh exited -1", no traceback and no byte of the program that failed, and starts again
+
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
     Then the writer of the input fails with "<refusal>"

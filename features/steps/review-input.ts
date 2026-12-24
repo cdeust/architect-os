@@ -212,6 +212,7 @@ const PULLS: Record<string, PullCase> = {
     renamed: { 'a.ts': 'a\u001b[1m.ts' },
   },
   'has files GitHub refuses to list': { base: ONE, head: TWO, ghFails: 'gh: Not Found (HTTP 404)' },
+  'has files GitHub never lists': { base: ONE, head: TWO, ghHangs: true },
   'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: 'gh: HTTP 502' },
   'is on a server that goes silent': {
     base: ONE,
@@ -293,6 +294,14 @@ type Change = [name: string, from: string, to: string];
 When('the input of a review is written for a pull request that {string}', function (situation: string) {
   writeInput(this, situation);
 });
+When(
+  'the input of a review is written, by a writer that waits a fifth of a second for the list, for a pull request that {string}',
+  function (situation: string) {
+    const LIMIT = 'timeout=GH_TIMEOUT_SECONDS';
+    const shorter = `${LIMIT} if not any("/files" in arg for arg in args) else 0.2`;
+    writeInput(this, situation, scriptsWith(this, [[INPUT, LIMIT, shorter]]));
+  },
+);
 When(
   'the input of a review is written, by a writer of parts of {int} bytes in a matrix of {int} jobs, for a pull request that {string}',
   function (bytes: number, jobs: number, situation: string) {

@@ -24,6 +24,8 @@ export interface PullCase {
   heads?: ('head' | 'another')[];
   /** What `gh` says when it is asked for the list of the files, and fails. */
   ghFails?: string;
+  /** `gh` never ends when it is asked for the list of the files. */
+  ghHangs?: true;
   /** What `git` says when it is asked for the commits, and fails. */
   gitFails?: string;
   /** The repository no longer has the head. */
@@ -158,6 +160,8 @@ with open(table) as file:
 args = sys.argv[1:]
 endpoint = next(arg for arg in args if arg.startswith("repos/"))
 held = answers[endpoint]
+if held is None:
+    os.execvp("sleep", ["sleep", "60"])
 if isinstance(held, str):
     sys.exit(held + " \\u001b[31m" + endpoint)
 assert args[0] == "api"
@@ -212,7 +216,7 @@ export function runWriterFor(dir: string, server: string, given: PullCase, scrip
     join(bin, 'answers.json'),
     JSON.stringify({
       'repos/o/r/pulls/7': said,
-      'repos/o/r/pulls/7/files?per_page=100': given.ghFails ?? [listOf(given)],
+      'repos/o/r/pulls/7/files?per_page=100': given.ghHangs ? null : (given.ghFails ?? [listOf(given)]),
       [`repos/o/r/compare/${tip}...${head}?per_page=1`]: [{ merge_base_commit: { sha: base } }],
     }),
   );
