@@ -9,8 +9,9 @@ import { ROOT, Then, When, stored } from './helpers.js';
 /**
  * scripts/ci_review_budget.py run as the two reviews run it, with `gh` replaced by a table: each call is answered by
  * its endpoint (the first argument) with the body GitHub returns, through the script's own `--jq` filter run by jq, as
- * gh does; an endpoint the table does not hold fails the run. The run that counts is 99; the head it was asked for is
- * HEAD (journal §201: nothing but that commit is taken from the request).
+ * gh does; an endpoint the table does not hold fails the run, and so does a list of which only the first page is asked
+ * for. The run that counts is 99; the branch and the head it was asked for are BRANCH and HEAD (journal §201: nothing
+ * else is taken from the request).
  */
 const DRIVER = [
   'import json, os, subprocess, sys',
@@ -20,6 +21,8 @@ const DRIVER = [
   'def gh(args):',
   '    if args[0] not in answers:',
   '        raise SystemExit("no answer for " + args[0])',
+  '    if "--paginate" not in args:',
+  '        raise SystemExit("only the first page of " + args[0])',
   '    body = answers[args[0]]',
   '    if "--jq" not in args:',
   '        return body',
