@@ -9,6 +9,12 @@ Feature: what a branch owes is played by the launcher of main, on the bytes of i
     When every file of its checkout is written over
     Then its specimens read as they were committed
 
+  # Each line of the register asks for the files of its specimen again, and each reading starts git.
+  Scenario: A file of a branch is read from the repository once
+    Given a branch that holds its specimens
+    When its brief is read, and its repository is then gone
+    Then its brief reads as it was committed
+
   Scenario Outline: The evidence and the files of a branch are its ordinary files: <what>
     Given a branch where <what>
     Then reading its evidence and its brief gives <evidence> and <brief>
@@ -107,6 +113,7 @@ Feature: what a branch owes is played by the launcher of main, on the bytes of i
       | ---\ntools: Read\n---\nRead.  | ---\ntools: Read\n---\nMore.  | nothing |
       | --- \na: 1\n--- \nA.\n---\nB. | --- \na: 1\n--- \nC.\n---\nB. | nothing |
       | Run !`id`.                    | Run !`id`.                    | nothing |
+      | Say `!now`.                   | Say `!then`.                  | nothing |
 
     Examples: What gives tools, hooks or a command is the one of main
       | main                           | branch                         | opened         |

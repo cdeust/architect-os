@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   basesOf,
@@ -97,6 +97,16 @@ Then('its specimens read as they were committed', function () {
   assert.equal(sources.readLauncher('review.json'), files.get(at('review.json')));
   assert.equal(sources.readLauncher('../../REVIEW.md'), files.get('REVIEW.md'));
   assert.equal(sources.claudeCodePin(), PIN());
+});
+
+When('its brief is read, and its repository is then gone', function () {
+  const { root, sources } = branchOf(this);
+  sources.readInput('review-anchor/brief.md');
+  rmSync(join(root, '.git'), { recursive: true });
+});
+Then('its brief reads as it was committed', function () {
+  const { sources, files } = branchOf(this);
+  assert.equal(sources.readInput('review-anchor/brief.md'), files.get(BRIEF));
 });
 
 /** The files that steer a session from the text of `main`, one of them no text at all. */
