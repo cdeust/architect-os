@@ -286,15 +286,15 @@ export const contextOf = ({ event, environment }: Scenario): Record<string, unkn
 
 /**
  * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
- * between the decision and the jobs that act on it. `cancelled` holds the jobs that GitHub cancels before they start: their
- * queue is full, or a person stops them.
+ * between the decision and the jobs that act on it. `stopped` holds the jobs that are not played, and how each ended:
+ * GitHub cancels one before it starts, since its queue is full or a person stops it; one of another program failed.
  */
 export async function play(
   workflow: string,
   scenario: Scenario,
   given: Given = {},
   before: Readonly<Record<string, (scenario: Scenario) => void>> = {},
-  cancelled: readonly string[] = [],
+  stopped: Readonly<Record<string, 'cancelled' | 'failure'>> = {},
 ): Promise<Played> {
   const programs: Record<string, Ran> = {};
   const runner = Object.fromEntries(
@@ -303,7 +303,8 @@ export async function play(
   const github = contextOf(scenario);
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
-    if (cancelled.includes(name)) return { result: 'cancelled', outputs: {} };
+    const end = stopped[name];
+    if (end !== undefined) return { result: end, outputs: {} };
     const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
     if (started === undefined) return { result: 'success', outputs: {} };
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };

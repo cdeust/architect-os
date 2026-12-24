@@ -27,3 +27,18 @@ Feature: the workflows on call and their script agree
   Scenario: the resolver reads the issues and their labels to the last page
     Then the merge of a pull request that names 1000 issues closes each, but the last, an incident under 1000 other labels
     And the merge of a pull request that names no issue closes none
+
+  Scenario Outline: <answer> is no answer on the issues that a pull request repairs
+    The issues that GitHub did not give would stay open, and nothing would say so. The new run finds the pull request
+    merged and reads them again (journal 445).
+    When GitHub answers the job that closes the issues with <answer>
+    Then the job fails, closes no issue, and its chain starts a new run
+
+    Examples:
+      | answer                                         |
+      | an error and no data                           |
+      | an error beside the whole data                 |
+      | an error beside a part of the data             |
+      | an error on the second page                    |
+      | no data and no error                           |
+      | a pull request without its issues and no error |

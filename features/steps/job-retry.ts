@@ -384,7 +384,7 @@ function losses(): Record<string, (hub: Hub) => void> {
   };
   const pulled = { event: 'pull_request', head_branch: 'feature' };
   /** A run of the files of a fork, whose pull request is open on this head; null when that fork is gone. */
-  const forked = (change: (hub: Hub) => void, run: Partial<Run> = {}) => {
+  const forked = (change = jobs(lost), run: Partial<Run> = {}) => {
     return (hub: Hub) => {
       of({ ...pulled, head_repository: 'fork/r', head_branch: 'main', ...run }, change)(hub);
       hub.pulls[HEAD] = [pullOf({ repo: 'fork/r', association: 'NONE' })];
@@ -414,7 +414,7 @@ function losses(): Record<string, (hub: Hub) => void> {
     'a job of a pull request failed at its checkout': of(pulled, at('at its checkout')),
     'a job of a pull request failed at the image of an action': of(pulled, at('at the image of an action')),
     'a job of a pull request failed before its first step': of(pulled, at('before its first step')),
-    'a job of a pull request from the main branch of a fork lost its machine': forked(jobs(lost)),
+    'a job of a pull request from the main branch of a fork lost its machine': forked(),
     'a job of the approval of a pull request from a fork lost its machine': forked(jobs(lost), {
       event: 'pull_request_review',
     }),

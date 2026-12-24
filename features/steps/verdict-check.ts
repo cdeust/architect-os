@@ -550,7 +550,7 @@ When(
   'the chain runs on {string}, and GitHub cancels its job {word}',
   async function (situation: string, job: string) {
     const scenario = scenarioOf(situation);
-    this.state['played'] = await play(text(this), scenario, policyOf(scenario), {}, [job]);
+    this.state['played'] = await play(text(this), scenario, policyOf(scenario), {}, { [job]: 'cancelled' });
   },
 );
 

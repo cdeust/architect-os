@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { withInput } from '@architect-os/sandbox/child-input';
-import { ROOT, Then } from './helpers.js';
+import { baseScenario } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { play, startedBy } from '../support/merge-chain.js';
+import { ROOT, Then, When, stored } from './helpers.js';
 
 /** What the workflows on call and `.github/claude-oncall/oncall.py` say to each other (docs/design/journal/423.md). */
 
@@ -142,8 +144,9 @@ def urlopen(request, timeout):
         first, labels = [int(size) for size in re.findall(r"first: ([0-9]+)", asked["query"])]
         assert max(first, labels) <= 100
         links = page([named(issue, labels) for issue in NAMED], first, int(asked["variables"]["after"] or 0))
-        answer = {"data": {"repository": {"pullRequest": {"merged": True, "mergedBy": {"login": "github-actions"},
-            "closingIssuesReferences": links}}}}
+        pull = {"merged": True, "mergedBy": {"login": "github-actions"}, "closingIssuesReferences": links}
+        answer = {"data": {"repository": {"pullRequest": pull}}}
+        exec(os.environ["FAULT"])
     elif found := re.search(r"/issues/([0-9]+)/labels[?]per_page=100&page=([0-9]+)$", request.full_url):
         assert request.method == "GET"
         held = next(issue["labels"] for issue in NAMED if issue["number"] == int(found[1]))
@@ -155,17 +158,21 @@ def urlopen(request, timeout):
     return io.BytesIO(json.dumps(answer).encode())
 urllib.request.urlopen = urlopen
 `;
-/** What the program of close-issues does of the issues a merged pull request names, a line each. */
-function closeIssues(issues: readonly { number: number; labels: readonly string[] }[]): string[] {
-  const text = read('.github/workflows/pipeline-after-merge.yml');
-  const { steps } = (parse(text) as { jobs: Jobs }).jobs['close-issues']!;
+const CHAIN = '.github/workflows/pipeline-after-merge.yml';
+type Named = readonly { number: number; labels: readonly string[] }[];
+/** Runs the program of close-issues on a merged pull request that names these issues; `fault` spoils what GitHub says. */
+function startClosing(
+  issues: Named,
+  fault: string,
+): { status: number | null; stdout: string; stderr: string } {
+  const { steps } = (parse(read(CHAIN)) as { jobs: Jobs }).jobs['close-issues']!;
   const [, program] = /^python3 - <<'CLOSE'\n([\s\S]*)\nCLOSE\n$/.exec(steps![0]!.run!) ?? [];
   const named = issues.map((issue) => ({
     ...issue,
     state: 'OPEN',
     repository: { nameWithOwner: 'cdeust/architect-os' },
   }));
-  const { status, stdout, stderr } = withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
+  return withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
     spawnSync('python3', ['-I', '-'], {
       encoding: 'utf8',
       stdio: [stdin],
@@ -175,9 +182,14 @@ function closeIssues(issues: readonly { number: number; labels: readonly string[
         GITHUB_REPOSITORY: 'cdeust/architect-os',
         PR_NUMBER: '7',
         NAMED: JSON.stringify(named),
+        FAULT: fault,
       },
     }),
   );
+}
+/** What the program of close-issues does of the issues a merged pull request names, a line each. */
+function closeIssues(issues: Named): string[] {
+  const { status, stdout, stderr } = startClosing(issues, 'pass');
   assert.deepEqual([status, stderr], [0, '']);
   return stdout.trimEnd().split('\n');
 }
@@ -215,3 +227,33 @@ Then(
     assert.deepEqual(lines, [...numbers.slice(0, -1).flatMap(closed), left(issues)]);
   },
 );
+
+/** What GitHub says beside, or in the place of, what close-issues asks for: `answer` and `pull` are changed in place. */
+const FAULTS: Record<string, string> = {
+  'an error and no data': 'answer.update(data=None, errors=[{"type": "INTERNAL"}])',
+  'an error beside the whole data': 'answer["errors"] = [{"type": "INTERNAL"}]',
+  'an error beside a part of the data':
+    'pull["closingIssuesReferences"]["nodes"].pop(); answer["errors"] = [{"type": "INTERNAL"}]',
+  'an error on the second page': 'if asked["variables"]["after"]: answer["errors"] = [{"type": "INTERNAL"}]',
+  'no data and no error': 'answer["data"] = None',
+  'a pull request without its issues and no error': 'pull["closingIssuesReferences"] = None',
+};
+When('GitHub answers the job that closes the issues with {}', function (fault: string) {
+  assert.ok(FAULTS[fault] !== undefined, `no fault named "${fault}"`);
+  // One more than a page holds: the job reads two.
+  const issues = Array.from({ length: 101 }, (_, rank) => ({ number: rank + 1, labels: [] }));
+  this.state['closing'] = startClosing(issues, FAULTS[fault]);
+});
+Then('the job fails, closes no issue, and its chain starts a new run', async function () {
+  const { status, stdout } = stored<ReturnType<typeof startClosing>>(this, 'closing');
+  assert.deepEqual([status, stdout], [1, '']);
+  const { ran, done, ...played } = await play(
+    read(CHAIN),
+    baseScenario(),
+    {},
+    {},
+    { 'close-issues': 'failure' },
+  );
+  assert.deepEqual(ran.slice(-2), ['close-issues', 'decide-again']);
+  assert.equal(startedBy({ ran, done, ...played }), 'run 50 after 1 min');
+});

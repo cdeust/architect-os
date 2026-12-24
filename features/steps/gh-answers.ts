@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { withInput } from '@architect-os/sandbox/child-input';
-import { Given, ROOT, Then } from './helpers.js';
+import { Given, ROOT, Then, stored } from './helpers.js';
 
 const HEAD = 'a'.repeat(40);
 
@@ -65,12 +65,12 @@ module = runpy.run_path(sys.argv[1])
 said = eval(sys.argv[2])
 sys.stdout.buffer.write(json.dumps(said).encode())
 `;
-type GhWorld = { ask?: (file: string) => { status: number | null; stdout: string; stderr: string } };
+type Asked = (file: string) => { status: number | null; stdout: string; stderr: string };
 
 Given(
   'a gh that writes such a byte in its answer and in its messages, on a machine without a language',
-  function (this: GhWorld) {
-    this.ask = (file) => {
+  function () {
+    const ask: Asked = (file) => {
       const folder = mkdtempSync(join(tmpdir(), 'aos-gh-answers-'));
       try {
         const answer = join(folder, 'answer');
@@ -93,16 +93,14 @@ Given(
         rmSync(folder, { recursive: true });
       }
     };
+    this.state['ask'] = ask;
   },
 );
-Then(
-  /^(\S+\.py) gives the answer, with a mark in the place of the byte$/,
-  function (this: GhWorld, file: string) {
-    const { status, stdout, stderr } = this.ask!(file);
-    assert.equal(status, 0, stderr);
-    assert.deepEqual(JSON.parse(stdout), READERS[file]!.said);
-  },
-);
+Then(/^(\S+\.py) gives the answer, with a mark in the place of the byte$/, function (file: string) {
+  const { status, stdout, stderr } = stored<Asked>(this, 'ask')(file);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(JSON.parse(stdout), READERS[file]!.said);
+});
 
 /** The programs whose text holds a command of gh: a list that begins with it, or a line given to a shell. */
 const STARTERS = `
