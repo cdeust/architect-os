@@ -350,6 +350,27 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
   Scenario: a usage log that cannot be created refuses to start the proxy
     Then starting a proxy whose usage log is under a file fails
 
+  # The answer is given and spent, whether or not a log takes its line (journal 444).
+  Scenario Outline: the caller is told the answer of its own session, <log> a log
+    Given the caller of the proxy is told each answer, <log> a usage log
+    When I POST through the proxy "/v1/messages" with the body '{}'
+    Then the proxy response status is 200
+    And the caller was told one answer of the model "claude-test"
+    When I POST through the proxy "/v1/messages" with the body '{}' and the session token "wrong"
+    Then the caller was told one answer of the model "claude-test"
+
+    Examples:
+      | log     |
+      | without |
+      | with    |
+
+  Scenario: the caller is told an answer that the usage log cannot take
+    Given the caller of the proxy is told each answer, with a usage log
+    And the usage log can no longer be written
+    When I POST through the proxy "/v1/messages" with the body '{}'
+    Then the proxy response status is 200
+    And the caller was told one answer of the model "claude-test"
+
   Scenario: a usage log that can no longer be written stops the proxy, which says so
     Given the usage log can no longer be written
     When I POST through the proxy "/v1/messages" with the body '{}'

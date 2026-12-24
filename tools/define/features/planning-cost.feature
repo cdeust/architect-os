@@ -1,12 +1,11 @@
 Feature: The cost of a planning, estimated at the public API price (tools/define/src/domain/planning-cost.ts)
 
-  The proxy of each model session appends one line per answer to its usage journal (`${state}/usage.jsonl` of
-  packages/sandbox/spec.json): the model and the tokens, never the content. A run of plan:spec reads the lines written
-  while it ran through the usage meter port, and prices each answer from its model's columns of tools/define/pricing.json,
-  read on the public page it names. The record does not say whether a cache write was for five minutes or for an hour,
-  so the figure is a range between the two prices. A model the pricing does not hold is shown unpriced, a line that is not
-  a JSON object is counted unreadable: neither is folded into the figure. It is an estimate, never an invoice
-  (docs/design/journal/283.md).
+  The proxy of each model session gives one line per answer: the model and the tokens, never the content. A run of
+  plan:spec takes the lines of its own sessions, and prices each from its model's columns of tools/define/pricing.json,
+  read on the public page it names. A cache write is priced by its duration, five minutes or an hour, as the answer says
+  it; where an answer does not say it, the figure is a range between the two prices. A model the pricing does not hold
+  is shown unpriced, a line that is not a JSON object is counted unreadable: neither is folded into the figure. It is an
+  estimate, never an invoice (docs/design/journal/283.md and 444.md).
 
   Rule: the committed pricing is read from the page it names, one column per price
 
@@ -62,6 +61,10 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | case                                                        | lines                                                                                                                                                              | low       | high      | answers | unpriced              | unreadable |
         | an answer of each column, hand-computed                     | {"model":"claude-fable-5-2","input_tokens":4,"output_tokens":256,"cache_read_input_tokens":1874,"cache_creation_input_tokens":464}                                 | 0.0152868 | 0.0180708 | 1       |                       | 0          |
         | a cache write alone, at the 5-minute and the 1-hour price   | {"model":"claude-opus-5-5","cache_creation_input_tokens":1000000}                                                                                                  | 5         | 8         | 1       |                       | 0          |
+        | a cache write of each duration, at its price | {"model":"claude-opus-5-5","cache_creation_input_tokens":3000000,"ephemeral_5m_input_tokens":1000000,"ephemeral_1h_input_tokens":2000000} | 21 | 21 | 1 | | 0 |
+        | a write whose duration is said in part only | {"model":"claude-opus-5-5","cache_creation_input_tokens":3000000,"ephemeral_1h_input_tokens":1000000} | 18 | 24 | 1 | | 0 |
+        | parts said without their sum, or beyond it | {"model":"claude-opus-5-5","ephemeral_5m_input_tokens":1000000} ++ {"model":"claude-opus-5-5","cache_creation_input_tokens":1000000,"ephemeral_1h_input_tokens":2000000} | 21 | 21 | 2 | | 0 |
+        | parts of a model without a price | {"model":"claude-haiku-5-5","ephemeral_1h_input_tokens":1} | 0 | 0 | 1 | claude-haiku-5-5 x1 | 0 |
         | input and output of the third model                         | {"model":"claude-sonnet-5-5","input_tokens":1000000,"output_tokens":1000000}                                                                                       | 12        | 12        | 1       |                       | 0          |
         | answers of two models add up                                | {"model":"claude-sonnet-5-5","cache_read_input_tokens":1000000} ++ {"model":"claude-fable-5-2","output_tokens":1000000}                                              | 40.1      | 40.1      | 2       |                       | 0          |
         | a model the pricing does not hold is shown, not added       | {"model":"claude-haiku-5-5","input_tokens":10} ++ {"model":"claude-haiku-5-5","output_tokens":10}                                                                    | 0         | 0         | 2       | claude-haiku-5-5 x2   | 0          |
@@ -84,38 +87,6 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
     Scenario: a figure that does not depend on the cache duration is written once
       When the answers {"model":"claude-opus-5-5","output_tokens":1000000} are priced at the committed pricing
       Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as subscription: this command 20.0000 USD over 1 answers; the planning so far 20.0000 USD over 1 answers; unpriced so far: none; unreadable lines so far: 0" for the host billed "subscription", the command alone so far
-
-  Rule: the usage meter gives the lines written after its mark, in order, whatever its adapter
-
-    Scenario Outline: the <adapter> meter reads only what was appended after its mark
-      Given a <adapter> usage meter holding the line "before"
-      When the mark is taken, then the lines "first" and "second" are appended
-      Then the meter reads "first" and "second" from the mark, and nothing before it
-
-      Examples:
-        | adapter |
-        | journal |
-        | memory  |
-
-    Scenario Outline: the <adapter> meter reads nothing when nothing was appended after its mark
-      Given a <adapter> usage meter holding the line "before"
-      When the mark is taken and nothing is appended
-      Then the meter reads no line
-
-      Examples:
-        | adapter |
-        | journal |
-        | memory  |
-
-    Scenario: the journal meter reads a line a write left incomplete joined to the next, never a part of a line before the mark
-      Given a usage journal whose last line a write left incomplete when the mark is taken
-      When the proxy appends a whole line, then the start of another, as it writes, by an append that cuts nothing
-      Then the meter reads the incomplete line joined to the whole one, which the estimate counts unreadable
-
-    Scenario: the journal meter reads a journal that did not exist at its mark from its first byte
-      Given a usage journal that does not exist yet
-      When the mark is taken, then the lines "first" and "second" are appended
-      Then the meter reads "first" and "second" from the mark, and nothing before it
 
   Rule: the ledger of a planning adds the cost of each of its commands, whatever its adapter
 

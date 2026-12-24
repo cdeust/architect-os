@@ -116,6 +116,8 @@ export const UsageAggregateRowSchema = z.strictObject({
   output_tokens: Sum,
   cache_read_input_tokens: Sum,
   cache_creation_input_tokens: Sum,
+  ephemeral_5m_input_tokens: Sum,
+  ephemeral_1h_input_tokens: Sum,
 });
 export type UsageAggregateRow = z.infer<typeof UsageAggregateRowSchema>;
 

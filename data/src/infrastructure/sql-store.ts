@@ -23,7 +23,7 @@ const TableSchema = z.strictObject({
       when: z.string().optional(),
       file: z.string().regex(/^[a-z][a-z0-9.-]*\.sql$/),
       /** Input fields bound to $1..$n in order; the suffix `:json` sends the value as JSON text (jsonb, vector). */
-      params: z.array(z.string().regex(/^[a-z_]+(:json)?$/)),
+      params: z.array(z.string().regex(/^[a-z][a-z0-9_]*(:json)?$/)),
       /**
        * row: the first row (none is NOT_FOUND); value: the `value` column of the first row; page: one page of the rows,
        * each with its `place`, the statement reading one row more than the page; page-of-record: the same of the rows of

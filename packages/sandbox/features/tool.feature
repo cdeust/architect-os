@@ -15,15 +15,6 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     And the auth proxy options carry the scheme "bearer"
     And the auth proxy usage log is "state/usage.jsonl" under the runtime root
 
-  Scenario Outline: the usage journal a planning reads is the one the proxy of <tool> appends to, named by the tool file
-    When I take the usage journal of "<tool>" under the runtime root "/fixture"
-    Then that usage journal is "<journal>" under the runtime root, as the proxy options of "<tool>" name it
-
-    Examples:
-      | tool      | journal           |
-      | spec.json | state/usage.jsonl |
-      | code.json | state/usage.jsonl |
-
   Scenario: the auth proxy options carry an explicit x-api-key scheme
     When I load the committed code.json
     And I build the auth proxy options with the session token "session-t" and the scheme "x-api-key"

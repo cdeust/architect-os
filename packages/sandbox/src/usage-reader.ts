@@ -10,6 +10,9 @@ export interface Usage {
   output_tokens?: number;
   cache_read_input_tokens?: number;
   cache_creation_input_tokens?: number;
+  /** Of `cache_creation_input_tokens`, those written for five minutes, and those for an hour: each has its price. */
+  ephemeral_5m_input_tokens?: number;
+  ephemeral_1h_input_tokens?: number;
 }
 
 /** Reads the usage of an answer as its bytes come, and holds nothing of its content (issue 333). */
@@ -20,17 +23,20 @@ export interface UsageReader {
   end(): Usage;
 }
 
+/** Each count, and where `usage` holds it. source: @anthropic-ai/sdk, resources/messages/messages.d.ts, `Usage`. */
 const COUNTS = [
-  'input_tokens',
-  'output_tokens',
-  'cache_read_input_tokens',
-  'cache_creation_input_tokens',
+  ['input_tokens'],
+  ['output_tokens'],
+  ['cache_read_input_tokens'],
+  ['cache_creation_input_tokens'],
+  ['cache_creation', 'ephemeral_5m_input_tokens'],
+  ['cache_creation', 'ephemeral_1h_input_tokens'],
 ] as const;
 
 /** The counts among `values`, in the order of `COUNTS`. One that is not a whole number from zero up is no count. */
 const countsOf = (values: readonly unknown[]): Usage =>
   Object.fromEntries(
-    COUNTS.map((name, at) => [name, values[at]]).filter(
+    COUNTS.map((place, at) => [place.at(-1), values[at]]).filter(
       ([, value]) => Number.isSafeInteger(value) && (value as number) >= 0,
     ),
   ) as Usage;
@@ -38,7 +44,7 @@ const countsOf = (values: readonly unknown[]): Usage =>
 /** A JSON answer: a message, or an error. */
 function messageReader(secrets: RequestSecrets): UsageReader {
   const fields = fieldReader(
-    [['model'], ['error', 'type'], ...COUNTS.map((name) => ['usage', name])],
+    [['model'], ['error', 'type'], ...COUNTS.map((place) => ['usage', ...place])],
     ERROR_BODY_BOUND,
   );
   return {
@@ -61,8 +67,8 @@ const DATA = Buffer.from('data:');
 const OF_EVENT = [
   ['type'],
   ['message', 'model'],
-  ...COUNTS.map((name) => ['message', 'usage', name]),
-  ...COUNTS.map((name) => ['usage', name]),
+  ...COUNTS.map((place) => ['message', 'usage', ...place]),
+  ...COUNTS.map((place) => ['usage', ...place]),
 ];
 
 /**

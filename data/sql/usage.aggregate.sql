@@ -9,6 +9,8 @@ SELECT task COLLATE "C" AS task, layer COLLATE "C" AS layer, model COLLATE "C" A
        COALESCE(sum(output_tokens), 0)::float8               AS output_tokens,
        COALESCE(sum(cache_read_input_tokens), 0)::float8     AS cache_read_input_tokens,
        COALESCE(sum(cache_creation_input_tokens), 0)::float8 AS cache_creation_input_tokens,
+       COALESCE(sum(ephemeral_5m_input_tokens), 0)::float8   AS ephemeral_5m_input_tokens,
+       COALESCE(sum(ephemeral_1h_input_tokens), 0)::float8   AS ephemeral_1h_input_tokens,
        json_build_object('task', task COLLATE "C", 'layer', layer COLLATE "C", 'model', model COLLATE "C") AS place
 FROM usage_records
 WHERE ($1::text IS NULL OR task COLLATE "C" = $1::text)

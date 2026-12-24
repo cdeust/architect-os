@@ -535,6 +535,31 @@ Then('starting a proxy whose usage log is under a file fails', async function ()
   );
 });
 
+Given('the caller of the proxy is told each answer, {word} a usage log', async function (log: string) {
+  const s = scenario(this);
+  const told: string[] = [];
+  await running(s).close();
+  s.proxy = await startAuthProxy({
+    upstream: `http://127.0.0.1:${stored<number>(this, 'upstream')}`,
+    routes: ROUTES,
+    betas: [],
+    policy: POLICY,
+    sessionToken: s.token,
+    credential: async () => ({ accessToken: 'host-credential' }),
+    onAnswer: (line) => told.push(line),
+    ...(log === 'with' ? { usageLog: journalOf(s) } : {}),
+  });
+  this.state['told'] = told;
+});
+
+Then('the caller was told one answer of the model {string}', function (model: string) {
+  const told = stored<string[]>(this, 'told').map((line) => JSON.parse(line) as { model?: string });
+  assert.deepEqual(
+    told.map((record) => record.model),
+    [model],
+  );
+});
+
 Given('the usage log can no longer be written', function () {
   const file = usageLogPath(scenario(this));
   rmSync(file, { force: true });

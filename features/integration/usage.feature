@@ -58,7 +58,7 @@ Feature: usage, from the broker through the gateway to data (docs/design/platfor
     And the worker of "tok_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" posts to the broker, which answers 200
     Then data sums for "task-1":
       """
-      [{"task":"task-1","layer":"broker","model":"claude-test","requests":2,"input_tokens":24,"output_tokens":14,"cache_read_input_tokens":6,"cache_creation_input_tokens":4}]
+      [{"task":"task-1","layer":"broker","model":"claude-test","requests":2,"input_tokens":24,"output_tokens":14,"cache_read_input_tokens":6,"cache_creation_input_tokens":4,"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":4}]
       """
     And the usage state of the gateway is '{"data":"up","lost":0,"refused":0}'
 

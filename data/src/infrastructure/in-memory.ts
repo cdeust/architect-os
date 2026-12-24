@@ -130,6 +130,8 @@ export class InMemoryDataStore implements DataStore {
           output_tokens: 0,
           cache_read_input_tokens: 0,
           cache_creation_input_tokens: 0,
+          ephemeral_5m_input_tokens: 0,
+          ephemeral_1h_input_tokens: 0,
         };
         group.requests += 1;
         for (const field of TOKEN_FIELDS) group[field] += record[field] ?? 0;
@@ -246,6 +248,8 @@ const TOKEN_FIELDS = [
   'output_tokens',
   'cache_read_input_tokens',
   'cache_creation_input_tokens',
+  'ephemeral_5m_input_tokens',
+  'ephemeral_1h_input_tokens',
 ] as const;
 
 /** One group of usage.aggregate, as UsageAggregateRowSchema of the contracts gives it. */

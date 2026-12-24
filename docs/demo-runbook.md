@@ -214,15 +214,16 @@ The rehearsal answered these questions; their wording changed from run to run. T
 
 Every `plan-start` and `plan-resume` the host accepts ends its standard error, whatever its outcome, with the cost of
 that command and of the planning so far (the start and every resume of the session). Replayed as one command over the 79
-lines of the rehearsal's usage journal, the four runs below, it reads:
+usage lines of the rehearsal, the four runs below, it reads:
 
 ```text
 architect-os plan:spec: estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as subscription: this command 12.9373 to 16.3076 USD over 79 answers; the planning so far 12.9373 to 16.3076 USD over 79 answers; unpriced so far: none; unreadable lines so far: 0
 ```
 
-The figure is a range because the proxy's record does not say whether a cache write was for five minutes or for an
-hour. Another session using the same runtime root at the same time would add its answers to the figure. A journal the
-host cannot read gives `estimated cost unavailable (PLAN_COST_UNAVAILABLE)`, and the outcome stands.
+That figure is a range because the lines of the rehearsal do not say whether a cache write was for five minutes or for an
+hour. The proxy records it now, so a new planning gives one figure. Only the answers of the command's own sessions count,
+whatever else runs on the same runtime root. When the host cannot keep the costs of the session, the line reads
+`estimated cost unavailable (PLAN_COST_UNAVAILABLE)`, and the outcome stands.
 
 Copy both files to `$P` (`cp … "$P/define.json"`, `cp … "$P/reviewed-plan.json"`). Every later command reads the
 copies.

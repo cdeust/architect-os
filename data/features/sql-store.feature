@@ -18,6 +18,9 @@ Feature: SQL store, statement table and migrations
       | an unknown field                               | operations.json | add the unknown field cache            |
       | a SQL file that does not exist                 | operations.json | point the first statement at nope.sql  |
       | not JSON                                       | operations.json | replace the content by an opening brace |
+      | a parameter whose name begins with a digit     | operations.json | name the first parameter 5m_tokens     |
+      | a parameter of an unknown form                 | operations.json | name the first parameter tokens:text   |
+      | a parameter name with a hyphen                 | operations.json | name the first parameter input-tokens  |
 
   Scenario Outline: rejects a table whose SQL writes or reads other tables than its operation declares: <defect>
     When I copy the sql directory and rewrite "<file>" as "<rewrite>"
@@ -26,7 +29,7 @@ Feature: SQL store, statement table and migrations
     Examples:
       | defect                                          | file             | rewrite                          | message                                                             |
       | a statement writing a table it does not declare | runs.get.sql     | append a delete of the runs      | operation runs.get writes ["runs"] but declares [] in DATA_OPS |
-      | a declared table its statement does not write   | usage.append.sql | select the 12 parameters instead | operation usage.append writes [] but declares ["usage_records"] in DATA_OPS |
+      | a declared table its statement does not write   | usage.append.sql | select the 14 parameters instead | operation usage.append writes [] but declares ["usage_records"] in DATA_OPS |
       | a statement writing another table than it declares | usage.append.sql | insert into runs instead | operation usage.append writes ["runs"] but declares ["usage_records"] in DATA_OPS |
       | a statement whose sources cannot be read whole | runs.get.sql     | read the runs and the tasks by a comma | runs.get.sql: SQL_SOURCES_UNREADABLE: a comma between two sources of one FROM |
       | a statement reading a table it does not declare | runs.get.sql     | select from the tasks too        | operation runs.get reads ["runs","tasks"] but declares ["runs"] in DATA_OPS |
@@ -205,7 +208,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: applies each versioned migration once, in order
     When I migrate twice from the committed migrations directory with an in-memory ledger
-    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_artifact_size.sql, 0012_paged_reads.sql"
+    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_artifact_size.sql, 0012_paged_reads.sql, 0013_usage_cache_durations.sql"
     And the second migration applies nothing
     And the migration statements include "CREATE EXTENSION IF NOT EXISTS vector"
 

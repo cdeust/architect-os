@@ -42,26 +42,26 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
 
   Scenario: A run ends with the cost of the answers it was given, at the public API price, never an invoice
     Given a bound run for the runtime entry check
-    And the answers of the run append to the usage journal while it runs
+    And the run is given two answers, one of a model without a price
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
     And the standard error ends with the cost "0.0153 to 0.0181" of 2 answers, and "0.0153 to 0.0181" of 2 for the planning, unpriced "claude-haiku-5-5 x1"
 
   Scenario: Each command of a planning adds its cost to the planning so far, a second start of the session included
     Given a bound run for the runtime entry check
-    And the answers of the run append to the usage journal while it runs
+    And the run is given two answers, one of a model without a price
     When the operator runs plan:spec "start" on the stand-in request
     And the operator runs plan:spec "start" on the stand-in request
     Then the standard error ends with the cost "0.0000" of 0 answers, and "0.0153 to 0.0181" of 2 for the planning, unpriced "claude-haiku-5-5 x1"
 
-  Scenario: A cost the host cannot read is named after the outcome, which keeps its exit code
+  Scenario: A cost the host cannot keep is named after the outcome, which keeps its exit code
     Given a bound run for the runtime entry check
-    And the usage journal cannot be read
+    And the cost journal cannot be kept
     When the operator runs plan:spec "start" on the stand-in request
     Then the standard error ends with the named cost unavailable, after the outcome
     And plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete" before the named cost
 
-  Scenario: A model name in the usage journal never writes to the operator's terminal
+  Scenario: A model name in a usage line never writes to the operator's terminal
     Given a bound run for the runtime entry check
     And a usage line whose model would write to the terminal is among the answers of the run
     When the operator runs plan:spec "start" on the stand-in request
@@ -81,11 +81,11 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
 
   Scenario: A run whose answers were not refused names no refusal
     Given a bound run for the runtime entry check
-    And the answers of the run append to the usage journal while it runs
+    And the run is given two answers, one of a model without a price
     When the operator runs plan:spec "start" on the stand-in request
     Then the standard error names no refused answer
 
-  Scenario: A forged line of the usage journal never writes to the operator's terminal through the refusal it names
+  Scenario: A forged usage line never writes to the operator's terminal through the refusal it names
     Given a bound run for the runtime entry check
     And the proxy recorded during the run the lines:
       """
@@ -94,13 +94,13 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1, prints the "needs_attention" outcome "fixture complete", and names before the cost the line '1 answer of this command refused; the last: 400 error_type unreadable error_message unreadable request_id unreadable'
 
-  # expected because: « un cas de bout en bout par chemin d'appel changé » (CLAUDE.md) : le proxy réel, son journal, le compteur du journal, plan:spec
-  Scenario: End to end, a credit refusal of the account reaches the operator from the real proxy through its usage journal
+  # expected because: « un cas de bout en bout par chemin d'appel changé » (CLAUDE.md) : le proxy réel, son journal, plan:spec
+  Scenario: End to end, a credit refusal reaches the operator from the real proxy of the run, and no answer of another command does
     Given a bound run for the runtime entry check
-    And the account refuses for credit every answer of the run, behind a real auth proxy whose usage journal plan:spec reads
+    And the account refuses for credit every answer, of the run and of another command on the same runtime root, behind the real auth proxy of each
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1, prints the "needs_attention" outcome "fixture complete", and names before the cost the line '1 answer of this command refused; the last: 400 invalid_request_error "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." request-id req_011CSHoEeqs5C35K2UUqR7Fy'
-    And the usage journal of the run holds neither the prompt nor a key
+    And the usage journal of the root holds both answers, and neither the prompt nor a key
 
   Scenario: A session name the host refuses writes nothing, and the session it names stays usable
     Given a bound run for the runtime entry check

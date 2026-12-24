@@ -94,3 +94,4 @@ Feature: The dispatcher of Spec's model requests
     Then the request is refused with "SPEC_SESSION_REFUSED" alone, its session posted once and the proxy answered 400
     And the stderr of its session is the line 'architect-os auth proxy: 1 answer of this session refused; the last: 400 invalid_request_error "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." request-id req_011CSHoEeqs5C35K2UUqR7Fy'
     And the usage journal of its session holds neither the prompt nor a key
+    And the caller of the session is told the line of the journal

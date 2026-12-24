@@ -97,6 +97,7 @@ const ANSWERS: Record<UpstreamAnswer, { status: number; type: string; body: stri
         output_tokens: 7,
         cache_read_input_tokens: 3,
         cache_creation_input_tokens: 2,
+        cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 2 },
       },
     }),
   },

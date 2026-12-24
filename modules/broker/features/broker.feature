@@ -32,7 +32,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
 
     Examples:
       | answer             | record                                                                                                                                                                                        |
-      | a JSON message     | {"status":200,"task":"task-2","parent":"call-2","route":"/v1/messages","model":"claude-test","input_tokens":12,"output_tokens":7,"cache_read_input_tokens":3,"cache_creation_input_tokens":2} |
+      | a JSON message     | {"status":200,"task":"task-2","parent":"call-2","route":"/v1/messages","model":"claude-test","input_tokens":12,"output_tokens":7,"cache_read_input_tokens":3,"cache_creation_input_tokens":2,"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":2} |
       | a stream of events | {"status":200,"task":"task-2","parent":"call-2","route":"/v1/messages","model":"claude-test","input_tokens":5,"output_tokens":4}                                                              |
       | an API error       | {"status":400,"task":"task-2","parent":"call-2","route":"/v1/messages","error_type":"invalid_request_error"}                                                                                  |
 

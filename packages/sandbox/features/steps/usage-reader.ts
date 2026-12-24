@@ -39,7 +39,9 @@ Then('the usage is {string}', function (json: string) {
   assert.deepEqual(stored(this, 'usage'), JSON.parse(json));
 });
 
-const COUNTS = '"input_tokens":3,"cache_read_input_tokens":5,"cache_creation_input_tokens":4,"output_tokens"';
+const COUNTS =
+  '"input_tokens":3,"cache_read_input_tokens":5,"cache_creation_input_tokens":4,' +
+  '"cache_creation":{"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":3},"output_tokens"';
 /** Each kind of answer: what comes before the text of the model, and what comes after it. */
 const ANSWERS: Record<string, { type: string; before: string; after: string }> = {
   'a JSON answer': {

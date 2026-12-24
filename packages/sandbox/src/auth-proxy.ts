@@ -121,6 +121,8 @@ export interface AuthProxyOptions {
   readonly scheme?: RelayOptions['scheme'];
   readonly policy: RequestPolicy;
   readonly usageLog?: StateJournal;
+  /** Told the line of each answer, which the client has received whether or not the log takes it (journal 444). */
+  readonly onAnswer?: (line: string) => void;
 }
 
 export interface AuthProxy {
@@ -458,9 +460,10 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
         : 'host credential unavailable: sign in with claude on the host',
     authorize: (key) => (!revoked && sameSecret(key, options.sessionToken) ? {} : null),
     onUsage: (record) => {
-      if (usageLog === undefined) return;
+      const line = JSON.stringify(record);
+      options.onAnswer?.(line);
       try {
-        usageLog.append(`${JSON.stringify(record)}\n`);
+        usageLog?.append(`${line}\n`);
       } catch {
         throw new Error('usage log unwritable: the auth proxy refuses every request until it restarts');
       }
