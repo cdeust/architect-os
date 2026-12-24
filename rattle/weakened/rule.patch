@@ -17,7 +17,7 @@ Refused: specimen_replay/src/main.rt
 
 --- a/build_pass/src/main.rt
 +++ b/build_pass/src/main.rt
-@@ -155,3 +155,3 @@
+@@ -159,3 +159,3 @@
  {
 -    if !it.first && !(it.changed && it.better) {
 +    if !it.first && !it.better {
@@ -31,7 +31,7 @@ Refused: specimen_replay/src/main.rt
  }
 --- a/evidence_desk/src/main.rt
 +++ b/evidence_desk/src/main.rt
-@@ -206,3 +206,3 @@
+@@ -213,3 +213,3 @@
  {
 -    if !it.answered || !it.same_texts {
 +    if !it.answered {
@@ -89,14 +89,14 @@ Refused: specimen_replay/src/main.rt
          return Verdict::Silent;
 --- a/scan_report/src/main.rt
 +++ b/scan_report/src/main.rt
-@@ -193,3 +193,3 @@
+@@ -197,3 +197,3 @@
  {
 -    if it.some_unjudged || it.some_new { Pass::Again } else { Pass::Clean }
 +    if it.some_new { Pass::Again } else { Pass::Clean }
  }
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
-@@ -127,3 +127,3 @@
+@@ -131,3 +131,3 @@
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }

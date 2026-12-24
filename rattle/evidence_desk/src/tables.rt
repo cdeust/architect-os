@@ -1,0 +1,298 @@
+//! How each decision is printed.
+
+use decision_table::Decision;
+
+use super::{
+    Answer, Before, Checked, Ledger, Notice, Quote, Record, Reply, Text, identity, lookup, lookup_name, question, quote,
+    reason_name, retraction, step, step_name, text, title, verdict, verdict_name,
+};
+
+pub struct LookupTable;
+
+impl Decision for LookupTable {
+    ghost name = { specs.lookup_section.name };
+    ghost title = { specs.lookup_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.lookup_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "lookup\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "askable\tabsent\ttitled\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        lookup_name(lookup(Reply {
+            askable: cells[0],
+            absent: cells[1],
+            titled: cells[2],
+        }))
+    }
+}
+
+pub struct IdentityTable;
+
+impl Decision for IdentityTable {
+    ghost name = { specs.identity_section.name };
+    ghost title = { specs.identity_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.identity_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "identity\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "valid\town_id\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(identity(Answer {
+            valid: cells[0],
+            own_id: cells[1],
+        }))
+    }
+}
+
+pub struct QuestionTable;
+
+impl Decision for QuestionTable {
+    ghost name = { specs.question_section.name };
+    ghost title = { specs.question_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.question_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "question\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "asked\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(question(Ledger {
+            asked: cells[0],
+        }))
+    }
+}
+
+pub struct TitleTable;
+
+impl Decision for TitleTable {
+    ghost name = { specs.title_section.name };
+    ghost title = { specs.title_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.title_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "title\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known\tsame_title\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(title(Record {
+            known: cells[0],
+            same_title: cells[1],
+        }))
+    }
+}
+
+pub struct RetractionTable;
+
+impl Decision for RetractionTable {
+    ghost name = { specs.retraction_section.name };
+    ghost title = { specs.retraction_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.retraction_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "retraction\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known\tretracted\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(retraction(Notice {
+            known: cells[0],
+            retracted: cells[1],
+        }))
+    }
+}
+
+pub struct TextTable;
+
+impl Decision for TextTable {
+    ghost name = { specs.text_section.name };
+    ghost title = { specs.text_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.text_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "text\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tknown\ttitle_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(text(Text {
+            read: cells[0],
+            known: cells[1],
+            title_held: cells[2],
+        }))
+    }
+}
+
+pub struct QuoteTable;
+
+impl Decision for QuoteTable {
+    ghost name = { specs.quote_section.name };
+    ghost title = { specs.quote_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.quote_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "quote\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tquote_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(quote(Quote {
+            read: cells[0],
+            quote_held: cells[1],
+        }))
+    }
+}
+
+pub struct StepTable;
+
+impl Decision for StepTable {
+    ghost name = { specs.step_section.name };
+    ghost title = { specs.step_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.step_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "step\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "rejected_as_is\trefused\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(step(Before {
+            rejected_as_is: cells[0],
+            refused: cells[1],
+        }))
+    }
+}
+
+pub struct VerdictTable;
+
+impl Decision for VerdictTable {
+    ghost name = { specs.verdict_section.name };
+    ghost title = { specs.verdict_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.verdict_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdict\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tsame_texts\tsound\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(verdict(Checked {
+            answered: cells[0],
+            same_texts: cells[1],
+            sound: cells[2],
+        }))
+    }
+}

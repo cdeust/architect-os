@@ -17,7 +17,7 @@ Refused: specimen_replay/proofs/Lib.antt
 
 --- a/build_pass/src/main.rt
 +++ b/build_pass/src/main.rt
-@@ -503,3 +503,4 @@
+@@ -306,3 +306,4 @@
  {
 -    print(&table())
 -}
@@ -34,7 +34,7 @@ Refused: specimen_replay/proofs/Lib.antt
  }
 --- a/evidence_desk/src/main.rt
 +++ b/evidence_desk/src/main.rt
-@@ -575,3 +575,4 @@
+@@ -292,3 +292,4 @@
  {
 -    print(&table())
 -}
@@ -105,7 +105,7 @@ Refused: specimen_replay/proofs/Lib.antt
 +}
 --- a/scan_report/src/main.rt
 +++ b/scan_report/src/main.rt
-@@ -626,3 +626,4 @@
+@@ -366,3 +366,4 @@
  {
 -    print(&table())
 -}
@@ -114,7 +114,7 @@ Refused: specimen_replay/proofs/Lib.antt
 +}
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
-@@ -581,3 +581,4 @@
+@@ -322,3 +322,4 @@
  {
 -    print(&table())
 -}
