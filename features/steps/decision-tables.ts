@@ -100,3 +100,12 @@ Then('the decision {word} is, for every yes and no:', (name: string, table: { ra
 Then('the codes of {word} are, for every yes and no:', (name: string, table: { raw(): string[][] }) => {
   holds(decisionOf(name), table.raw(), (answers) => answers);
 });
+
+Then(
+  /^the decision (\w+), told only that (.+) (?:holds|hold), is (\w+)$/,
+  (name: string, told: string, answer: string) => {
+    const known = told === 'nothing' ? [] : told.split(' and ');
+    const facts = { passes: false, failed: false, ...Object.fromEntries(known.map((fact) => [fact, true])) };
+    assert.equal(decisionOf(name)(facts), answer in ANSWERS ? ANSWERS[answer] : answer);
+  },
+);

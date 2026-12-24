@@ -206,3 +206,15 @@ Feature: The journal of a pass, one contract for its two adapters
 
     Scenario: the order in which its files are listed does not change a pass
       Then the identity of a pass is the same whatever the order of its files
+
+  Rule: a build that takes up a cut one is told so after its brief, in words of the host alone
+
+    Scenario: the exact brief of a build whose earlier session was cut
+      Then the brief "Build.\n" of a build whose earlier session was cut is:
+        """
+        Build.
+
+        ## An earlier session of this build was cut
+
+        The host stopped it because the provider or the machine was no longer available, not because of its work. What it had written is in the worktree, uncommitted: `git status` and `git diff` show it. Nothing has judged it. Read it, keep what is right, and finish the build from there.
+        """

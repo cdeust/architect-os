@@ -392,6 +392,8 @@ Then('a build brief without skills is the brief itself, byte for byte', function
   const brief = '# A brief\n\nDo the work.\n';
   assert.equal(buildBrief(brief, []), brief);
   assert.equal(buildBrief(brief, [], undefined, 'none'), brief);
+  const facts = [{ file: 'src/a.ts', line: 1, quote: 'one', note: 'the first' }];
+  assert.equal(buildBrief(brief, facts), buildBrief(brief, facts, undefined, 'none', []));
   assert.equal(renderTargetSkills('none'), undefined);
 });
 

@@ -1,6 +1,21 @@
 Feature: a decision of the host is a whole table of yes and no
   A decision takes facts and gives an answer: it reads nothing, writes nothing and starts nothing (docs/design/journal/427.md).
+  The answer is a row of the tables that the programs of rattle/ print once they are proved, and the code asks no other.
   A row says yes, no, or "-" for either. Every combination is tried, so nothing is left to a default nobody wrote.
+
+  Scenario Outline: what the code has not read yet does not hold: <decision>, told of <told>
+    Then the decision <decision>, told only that <told> hold, is <answer>
+
+    Examples:
+      | decision    | told                                      | answer                 |
+      | pauseOf     | nothing                                   | nothing                |
+      | pauseOf     | modelAway                                 | STEP_MODEL_UNAVAILABLE |
+      | pauseOf     | accountRefused                            | STEP_ACCOUNT_REFUSED   |
+      | pauseOf     | machineEnded                              | STEP_TIME_SPENT        |
+      | trialAnswer | failed                                    | control                |
+      | trialAnswer | failed and controlled                     | unproven               |
+      | trialAnswer | controlled and sound                      | recheck                |
+      | trialAnswer | controlled and sound and rechecked        | unproven               |
 
   Scenario: a pass waits only for what is not its work
     Then the decision pauseOf is, for every yes and no:

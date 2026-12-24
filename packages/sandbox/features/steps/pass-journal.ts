@@ -23,6 +23,7 @@ import {
   type PassJournals,
   type Pause,
 } from '../../src/paused-pass.js';
+import { buildBrief } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 interface Journals {
@@ -289,3 +290,11 @@ Then('the identity of a pass is the same whatever the order of its files', funct
   assert.equal(passIdentity(other), passIdentity(pass()));
   assert.match(passIdentity(other), /^[0-9a-f]{64}$/);
 });
+
+Then(
+  'the brief {string} of a build whose earlier session was cut is:',
+  function (brief: string, text: string) {
+    const given = buildBrief(brief.replaceAll('\\n', '\n'), [], undefined, 'none', [], true);
+    assert.equal(given, `${text}\n`);
+  },
+);
