@@ -196,19 +196,24 @@ function words(content: string, strong: boolean, wrap: Wrap): Laid {
   };
 }
 
-/** The checks a ruleset requires, each in its pill, with the tick each of them must show. */
+/** The checks a ruleset requires, each in its pill with the tick it must show; a full line continues on the next. */
 function required(checks: readonly string[], look: (typeof LOOK)[Zone]): Laid {
+  let [x, y] = [IN, 0];
+  const pills = checks.map((check) => {
+    const w = width(check, 'badge') + 48;
+    if (x > IN && x + w > IN + IN_W) [x, y] = [IN, y + 48];
+    const pill = { check, x, y, w };
+    x += w + 8;
+    return pill;
+  });
   return {
-    height: 40,
-    draw(y, pen) {
-      let x = IN;
-      for (const check of checks) {
-        const w = width(check, 'badge') + 54;
-        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 22, y + 19, look.ink));
-        pen(text(x + 38, y + 25, 'badge', check, look.ink));
-        x += w + 12;
-      }
-    },
+    height: y + 40,
+    draw: (top, pen) =>
+      pills.forEach(({ check, x, y, w }) => {
+        pen(box(x, top + y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }));
+        pen(tick(x + 20, top + y + 19, look.ink));
+        pen(text(x + 34, top + y + 25, 'badge', check, look.ink));
+      }),
   };
 }
 

@@ -64,7 +64,8 @@ def gh(args):
         since, until = query["created"].split("..")
         found = [
             run for run in hub["runs"]
-            if run["conclusion"] == query["status"] and since <= run["created_at"] <= until
+            if hub.get("deaf") or run["conclusion"] == query["status"]
+            if since <= run["created_at"] <= until
             and query.get("branch", run["head_branch"]) == run["head_branch"]
             and query.get("event", run["event"]) == run["event"]
             and (file is None or run["path"].endswith("/" + file))
@@ -159,6 +160,8 @@ interface Hub {
   /** The commit of each branch. */
   refs: Record<string, string>;
   refused: number[];
+  /** GitHub leaves aside a filter it does not know: it then gives the runs of every end. */
+  deaf?: boolean;
 }
 interface Swept {
   lines: [boolean, string][];
@@ -480,6 +483,16 @@ const CHANGES: Record<string, (hub: Hub) => void> = {
     hub.runs[0]!.conclusion = 'success';
     hub.waits[HEAD] = ['pending'];
   },
+  'it says to wait, and GitHub gives the runs of every end': (hub) => {
+    hub.deaf = true;
+    hub.waits[HEAD] = ['pending'];
+  },
+  'its title names no commit': ({ runs }) => (runs[0]!.display_title = 'PR Review feature'),
+  'the review is the one of security': ({ runs }) =>
+    Object.assign(runs[0]!, {
+      path: '.github/workflows/claude-security-review.yml',
+      display_title: `Claude security review feature ${HEAD}`,
+    }),
   'it succeeded, no wait written': ({ runs }) => (runs[0]!.conclusion = 'success'),
   ...machines(),
   ...losses(),

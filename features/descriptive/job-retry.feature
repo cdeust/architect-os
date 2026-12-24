@@ -36,21 +36,24 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | change                                             | again   | wait                                                                  |
-      | another failed job says it                         | job 411 | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it                             | 41      | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it beside another              | job 411 | pending: the model did not answer: attempt 3 started, 1 more after it |
-      | two failed jobs say it and another waited for them | 41      | pending: the model did not answer: attempt 3 started                  |
-      | its note is on the attempt before                  | job 410 | pending: the model did not answer: attempt 3 started                  |
-      | the note has another title                         |         |                                                                       |
-      | the run is of another branch                       |         |                                                                       |
-      | the run is of the main branch of a fork            |         |                                                                       |
-      | its pull request is a draft                        |         |                                                                       |
-      | its pull request is closed                         |         |                                                                       |
-      | its pull request has another head                  |         |                                                                       |
-      | its pull request comes from a fork                 |         |                                                                       |
-      | it succeeded, its wait written                     |         | success: the review ran                                               |
-      | it succeeded, no wait written                      |         |                                                                       |
+      | change                                                  | again   | wait                                                                  |
+      | another failed job says it                              | job 411 | pending: the model did not answer: attempt 3 started                  |
+      | two failed jobs say it                                  | 41      | pending: the model did not answer: attempt 3 started                  |
+      | two failed jobs say it beside another                   | job 411 | pending: the model did not answer: attempt 3 started, 1 more after it |
+      | two failed jobs say it and another waited for them      | 41      | pending: the model did not answer: attempt 3 started                  |
+      | its note is on the attempt before                       | job 410 | pending: the model did not answer: attempt 3 started                  |
+      | the note has another title                              |         |                                                                       |
+      | the run is of another branch                            |         |                                                                       |
+      | the run is of the main branch of a fork                 |         |                                                                       |
+      | its pull request is a draft                             |         |                                                                       |
+      | its pull request is closed                              |         |                                                                       |
+      | its pull request has another head                       |         |                                                                       |
+      | its pull request comes from a fork                      |         |                                                                       |
+      | its title names no commit                               | job 410 |                                                                       |
+      | the review is the one of security                       | job 410 |                                                                       |
+      | it says to wait, and GitHub gives the runs of every end | job 410 | pending: the model did not answer: attempt 3 started                  |
+      | it succeeded, its wait written                          |         | success: the review ran                                               |
+      | it succeeded, no wait written                           |         |                                                                       |
 
   Scenario Outline: a run of the gate where <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -235,6 +238,12 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | ended                | wait                                                                                       |
       | 2026-12-15T23:59:00Z | pending: the model did not answer: runs again after 2026-12-30T23:58:00Z                   |
       | 2026-12-16T00:00:00Z | failure: the model did not answer: GitHub runs it again no more, a person starts a new run |
+
+  Scenario: a cause that waits for nothing starts the run again as long as GitHub does, whatever a wait would last
+    Given a run of "gate.yml" created at "2026-12-01T00:00:00Z" whose attempt 9 failed at "2026-12-20T00:00:00Z", saying "AUTH"
+    And a job met no machine, for that run
+    When the retry sweeps at "2026-12-20T00:17:00Z", the last sweep having run at "2026-12-19T23:17:00Z"
+    Then it runs "job 410" again, and the pull request reads ""
 
   Scenario Outline: a limit of <what> is met without a number for it
     Given a run of "loop.yml" created at "2026-12-01T00:00:00Z" whose attempt 1 failed at "2026-12-01T00:02:00Z", saying "UNREACHED"

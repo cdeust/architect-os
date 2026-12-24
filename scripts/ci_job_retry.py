@@ -202,8 +202,8 @@ def of_main(repo: str, run: Record) -> bool:
     The branch of a run is a name: a pull request from the `main` of a fork has it too, and runs the files of its
     author. So may one from the default branch itself, whose run is one of the pull request.
     """
-    of_default = {"head_repository": repo, "head_branch": runs_module.MAIN}
-    return of_default.items() <= run.items() and run["event"] not in PULLS
+    of_default = run["head_repository"] == repo and run["head_branch"] == runs_module.MAIN
+    return of_default and run["event"] not in PULLS
 
 
 @cache
@@ -211,7 +211,7 @@ def asking_steps() -> frozenset[str]:
     """The names of the steps that only ask a service for something: those of the actions of GitHub, in the workflows of
     this checkout. None of them reads what the commit does, and each asks again by itself before it fails."""
     names = set()
-    for path in sorted(WORKFLOWS.glob("*.yml")):
+    for path in WORKFLOWS.glob("*.yml"):
         for step in re.finditer(r"^( +)- (.*\n(?:\1  .*\n|\n)*)", path.read_text(encoding="utf-8"), re.MULTILINE):
             lines = step[2].replace(f"\n{step[1]}  ", "\n").splitlines()
             action = next((line for line in lines if line.startswith("uses: actions/")), None)

@@ -107,15 +107,15 @@ label = 19 mono
 <path d="M415 547L426 556L415 565" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="438" y="563" data-type-role="brick-text" font-size="20" fill="#261d17">signs the result and</text>
 <text x="438" y="588" data-type-role="brick-text" font-size="20" fill="#261d17">names the proof</text>
-<rect x="146" y="621" width="168.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
-<path d="M162 640L166 645L174 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="184" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux</text>
-<rect x="326.6" y="621" width="168.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
-<path d="M342.6 640L346.6 645L354.6 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="364.6" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-macos</text>
-<rect x="507.1" y="621" width="180" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
-<path d="M523.1 640L527.1 645L535.1 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="545.1" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">aos-verdict</text>
+<rect x="146" y="621" width="162.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
+<path d="M160 640L164 645L172 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux</text>
+<rect x="316.6" y="621" width="162.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
+<path d="M330.6 640L334.6 645L342.6 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="350.6" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-macos</text>
+<rect x="487.1" y="621" width="174" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
+<path d="M501.1 640L505.1 645L513.1 635" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="521.1" y="646" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">aos-verdict</text>
 <text x="146" y="698" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">These jobs are main&apos;s. The scripts they run are the pull</text>
 <text x="146" y="724" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">request&apos;s, except for the proof.</text>
 <rect x="146" y="753" width="526" height="44" rx="10" fill="#eae4d5"/>
@@ -164,7 +164,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1947)">
 <desc>.github/workflows/pipeline-after-merge.yml .github/workflows/owner-approval.yml tools/workflow-programs/src/cli.ts</desc>
-<g id="card-resolver" role="group" aria-label="4. Three yeses on one commit. gate. signed. Claude. approves. you. approve. main. merged. They come in any order. Each one wakes resolve, from the files of main. The next two act only if it allows them.. resolve. reads the three and decides; it can write nothing. verdict. posts the check aos-verdict: the gate and Claude, without waiting for you. merge. merges that commit alone, if its proof still holds on main. decide-again. starts over when the rules changed on main meanwhile. Stops if one is missing, or the commit has moved.">
+<g id="card-resolver" role="group" aria-label="4. Three yeses on one commit. gate. signed. Claude. approves. you. approve. main. merged. They come in any order. Each one wakes resolve, from the files of main. The next two act only if it allows them.. resolve. reads the three and decides; it can write nothing. verdict. posts the check aos-verdict: the gate and Claude, without waiting for you. merge. merges that commit alone, if its proof still holds on main. decide-again. starts over when GitHub gave no answer, or the rules changed. Stops if one is missing, or the commit has moved.">
 <rect x="125" y="7" width="574" height="620" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="620" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -213,8 +213,8 @@ label = 19 mono
 <text x="146" y="500" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">decide-again</text>
 <path d="M296 493L332 493" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M323 484L334 493L323 502" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="346" y="500" data-type-role="brick-text" font-size="20" fill="#261d17">starts over when the rules changed</text>
-<text x="346" y="525" data-type-role="brick-text" font-size="20" fill="#261d17">on main meanwhile</text>
+<text x="346" y="500" data-type-role="brick-text" font-size="20" fill="#261d17">starts over when GitHub gave no</text>
+<text x="346" y="525" data-type-role="brick-text" font-size="20" fill="#261d17">answer, or the rules changed</text>
 <rect x="146" y="562" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 572L175 572L182 579L182 589L175 596L165 596L158 589L158 579Z" fill="#845b00"/>
 <path d="M165 584L175 584" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
