@@ -69,7 +69,8 @@ export function checkSource(
     sameTitle: normalizeTitle(source.title) === title,
     retracted: retracted === true,
     textRead: held !== undefined,
-    titleHeld: title !== undefined && held?.titles.has(title) === true,
+    // The set holds texts alone: a title the registry did not give is never in it.
+    titleHeld: held?.titles.has(title as string) === true,
     quoteHeld: held?.quotes.has(normalizePassage(source.quote)) === true,
   }).map((code) => ({ code, detail: details[code] as string }));
 }
