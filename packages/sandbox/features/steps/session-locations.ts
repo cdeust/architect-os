@@ -47,7 +47,7 @@ const command = `
 `;
 
 /** A second actual admission, to the same marked root. The host owns and removes this run alone. */
-function admitSibling(world: SandboxWorld, root: string, run: string): string {
+export function admitSibling(world: SandboxWorld, root: string, run: string): string {
   const sibling = execFileSync(
     join(ROOT, 'aos'),
     ['--', process.execPath, '-p', 'process.env.ARCHITECT_OS_RUN_DIR'],
