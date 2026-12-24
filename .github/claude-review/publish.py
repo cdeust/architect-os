@@ -81,7 +81,10 @@ REFUSED = (
 TITLE = "### Claude review\n\n"
 NO_ANSWER = "There is no answer that can be published{}: this review gives no verdict. The job summary says why.\n"
 FAILED = "A session failed the last time it was started: this review gives no verdict.\n"
-NO_INPUT = "What the sessions were to read could not be written: no session read anything, and there is no review.\n"
+NO_INPUT = (
+    "What the sessions were to read could not be written this time, so no session read anything: the log of the job that "
+    "writes it says why. When the pull request has a newer commit, that one has a review of its own.\n"
+)
 SHA = re.compile(r"[0-9a-f]{40}")
 # What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
 # request. A value outside this alphabet is not the writer's, and is not published.
@@ -259,8 +262,13 @@ def refusal(error: Exception) -> tuple[str, str]:
 
 def again() -> str:
     """The last lines of a review that gives no verdict: where to start it again."""
+    return linked("\nStarted again, this run gives the whole review.\n")
+
+
+def linked(text: str) -> str:
+    """The last lines of a comment that gives no verdict, with the link of the run; nothing without that link."""
     link = guard.run_link()
-    return "" if link is None else f"\nStarted again, this run gives the whole review.\n\n{link}\n"
+    return "" if link is None else f"{text}\n{link}\n"
 
 
 # The comment of a pull request the writer of the input refused (terminal control characters, journal §232): no model
@@ -299,7 +307,7 @@ def main(argv: list[str]) -> int:
             return 2
         if env.get("INPUT") != "success":
             shared.summary(NO_INPUT.rstrip())
-            return shared.post(TITLE + NO_INPUT + again())
+            return shared.post(TITLE + NO_INPUT + linked(""))
         if env.get("INPUT_REFUSED") == "true":
             try:
                 body = refused_input(env)

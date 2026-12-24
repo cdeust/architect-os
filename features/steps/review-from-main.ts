@@ -1788,7 +1788,7 @@ Then(
 const AGAIN = `\nStarted again, this run gives the whole review.\n\n${LINK}\n`;
 const NAMED = `\n**Blockers that the answers name**\n\n1. \`${BLOCKER.file}:${BLOCKER.line}\` \`${BLOCKER.title}\`\n\n   \`${BLOCKER.description}\`\n`;
 /** The whole comment of a review that gives no verdict, without its title and its last lines, and the job summary. */
-const UNANSWERED: Record<string, { says: string; summary: string }> = {
+const UNANSWERED: Record<string, { says: string; summary: string; ends?: string }> = {
   'one part of three holds a blocker and the two others have no answer': {
     says:
       'There is no answer that can be published about part 2 of 3, part 3 of 3: this review gives no verdict. ' +
@@ -1810,14 +1810,22 @@ const UNANSWERED: Record<string, { says: string; summary: string }> = {
     summary: 'The output of the review was refused: `a session failed the last time it was started`.\n',
   },
   'the input could not be written': {
-    says: 'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+    says:
+      'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
+      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
     summary:
-      'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+      'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
+      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+    ends: `\n${LINK}\n`,
   },
   'the job of the input got no machine': {
-    says: 'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+    says:
+      'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
+      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
     summary:
-      'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+      'What the sessions were to read could not be written this time, so no session read anything: the log of the ' +
+      'job that writes it says why. When the pull request has a newer commit, that one has a review of its own.\n',
+    ends: `\n${LINK}\n`,
   },
 };
 Then(
@@ -1826,7 +1834,7 @@ Then(
     const expected = UNANSWERED[situation];
     assert.ok(expected !== undefined, `no comment written for "${situation}"`);
     const posted = stored<Posted>(this, 'posted');
-    assert.deepEqual(posted.bodies, [`### Claude review\n\n${expected.says}${AGAIN}`]);
+    assert.deepEqual(posted.bodies, [`### Claude review\n\n${expected.says}${expected.ends ?? AGAIN}`]);
     assert.equal(posted.summary, expected.summary);
   },
 );
