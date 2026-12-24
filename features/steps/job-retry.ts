@@ -72,7 +72,11 @@ When(
 Then(
   'it runs {string} again, and the pull request reads {string}',
   function (this: ArchitectWorld, runs: string, wait: string) {
-    const { reran, waits } = sweptOf(this);
+    const { reran, waits, lines } = sweptOf(this);
+    assert.deepEqual(
+      lines.filter(([done]) => !done),
+      [],
+    );
     assert.equal(reran.join(' '), runs);
     assert.deepEqual(
       waits.map(([head, state, text]) => [head, `${state}: ${text}`]),

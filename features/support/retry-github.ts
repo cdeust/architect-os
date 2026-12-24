@@ -123,7 +123,8 @@ def gh(args):
             if pull["state"] == query["state"]
             and f"{pull['repo'].partition('/')[0]}:{pull['branch']}" == query["head"]
         ]
-        return through(args, [pull_as_given(pull) for pull in pulls])
+        size = len(pulls) if "--paginate" in args else int(query["per_page"])
+        return through(args, [pull_as_given(pull) for pull in pulls[:size]])
     elif found := at(r"issues/(\\d+)"):
         return through(args, {"number": int(found[1]), "state": hub["issues"][found[1]]})
     raise SystemExit("no answer for " + args[0])

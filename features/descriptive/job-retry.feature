@@ -52,11 +52,14 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | its pull request comes from a fork                                   |         |                                                                  |
       | its pull request is closed, and another branch has one on its commit |         |                                                                  |
       | another branch has a pull request on its commit too                  | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | the branch it read has a pull request into each of a hundred others  | job 410 | pending: a job got no answer: attempt 3 started                  |
       | a newer review of its head was admitted                              |         |                                                                  |
       | a newer review that says it is of its head read another              | job 410 | pending: a job got no answer: attempt 3 started                  |
       | a newer review of its head found it reviewed already                 | job 410 | pending: a job got no answer: attempt 3 started                  |
       | its title names no commit                                            | job 410 |                                                                  |
+      | it was dispatched with the title of a review                         | job 410 |                                                                  |
       | the review is the one of security                                    | job 410 |                                                                  |
+      | the review is the one of security, and its pull request is closed    |         |                                                                  |
       | a newer review of security read its pull request                     |         |                                                                  |
       | a newer review of security read another branch                       | job 410 |                                                                  |
       | it says to wait, and GitHub gives the runs of every end              | job 410 | pending: a job got no answer: attempt 3 started                  |
@@ -89,16 +92,17 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of a pull request from a fork met no machine           | job 410 |
 
     Examples: a job that ran, or whose result nobody waits for any more
-      | change                                                     | again |
-      | a person cancelled a job in the queue                      |       |
-      | a person cancelled the job that met no machine before      |       |
-      | a job of another name met no machine before                |       |
-      | a job cancelled on its machine wrote those words           |       |
-      | a job cancelled on its machine before its first step       |       |
-      | a job that failed wrote those words                        |       |
-      | a job that succeeded wrote those words                     |       |
-      | a job of a closed pull request met no machine              |       |
-      | a job of a pull request met no machine, under a newer head |       |
+      | change                                                          | again |
+      | a person cancelled a job in the queue                           |       |
+      | a person cancelled the job that met no machine before           |       |
+      | a job of another name met no machine before                     |       |
+      | a job cancelled on its machine wrote those words                |       |
+      | a job cancelled on its machine before its first step            |       |
+      | a job that failed wrote those words                             |       |
+      | a job that succeeded wrote those words                          |       |
+      | a job of a closed pull request met no machine                   |       |
+      | a job of a pull request from a fork that is gone met no machine |       |
+      | a job of a pull request met no machine, under a newer head      |       |
 
     Examples: GitHub lost the machine, or did not answer a step that only asks
       | change                                                                  | again   |
@@ -154,23 +158,25 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads ""
 
     Examples: a newer run of its concurrency group stands for it: started again, it would cancel that one
-      | change                                                              | again   |
-      | a newer run of its pull request was started                         |         |
-      | a newer run of its pull request was started in the same second      |         |
-      | a newer run of its branch that names no pull request was started    |         |
-      | it names no pull request, and a newer run of its branch was started |         |
-      | a run of its pull request was started before it                     | job 410 |
-      | a newer run of another pull request of its branch was started       | job 410 |
-      | a newer run of the same branch of a fork was started                | job 410 |
-      | a newer run of its branch was started by another event              | job 410 |
-      | a newer run of another branch was started                           | job 410 |
-      | a newer run of another file was started                             | job 410 |
+      | change                                                                 | again   |
+      | a newer run of its pull request was started                            |         |
+      | a newer run of its pull request was started in the same second         |         |
+      | a newer run of its branch that names no pull request was started       |         |
+      | it names no pull request, and a newer run of its branch was started    |         |
+      | a newer run of its pull request was started after a hundred of another |         |
+      | a run of its pull request was started before it                        | job 410 |
+      | a newer run of another pull request of its branch was started          | job 410 |
+      | a newer run of the same branch of a fork was started                   | job 410 |
+      | a newer run of its branch was started by another event                 | job 410 |
+      | a newer run of another branch was started                              | job 410 |
+      | a newer run of another file was started                                | job 410 |
 
     Examples: a pull request is known by its number, else by its branch, and never by its commit
       | change                                                                       | again   |
       | its pull request was closed, and another of its branch is open on its commit |         |
       | its pull request was closed, and one of another branch is open on its commit |         |
       | it names no pull request, and one of its branch is open on its commit        | job 410 |
+      | its branch has a pull request into each of a hundred others                  | job 410 |
       | the pull request of another file has the title of a run of the gate          | job 410 |
 
   Scenario Outline: a run of <file> is started again while what its title names is there: <change>
@@ -213,12 +219,13 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads ""
 
     Examples:
-      | change                                               | again   |
-      | it was dispatched on the default branch              | job 410 |
-      | it was pushed to another branch                      |         |
-      | it is of a pull request                              |         |
-      | it is of a pull request from the default branch      |         |
-      | it is of the approval of one from the default branch |         |
+      | change                                                             | again   |
+      | it was dispatched on the default branch                            | job 410 |
+      | it was pushed to another branch                                    |         |
+      | it is of a pull request                                            |         |
+      | it is of a pull request from the default branch                    |         |
+      | it is of the approval of one from the default branch               |         |
+      | it is of the main branch of a fork, by an event of no pull request |         |
 
   Scenario Outline: a job that GitHub loses again waits as long as its run lasts: attempt <attempt> of <file>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "AUTH"

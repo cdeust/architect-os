@@ -108,6 +108,10 @@ function machines(): Record<string, (hub: Hub) => void> {
       { repo: 'fork/r', branch: 'main', association: 'NONE' },
       { head_repository: 'fork/r', head_branch: 'main' },
     ),
+    'a job of a pull request from a fork that is gone met no machine': pulled(
+      { repo: 'fork/r' },
+      { head_repository: null },
+    ),
     'a job of a closed pull request met no machine': pulled({ state: 'closed' }),
     'a job of a pull request met no machine, under a newer head': pulled({ head: OTHER }),
   };
@@ -142,6 +146,11 @@ function losses(): Record<string, (hub: Hub) => void> {
       of({ ...pulled, head_repository: 'fork/r', head_branch: 'main', ...run }, change)(hub);
       hub.pulls = [pullOf({ repo: 'fork/r', branch: 'main', association: 'NONE' })];
     };
+  };
+  /** A run of the pull request that is open from the default branch into a stage. */
+  const fromMain = (event: string) => (hub: Hub) => {
+    of({ event }, () => {})(hub);
+    hub.pulls = [pullOf({ branch: 'main', base: 'step/one' })];
   };
   return {
     'a job lost its machine': jobs(lost),
@@ -220,8 +229,12 @@ function losses(): Record<string, (hub: Hub) => void> {
     'it was dispatched on the default branch': of({ event: 'workflow_dispatch' }, () => {}),
     'it was pushed to another branch': pushed({ 'refs/heads/step/one': HEAD }, () => {}),
     'it is of a pull request': of(pulled, () => {}),
-    'it is of a pull request from the default branch': of({ event: 'pull_request' }, () => {}),
-    'it is of the approval of one from the default branch': of({ event: 'pull_request_review' }, () => {}),
+    'it is of a pull request from the default branch': fromMain('pull_request'),
+    'it is of the approval of one from the default branch': fromMain('pull_request_review'),
+    'it is of the main branch of a fork, by an event of no pull request': of(
+      { event: 'pull_request_target', head_repository: 'fork/r' },
+      () => {},
+    ),
   };
 }
 
@@ -263,6 +276,12 @@ function ofSecurity(hub: Hub): void {
   hub.filed = { 'claude-security-review-of-7': [41] };
 }
 
+/** The branch has a pull request into a hundred other ones, which GitHub gives before the one into main. */
+function crowded(hub: Hub): void {
+  const others = Array.from({ length: 100 }, (_, one) => pullOf({ number: 8 + one, base: `step/${one}` }));
+  hub.pulls = [...others, pullOf()];
+}
+
 /** The runs beside which GitHub has another of the same file, created after it unless it is said. */
 function newer(): Record<string, (hub: Hub) => void> {
   const review = `claude-review-of-${HEAD}`;
@@ -288,6 +307,12 @@ function newer(): Record<string, (hub: Hub) => void> {
     change(hub);
   };
   return {
+    'its branch has a pull request into each of a hundred others': gated(crowded),
+    'the branch it read has a pull request into each of a hundred others': crowded,
+    'a newer run of its pull request was started after a hundred of another': gated((hub) => {
+      for (let one = 0; one < 100; one++) beside({ display_title: 'gate of #8: a title' })(hub);
+      beside({})(hub);
+    }),
     'a newer run of its pull request was started': gated(beside({})),
     'a newer run of its pull request was started in the same second': gated(
       beside({ created_at: DAY + '00:00:00Z' }),
@@ -334,6 +359,10 @@ function newer(): Record<string, (hub: Hub) => void> {
     'a newer review of security read its pull request': secured(
       beside({ display_title: `Claude security review feature ${OTHER}` }, 'claude-security-review-of-7'),
     ),
+    'the review is the one of security, and its pull request is closed': secured((hub) => {
+      hub.pulls = [pullOf({ state: 'closed' })];
+    }),
+    'it was dispatched with the title of a review': (hub) => (hub.runs[0]!.event = 'workflow_dispatch'),
     'a newer review of security read another branch': secured(
       beside({ display_title: `Claude security review other ${HEAD}` }, 'claude-security-review-of-7'),
     ),
