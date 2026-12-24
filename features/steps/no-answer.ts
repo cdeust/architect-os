@@ -253,16 +253,23 @@ Then('its job ends without a verdict and starts again', function () {
   assert.deepEqual([ran.status, ran.stdout, ran.verdict], [3, `${SILENCE}\n`, '']);
   assert.match(ran.summary, /could not be posted \(gh exited 1\)\.\n$/);
 });
+/** What another run of the bot said since. */
+const SINCE = 'What another run says.';
 When('it is started again', function () {
   const posting = postingOf(this);
-  keep(posting, { there: [...keptBy(posting).there, ['someone', `Later. ${MARK}`]] });
+  const later: Comment[] = [
+    ['someone', `Later. ${MARK}`],
+    ['github-actions[bot]', SINCE],
+  ];
+  keep(posting, { there: [...keptBy(posting).there, ...later] });
   attempt(this, posting, 2);
 });
 Then(
   'the comments of the run are those of a run that lost no answer, and a third attempt posts nothing',
   function () {
     const posting = postingOf(this);
-    const said = (): Comment[] => oursOf(posting).filter(([login]) => login !== 'someone');
+    const said = (): Comment[] =>
+      oursOf(posting).filter(([login, body]) => login !== 'someone' && body !== SINCE);
     assert.equal(posting.ran.status, 0);
     assert.equal(posting.ran.stdout, '');
     const wanted = whole(this, posting.publisher);
