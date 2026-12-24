@@ -44,6 +44,19 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
       | error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com           |
       |                                                                                                          |
 
+  Scenario Outline: a program that <what> goes on, or ends, as it has to
+    Then a program that asks GitHub and <what> takes it for <taken>
+
+    Examples:
+      | what                           | taken                           |
+      | is answered                    | answer b'it\\n'                 |
+      | is told HTTP 502 as gh exits 4 | silence sh exited 4 4 True      |
+      | is told HTTP 404 as gh exits 4 | refusal CalledProcessError      |
+      | hears nothing until its limit  | silence sh was silent None True |
+
+  Scenario: a message is taken for one of GitHub only when it is known to be
+    Then a message without a status, of which nothing is known, is a silence
+
   Scenario: an answer past a limit is a silence by its header alone
     Then an answer past a limit, as its header says, is a silence whatever its message, and a refusal without it
 

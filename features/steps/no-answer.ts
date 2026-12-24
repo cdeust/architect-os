@@ -61,6 +61,34 @@ Then(
     assert.deepEqual(asked(facts), [true, false]);
   },
 );
+/** How a call of a program that writes this on its error output and exits so ends, for the program that made it. */
+const CALL = `
+import runpy, sys
+silence = runpy.run_path(sys.argv[1])
+command, limit = ["sh", "-c", sys.argv[2]], float(sys.argv[3])
+try:
+    print("answer", silence["answer_of"](command, timeout=limit))
+except silence["Unanswered"] as stopped:
+    print("silence", stopped, stopped.code, stopped.silent)
+except Exception as stopped:
+    print("refusal", type(stopped).__name__)
+`;
+Then('a program that asks GitHub and {} takes it for {}', function (what: string, taken: string) {
+  const calls: Record<string, [shell: string, limit: string]> = {
+    'is answered': ['echo it', '60'],
+    'is told HTTP 502 as gh exits 4': ["printf '\\377 HTTP 502' >&2; exit 4", '60'],
+    'is told HTTP 404 as gh exits 4': ["printf '\\377 HTTP 404' >&2; exit 4", '60'],
+    'hears nothing until its limit': ['exec sleep 60', '0.2'],
+  };
+  const call = calls[what];
+  assert.ok(call !== undefined, `no call that ${what}`);
+  const operands = ['-I', '-B', '-c', CALL, join(ROOT, '.github/claude/silence.py'), ...call];
+  const ran = spawnSync('python3', operands, { encoding: 'utf8' });
+  assert.deepEqual([ran.stderr, ran.stdout], ['', `${taken}\n`]);
+});
+Then('a message without a status, of which nothing is known, is a silence', function () {
+  assert.deepEqual(asked('[is_silent(None, "x"), is_silent(None, "x", said=True)]'), [true, false]);
+});
 Then('the merge chain reads the same words and the same statuses as the other programs', function () {
   assert.deepEqual(asked('[FOR_NOW.pattern, FOR_NOW.flags & 2, BROKE]'), [FOR_NOW.source, 2, BROKE]);
   assert.equal(FOR_NOW.flags, 'i');
