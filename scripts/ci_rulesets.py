@@ -32,7 +32,14 @@ GH_TIMEOUT_SECONDS = 60
 
 
 def gh_api(*args: str) -> str:
-    done = subprocess.run(["gh", "api", *args], capture_output=True, text=True, check=True, timeout=GH_TIMEOUT_SECONDS)
+    done = subprocess.run(
+        ["gh", "api", *args],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+        timeout=GH_TIMEOUT_SECONDS,
+    )
     return done.stdout
 
 

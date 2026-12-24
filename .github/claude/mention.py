@@ -55,7 +55,7 @@ def api(path, body=None, timeout=30):
             cmd, input=json.dumps(body).encode() if body is not None else b"",
             env=env, capture_output=True, timeout=timeout, check=True,
         )
-    return json.loads(result.stdout)
+    return json.loads(result.stdout.decode("utf-8", "replace"))
 
 
 def resolve(env, event, call):

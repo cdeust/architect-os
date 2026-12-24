@@ -91,7 +91,7 @@ decisions, git_module = shown_module.decisions, shown_module.git_module
 controls, text_of = shown_module.controls, git_module.text_of
 Failed, Change, Git = git_module.Failed, git_module.Change, git_module.Git
 
-Gh = Callable[[list[str]], bytes]
+Gh = Callable[[list[str]], str]
 
 SHA = re.compile(r"[0-9a-f]{40}")
 # source: GitHub REST per_page maximum.
@@ -148,24 +148,25 @@ def binary(data: bytes) -> bool:
     return False
 
 
-def gh_api(args: list[str]) -> bytes:
+def gh_api(args: list[str]) -> str:
     try:
         done = subprocess.run(["gh", "api", *args], capture_output=True, timeout=GH_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired):
         raise Failed("gh", -1) from None
     if done.returncode != 0:
         raise Failed("gh", done.returncode)
-    return done.stdout
+    # A byte that is no text hides no other: a commit that holds one has not its form, a path is none of the diff.
+    return done.stdout.decode("utf-8", "replace")
 
 
 def pull_of(gh: Gh, repo: str, pr: int) -> tuple[str, str]:
     """The head of the pull request, and the commit of its base GitHub compares it with."""
-    return tuple(gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.sha"]).decode().split())
+    return tuple(gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.sha"]).split())
 
 
 def merge_base(gh: Gh, repo: str, base: str, head: str) -> str:
     """Where the head left its base, as GitHub finds it: the diff of a pull request starts there."""
-    found = gh([f"repos/{repo}/compare/{base}...{head}?per_page=1", "--jq", ".merge_base_commit.sha"]).decode().strip()
+    found = gh([f"repos/{repo}/compare/{base}...{head}?per_page=1", "--jq", ".merge_base_commit.sha"]).strip()
     if not SHA.fullmatch(found):
         raise SystemExit("the comparison of the pull request does not have the documented shape")
     return found
@@ -179,7 +180,7 @@ def listed_files(gh: Gh, repo: str, pr: int) -> list[dict]:
             "--jq",
             ".[] | {filename, previous_filename}",
         ]
-    ).decode()
+    )
     files = [json.loads(line) for line in text.splitlines() if line.strip()]
     if any(not isinstance(file, dict) or not isinstance(file.get("filename"), str) for file in files):
         raise SystemExit("the files of the pull request do not have the documented shape")

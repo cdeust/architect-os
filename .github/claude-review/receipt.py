@@ -88,7 +88,8 @@ def read_codex(env) -> str:
                     "GH_PROMPT_DISABLED": "1",
                 },
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=GH_TIMEOUT_SECONDS,
                 check=False,
             )

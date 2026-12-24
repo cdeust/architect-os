@@ -95,10 +95,12 @@ class RunsError(ValueError):
 
 
 def gh_api(args: list[str]) -> str:
+    """The answer of GitHub. A byte of it that is no text hides no other (docs/design/journal/445.md)."""
     done = subprocess.run(
         ["gh", "api", *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=True,
         timeout=GH_TIMEOUT_SECONDS,
     )
