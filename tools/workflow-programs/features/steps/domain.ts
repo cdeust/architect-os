@@ -2,13 +2,27 @@ import assert from 'node:assert/strict';
 import {
   headOf,
   isRerun,
-  pullRequestOf,
+  mainOf,
+  newestGateOf,
+  pullRequestsOf,
   repositoryOf,
   surfacesOf,
 } from '../../src/application/environment.js';
-import { EffectiveJobs, pushCoversCommit, validateRun } from '../../src/domain/gate-run.js';
+import {
+  EffectiveJobs,
+  isIntoMain,
+  placeOfGate,
+  pushCoversCommit,
+  whose,
+} from '../../src/domain/gate-run.js';
 import { type Fields, canonical, get, isEmpty, isRecord, same, show } from '../../src/domain/json.js';
-import { provedBy, receiptSubject, reviewReceiptOf, reviewSubject } from '../../src/domain/receipt.js';
+import {
+  oldSubject,
+  readReceipt,
+  receiptSubject,
+  reviewReceiptOf,
+  reviewSubject,
+} from '../../src/domain/receipt.js';
 import { PostMergeError, ShapeError } from '../../src/domain/refusal.js';
 import {
   type Judged,
@@ -17,7 +31,7 @@ import {
   isReview,
   latestOf,
   onlyVerdict,
-  reviewedHead,
+  reviewed,
   stepVerdicts,
 } from '../../src/domain/review.js';
 import { HEAD, decide, gateReceipt } from './fixtures.js';
@@ -28,7 +42,7 @@ const RUN_12 = { id: 12, run_attempt: 1 };
 
 /** Each reader of the domain, on the JSON a row gives it. */
 const READERS: Readonly<Record<string, (input: never) => unknown>> = {
-  'the reviewed head of': (run: unknown) => reviewedHead(run),
+  'the reviewed head and branch of': (run: unknown) => reviewed(run),
   'the verdict of the jobs': (jobs: unknown[]) => onlyVerdict(jobs.flatMap(stepVerdicts)),
   'whether this push run covers the head': (push: unknown) => pushCoversCommit(push, HEAD),
   'the effective jobs of attempt 2 of run 50': (rows: unknown[]) => {
@@ -36,11 +50,15 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
     for (const row of rows) jobs.add(row);
     return jobs.jobs.map((job) => get(job, 'id'));
   },
-  'the gate run': (run: unknown) => (validateRun(run, 'o/r'), 'valid'),
-  'what run 50 proved, by the receipt among': (answers: unknown) => provedBy(answers, 'o/r', RUN_50, decide),
-  'what run 50 proved, by a receipt whose proof is': (proof: unknown) =>
-    provedBy([gateReceipt({ proof })], 'o/r', RUN_50, decide),
+  'where the gate run says to look': (run: unknown) => placeOfGate(run, 'o/r'),
+  'whose gate it is for #7 of feature, when its receipt names': ([named, run]: [number | null, unknown]) =>
+    whose(run, { repository: 'o/r', head: HEAD, branch: 'feature', number: 7 }, named ?? undefined, decide),
+  'whether the pull request goes into main': (pr: unknown) => isIntoMain(pr, 'o/r'),
+  'what the receipt of run 50 says, among': (answers: unknown) => readReceipt(answers, 'o/r', RUN_50, decide),
+  'what the receipt of run 50 says, its proof being': (proof: unknown) =>
+    readReceipt([gateReceipt({ proof })], 'o/r', RUN_50, decide),
   'the receipt subject of the gate run': (run: Fields) => receiptSubject('o/r', run),
+  'the receipt subject from before of the gate run': (run: Fields) => oldSubject('o/r', run),
   'the review receipt of run 12 among': (answers: unknown) =>
     reviewReceiptOf(answers, 'o/r', RUN_12, HEAD, 7),
   'the review subject of the run': (run: Fields) => reviewSubject('o/r', run, HEAD, 7),
@@ -59,7 +77,9 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   // In a text, as a line of the log holds it.
   'what the log shows of': (value: unknown) => `${show(value)}`,
   'the repository of the step': (value: string) => repositoryOf({ GITHUB_REPOSITORY: value }),
-  'the pull request of the step': (value: string) => pullRequestOf({ PR_NUMBER: value }),
+  'the pull requests of the step': (value: string) => pullRequestsOf({ PR_NUMBERS: value }),
+  'the newest gate of the step': (value: string) => newestGateOf({ GATE: value }),
+  'the commit of main of the step': (value: string) => mainOf({ MAIN_SHA: value }),
   'the head of the step': (value: string) => headOf({ HEAD_SHA: value }),
   // A surface is a text of the step: an object is written here as rattle/surface.py writes it.
   'what decides, by the step': (step: Record<string, unknown>) => {
@@ -68,7 +88,7 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
       isRecord(value) ? canonical(value) : value,
     ]);
     const said = surfacesOf(Object.fromEntries(texts) as Record<string, string>);
-    return `run ${said.run}, proved ${said.proved}, main ${said.main}, merged ${said.merged}`.trimEnd();
+    return `run ${said.run}, main ${said.main}, merged ${said.merged}`.trimEnd();
   },
   'whether this attempt is a re-run': (value: string) => isRerun({ GITHUB_RUN_ATTEMPT: value }),
   'whether this names a review': (value: string) => isReview(value),

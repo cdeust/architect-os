@@ -1,16 +1,32 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parse } from 'yaml';
 import {
   HEAD,
+  type Json,
   MERGED,
+  MERGED_AT,
   PUSH_RUNS,
   type Scenario,
+  askedAgain,
   baseScenario,
   page,
   pullRequest,
   reviewRun,
 } from '../../tools/workflow-programs/features/steps/fixtures.js';
-import { type Played, jobsOf, mergedBy, play, postedBy, runs } from '../support/merge-chain.js';
+import {
+  type Job,
+  type Played,
+  givenTo,
+  jobsOf,
+  mergedBy,
+  play,
+  postedBy,
+  runs,
+} from '../support/merge-chain.js';
 import { Then, When, stored } from './helpers.js';
 
 /**
@@ -28,25 +44,32 @@ interface Loaded {
 const text = (world: Parameters<typeof stored>[0]): string => stored<Loaded>(world, 'workflow').text;
 
 /**
- * The jobs after the merge: close-issues, on the number of the pull request it merged, and test, which dispatches the
- * push entry of the gate on the merge commit when the job merge says the commit is to be tested. When each job runs is
- * played by verdict-check.feature.
+ * The jobs after the merge: close-issues, on the numbers of the pull requests that were merged, and test, which dispatches
+ * the push entry of the gate on each merge commit that is to be tested: those of this run, and those that the resolver
+ * found merged by a run before it. When each job runs is played by verdict-check.feature.
  */
 function assertAfterMerge(workflow: string): void {
   const job = (name: string) => workflow.split(`\n  ${name}:\n`)[1]?.split('\n    runs-on:')[0] ?? '';
   assert.ok(
-    job('close-issues').includes("needs.merge.outputs.pr_number != ''"),
+    job('close-issues').includes(
+      "&& (needs.resolve.outputs.merged_numbers != '' || needs.merge.outputs.pr_number != '')",
+    ),
     'close-issues runs without a number',
   );
-  assert.ok(job('test').includes("needs.merge.outputs.run_tests == 'true'"), 'test runs without run_tests');
+  assert.ok(
+    job('test').includes(
+      "&& (needs.resolve.outputs.untested_shas != '' || needs.merge.outputs.tested_sha != '')",
+    ),
+    'test runs without a commit',
+  );
   assert.deepEqual(
     Object.entries(jobsOf(workflow)).map(([name, { needs }]) => [name, needs]),
     [
       ['resolve', undefined],
       ['verdict', 'resolve'],
       ['merge', ['resolve', 'verdict']],
-      ['test', 'merge'],
-      ['close-issues', 'merge'],
+      ['test', ['resolve', 'merge']],
+      ['close-issues', ['resolve', 'merge']],
       ['decide-again', ['resolve', 'verdict', 'merge', 'test', 'close-issues']],
     ],
     'the jobs of the chain do not follow one another as decided',
@@ -57,7 +80,7 @@ Then('its jobs after the merge run on what the merge wrote, and on nothing else'
   assertAfterMerge(text(this));
 });
 
-/** The job test of pipeline-after-merge.yml, as GitHub would run it: one dispatch of gate-push.yml on main. */
+/** The job test of pipeline-after-merge.yml, as GitHub would run it: a dispatch of gate-push.yml on main for each commit. */
 const TEST_JOB = [
   '    permissions:',
   '      actions: write',
@@ -65,11 +88,13 @@ const TEST_JOB = [
   '      - name: Dispatch the gate on the merge commit',
   '        env:',
   '          GH_TOKEN: ${{ github.token }}',
-  '          TESTED_SHA: ${{ needs.merge.outputs.tested_sha }}',
+  '          TESTED_SHAS: ${{ needs.resolve.outputs.untested_shas }} ${{ needs.merge.outputs.tested_sha }}',
   '        run: |',
   '          set -euo pipefail',
-  "          printf '%s' \"$TESTED_SHA\" | grep -Eqx '[0-9a-f]{40}'",
-  '          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$TESTED_SHA"',
+  '          for sha in $TESTED_SHAS; do',
+  '            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]',
+  '            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$sha"',
+  '          done',
   '',
 ].join('\n');
 
@@ -89,11 +114,55 @@ Then(
   },
 );
 
+/** The step of the job test run by bash as GitHub runs it, with a `gh` that prints what it is asked. */
+When('its job test is given the commits {string}', function (commits: string) {
+  const { steps } = jobsOf(text(this))['test'] as Job;
+  const directory = mkdtempSync(join(tmpdir(), 'merge-test-'));
+  try {
+    writeFileSync(join(directory, 'gh'), '#!/bin/bash\necho "$@"\n', { mode: 0o755 });
+    const { status, stdout } = spawnSync('bash', ['-e', '-c', steps?.[0]?.run as string], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${directory}:${process.env['PATH'] ?? ''}`,
+        GITHUB_REPOSITORY: 'o/r',
+        TESTED_SHAS: commits,
+      },
+    });
+    this.state['dispatched'] = {
+      status,
+      commits: stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((asked) => /^api --method POST (.*) -f ref=main -f inputs\[sha\]=(.*)$/.exec(asked)?.slice(1)),
+    };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+Then('it ends with {int} and dispatched the gate on {string}', function (code: number, commits: string) {
+  const path = 'repos/o/r/actions/workflows/gate-push.yml/dispatches';
+  assert.deepEqual(stored(this, 'dispatched'), {
+    status: code,
+    commits: commits
+      .split(' ')
+      .filter(Boolean)
+      .map((commit) => [path, commit]),
+  });
+});
+
 const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
   'without the job test': (yaml) =>
     yaml.replace(/\n {2}test:\n[\s\S]*?(?=\n {2}# GitHub does not close)/, '\n'),
   'whose test runs whatever the resolver wrote': (yaml) =>
-    yaml.replace("\n      && needs.merge.outputs.run_tests == 'true'", ''),
+    yaml.replace(
+      "\n      && (needs.resolve.outputs.untested_shas != '' || needs.merge.outputs.tested_sha != '')",
+      '',
+    ),
+  'whose test leaves the commits of a lost run': (yaml) =>
+    yaml.replace('TESTED_SHAS: ${{ needs.resolve.outputs.untested_shas }} ', () => 'TESTED_SHAS: '),
+  'whose test and issues follow the merge alone': (yaml) =>
+    yaml.replaceAll('    needs: [resolve, merge]\n', '    needs: merge\n'),
   'whose test dispatches the pull-request entry': (yaml) =>
     yaml.replace('actions/workflows/gate-push.yml/dispatches', 'actions/workflows/gate.yml/dispatches'),
   'whose test dispatches another branch': (yaml) =>
@@ -104,7 +173,7 @@ const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
       '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Dispatch the gate',
     ),
   'whose test takes the commit unchecked': (yaml) =>
-    yaml.replace("          printf '%s' \"$TESTED_SHA\" | grep -Eqx '[0-9a-f]{40}'\n", ''),
+    yaml.replace('            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]\n', ''),
 };
 
 Then('a copy of pipeline-after-merge.yml {} is rejected', function (kind: string) {
@@ -207,7 +276,13 @@ Then('a review workflow {} is rejected by the rule of the verdict', function (ki
 
 const OLDER = '2'.repeat(40);
 const OPEN_PR = pullRequest();
-const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
+const MERGED_PR = {
+  ...OPEN_PR,
+  state: 'closed',
+  merged: true,
+  merged_at: MERGED_AT,
+  merge_commit_sha: MERGED,
+};
 /** A review run of the head given; its title names what it reviewed. */
 const reviewOf = (id: number, head = HEAD, changed: Record<string, unknown> = {}) => ({
   ...reviewRun(id, { display_title: `PR Review feature ${head}`, ...changed }),
@@ -270,12 +345,12 @@ const mainRun = (
 ) => ({ event, path, head_sha: MERGED, head_branch: 'main', status, conclusion });
 
 /** Claude approves this head, and GitHub lists these reviews of the pull request. */
-const decided = (decisions: object[], pr: object = OPEN_PR) => ({
+const decided = (decisions: object[], pr: Json = OPEN_PR) => ({
   pr,
   answers: reviewed([[reviewOf(11), verdictJobs(['Verdict approve'])]], decisions),
 });
 
-const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> }> = {
+const SITUATIONS: Record<string, { pr: Json; answers: Record<string, unknown> }> = {
   // The approval of the owner (journal, §404): the last decision of that account, on this head.
   'nobody reviewed on GitHub': decided([]),
   'the owner approved an older head': decided([decision({ commit_id: OLDER })]),
@@ -407,12 +482,17 @@ const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> 
   },
 };
 
-/** The run of the chain that a completed gate starts, on what GitHub answers in the situation. */
+/**
+ * The run of the chain that a completed gate starts, on what GitHub answers in the situation; for a pull request that a
+ * run before it merged, the one that `decide-again` starts with the number of that gate.
+ */
 async function meet(workflow: string, situation: string): Promise<Played> {
   const given = SITUATIONS[situation];
   assert.ok(given !== undefined, `no situation named "${situation}"`);
   const scenario: Scenario = baseScenario();
-  Object.assign(scenario.answers, given.answers, { 'GET /repos/o/r/pulls/7': given.pr });
+  if (given.pr['merged'] === true) scenario.event = askedAgain('50');
+  scenario.pulls = [given.pr];
+  Object.assign(scenario.answers, given.answers);
   return play(workflow, scenario);
 }
 
@@ -430,19 +510,19 @@ Then('the resolver waits with the notice {string}', function (notice: string) {
 
 Then('the chain posts {string} and merges nothing', function (posts: string) {
   const played = stored<Played>(this, 'played');
-  assert.deepEqual([postedBy(played), mergedBy(played)], [posts, false]);
+  assert.deepEqual([postedBy(played), mergedBy(played)], [posts, 'none']);
 });
 
 Then(
   'the chain merges with the head it checked pinned, and asks for the test of the merge commit',
   function () {
     const played = stored<Played>(this, 'played');
-    assert.ok(mergedBy(played), 'the chain asked for no merge');
+    assert.equal(mergedBy(played), '#7');
     assert.deepEqual(played.done['merge'], {
       result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: 'true', pr_number: '7', again: '', settled: '' },
+      outputs: { tested_sha: MERGED, pr_number: '7', again: '', settled: '' },
     });
-    assert.ok(played.ran.includes('test'), 'the job test did not run');
+    assert.equal(givenTo(played, 'test', 'TESTED_SHAS'), MERGED);
   },
 );
 
@@ -450,11 +530,10 @@ Then(
   'the chain of the merged pull request asks for the test of its commit: {string}',
   function (wanted: string) {
     const played = stored<Played>(this, 'played');
-    assert.deepEqual(played.done['merge'], {
-      result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: wanted, pr_number: '7', again: '', settled: '' },
-    });
-    assert.deepEqual([played.ran.includes('test'), mergedBy(played)], [wanted === 'true', false]);
+    assert.deepEqual(
+      [givenTo(played, 'test', 'TESTED_SHAS'), givenTo(played, 'close-issues', 'PR_NUMBERS'), mergedBy(played)],
+      [wanted === 'true' ? MERGED : 'none', '7', 'none'],
+    );
   },
 );
 
@@ -487,6 +566,11 @@ const WAKING_RUNS: Record<string, Record<string, unknown>> = {
     display_title: REVIEW_RUN_NAME,
     event: 'workflow_run',
     conclusion: 'failure',
+  },
+  'a cancelled run of the gate on a pull request': {
+    name: 'gate',
+    event: 'pull_request',
+    conclusion: 'cancelled',
   },
   'a successful run started by a push': { name: 'gate', event: 'push', conclusion: 'success' },
   'a cancelled run of the review, named by its title': {

@@ -10,12 +10,13 @@ import {
   list,
   repositoryName,
 } from '#workflow-programs/domain/json.js';
+import type { Place } from '#workflow-programs/domain/gate-run.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 
 export const REVIEW_PATH = '.github/workflows/claude-review.yml';
 export const REVIEW_EVENT = 'workflow_run';
 export const REVIEW_BRANCH = 'main';
-const REVIEW_TITLE = /^PR Review \S+ ([0-9a-f]{40})$/;
+const REVIEW_TITLE = /^PR Review (\S+) ([0-9a-f]{40})$/;
 export const VERDICT_JOB = 'Claude review verdict';
 const VERDICT_STEPS: ReadonlyMap<unknown, Verdict> = new Map([
   ['Verdict approve', 'approve'],
@@ -26,12 +27,12 @@ export type Verdict = 'approve' | 'block';
 
 /**
  * The name of the artifact each review leaves of the head it reviews, by which its run is found (journal 435). Any run
- * can leave one of that name: `reviewedHead` decides what the run it names is.
+ * can leave one of that name: `reviewed` decides what the run it names is.
  */
 export const filedUnder = (head: string): string => `claude-review-of-${head}`;
 
-/** The head commit a run of the default branch's review file reviewed, or undefined for any other run. */
-export function reviewedHead(run: unknown): string | undefined {
+/** The commit that a run of the default branch's review file reviewed, and its branch; undefined for any other run. */
+export function reviewed(run: unknown): Place | undefined {
   if (
     get(run, 'path') !== REVIEW_PATH ||
     get(run, 'event') !== REVIEW_EVENT ||
@@ -40,21 +41,22 @@ export function reviewedHead(run: unknown): string | undefined {
     return undefined;
   }
   const title = get(run, 'display_title');
-  return typeof title === 'string' ? REVIEW_TITLE.exec(title)?.[1] : undefined;
+  const [, branch, head] = (typeof title === 'string' && REVIEW_TITLE.exec(title)) || [];
+  return branch === undefined || head === undefined ? undefined : { head, branch };
 }
 
 /**
- * The head a completed review run reviewed. A review that failed or was cancelled names one too: a block counts once its
+ * What a completed review run reviewed. A review that failed or was cancelled names one too: a block counts once its
  * step is marked, whatever the run ends in (journal 407).
  */
-export function headOfReview(review: Fields, repository: string): string {
-  const head = reviewedHead(review);
+export function placeOfReview(review: Fields, repository: string): Place {
+  const place = reviewed(review);
   demand(
-    head !== undefined && get(review, 'status') === 'completed',
+    place !== undefined && get(review, 'status') === 'completed',
     "merge held: the review that woke the resolver is not a completed run of the default branch's file",
   );
   demand(repositoryName(review, 'head_repository') === repository, 'source head repository differs');
-  return head;
+  return place;
 }
 
 /**

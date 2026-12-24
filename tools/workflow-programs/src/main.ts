@@ -99,7 +99,10 @@ async function program(
   }
 }
 
-/** The job `resolve`: the decision on the pull request of the run that woke it; what holds the merge is a notice. */
+/** Pull requests as a line of the log names them. */
+const named = (numbers: string | undefined): string => `PR ${String(numbers).replaceAll(/\d+/g, '#$&')}`;
+
+/** The job `resolve`: the decision on the commit of the run that woke it; what holds the merge is a notice. */
 export function runResolve(dependencies: ProgramDependencies): Promise<number> {
   return program(
     dependencies,
@@ -117,12 +120,18 @@ export function runResolve(dependencies: ProgramDependencies): Promise<number> {
         log: dependencies.stdout,
         policy: dependencies.policy ?? RECEIPT_POLICY,
         repository,
+        rerun: isRerun(environment),
+        handOn: (outputs, words) => {
+          write(dependencies, outputs);
+          dependencies.stdout(`${named(outputs['merged_numbers'])}: ${words}`);
+        },
       });
+      if (decision === undefined) return 0;
       write(dependencies, decision);
       dependencies.stdout(
         decision['decision'] === 'block' || decision['merge'] === 'false'
           ? `::notice title=Merge not made::${String(decision['reason'])}`
-          : `PR #${String(decision['pr_number'])}: ${String(decision['reason'])}; head ${String(decision['head_sha'])}`,
+          : `${named(decision['pr_numbers'])}: ${String(decision['reason'])}; head ${String(decision['head_sha'])}`,
       );
       return 0;
     },
@@ -147,16 +156,18 @@ export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
   });
 }
 
-/** The job `merge`: the merge, its head pinned, an already merged pull request passed on, or a decision to take again. */
+/** The job `merge`: the merge of the first pull request that nothing holds, its head pinned, or a decision to take again. */
 export function runMerge(dependencies: ProgramDependencies): Promise<number> {
   return program(dependencies, 'merge', { words: MERGE_WAITING, title: 'Merge not made' }, async () => {
     const forge = client(dependencies, 'GH_TOKEN');
-    const result = await merge(dependencies.environment, forge, dependencies.decide);
+    const { environment, verifier, decide, stdout } = dependencies;
+    const repository = repositoryOf(environment);
+    const result = await merge(environment, { forge, repository, verifier, decide, log: stdout });
     write(dependencies, result);
     dependencies.stdout(
-      result['again'] === 'true'
+      result['tested_sha'] === undefined
         ? `::notice title=Merge not made::${String(result['reason'])}`
-        : `PR #${String(result['pr_number'])}: ${String(result['reason'])}; SHA ${String(result['tested_sha'])}`,
+        : `${named(result['pr_number'])}: ${String(result['reason'])}; SHA ${result['tested_sha']}`,
     );
     return 0;
   });

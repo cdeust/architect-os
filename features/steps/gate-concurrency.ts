@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { gateRun } from '../../tools/workflow-programs/features/steps/fixtures.js';
-import { validateRun } from '../../tools/workflow-programs/src/domain/gate-run.js';
+import { placeOfGate } from '../../tools/workflow-programs/src/domain/gate-run.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
 import { pushEntry, writePushEntry } from '../support/gate-push-entry.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
@@ -54,15 +54,15 @@ interface Gate {
   workflows: Record<string, string>;
   /** The workflow the target description of this repository requires (`requires.ci.workflow`). */
   delivered: unknown;
-  /** Whether the resolver that `pipeline-after-merge.yml` starts takes a green run of this file, under this name. */
+  /** Whether the resolver that `pipeline-after-merge.yml` starts takes a run of this file. */
   takes: Takes;
 }
-type Takes = (file: string, name: unknown) => boolean;
+type Takes = (file: string) => boolean;
 
 /** The rule of the resolver itself, called: its text would be another text on the copy the mutation tool makes. */
-const takes: Takes = (file, name) => {
+const takes: Takes = (file) => {
   try {
-    validateRun(gateRun({ path: `${WORKFLOWS}/${file}`, name }), 'o/r');
+    placeOfGate(gateRun({ path: `${WORKFLOWS}/${file}` }), 'o/r');
     return true;
   } catch (error) {
     if (error instanceof PostMergeError) return false;
@@ -195,10 +195,8 @@ function assertGateEntries(gate: Gate): void {
     `${RESOLVER} is not woken by the pull-request entry alone`,
   );
   assert.ok(
-    gate.takes(PULL_REQUEST_ENTRY, entry['name']) &&
-      !gate.takes(PUSH_ENTRY, entry['name']) &&
-      !gate.takes(PULL_REQUEST_ENTRY, push['name']),
-    `${RESOLVER} does not read the pull-request entry alone, by its file and by its name`,
+    gate.takes(PULL_REQUEST_ENTRY) && !gate.takes(PUSH_ENTRY),
+    `${RESOLVER} does not read the pull-request entry alone, by its file`,
   );
 
   // Both entries call the same jobs and report gate-linux and gate-macos as jobs of their own run (each repeats the
@@ -454,10 +452,9 @@ const FAULTS: Record<string, (root: string) => void> = {
 
 /** Each resolver that takes other runs than those of the pull-request entry. */
 const OTHER_RESOLVERS: Record<string, Takes> = {
-  'the resolver reads the runs of the push entry': (file, name) =>
-    file === PUSH_ENTRY && name === 'gate-push',
-  'the resolver reads the runs of both entries': (_file, name) => name === 'gate',
-  'the resolver reads the pull-request entry under any name': (file) => file === PULL_REQUEST_ENTRY,
+  'the resolver reads the runs of the push entry': (file) => file === PUSH_ENTRY,
+  'the resolver reads the runs of both entries': (file) => [PULL_REQUEST_ENTRY, PUSH_ENTRY].includes(file),
+  'the resolver reads the runs of neither entry': () => false,
 };
 
 /** What a copy may add without being refused: groups of other names, in both forms, at both levels, in both extensions. */

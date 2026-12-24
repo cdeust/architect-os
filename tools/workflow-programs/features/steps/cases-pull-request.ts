@@ -1,8 +1,9 @@
 // The cases on the pull request read again and the review runs of its head.
 
-import { block, byReview, merged, refused, withPr, withoutField } from './changes.js';
+import { block, byReview, merged, mergedBefore, refused, withPr, withoutField } from './changes.js';
 import {
   GATE_JOBS,
+  GATE_LIST,
   HEAD,
   JOBS_OF,
   MERGED,
@@ -13,7 +14,11 @@ import {
   filedReviews,
   REVIEW_PREDICATE,
   type Scenario,
+  WOKEN,
+  askedAgain,
   gateRun,
+  gateWoken,
+  headOn,
   page,
   reviewReceipt,
   reviewRun,
@@ -35,11 +40,11 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
   },
   'an approval woken by its review': byReview,
   'a merged pull request': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-    s.event = { repository: { full_name: 'o/r' }, workflow_run: gateRun({ pull_requests: [] }) };
+    s.pulls = [merged()];
   },
-  'a merged pull request already tested on main': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
+  'a merge of a run before this one': (s) => mergedBefore(s),
+  'a merge of a run before this one, already tested on main': (s) => {
+    mergedBefore(s);
     // The first row of a full page covers the commit: the next page is never read.
     s.answers[PUSH_RUNS] = {
       workflow_runs: [
@@ -55,16 +60,39 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
       ],
     };
   },
-  'a merged pull request whose push run judges nothing': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
+  'a merge of a run before this one, whose push run judges nothing': (s) => {
+    mergedBefore(s);
     s.answers[PUSH_RUNS] = { workflow_runs: [{ event: 'schedule' }] };
   },
-  'a merged pull request whose review woke the resolver': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-    byReview(s);
+  'a merge of a run before this one, whose gate and review cannot be read': (s) => {
+    mergedBefore(s);
+    s.answers[GATE_LIST] = refused;
+    s.answers[GATE_JOBS] = refused;
+    s.answers[REVIEWS] = refused;
+    s.receipts = {};
   },
-  'a merged pull request whose merge commit is short': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = { ...merged(), merge_commit_sha: 'abc' };
+  'a merge of a run before this one, that a review woke': (s) => {
+    mergedBefore(s);
+    s.event = askedAgain('12');
+  },
+  'a merge of a run before this one, that the approval woke': (s) => {
+    mergedBefore(s);
+    s.event = askedAgain('70');
+  },
+  'a merge of an earlier attempt of this run': (s) => {
+    mergedBefore(s);
+    s.event = gateWoken();
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+  },
+  'a merge in the second when the run that woke an earlier one began': (s) =>
+    mergedBefore(s, { merged_at: WOKEN }),
+  'a merge from before the run that woke an earlier one began': (s) =>
+    mergedBefore(s, { merged_at: '2026-12-01T09:59:59Z' }),
+  'a merge of a run before this one, whose commit GitHub does not say yet': (s) =>
+    mergedBefore(s, { merge_commit_sha: null }),
+  'a merge of a run before this one, given a run that does not say when it began': (s) => {
+    mergedBefore(s);
+    s.gates = [gateRun({ created_at: null })];
   },
   'a draft': (s) => withPr(s, { draft: true }),
   'a draft that blocks': (s) => {
@@ -85,13 +113,24 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
   'a pull request without its labels': (s) => withoutField(s, 'labels'),
   'a label without its name': (s) => withPr(s, { labels: [{ id: 1 }] }),
   'labels that are not a list': (s) => withPr(s, { labels: 'hold' }),
-  'a head that moved': (s) => withPr(s, { head: { sha: '2'.repeat(40), repo: { full_name: 'o/r' } } }),
-  'a head of a fork': (s) => withPr(s, { head: { sha: HEAD, repo: { full_name: 'fork/r' } } }),
+  'a head that moved': (s) => withPr(s, { head: headOn({ sha: '2'.repeat(40) }) }),
+  'a head of a fork': (s) => withPr(s, { head: headOn({ repo: { full_name: 'fork/r' } }) }),
   'a base of another branch': (s) => withPr(s, { base: { ref: 'next', repo: { full_name: 'o/r' } } }),
   'a base of another repository': (s) => withPr(s, { base: { ref: 'main', repo: { full_name: 'x/r' } } }),
   'a head that is null': (s) => withPr(s, { head: null }),
   'a pull request refused': (s) => {
     s.answers['GET /repos/o/r/pulls/7'] = refused;
+  },
+  'pull requests that cannot be listed': (s) => {
+    s.answers[page('/pulls?state=open&base=main&head=o:feature')] = refused;
+  },
+  'a block whose pull requests cannot be listed': (s) => {
+    block(s);
+    s.answers[page('/pulls?state=open&base=main&head=o:feature')] = refused;
+  },
+  'a block with no open pull request': (s) => {
+    block(s);
+    s.pulls = [];
   },
   'no review run': (s) => {
     Object.assign(

@@ -16,7 +16,7 @@ import {
   filedUnder,
   latestOf,
   onlyVerdict,
-  reviewedHead,
+  reviewed,
   stepVerdicts,
 } from '#workflow-programs/domain/review.js';
 
@@ -69,7 +69,7 @@ export async function latestReview(forge: Forge, head: string, repository: strin
   const judged: Judged[] = [];
   for (const id of ids) {
     const run = await forge.request('GET', `${prefix}/actions/runs/${String(id)}`);
-    if (reviewedHead(run) !== head) continue;
+    if (reviewed(run)?.head !== head) continue;
     judged.push({ run: run as Fields, verdict: await verdictOf(forge, prefix, run as Fields) });
   }
   demand(judged.length > 0, 'merge held: no Claude review ran on this head');

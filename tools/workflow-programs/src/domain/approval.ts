@@ -1,18 +1,18 @@
 // The approval of the code owner, the repository owner (.github/CODEOWNERS), and the notice that says one was given
 // (docs/design/journal/404.md). It holds a merge, never a check: the check states the gate and the review.
 import { type Fields, get, isEmpty, repositoryName } from '#workflow-programs/domain/json.js';
-import { FORK, fullSha } from '#workflow-programs/domain/gate-run.js';
+import { FORK, type Place, branchOf, fullSha } from '#workflow-programs/domain/gate-run.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 
 const APPROVAL_PATH = '.github/workflows/owner-approval.yml';
 export const APPROVAL_EVENT = 'pull_request_review';
 
 /**
- * The head commit of the notice of an approval. GitHub serves the event pull_request_review from the merge commit of
+ * The head commit of the notice of an approval, and its branch. GitHub serves the event pull_request_review from the merge commit of
  * the pull request, so the run is one of the pull request's own file: it says when to look, and nothing else. Its head
- * commit is GitHub's; the gate, the review and the approval of that head are read by the API.
+ * commit and its branch are GitHub's; the gate, the review and the approval of that head are read by the API.
  */
-export function headOfNotice(notice: Fields, repository: string): string {
+export function placeOfNotice(notice: Fields, repository: string): Place {
   demand(
     get(notice, 'path') === APPROVAL_PATH &&
       get(notice, 'event') === APPROVAL_EVENT &&
@@ -21,7 +21,7 @@ export function headOfNotice(notice: Fields, repository: string): string {
     'merge held: the run that woke the resolver is not a completed notice of an approval',
   );
   demand(repositoryName(notice, 'head_repository') === repository, FORK);
-  return fullSha(get(notice, 'head_sha'));
+  return { head: fullSha(get(notice, 'head_sha')), branch: branchOf(notice) };
 }
 
 /**

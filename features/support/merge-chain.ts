@@ -5,6 +5,7 @@ import {
   HEAD,
   MERGED,
   decide,
+  gitHub,
 } from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { type ReceiptPolicy, RECEIPT_POLICY } from '../../tools/workflow-programs/src/domain/receipt.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
@@ -184,6 +185,8 @@ const pickConclusion = (body: unknown): { conclusion: unknown } => ({
 export const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA" "$GITHUB_SHA"';
 const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
+const ONE_PULL = /^\/repos\/o\/r\/pulls\/\d+$/;
+
 /** Runs the program a job names, in process, with the variables of its step. */
 export async function runNamed(
   program: string,
@@ -202,10 +205,10 @@ export async function runNamed(
     waits: [],
   };
   let now = Date.UTC(2026, 11, 24);
-  const forge = new MemoryForge(scenario.answers);
+  const forge = new MemoryForge({ ...gitHub(scenario), ...scenario.answers });
   const attestation = new MemoryAttestation(scenario.receipts);
-  // GitHub gives the pull request as merged once it answered the merge.
-  let merged = false;
+  // GitHub gives a pull request as merged, by the commit it answered, once it answered its merge.
+  let merged = { by: '', sha: MERGED };
   ran.code = await runProgram({
     operands: [program],
     environment,
@@ -214,10 +217,10 @@ export async function runNamed(
         ran.calls.push(`${token} ${method} ${path}`);
         if (method !== 'GET') ran.writes.push({ token, call: `${method} ${path}`, body });
         const answer = await forge.request(method, path, body);
-        if (method === 'PUT') merged = true;
+        if (method === 'PUT') merged = { by: path, sha: (answer as { sha: string }).sha };
         if (method === 'POST') return { ...(answer as object), ...pickConclusion(body) };
-        return merged && method === 'GET' && path === '/repos/o/r/pulls/7'
-          ? { ...(answer as object), merged: true, merge_commit_sha: MERGED }
+        return method === 'GET' && ONE_PULL.test(path) && merged.by === `${path}/merge`
+          ? { ...(answer as object), merged: true, merge_commit_sha: merged.sha }
           : answer;
       },
     }),
@@ -254,23 +257,25 @@ const outputsOf = (text: string): Record<string, string> =>
 /** What GitHub gives a job of the jobs it needs, as the text of one variable. */
 const ALL_NEEDS = 'toJSON(needs)';
 
-/** The value of `${{ path }}`, for the paths these jobs read; the text itself when it holds no expression. */
+/** A text with the value of each `${{ path }}` in it, for the paths these jobs read. */
 function expression(text: string, read: (path: string) => string | undefined): string {
-  const path = /^\$\{\{ ([a-z_.-]+|toJSON\(needs\)) \}\}$/i.exec(text)?.[1];
-  if (path === undefined) {
-    assert.ok(!text.includes('${{'), `an expression this scenario cannot read: ${text}`);
-    return text;
-  }
-  const value = read(path);
-  assert.notEqual(value, undefined, `an expression this scenario cannot read: ${text}`);
-  return value as string;
+  const unread = (): never => assert.fail(`an expression this scenario cannot read: ${text}`);
+  const valued = text.replace(
+    /\$\{\{ ([a-z_.-]+|toJSON\(needs\)) \}\}/gi,
+    (_, path: string) => read(path) ?? unread(),
+  );
+  return valued.includes('${{') ? unread() : valued;
 }
 
-/** What a run of the chain did: the jobs that ran, what each program did, and how each job ended. */
+/**
+ * What a run of the chain did: the jobs that ran, what each program did, how each job ended, and the variables that the
+ * step of each job without a program was given.
+ */
 export interface Played {
   ran: string[];
   done: Results;
   programs: Record<string, Ran>;
+  given: Record<string, Record<string, string>>;
 }
 
 const STEP_OUTPUT = /^steps\.([a-z]+)\.outputs\.([a-z_]+)$/;
@@ -300,6 +305,7 @@ export async function play(
   stopped: Readonly<Record<string, Stopped>> = {},
 ): Promise<Played> {
   const programs: Record<string, Ran> = {};
+  const variables: Record<string, Record<string, string>> = {};
   const runner = Object.fromEntries(
     Object.entries(scenario.environment).filter(([name]) => name.startsWith('GITHUB_')),
   );
@@ -309,13 +315,13 @@ export async function play(
     const end = stopped[name];
     if (end === 'cancelled') return { result: end, outputs: {} };
     const started = (job.steps ?? []).find((step) => end !== undefined || COMMAND.test(step.run ?? ''));
-    if (started === undefined) return { result: 'success', outputs: {} };
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
     const inGit = (job.steps ?? []).find((step) => step.run === MERGED_IN_GIT);
     if (inGit !== undefined)
       stepOutputs[inGit.id ?? ''] = holds(inGit.if ?? '', needsOf(job), github, results)
         ? {
             run_surface: scenario.environment['RUN_SURFACE'] ?? '',
+            main_sha: scenario.environment['MAIN_SHA'] ?? '',
             main_surface: scenario.environment['MAIN_SURFACE'] ?? '',
             merged_surface: scenario.environment['MERGED_SURFACE'] ?? '',
           }
@@ -332,6 +338,10 @@ export async function play(
     };
     const readAll = (texts: Record<string, string> = {}): Record<string, string> =>
       Object.fromEntries(Object.entries(texts).map(([key, value]) => [key, expression(value, read)]));
+    if (started === undefined) {
+      variables[name] = readAll((job.steps ?? []).find((step) => step.env !== undefined)?.env);
+      return { result: 'success', outputs: {} };
+    }
     if (end !== undefined) {
       stepOutputs[started.id ?? ''] = outputsOf(end.wrote);
       return { result: 'failure', outputs: readAll(job.outputs) };
@@ -343,7 +353,7 @@ export async function play(
     stepOutputs[started.id ?? ''] = outputsOf(did.outputs);
     return { result: did.code === 0 ? 'success' : 'failure', outputs: readAll(job.outputs) };
   });
-  return { ran, done, programs };
+  return { ran, done, programs, given: variables };
 }
 
 /** The start of a new run of the chain. */
@@ -360,21 +370,26 @@ export function postedBy({ programs }: Played): string {
   return posts.map(({ body }) => (body as { conclusion: string }).conclusion).join(' ') || 'nothing';
 }
 
-/** Whether the chain merged: one merge at most, asked with the token of the job, its head pinned. */
-export function mergedBy({ programs }: Played): boolean {
+/** The pull request that the chain merged, or none: one merge at most, asked with the token of the job, its head pinned. */
+export function mergedBy({ programs }: Played): string {
   const merges = Object.values(programs)
     .flatMap((ran) => ran.writes)
     .filter(({ call }) => call.startsWith('PUT '));
-  if (merges.length === 0) return false;
+  if (merges.length === 0) return 'none';
+  const number = /^PUT \/repos\/o\/r\/pulls\/(\d+)\/merge$/.exec(merges[0]?.call as string)?.[1];
   assert.deepEqual(merges, [
     {
       token: 'job-token',
-      call: 'PUT /repos/o/r/pulls/7/merge',
+      call: `PUT /repos/o/r/pulls/${number}/merge`,
       body: { sha: HEAD, merge_method: 'squash' },
     },
   ]);
-  return true;
+  return `#${number}`;
 }
+
+/** The words that a job after the merge was given by one variable of its step, or `none` when it did not run. */
+export const givenTo = ({ given }: Played, job: string, variable: string): string =>
+  given[job]?.[variable]?.trim() ?? 'none';
 
 /** The new run that the chain started: its number and the wait before it, or `none`. One at most, on the file of main. */
 export function startedBy({ programs }: Played): string {

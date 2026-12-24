@@ -20,6 +20,7 @@ import {
   chain,
   contextOf,
   copyWith,
+  givenTo,
   jobsOf,
   mergedBy,
   play,
@@ -63,12 +64,6 @@ const programs = (more = ''): Step[] => [
 ];
 const start = (program: string): string => `node tools/workflow-programs/src/cli.ts ${program}`;
 const resolved = (output: string): string => `\${{ needs.resolve.outputs.${output} }}`;
-const DECIDED = {
-  DECISION: resolved('decision'),
-  PR_NUMBER: resolved('pr_number'),
-  HEAD_SHA: resolved('head_sha'),
-  REVIEW: resolved('review'),
-};
 const written = (step: string, names: string[]): Record<string, string> =>
   Object.fromEntries(names.map((name) => [name, `\${{ steps.${step}.outputs.${name} }}`]));
 
@@ -83,18 +78,18 @@ const SHAPES: Record<string, Job> = {
     outputs: written('resolve', [
       'decision',
       'merge',
-      'pr_number',
+      'pr_numbers',
       'head_sha',
       'review',
-      'proved_surface',
-      'tested_sha',
-      'run_tests',
+      'gate',
+      'merged_numbers',
+      'untested_shas',
       'settled',
     ]),
     steps: [
       ...programs(),
       {
-        name: 'Decide on the pull request of the completed run',
+        name: 'Decide on the commit of the completed run and on its pull requests',
         id: 'resolve',
         env: { GH_TOKEN: '${{ github.token }}' },
         run: start('resolve'),
@@ -105,7 +100,7 @@ const SHAPES: Record<string, Job> = {
     needs: 'resolve',
     'timeout-minutes': 5,
     environment: 'verdict',
-    permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
+    permissions: { contents: 'read', actions: 'read' },
     outputs: written('post', ['posted', 'settled']),
     steps: [
       ...programs(),
@@ -125,7 +120,9 @@ const SHAPES: Record<string, Job> = {
         env: {
           GH_TOKEN: '${{ github.token }}',
           CHECKS_TOKEN: '${{ steps.token.outputs.token }}',
-          ...DECIDED,
+          DECISION: resolved('decision'),
+          HEAD_SHA: resolved('head_sha'),
+          REVIEW: resolved('review'),
         },
         run: start('verdict'),
       },
@@ -135,29 +132,31 @@ const SHAPES: Record<string, Job> = {
     needs: ['resolve', 'verdict'],
     concurrency: { group: 'merge-into-main', queue: 'max' },
     'timeout-minutes': 5,
-    permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
-    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number', 'again', 'settled']),
+    permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read', attestations: 'read' },
+    outputs: written('merge', ['tested_sha', 'pr_number', 'again', 'settled']),
     steps: [
       ...programs('/rattle/surface.py\n'),
       {
         name: 'Merge the head into main as it is now, in git alone',
         id: 'merged',
-        if: "needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1",
+        if: 'github.run_attempt == 1',
         env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: resolved('head_sha') },
         run: MERGED_IN_GIT,
       },
       {
-        name: 'Merge the pull request, its head pinned',
+        name: 'Merge the first pull request that nothing holds, its head pinned',
         id: 'merge',
         env: {
           GH_TOKEN: '${{ github.token }}',
-          ...DECIDED,
+          DECISION: resolved('decision'),
+          PR_NUMBERS: resolved('pr_numbers'),
+          HEAD_SHA: resolved('head_sha'),
+          REVIEW: resolved('review'),
+          GATE: resolved('gate'),
           RUN_SURFACE: '${{ steps.merged.outputs.run_surface }}',
-          PROVED_SURFACE: resolved('proved_surface'),
+          MAIN_SHA: '${{ steps.merged.outputs.main_sha }}',
           MAIN_SURFACE: '${{ steps.merged.outputs.main_surface }}',
           MERGED_SURFACE: '${{ steps.merged.outputs.merged_surface }}',
-          TESTED_SHA: resolved('tested_sha'),
-          RUN_TESTS: resolved('run_tests'),
         },
         run: start('merge'),
       },
@@ -199,7 +198,7 @@ const EXTRA = "      - name: Another step\n        run: 'true'\n";
 const MINT_STEP = '      - name: Mint the installation token, checks only\n';
 const POST_STEP = '      - name: Post the check of the verdict\n';
 const VERDICT_RIGHTS =
-  '      contents: read # the checkout\n      pull-requests: read # the pull request\n      actions: read';
+  '      contents: read # the checkout\n      actions: read # the review runs of the head and their jobs\n';
 
 /** The step of each job that says how the job ended. */
 const STEP_OF: Record<string, string> = { resolve: 'resolve', verdict: 'post', merge: 'merge' };
@@ -236,16 +235,16 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     return yaml.slice(0, at) + yaml.slice(yaml.indexOf('\n', at) + 1);
   },
   'may write the contents': once('contents: read # the checkout', 'contents: write # the checkout'),
+  // The job verdict reads no pull request: the one of merge comes second.
   'may write the pull requests': (yaml, job) =>
-    job === 'resolve'
-      ? copyWith(yaml, 'pull-requests: read #', 'pull-requests: write #')
-      : copyWith(yaml, 'pull-requests: read #', 'pull-requests: write #', ORDER[job]),
+    copyWith(yaml, 'pull-requests: read #', 'pull-requests: write #', job === 'resolve' ? 1 : 2),
   'names no environment': once('    environment: verdict\n', ''),
   'runs in another environment': once('    environment: verdict\n', '    environment: delivery\n'),
   'may write the runs of the workflows': once(
     VERDICT_RIGHTS,
     VERDICT_RIGHTS.replace('actions: read', 'actions: write'),
   ),
+  'may read the pull requests': once(VERDICT_RIGHTS, `${VERDICT_RIGHTS}      pull-requests: read\n`),
   'mints with the action at a tag': once(MINT, 'actions/create-github-app-token@v3'),
   'mints a token that may write the contents': once(
     '          permission-checks: write\n',
@@ -285,9 +284,17 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'GH_TOKEN: ${{ github.token }}\n          DECISION:',
     'GH_TOKEN: ${{ needs.verdict.outputs.token }}\n          DECISION:',
   ),
-  'passes on the head as the tested commit': once(
-    'TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}',
-    'TESTED_SHA: ${{ needs.resolve.outputs.head_sha }}',
+  'is given what a lost run merged': once(
+    'PR_NUMBERS: ${{ needs.resolve.outputs.pr_numbers }}',
+    'PR_NUMBERS: ${{ needs.resolve.outputs.merged_numbers }}',
+  ),
+  'does not say what a lost run merged': once(
+    '      merged_numbers: ${{ steps.resolve.outputs.merged_numbers }}\n',
+    '',
+  ),
+  'does not say what a lost run left without its test': once(
+    '      untested_shas: ${{ steps.resolve.outputs.untested_shas }}\n',
+    '',
   ),
   'checks out no table of the decisions': shared('            /rattle/tables/\n', ''),
   'merges beside another merge': once(
@@ -295,14 +302,15 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     '',
   ),
   'loses its place to a later merge': once('      queue: max\n', ''),
-  'merges on no proof': once('          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}\n', ''),
-  'takes the proved decisions for those of main': once(
-    'MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
-    'MAIN_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+  'reads no receipt': once('      attestations: read # the receipt of the gate\n', ''),
+  'is not told of the newest gate': once('          GATE: ${{ needs.resolve.outputs.gate }}\n', ''),
+  'does not know the commit of main': once(
+    '          MAIN_SHA: ${{ steps.merged.outputs.main_sha }}\n',
+    '',
   ),
-  'merges what the gate proved, whatever git makes of it': once(
+  'takes the decisions of main for those of the merge': once(
     'MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}',
-    'MERGED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+    'MERGED_SURFACE: ${{ steps.merged.outputs.main_surface }}',
   ),
   'makes the merge in reach of the modules of its directory': once(
     'python3 -I rattle/surface.py merged',
@@ -368,23 +376,39 @@ const VERDICT_ENDS: Record<string, Ended> = {
   skipped: { result: 'skipped', outputs: {} },
 };
 
+/** What the job merge wrote, by the words of the tables: a merge, a request for a new run, both, or nothing (a wait). */
+const MERGE_WROTE: Record<string, Record<string, string>> = {
+  '': {},
+  merged: { tested_sha: MERGED, pr_number: '7' },
+  again: { again: 'true' },
+  'merged, again': { tested_sha: MERGED, pr_number: '7', again: 'true' },
+};
+
+/** What the resolver wrote of the pull requests that a run before this one merged, by the words of the tables. */
+const MERGED_BEFORE: Record<string, Record<string, string>> = {
+  '': {},
+  'not tested': { merged_numbers: '6', untested_shas: MERGED },
+  tested: { merged_numbers: '6', untested_shas: '' },
+};
+
 /** The jobs that run after the resolver for a row of the table: what it wrote, the attempt, the jobs kept. */
 async function after(workflow: string, row: Record<string, string>): Promise<string> {
-  const decision = row['decision'] === 'none (a wait)' ? '' : (row['decision'] ?? '');
-  const tests = row['tests'] ?? '';
-  const outputs: Record<string, string> =
-    decision === '' ? {} : { decision, merge: row['merge'] ?? '', pr_number: '7', head_sha: HEAD };
-  if (decision === 'already-merged') Object.assign(outputs, { tested_sha: MERGED, run_tests: tests });
+  const decision = row['decision'] === 'none' ? '' : (row['decision'] ?? '');
+  const handedOn = MERGED_BEFORE[row['merged before'] ?? ''];
+  assert.ok(handedOn !== undefined, `no merge of a run before named "${row['merged before']}"`);
+  const outputs: Record<string, string> = {
+    ...handedOn,
+    ...(decision === '' ? {} : { decision, merge: row['merge'] ?? '', pr_numbers: '7', head_sha: HEAD }),
+  };
   const ends = (name: string, result: string): Ended => {
     if (name === 'verdict') {
       const ended = VERDICT_ENDS[result];
       assert.ok(ended !== undefined, `no ending of the job verdict named "${result}"`);
       return ended;
     }
-    // `again`: what decides changed on main, so the merge wrote that and nothing else.
-    const merged: Record<string, string> =
-      tests === 'again' ? { again: 'true' } : { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
-    return { result, outputs: name === 'merge' ? merged : {} };
+    const wrote = MERGE_WROTE[row['merge writes'] ?? ''];
+    assert.ok(wrote !== undefined, `nothing named "${row['merge writes']}" that the job merge writes`);
+    return { result, outputs: name === 'merge' ? wrote : {} };
   };
   const kept: Results = { resolve: { result: row['resolve ends'] ?? '', outputs } };
   for (const word of (row['kept from the attempt before'] ?? '').split(' ').filter(Boolean)) {
@@ -411,9 +435,9 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '    if: >-\n      github.run_attempt == 1\n      && (',
     '    if: >-\n      (',
   ),
-  'whose verdict posts on any decision': once(
-    "(needs.resolve.outputs.decision == 'approve' || needs.resolve.outputs.decision == 'block')",
-    "needs.resolve.outputs.decision != 'already-merged'",
+  'whose verdict posts on no decision too': once(
+    "\n      && (needs.resolve.outputs.decision == 'approve' || needs.resolve.outputs.decision == 'block')",
+    '',
   ),
   'whose verdict posts nothing while the merge waits': once(
     "(needs.resolve.outputs.decision == 'approve' || needs",
@@ -450,9 +474,13 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '    needs: [resolve, verdict]\n    if: >-\n      !cancelled()\n      && ',
     '    needs: [resolve, verdict]\n    if: >-\n      ',
   ),
-  'whose close-issues follows the resolver': once(
-    "  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && needs.merge.result == 'success'\n      && needs.merge.outputs.pr_number",
-    "  close-issues:\n    needs: resolve\n    if: >-\n      !cancelled()\n      && needs.resolve.result == 'success'\n      && needs.resolve.outputs.pr_number",
+  'whose close-issues leaves what a lost run merged': once("needs.resolve.outputs.merged_numbers != '' || ", ''),
+  'whose close-issues leaves what this run merged': once(" || needs.merge.outputs.pr_number != ''", ''),
+  'whose test leaves what a lost run merged': once("needs.resolve.outputs.untested_shas != '' || ", ''),
+  'whose test leaves what this run merged': once(" || needs.merge.outputs.tested_sha != ''", ''),
+  'whose test waits for a resolver that succeeds': once(
+    "      && (needs.resolve.outputs.untested_shas != ''",
+    "      && needs.resolve.result == 'success'\n      && (needs.resolve.outputs.untested_shas != ''",
   ),
   'whose decide-again leaves a merge that asks for it': once(
     "(needs.merge.outputs.again == 'true'\n        || ",
@@ -476,12 +504,12 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '    needs: [resolve, verdict, merge, test, close-issues]\n    if: >-\n      ',
   ),
   'whose test has no function of status': once(
-    '  test:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
-    '  test:\n    needs: merge\n    if: >-\n      ',
+    '  test:\n    needs: [resolve, merge]\n    if: >-\n      !cancelled()\n      && ',
+    '  test:\n    needs: [resolve, merge]\n    if: >-\n      ',
   ),
   'whose close-issues has no function of status': once(
-    '  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
-    '  close-issues:\n    needs: merge\n    if: >-\n      ',
+    '  close-issues:\n    needs: [resolve, merge]\n    if: >-\n      !cancelled()\n      && ',
+    '  close-issues:\n    needs: [resolve, merge]\n    if: >-\n      ',
   ),
 };
 
@@ -568,12 +596,23 @@ Then(
     assert.deepEqual(
       {
         posts: postedBy(played),
-        merges: mergedBy(played) ? 'yes' : 'no',
+        merges: mergedBy(played),
         jobs: played.ran.join(' '),
         starts: startedBy(played),
         says: lastWord(played),
       },
       { posts, merges, jobs, starts, says },
+    );
+  },
+);
+
+Then(
+  'the job test is given {string} and the job close-issues {string}',
+  function (commits: string, numbers: string) {
+    const played = stored<Played>(this, 'played');
+    assert.deepEqual(
+      [givenTo(played, 'test', 'TESTED_SHAS'), givenTo(played, 'close-issues', 'PR_NUMBERS')],
+      [commits, numbers],
     );
   },
 );

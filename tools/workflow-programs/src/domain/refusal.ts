@@ -32,3 +32,35 @@ export const isWait = (error: unknown, waiting: readonly string[]): boolean =>
 
 /** What a program prints of an error it did not foresee: its message, never a stack. */
 export const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * What kept the pull requests of one commit from their merge, each by its number: what is wrong with one says nothing of
+ * the others, and only once none is merged does it end the program (docs/design/journal/445.md).
+ */
+export class Held {
+  readonly #waiting: readonly string[];
+  readonly #errors: (readonly [number: number, error: unknown])[] = [];
+
+  /** `waiting` are the words that the waits of the program start with. */
+  constructor(waiting: readonly string[]) {
+    this.#waiting = waiting;
+  }
+
+  add(number: number, error: unknown): void {
+    this.#errors.push([number, error]);
+  }
+
+  /** One error for all: an answer that was lost asks for a new run, a refusal is red, and waits alone are a wait. */
+  end(): unknown {
+    const isLost = ([, error]: readonly [number, unknown]): boolean => error instanceof LostAnswer;
+    const isRefused = ([, error]: readonly [number, unknown]): boolean => !isWait(error, this.#waiting);
+    const lost = this.#errors.filter(isLost);
+    const refused = this.#errors.filter(isRefused);
+    if (this.#errors.length === 1) return this.#errors[0]?.[1];
+    const words = (errors: typeof lost): string =>
+      errors.map(([number, error]) => `#${number}: ${said(error)}`).join('; ');
+    if (lost.length > 0) return new LostAnswer(words(lost));
+    if (refused.length > 0) return new PostMergeError(words(refused));
+    return new PostMergeError(`${String(this.#waiting[0])} ${words(this.#errors)}`);
+  }
+}

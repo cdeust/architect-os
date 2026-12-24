@@ -80,7 +80,7 @@ When(
       written,
       // One decision of each table.
       decided: [
-        dependencies.decide('merge', { is_current: true, is_judged: false, is_mains: false }),
+        dependencies.decide('merge', { is_current: true, is_last: true, is_judged: false, is_mains: false }),
         dependencies.decide('ending', { stopped: true, refused: false }),
         dependencies.decide('patience', { asked_again: true, fits: true }),
       ],

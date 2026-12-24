@@ -1,12 +1,13 @@
 // The cases on the environment of a step, the check posted and the merge made.
 
-import { block, merged, withPr } from './changes.js';
+import { block, merged, mergedOnceAsked } from './changes.js';
 import {
   JOBS_OF,
   MERGED,
   REVIEWS,
   type Scenario,
   filedReviews,
+  headOn,
   pullRequest,
   reviewRun,
   verdictJobs,
@@ -121,25 +122,6 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'no server': (s) => {
     s.environment['GITHUB_SERVER_URL'] = undefined;
   },
-  'a merge already made': (s) => {
-    s.environment['DECISION'] = 'already-merged';
-    s.environment['TESTED_SHA'] = MERGED;
-    s.environment['RUN_TESTS'] = 'false';
-  },
-  'a merge already made, to test': (s) => {
-    s.environment['DECISION'] = 'already-merged';
-    s.environment['TESTED_SHA'] = MERGED;
-    s.environment['RUN_TESTS'] = 'true';
-  },
-  'a merge already made, its test unnamed': (s) => {
-    s.environment['DECISION'] = 'already-merged';
-    s.environment['TESTED_SHA'] = MERGED;
-    s.environment['RUN_TESTS'] = 'yes';
-  },
-  'a merge already made of a short commit': (s) => {
-    s.environment['DECISION'] = 'already-merged';
-    s.environment['TESTED_SHA'] = 'abc';
-  },
   'a decision to block': (s) => {
     s.environment['DECISION'] = 'block';
   },
@@ -147,12 +129,17 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
     s.environment['DECISION'] = undefined;
   },
   'a pull request number that is not one': (s) => {
-    s.environment['PR_NUMBER'] = '07';
+    s.environment['PR_NUMBERS'] = '07';
   },
   'a head that is not a commit': (s) => {
     s.environment['HEAD_SHA'] = 'abc';
   },
-  'a merge made meanwhile': (s) => withPr(s, { merged: true }),
+  'a merge made meanwhile': (s) => {
+    s.pulls = [merged()];
+  },
+  'a merge made meanwhile, whose commit GitHub does not say yet': (s) => {
+    s.pulls = [{ ...merged(), merge_commit_sha: null }];
+  },
   'a merge GitHub did not make': (s) => {
     s.answers['PUT /repos/o/r/pulls/7/merge'] = { merged: false, sha: MERGED };
   },
@@ -175,13 +162,8 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   },
   'a merge read again on a moved head': (s) => {
     s.answers['GET /repos/o/r/pulls/7'] = {
-      '(in turn)': [
-        pullRequest(),
-        { ...merged(), head: { sha: '2'.repeat(40), repo: { full_name: 'o/r' } } },
-      ],
+      '(in turn)': [pullRequest(), { ...merged(), head: headOn({ sha: '2'.repeat(40) }) }],
     };
   },
-  'a merge confirmed': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = { '(in turn)': [pullRequest(), merged()] };
-  },
+  'a merge confirmed': (s) => mergedOnceAsked(s),
 };

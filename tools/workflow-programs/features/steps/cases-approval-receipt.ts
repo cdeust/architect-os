@@ -1,21 +1,19 @@
 // The cases on the owner's approval, the receipts, and the wake by a review.
 
-import { block, byApproval, byReview, decisions, merged, refused, withPr } from './changes.js';
+import { block, byApproval, byReview, decisions, refused, withPr } from './changes.js';
 import {
   APPROVALS,
   GATE_JOBS,
-  GATE_LIST,
-  GATE_PREDICATE,
-  HEAD,
-  PULLS_OF_HEAD,
-  filedReviews,
+  GATE_RECEIPT,
+  OLD_PREDICATE,
   REVIEW_PREDICATE,
   type Scenario,
-  bound,
   decision,
+  filedReviews,
   gateJob,
   gateReceipt,
   gateRun,
+  headOn,
   notice,
   page,
   pullRequest,
@@ -30,9 +28,13 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
     block(s);
     byApproval(s);
   },
-  'an approval that came before the gate succeeded': (s) => {
+  'an approval that came before the gate began': (s) => {
     byApproval(s);
-    s.answers[GATE_LIST] = { workflow_runs: [] };
+    s.gates = [];
+  },
+  'an approval that came before the gate ended': (s) => {
+    byApproval(s);
+    s.gates = [gateRun({ status: 'in_progress', conclusion: null })];
   },
   'an approval that came before the review': (s) => {
     byApproval(s);
@@ -64,7 +66,7 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   },
   'a notice that claims an approval nobody gave': (s) => {
     byApproval(s);
-    s.answers['GET /repos/o/r/actions/runs/70'] = notice({ pull_requests: [bound(7)], approved: true });
+    s.answers['GET /repos/o/r/actions/runs/70'] = notice({ approved: true });
     s.answers[APPROVALS] = [];
   },
   'no approval': decisions(),
@@ -91,18 +93,6 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   'a pull request whose author is gone': (s) => withPr(s, { user: null }),
   'the approvals refused': (s) => {
     s.answers[APPROVALS] = refused;
-  },
-  'a merged pull request the approval woke': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-    byApproval(s);
-  },
-  'a merged pull request whose gate run is refused': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-    s.answers['GET /repos/o/r/actions/runs/50'] = refused;
-  },
-  'a merged pull request whose gate run has no receipt': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-    s.receipts[GATE_PREDICATE] = [];
   },
   'a block whose required receipt is refused': (s) => {
     block(s);
@@ -132,17 +122,30 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
     s.answers[GATE_JOBS] = { jobs: [gateJob(2, 'gate-macos')] };
   },
   'a gate run without a receipt': (s) => {
-    s.receipts[GATE_PREDICATE] = [];
+    delete s.receipts[GATE_RECEIPT];
   },
   'a gate receipt the verifier did not complete': (s) => {
-    s.receipts[GATE_PREDICATE] = { '(refusal)': 'gh attestation verify did not complete' };
+    s.receipts[GATE_RECEIPT] = { '(refusal)': 'gh attestation verify did not complete' };
   },
-  'a gate receipt from before the proof': (s) => {
-    const predicateType = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
-    s.receipts[GATE_PREDICATE] = [gateReceipt({}, {}, { predicateType })];
+  'a gate receipt that no verified answer gives': (s) => {
+    s.receipts[GATE_RECEIPT] = [];
+  },
+  'a gate receipt from before the pull requests were named': (s) => {
+    delete s.receipts[GATE_RECEIPT];
+    s.receipts[OLD_PREDICATE] = [gateReceipt({}, {}, { predicateType: OLD_PREDICATE })];
+  },
+  'a gate receipt from before, that did not come': (s) => {
+    delete s.receipts[GATE_RECEIPT];
+    s.receipts[OLD_PREDICATE] = { '(lost)': 'the words of the network' };
+  },
+  'a gate receipt that names no pull request': (s) => {
+    s.receipts[GATE_RECEIPT] = [gateReceipt({ pull_request: null })];
   },
   'a gate receipt without the proof of the commit': (s) => {
-    s.receipts[GATE_PREDICATE] = [gateReceipt({ tested_sha: '9'.repeat(40) })];
+    s.receipts[GATE_RECEIPT] = [gateReceipt({ tested_sha: '9'.repeat(40) })];
+  },
+  'a gate receipt of a merge into another branch': (s) => {
+    s.receipts[GATE_RECEIPT] = [gateReceipt({ base_ref: 'step/x' })];
   },
   'a review woken on a review not completed': (s) => {
     byReview(s);
@@ -163,25 +166,11 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   'a review woken without an id': (s) => {
     s.event = { repository: { full_name: 'o/r' }, workflow_run: { id: 0, event: 'workflow_run' } };
   },
-  'a review woken before the gate succeeded': (s) => {
-    byReview(s);
-    s.answers[GATE_LIST] = { workflow_runs: [gateRun({ head_sha: '2'.repeat(40) }), gateRun({ id: '51' })] };
-  },
-  'a review woken after two gate runs': (s) => {
-    byReview(s);
-    // The newest of the three; the run of another head, newer still, is none of them.
-    const other = gateRun({ id: 60, head_sha: '2'.repeat(40) });
-    s.answers[GATE_LIST] = { workflow_runs: [gateRun({ id: 49 }), other, gateRun(), gateRun({ id: 48 })] };
-  },
-  'a review woken on a head with two pull requests': (s) => {
-    byReview(s);
-    s.answers[PULLS_OF_HEAD] = [pullRequest(), { ...pullRequest(), number: 8 }];
-  },
   'a review woken on a head whose pull requests are elsewhere': (s) => {
     byReview(s);
-    s.answers[PULLS_OF_HEAD] = [
-      { ...pullRequest(), number: 8, head: { sha: '2'.repeat(40), repo: { full_name: 'o/r' } } },
-      { ...pullRequest(), number: 9, head: { sha: HEAD, repo: { full_name: 'fork/r' } } },
+    s.pulls = [
+      { ...pullRequest(), number: 8, head: headOn({ sha: '2'.repeat(40) }) },
+      { ...pullRequest(), number: 9, head: headOn({ repo: { full_name: 'fork/r' } }) },
       { ...pullRequest(), number: 10, base: { ref: 'next', repo: { full_name: 'o/r' } } },
       { ...pullRequest(), number: 11, base: { ref: 'main', repo: { full_name: 'x/r' } } },
       pullRequest(),
@@ -198,7 +187,7 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
     s.receipts[REVIEW_PREDICATE] = { '(lost)': 'the words of the network' };
   },
   'a gate receipt that did not come': (s) => {
-    s.receipts[GATE_PREDICATE] = { '(lost)': 'the words of the network' };
+    s.receipts[GATE_RECEIPT] = { '(lost)': 'the words of the network' };
   },
   'a review receipt that disagrees': (s) => {
     s.receipts[REVIEW_PREDICATE] = [

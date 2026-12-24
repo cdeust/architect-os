@@ -4,13 +4,13 @@
 import {
   type Fields,
   get,
-  isEmpty,
   isPositive,
   isRecord,
   item,
   list,
   repositoryName,
 } from '#workflow-programs/domain/json.js';
+import type { Decide } from '#workflow-programs/domain/ports.js';
 import { ShapeError, demand } from '#workflow-programs/domain/refusal.js';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -19,49 +19,60 @@ const SHA = /^[0-9a-f]{40}$/;
 export const FORK =
   'merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one';
 
+export const isFullSha = (value: unknown): value is string => typeof value === 'string' && SHA.test(value);
+
 export function fullSha(value: unknown): string {
-  demand(typeof value === 'string' && SHA.test(value), 'GitHub did not return a full commit SHA');
+  demand(isFullSha(value), 'GitHub did not return a full commit SHA');
   return value;
 }
 
-/** A completed, successful run of this repository's gate.yml on a pull request branch, with an id and an attempt. */
-export function validateRun(run: unknown, repository: string): asserts run is Fields {
-  demand(isRecord(run), 'missing workflow_run');
-  demand(get(run, 'event') === 'pull_request', 'source event is not pull_request');
-  demand(
-    get(run, 'status') === 'completed' && get(run, 'conclusion') === 'success',
-    'source Pipeline did not complete successfully',
-  );
-  demand(repositoryName(run, 'head_repository') === repository, FORK);
-  demand(
-    get(run, 'path') === '.github/workflows/gate.yml' && get(run, 'name') === 'gate',
-    'source workflow differs',
-  );
+/** The entry of the gate that a pull request starts. */
+const GATE = '.github/workflows/gate.yml';
+
+/** The commit that a run is of, and the branch it was the head of. */
+export interface Place {
+  readonly head: string;
+  readonly branch: string;
+}
+
+/** A field of a run that names its branch. */
+export function branchOf(run: unknown): string {
   const branch = get(run, 'head_branch');
-  demand(
-    !(branch === undefined || branch === null || branch === '' || branch === 'main'),
-    'source must be a PR branch outside main',
-  );
-  demand(isPositive(get(run, 'id')), 'invalid source run ID');
-  demand(isPositive(get(run, 'run_attempt')), 'invalid source run attempt');
-  fullSha(get(run, 'head_sha'));
+  demand(typeof branch === 'string' && branch !== '', 'the run names no branch');
+  return branch;
 }
 
 /**
- * The pull requests into main GitHub binds the run to, none when it names no pull request at all. A run bound to pull
- * requests into other branches alone (a stage of the loop) is a wait: a person merges those, and its receipt names the
- * branch it was judged against.
+ * Where a run of the gate on a pull request says to look, whatever it came to: a run that failed can be that of another
+ * pull request, for which this one waited.
  */
-export function boundToMain(run: unknown): readonly unknown[] {
-  const listed = get(run, 'pull_requests');
-  const bound = isEmpty(listed) ? [] : list(listed);
-  const main = bound.filter((pr) => get(get(pr, 'base', {}), 'ref') === 'main');
-  demand(
-    bound.length === 0 || main.length > 0,
-    'merge held: the pull request goes to another branch than main',
-  );
-  return main;
+export function placeOfGate(run: unknown, repository: string): Place {
+  demand(isRecord(run), 'missing workflow_run');
+  demand(get(run, 'event') === 'pull_request' && get(run, 'path') === GATE, 'source workflow differs');
+  demand(repositoryName(run, 'head_repository') === repository, FORK);
+  return { head: fullSha(get(run, 'head_sha')), branch: branchOf(run) };
 }
+
+/** What a gate has to say to be that of a pull request. A branch has at most one open pull request into main. */
+export interface Target extends Place {
+  readonly repository: string;
+  readonly number: number;
+}
+
+/**
+ * Which pull request a run is the gate of (`whose`, rattle/gate_admission). GitHub gives its file, its branch and its
+ * commit; the name of a run is written by the author of the pull request, and its association with one is not kept. Which
+ * pull request it judged is what its receipt says, `named`: none while it has not been read, or without one.
+ */
+export const whose = (run: unknown, of: Target, named: number | undefined, decide: Decide): string =>
+  decide('whose', {
+    is_gate: get(run, 'path') === GATE && get(run, 'event') === 'pull_request',
+    from_here: repositoryName(run, 'head_repository') === of.repository,
+    same_branch: get(run, 'head_branch') === of.branch,
+    same_head: get(run, 'head_sha') === of.head,
+    names_one: named !== undefined,
+    same_number: named === of.number,
+  });
 
 /** The jobs of the gate a merge requires: one of each name, completed in success (owner rule 2026-10-29). */
 export const REQUIRED_JOBS = ['gate-linux', 'gate-macos'] as const;
@@ -121,6 +132,23 @@ export class EffectiveJobs {
 
 /** A newer commit is the head: its own runs decide, and this one waits for nothing. */
 export const ADVANCED = 'PR head advanced after testing';
+
+/** Whether a pull request takes a branch of this repository into its main. */
+export function isIntoMain(pr: unknown, repository: string): boolean {
+  const base = get(pr, 'base', {});
+  return (
+    repositoryName(get(pr, 'head', {}), 'repo') === repository &&
+    repositoryName(base, 'repo') === repository &&
+    get(base, 'ref') === 'main'
+  );
+}
+
+/** The number of a pull request, as GitHub gives it. */
+export function numberOf(pr: unknown): number {
+  const number = get(pr, 'number');
+  demand(isPositive(number), 'invalid PR number');
+  return number;
+}
 
 /** The pull request of this repository's main whose head is still the commit decided on. */
 export function prIdentity(pr: unknown, repository: string, head: string): void {

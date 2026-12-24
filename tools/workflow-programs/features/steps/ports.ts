@@ -236,6 +236,16 @@ Given(
   },
 );
 
+Given(
+  'the memory verifier answers {string} for the subject {string}, and {string} for any other',
+  function (this: ProgramsWorld, one: string, subject: string, others: string) {
+    this.state['verifier'] = new MemoryAttestation({
+      [`the type ${subject}`]: JSON.parse(one) as unknown,
+      'the type': JSON.parse(others) as unknown,
+    });
+  },
+);
+
 /** The attestations of the subject `{"run_id":50}`, as GitHub lists them, and the forge that is asked for them. */
 const OF_SUBJECT =
   'GET /repos/o/r/attestations/sha256:e3a5d4b1db35bb31429e315a74432d694ce3648311ad5152ac14c31afa421908?per_page=100&predicate_type=the%20type';

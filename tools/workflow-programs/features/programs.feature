@@ -1,66 +1,72 @@
 Feature: The programs of the merge chain (application and composition root, over the forge and the verifier in memory)
   The three programs of pipeline-after-merge.yml, resolve, verdict and merge, run through main.ts with every dependency
-  injected: GitHub answers from memory, keyed by the exact call, and the verifier of receipts answers by predicate type.
+  injected: GitHub answers from memory, keyed by the exact call, and the verifier of receipts answers by predicate type
+  and by the bytes that the receipt of a gate is about. The runs, the pull requests and the lists of them are held once:
+  the memory filters them as GitHub does by branch, by base and by commit, and refuses an address that it does not have.
   Each case is one change to a pull request #7 of o/r whose head 1111…, reviewed by run 12, approved by its owner o, and
-  judged green by gate run 50 with its two jobs and its receipt (docs/design/journal/407.md). A wait ends green, writes no
-  output and says why in a notice. A failure is red and says why on stderr. One that refuses for what it read writes
-  that it is settled; one that lost an answer writes nothing, and a new run decides again (again.feature).
+  judged green by gate run 50 with its two jobs and its receipt (docs/design/journal/407.md, 445.md). A wait ends green,
+  writes no output and says why in a notice. A failure is red and says why on stderr. One that refuses for what it read
+  writes that it is settled; one that lost an answer writes nothing, and a new run decides again (again.feature).
 
-  Rule: the resolver decides approve, block or already-merged, and writes it
+  Rule: the resolver decides approve or block on the commit, and writes it
 
     The check states the gate and the review: an approving review is decided, and its success posted, while the merge
-    waits. What is no wait (a hold a person put, a closed pull request, an answer it does not read) does not stop the
-    check either: the job merge reads it again, fails and says it.
+    waits. What is no wait (a hold a person put, an answer it does not read) does not stop the check either: the job merge
+    reads it again, fails and says it. A block is that of the commit: it needs neither a gate nor an open pull request.
 
-    Scenario Outline: the resolver decides on <case>
+    Scenario Outline: the resolver approves on <case>
       When the program "resolve" runs on "<case>"
-      Then the program ends with 0, its last line "<last>", its error "(none)" and its outputs "<outputs>"
+      Then the program ends with 0, its last line "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "decision=approve\nhead_sha=1111111111111111111111111111111111111111\nreview=12/1\nmerge=true\npr_numbers=7\ngate=50\nreason=Claude approves this head: the check of the verdict, then the merge\n"
 
       Examples:
-        | case                                                       | last                                                                                                                      | outputs                                                                                                                                                                                                                                                                                                                                   |
-        | the base                                                   | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | an approval woken by its review                            | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | the approval of the owner                                  | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | decisions changed here alone                               | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 6666666666666666666666666666666666666666\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | decisions changed on main alone                            | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | decisions changed here and on main                         | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 6666666666666666666666666666666666666666\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a review woken after two gate runs                         | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a review woken on a head whose pull requests are elsewhere | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | an older review running                                    | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a review list of two pages                                 | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a gate run of two pull requests, one into main             | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a title that holds the merge                               | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a label that holds the merge                               | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a label named hold                                         | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a closed pull request                                      | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a draft state that is not a boolean                        | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a title that is not text                                   | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | labels that are not a list                                 | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | the approvals refused                                      | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | changes requested, then an approval                        | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | an approval, then a comment                                | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | an approval, then changes another account requests         | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | an approval on the second page                             | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a pull request whose author is gone                        | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n |
-        | a block                                                    | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block whose gate run is refused                          | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block, its gate run read again refused                   | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block woken by its review                                | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | the approval of the owner on a blocked head                | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a draft that blocks                                        | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a newer block over the approval                            | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=13/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block whose required receipt is refused                  | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block whose required receipt disagrees                   | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a block whose required receipt agrees                      | ::notice title=Merge not made::merge held: Claude review verdict is block                                                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=block\nreview=12/1\nreason=merge held: Claude review verdict is block\n                                                                                                                                                                                          |
-        | a merged pull request                                      | PR #7: Test the confirmed protected merge commit; head 1111111111111111111111111111111111111111                           | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=true\nreason=Test the confirmed protected merge commit\n                                                                                                                          |
-        | a merged pull request whose push run judges nothing        | PR #7: Test the confirmed protected merge commit; head 1111111111111111111111111111111111111111                           | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=true\nreason=Test the confirmed protected merge commit\n                                                                                                                          |
-        | a merged pull request already tested on main               | PR #7: An exact-SHA main push Pipeline already exists; head 1111111111111111111111111111111111111111                      | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=false\nreason=An exact-SHA main push Pipeline already exists\n                                                                                                                    |
-        | a merged pull request whose review woke the resolver       | PR #7: Already merged when the review or the approval came; head 1111111111111111111111111111111111111111                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=false\nreason=Already merged when the review or the approval came\n                                                                                                               |
-        | a merged pull request the approval woke                    | PR #7: Already merged when the review or the approval came; head 1111111111111111111111111111111111111111                 | pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=false\nreason=Already merged when the review or the approval came\n                                                                                                               |
+        | case                                                          |
+        | the base                                                      |
+        | an approval woken by its review                               |
+        | the approval of the owner                                     |
+        | decisions changed here alone                                  |
+        | decisions changed on main alone                               |
+        | decisions changed here and on main                            |
+        | a review woken on a head whose pull requests are elsewhere    |
+        | an older review running                                       |
+        | a review list of two pages                                    |
+        | a gate run of a name that its author chose                    |
+        | a gate run that GitHub does not list yet                      |
+        | a gate run that failed, then passed when it was started again |
+        | a title that holds the merge                                  |
+        | a label that holds the merge                                  |
+        | a label named hold                                            |
+        | a draft state that is not a boolean                           |
+        | a title that is not text                                      |
+        | labels that are not a list                                    |
+        | the approvals refused                                         |
+        | changes requested, then an approval                           |
+        | an approval, then a comment                                   |
+        | an approval, then changes another account requests            |
+        | an approval on the second page                                |
+        | a pull request whose author is gone                           |
+
+    Scenario Outline: the resolver blocks on <case>
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: Claude review verdict is block", its error "(none)" and its outputs "decision=block\nhead_sha=1111111111111111111111111111111111111111\nreview=<review>\nreason=merge held: Claude review verdict is block\n"
+
+      Examples:
+        | case                                         | review |
+        | a block                                      | 12/1   |
+        | a block whose gate run is refused            | 12/1   |
+        | a block woken by a gate run that failed      | 12/1   |
+        | a block woken by its review                  | 12/1   |
+        | the approval of the owner on a blocked head  | 12/1   |
+        | a draft that blocks                          | 12/1   |
+        | a block with no open pull request            | 12/1   |
+        | a block whose pull requests cannot be listed | 12/1   |
+        | a block whose required receipt is refused    | 12/1   |
+        | a block whose required receipt disagrees     | 12/1   |
+        | a block whose required receipt agrees        | 12/1   |
+        | a newer block over the approval              | 13/1   |
 
     Scenario Outline: the resolver approves and starts no merge on <case>
       When the program "resolve" runs on "<case>"
-      Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=false\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=<wait>\n"
+      Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "decision=approve\nhead_sha=1111111111111111111111111111111111111111\nreview=12/1\nmerge=false\npr_numbers=\ngate=50\nreason=<wait>\n"
 
       Examples:
         | case                                         | wait                                                                                                |
@@ -81,33 +87,46 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
 
       Examples:
-        | case                                                                | wait                                                                                                             |
-        | a head that moved                                                   | PR head advanced after testing                                                                                   |
-        | a review woken on a superseded head                                 | PR head advanced after testing                                                                                   |
-        | a gate run bound to no pull request, on a superseded head           | PR head advanced after testing                                                                                   |
-        | a superseded head also held by a pull request whose fork is deleted | PR head advanced after testing                                                                                   |
-        | a gate run of a fork deleted since                                  | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
-        | an approval that came before the gate succeeded                     | merge held: Pipeline has not succeeded on this head                                                              |
-        | an approval that came before the review                             | merge held: no Claude review ran on this head                                                                    |
-        | a gate run of a fork                                                | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
-        | a gate run read again of a fork                                     | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
-        | a review woken on a head of a fork                                  | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
-        | a notice on a head of a fork                                        | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
-        | a gate run of a pull request into another branch                    | merge held: the pull request goes to another branch than main                                                    |
-        | a gate run read again into another branch                           | merge held: the pull request goes to another branch than main                                                    |
-        | a review woken on a head of a pull request into another branch      | merge held: the pull request goes to another branch than main                                                    |
-        | a notice of another file                                            | merge held: the run that woke the resolver is not a completed notice of an approval                              |
-        | a notice of another event                                           | merge held: the run that woke the resolver is not a completed notice of an approval                              |
-        | a notice that has not completed                                     | merge held: the run that woke the resolver is not a completed notice of an approval                              |
-        | a notice that was skipped                                           | merge held: the run that woke the resolver is not a completed notice of an approval                              |
-        | no review run                                                       | merge held: no Claude review ran on this head                                                                    |
-        | a review run without a verdict                                      | merge held: Claude has given no verdict on this head                                                             |
-        | an approval of a run that failed                                    | merge held: Claude has given no verdict on this head                                                             |
-        | a newer review running                                              | merge held: a newer review of this head is running, or ran again without a verdict                               |
-        | a newer review run again without a verdict                          | merge held: a newer review of this head is running, or ran again without a verdict                               |
-        | a review woken on a review not completed                            | merge held: the review that woke the resolver is not a completed run of the default branch's file                |
-        | a review woken on a run of another file                             | merge held: the review that woke the resolver is not a completed run of the default branch's file                |
-        | a review woken before the gate succeeded                            | merge held: Pipeline has not succeeded on this head                                                              |
+        | case                                                                | wait                                                                                                                                  |
+        | a head that moved                                                   | PR head advanced after testing                                                                                                        |
+        | a gate run on a superseded head                                     | PR head advanced after testing                                                                                                        |
+        | a review woken on a superseded head                                 | PR head advanced after testing                                                                                                        |
+        | a run before this one on a superseded head                          | PR head advanced after testing                                                                                                        |
+        | a superseded head also held by a pull request whose fork is deleted | PR head advanced after testing                                                                                                        |
+        | a closed pull request                                               | merge held: no open pull request into main has this commit as its head                                                                |
+        | a closed draft                                                      | merge held: no open pull request into main has this commit as its head                                                                |
+        | a merged pull request                                               | merge held: no open pull request into main has this commit as its head                                                                |
+        | a head of a fork                                                    | merge held: no open pull request into main has this commit as its head                                                                |
+        | a base of another branch                                            | merge held: no open pull request into main has this commit as its head                                                                |
+        | a base of another repository                                        | merge held: no open pull request into main has this commit as its head                                                                |
+        | a review woken on a head no pull request holds                      | merge held: no open pull request into main has this commit as its head                                                                |
+        | a review woken on a commit only pull requests elsewhere hold        | merge held: no open pull request into main has this commit as its head                                                                |
+        | a gate run of a fork                                                | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one                      |
+        | a gate run of a fork deleted since                                  | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one                      |
+        | a notice on a head of a fork                                        | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one                      |
+        | an approval that came before the gate began                         | merge held: no gate of this pull request ran on this head                                                                             |
+        | an approval that came before the gate ended                         | merge held: the gate run 50 attempt 1 has not ended, and its end wakes the resolver                                                   |
+        | an approval that came before the review                             | merge held: no Claude review ran on this head                                                                                         |
+        | a gate run that failed                                              | merge held: the gate run 50 attempt 1 ended in failure, and an older success does not stand in for it: run it again, or push a commit |
+        | a gate run that passed, then failed when it was started again       | merge held: the gate run 50 attempt 2 ended in failure, and an older success does not stand in for it: run it again, or push a commit |
+        | a gate run started again between its jobs and its state             | merge held: the gate run 50 attempt 2 has not ended, and its end wakes the resolver                                                   |
+        | a gate run read again of another head                               | merge held: no gate of this pull request ran on this head                                                                             |
+        | a gate run read again of a fork                                     | merge held: no gate of this pull request ran on this head                                                                             |
+        | a gate run read again of another file                               | merge held: no gate of this pull request ran on this head                                                                             |
+        | a gate run read again of a push                                     | merge held: no gate of this pull request ran on this head                                                                             |
+        | a gate run read again of another branch                             | merge held: no gate of this pull request ran on this head                                                                             |
+        | a gate receipt from before the pull requests were named             | merge held: the receipt of the gate run 50 attempt 1 is of the kind that names no pull request: run all its jobs again                |
+        | a notice of another file                                            | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
+        | a notice of another event                                           | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
+        | a notice that has not completed                                     | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
+        | a notice that was skipped                                           | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
+        | no review run                                                       | merge held: no Claude review ran on this head                                                                                         |
+        | a review run without a verdict                                      | merge held: Claude has given no verdict on this head                                                                                  |
+        | an approval of a run that failed                                    | merge held: Claude has given no verdict on this head                                                                                  |
+        | a newer review running                                              | merge held: a newer review of this head is running, or ran again without a verdict                                                    |
+        | a newer review run again without a verdict                          | merge held: a newer review of this head is running, or ran again without a verdict                                                    |
+        | a review woken on a review not completed                            | merge held: the review that woke the resolver is not a completed run of the default branch's file                                     |
+        | a review woken on a run of another file                             | merge held: the review that woke the resolver is not a completed run of the default branch's file                                     |
 
     Scenario: a step that gives no output file is refused, with nowhere to say so
       When the program "resolve" runs on "no output file"
@@ -118,71 +137,55 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program fails with "post-merge: <error>" and says that it refuses
 
       Examples:
-        | case                                                         | error                                                                                                                                                                                                     |
-        | a head of a fork                                             | PR head repository differs                                                                                                                                                                                |
-        | a base of another branch                                     | PR base is not this main                                                                                                                                                                                  |
-        | a base of another repository                                 | PR base is not this main                                                                                                                                                                                  |
-        | a head that is null                                          | the field repo of an answer that is not an object                                                                                                                                                         |
-        | a pull request refused                                       | GitHub GET /repos/o/r/pulls/7: HTTP 403                                                                                                                                                                   |
-        | a review list that is not a list                             | GitHub returned an invalid record list                                                                                                                                                                    |
-        | a review list whose artifact names no run                    | an artifact of the Claude review names no run                                                                                                                                                             |
-        | another repository in the event                              | event repository differs                                                                                                                                                                                  |
-        | an event without its run                                     | missing workflow_run                                                                                                                                                                                      |
-        | a repository that is not a name                              | invalid repository                                                                                                                                                                                        |
-        | a gate run of main                                           | source must be a PR branch outside main                                                                                                                                                                   |
-        | a gate run that failed                                       | source Pipeline did not complete successfully                                                                                                                                                             |
-        | a gate run of another file                                   | source workflow differs                                                                                                                                                                                   |
-        | a gate run of a push                                         | source event is not pull_request                                                                                                                                                                          |
-        | a gate run without an attempt                                | invalid source run attempt                                                                                                                                                                                |
-        | a gate run whose id is text                                  | invalid source run ID                                                                                                                                                                                     |
-        | a gate run whose head is short                               | GitHub did not return a full commit SHA                                                                                                                                                                   |
-        | a gate run with two pull requests                            | source run must identify exactly one PR                                                                                                                                                                   |
-        | a gate run whose pull request has no number                  | invalid PR number                                                                                                                                                                                         |
-        | a gate run read again on a newer attempt                     | source run has a newer attempt                                                                                                                                                                            |
-        | a gate run read again of another head                        | source run identity changed                                                                                                                                                                               |
-        | a gate run read again that failed                            | source Pipeline did not complete successfully                                                                                                                                                             |
-        | a gate run read again running                                | source Pipeline did not complete successfully                                                                                                                                                             |
-        | a gate run read again of another file                        | source workflow differs                                                                                                                                                                                   |
-        | a gate run read again of another name                        | source workflow differs                                                                                                                                                                                   |
-        | a gate run read again of a push                              | source event is not pull_request                                                                                                                                                                          |
-        | a gate run read again of main                                | source must be a PR branch outside main                                                                                                                                                                   |
-        | a gate run read again with another id                        | source run identity changed                                                                                                                                                                               |
-        | a gate run read again that is not an object                  | missing workflow_run                                                                                                                                                                                      |
-        | a gate run bound to no pull request, on a head without one   | source run must identify exactly one PR                                                                                                                                                                   |
-        | a review woken on a head no pull request holds               | source run must identify exactly one PR                                                                                                                                                                   |
-        | a review woken on a commit only pull requests elsewhere hold | source run must identify exactly one PR                                                                                                                                                                   |
-        | a notice whose head is short                                 | GitHub did not return a full commit SHA                                                                                                                                                                   |
-        | a merged pull request whose gate run is refused              | GitHub GET /repos/o/r/actions/runs/50: HTTP 403                                                                                                                                                           |
-        | a merged pull request whose gate run has no receipt          | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                        |
-        | a gate whose macOS job failed                                | source merge gate requires completed gate-macos                                                                                                                                                           |
-        | a gate whose Linux job is running again                      | source merge gate requires completed gate-linux                                                                                                                                                           |
-        | a gate without its Linux job                                 | source merge gate requires exactly one gate-linux job                                                                                                                                                     |
-        | a gate run without a receipt                                 | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                        |
-        | a gate receipt the verifier did not complete                 | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: gh attestation verify did not complete                     |
-        | a gate receipt from before the proof                         | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: receipt does not bind this run, attempt, subject and proof |
-        | a gate receipt without the proof of the commit               | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: receipt does not bind this run, attempt, subject and proof |
-        | a review woken on a run of a fork                            | source head repository differs                                                                                                                                                                            |
-        | a review woken on a run read again with another id           | source run identity changed                                                                                                                                                                               |
-        | a review woken without an id                                 | invalid source run ID                                                                                                                                                                                     |
-        | a review woken on a head with two pull requests              | source run must identify exactly one PR                                                                                                                                                                   |
-        | a review receipt required and refused                        | the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                             |
-        | a review receipt required that disagrees                     | the review run 12 signed block, its step says approve                                                                                                                                                     |
-        | a review run that names no attempt                           | the review run names no attempt                                                                                                                                                                           |
-        | a merged pull request whose merge commit is short            | GitHub did not return a full commit SHA                                                                                                                                                                   |
-        | an event that is not JSON                                    | the event is not JSON                                                                                                                                                                                     |
-        | no token                                                     | GH_TOKEN is required                                                                                                                                                                                      |
-        | no event file                                                | the step sets no GITHUB_EVENT_PATH                                                                                                                                                                        |
+        | case                                               | error                                                                                                                                                                                                 |
+        | a head that is null                                | the field repo of an answer that is not an object                                                                                                                                                     |
+        | pull requests that cannot be listed                | GitHub GET /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1: HTTP 403                                                                                                         |
+        | a review list that is not a list                   | GitHub returned an invalid record list                                                                                                                                                                |
+        | a review list whose artifact names no run          | an artifact of the Claude review names no run                                                                                                                                                         |
+        | another repository in the event                    | event repository differs                                                                                                                                                                              |
+        | an event without its run                           | missing workflow_run                                                                                                                                                                                  |
+        | a repository that is not a name                    | invalid repository                                                                                                                                                                                    |
+        | a gate run of another file                         | source workflow differs                                                                                                                                                                               |
+        | a gate run of a push                               | source workflow differs                                                                                                                                                                               |
+        | a gate run whose id is text                        | invalid source run ID                                                                                                                                                                                 |
+        | a gate run whose head is short                     | GitHub did not return a full commit SHA                                                                                                                                                               |
+        | a gate run without its branch                      | the run names no branch                                                                                                                                                                               |
+        | a gate run of a branch without a name              | the run names no branch                                                                                                                                                                               |
+        | a gate list whose run has no number                | invalid source run ID                                                                                                                                                                                 |
+        | a gate run read again with another id              | source run identity changed                                                                                                                                                                           |
+        | a gate run read again that is not an object        | source run identity changed                                                                                                                                                                           |
+        | a notice whose head is short                       | GitHub did not return a full commit SHA                                                                                                                                                               |
+        | a gate whose macOS job failed                      | source merge gate requires completed gate-macos                                                                                                                                                       |
+        | a gate whose Linux job is running again            | source merge gate requires completed gate-linux                                                                                                                                                       |
+        | a gate without its Linux job                       | source merge gate requires exactly one gate-linux job                                                                                                                                                 |
+        | a gate run without a receipt                       | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: gh attestation verify refused the receipt                        |
+        | a gate receipt that no verified answer gives       | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: no verified receipt                                              |
+        | a gate receipt the verifier did not complete       | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: gh attestation verify did not complete                           |
+        | a gate receipt that names no pull request          | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: it names none                                                    |
+        | a gate receipt without the proof of the commit     | the receipt of the gate run 50 attempt 1 does not say that both verdict jobs passed on a merge into main, with the proof of its decisions: close the pull request and open it again, or push a commit |
+        | a gate receipt of a merge into another branch      | the receipt of the gate run 50 attempt 1 does not say that both verdict jobs passed on a merge into main, with the proof of its decisions: close the pull request and open it again, or push a commit |
+        | a review woken on a run of a fork                  | source head repository differs                                                                                                                                                                        |
+        | a review woken on a run read again with another id | source run identity changed                                                                                                                                                                           |
+        | a review woken without an id                       | invalid source run ID                                                                                                                                                                                 |
+        | a review receipt required and refused              | the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                         |
+        | a review receipt required that disagrees           | the review run 12 signed block, its step says approve                                                                                                                                                 |
+        | a review run that names no attempt                 | the review run names no attempt                                                                                                                                                                       |
+        | an event that is not JSON                          | the event is not JSON                                                                                                                                                                                 |
+        | no token                                           | GH_TOKEN is required                                                                                                                                                                                  |
+        | no event file                                      | the step sets no GITHUB_EVENT_PATH                                                                                                                                                                    |
+        | no run attempt                                     | the step sets no GITHUB_RUN_ATTEMPT                                                                                                                                                                   |
 
     Scenario Outline: the resolver loses its answer on <case>
       When the program "resolve" runs on "<case>"
       Then the program is lost with "post-merge: <error>" and writes no output
 
       Examples:
-        | case                                        | error                                                                                                                                |
-        | a review list refused                       | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a review run refused                        | GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                      |
-        | a gate receipt that did not come            | the words of the network                                                                                                             |
-        | a review receipt required that did not come | the words of the network                                                                                                             |
+        | case                                          | error                                                                                                                                |
+        | a review list refused                         | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a review run refused                          | GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                      |
+        | a gate receipt that did not come              | the words of the network                                                                                                             |
+        | a gate receipt from before, that did not come | the words of the network                                                                                                             |
+        | a review receipt required that did not come   | the words of the network                                                                                                             |
 
   Rule: a new run of the file is given the run that woke an earlier one, and decides on it as on that of an event
 
@@ -191,7 +194,7 @@ Feature: The programs of the merge chain (application and composition root, over
 
     Scenario Outline: the resolver is given <case>, and decides as if it had just ended
       When the program "resolve" runs on "<case>"
-      Then the program ends with 0, its last line "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n"
+      Then the program ends with 0, its last line "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "decision=approve\nhead_sha=1111111111111111111111111111111111111111\nreview=12/1\nmerge=true\npr_numbers=7\ngate=50\nreason=Claude approves this head: the check of the verdict, then the merge\n"
 
       Examples:
         | case                                     |
@@ -201,27 +204,19 @@ Feature: The programs of the merge chain (application and composition root, over
         | a number of one digit                    |
         | a number of eleven digits                |
 
-    # The run that merged it may have stopped before the test of its commit, whatever had woken that one.
-    Scenario Outline: the resolver is given <case>, and passes its commit on to the test
-      When the program "resolve" runs on "<case>"
-      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=true\nreason=Test the confirmed protected merge commit\n"
-
-      Examples:
-        | case                                                   |
-        | the number of the review run of a merged pull request |
-        | the number of the approval of a merged pull request   |
-
     Scenario: the run is read by its number first, then all that a decision reads
       When the program "resolve" runs on "the number of the gate run"
       Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                  |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
+        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
+        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
 
     Scenario Outline: the resolver refuses <case>
       When the program "resolve" runs on "<case>"
@@ -237,62 +232,58 @@ Feature: The programs of the merge chain (application and composition root, over
         | inputs that are not an object             | the field run of an answer that is not an object |
         | a number that GitHub answers with another | source run identity changed                      |
         | a number that GitHub answers with a list  | source run identity changed                      |
-        | the number of a gate run that failed      | source Pipeline did not complete successfully    |
         | the number of a run of another repository | event repository differs                         |
 
-  Rule: a block reads no gate run; a merge reads the gate run of the head, its jobs and its receipt, after the review
+    Scenario Outline: the resolver waits when it is given <case>
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
 
-    Scenario: an approval woken by the gate reads the pull request, the reviews, the gate run and its jobs, then the approval of the owner
-      When the program "resolve" runs on "the base"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                  |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
-      And the verifier was asked, in this order:
-        | https://github.com/cdeust/architect-os/review-verdict/v1 | https://github.com/o/r/.github/workflows/claude-review.yml@refs/heads/main | {"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":1,"run_id":12}                                                                                |
-        | https://github.com/cdeust/architect-os/gate-receipt/v2   | https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main      | {"base_ref":"main","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":1,"run_id":50} |
+      Examples:
+        | case                                 | wait                                                                                                                                  |
+        | the number of a gate run that failed | merge held: the gate run 50 attempt 1 ended in failure, and an older success does not stand in for it: run it again, or push a commit |
 
-    Scenario: a block whose gate run is refused reads the review alone and verifies no gate receipt
-      When the program "resolve" runs on "a block whose gate run is refused"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
+  Rule: a new start hands on what an earlier run merged, whatever it still finds of the gate and of the review
 
-    Scenario: an approval woken by its review reads the run again, finds its pull request, then the newest green gate run
-      When the program "resolve" runs on "a review woken after two gate runs"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
-        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                                              |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                                 |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                                    |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                                |
-        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&status=success&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                         |
-        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                                     |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                                     |
+    A run can merge and lose its machine before the commit was given to the tests: the commit is in main, and nothing else
+    looks for it. The new start is given the run that woke the lost one. What GitHub says was merged since then is handed
+    to the test, unless a run of the push gate covers it, and its issues are closed.
 
-    Scenario: an approval that came before the gate succeeded reads the review and its receipt before it waits
-      When the program "resolve" runs on "an approval that came before the gate succeeded"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/70                                                                                                                         |
-        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                                              |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                                 |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                                    |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                                |
-        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&status=success&per_page=100&page=1 |
-      And the verifier was asked 1 times
+    Scenario Outline: the resolver hands on <case>, to test
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 0, its last line "PR #7: merged by a run before this one, left to test: 3333333333333333333333333333333333333333", its error "(none)" and its outputs "merged_numbers=7\nuntested_shas=3333333333333333333333333333333333333333\n"
 
-    Scenario: a pull request merged and already tested on main stops at the first push run that covers its commit
-      When the program "resolve" runs on "a merged pull request already tested on main"
-      Then the forge was asked 4 times
+      Examples:
+        | case                                                                   |
+        | a merge of a run before this one                                       |
+        | a merge of a run before this one, whose push run judges nothing        |
+        | a merge of a run before this one, whose gate and review cannot be read |
+        | a merge of a run before this one, that a review woke                   |
+        | a merge of a run before this one, that the approval woke               |
+        | a merge of an earlier attempt of this run                              |
+        | a merge in the second when the run that woke an earlier one began      |
+
+    Scenario: a commit that a push run covers is not tested twice, and the first page of runs is enough to know it
+      When the program "resolve" runs on "a merge of a run before this one, already tested on main"
+      Then the program ends with 0, its last line "PR #7: merged by a run before this one, and tested", its error "(none)" and its outputs "merged_numbers=7\nuntested_shas=\n"
+      And the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                        |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                          |
+        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                             |
+        | job-token | GET | /repos/o/r/actions/workflows/gate-push.yml/runs?branch=main&head_sha=3333333333333333333333333333333333333333&per_page=100&page=1 |
+
+    Scenario: a merge from before the run that woke an earlier one began is not one that it lost
+      When the program "resolve" runs on "a merge from before the run that woke an earlier one began"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: no open pull request into main has this commit as its head", its error "(none)" and its outputs "(none)"
+
+    Scenario: a run that does not say when it began bounds nothing
+      When the program "resolve" runs on "a merge of a run before this one, given a run that does not say when it began"
+      Then the program fails with "post-merge: the source run does not say when it was created" and says that it refuses
+
+    Scenario: a merge whose commit GitHub does not say yet is asked for again by a new run
+      When the program "resolve" runs on "a merge of a run before this one, whose commit GitHub does not say yet"
+      Then the program is lost with "post-merge: GitHub does not say yet by which commit it merged #7" and writes no output
+
+  Rule: a block reads neither a pull request nor a gate; an approval reads the gate of each open pull request, after the review
 
   Rule: the receipts are verified and said; the gate's is required, the review's observed until its second time
 
@@ -341,7 +332,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | app-token | POST | /repos/o/r/check-runs                                                                                           |
       And the body of "POST /repos/o/r/check-runs" is:
         """
-        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"success","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict success","summary":"Pull request #7 at 1111111111111111111111111111111111111111: success, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run 12/1."}}
+        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"success","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict success","summary":"Commit 1111111111111111111111111111111111111111: success, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run 12/1."}}
         """
       And the verifier was asked nothing
 
@@ -378,8 +369,6 @@ Feature: The programs of the merge chain (application and composition root, over
         | no server                             | the step sets no GITHUB_SERVER_URL        |
         | no head                               | the step sets no HEAD_SHA                 |
         | a head that is not a commit           | invalid head SHA                          |
-        | a pull request number that is not one | invalid PR number                         |
-        | a merge already made                  | the decision is neither approve nor block |
         | no decision                           | the decision is neither approve nor block |
         | a repository that is not a name       | invalid repository                        |
 
@@ -396,42 +385,54 @@ Feature: The programs of the merge chain (application and composition root, over
       When the program "verdict" runs on "a failure whose review is not named"
       Then the body of "POST /repos/o/r/check-runs" is:
         """
-        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"failure","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict failure","summary":"Pull request #7 at 1111111111111111111111111111111111111111: failure, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run 12."}}
+        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"failure","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict failure","summary":"Commit 1111111111111111111111111111111111111111: failure, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run 12."}}
         """
 
     Scenario: a failure is posted even when the step sets no review, and names none
       When the program "verdict" runs on "a failure whose step sets no review"
       Then the body of "POST /repos/o/r/check-runs" is:
         """
-        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"failure","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict failure","summary":"Pull request #7 at 1111111111111111111111111111111111111111: failure, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run ."}}
+        {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"failure","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict failure","summary":"Commit 1111111111111111111111111111111111111111: failure, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run ."}}
         """
 
-  Rule: the job merge merges, its head pinned, only while the review the decision judged is still the latest
+  Rule: the job merge merges, its head pinned, only while the pull request rests on its last gate and the review the decision judged is still the latest
+
+    The job waited for its turn: it reads again what holds the pull request, the gate runs of its commit, the one it rests on
+    with its receipt, and the review. The step before it read main and made the merge that git would make: what that proves
+    holds while main has the same commit, so main is read last.
 
     Scenario: a merge confirmed by the pull request read again is passed on to the test of its commit
       When the program "merge" runs on "a merge confirmed"
-      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n"
+      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=7\nreason=Test the confirmed protected merge commit\n"
       And the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
-        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
-        | job-token | PUT | /repos/o/r/pulls/7/merge                                                                                        |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                                                  |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
+        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
+        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/git/ref/heads/main                                                                                                       |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
+        | job-token | PUT | /repos/o/r/pulls/7/merge                                                                                                            |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                                                  |
       And the body of "PUT /repos/o/r/pulls/7/merge" is:
         """
         {"sha":"1111111111111111111111111111111111111111","merge_method":"squash"}
         """
+      And the verifier was asked, in this order:
+        | https://github.com/cdeust/architect-os/gate-receipt/v3 | https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main | {"event":"pull_request","head_sha":"1111111111111111111111111111111111111111","repository":"o/r","run_attempt":1,"run_id":50} |
 
     Scenario Outline: the job merge gives main <case>, which a run of the gate proved whole
       When the program "merge" runs on "<case>"
-      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n"
+      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=7\nreason=Test the confirmed protected merge commit\n"
 
       Examples:
-        | case                            |
-        | decisions changed here alone    |
-        | decisions changed on main alone |
+        | case                                                         |
+        | decisions changed here alone                                 |
+        | decisions changed on main alone                              |
+        | a gate of another branch on the commit that begins meanwhile |
 
     Scenario Outline: nothing that this run decided is taken once <case>
       When the program "merge" runs on "<case>"
@@ -446,6 +447,18 @@ Feature: The programs of the merge chain (application and composition root, over
         | another merge changed what decides, and this one was judged with it |
         | another merge changed what decides, and nobody judged the two       |
 
+    Scenario: nothing that this run decided is taken once main moved after git made the merge, and the merge is not asked for
+      When the program "merge" runs on "a main that moved after git made the merge"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now\n"
+      And the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/pulls/7                                                                                                                  |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
+        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
+        | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/git/ref/heads/main                                                                                                       |
+
     Scenario Outline: no new run is asked for while <case>: what is missing starts its own
       When the program "merge" runs on "<case>"
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
@@ -458,15 +471,6 @@ Feature: The programs of the merge chain (application and composition root, over
     Scenario: a head that moved is asked for nothing more, neither its reviews nor its merge
       When the program "merge" runs on "a head that moved"
       Then the forge was asked 1 times
-
-    Scenario: a pull request already merged whose commit no push run judged is passed on to its test
-      When the program "merge" runs on "a merge already made, to test"
-      Then the program ends with 0, its last line "PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Already merged, confirmed by the resolver\n"
-
-    Scenario: a pull request already merged is passed on without a call
-      When the program "merge" runs on "a merge already made"
-      Then the program ends with 0, its last line "PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=false\npr_number=7\nreason=Already merged, confirmed by the resolver\n"
-      And the forge was asked 0 times
 
     Scenario Outline: a re-run asks for a new run of the file, and reads nothing: <case>
       A re-run replays the file of its first attempt, and keeps what that one decided. An attempt can also have merged
@@ -481,13 +485,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | a re-run of a block |
         | a tenth attempt     |
 
-    Scenario: a superseded head costs the read of its run and of its pull requests, never its gate
-      When the program "resolve" runs on "a review woken on a superseded head"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/12                                                            |
-        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1 |
-
-    Scenario: the job merge reads the approval of the owner, then the review, right before the PUT
+    Scenario: the job merge reads the approval of the owner before the gate runs
       When the program "merge" runs on "no approval"
       Then the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/pulls/7                             |
@@ -498,19 +496,23 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
 
       Examples:
-        | case                                      | wait                                                                                                                                                                                                                                                              |
-        | decisions changed here and on main        | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
-        | a head that conflicts with main           | merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
-        | a merge made meanwhile                    | PR merged since the decision                                                                                                                                                                                                                                      |
-        | a draft                                   | merge held: PR is a draft                                                                                                                                                                                                                                         |
-        | a draft with a label that holds the merge | merge held: PR is a draft                                                                                                                                                                                                                                         |
-        | a head that moved                         | PR head advanced after testing                                                                                                                                                                                                                                    |
-        | no approval                               | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
-        | an approval of an older head              | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
-        | an approval, then dismissed               | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
-        | a pull request the owner opened           | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                                                                               |
-        | a success judged on another review        | merge held: a newer review of this head decides                                                                                                                                                                                                                   |
-        | a newer review running                    | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
+        | case                                                    | wait                                                                                                                                                                                                                                                              |
+        | decisions changed here and on main                      | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
+        | a head that conflicts with main                         | merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
+        | a merge made meanwhile                                  | PR merged since the decision                                                                                                                                                                                                                                      |
+        | a draft                                                 | merge held: PR is a draft                                                                                                                                                                                                                                         |
+        | a draft with a label that holds the merge               | merge held: PR is a draft                                                                                                                                                                                                                                         |
+        | a head that moved                                       | PR head advanced after testing                                                                                                                                                                                                                                    |
+        | no approval                                             | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | an approval of an older head                            | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | an approval, then dismissed                             | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | a pull request the owner opened                         | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                                                                               |
+        | a gate run that failed                                  | merge held: the gate run 50 attempt 1 ended in failure, and an older success does not stand in for it: run it again, or push a commit                                                                                                                             |
+        | a gate run started again between its jobs and its state | merge held: the gate run 50 attempt 2 has not ended, and its end wakes the resolver                                                                                                                                                                               |
+        | a gate of the pull request that begins meanwhile        | merge held: a newer gate of this pull request began; its end wakes the resolver                                                                                                                                                                                   |
+        | a gate of the pull request started again meanwhile      | merge held: a newer gate of this pull request began; its end wakes the resolver                                                                                                                                                                                   |
+        | a success judged on another review                      | merge held: a newer review of this head decides                                                                                                                                                                                                                   |
+        | a newer review running                                  | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
 
     Scenario Outline: the job merge loses its answer on <case>
       Once the merge is asked for, nothing is settled until the pull request says that it is merged: a new run reads which.
@@ -518,49 +520,64 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program is lost with "merge: <error>" and writes no output
 
       Examples:
-        | case                                            | error                                                                                                                                |
-        | the base                                        | PR does not confirm the returned merge commit                                                                                        |
-        | a pull request without its title                | PR does not confirm the returned merge commit                                                                                        |
-        | a pull request without its labels               | PR does not confirm the returned merge commit                                                                                        |
-        | a label without its name                        | PR does not confirm the returned merge commit                                                                                        |
-        | a merge the pull request does not confirm       | PR does not confirm the returned merge commit                                                                                        |
-        | a merge the pull request confirms as not merged | PR does not confirm the returned merge commit                                                                                        |
-        | a merge read again as nothing                   | GitHub returned no pull request                                                                                                      |
-        | a merge GitHub did not make                     | GitHub did not confirm a completed merge                                                                                             |
-        | a merge whose commit is short                   | GitHub did not return a full commit SHA                                                                                              |
-        | a review list refused                           | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a merge read again on a moved head              | PR head advanced after testing                                                                                                       |
-        | a merge whose answer is lost                    | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                        |
-        | a merge that GitHub refuses                     | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                        |
+        | case                                                           | error                                                                                                                                |
+        | the base                                                       | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its title                               | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its labels                              | PR does not confirm the returned merge commit                                                                                        |
+        | a label without its name                                       | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request does not confirm                      | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request confirms as not merged                | PR does not confirm the returned merge commit                                                                                        |
+        | a merge read again as nothing                                  | GitHub returned no pull request                                                                                                      |
+        | a merge GitHub did not make                                    | GitHub did not confirm a completed merge                                                                                             |
+        | a merge whose commit is short                                  | GitHub did not return a full commit SHA                                                                                              |
+        | a merge made meanwhile, whose commit GitHub does not say yet   | PR merged since the decision                                                                                                         |
+        | a review list refused                                          | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a merge read again on a moved head                             | PR head advanced after testing                                                                                                       |
+        | a list of gates without the newest that the resolver was given | GitHub lists the gate runs of this head without the newest one that it gave before                                                   |
+        | a merge whose answer is lost                                   | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                        |
+        | a merge that GitHub refuses                                    | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                        |
+
+    Scenario Outline: the job merge fails before it asks GitHub anything on <case>
+      When the program "merge" runs on "<case>"
+      Then the program fails with "merge: <error>" and says that it refuses
+      And the forge was asked 0 times
+
+      Examples:
+        | case                                                | error                               |
+        | a step that did not make the merge                  | the step sets no MERGED_SURFACE     |
+        | a step that does not say what this run decides with | invalid surface of this run         |
+        | a step that did not read main                       | invalid surface of main             |
+        | a step that does not name the commit of main        | invalid commit of main              |
+        | a decision that names no gate                       | invalid gate run                    |
+        | a decision to block                                 | the decision is not to approve      |
+        | no decision                                         | the decision is not to approve      |
+        | a pull request number that is not one               | invalid PR numbers                  |
+        | a head that is not a commit                         | invalid head SHA                    |
+        | no run attempt                                      | the step sets no GITHUB_RUN_ATTEMPT |
+        | a decision that names no review                     | the step sets no REVIEW             |
 
     Scenario Outline: the job merge fails on <case>
       When the program "merge" runs on "<case>"
       Then the program fails with "merge: <error>" and says that it refuses
 
       Examples:
-        | case                                                | error                                                               |
-        | a step that did not make the merge                  | the step sets no MERGED_SURFACE                                     |
-        | a step that does not say what this run decides with | invalid surface of this run                                         |
-        | a step that did not read main                       | invalid surface of main                                             |
-        | a decision that names nothing proved                | invalid proved surface                                              |
-        | a merge already made, its test unnamed              | the resolver did not say whether to test                            |
-        | a merge already made of a short commit              | invalid tested SHA                                                  |
-        | a decision to block                                 | the decision is neither approve nor already-merged                  |
-        | a pull request number that is not one               | invalid PR number                                                   |
-        | a head that is not a commit                         | invalid head SHA                                                    |
-        | a pull request that is not an object                | GitHub returned no pull request                                     |
-        | no decision                                         | the decision is neither approve nor already-merged                  |
-        | a closed pull request                               | PR is closed                                                        |
-        | a closed draft                                      | PR is closed                                                        |
-        | a pull request without its draft state              | PR draft state is not a boolean                                     |
-        | a draft state that is text                          | PR draft state is not a boolean                                     |
-        | a draft state that is not a boolean                 | PR draft state is not a boolean                                     |
-        | a title that holds the merge                        | PR title holds merge                                                |
-        | a label that holds the merge                        | PR label holds merge                                                |
-        | a label named hold                                  | PR label holds merge                                                |
-        | a title that is not text                            | a title or a label name that is not text                            |
-        | labels that are not a list                          | an answer that is not a list                                        |
-        | the approvals refused                               | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403 |
-        | no run attempt                                      | the step sets no GITHUB_RUN_ATTEMPT                                 |
-        | no token                                            | GH_TOKEN is required                                                |
-        | a repository that is not a name                     | invalid repository                                                  |
+        | case                                   | error                                                                                                                                                                          |
+        | a pull request that is not an object   | GitHub returned no pull request                                                                                                                                                |
+        | a pull request refused                 | GitHub GET /repos/o/r/pulls/7: HTTP 403                                                                                                                                        |
+        | a head of a fork                       | PR head repository differs                                                                                                                                                     |
+        | a base of another branch               | PR base is not this main                                                                                                                                                       |
+        | a base of another repository           | PR base is not this main                                                                                                                                                       |
+        | a closed pull request                  | PR is closed                                                                                                                                                                   |
+        | a closed draft                         | PR is closed                                                                                                                                                                   |
+        | a pull request without its draft state | PR draft state is not a boolean                                                                                                                                                |
+        | a draft state that is text             | PR draft state is not a boolean                                                                                                                                                |
+        | a draft state that is not a boolean    | PR draft state is not a boolean                                                                                                                                                |
+        | a title that holds the merge           | PR title holds merge                                                                                                                                                           |
+        | a label that holds the merge           | PR label holds merge                                                                                                                                                           |
+        | a label named hold                     | PR label holds merge                                                                                                                                                           |
+        | a title that is not text               | a title or a label name that is not text                                                                                                                                       |
+        | labels that are not a list             | an answer that is not a list                                                                                                                                                   |
+        | the approvals refused                  | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                            |
+        | a gate run without a receipt           | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: gh attestation verify refused the receipt |
+        | no token                               | GH_TOKEN is required                                                                                                                                                           |
+        | a repository that is not a name        | invalid repository                                                                                                                                                             |

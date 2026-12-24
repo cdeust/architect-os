@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { reviewedHead, stepVerdicts } from '../../tools/workflow-programs/src/domain/review.js';
+import { reviewed, stepVerdicts } from '../../tools/workflow-programs/src/domain/review.js';
 
 /**
  * What a review run is for the merge chain, held equal to what scripts/ci_review_runs.py says of it. The two functions
@@ -34,7 +34,7 @@ interface ReviewJob {
   steps?: { name?: string }[];
 }
 
-export const RESOLVER: ReviewResolver = { head: reviewedHead, verdicts: stepVerdicts };
+export const RESOLVER: ReviewResolver = { head: (run) => reviewed(run)?.head, verdicts: stepVerdicts };
 
 const PATH = '.github/workflows/claude-review.yml';
 const HEAD = 'a'.repeat(40);

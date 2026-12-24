@@ -7,21 +7,29 @@ name: Pipeline after merge
 # head approves (Cortex ADR-1121) and the repository owner, its code owner, approved that head on GitHub
 # (docs/design/journal/404.md); then the job test dispatches the gate on the merge commit.
 #
-# One chain of jobs (docs/design/journal/407.md). `resolve` decides and writes nothing to GitHub: approve, block,
-# already merged, or a wait, which writes no output. `verdict` posts the check run `aos-verdict` on the head with the
-# token of the GitHub App aos-verdict-cdeust, whose key only the environment `verdict` holds: success for an approval,
-# failure for a block, nothing for a wait. `merge` merges, its head pinned, only after that check is posted. `test` and
-# `close-issues` follow `merge`. The ruleset of main requires the check, from that App (docs/design/journal/419.md).
+# A commit can be the head of several pull requests, and GitHub keeps every gate run with the commit. A pull request is
+# merged on the last gate of its own: the runs of its branch at its head, but for those whose receipt names another one. An
+# older success does not stand in for a newer gate that failed or still runs. The pull request of the branch that the
+# waker names has its turn first, then each other one on the commit, and what is wrong with one keeps no other from its
+# merge (docs/design/journal/445.md).
 #
-# The check states the gate and the review, nothing else. A block is posted from the review alone, whatever the gate,
-# its receipt, the approval of the owner, a draft, a title or a label say; a success is posted while the merge still
-# waits for one of these, so the owner sees a complete state before they approve. Those four hold the merge alone, and
-# `merge` reads them again just before it merges.
+# One chain of jobs (docs/design/journal/407.md). `resolve` decides and writes nothing to GitHub: approve, block, or a
+# wait, which writes no decision. `verdict` posts the check run `aos-verdict` on the head with the token of the GitHub App
+# aos-verdict-cdeust, whose key only the environment `verdict` holds: success for an approval, failure for a block,
+# nothing for a wait. `merge` merges, its head pinned, only after that check is posted. `test` and `close-issues` follow a
+# merge: the one that `merge` made, or the one that a lost run made and `resolve` found. The ruleset of main requires the
+# check, from that App (docs/design/journal/419.md).
 #
-# The receipt also names what decides at the commit that the gate judged and proved. Just before it merges, `merge` makes
-# the merge with git at the tip of main: it goes on when that gives what was judged, or what main has already. Otherwise
-# main would get decisions that no run proved together, and the merge waits for a gate run of the branch with main in it
-# (docs/design/journal/430.md).
+# The check states the gate and the review, nothing else, and it is that of the commit: GitHub keeps it with no pull
+# request. A block is posted from the review alone, whatever the pull requests of the commit, their gates, a receipt, the
+# approval of the owner, a draft, a title or a label say; a success is posted once one of them has its gate, while the
+# merge still waits for one of these, so the owner sees a complete state before they approve. Those hold the merge alone,
+# and `merge` reads each again just before it merges.
+#
+# The receipt names the pull request, and what decides at the commit that the gate judged and proved. Just before it
+# merges, `merge` makes the merge with git at the tip of main: it goes on when that gives what was judged, or what main has
+# already. Otherwise main would get decisions that no run proved together, and the merge waits for a gate run of the
+# branch with main in it (docs/design/journal/430.md).
 #
 # A merge waits for its turn, and the one before it can change what decides. The files of this run are then no longer
 # those of main, and nothing that it decided is taken: `decide-again` starts a new run of this file, which GitHub takes
@@ -49,13 +57,14 @@ name: Pipeline after merge
 # (docs/design/journal/416.md, 445.md).
 #
 # The review, the gate and the owner's approval come in any order: each completion wakes it (ADR-1127), the approval by
-# the notice of owner-approval.yml, a file of the pull request that is believed for its head commit alone. Every
-# completed review run wakes it, whatever it ended in: a block counts once its step is marked, so a review that blocks
-# and then fails must wake the run that posts its failure. GitHub runs a workflow_run workflow from the default branch
-# only. No branch filter: a review run carries the branch main, since it runs from the default branch's files; the job
-# condition says which runs wake the resolver. It reads the event that started the completed run and its conclusion,
-# never its `name`: GitHub gives a run of a file with a `run-name` that text as its name, so the name of a review run is
-# its title, not `PR Review` (docs/design/journal/209.md).
+# the notice of owner-approval.yml, a file of the pull request that is believed for its head commit and its branch alone.
+# Every completed review run wakes it, whatever it ended in: a block counts once its step is marked, so a review that
+# blocks and then fails must wake the run that posts its failure. So does every completed gate: one that failed can be that
+# of another pull request, for which this one waited (docs/design/journal/445.md). GitHub runs a workflow_run workflow
+# from the default branch only. No branch filter: a review run carries the branch main, since it runs from the default
+# branch's files; the job condition says which runs wake the resolver. It reads the event that started the completed run
+# and its conclusion, never its `name`: GitHub gives a run of a file with a `run-name` that text as its name, so the name
+# of a review run is its title, not `PR Review` (docs/design/journal/209.md).
 on:
   workflow_run:
     workflows: [gate, PR Review, Owner approval]
@@ -85,9 +94,9 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       || github.event.workflow_run.event == 'workflow_run'
-      || (github.event.workflow_run.conclusion == 'success'
-        && (github.event.workflow_run.event == 'pull_request'
-          || github.event.workflow_run.event == 'pull_request_review'))
+      || github.event.workflow_run.event == 'pull_request'
+      || (github.event.workflow_run.event == 'pull_request_review'
+        && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, API reads and two attestations, each capped.
     # It decides and reads; the write of the merge belongs to the job merge, after the check of the verdict.
@@ -99,12 +108,13 @@ jobs:
     outputs:
       decision: ${{ steps.resolve.outputs.decision }}
       merge: ${{ steps.resolve.outputs.merge }}
-      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      pr_numbers: ${{ steps.resolve.outputs.pr_numbers }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       review: ${{ steps.resolve.outputs.review }}
-      proved_surface: ${{ steps.resolve.outputs.proved_surface }}
-      tested_sha: ${{ steps.resolve.outputs.tested_sha }}
-      run_tests: ${{ steps.resolve.outputs.run_tests }}
+      gate: ${{ steps.resolve.outputs.gate }}
+      # What a run before this one merged, written first: a job that then fails has said it all the same.
+      merged_numbers: ${{ steps.resolve.outputs.merged_numbers }}
+      untested_shas: ${{ steps.resolve.outputs.untested_shas }}
       settled: ${{ steps.resolve.outputs.settled }}
     steps:
       # The programs of this commit of main, the one GitHub serves this file from, on a re-run too: never a file of the
@@ -125,7 +135,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Decide on the pull request of the completed run
+      - name: Decide on the commit of the completed run and on its pull requests
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,7 +157,6 @@ jobs:
     environment: verdict
     permissions:
       contents: read # the checkout
-      pull-requests: read # the pull request
       actions: read # the review runs of the head and their jobs
     # Written only once the check is posted: a stale decision posts nothing, and merges nothing either.
     outputs:
@@ -186,18 +195,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHECKS_TOKEN: ${{ steps.token.outputs.token }}
           DECISION: ${{ needs.resolve.outputs.decision }}
-          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           REVIEW: ${{ needs.resolve.outputs.review }}
         run: node tools/workflow-programs/src/cli.ts verdict
 
-  # The merge: once the check of an approval is posted and nothing the resolver read makes the merge wait, or, for a pull
-  # request already merged, to pass on what the resolver confirmed. The program merges on a first attempt only, which it
-  # reads from the runner (GITHUB_RUN_ATTEMPT). It runs on a re-run all the same, whatever job failed before and whatever
-  # was decided, to ask for a new run. Skipped, as `verdict` is on a re-run, it would end the run green with no check
-  # posted and no merge. A wait decided nothing and stays green: what is missing starts its own run. A pull request already
-  # merged is passed on at any attempt, so that a re-run of a red `test` dispatches the gate on its commit again. A hold a
-  # person put (a title, a label) or a closed pull request does not wait: this job reads it, merges nothing and is red.
+  # The merge: once the check of an approval is posted and nothing the resolver read makes the merge wait. It has the pull
+  # requests of the commit in the order of their turns, and merges the first that nothing holds: it reads the gate of each
+  # and its receipt again. When others are left after it, it asks for a new run, which looks at them with what main has
+  # then. The program merges on a first attempt only, which it reads from the runner (GITHUB_RUN_ATTEMPT). It runs on a
+  # re-run all the same, whatever job failed before and whatever was decided, to ask for a new run. Skipped, as `verdict`
+  # is on a re-run, it would end the run green with no check posted and no merge. A wait decided nothing and stays green:
+  # what is missing starts its own run. A hold a person put (a title, a label) or a closed pull request does not wait: this
+  # job reads it, merges nothing and is red.
   merge:
     needs: [resolve, verdict]
     if: >-
@@ -205,7 +214,6 @@ jobs:
       && needs.resolve.result == 'success'
       && ((needs.resolve.outputs.decision == 'approve' && needs.resolve.outputs.merge == 'true'
           && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')
-        || needs.resolve.outputs.decision == 'already-merged'
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
     # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
     # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
@@ -215,17 +223,17 @@ jobs:
       group: merge-into-main
       queue: max
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout and a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, a few API calls and one attestation.
     # source: docs.github.com, the permission each endpoint asks of a fine-grained token: "Merge a pull request",
     # Contents in write alone; "List reviews for a pull request", Pull requests in read; the runs of a workflow and the
-    # jobs of a run, Actions in read.
+    # jobs of a run, Actions in read; "List attestations", Attestations in read.
     permissions:
       contents: write # the PUT of the merge
       pull-requests: read # the pull request and the approvals it holds
-      actions: read # the review runs of the head and their jobs
+      actions: read # the gate and review runs of the head and their jobs
+      attestations: read # the receipt of the gate
     outputs:
       tested_sha: ${{ steps.merge.outputs.tested_sha }}
-      run_tests: ${{ steps.merge.outputs.run_tests }}
       pr_number: ${{ steps.merge.outputs.pr_number }}
       again: ${{ steps.merge.outputs.again }}
       settled: ${{ steps.merge.outputs.settled }}
@@ -249,28 +257,27 @@ jobs:
           package-manager-cache: false
       # The last thing before the merge: git makes it in a repository of its own, and says what would decide on main, and
       # whether main still decides as this run does, whose files are those of `github.sha`. It runs nothing of the pull
-      # request. A re-run merges nothing, and a merged pull request is passed on: neither asks.
+      # request. A re-run merges nothing, so it does not ask.
       - name: Merge the head into main as it is now, in git alone
         id: merged
-        if: needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1
+        if: github.run_attempt == 1
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
         run: python3 -I rattle/surface.py merged "$HEAD_SHA" "$GITHUB_SHA"
-      - name: Merge the pull request, its head pinned
+      - name: Merge the first pull request that nothing holds, its head pinned
         id: merge
         env:
           GH_TOKEN: ${{ github.token }}
           DECISION: ${{ needs.resolve.outputs.decision }}
-          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          PR_NUMBERS: ${{ needs.resolve.outputs.pr_numbers }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           REVIEW: ${{ needs.resolve.outputs.review }}
+          GATE: ${{ needs.resolve.outputs.gate }}
           RUN_SURFACE: ${{ steps.merged.outputs.run_surface }}
-          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}
+          MAIN_SHA: ${{ steps.merged.outputs.main_sha }}
           MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}
           MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}
-          TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
-          RUN_TESTS: ${{ needs.resolve.outputs.run_tests }}
         run: node tools/workflow-programs/src/cli.ts merge
 
   # The test of the merge commit: a merge made with GITHUB_TOKEN starts no push run, so without this job the commit
@@ -280,29 +287,30 @@ jobs:
   # follows quickly is judged by its own dispatch, and this one is red, never green for another commit. That red run
   # is recorded on the newer head (a dispatched run's head is main's head when it starts), next to the newer head's
   # own run; the earlier commit is then judged only as the first parent of the newer one.
-  # One REST call, the endpoint the permission actions: write covers (POST .../dispatches), and no read before it.
-  # workflow_dispatch is the one event a GITHUB_TOKEN call starts a run for (docs.github.com, "GITHUB_TOKEN").
+  # One REST call for each commit, the endpoint the permission actions: write covers (POST .../dispatches), and no read
+  # before it. workflow_dispatch is the one event a GITHUB_TOKEN call starts a run for (docs.github.com, "GITHUB_TOKEN").
   # `!cancelled()`: without a function of status GitHub adds `success()` over the whole chain of `needs`, so the job
-  # verdict, skipped for a pull request already merged, would skip this job too (actions/runner#2205).
+  # merge, skipped when a run before this one merged, would skip this job too (actions/runner#2205).
   test:
-    needs: merge
+    needs: [resolve, merge]
     if: >-
       !cancelled()
-      && needs.merge.result == 'success'
-      && needs.merge.outputs.run_tests == 'true'
+      && (needs.resolve.outputs.untested_shas != '' || needs.merge.outputs.tested_sha != '')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: job-time-limits.feature; one API call.
+    timeout-minutes: 5 # source: job-time-limits.feature; one API call for each merge commit.
     permissions:
       actions: write
     steps:
       - name: Dispatch the gate on the merge commit
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTED_SHA: ${{ needs.merge.outputs.tested_sha }}
+          TESTED_SHAS: ${{ needs.resolve.outputs.untested_shas }} ${{ needs.merge.outputs.tested_sha }}
         run: |
           set -euo pipefail
-          printf '%s' "$TESTED_SHA" | grep -Eqx '[0-9a-f]{40}'
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$TESTED_SHA"
+          for sha in $TESTED_SHAS; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$sha"
+          done
 
   # GitHub does not close the issues a PR names with a closing keyword when the
   # merge is made with the workflow's GITHUB_TOKEN (the resolver's PUT): the 8 such
@@ -310,11 +318,10 @@ jobs:
   # job closes what GitHub itself links to the PR (closingIssuesReferences). It is
   # outside the test chain: a failure here shows red without blocking the tests.
   close-issues:
-    needs: merge
+    needs: [resolve, merge]
     if: >-
       !cancelled()
-      && needs.merge.result == 'success'
-      && needs.merge.outputs.pr_number != ''
+      && (needs.resolve.outputs.merged_numbers != '' || needs.merge.outputs.pr_number != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: job-time-limits.feature; a few API calls per merged PR.
     permissions:
@@ -324,7 +331,7 @@ jobs:
       - name: Close the issues the merged PR closes
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.merge.outputs.pr_number }}
+          PR_NUMBERS: ${{ needs.resolve.outputs.merged_numbers }} ${{ needs.merge.outputs.pr_number }}
         run: |
           python3 - <<'CLOSE'
           """Close the open issues GitHub links to a PR the resolver merged.
@@ -340,7 +347,6 @@ jobs:
 
           import json
           import os
-          import sys
           from urllib.request import Request, urlopen
 
           API = "https://api.github.com"
@@ -422,9 +428,7 @@ jobs:
               return True
 
 
-          def main():
-              repository = os.environ["GITHUB_REPOSITORY"]
-              number = int(os.environ["PR_NUMBER"])
+          def close_issues_of(repository, number):
               pull = ask(repository, number, None)
               if pull["merged"] is not True:
                   raise SystemExit(f"close-issues: PR #{number} is not merged")
@@ -432,7 +436,7 @@ jobs:
               if merger != RESOLVER:
                   # GitHub closes the issues itself when a person merges.
                   print(f"PR #{number} merged by {merger}: GitHub closes its issues")
-                  return 0
+                  return
               issues = linked(repository, number, pull["closingIssuesReferences"])
               for issue in issues:
                   owner_repo = issue["repository"]["nameWithOwner"]
@@ -454,11 +458,11 @@ jobs:
                   print(f"#{issue['number']} closed by #{number}")
               if not issues:
                   print(f"PR #{number} names no issue to close")
-              return 0
 
 
           if __name__ == "__main__":
-              sys.exit(main())
+              for number in os.environ["PR_NUMBERS"].split():
+                  close_issues_of(os.environ["GITHUB_REPOSITORY"], int(number))
           CLOSE
 
   # A new run of this file, for one of two reasons. A job asked for it: the turn of a merge came after another one changed

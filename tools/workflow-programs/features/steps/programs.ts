@@ -4,7 +4,7 @@ import { type ProgramDependencies, runMerge, runResolve, runVerdict } from '../.
 import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
 import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
 import { CASES } from './cases.js';
-import { type Scenario, baseScenario, decide } from './fixtures.js';
+import { type Scenario, baseScenario, decide, gitHub } from './fixtures.js';
 import { Then, When, cell, kept, type ProgramsWorld } from './support.js';
 
 /** What a program did: its exit code, its lines, what it appended to each file, and what it asked. */
@@ -25,7 +25,7 @@ const RUNNERS: Readonly<Record<string, (dependencies: ProgramDependencies) => Pr
 };
 
 export async function runProgramOn(program: string, scenario: Scenario): Promise<Ran> {
-  const forge = new MemoryForge(scenario.answers);
+  const forge = new MemoryForge({ ...gitHub(scenario), ...scenario.answers });
   const verifier = new MemoryAttestation(scenario.receipts);
   const ran: Ran = {
     code: -1,
@@ -128,6 +128,10 @@ Then('the program printed, in this order:', function (this: ProgramsWorld, table
     ran(this).stdout,
     table.raw().map((row) => row[0]),
   );
+});
+
+Then('the program said {string}', function (this: ProgramsWorld, line: string) {
+  assert.ok(ran(this).stdout.includes(line), ran(this).stdout.join('\n'));
 });
 
 Then(

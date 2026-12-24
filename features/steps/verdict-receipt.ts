@@ -884,10 +884,10 @@ Then('it asked for no receipt of the review', function () {
   assert.deepEqual(ofReview(resolved(this)), []);
 });
 
-/** The outputs of a decision on the pull request 7, judged by the review run that decides. */
+/** The outputs of a decision on the commit, judged by the review run that decides; an approval asks for the merge of #7. */
 const DECIDED: Record<string, string> = {
-  approve: `pr_number=7\nhead_sha=${HEAD}\ndecision=approve\nreview=${RUN_ID}/${ATTEMPT}\nmerge=true\n`,
-  block: `pr_number=7\nhead_sha=${HEAD}\ndecision=block\nreview=${RUN_ID}/${ATTEMPT}\n`,
+  approve: `decision=approve\nhead_sha=${HEAD}\nreview=${RUN_ID}/${ATTEMPT}\nmerge=true\npr_numbers=7\ngate=50\n`,
+  block: `decision=block\nhead_sha=${HEAD}\nreview=${RUN_ID}/${ATTEMPT}\n`,
 };
 const noticesOf = ({ stdout }: Ran): string[] =>
   stdout.filter((line) => line.startsWith('::notice title=Review receipt::'));

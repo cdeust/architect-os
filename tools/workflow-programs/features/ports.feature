@@ -1,10 +1,10 @@
 Feature: The ports of the programs of the merge chain, one contract per adapter (infrastructure)
-  Forge: `memory` answers from a map keyed by the exact call; `rest` calls the REST API of GitHub over a scripted fetch,
-  never the network. AttestationVerifier: `memory` answers by predicate type; `gh` starts a program, here the stand-in
-  tools/workflow-programs/fixtures/fake-gh.mjs, which records what gh would receive. An error names the method, the
-  path and the status, or the fixed words of the verifier, never a token, a header or what the program printed.
-  Decide: `memory` answers from the lines it is given; `table` reads those that a proved program of rattle/ printed
-  (docs/design/journal/430.md). A question that no line answers is a failure, never an answer.
+  Forge: `memory` answers from a map keyed by the exact call; `rest` calls the REST API of GitHub over a scripted
+  fetch, never the network. AttestationVerifier: `memory` answers by predicate type and by subject; `gh` starts a
+  program, here the stand-in tools/workflow-programs/fixtures/fake-gh.mjs, which records what gh would receive. An
+  error names the method, the path and the status, or the fixed words of the verifier, never a token, a header or what
+  the program printed. Decide: `memory` answers from the lines it is given; `table` reads those that a proved program
+  of rattle/ printed (docs/design/journal/430.md). A question that no line answers is a failure, never an answer.
 
   Scenario: the decisions of rattle/gate_admission are those of its committed table, line by line
     Then the reader of the table answers what each line of "rattle/tables/gate_admission.tsv" says
@@ -170,6 +170,16 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | bundles.jsonl      | {"a":1}\\n{"b":2}\\n |
       | trusted-root.jsonl | the root             |
     And gh was given the arguments "attestation verify <subject.json> --bundle <bundles.jsonl> --custom-trusted-root <trusted-root.jsonl> --repo o/r --cert-identity the identity --cert-oidc-issuer https://token.actions.githubusercontent.com --predicate-type the type --deny-self-hosted-runners --format json"
+
+  Scenario Outline: the memory verifier answers for one subject alone, or for its type: <subject>
+    Given the memory verifier answers "[1]" for the subject '{"run_id":50}', and "[2]" for any other
+    When the verifier is asked for the subject '<subject>'
+    Then the verifier answers '<answer>'
+
+    Examples:
+      | subject       | answer |
+      | {"run_id":50} | [1]    |
+      | {"run_id":51} | [2]    |
 
   Scenario: the memory verifier records the subject, the identity and the type
     Given the verifier "memory" answers "json:[]"

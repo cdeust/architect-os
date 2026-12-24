@@ -347,13 +347,13 @@ function assertGateEntry(text: string, file: string): void {
 const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6';
 const RECEIPT_FILE = '${{ runner.temp }}/gate-receipt.json';
 const PREDICATE_FILE = '${{ runner.temp }}/gate-predicate.json';
-export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v2';
+export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v3';
 
 /**
  * The job `sign` of gate-run.yml: the only job with the identity token of the run. It needs the two verdict jobs and the
  * proof, runs unless the run is cancelled, and has two steps: one writes the receipt from what GitHub records of the run
- * (the results of the two verdict jobs and the head and base of the pull request, through its environment; the rest from
- * the variables of the runner) and from what the proof gives, and one attests it. The resolver merges nothing without the
+ * (the results of the two verdict jobs and the number, the head and the base of the pull request, through its environment;
+ * the rest from the variables of the runner) and from what the proof gives, and one attests it. The resolver merges nothing without the
  * receipt, so neither may fail unseen: a run without one is red at this job. No checkout, no artifact, no file of the
  * judged tree: a pull request decides nothing of what is signed but the results of the jobs this file runs.
  */
@@ -408,6 +408,7 @@ function assertSign(doc: Workflow, text: string): void {
     {
       PULL_REQUEST_HEAD: '${{ github.event.pull_request.head.sha }}',
       PULL_REQUEST_BASE: '${{ github.event.pull_request.base.ref }}',
+      PULL_REQUEST_NUMBER: '${{ github.event.pull_request.number }}',
       LINUX_RESULT: '${{ needs.gate-linux.result }}',
       MACOS_RESULT: '${{ needs.gate-macos.result }}',
       PROVED_COMMIT: '${{ needs.gate-linux-proof.outputs.commit }}',
@@ -1885,6 +1886,14 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
       yaml.slice(at).replace('${{ needs.gate-linux-proof.outputs.commit }}', () => '${{ github.sha }}')
     );
   },
+  'whose receipt leaves out the number of the pull request': first(
+    '          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}\n',
+    '',
+  ),
+  'whose receipt names the pull request by what its author writes': first(
+    'PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}',
+    'PULL_REQUEST_NUMBER: ${{ github.event.pull_request.title }}',
+  ),
   'whose receipt leaves out what decides at the proved commit': first(
     '          PROVED_SURFACE: ${{ needs.gate-linux-proof.outputs.surface }}\n',
     '',
@@ -1930,7 +1939,7 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
     'predicate-path: ${{ runner.temp }}/gate-predicate.json',
     'predicate-path: ${{ runner.temp }}/gate-receipt.json',
   ),
-  'whose attestation has another type': first('gate-receipt/v2', 'gate-receipt/v1'),
+  'whose attestation has another type': first('gate-receipt/v3', 'gate-receipt/v2'),
   'whose attestation is conditional': afterFirst(
     '      - name: Attest the receipt\n',
     "        if: github.event_name == 'push'\n",

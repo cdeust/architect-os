@@ -1,74 +1,70 @@
 // The resolver of the job `resolve` of pipeline-after-merge.yml: a completed gate run, review run or notice of an
-// approval, to the decision on its pull request. The decision is approve, block or already-merged, with the pull request
-// and its head; a wait writes nothing. It writes nothing to GitHub: the job verdict posts the check of an approval or a
-// block, and the job merge then merges, its head pinned, when nothing holds the merge (docs/design/journal/407.md). No
-// polling and no rule bypass.
+// approval, to the decision on its commit and on the pull requests that have it as their head. The decision is approve or
+// block; a wait writes none. A run that follows a lost one first hands on what that one merged. It writes nothing to
+// GitHub: the job verdict posts the check of an approval or a block, and the job merge then merges, its head pinned, when
+// nothing holds the merge (docs/design/journal/407.md, 445.md). No polling and no rule bypass.
 // Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
-import { APPROVAL_EVENT, headOfNotice } from '#workflow-programs/domain/approval.js';
+import { APPROVAL_EVENT, placeOfNotice } from '#workflow-programs/domain/approval.js';
 import {
   ADVANCED,
-  EffectiveJobs,
-  boundToMain,
-  fullSha,
-  prIdentity,
+  type Place,
+  isFullSha,
+  numberOf,
+  placeOfGate,
   pushCoversCommit,
-  validateJobs,
-  validateRun,
 } from '#workflow-programs/domain/gate-run.js';
 import {
   type Fields,
-  canonical,
   get,
-  isInteger,
   isPositive,
   isRecord,
   item,
   repositoryName,
 } from '#workflow-programs/domain/json.js';
-import type { AttestationVerifier, Decide, Forge, Log } from '#workflow-programs/domain/ports.js';
 import {
-  type Proved,
-  RECEIPT_PREDICATE,
-  RECEIPT_SIGNER,
   type ReceiptPolicy,
   VERDICT_PREDICATE,
-  gateIdentity,
-  provedBy,
-  receiptSubject,
   reviewIdentity,
   reviewReceiptOf,
   reviewSubject,
 } from '#workflow-programs/domain/receipt.js';
-import { LostAnswer, PostMergeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
+import { Held, LostAnswer, PostMergeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
 import {
+  type Latest,
   REVIEW_EVENT,
   REVIEW_PATH,
-  type Verdict,
-  headOfReview,
+  placeOfReview,
   reviewOf,
+  reviewed,
 } from '#workflow-programs/domain/review.js';
+import { type Reader, gateOf, gatesOf, idOf, targetOf } from '#workflow-programs/application/gates.js';
+import { pullRequestsOf } from '#workflow-programs/application/pull-requests.js';
 import { UNSETTLED, admitMerge, latestReview, records } from '#workflow-programs/application/reading.js';
 
-/** What the resolver reads with, and how it says what it found. */
-export interface Resolver {
-  readonly forge: Forge;
-  readonly repository: string;
-  /** The decisions that `rattle/gate_admission` proves. */
-  readonly decide: Decide;
-  readonly verifier: AttestationVerifier;
-  readonly log: Log;
+/** What the resolver reads with. */
+export interface Resolver extends Reader {
   readonly policy: ReceiptPolicy;
+  /** Whether an attempt of this run came before this one: it can have merged. */
+  readonly rerun: boolean;
+  /** Writes what a run before this one merged and left to its next jobs, before anything else is judged. */
+  readonly handOn: (outputs: Outputs, words: string) => void;
 }
 
-/** The head of the run that woke the resolver; for the gate, that run itself, as the event carries it. */
-type Woken =
-  { readonly head: string; readonly gate: Fields } | { readonly head: string; readonly gate: undefined };
+/** What the job writes for the next ones. */
+export type Outputs = Readonly<Record<string, string>>;
 
-/** The runs that wake the resolver after the gate may have ended, by their event: how each names its head. */
-const LATE: ReadonlyMap<unknown, (run: Fields, repository: string) => string> = new Map([
-  [REVIEW_EVENT, headOfReview],
-  [APPROVAL_EVENT, headOfNotice],
+/** The run that woke the resolver, and where it says to look; of the gate, that run itself, as the event carries it. */
+interface Woken {
+  readonly place: Place;
+  readonly run: Fields;
+  readonly gate: Fields | undefined;
+}
+
+/** The runs that wake the resolver after the gate may have ended, by their event: how each names its commit. */
+const LATE: ReadonlyMap<unknown, (run: Fields, repository: string) => Place> = new Map([
+  [REVIEW_EVENT, placeOfReview],
+  [APPROVAL_EVENT, placeOfNotice],
 ]);
 
 /** The number of a run, as the input of a dispatch gives it: a text. */
@@ -79,6 +75,9 @@ export const BLOCKED = 'merge held: Claude review verdict is block';
 
 /** What waits: the review, the gate or the approval of this head is not there yet, or a newer head has its own run. */
 export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
+
+/** What the resolver says of an approval whose merge starts. */
+const APPROVED = 'Claude approves this head: the check of the verdict, then the merge';
 
 /**
  * The run that woke the resolver. The event carries it, or names it: the job merge that finds main with other decisions
@@ -100,153 +99,52 @@ async function sourceOf(event: unknown, { forge, repository }: Resolver): Promis
 }
 
 /**
- * The head of the completed run that woke the resolver, read without the gate run of that head. A gate run of a pull
- * request names its head in the event, checked as a successful gate run of this repository; a review run names it in its
- * title and the notice of an approval in its commit, the run read again by its number: the event is not required to carry
- * its title. A block is decided from that head and its review, with no read of the gate run or its receipt; a merge then
- * requires them (sourceRun).
+ * The completed run that woke the resolver, and the commit and the branch it names, read without the gate run of that head.
+ * A gate run of a pull request has them in the event; a review run names them in its title and the notice of an approval
+ * is of them, the run read again by its number: the event is not required to carry its title. A block is decided from that
+ * commit and its review, with no read of a gate run or its receipt.
  * source: https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
  */
-async function wokenHead(event: unknown, context: Resolver): Promise<Woken> {
+async function wokenBy(event: unknown, context: Resolver): Promise<Woken> {
   const { forge, repository } = context;
   demand(repositoryName(event, 'repository') === repository, 'event repository differs');
   const source = await sourceOf(event, context);
   // By the event that started the run, never by its `name`, which is the `run-name` of its file where it has one.
-  const headOf = LATE.get(get(source, 'event'));
-  if (headOf === undefined) {
-    validateRun(source, repository);
-    return { head: item(source, 'head_sha') as string, gate: source };
-  }
-  const id = get(source, 'id');
-  demand(isPositive(id), 'invalid source run ID');
-  const waker = await forge.request('GET', `/repos/${repository}/actions/runs/${id}`);
-  demand(isRecord(waker) && get(waker, 'id') === id, 'source run identity changed');
-  return { head: headOf(waker, repository), gate: undefined };
+  const placeOf = LATE.get(get(source, 'event'));
+  if (placeOf === undefined) return { place: placeOfGate(source, repository), run: source, gate: source };
+  const id = idOf(source);
+  const run = await forge.request('GET', `/repos/${repository}/actions/runs/${id}`);
+  demand(isRecord(run) && get(run, 'id') === id, 'source run identity changed');
+  return { place: placeOf(run, repository), run, gate: undefined };
 }
 
 /**
- * The newest gate run of the head that succeeded, for a review or an approval that came after it (ADR-1127). Without one
- * the merge is held, and the gate's own completion wakes the resolver.
+ * When the run that woke the resolver was created, in a run that follows another one of the chain, whose machine may have
+ * been lost after its merge: `decide-again` or a person gave it that run, or somebody started it again. What the first one
+ * merged, it merged later than that.
  */
-async function gateOfHead(head: string, context: Resolver): Promise<Fields> {
-  const path = `/repos/${context.repository}/actions/workflows/gate.yml/runs`;
-  const runs = new Map<number, Fields>();
-  for await (const run of records(
-    context.forge,
-    `${path}?head_sha=${head}&event=pull_request&status=success`,
-    'workflow_runs',
-  )) {
-    const id = get(run, 'id');
-    if (get(run, 'head_sha') === head && isInteger(id)) runs.set(id, run as Fields);
-  }
-  const newest = runs.get(Math.max(...runs.keys()));
-  demand(newest !== undefined, 'merge held: Pipeline has not succeeded on this head');
-  return newest;
+function sinceOf(event: unknown, { run }: Woken, { rerun }: Resolver): number | undefined {
+  if (!rerun && get(event, 'inputs') === undefined) return undefined;
+  const since = Date.parse(String(get(run, 'created_at')));
+  demand(!Number.isNaN(since), 'the source run does not say when it was created');
+  return since;
 }
 
-/** What the gate run proved, from its receipt; without one, or with one that names no proof, nothing merges. */
-async function gateReceipt(run: Fields, context: Resolver): Promise<Proved> {
-  const { repository, decide, log } = context;
-  const of = `run ${String(item(run, 'id'))} attempt ${String(item(run, 'run_attempt'))}`;
-  try {
-    const answers = await context.verifier.verify(
-      receiptSubject(repository, run),
-      gateIdentity(repository),
-      RECEIPT_PREDICATE,
-    );
-    const proved = provedBy(answers, repository, run, decide);
-    log(`::notice title=Gate receipt::receipt of ${of} verified, with the proof of its decisions`);
-    return proved;
-  } catch (error) {
-    if (error instanceof LostAnswer) throw error;
-    throw new PostMergeError(
-      `the gate ${of} has no receipt signed by ${RECEIPT_SIGNER} of the default branch that names the proof of its ` +
-        `decisions: ${said(error)}`,
-    );
-  }
-}
-
-/**
- * What the gate run of the head proved, the run read again with its jobs and its receipt: what a merge needs, never a
- * block. Woken by the gate, it is the run of the event; woken later, the newest gate run of the head that succeeded.
- */
-async function sourceRun(woken: Woken, context: Resolver): Promise<Proved> {
-  const { forge, repository } = context;
-  const prefix = `/repos/${repository}`;
-  const source = woken.gate ?? (await gateOfHead(woken.head, context));
-  const run = await forge.request('GET', `${prefix}/actions/runs/${String(item(source, 'id'))}`);
-  validateRun(run, repository);
-  demand(
-    item(run, 'id') === item(source, 'id') && item(run, 'head_sha') === item(source, 'head_sha'),
-    'source run identity changed',
-  );
-  demand(get(run, 'run_attempt') === get(source, 'run_attempt'), 'source run has a newer attempt');
-  // Before the receipt, which names the base the run was judged against.
-  boundToMain(run);
-  const jobs = new EffectiveJobs(run);
-  for await (const job of records(
-    forge,
-    `${prefix}/actions/runs/${String(item(run, 'id'))}/jobs?filter=all`,
-    'jobs',
-  )) {
-    jobs.add(job);
-  }
-  validateJobs(jobs.jobs);
-  return gateReceipt(run, context);
-}
-
-/**
- * The pull requests of this repository's main whose head is this commit. When there is none but one holds the commit
- * under a newer head, the commit was superseded, and the runs of the newer head decide: a wait. GitHub lists a pull
- * request for each of its commits, not for its head alone (read on #390, #392, #393 and #394, docs/design/journal/416.md).
- */
-async function pullRequestsOf(head: string, context: Resolver): Promise<readonly unknown[]> {
-  const { forge, repository } = context;
-  const found: unknown[] = [];
-  let superseded = false;
-  for await (const pr of records(forge, `/repos/${repository}/commits/${head}/pulls`)) {
-    const from = get(pr, 'head', {});
-    const base = get(pr, 'base', {});
-    if (
-      repositoryName(from, 'repo') === repository &&
-      get(base, 'ref') === 'main' &&
-      repositoryName(base, 'repo') === repository
-    ) {
-      if (get(from, 'sha') === head) found.push(pr);
-      else superseded = true;
-    }
-  }
-  demand(found.length > 0 || !superseded, ADVANCED);
-  return found;
-}
-
-/** The one open or merged pull request of this repository's main on the head, read again by its number. */
-async function pullRequest(woken: Woken, context: Resolver): Promise<{ number: number; pr: Fields }> {
-  const { forge, repository } = context;
-  // The association of a gate run can be empty, and a review or a notice has none: accept only one exact
-  // same-repository head.
-  const bound = woken.gate === undefined ? [] : boundToMain(woken.gate);
-  const associations = bound.length > 0 ? bound : await pullRequestsOf(woken.head, context);
-  // No pull request into main: the gate run of the head says whether that is a wait (a fork, another base branch).
-  if (associations.length === 0) await sourceRun(woken, context);
-  demand(associations.length === 1, 'source run must identify exactly one PR');
-  const number = get(associations[0], 'number');
-  demand(isPositive(number), 'invalid PR number');
-  const pr = await forge.request('GET', `/repos/${repository}/pulls/${number}`);
-  prIdentity(pr, repository, woken.head);
-  return { number, pr: pr as Fields };
+/** The number of the pull request that the review was of: that of the branch in its title, or else the first of its commit. */
+function reviewedNumber(review: Fields, open: readonly unknown[]): number {
+  const branch = reviewed(review)?.branch;
+  return numberOf(open.find((pr) => get(item(pr, 'head'), 'ref') === branch) ?? open[0]);
 }
 
 /**
  * Reports the receipt of the review run that decides; requires it, and its verdict, for an approval while the policy
- * does. A block never requires it: its failure is posted whatever the verification says, or the success of an earlier
- * review would stay on a blocked head.
+ * does. A block never requires it, nor an open pull request that it could name: its failure is posted whatever is said
+ * here, or the success of an earlier review would stay on a blocked head.
  */
 async function reviewReceipt(
-  run: Fields,
+  { run, verdict }: Latest,
   head: string,
-  pr: Fields,
-  verdict: Verdict,
+  open: () => Promise<readonly unknown[]>,
   context: Resolver,
 ): Promise<void> {
   const { repository, log } = context;
@@ -255,9 +153,10 @@ async function reviewReceipt(
   let receipt;
   try {
     demand(isPositive(get(run, 'run_attempt')), 'the review run names no attempt');
-    const subject = reviewSubject(repository, run, head, get(pr, 'number'));
+    const number = reviewedNumber(run, await open());
+    const subject = reviewSubject(repository, run, head, number);
     const answers = await context.verifier.verify(subject, reviewIdentity(repository), VERDICT_PREDICATE);
-    receipt = reviewReceiptOf(answers, repository, run, head, get(pr, 'number'));
+    receipt = reviewReceiptOf(answers, repository, run, head, number);
   } catch (error) {
     if (required) {
       if (error instanceof LostAnswer) throw error;
@@ -282,39 +181,45 @@ async function reviewReceipt(
   log(`::notice title=Review receipt::${detail}; observed, not required`);
 }
 
-/** What the merge of an approved head waits for, or nothing. */
-async function awaited(pr: Fields, head: string, context: Resolver): Promise<string | undefined> {
-  try {
-    await admitMerge(pr, head, context.forge, context.repository);
-    return undefined;
-  } catch (error) {
-    // What is no wait (a hold a person put, a read refused) is said by the job merge, which reads it again and fails.
-    return isWait(error, RESOLVE_WAITING) ? said(error) : undefined;
-  }
+/** What the pull requests of the commit came to, each in its turn. */
+interface Judged {
+  /** Whether one of them rests on a gate of its own. */
+  readonly gated: boolean;
+  /** Those that the job merge asks for. */
+  readonly asked: readonly number[];
+  readonly held: Held;
 }
 
 /**
- * block on the review of its head whatever holds it or its gate run; approve on that review and on a gate run of its
- * head that holds its receipt, whatever holds the merge. The decision names the review it judged, and an approval what
- * was proved and whether the job merge starts.
+ * Each open pull request of the commit in its turn: its gate, then what its merge waits for. The job merge asks for those
+ * that nothing known holds. It reads what is no wait again, and says it: a hold that a person put, an answer that was lost.
  */
-async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promise<Outputs> {
-  // Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
-  const latest = await latestReview(context.forge, woken.head, context.repository);
-  await reviewReceipt(latest.run, woken.head, pr, latest.verdict, context);
-  const review = reviewOf(latest.run);
-  if (latest.verdict === 'block') return { decision: 'block', review, reason: BLOCKED };
-  const proved = await sourceRun(woken, context);
-  // A newer review that has not settled may block the head: the check waits for it, and the merge with it.
-  demand(!latest.unsettled, UNSETTLED);
-  const wait = await awaited(pr, woken.head, context);
-  return {
-    decision: 'approve',
-    review,
-    merge: String(wait === undefined),
-    proved_surface: canonical(proved.surface),
-    reason: wait ?? 'Claude approves this head: the check of the verdict, then the merge',
-  };
+async function judge(
+  open: readonly unknown[],
+  head: string,
+  runs: readonly unknown[],
+  context: Resolver,
+): Promise<Judged> {
+  const { forge, repository, log } = context;
+  const held = new Held(RESOLVE_WAITING);
+  const asked: number[] = [];
+  let gated = false;
+  for (const pr of open) {
+    const number = numberOf(pr);
+    let rests = false;
+    try {
+      await gateOf(targetOf(pr, repository), runs, context);
+      rests = true;
+      await admitMerge(pr as Fields, head, forge, repository);
+      asked.push(number);
+    } catch (error) {
+      if (error instanceof LostAnswer || (rests && !isWait(error, RESOLVE_WAITING))) asked.push(number);
+      held.add(number, error);
+      if (open.length > 1) log(`::notice title=Pull request #${number} held::${said(error)}`);
+    }
+    gated ||= rests;
+  }
+  return { gated, asked, held };
 }
 
 /** Whether a run of the push entry of the gate judged, or is judging, the commit. */
@@ -325,35 +230,75 @@ async function hasPushRun(sha: string, context: Resolver): Promise<boolean> {
   return false;
 }
 
-/** The outputs of the job. */
-export type Outputs = Readonly<Record<string, string>>;
-
 /**
- * What is left of a pull request already merged is the test of its commit, which the job merge passes on. A new run of the
- * file can follow one that merged and stopped before that test, so it passes it on whatever woke that one.
+ * Hands on what is left of the pull requests that a run before this one merged: the test of each commit that no push run
+ * of the gate covers, and the issues of each. Main has the commits, so nothing is asked again of their gates and review.
  */
-async function passOn(pr: Fields, woken: Woken, context: Resolver, isNewRun: boolean): Promise<Outputs> {
-  // Its gate run and receipt are required, as for a merge.
-  await sourceRun(woken, context);
-  const sha = fullSha(get(pr, 'merge_commit_sha'));
-  const merged = { decision: 'already-merged', tested_sha: sha };
-  if (await hasPushRun(sha, context)) {
-    return { ...merged, run_tests: 'false', reason: 'An exact-SHA main push Pipeline already exists' };
+async function handOn(merged: readonly unknown[], context: Resolver): Promise<void> {
+  const untested: string[] = [];
+  for (const pr of merged) {
+    const sha = get(pr, 'merge_commit_sha');
+    const comes = context.decide('tried', {
+      was_merged: true,
+      let_in: isFullSha(sha),
+      answered: false,
+      merged: false,
+      is_last: true,
+    });
+    if (comes !== 'take')
+      throw new LostAnswer(`GitHub does not say yet by which commit it merged #${numberOf(pr)}`);
+    if (!(await hasPushRun(sha as string, context))) untested.push(sha as string);
   }
-  // The completion of the gate merged this pull request, and tests the merge commit.
-  if (woken.gate === undefined && !isNewRun) {
-    return { ...merged, run_tests: 'false', reason: 'Already merged when the review or the approval came' };
-  }
-  return { ...merged, run_tests: 'true', reason: 'Test the confirmed protected merge commit' };
+  context.handOn(
+    { merged_numbers: merged.map(numberOf).join(' '), untested_shas: untested.join(' ') },
+    `merged by a run before this one, ${untested.length > 0 ? `left to test: ${untested.join(' ')}` : 'and tested'}`,
+  );
 }
 
-export async function resolve(event: unknown, context: Resolver): Promise<Outputs> {
-  const woken = await wokenHead(event, context);
-  const { number, pr } = await pullRequest(woken, context);
-  const isNewRun = get(event, 'inputs') !== undefined;
-  const decided =
-    get(pr, 'merged') === true
-      ? await passOn(pr, woken, context, isNewRun)
-      : await decideOpenPr(pr, woken, context);
-  return { pr_number: String(number), head_sha: woken.head, ...decided };
+/**
+ * block on the last review of the commit, whatever its pull requests and their gates are: the check is that of the commit,
+ * and the review is of the commit. approve on that review once one of them rests on a gate of its own, whatever holds the
+ * merge. The decision names the review it judged, and an approval the pull requests that the job merge asks for. None is
+ * taken when all that is left of the commit is what a run before this one merged.
+ */
+export async function resolve(event: unknown, context: Resolver): Promise<Outputs | undefined> {
+  const woken = await wokenBy(event, context);
+  const { head } = woken.place;
+  const since = sinceOf(event, woken, context);
+  // First of all what a run before this one merged: nobody else hands it on, whatever becomes of the others.
+  const before = since === undefined ? undefined : await pullRequestsOf(woken.place, context, since);
+  if (before !== undefined && before.merged.length > 0) {
+    await handOn(before.merged, context);
+    if (before.open.length === 0) return undefined;
+  }
+  const opened = async (): Promise<readonly unknown[]> => {
+    const { open, absent } = before ?? (await pullRequestsOf(woken.place, context));
+    demand(open.length > 0, absent);
+    return open;
+  };
+  // Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
+  const latest = await latestReview(context.forge, head, context.repository);
+  const check = (gated: boolean): string =>
+    context.decide('check', { blocks: latest.verdict === 'block', unsettled: latest.unsettled, gated });
+  if (check(false) === 'failure') {
+    await reviewReceipt(latest, head, opened, context);
+    return { decision: 'block', head_sha: head, review: reviewOf(latest.run), reason: BLOCKED };
+  }
+  const open = await opened();
+  await reviewReceipt(latest, head, () => Promise.resolve(open), context);
+  const review = reviewOf(latest.run);
+  const runs = await gatesOf(head, context, woken.gate);
+  const { gated, asked, held } = await judge(open, head, runs, context);
+  if (!gated) throw held.end();
+  // A newer review that has not settled may block the head: the check waits for it, and the merge with it.
+  demand(check(gated) === 'success', UNSETTLED);
+  return {
+    decision: 'approve',
+    head_sha: head,
+    review,
+    merge: String(asked.length > 0),
+    pr_numbers: asked.join(' '),
+    gate: String(idOf(runs[0])),
+    reason: asked.length > 0 ? APPROVED : said(held.end()),
+  };
 }

@@ -1,7 +1,7 @@
-// The AttestationVerifier in memory: one scripted answer per predicate type, each call recorded as
-// `[subject, identity, predicateType]`. An answer `{ "(refusal)": words }` is a refusal with those words, and
-// `{ "(lost)": words }` an answer that did not come; a type it does not answer is refused as GitHub refuses a subject that
-// has no attestation.
+// The AttestationVerifier in memory: one scripted answer per predicate type, or per `type subject` where an answer is of
+// one subject alone, each call recorded as `[subject, identity, predicateType]`. An answer `{ "(refusal)": words }` is a
+// refusal with those words, and `{ "(lost)": words }` an answer that did not come; a type it does not answer is refused as
+// GitHub refuses a subject that has no attestation.
 import { isRecord } from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier } from '#workflow-programs/domain/ports.js';
 import { LostAnswer, PostMergeError } from '#workflow-programs/domain/refusal.js';
@@ -16,7 +16,7 @@ export class MemoryAttestation implements AttestationVerifier {
 
   verify(subject: string, identity: string, predicateType: string): Promise<unknown> {
     this.calls.push([subject, identity, predicateType]);
-    const answer = this.#answers.get(predicateType);
+    const answer = this.#answers.get(`${predicateType} ${subject}`) ?? this.#answers.get(predicateType);
     if (answer === undefined)
       return Promise.reject(new PostMergeError('gh attestation verify refused the receipt'));
     if (isRecord(answer) && Object.hasOwn(answer, '(refusal)')) {

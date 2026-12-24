@@ -12,7 +12,6 @@ import {
   type Environment,
   headOf,
   needed,
-  pullRequestOf,
   repositoryOf,
 } from '#workflow-programs/application/environment.js';
 
@@ -39,7 +38,6 @@ export interface Posted {
  */
 export async function post(environment: Environment, reader: Forge, writer: Forge): Promise<Posted> {
   const repository = repositoryOf(environment);
-  const number = pullRequestOf(environment);
   const head = headOf(environment);
   const conclusion = CONCLUSIONS.get(environment['DECISION']);
   demand(conclusion !== undefined, 'the decision is neither approve nor block');
@@ -68,7 +66,7 @@ export async function post(environment: Environment, reader: Forge, writer: Forg
     details_url: runUrl,
     output: {
       title: `verdict ${conclusion}`,
-      summary: `Pull request #${number} at ${head}: ${conclusion}, decided by the resolver run ${runUrl} on the review run ${review}.`,
+      summary: `Commit ${head}: ${conclusion}, decided by the resolver run ${runUrl} on the review run ${review}.`,
     },
   });
   return { posted, unread };

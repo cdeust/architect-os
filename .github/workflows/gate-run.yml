@@ -822,9 +822,10 @@ jobs:
   # results of the two verdict jobs, the event, the commit, the run and its attempt) and from the outputs of the proof,
   # whose script is that of the commit this file comes from. A job that runs the judged tree has no identity token and
   # cannot sign.
-  # The bytes that are attested are those the resolver can write itself for a green run. The predicate beside them also
-  # says what only this run knows: the commit that was tested, what decides there, and the record, the run and the attempt
-  # that proved it (docs/design/journal/430.md).
+  # The bytes that are attested are those the resolver can write itself for any run, from what GitHub says of it. The
+  # predicate beside them also says what only this run knows: the pull request and the branch it judged for, what its two
+  # verdict jobs came to (docs/design/journal/445.md), the commit that was tested, what decides there, and the record, the
+  # run and the attempt that proved it (docs/design/journal/430.md).
   # The resolver merges nothing without the receipt, so a failed attestation fails this job, the calling job and the run,
   # within the time limit of the job: the run is red where it failed, and rerunning its failed jobs signs the next attempt.
   # The step that writes the receipt is not isolated either: its failure is a defect of this file.
@@ -842,6 +843,7 @@ jobs:
         env:
           PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.ref }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           LINUX_RESULT: ${{ needs.gate-linux.result }}
           MACOS_RESULT: ${{ needs.gate-macos.result }}
           PROVED_COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}
@@ -868,19 +870,23 @@ jobs:
               sys.exit("the head of the run is not a full commit SHA")
           # The branch the run judged the head against: the base of the pull request as GitHub gave it to the run.
           # A pull request whose base is changed after its run keeps the receipt of the base it was judged against,
-          # and the resolver, which asks for the receipt of a run judged against main, finds none (journal 259). A
-          # push or a dispatch judges no base.
+          # on which the resolver merges nothing into main (journal 259). A push or a dispatch judges no base.
           base = os.environ["PULL_REQUEST_BASE"] if event == "pull_request" else ""
           if event == "pull_request" and not re.fullmatch(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*", base):
               sys.exit("the base of the pull request is not one or more segments of letters, digits, '.', '_' or '-' joined by '/'")
+          # The pull request that GitHub started the run for: several can have the same head, and one branch can go to two
+          # bases. A push or a dispatch has none.
+          number = int(os.environ["PULL_REQUEST_NUMBER"] or 0) or None
+          if event == "pull_request" and number is None:
+              sys.exit("GitHub gave no number of the pull request")
+          # The subject is what GitHub says of the run, and nothing that only this run knows: the resolver writes it
+          # again to ask for the receipt, of a run that failed or that judged another base too (journal 445).
           receipt = {
               "repository": os.environ["GITHUB_REPOSITORY"],
               "event": event,
-              "base_ref": base,
               "head_sha": heads[event],
               "run_id": int(os.environ["GITHUB_RUN_ID"]),
               "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-              "jobs": {"gate-linux": os.environ["LINUX_RESULT"], "gate-macos": os.environ["MACOS_RESULT"]},
           }
           # An output that the proof did not set is empty, and null here: the resolver accepts no such receipt.
           proof = {
@@ -891,7 +897,14 @@ jobs:
               "run_attempt": int(os.environ["PROOF_ATTEMPT"] or 0) or None,
               "surface": json.loads(os.environ["PROVED_SURFACE"] or "null"),
           }
-          predicate = {**receipt, "tested_sha": os.environ["GITHUB_SHA"], "proof": proof}
+          predicate = {
+              **receipt,
+              "base_ref": base,
+              "jobs": {"gate-linux": os.environ["LINUX_RESULT"], "gate-macos": os.environ["MACOS_RESULT"]},
+              "pull_request": number,
+              "tested_sha": os.environ["GITHUB_SHA"],
+              "proof": proof,
+          }
           for path, said in zip(sys.argv[1:], (receipt, predicate), strict=True):
               with open(path, "w", encoding="utf-8") as out:
                   out.write(json.dumps(said, sort_keys=True, separators=(",", ":")))
@@ -901,7 +914,7 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/gate-receipt.json
-          predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v2
+          predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v3
           predicate-path: ${{ runner.temp }}/gate-predicate.json
           # A storage record describes a published artifact; a receipt is not one.
           create-storage-record: false

@@ -1,26 +1,38 @@
-// The job `merge` of pipeline-after-merge.yml: the pull request the resolver approved, its head pinned, merged only
-// while nothing holds it, what would decide on main after it was proved together, its owner approves that head, and
-// the review the decision judged is still the latest verdict of the head with no newer review unsettled; an already
-// merged one passed on. A read that fails merges nothing (docs/design/journal/407.md, 430.md).
+// The job `merge` of pipeline-after-merge.yml: the pull requests the resolver approved, each in its turn and its head
+// pinned, until one is merged: only while nothing holds it, it rests on the last gate of its own, what would decide on main
+// after it was proved together, its owner approves that head, and the review the decision judged is still the latest
+// verdict of the head with no newer review unsettled. A read that fails merges nothing (docs/design/journal/407.md, 430.md,
+// 445.md).
 // Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
-// https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
-import { ADVANCED, fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
-import { type Fields, get, isRecord } from '#workflow-programs/domain/json.js';
-import type { Decide, Forge } from '#workflow-programs/domain/ports.js';
-import { LostAnswer, demand, said } from '#workflow-programs/domain/refusal.js';
+// https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request,
+// https://docs.github.com/en/rest/git/refs#get-a-reference
+import { ADVANCED, fullSha, isFullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
+import { type Fields, canonical, get, isRecord, item } from '#workflow-programs/domain/json.js';
+import type { Forge } from '#workflow-programs/domain/ports.js';
+import { Held, LostAnswer, PostMergeError, demand, said } from '#workflow-programs/domain/refusal.js';
 import { reviewOf } from '#workflow-programs/domain/review.js';
 import {
   type Environment,
   headOf,
   isRerun,
-  pullRequestOf,
-  repositoryOf,
+  mainOf,
+  needed,
+  newestGateOf,
+  pullRequestsOf,
   surfacesOf,
-  testedOf,
 } from '#workflow-programs/application/environment.js';
+import {
+  type Reader,
+  gateOf,
+  gatesOf,
+  idOf,
+  marksOf,
+  targetOf,
+} from '#workflow-programs/application/gates.js';
 import { STALE, UNSETTLED, admitMerge, latestReview } from '#workflow-programs/application/reading.js';
 
 const MERGED_MEANWHILE = 'PR merged since the decision';
+const MERGED = 'Test the confirmed protected merge commit';
 
 /** A merge that would give main decisions that no run proved together: the next gate run of the branch proves them. */
 export const UNPROVED =
@@ -29,6 +41,9 @@ export const UNPROVED =
   'and its approval it merges';
 
 export const CONFLICT = 'merge held: this head conflicts with main as it is now; merge main into its branch';
+
+/** A gate of its own that began meanwhile takes the place of the one it was admitted by, and its end wakes the resolver. */
+export const NEWER = 'merge held: a newer gate of this pull request began; its end wakes the resolver';
 
 /** A merge whose turn came after another one changed what decides: nothing that this run decided is taken. */
 export const OUTDATED =
@@ -42,50 +57,89 @@ export const OUTDATED =
 export const REPLAYED =
   'a re-run posts no check and merges nothing; a new run decides with what main has now';
 
-/** What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
+/**
+ * What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a
+ * merge made meanwhile; another run brings what is missing.
+ */
 export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
 
-/** What the resolver confirmed of a pull request already merged: its commit, and whether to test it. */
-function confirmed(environment: Environment, number: string): Readonly<Record<string, string>> {
-  const sha = testedOf(environment);
-  const runTests = environment['RUN_TESTS'];
-  demand(runTests === 'true' || runTests === 'false', 'the resolver did not say whether to test');
-  return {
-    tested_sha: sha,
-    run_tests: runTests,
-    pr_number: number,
-    reason: 'Already merged, confirmed by the resolver',
-  };
+type Outputs = Readonly<Record<string, string>>;
+
+/** What the step hands the program for all the pull requests of the commit, read before anything is asked of GitHub. */
+interface Given extends Reader {
+  readonly head: string;
+  /** The review that the decision judged. */
+  readonly review: string;
+  /** The newest gate run that the resolver was given. */
+  readonly newest: number;
+  /** The commit of main that git merged the head into, and what decides at each commit. */
+  readonly base: string;
+  readonly surfaces: ReturnType<typeof surfacesOf>;
 }
 
 /**
- * Whether the files this run decided with are still those of main, which one with other files has to decide again when they
- * are not (`not_current_is_outdated`, rattle/gate_admission/proofs/Properties.antt). When they are, what git makes of the
- * head and of main as it is now takes the decisions that the gate proved, or those that main has already
- * (`proved_is_judged_or_main`), or nothing merges. The step before this one reads main and makes the merge.
+ * Whether the merge may be asked for (`merge`, rattle/gate_admission). When the files this run decided with are still those
+ * of main, and the gate is still the last one of the pull request, what git makes of the head and of main takes the
+ * decisions that this gate proved, or those that main has already (`proved_is_judged_or_main`), or nothing merges. The step
+ * before this one read main and made the merge; what it says holds while main has the same commit.
  */
-function isOutdated(environment: Environment, decide: Decide): boolean {
-  const { run, proved, main, merged } = surfacesOf(environment);
+async function admittedBy(pr: Fields, { head, newest, base, surfaces, ...context }: Given): Promise<string> {
+  const { forge, repository, decide } = context;
+  const { run, main, merged } = surfaces;
   demand(merged !== '', CONFLICT);
-  const answer = decide('merge', {
-    is_current: run === main,
-    is_judged: merged === proved,
-    is_mains: merged === main,
-  });
-  demand(answer !== 'stale', UNPROVED);
-  return answer !== 'proved';
+  let facts = { is_current: run === main, is_last: false, is_judged: false, is_mains: merged === main };
+  if (facts.is_current) {
+    const of = targetOf(pr, repository);
+    const runs = await gatesOf(head, context);
+    // The resolver was given this run: a list without it is one of before.
+    if (!runs.some((listed) => idOf(listed) === newest))
+      throw new LostAnswer(
+        'GitHub lists the gate runs of this head without the newest one that it gave before',
+      );
+    const { surface } = await gateOf(of, runs, context);
+    const now = await gatesOf(head, context);
+    const tip = await forge.request('GET', `/repos/${repository}/git/ref/heads/main`);
+    facts = {
+      ...facts,
+      is_current: get(item(tip, 'object'), 'sha') === base,
+      is_last: marksOf(now, of, decide) === marksOf(runs, of, decide),
+      is_judged: merged === canonical(surface),
+    };
+  }
+  return decide('merge', facts);
 }
+
+/** What became of one pull request (`tried`, rattle/gate_admission), and why when it was not merged. */
+interface Came {
+  readonly facts: {
+    readonly was_merged: boolean;
+    readonly let_in: boolean;
+    readonly answered: boolean;
+    readonly merged: boolean;
+  };
+  /** The commit that main has by the request of this run. */
+  readonly sha?: string;
+  readonly error?: unknown;
+}
+const HELD = { was_merged: false, let_in: false, answered: false, merged: false };
+const LET_IN = { ...HELD, let_in: true };
 
 /**
  * The merge, asked for once. From there on nothing is settled until the pull request says that it is merged: a refusal can
  * be that of a main that just moved, and an answer that is lost, or that GitHub does not confirm yet, can hide a merge. A
- * new run reads which.
+ * new run reads which. After a clear refusal the next pull request has its turn.
  */
-async function mergeOnce(forge: Forge, path: string, repository: string, head: string): Promise<string> {
+async function mergeOnce(path: string, { forge, repository, head }: Given): Promise<Came> {
+  let result: unknown;
   try {
     // `sha` pins the head: GitHub refuses the merge when the head is no longer this commit (the REST form of
     // --match-head-commit).
-    const result = await forge.request('PUT', `${path}/merge`, { sha: head, merge_method: 'squash' });
+    result = await forge.request('PUT', `${path}/merge`, { sha: head, merge_method: 'squash' });
+  } catch (error) {
+    const answered = !(error instanceof LostAnswer);
+    return { facts: { ...LET_IN, answered }, error: new LostAnswer(said(error)) };
+  }
+  try {
     demand(isRecord(result) && get(result, 'merged') === true, 'GitHub did not confirm a completed merge');
     const sha = fullSha(get(result, 'sha'));
     // The merge constrains only the head, not the base: the pull request read again must report this exact merge commit
@@ -97,42 +151,71 @@ async function mergeOnce(forge: Forge, path: string, repository: string, head: s
       get(after, 'merged') === true && get(after, 'merge_commit_sha') === sha,
       'PR does not confirm the returned merge commit',
     );
-    return sha;
+    return { facts: { ...LET_IN, answered: true, merged: true }, sha };
   } catch (error) {
-    throw new LostAnswer(said(error));
+    return { facts: LET_IN, error };
   }
 }
 
-export async function merge(
-  environment: Environment,
-  forge: Forge,
-  decide: Decide,
-): Promise<Readonly<Record<string, string>>> {
-  const repository = repositoryOf(environment);
-  const number = pullRequestOf(environment);
-  const decision = environment['DECISION'];
-  if (decision === 'already-merged') return confirmed(environment, number);
-  if (isRerun(environment)) return { again: 'true', reason: REPLAYED };
-  demand(decision === 'approve', 'the decision is neither approve nor already-merged');
-  const head = headOf(environment);
+/** One pull request in its turn; `again` when nothing that this run decided can be taken. */
+async function tryOne(number: string, given: Given): Promise<Came | 'again'> {
+  const { forge, repository, head, review } = given;
   const path = `/repos/${repository}/pulls/${number}`;
-  const pr = await forge.request('GET', path);
-  demand(isRecord(pr), 'GitHub returned no pull request');
-  // A person merged it meanwhile: the push of that merge starts the gate on main; nothing is left to this run.
-  demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
-  prIdentity(pr, repository, head);
-  await admitMerge(pr, head, forge, repository);
-  if (isOutdated(environment, decide)) return { again: 'true', reason: OUTDATED };
-  // The last read before the PUT: nothing between it and the PUT but this process. The review is read after the
-  // approval, since the ruleset of main checks the approval again at the PUT and nothing there checks the review.
-  const latest = await latestReview(forge, head, repository);
-  demand(reviewOf(latest.run) === environment['REVIEW'], STALE);
-  demand(!latest.unsettled, UNSETTLED);
-  const sha = await mergeOnce(forge, path, repository, head);
-  return {
-    tested_sha: sha,
-    run_tests: 'true',
-    pr_number: number,
-    reason: 'Test the confirmed protected merge commit',
+  try {
+    const pr = await forge.request('GET', path);
+    demand(isRecord(pr), 'GitHub returned no pull request');
+    if (get(pr, 'merged') === true) {
+      const let_in = isFullSha(get(pr, 'merge_commit_sha'));
+      const error = new PostMergeError(MERGED_MEANWHILE);
+      return { facts: { ...HELD, was_merged: true, let_in }, error };
+    }
+    prIdentity(pr, repository, head);
+    await admitMerge(pr, head, forge, repository);
+    const answer = await admittedBy(pr, given);
+    if (answer === 'outdated') return 'again';
+    demand(answer !== 'newer', NEWER);
+    demand(answer !== 'stale', UNPROVED);
+    // The last read before the PUT: nothing between it and the PUT but this process. The review is read after the
+    // approval, since the ruleset of main checks the approval again at the PUT and nothing there checks the review.
+    const latest = await latestReview(forge, head, repository);
+    demand(reviewOf(latest.run) === review, STALE);
+    demand(!latest.unsettled, UNSETTLED);
+  } catch (error) {
+    return { facts: HELD, error };
+  }
+  return mergeOnce(path, given);
+}
+
+export async function merge(environment: Environment, context: Reader): Promise<Outputs> {
+  if (isRerun(environment)) return { again: 'true', reason: REPLAYED };
+  demand(environment['DECISION'] === 'approve', 'the decision is not to approve');
+  const given: Given = {
+    ...context,
+    head: headOf(environment),
+    review: needed(environment, 'REVIEW'),
+    newest: newestGateOf(environment),
+    base: mainOf(environment),
+    surfaces: surfacesOf(environment),
   };
+  const numbers = pullRequestsOf(environment).split(' ');
+  const held = new Held(MERGE_WAITING);
+  for (const [index, number] of numbers.entries()) {
+    const came = await tryOne(number, given);
+    if (came === 'again') return { again: 'true', reason: OUTDATED };
+    const { facts, sha, error } = came;
+    const comes = context.decide('tried', { ...facts, is_last: index === numbers.length - 1 });
+    if (comes === 'stop') throw new LostAnswer(said(error));
+    if (comes === 'go_on') {
+      held.add(Number(number), error);
+      if (numbers.length > 1) context.log(`::notice title=Pull request #${number} held::${said(error)}`);
+      continue;
+    }
+    // Main has another commit now: a new run looks at the pull requests that are left.
+    const left: Outputs = comes === 'take_then_again' ? { again: 'true' } : {};
+    if (sha !== undefined) return { tested_sha: sha, pr_number: number, ...left, reason: MERGED };
+    // Somebody merged it meanwhile, a person or another run, which hands it on: nothing of it is left to this one.
+    if ('again' in left) return { ...left, reason: MERGED_MEANWHILE };
+    throw error;
+  }
+  throw held.end();
 }

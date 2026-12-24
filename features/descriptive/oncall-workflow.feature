@@ -9,20 +9,23 @@ Feature: the workflows on call and their script agree
     Then a workflow on call with <change> is refused
 
     Examples:
-      | change                                                 |
-      | an answer of the diagnosis that was refused            |
+      | change                                                     |
+      | an answer of the diagnosis that was refused                |
       | the answer of the model in the report that comes before it |
-      | a job that ends before the look-ups do                 |
-      | a live version reported as a day of the gate           |
-      | another name for the step that installs                |
-      | no cap for the step that installs                      |
-      | a cap of the machine that comes first                  |
-      | another name for the machines that install             |
-      | a session that does not read the standing instructions |
-      | a session that does not read the lessons               |
+      | a job that ends before the look-ups do                     |
+      | a live version reported as a day of the gate               |
+      | another name for the step that installs                    |
+      | no cap for the step that installs                          |
+      | a cap of the machine that comes first                      |
+      | another name for the machines that install                 |
+      | a session that does not read the standing instructions     |
+      | a session that does not read the lessons                   |
 
   Scenario: the resolver closes what a pull request repairs, and leaves an incident to a person
     Then the merge of a pull request that names them closes 12 and leaves the incident 40
+
+  Scenario: the resolver closes what each pull request repairs when there are two
+    Then the merges of two pull requests, by a run that was lost and by this one, close the issues of each, 12 and 13
 
   Scenario: the resolver reads the issues and their labels to the last page
     Then the merge of a pull request that names 1000 issues closes each, but the last, an incident under 1000 other labels

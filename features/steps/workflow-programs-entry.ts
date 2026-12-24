@@ -15,8 +15,10 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
-import { baseScenario, MERGED } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { CASES } from '../../tools/workflow-programs/features/steps/cases.js';
+import { type Scenario, baseScenario, gitHub } from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { MERGED_IN_GIT } from '../support/merge-chain.js';
+import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -60,7 +62,7 @@ function checkedOut(job: string): string[] {
   return paths;
 }
 
-/** What a job runs before its program: `merge` has git make the merge, as features/descriptive/rattle-surface.feature plays it. */
+/** What a job runs before its program: `merge` has git make the merge (features/descriptive/rattle-surface.feature). */
 const BEFORE: Record<string, string[]> = { merge: [MERGED_IN_GIT] };
 
 /** The words of the last command of a job, the one that starts a program. */
@@ -143,41 +145,60 @@ Then('it wrote the outputs {string}', function (outputs: string) {
   assert.equal(stored<Ended>(this, 'entry').outputs, cell(outputs));
 });
 
-/** What GitHub and gh answer: the base scenario of the programs, the pull request read as merged after the merge. */
+/**
+ * What GitHub and gh answer in a case of the programs: each pull request read as merged after its merge, and the
+ * attestations of the subject that gh is given, or of its type where the case scripts one answer for it.
+ */
+function hostedBy(world: ArchitectWorld, change: (scenario: Scenario) => void): void {
+  const { directory } = stored<Chain>(world, 'chain');
+  const scenario = baseScenario();
+  change(scenario);
+  const { event, receipts, environment, pulls } = scenario;
+  const answers: Record<string, unknown> = { ...gitHub(scenario), ...scenario.answers };
+  for (const { number } of pulls) {
+    const [pull, merge] = [`GET /repos/o/r/pulls/${String(number)}`, `PUT /repos/o/r/pulls/${String(number)}/merge`];
+    const { sha } = (answers[merge] ?? {}) as { sha?: string };
+    answers[`(merged) ${pull}`] = { ...(answers[pull] as object), merged: true, merge_commit_sha: sha };
+  }
+  writeFileSync(join(directory, 'answers.json'), JSON.stringify(answers));
+  writeFileSync(join(directory, 'receipts.json'), JSON.stringify(receipts));
+  writeFileSync(join(directory, 'calls'), '');
+  writeFileSync(join(directory, 'verified'), '');
+  const gh = join(directory, 'gh');
+  // gh as the programs call it: it gives the keys that sign, then what it is asked for is recorded, and the attestations
+  // of that subject are printed; a subject without one is refused.
+  writeFileSync(
+    gh,
+    [
+      `#!${process.execPath}`,
+      "const { appendFileSync, readFileSync } = require('node:fs');",
+      "if (process.argv.includes('trusted-root')) return process.stdout.write('the root');",
+      "const type = process.argv[process.argv.indexOf('--predicate-type') + 1];",
+      "const subject = readFileSync(process.argv[process.argv.indexOf('verify') + 1], 'utf8');",
+      `appendFileSync(${JSON.stringify(join(directory, 'verified'))}, type + ' ' + JSON.parse(subject).run_id + '\\n');`,
+      `const receipts = JSON.parse(readFileSync(${JSON.stringify(join(directory, 'receipts.json'))}, 'utf8'));`,
+      "const found = receipts[type + ' ' + subject] ?? receipts[type];",
+      'if (found === undefined) process.exit(1);',
+      'process.stdout.write(JSON.stringify(found));',
+      '',
+    ].join('\n'),
+  );
+  chmodSync(gh, 0o700);
+  world.state['github'] = { event: JSON.stringify(event), environment };
+}
+
 Given(
   'a GitHub where the pull request 7 is approved by its review and its owner, and judged green by its gate',
   function () {
-    const { directory } = stored<Chain>(this, 'chain');
-    const { event, answers, receipts, environment } = baseScenario();
-    const pull = 'GET /repos/o/r/pulls/7';
-    const merged = { ...(answers[pull] as object), merged: true, merge_commit_sha: MERGED };
-    writeFileSync(
-      join(directory, 'answers.json'),
-      JSON.stringify({ ...answers, [`(merged) ${pull}`]: merged }),
-    );
-    writeFileSync(join(directory, 'receipts.json'), JSON.stringify(receipts));
-    writeFileSync(join(directory, 'calls'), '');
-    writeFileSync(join(directory, 'verified'), '');
-    const gh = join(directory, 'gh');
-    // gh as the programs call it: it gives the keys that sign, then the predicate type asked for is recorded, and its
-    // attestations are printed.
-    writeFileSync(
-      gh,
-      [
-        `#!${process.execPath}`,
-        "const { appendFileSync, readFileSync } = require('node:fs');",
-        "if (process.argv.includes('trusted-root')) return process.stdout.write('the root');",
-        "const type = process.argv[process.argv.indexOf('--predicate-type') + 1];",
-        `appendFileSync(${JSON.stringify(join(directory, 'verified'))}, type + '\\n');`,
-        `const receipts = JSON.parse(readFileSync(${JSON.stringify(join(directory, 'receipts.json'))}, 'utf8'));`,
-        'process.stdout.write(JSON.stringify(receipts[type]));',
-        '',
-      ].join('\n'),
-    );
-    chmodSync(gh, 0o700);
-    this.state['github'] = { event: JSON.stringify(event), answers, environment };
+    hostedBy(this, () => undefined);
   },
 );
+
+Given('a GitHub with {}', function (name: string) {
+  const change = CASES[name];
+  assert.ok(change !== undefined, `no case "${name}"`);
+  hostedBy(this, change);
+});
 
 const outputsOf = (text: string): Record<string, string> =>
   Object.fromEntries(
@@ -192,17 +213,12 @@ When('the commands of the jobs run there in turn, each with the outputs of the j
   const { directory } = chain;
   const github = stored<{
     event: string;
-    answers: Record<string, unknown>;
     environment: Record<string, string>;
   }>(this, 'github');
-  const {
-    DECISION: _decision,
-    PR_NUMBER: _number,
-    HEAD_SHA: _head,
-    REVIEW: _review,
-    PROVED_SURFACE: _proved,
-    ...runner
-  } = github.environment;
+  const handed = ['DECISION', 'PR_NUMBERS', 'HEAD_SHA', 'REVIEW', 'GATE'] as const;
+  const runner = Object.fromEntries(
+    Object.entries(github.environment).filter(([name]) => !(handed as readonly string[]).includes(name)),
+  );
   const common = {
     ...runner,
     PATH: `${directory}:${process.env['PATH'] ?? ''}`,
@@ -215,23 +231,14 @@ When('the commands of the jobs run there in turn, each with the outputs of the j
   };
   const resolved = start(chain, commandOf('resolve'), github.event, common);
   const decided = outputsOf(resolved.outputs);
-  const decision = {
-    DECISION: decided['decision'] ?? '',
-    PR_NUMBER: decided['pr_number'] ?? '',
-    HEAD_SHA: decided['head_sha'] ?? '',
-    REVIEW: decided['review'] ?? '',
-  };
+  const decision = Object.fromEntries(handed.map((name) => [name, decided[name.toLowerCase()] ?? '']));
   const posted = start(chain, commandOf('verdict'), github.event, { ...common, ...decision });
   // What git said of the merge comes with the variables of the scenario: its commits are in no repository.
-  const merged = start(chain, commandOf('merge'), github.event, {
-    ...common,
-    ...decision,
-    PROVED_SURFACE: decided['proved_surface'] ?? '',
-  });
+  const merged = start(chain, commandOf('merge'), github.event, { ...common, ...decision });
   this.state['chain ended'] = { resolved, posted, merged };
 });
 
-Then('each ends with 0', function () {
+Then('each ends with 0, and the merge of #{int} is to be tested', function (number: number) {
   const { resolved, posted, merged } = stored<Record<string, Ended>>(this, 'chain ended');
   assert.deepEqual(
     [resolved, posted, merged].map((ended) => [ended?.code, ended?.stderr]),
@@ -242,7 +249,9 @@ Then('each ends with 0', function () {
     ],
   );
   assert.equal(posted?.outputs, 'posted=true\n');
-  assert.equal(outputsOf(merged?.outputs ?? '')['tested_sha'], MERGED);
+  const { answers } = { answers: JSON.parse(readFileSync(join(stored<Chain>(this, 'chain').directory, 'answers.json'), 'utf8')) };
+  const { tested_sha: tested, pr_number: by } = outputsOf(merged?.outputs ?? '');
+  assert.deepEqual([tested, by], [answers[`PUT /repos/o/r/pulls/${number}/merge`].sha, String(number)]);
 });
 
 Then('the writes GitHub was asked for, with the token of each, are:', function (table: DataTable) {
@@ -258,12 +267,17 @@ Then('the writes GitHub was asked for, with the token of each, are:', function (
   assert.deepEqual(writes, table.raw());
 });
 
-Then('gh was asked to verify the receipt of the review, then the receipt of the gate', function () {
+Then('the resolver wrote first {string}', function (outputs: string) {
+  const { resolved } = stored<Record<string, Ended>>(this, 'chain ended');
+  assert.ok(resolved?.outputs.startsWith(cell(outputs)), resolved?.outputs);
+});
+
+Then('gh was asked to verify the receipts of the runs:', function (table: DataTable) {
   const { directory } = stored<Chain>(this, 'chain');
-  assert.equal(
-    readFileSync(join(directory, 'verified'), 'utf8'),
-    'https://github.com/cdeust/architect-os/review-verdict/v1\n' +
-      'https://github.com/cdeust/architect-os/gate-receipt/v2\n',
+  const asked = readFileSync(join(directory, 'verified'), 'utf8').split('\n').filter(Boolean);
+  assert.deepEqual(
+    asked.map((line) => line.replace('https://github.com/cdeust/architect-os/', '').split(' ')),
+    table.raw(),
   );
 });
 

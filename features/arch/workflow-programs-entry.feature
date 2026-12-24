@@ -12,13 +12,13 @@ Feature: The programs of the merge chain, started as pipeline-after-merge.yml st
     And it wrote the outputs "<outputs>"
 
     Examples:
-      | job          | does                                                     | event                              | variables                                                                                                                                                                               | code | stdout                                                                                           | stderr                                           | outputs                                                                                                                              |
-      | resolve      | fails without the event of the step                      | {}                                 | (none)                                                                                                                                                                                  | 1    | (none)                                                                                           | post-merge: the step sets no GITHUB_EVENT_PATH\n | (none)                                                                                                                               |
-      | resolve      | fails on an event of another repository, before any call | {"repository":{"full_name":"x/r"}} | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_REPOSITORY=o/r GH_TOKEN=t                                                                                                                     | 1    | (none)                                                                                           | post-merge: event repository differs\n           | (none)                                                                                                                               |
-      | verdict      | fails without the token of the App                       | {}                                 | GITHUB_REPOSITORY=o/r GH_TOKEN=t                                                                                                                                                        | 1    | (none)                                                                                           | verdict: CHECKS_TOKEN is required\n              | (none)                                                                                                                               |
-      | merge        | passes on a pull request already merged                  | {}                                 | GITHUB_REPOSITORY=o/r GH_TOKEN=t DECISION=already-merged PR_NUMBER=7 TESTED_SHA=3333333333333333333333333333333333333333 RUN_TESTS=true GITHUB_OUTPUT=<dir>/output                      | 0    | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333\n | (none)                                           | tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Already merged, confirmed by the resolver\n |
-      | decide-again | starts nothing when each job said what it came to        | {"workflow_run":{"id":50}}         | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_OUTPUT=<dir>/output GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t NEEDS={"resolve":{"result":"failure","outputs":{"settled":"true"}}} | 0    | ::notice title=Decide again::no new run: each job of this one said what it came to\n             | (none)                                           | (none)                                                                                                                               |
-      | decide-again | fails without the jobs of its run                        | {"workflow_run":{"id":50}}         | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_OUTPUT=<dir>/output GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t                                                                     | 1    | (none)                                                                                           | decide-again: the step sets no NEEDS\n           | settled=true\n                                                                                                                       |
+      | job          | does                                                     | event                              | variables                                                                                                                                                                               | code | stdout                                                                               | stderr                                           | outputs        |
+      | resolve      | fails without the event of the step                      | {}                                 | (none)                                                                                                                                                                                  | 1    | (none)                                                                               | post-merge: the step sets no GITHUB_EVENT_PATH\n | (none)         |
+      | resolve      | fails on an event of another repository, before any call | {"repository":{"full_name":"x/r"}} | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t                                                                                                | 1    | (none)                                                                               | post-merge: event repository differs\n           | (none)         |
+      | verdict      | fails without the token of the App                       | {}                                 | GITHUB_REPOSITORY=o/r GH_TOKEN=t                                                                                                                                                        | 1    | (none)                                                                               | verdict: CHECKS_TOKEN is required\n              | (none)         |
+      | merge        | fails without the gate that the resolver was given       | {}                                 | GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t DECISION=approve PR_NUMBERS=7 HEAD_SHA=1111111111111111111111111111111111111111 REVIEW=12/1                                       | 1    | (none)                                                                               | merge: the step sets no GATE\n                   | (none)         |
+      | decide-again | starts nothing when each job said what it came to        | {"workflow_run":{"id":50}}         | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_OUTPUT=<dir>/output GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t NEEDS={"resolve":{"result":"failure","outputs":{"settled":"true"}}} | 0    | ::notice title=Decide again::no new run: each job of this one said what it came to\n | (none)                                           | (none)         |
+      | decide-again | fails without the jobs of its run                        | {"workflow_run":{"id":50}}         | GITHUB_EVENT_PATH=<dir>/event.json GITHUB_OUTPUT=<dir>/output GITHUB_REPOSITORY=o/r GITHUB_RUN_ATTEMPT=1 GH_TOKEN=t                                                                     | 1    | (none)                                                                               | decide-again: the step sets no NEEDS\n           | settled=true\n |
 
   Scenario: a command that names no program of the chain is refused before any read
     Given a directory that holds only what the jobs of the merge chain check out
@@ -29,11 +29,39 @@ Feature: The programs of the merge chain, started as pipeline-after-merge.yml st
     Given a directory that holds only what the jobs of the merge chain check out
     And a GitHub where the pull request 7 is approved by its review and its owner, and judged green by its gate
     When the commands of the jobs run there in turn, each with the outputs of the job before it
-    Then each ends with 0
+    Then each ends with 0, and the merge of #7 is to be tested
     And the writes GitHub was asked for, with the token of each, are:
       | app-token | POST | /repos/o/r/check-runs    | success                                  |
       | job-token | PUT  | /repos/o/r/pulls/7/merge | 1111111111111111111111111111111111111111 |
-    And gh was asked to verify the receipt of the review, then the receipt of the gate
+    And gh was asked to verify the receipts of the runs:
+      | review-verdict/v1 | 12 |
+      | gate-receipt/v3   | 50 |
+      | gate-receipt/v3   | 50 |
+
+  Scenario: the three commands merge the second pull request of a commit when a person holds the first
+    Each pull request rests on the gate of its own branch: run 50 is that of the first, run 60 that of the second.
+    Given a directory that holds only what the jobs of the merge chain check out
+    And a GitHub with two open pull requests, the first held by a person
+    When the commands of the jobs run there in turn, each with the outputs of the job before it
+    Then each ends with 0, and the merge of #8 is to be tested
+    And the writes GitHub was asked for, with the token of each, are:
+      | app-token | POST | /repos/o/r/check-runs    | success                                  |
+      | job-token | PUT  | /repos/o/r/pulls/8/merge | 1111111111111111111111111111111111111111 |
+    And gh was asked to verify the receipts of the runs:
+      | review-verdict/v1 | 12 |
+      | gate-receipt/v3   | 50 |
+      | gate-receipt/v3   | 60 |
+      | gate-receipt/v3   | 60 |
+
+  Scenario: the three commands hand on what a lost run merged, and merge the other pull request of the commit
+    Given a directory that holds only what the jobs of the merge chain check out
+    And a GitHub with a merge of a run before this one, beside an open pull request
+    When the commands of the jobs run there in turn, each with the outputs of the job before it
+    Then each ends with 0, and the merge of #8 is to be tested
+    And the resolver wrote first "merged_numbers=7\nuntested_shas=3333333333333333333333333333333333333333\n"
+    And the writes GitHub was asked for, with the token of each, are:
+      | app-token | POST | /repos/o/r/check-runs    | success                                  |
+      | job-token | PUT  | /repos/o/r/pulls/8/merge | 1111111111111111111111111111111111111111 |
 
   Scenario: every held merge the sources of the programs can raise is played by a scenario of the programs
     Then each text "merge held: …" of tools/workflow-programs/src is written in tools/workflow-programs/features/programs.feature

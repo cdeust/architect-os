@@ -6,6 +6,7 @@ import {
   JOBS_OF,
   type Scenario,
   baseScenario,
+  decision,
   page,
   reviewReceipt,
   verdictJobs,
@@ -65,16 +66,13 @@ function reviewed(step: Word): Scenario {
 function withComments(scenario: Scenario, word: Word): Scenario {
   // The reviews are read for the owner's approval (journal, §404): the writer's comes after it, as GitHub lists them.
   const said = commented(word);
-  const listed = [
-    ...(scenario.answers[REVIEWS_OF_PEOPLE] as unknown[]),
-    ...(said[REVIEWS_OF_PEOPLE] as unknown[]),
-  ];
+  const listed = [decision(), ...(said[REVIEWS_OF_PEOPLE] as unknown[])];
   return { ...scenario, answers: { ...scenario.answers, ...said, [REVIEWS_OF_PEOPLE]: listed } };
 }
 
-const ENDS: Record<string, { posted: string; merged: boolean }> = {
-  'posts a failure and merges nothing': { posted: 'failure', merged: false },
-  'posts a success and merges': { posted: 'success', merged: true },
+const ENDS: Record<string, { posted: string; merged: string }> = {
+  'posts a failure and merges nothing': { posted: 'failure', merged: 'none' },
+  'posts a success and merges': { posted: 'success', merged: '#7' },
 };
 
 /** The chain ends as written with the comments, as it does without them, and asked GitHub for none of them. */
