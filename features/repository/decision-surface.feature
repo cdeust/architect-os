@@ -24,7 +24,17 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude-scan                                 |
       | .github/claude-security-review/findings.schema.json |
       | .github/claude-security-review/publish.py           |
-      | .github/claude                                      |
+      | .github/claude/admit.py                             |
+      | .github/claude/answer.py                            |
+      | .github/claude/bot-guard.py                         |
+      | .github/claude/decisions.py                         |
+      | .github/claude/failure.py                           |
+      | .github/claude/mention.py                           |
+      | .github/claude/model.py                             |
+      | .github/claude/models.json                          |
+      | .github/claude/proposal.schema.json                 |
+      | .github/claude/silence.py                           |
+      | .github/claude/subprocess-witness.py                |
       | .github/workflows/claude-review.yml                 |
       | .github/workflows/claude-security-review.yml        |
       | .github/workflows/claude.yml                        |
