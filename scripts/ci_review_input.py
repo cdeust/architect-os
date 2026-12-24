@@ -241,8 +241,9 @@ def write_diff(changes: list[Change], sections: list[bytes], out: Path) -> int:
     """The whole diff and the list of its files, then those of each part; how many parts there are."""
     names = [shown(change.path) for change in changes]
     (out / "files.txt").write_text("".join(name + "\n" for name in names), encoding="utf-8")
-    (out / "pr.diff").write_bytes(b"".join(sections))
-    files = [(change.path, section) for change, section in zip(changes, sections)]
+    files = [(change.path, parts_module.readable(section)) for change, section in zip(changes, sections)]
+    diff = b"".join(section for _, section in files)
+    (out / "pr.diff").write_bytes(parts_module.told(diff) + diff)
     return parts_module.write(files, names, out)
 
 

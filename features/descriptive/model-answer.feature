@@ -15,19 +15,32 @@ Feature: an answer of Claude travels whole from its session to the job that publ
     Then no file is written, and the log warns: "<warning>"
 
     Examples:
-      | session                                                          | warning                                                       |
-      | a session without a structured output                            | the session gave no structured output, nothing is handed over |
-      | a session whose answer quotes a credential                       | withheld: the answer holds the shape of a credential          |
-      | a session whose answer hides a credential in a key               | withheld: the answer holds the shape of a credential          |
-      | a session whose answer cuts a credential with a hidden character | withheld: the answer holds the shape of a credential          |
+      | session                                                          | warning                                              |
+      | a session without a structured output                            | the session gave no structured output                |
+      | a session whose answer quotes a credential                       | withheld: the answer holds the shape of a credential |
+      | a session whose answer hides a credential in a key               | withheld: the answer holds the shape of a credential |
+      | a session whose answer cuts a credential with a hidden character | withheld: the answer holds the shape of a credential |
+
+  Scenario Outline: an empty file is handed over by <session> about a part of a pull request
+    The answers of a review are taken together, and a session can be started again. Without a file of its own, the answer
+    of the attempt before would be published as the one of this attempt, and could approve.
+    When <session> hands its answer over, about part 2 in the attempt 2
+    Then the file of the answer is empty, and the log warns: "<warning>"
+
+    Examples:
+      | session                                                          | warning                                              |
+      | a session without a structured output                            | the session gave no structured output                |
+      | a session whose answer quotes a credential                       | withheld: the answer holds the shape of a credential |
+      | a session whose answer hides a credential in a key               | withheld: the answer holds the shape of a credential |
+      | a session whose answer cuts a credential with a hidden character | withheld: the answer holds the shape of a credential |
 
   Scenario: the last answer of a session is the one handed over
     When a session that answers twice hands its answer over
     Then the file of the answer holds the second answer
 
-  Scenario: a session that answers for one part of a pull request keeps its answer under the number of the part
-    When a session that answers for part 12 hands its answer over
-    Then the answer is in the file of part 12
+  Scenario: a session keeps its answer under the number of its part and of the attempt it answers in
+    When a session that answers twice hands its answer over, about part 12 in the attempt 3
+    Then the answer is in the file of the attempt 3 of part 12
 
   Scenario: no workflow gives an answer of Claude as a value, and each one takes it by the number of its file
     When the workflows that call Claude are read
@@ -44,6 +57,18 @@ Feature: an answer of Claude travels whole from its session to the job that publ
     Then every comment holds at most 65536 characters
     And the 1000 findings are in the comments, in order and each once
     And each comment says its place among them
+
+  Scenario Outline: what a session of the security review found stays when it is started again and <how>
+    The session of the second attempt has the input of the first one, and nobody tells it what that one found.
+    When a session of the security review is started again and "<how>"
+    Then both findings are posted once, and the comment names "<unread>" as not read
+
+    Examples:
+      | how                        | unread      |
+      | finds one of the two again | no part     |
+      | finds nothing              | no part     |
+      | gives no answer            | part 1 of 2 |
+      | answers at last            | no part     |
 
   Scenario: a finding longer than a comment is posted whole, and no piece of it leaves its code span
     When the security review posts a finding of 200000 characters

@@ -5,7 +5,7 @@
 million tokens, and a pull request has no size: so the diff is divided, and nothing of it is left out. A part holds
 whole files, side by side in the order of the diff, so that those of one directory stay together. A file whose diff is
 larger than a part goes on in the next ones, cut between two lines, each piece with the head of the file and the
-numbers of its own lines, as a hunk of git has them.
+numbers of its own lines, as a hunk of git has them. A line that no session can be shown at once is written as several.
 
   ci_review_parts.py take <part>   gives a session its part, in the `review-input/` of the working directory: pr.diff
                                    and files.txt become those of the part, and the whole ones go under whole/. An
@@ -27,6 +27,20 @@ PART_BYTES = 512 * 1024
 # "A matrix will generate a maximum of 256 jobs per workflow run." Past them, a part holds more.
 # source: https://docs.github.com/en/actions/reference/limits
 MATRIX = 256
+# The longest line of a diff, in bytes. The Read tool of Claude Code gives 25,000 tokens at most, and nothing of a line
+# that has more, whatever part of the file it is asked for: such a line was in the diff, and nobody could read it. A
+# token has one byte at least; what is left of the 25,000 is for the number of the line and the words below.
+# source: measured on 24 December 2026 with Claude Code 2.1.357. Read of one line of 194,702 bytes, by its number:
+# "File content (89780 tokens) exceeds maximum allowed tokens (25000)".
+LINE_BYTES = 24 * 1024
+# How the rest of a longer one starts. Git begins a line of a hunk with a blank, "+", "-" or, for its one remark, "\ No
+# newline at end of file", so no line of a file can pass for it.
+GOES_ON = b"\\ the line before goes on: "
+# What a session is told of them, before a diff that has one.
+LONG = (
+    b"# A line here is too long to be read at once. It is written as several: each one after the first starts with "
+    b'"' + GOES_ON + b'", which is no byte of the file and no line of its own.\n'
+)
 HUNK = re.compile(rb"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*\n)")
 LINE = re.compile(rb"[^\n]*\n|[^\n]+$")
 
@@ -41,6 +55,29 @@ def said(part: int, count: int) -> bytes:
         "them; the first or the last one may go on in the part beside. Other sessions answer for the other parts. "
         "review-input/whole/pr.diff holds the whole diff, to follow what a change here does elsewhere.\n"
     ).encode()
+
+
+def readable(text: bytes) -> bytes:
+    """The text, with each line of more than LINE_BYTES written as several, cut between two characters."""
+
+    def cut(line: re.Match[bytes]) -> bytes:
+        rest, pieces = line[0], []
+        while len(rest) > LINE_BYTES:
+            at = LINE_BYTES
+            # A byte 10xxxxxx goes on with a character of UTF-8, which has four at most.
+            # source: https://www.rfc-editor.org/rfc/rfc3629#section-3
+            while rest[at] & 0xC0 == 0x80 and at > LINE_BYTES - 3:
+                at -= 1
+            pieces.append(rest[:at])
+            rest = rest[at:]
+        return (b"\n" + GOES_ON).join([*pieces, rest])
+
+    return re.sub(rb"[^\n]{%d,}" % (LINE_BYTES + 1), cut, text)
+
+
+def told(diff: bytes) -> bytes:
+    """What a readable diff opens with, when a line of it is written as several."""
+    return LONG if b"\n" + GOES_ON in diff else b""
 
 
 def _numbers(start: int, count: int) -> bytes:
@@ -76,7 +113,7 @@ def pieces(section: bytes, room: int) -> list[bytes]:
             opening += line
         else:
             # "\ No newline at end of file" says something of the line above it, and stays with it.
-            if size + len(line) > room and not line.startswith(b"\\"):
+            if size + len(line) > room and (line.startswith(GOES_ON) or not line.startswith(b"\\")):
                 close()
             lines.append(line)
             size += len(line)
@@ -113,8 +150,8 @@ def write(files: list[Piece], names: list[str], out: Path) -> int:
         shown = dict(zip((path for path, _ in files), names))
         (out / "parts").mkdir()
         for number, held in enumerate(parts, start=1):
-            diff = said(number, len(parts)) + b"".join(piece for _, piece in held)
-            (out / "parts" / f"{number}.diff").write_bytes(diff)
+            diff = b"".join(piece for _, piece in held)
+            (out / "parts" / f"{number}.diff").write_bytes(said(number, len(parts)) + told(diff) + diff)
             listed = "".join(shown[path] + "\n" for path in dict.fromkeys(path for path, _ in held))
             (out / "parts" / f"{number}.txt").write_text(listed, encoding="utf-8")
     return len(parts)
