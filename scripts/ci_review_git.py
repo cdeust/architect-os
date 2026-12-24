@@ -27,10 +27,13 @@ FILE_MODE = "100644"
 SUBMODULE_MODE = "160000"
 ABSENT_MODE = "000000"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-# A renamed file is given as renamed, however many there are. source: git 2.43, Documentation/diff-options.txt, `-l`:
-# past `diff.renameLimit`, 1,000 files by default, git gives each file renamed and edited as one removed and one added;
-# 0 is no limit. The time grows with the square of their number: 10,000 take 81 seconds of processor each time git
-# compares them, measured on 24 December 2026.
+# A renamed file is given as renamed, however many files the pull request has. source: git 2.43, gitdiffcore(7) and `-l`
+# of git-diff(1): in a pull request of any size git finds a file whose content did not change, and one that went, little
+# changed, to another folder under a name that no other file has. Each other file that is gone is compared with each
+# other new one, and by itself git gives that up above 1,000 times 1,000 pairs (`diff.renameLimit`): a file whose name
+# and content both changed is then one removed and one added. 0 is no limit. The time follows the pairs and the size of
+# the files, even when nothing was renamed: 1,500 files gone and 1,500 new ones take 2.6 seconds of processor at 4 KB
+# each and 22.6 at 40 KB, each time git compares them. Measured with git 2.43 on 24 December 2026.
 RENAMES = ["-M", "-l0"]
 
 

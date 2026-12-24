@@ -53,9 +53,9 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | changes a line of 810 kilobytes                          | 2     |
 
   Scenario Outline: a renamed file is shown and judged the same in a pull request of any size: one that <situation>
-    By itself git compares at most 1,000 files that are gone with as many new ones. Above, each renamed file would be
-    given as one removed and one added, whole: these programs hold a terminal control byte in a line the pull request
-    leaves, so nobody could have been shown them, and the verdict would have been `block`.
+    By itself git gives up, above 1,000 files that are gone and as many new ones, on those whose name and content both
+    changed: it would give each as one removed and one added, whole. These programs hold a terminal control byte in a
+    line the pull request leaves, so nobody could have been shown them, and the verdict would have been `block`.
     When the input of a review is written for a pull request that "<situation>"
     Then the writer says to the job that the input is "complete", in <parts> parts
     And each renamed file is given as renamed, with the line it adds
