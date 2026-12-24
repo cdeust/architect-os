@@ -16,7 +16,11 @@ import { pathToFileURL } from 'node:url';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { CASES } from '../../tools/workflow-programs/features/steps/cases.js';
-import { type Scenario, baseScenario, gitHub } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  type Scenario,
+  baseScenario,
+  gitHub,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { MERGED_IN_GIT } from '../support/merge-chain.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
@@ -156,7 +160,10 @@ function hostedBy(world: ArchitectWorld, change: (scenario: Scenario) => void): 
   const { event, receipts, environment, pulls } = scenario;
   const answers: Record<string, unknown> = { ...gitHub(scenario), ...scenario.answers };
   for (const { number } of pulls) {
-    const [pull, merge] = [`GET /repos/o/r/pulls/${String(number)}`, `PUT /repos/o/r/pulls/${String(number)}/merge`];
+    const [pull, merge] = [
+      `GET /repos/o/r/pulls/${String(number)}`,
+      `PUT /repos/o/r/pulls/${String(number)}/merge`,
+    ];
     const { sha } = (answers[merge] ?? {}) as { sha?: string };
     answers[`(merged) ${pull}`] = { ...(answers[pull] as object), merged: true, merge_commit_sha: sha };
   }
@@ -249,7 +256,9 @@ Then('each ends with 0, and the merge of #{int} is to be tested', function (numb
     ],
   );
   assert.equal(posted?.outputs, 'posted=true\n');
-  const { answers } = { answers: JSON.parse(readFileSync(join(stored<Chain>(this, 'chain').directory, 'answers.json'), 'utf8')) };
+  const { answers } = {
+    answers: JSON.parse(readFileSync(join(stored<Chain>(this, 'chain').directory, 'answers.json'), 'utf8')),
+  };
   const { tested_sha: tested, pr_number: by } = outputsOf(merged?.outputs ?? '');
   assert.deepEqual([tested, by], [answers[`PUT /repos/o/r/pulls/${number}/merge`].sha, String(number)]);
 });
@@ -269,7 +278,8 @@ Then('the writes GitHub was asked for, with the token of each, are:', function (
 
 Then('the resolver wrote first {string}', function (outputs: string) {
   const { resolved } = stored<Record<string, Ended>>(this, 'chain ended');
-  assert.ok(resolved?.outputs.startsWith(cell(outputs)), resolved?.outputs);
+  const written = resolved?.outputs ?? '';
+  assert.ok(written.startsWith(cell(outputs)), written);
 });
 
 Then('gh was asked to verify the receipts of the runs:', function (table: DataTable) {

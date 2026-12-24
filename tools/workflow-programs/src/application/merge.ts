@@ -87,6 +87,7 @@ async function admittedBy(pr: Fields, { head, newest, base, surfaces, ...context
   const { forge, repository, decide } = context;
   const { run, main, merged } = surfaces;
   demand(merged !== '', CONFLICT);
+  // Stryker disable next-line BooleanLiteral: équivalent: both are read when `is_current` holds, and without it the answer is `outdated` whatever they are (`not_current_is_outdated`)
   let facts = { is_current: run === main, is_last: false, is_judged: false, is_mains: merged === main };
   if (facts.is_current) {
     const of = targetOf(pr, repository);

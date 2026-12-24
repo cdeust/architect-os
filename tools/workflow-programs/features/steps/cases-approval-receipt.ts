@@ -144,6 +144,9 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   'a gate receipt without the proof of the commit': (s) => {
     s.receipts[GATE_RECEIPT] = [gateReceipt({ tested_sha: '9'.repeat(40) })];
   },
+  'two gate receipts, the second alone with the proof of the commit': (s) => {
+    s.receipts[GATE_RECEIPT] = [gateReceipt({ tested_sha: '9'.repeat(40) }), gateReceipt()];
+  },
   'a gate receipt of a merge into another branch': (s) => {
     s.receipts[GATE_RECEIPT] = [gateReceipt({ base_ref: 'step/x' })];
   },

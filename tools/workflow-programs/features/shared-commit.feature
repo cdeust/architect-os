@@ -31,14 +31,19 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | opened again, its newer gate cancelled | merge held: the gate run 51 attempt 1 ended in cancelled, and an older success does not stand in for it: run it again, or push a commit |
         | opened again, its newer gate running   | merge held: the gate run 51 attempt 1 has not ended, and its end wakes the resolver                                                     |
 
+    Scenario: the receipt of a gate that still runs is not asked for
+      When the program "resolve" runs on "opened again, its newer gate running"
+      Then the verifier was asked, in this order:
+        | https://github.com/cdeust/architect-os/review-verdict/v1 | https://github.com/o/r/.github/workflows/claude-review.yml@refs/heads/main | {"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":1,"run_id":12} |
+
     Scenario: the older success is not even read once the newer gate failed
       When the program "resolve" runs on "opened again, its newer gate failed"
       Then the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/runs/51/jobs?filter=all&per_page=100&page=1                                                                      |
         | job-token | GET | /repos/o/r/actions/runs/51                                                                                                          |
@@ -105,8 +110,8 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
@@ -118,8 +123,8 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/runs/61/jobs?filter=all&per_page=100&page=1                                                                      |
         | job-token | GET | /repos/o/r/actions/runs/61                                                                                                          |
@@ -127,14 +132,25 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
         | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
 
+    Scenario: a receipt is said to be verified only when a merge can rest on it
+      When the program "resolve" runs on "a newer gate of the same branch into step/x, green"
+      Then the program printed, in this order:
+        | ::notice title=Review receipt::receipt of review run 12 attempt 1 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 2; agrees with the step; observed, not required |
+        | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions                                                                                  |
+        | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111                                                           |
+
+    Scenario: of two receipts of one run, that with the proof is the one a merge rests on
+      When the program "resolve" runs on "two gate receipts, the second alone with the proof of the commit"
+      Then the program said "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111"
+
     Scenario: every page of the gate runs is read, however many other pull requests have the commit
       When the program "resolve" runs on "a hundred newer gates of another branch on the commit"
       Then the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=2 |
         | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
@@ -153,12 +169,16 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:fix%2Fa%26b%23c%2Bd%25e%3F&per_page=100&page=1                                         |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:fix%2Fa%26b%23c%2Bd%25e%3F&per_page=100&page=1                                         |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                      |
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
         | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
+
+    Scenario: a pull request is named by its whole number
+      When the program "resolve" runs on "a pull request whose number has three digits"
+      Then the program ends with 0, its last line "PR #390: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "decision=approve\nhead_sha=1111111111111111111111111111111111111111\nreview=12/1\nmerge=true\npr_numbers=390\ngate=50\nreason=Claude approves this head: the check of the verdict, then the merge\n"
 
     Scenario Outline: <case>
       When the program "resolve" runs on "<case>"
@@ -234,6 +254,10 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
       When the program "resolve" runs on "two merges of runs before this one, one already tested"
       Then the program ends with 0, its last line "PR #7 #8: merged by a run before this one, left to test: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", its error "(none)" and its outputs "merged_numbers=7 8\nuntested_shas=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n"
 
+    Scenario: two were merged, and neither commit is tested
+      When the program "resolve" runs on "two merges of runs before this one, neither tested"
+      Then the program ends with 0, its last line "PR #7 #8: merged by a run before this one, left to test: 3333333333333333333333333333333333333333 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", its error "(none)" and its outputs "merged_numbers=7 8\nuntested_shas=3333333333333333333333333333333333333333 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n"
+
     Scenario: the open one is judged in the same run
       When the program "resolve" runs on "a merge of a run before this one, beside an open pull request"
       Then the program ends with 0, its last line "PR #8: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "merged_numbers=7\nuntested_shas=3333333333333333333333333333333333333333\ndecision=approve\nhead_sha=1111111111111111111111111111111111111111\nreview=12/1\nmerge=true\npr_numbers=8\ngate=60\nreason=Claude approves this head: the check of the verdict, then the merge\n"
@@ -250,6 +274,11 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
   Rule: the job merge gives main one of them, and asks for a new run while others are left
 
     Main has another commit after a merge: the review and the gate of what is left are judged against it by a new run.
+
+    Scenario: what holds a pull request that is alone on its commit is said once
+      When the program "merge" runs on "a draft"
+      Then the program printed, in this order:
+        | ::notice title=Merge not made::merge held: PR is a draft |
 
     Scenario: the first is merged, and a new run looks at the second
       When the program "merge" runs on "the first of two is merged"

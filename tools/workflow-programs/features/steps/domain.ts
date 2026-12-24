@@ -11,6 +11,7 @@ import {
 import {
   EffectiveJobs,
   isIntoMain,
+  numberOf,
   placeOfGate,
   pushCoversCommit,
   whose,
@@ -53,6 +54,7 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   'where the gate run says to look': (run: unknown) => placeOfGate(run, 'o/r'),
   'whose gate it is for #7 of feature, when its receipt names': ([named, run]: [number | null, unknown]) =>
     whose(run, { repository: 'o/r', head: HEAD, branch: 'feature', number: 7 }, named ?? undefined, decide),
+  'the number of the pull request': (pr: unknown) => numberOf(pr),
   'whether the pull request goes into main': (pr: unknown) => isIntoMain(pr, 'o/r'),
   'what the receipt of run 50 says, among': (answers: unknown) => readReceipt(answers, 'o/r', RUN_50, decide),
   'what the receipt of run 50 says, its proof being': (proof: unknown) =>

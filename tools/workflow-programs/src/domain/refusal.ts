@@ -56,7 +56,8 @@ export class Held {
     const isRefused = ([, error]: readonly [number, unknown]): boolean => !isWait(error, this.#waiting);
     const lost = this.#errors.filter(isLost);
     const refused = this.#errors.filter(isRefused);
-    if (this.#errors.length === 1) return this.#errors[0]?.[1];
+    const [first] = this.#errors.map(([, error]) => error);
+    if (this.#errors.length === 1) return first;
     const words = (errors: typeof lost): string =>
       errors.map(([number, error]) => `#${number}: ${said(error)}`).join('; ');
     if (lost.length > 0) return new LostAnswer(words(lost));

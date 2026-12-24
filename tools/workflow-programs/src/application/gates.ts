@@ -12,7 +12,7 @@ import {
   validateJobs,
   whose,
 } from '#workflow-programs/domain/gate-run.js';
-import { type Fields, get, isPositive, isRecord, item } from '#workflow-programs/domain/json.js';
+import { type Fields, canonical, get, isPositive, isRecord, item } from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier, Decide, Forge, Log } from '#workflow-programs/domain/ports.js';
 import {
   type GateReceipt,
@@ -73,22 +73,19 @@ const attemptOf = (run: unknown): string =>
 
 /** The gate runs that can be of the pull request by what GitHub says of them, each with its attempt. */
 export const marksOf = (runs: readonly unknown[], of: Target, decide: Decide): string =>
-  runs
-    .filter((run) => whose(run, of, undefined, decide) !== 'another')
-    .map(attemptOf)
-    .join(', ');
+  canonical(runs.filter((run) => whose(run, of, undefined, decide) !== 'another').map(attemptOf));
 
 /** A gate run with its jobs, what became of it, and its receipt or why it has none. */
 interface Read {
   readonly run: Fields;
   readonly jobs: readonly unknown[];
-  readonly receipt: GateReceipt;
-  readonly refusal: string;
+  readonly receipt?: GateReceipt;
+  readonly refusal?: string;
 }
 
-const NOTHING: GateReceipt = { named: undefined, proved: undefined };
 /** What is read when each gate run of the commit is that of another pull request. */
-const NO_RUN: Read = { run: {}, jobs: [], receipt: NOTHING, refusal: '' };
+// Stryker disable next-line ArrayDeclaration: équivalent: the jobs are read only of a gate that a merge rests on
+const NO_RUN: Read = { run: {}, jobs: [] };
 
 /**
  * The run, read after its jobs: when it is started again between the two, it is running, and what its jobs came to before
@@ -100,7 +97,7 @@ async function read(id: number, { forge, repository, verifier, decide, log }: Re
   for await (const job of records(forge, `${path}/jobs?filter=all`, 'jobs')) jobs.push(job);
   const run = await forge.request('GET', path);
   demand(isRecord(run) && get(run, 'id') === id, 'source run identity changed');
-  if (get(run, 'status') !== 'completed') return { run, jobs, receipt: NOTHING, refusal: '' };
+  if (get(run, 'status') !== 'completed') return { run, jobs };
   try {
     const subject = receiptSubject(repository, run);
     const answers = await verifier.verify(subject, gateIdentity(repository), RECEIPT_PREDICATE);
@@ -112,7 +109,7 @@ async function read(id: number, { forge, repository, verifier, decide, log }: Re
     return { run, jobs, receipt, refusal: 'it names none' };
   } catch (error) {
     if (error instanceof LostAnswer) throw error;
-    return { run, jobs, receipt: NOTHING, refusal: said(error) };
+    return { run, jobs, refusal: said(error) };
   }
 }
 
@@ -140,7 +137,7 @@ function unfit(rests: string, { run, refusal }: Read): PostMergeError {
     refused:
       `the receipt of ${the} does not say that both verdict jobs passed on a merge into main, with the proof of its ` +
       'decisions: close the pull request and open it again, or push a commit',
-    unnamed: `${the} has no receipt signed by ${RECEIPT_SIGNER} of the default branch that names its pull request: ${refusal}`,
+    unnamed: `${the} has no receipt signed by ${RECEIPT_SIGNER} of the default branch that names its pull request: ${String(refusal)}`,
   };
   return new PostMergeError(item(words, rests) as string);
 }
@@ -152,11 +149,11 @@ function unfit(rests: string, { run, refusal }: Read): PostMergeError {
 export async function gateOf(of: Target, runs: readonly unknown[], context: Reader): Promise<Proved> {
   const { decide } = context;
   let last = NO_RUN;
-  let is = 'another';
+  let is: string | undefined;
   for (const listed of runs) {
     if (whose(listed, of, undefined, decide) === 'another') continue;
     const found = await read(idOf(listed), context);
-    is = whose(found.run, of, found.receipt.named, decide);
+    is = whose(found.run, of, found.receipt?.named, decide);
     if (is === 'another') continue;
     last = found;
     break;
@@ -168,7 +165,7 @@ export async function gateOf(of: Target, runs: readonly unknown[], context: Read
     completed: get(run, 'status') === 'completed',
     succeeded,
     names_this: is === 'this',
-    accepted: receipt.proved !== undefined,
+    accepted: receipt?.proved !== undefined,
     old_kind: succeeded && is === 'unnamed' && (await isOfOldKind(run, context)),
   });
   if (rests !== 'this') throw unfit(rests, last);
@@ -176,5 +173,5 @@ export async function gateOf(of: Target, runs: readonly unknown[], context: Read
   for (const job of jobs) effective.add(job);
   validateJobs(effective.jobs);
   // `rests_on_this` (rattle/gate_admission/proofs/Runs.antt): its receipt is accepted, which has its proof.
-  return receipt.proved as Proved;
+  return (receipt as GateReceipt).proved as Proved;
 }

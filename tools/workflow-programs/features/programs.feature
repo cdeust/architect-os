@@ -208,8 +208,8 @@ Feature: The programs of the merge chain (application and composition root, over
       When the program "resolve" runs on "the number of the gate run"
       Then the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                          |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                               |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                            |
         | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                     |
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                          |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                 |
@@ -267,8 +267,8 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "PR #7: merged by a run before this one, and tested", its error "(none)" and its outputs "merged_numbers=7\nuntested_shas=\n"
       And the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                        |
-        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                          |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                             |
+        | job-token | GET | /repos/o/r/pulls?state=open&base=main&head=o:feature&per_page=100&page=1                                                          |
         | job-token | GET | /repos/o/r/actions/workflows/gate-push.yml/runs?branch=main&head_sha=3333333333333333333333333333333333333333&per_page=100&page=1 |
 
     Scenario: a merge from before the run that woke an earlier one began is not one that it lost

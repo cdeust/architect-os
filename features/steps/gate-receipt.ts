@@ -332,7 +332,9 @@ const RECEIPTS: Record<string, Verification> = {
   'one that names no pull request': {
     results: [attestation({ predicate: { ...SIGNED, pull_request: null } })],
   },
-  'one of this kind that names no proof': { results: [attestation({ predicate: { ...SUBJECT, ...JUDGED } })] },
+  'one of this kind that names no proof': {
+    results: [attestation({ predicate: { ...SUBJECT, ...JUDGED } })],
+  },
   'one with the proof of another commit': {
     results: [attestation({ predicate: { ...SIGNED, proof: { ...SIGNED.proof, commit: HEAD } } })],
   },
@@ -379,21 +381,18 @@ When('its resolver reads a gate run whose receipt is {string}', async function (
 
 const resolved = (world: Parameters<typeof stored>[0]): Ran => stored<Ran>(world, 'resolved');
 
-Then(
-  'it asked for the receipt of that run, signed by gate-run.yml of the default branch',
-  function () {
-    const { calls, verified } = resolved(this);
-    assert.deepEqual(
-      verified.filter(([, , type]) => type === RECEIPT_PREDICATE),
-      [[SUBJECT_BYTES, SIGNER, RECEIPT_PREDICATE]],
-    );
-    const run = `job-token GET /repos/o/r/actions/runs/${RUN_ID}`;
-    assert.deepEqual(
-      calls.filter((call) => call.startsWith(run)),
-      [`${run}/jobs?filter=all&per_page=100&page=1`, run],
-    );
-  },
-);
+Then('it asked for the receipt of that run, signed by gate-run.yml of the default branch', function () {
+  const { calls, verified } = resolved(this);
+  assert.deepEqual(
+    verified.filter(([, , type]) => type === RECEIPT_PREDICATE),
+    [[SUBJECT_BYTES, SIGNER, RECEIPT_PREDICATE]],
+  );
+  const run = `job-token GET /repos/o/r/actions/runs/${RUN_ID}`;
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith(run)),
+    [`${run}/jobs?filter=all&per_page=100&page=1`, run],
+  );
+});
 
 Then('it looked for the receipt of the kind before by the bytes signed then: {word}', function (did: string) {
   assert.deepEqual(
@@ -418,10 +417,7 @@ Then('the source run is {string} with the word {string}', function (outcome: str
   if (ending === 'refused') {
     assert.deepEqual([code, stderr, outputs], [1, [`post-merge: ${word}`], 'settled=true\n']);
   } else if (ending === 'waited for') {
-    assert.deepEqual(
-      [code, last, stderr, outputs],
-      [0, `::notice title=Merge not made::${word}`, [], ''],
-    );
+    assert.deepEqual([code, last, stderr, outputs], [0, `::notice title=Merge not made::${word}`, [], '']);
   } else {
     assert.equal(ending, 'accepted');
     assert.deepEqual([code, last, stderr], [0, `PR #7: ${word}; head ${HEAD}`, []]);

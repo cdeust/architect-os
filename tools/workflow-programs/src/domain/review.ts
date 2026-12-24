@@ -41,8 +41,9 @@ export function reviewed(run: unknown): Place | undefined {
     return undefined;
   }
   const title = get(run, 'display_title');
-  const [, branch, head] = (typeof title === 'string' && REVIEW_TITLE.exec(title)) || [];
-  return branch === undefined || head === undefined ? undefined : { head, branch };
+  const named = typeof title === 'string' ? REVIEW_TITLE.exec(title) : null;
+  // Both groups of the title take part in each match.
+  return named === null ? undefined : { head: named[2] as string, branch: named[1] as string };
 }
 
 /**

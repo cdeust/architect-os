@@ -26,7 +26,7 @@ export interface PullRequests {
 const timeOf = (value: unknown): number => Date.parse(String(value));
 
 /**
- * What GitHub gives of the commit, asked by the branch and by the commit: a pull request is listed for each of its commits,
+ * What GitHub gives of the commit, asked by the commit and by the branch: a pull request is listed for each of its commits,
  * not for its head alone (read on #390, #392, #393 and #394, docs/design/journal/416.md). When none has it as its head and
  * one holds it under a newer head, the commit was superseded, and the runs of the newer head decide.
  *
@@ -36,7 +36,7 @@ const timeOf = (value: unknown): number => Date.parse(String(value));
 export async function pullRequestsOf(
   place: Place,
   { forge, repository, decide }: Pick<Reader, 'forge' | 'repository' | 'decide'>,
-  since?: number,
+  since = Infinity,
 ): Promise<PullRequests> {
   const prefix = `/repos/${repository}`;
   // A branch can have `#`, `&` and `+` in its name (git-scm.com/docs/git-check-ref-format).
@@ -44,8 +44,8 @@ export async function pullRequestsOf(
   const listed = new Map<number, unknown>();
   let superseded = false;
   for (const path of [
-    `${prefix}/pulls?state=open&base=main&head=${head}`,
     `${prefix}/commits/${place.head}/pulls`,
+    `${prefix}/pulls?state=open&base=main&head=${head}`,
   ]) {
     for await (const pr of records(forge, path)) {
       if (!isIntoMain(pr, repository)) continue;
@@ -56,7 +56,7 @@ export async function pullRequestsOf(
   const inTurn = [...listed.values()].map((pr) => ({
     pr,
     turn: decide('turn', {
-      merged_here: since !== undefined && timeOf(get(pr, 'merged_at')) >= since,
+      merged_here: timeOf(get(pr, 'merged_at')) >= since,
       is_own: get(item(pr, 'head'), 'ref') === place.branch,
       is_open: get(pr, 'state') === 'open',
     }),

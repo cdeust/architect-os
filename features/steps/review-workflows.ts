@@ -531,7 +531,11 @@ Then(
   function (wanted: string) {
     const played = stored<Played>(this, 'played');
     assert.deepEqual(
-      [givenTo(played, 'test', 'TESTED_SHAS'), givenTo(played, 'close-issues', 'PR_NUMBERS'), mergedBy(played)],
+      [
+        givenTo(played, 'test', 'TESTED_SHAS'),
+        givenTo(played, 'close-issues', 'PR_NUMBERS'),
+        mergedBy(played),
+      ],
       [wanted === 'true' ? MERGED : 'none', '7', 'none'],
     );
   },

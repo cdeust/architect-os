@@ -137,6 +137,12 @@ export const SHARED_COMMIT_CASES: Readonly<Record<string, (s: Scenario) => void>
     for (let id = 101; id <= 200; id += 1) withGate(s, { id, head_branch: 'other' });
   },
 
+  'a pull request whose number has three digits': (s) => {
+    s.pulls = [{ ...pullRequest(), number: 390 }];
+    s.gates = [];
+    withGate(s, { id: 50 }, { pull_request: 390 });
+  },
+
   // The same branch into another base: its receipt says which pull request it judged.
   'a newer gate of the same branch into step/x, green': (s) =>
     withGate(s, { id: 61 }, { pull_request: 9, base_ref: 'step/x' }),
@@ -243,6 +249,14 @@ export const SHARED_COMMIT_CASES: Readonly<Record<string, (s: Scenario) => void>
     s.answers[page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${OTHER_MERGED}`)] = {
       workflow_runs: [],
     };
+  },
+  'two merges of runs before this one, neither tested': (s) => {
+    s.event = askedAgain('50');
+    s.pulls = [merged(), { ...merged(second()), merge_commit_sha: OTHER_MERGED }];
+    for (const sha of [MERGED, OTHER_MERGED])
+      s.answers[page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${sha}`)] = {
+        workflow_runs: [],
+      };
   },
   'a merge of a run before this one, beside an open pull request': (s) => {
     besideOpen(s);

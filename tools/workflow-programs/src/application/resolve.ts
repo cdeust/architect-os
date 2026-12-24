@@ -132,7 +132,8 @@ function sinceOf(event: unknown, { run }: Woken, { rerun }: Resolver): number | 
 
 /** The number of the pull request that the review was of: that of the branch in its title, or else the first of its commit. */
 function reviewedNumber(review: Fields, open: readonly unknown[]): number {
-  const branch = reviewed(review)?.branch;
+  // `latestReview` takes only a run that `reviewed` reads.
+  const { branch } = reviewed(review) as Place;
   return numberOf(open.find((pr) => get(item(pr, 'head'), 'ref') === branch) ?? open[0]);
 }
 
@@ -241,7 +242,9 @@ async function handOn(merged: readonly unknown[], context: Resolver): Promise<vo
     const comes = context.decide('tried', {
       was_merged: true,
       let_in: isFullSha(sha),
+      // Stryker disable next-line BooleanLiteral: équivalent: of what was merged already the table answers the same whatever a request came to
       answered: false,
+      // Stryker disable next-line BooleanLiteral: équivalent: of what was merged already the table answers the same whatever a request came to
       merged: false,
       is_last: true,
     });
@@ -280,6 +283,7 @@ export async function resolve(event: unknown, context: Resolver): Promise<Output
   const latest = await latestReview(context.forge, head, context.repository);
   const check = (gated: boolean): string =>
     context.decide('check', { blocks: latest.verdict === 'block', unsettled: latest.unsettled, gated });
+  // Stryker disable next-line BooleanLiteral: équivalent: a failure is that of a block and a block is a failure, with a gate or without one (`a_block_is_a_failure`, `a_failure_is_a_block`)
   if (check(false) === 'failure') {
     await reviewReceipt(latest, head, opened, context);
     return { decision: 'block', head_sha: head, review: reviewOf(latest.run), reason: BLOCKED };

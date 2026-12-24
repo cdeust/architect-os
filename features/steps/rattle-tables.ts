@@ -25,7 +25,9 @@ const MERGE = 'gate_admission';
 function setsOf(program: string): string[] {
   if (program !== MERGE) return APART[program] ?? [];
   const table = readFileSync(join(RATTLE, 'tables', `${program}.tsv`), 'utf8');
-  const [first, ...others] = new Set(table.split('\n').flatMap((line) => line.split('\t').slice(0, -1).slice(0, 1)));
+  const [first, ...others] = new Set(
+    table.split('\n').flatMap((line) => line.split('\t').slice(0, -1).slice(0, 1)),
+  );
   assert.ok(first !== undefined && others.length > 0);
   return others.flatMap((decision) => [`${decision}-meaning.patch`, `${decision}-rule.patch`]);
 }

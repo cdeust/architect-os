@@ -304,10 +304,7 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   'loses its place to a later merge': once('      queue: max\n', ''),
   'reads no receipt': once('      attestations: read # the receipt of the gate\n', ''),
   'is not told of the newest gate': once('          GATE: ${{ needs.resolve.outputs.gate }}\n', ''),
-  'does not know the commit of main': once(
-    '          MAIN_SHA: ${{ steps.merged.outputs.main_sha }}\n',
-    '',
-  ),
+  'does not know the commit of main': once('          MAIN_SHA: ${{ steps.merged.outputs.main_sha }}\n', ''),
   'takes the decisions of main for those of the merge': once(
     'MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}',
     'MERGED_SURFACE: ${{ steps.merged.outputs.main_surface }}',
@@ -474,7 +471,10 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '    needs: [resolve, verdict]\n    if: >-\n      !cancelled()\n      && ',
     '    needs: [resolve, verdict]\n    if: >-\n      ',
   ),
-  'whose close-issues leaves what a lost run merged': once("needs.resolve.outputs.merged_numbers != '' || ", ''),
+  'whose close-issues leaves what a lost run merged': once(
+    "needs.resolve.outputs.merged_numbers != '' || ",
+    '',
+  ),
   'whose close-issues leaves what this run merged': once(" || needs.merge.outputs.pr_number != ''", ''),
   'whose test leaves what a lost run merged': once("needs.resolve.outputs.untested_shas != '' || ", ''),
   'whose test leaves what this run merged': once(" || needs.merge.outputs.tested_sha != ''", ''),

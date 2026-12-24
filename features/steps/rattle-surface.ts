@@ -228,7 +228,10 @@ const LISTS: Record<string, string> = {
 /** The program of the job merge, on what the two jobs before it give, over a GitHub that merges what it is asked to. */
 async function mergeOn({ proved, outputs }: Said): Promise<string> {
   const scenario = baseScenario();
-  scenario.answers[MAIN_REF] = { ref: 'refs/heads/main', object: { type: 'commit', sha: outputs['main_sha'] } };
+  scenario.answers[MAIN_REF] = {
+    ref: 'refs/heads/main',
+    object: { type: 'commit', sha: outputs['main_sha'] },
+  };
   scenario.receipts[GATE_RECEIPT] = [gateReceipt({ proof: proofOf(JSON.parse(proved) as Json) })];
   const { code, stdout, stderr, calls } = await runNamed('merge', scenario, {
     ...scenario.environment,
