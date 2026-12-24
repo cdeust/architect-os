@@ -543,10 +543,10 @@ interface Tampered {
 
 const TAMPERINGS: Readonly<Record<string, (worktree: string, file: string) => void>> = {
   'a different serialization': (_worktree, file) => writeFileSync(file, readFileSync(file, 'utf8') + '\n'),
-  // The published bytes moved to a file of the work, and a link to it left in their place.
+  // The published bytes moved out of the tree, which would hold one file more, and a link to them left in their place.
   'a link to its published bytes': (worktree, file) => {
-    renameSync(file, join(worktree, 'published-copy'));
-    symlinkSync('../../published-copy', file);
+    renameSync(file, join(worktree, '..', 'published-copy'));
+    symlinkSync('../../../published-copy', file);
   },
   'its published bytes, executable': (_worktree, file) => chmodSync(file, 0o755),
 };
@@ -684,8 +684,11 @@ When(
       const code = await runStep({
         ...deps,
         fingerprint(writeObjects) {
-          if (writeObjects && tampered !== undefined)
-            TAMPERINGS[tampered.how]!(s.worktree, join(s.worktree, 'steps', 'delivery', tampered.artifact));
+          if (writeObjects && tampered !== undefined) {
+            const file = join(s.worktree, 'steps', 'delivery', tampered.artifact);
+            // The host also reads the tree before it publishes the folder of the pass.
+            if (existsSync(file)) TAMPERINGS[tampered.how]!(s.worktree, file);
+          }
           return deps.fingerprint(writeObjects);
         },
         store: new FileStepStore((step) => {

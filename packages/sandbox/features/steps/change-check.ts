@@ -2,7 +2,7 @@
 // ones, on a project of one package that the scenario writes. Its entry `aos` stands for the one of this repository,
 // which features/integration/change-check.feature plays.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import {
   chmodSync,
   mkdirSync,
@@ -186,8 +186,8 @@ When('the host plays the check {string} of the project once no time is left', fu
 When(
   'the host plays the check {string} of the project, the time gone when the runner starts for the {int}. time',
   function (check: string, call: number) {
-    const late = ((command: string, args: string[], options: object) =>
-      spawnSync(command, args, { ...options, timeout: 1 })) as unknown as typeof spawnSync;
+    const late = ((command: string, args: string[], { cwd, env, stdio, killSignal }: SpawnSyncOptions) =>
+      spawnSync(command, args, { cwd, env, stdio, killSignal, timeout: 1 })) as unknown as typeof spawnSync;
     playOn(this, check, { runner: (run, start) => (run >= call ? late : start) });
   },
 );

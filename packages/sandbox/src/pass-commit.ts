@@ -103,11 +103,6 @@ export function passScanMaxBytes(): number {
   return 4_194_304;
 }
 
-/**
- * Refuse la passe dont un chemin ajouté ou changé porte une forme de secret, dans son nom ou dans ses octets. Le refus
- * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
- * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
- */
 /** Refuse un chemin de la passe qui porte une forme de secret, avant qu'un brief ou un commit ne l'écrive. */
 export function refuseNamedCredential(path: string): void {
   const named = findWrittenCredential(path);
@@ -115,6 +110,11 @@ export function refuseNamedCredential(path: string): void {
     throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
 }
 
+/**
+ * Refuse la passe dont un chemin ajouté ou changé porte une forme de secret, dans son nom ou dans ses octets. Le refus
+ * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
+ * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
+ */
 /**
  * Lit une fois chaque blob que la passe ajoute ou change : refusé si son chemin ou ses octets portent une forme de
  * secret, s'il dépasse la borne de sa lecture, ou si c'est un fichier publié dont les octets ne sont pas ceux que
