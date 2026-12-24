@@ -376,6 +376,22 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   Scenario: every job that calls the model says why it failed, by the one program that names it
     Then every job that calls the model says why it failed, by the one program that names it
 
+  Scenario: a session of the model that starts again does nothing twice
+    Each one only reads GitHub: what it answers is posted by another job, which knows what it said already.
+    Then no job that gives a session to the model may write on GitHub
+
+  Scenario Outline: a session that could write, because <change>, is refused
+    Then a review whose session could write, because <change>, is refused for that
+
+    Examples:
+      | change                                                    |
+      | its job may write the contents                            |
+      | its job says nothing of its rights, nor does the workflow |
+      | its job has every right, in one word                      |
+      | its job holds the key of an App                           |
+      | it is given another token                                 |
+      | it is given no token                                      |
+
   Scenario: job-retry.yml runs from main, when a run it may start again ends and on its schedule, with the permissions it names
     Then the retry workflow runs from main alone, with the permissions it names
     And it listens to every other workflow that starts by itself, and to no other
