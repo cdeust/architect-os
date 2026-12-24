@@ -260,6 +260,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       When the host renders the next pass "demo-2" of the refused pass
       Then the files of the next pass are, in order, "scout.map.md brief.md step.json"
       And the next file "scout.map.md" is exactly "Where is the parser?\n"
+      And the next step.json says that the pass before it reached the stage 0 with 1 open refusal(s)
 
     Scenario: the second pass, refused, gives the third, from the approved brief and with where the first refusal is
       Given the refused pass is its pass 2
@@ -350,6 +351,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Examples:
         | defect                                                 | code                       |
         | a claims file missing                                  | STEP_NEXT_CLAIMS_MISMATCH  |
+        | a claims file the host may not read                    | STEP_NEXT_RETAINED_REFUSED |
         | a claims file that says why the host refused the block | STEP_NEXT_CLAIMS_MISMATCH  |
         | a claims file with another departure                   | STEP_NEXT_CLAIMS_MISMATCH  |
         | a claims file with one more departure                  | STEP_NEXT_CLAIMS_MISMATCH  |

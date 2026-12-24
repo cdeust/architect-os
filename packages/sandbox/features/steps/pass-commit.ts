@@ -21,9 +21,11 @@ import { checkoutIsClean } from '../../src/git-worktree.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import {
   admitPass,
+  bringWorkBack,
   commitPass,
   isWorkBranch,
   passMessage,
+  setWorkAside,
   PassRefusal,
   PASS_IDENTITY,
   type PassToCommit,
@@ -334,6 +336,81 @@ Then(
     assert.deepEqual(passMessage(name, text(record)), { subject, body });
   },
 );
+
+When('the work of the paused pass {string} is set aside', function (name: string) {
+  const r = rules(this);
+  try {
+    r.commit = setWorkAside(r.repository, {
+      name,
+      branch: r.branch as string,
+      start: r.start as TreeFingerprint,
+      end: r.end ?? r.repository.snapshot(),
+      seconds: SECONDS,
+    });
+  } catch (error) {
+    r.error = error;
+  }
+});
+
+Then('the work kept for the pass {string} is a commit of the worktree on the start', function (name: string) {
+  const r = rules(this);
+  assert.equal(r.error, undefined);
+  assert.ok(r.commit !== undefined);
+  assert.equal(r.repository.pausedWork(name), r.commit);
+  const commit = r.repository.commits.get(r.commit);
+  assert.deepEqual([commit?.parent, commit?.seconds], [r.start?.commit, SECONDS]);
+  assert.equal(
+    commit?.message,
+    `Keep the work of the paused pass ${name}\n\nNo check and no review has judged it.\n`,
+  );
+  assert.equal(r.repository.holds(r.commit, 'src/new.ts'), true);
+});
+
+Then(
+  /^the worktree of the in-memory pass repository is (at the start|as the build left it)$/,
+  function (where: string) {
+    const { repository, start } = rules(this);
+    assert.equal(repository.snapshot().tree === start?.tree, where === 'at the start');
+    assert.equal(repository.files.has('src/new.ts'), where !== 'at the start');
+  },
+);
+
+Then('no work is kept for the pass {string}', function (name: string) {
+  const r = rules(this);
+  assert.equal(r.commit, undefined);
+  assert.equal(r.repository.pausedWork(name), undefined);
+});
+
+Given(
+  'the in-memory pass repository keeps a work of an earlier pause for the pass {string}',
+  function (name) {
+    const r = rules(this);
+    r.repository.keepPausedWork(name as string, r.start?.commit);
+  },
+);
+
+When(
+  /^the work of the paused pass is brought back(?:, and the worktree then shows "([^"]*)" too)?$/,
+  function (other: string | null) {
+    const r = rules(this);
+    try {
+      bringWorkBack(r.repository, {
+        start: (r.start as TreeFingerprint).commit,
+        work: r.commit as string,
+        observe: () => {
+          if (other) r.repository.files.set(other, 'late\n');
+          return r.repository.snapshot().tree;
+        },
+      });
+    } catch (error) {
+      r.error = error;
+    }
+  },
+);
+
+Then('nothing refused the work of the paused pass', function () {
+  assert.equal(rules(this).error, undefined);
+});
 
 Then('no branch of the in-memory pass repository holds a commit of the pass', function () {
   const r = rules(this);

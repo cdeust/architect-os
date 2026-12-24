@@ -244,6 +244,57 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | the in-memory pass repository refuses to advance the branch             |
         | the end snapshot is taken, then the branch "step/demo" of the in-memory pass repository moves |
 
+  Rule: a pass that pauses sets its work aside, and the next launch brings that same work back
+
+    Background:
+      Given a pass repository in memory on the branch "step/demo"
+      And the pass "p1" is admitted
+
+    Scenario: the work is one commit out of every branch, and comes back file for file
+      Given the in-memory pass repository has "src/new.ts" changed
+      When the work of the paused pass "p1" is set aside
+      Then the work kept for the pass "p1" is a commit of the worktree on the start
+      And the branch "step/demo" of the in-memory pass repository is at the start
+      And the worktree of the in-memory pass repository is at the start
+      When the work of the paused pass is brought back
+      Then nothing refused the work of the paused pass
+      And the worktree of the in-memory pass repository is as the build left it
+
+    Scenario: a pass that changed nothing keeps no work, and drops the one of an earlier pause
+      Given the in-memory pass repository keeps a work of an earlier pause for the pass "p1"
+      When the work of the paused pass "p1" is set aside
+      Then nothing refused the work of the paused pass
+      And no work is kept for the pass "p1"
+
+    Scenario Outline: what the commit of the pass would refuse is not kept, and stays where it is: <how>
+      Given the in-memory pass repository has "src/new.ts" changed
+      And <how>
+      When the work of the paused pass "p1" is set aside
+      Then the pass is refused with the code "<code>" and the line: <line>
+      And no work is kept for the pass "p1"
+      And the worktree of the in-memory pass repository is as the build left it
+
+      Examples:
+        | how                                                                          | code                   | line                   |
+        | the head of the in-memory pass repository names the branch "step/other"      | PASS_BRANCH_MOVED      | PASS_BRANCH_MOVED      |
+        | the end snapshot of the pass names another commit                            | PASS_BRANCH_MOVED      | PASS_BRANCH_MOVED      |
+        | the in-memory pass repository has "steps/p0/record.json" changed             | PASS_OUTSIDE_CHANGE    | PASS_OUTSIDE_CHANGE    |
+        | the in-memory pass repository has "src/a.ts" ignored by "info/exclude"       | PASS_UNRECORDED_IGNORE | PASS_UNRECORDED_IGNORE |
+        | the in-memory pass repository has "big.txt" of 104857601 bytes               | PASS_UNSCANNED_FILE    | PASS_UNSCANNED_FILE: "big.txt" dépasse 104857600 octets |
+
+    Scenario: a folder whose name only starts like the one of the passes is work like any other
+      Given the in-memory pass repository has "src/new.ts" changed
+      And the in-memory pass repository has "docs/steps/notes.md" changed
+      And the in-memory pass repository has "stepsize.ts" changed
+      When the work of the paused pass "p1" is set aside
+      Then the work kept for the pass "p1" is a commit of the worktree on the start
+
+    Scenario: a worktree that is not the work kept, file for file, does not go on
+      Given the in-memory pass repository has "src/new.ts" changed
+      When the work of the paused pass "p1" is set aside
+      And the work of the paused pass is brought back, and the worktree then shows "src/other.ts" too
+      Then the pass is refused with "PASS_WORK_CHANGED"
+
   Rule: two passes on a throwaway repository, through npm run step, are two commits replayable from the repository alone
 
     Scenario: each pass is one commit of the work branch, the second starts clean from the first, and both replay from a clone

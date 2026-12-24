@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { admittedTargetRefs, gitDestinationTree } from '../../src/git-destination-tree.js';
 import {
+  destinationText,
   inMemoryDestinationTree,
   readReviewPolicy,
   renderReviewPolicy,
@@ -313,5 +314,13 @@ Then(
     });
     for (const [name, content] of Object.entries(files))
       assert.ok(!content.includes(line), `${name} holds the text of the policy`);
+  },
+);
+
+Then(
+  /^an entry that the destination declares of (\d+) bytes is (read|refused TOO_LARGE)$/,
+  function (size: string, read: string) {
+    const entry = { regular: true, size: Number(size), bytes: () => Buffer.from('text') };
+    assert.deepEqual(destinationText(entry), read === 'read' ? { text: 'text' } : { refused: 'TOO_LARGE' });
   },
 );

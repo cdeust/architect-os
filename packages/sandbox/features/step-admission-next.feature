@@ -60,6 +60,12 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     Then the brief of the next folder cites the first as "<home>/cited.ts", and the second, under HOME, by another name
     And the Step authority reads the next-pass receipt and admits "delivery-p2"
 
+  Scenario: A refused pass whose build declared a departure is admitted again with that departure in its brief
+    Given a refused pass 1 Step whose build declared a departure that no review verified, with its sealed receipt, retained state and step:next folder "delivery-p2"
+    When the host issues the next-pass admission receipt
+    Then the brief of the next folder gives the departure back with what the build said of it
+    And the Step authority reads the next-pass receipt and admits "delivery-p2"
+
   Scenario: The previous private receipt is also readable with a UTF-8 byte order mark
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     And the previous private receipt has a UTF-8 byte order mark

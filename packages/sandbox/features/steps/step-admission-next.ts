@@ -20,6 +20,7 @@ import os, { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
+import { claimLine, parseClaims, type GivenClaim } from '../../src/build-claims.js';
 import { ClaudeBuilder } from '../../src/builder.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
@@ -147,6 +148,7 @@ function writePublishedAndRetained(
     reason: 'Missing edge case check.',
     quoted: ['export const x = 1;'],
   },
+  departures: readonly GivenClaim[] = [],
 ) {
   const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
@@ -173,19 +175,28 @@ function writePublishedAndRetained(
     })),
     not_checked: [],
     criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: refusal.reason }],
-    claims: [],
+    claims: departures.map(({ id }) => ({ id, status: 'not_checked', evidence: [], reason: 'no time' })),
   });
+  if (departures.length > 0) privateJson(join(retained, 'build.claims.json'), { claims: departures });
   const recorded = makeRefusedRecord(stepName, inputs, tree, admissionSha);
+  const judged = departures.map(({ id }) => ({ id, status: 'not_checked' }));
+  const given = departures.map((claim) => ({ id: claim.id, sha256: hash(claimLine(claim)) }));
   const record = {
     ...recorded,
-    reviews: recorded.reviews.map((review) => ({ ...review, findings: refusal.quoted.length })),
+    ...(departures.length === 0 ? {} : { claims: { valid: true, given } }),
+    reviews: recorded.reviews.map((review) => ({
+      ...review,
+      findings: refusal.quoted.length,
+      ...(departures.length === 0 ? {} : { claims: judged }),
+    })),
     kept: {
       run: runId,
       files: Object.fromEntries(
-        ['check.unit.json', 'review.quality.verdict.json'].map((file) => [
-          file,
-          hash(readFileSync(join(retained, file), 'utf8')),
-        ]),
+        [
+          'check.unit.json',
+          'review.quality.verdict.json',
+          ...(departures.length === 0 ? [] : ['build.claims.json']),
+        ].map((file) => [file, hash(readFileSync(join(retained, file), 'utf8'))]),
       ),
     },
   };
@@ -296,7 +307,12 @@ function refusedFirstPass(
   } satisfies NextIssuance;
 }
 
-const prepareRefusedStep = (version: 1 | 2, reason?: () => string, before282 = false) =>
+const prepareRefusedStep = (
+  version: 1 | 2,
+  reason?: () => string,
+  before282 = false,
+  departures: readonly GivenClaim[] = [],
+) =>
   function (this: SandboxWorld, nextName: string) {
     const admitted = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
@@ -320,6 +336,7 @@ const prepareRefusedStep = (version: 1 | 2, reason?: () => string, before282 = f
       first.files,
       first.receipt.approved_sha256,
       reason && { reason: reason(), quoted: ['export const x = 1;'] },
+      departures,
     );
     const nextFolder = join(first.root, 'intake', nextName);
     runStepNextFixture(first.env, published, retained, nextFolder);
@@ -352,6 +369,23 @@ Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
   prepareRefusedStep(2),
 );
+
+Given(
+  'a refused pass 1 Step whose build declared a departure that no review verified, with its sealed receipt, retained state and step:next folder {string}',
+  prepareRefusedStep(
+    2,
+    undefined,
+    false,
+    parseClaims({
+      claims: [{ brief_item: 'parse once', instead: 'parsed in two', evidence: [{ command: 'npm test' }] }],
+    }),
+  ),
+);
+
+Then('the brief of the next folder gives the departure back with what the build said of it', function () {
+  const brief = readFileSync(join(nextIssuance(this).nextFolder, 'brief.md'), 'utf8');
+  assert.ok(brief.includes('{"claim":"CL-1","brief_item":"parse once","instead":"parsed in two"'), brief);
+});
 
 Given(
   'a refused pass 1 Step admitted before §282, without plan.md, with its sealed receipt, retained state and step:next folder {string}',

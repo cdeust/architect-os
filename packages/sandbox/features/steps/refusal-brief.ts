@@ -371,6 +371,12 @@ const KEPT_DEFECTS: Record<string, (r: Refused) => void> = {
   'a refused record where nothing refused': (r) =>
     setVerdict(r, 'quality', { verdict: 'accept', findings: [], not_checked: [], criteria: [], claims: [] }),
   'a claims file missing': (r) => (r.claims!.file = undefined),
+  'a claims file the host may not read': (r) =>
+    Object.defineProperty(r.claims, 'file', {
+      get() {
+        throw new NextPassRefusal('STEP_NEXT_RETAINED_REFUSED');
+      },
+    }),
   'a claims file that says why the host refused the block': (r) => (r.claims!.file = { invalid: 'no JSON' }),
   'a claims file with another departure': (r) =>
     ((r.claims!.file as { claims: Json[] }).claims[0]!['instead'] = 'something else'),

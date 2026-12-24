@@ -45,6 +45,14 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | git     | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
         | git     | a policy that writes a credential with an escape | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
 
+    Scenario Outline: an entry of the destination is read up to the size of a file GitHub accepts, 100 MiB: <size> bytes
+      Then an entry that the destination declares of <size> bytes is <read>
+
+      Examples:
+        | size      | read              |
+        | 104857600 | read              |
+        | 104857601 | refused TOO_LARGE |
+
     Scenario Outline: a destination whose commit is written "<commit>" is no destination
       The commit of the destination is one hash of 40 hexadecimal digits, whatever an adapter gives: it enters the
       brief and the record.
