@@ -17,8 +17,8 @@ Feature: The Claude review
     In agent mode the pinned action gives the reviewer its prompt alone, no comment of the pull request: a later review
     cannot know the Blockers of an earlier one. Told to read only the change since the earlier review, it would approve
     a commit pushed beside a Blocker, and the resolver would merge on that approval. So no round is narrowed: the
-    budget gives the round and the cap and nothing of what was read, the writer of the diff is given the head alone,
-    and the prompt names the whole diff and no other (journal §201, § 4).
+    budget gives the pull request and whether to run, and nothing of what was read, the writer of the diff is given the
+    head alone, and the prompt names the whole diff and no other (journal §201, § 4; §232).
     Given the committed review workflow
     Then every review reads the whole pull request, and nothing of the workflow names an earlier review
 

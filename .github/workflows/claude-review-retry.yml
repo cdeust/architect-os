@@ -1,9 +1,11 @@
 name: Claude review retry
 
-# A Claude review that failed on the rate limit of its credential is run again, a bounded number of times, and the
-# wait is written on the head of the pull request as a commit status (scripts/ci_review_retry.py). Nothing else ran
-# such a review again: claude-review.yml runs when a review is requested only, and the resolver of
-# pipeline-after-merge.yml finds no verdict in a review that failed (docs/infrastructure.md, "The Claude review").
+# A Claude review of which the rate limit of its credential stopped every session without an answer is run again, a
+# bounded number of times, and the wait is written on the head of the pull request as a commit status
+# (scripts/ci_review_retry.py). When a session failed for another reason, nothing is started and the status names the
+# parts that a person has to look at. Nothing else ran such a review again: claude-review.yml runs when a review is
+# requested only, and the resolver of pipeline-after-merge.yml finds no verdict in a review that failed
+# (docs/infrastructure.md, "The Claude review").
 # The bound is GitHub's `run_attempt` of the review run, which no pull request writes. A schedule runs from the
 # default branch only, with this file and the script as they are there.
 on:
@@ -17,12 +19,12 @@ jobs:
   retry:
     name: Claude review retry
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # source: operational cap; a few API calls per open pull request.
+    timeout-minutes: 10 # source: operational cap; a few API calls per open pull request, and one per session without an answer.
     permissions:
       contents: read
       # Read the review runs and their jobs, and run the failed jobs again.
       actions: write
-      # Read the annotation of the failed job, where the category of the failure is written.
+      # Read the annotation of each failed job, where the category of the failure is written.
       checks: read
       # List the open pull requests.
       pull-requests: read

@@ -280,11 +280,12 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
 
   Rule: no step on the path of the receipt may change the conclusion of a review run exactly while the resolver does not require it
 
-    Observed, the receipt decides nothing: a review run made red by a step of its receipt would not be counted by the
-    budget (a round of the model spent outside the cap) and would give no verdict to the resolver (a merge held). The
-    three steps that read, write and attest it are therefore isolated in claude-review.yml. Required, a run without a
-    receipt must be red where it failed, so that rerunning its failed jobs signs the next attempt: the pull request that
-    sets RECEIPT_POLICY.reviewRequired removes the three isolations, and neither change passes without the other.
+    Observed, the receipt decides nothing: a review run made red by a step of its receipt would give no verdict to the
+    resolver, and the budget would not review that head again, since each of its sessions ended well (journal §232,
+    §429): the merge would wait for a maintainer's re-run. The three steps that read, write and attest it are therefore
+    isolated in claude-review.yml. Required, a run without a receipt must be red where it failed, so that rerunning its
+    failed jobs signs the next attempt: the pull request that sets RECEIPT_POLICY.reviewRequired removes the three
+    isolations, and neither change passes without the other.
 
     Scenario Outline: claude-review.yml <steps>, with the resolver <resolver>, is <held>
       Given the committed workflow "claude-review.yml"
