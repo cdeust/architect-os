@@ -82,8 +82,10 @@ DEPENDABOT = "dependabot[bot]"
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
 SHA = re.compile(r"[0-9a-f]{40}")
-# A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
-BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+# A branch name holds no space, U+0020, so the two values of a title are read back without doubt. It may hold what Unicode
+# calls a space (U+0085, U+00A0, U+FEFF), of which `\S` of Python and `\S` of the resolver, in TypeScript, make two lists.
+# source: git-scm.com/docs/git-check-ref-format, rule 4.
+BOUND = re.compile(r"(?P<branch>[^ ]+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: operational bound on one `gh api` call, far above its usual second.
@@ -108,7 +110,9 @@ def gh_api(args: list[str]) -> str:
 
 
 def rows(text: str) -> list[Record]:
-    found = [json.loads(line) for line in text.splitlines() if line.strip()]
+    """What `gh --jq` writes: one JSON on each line. A title or a path may hold U+0085, U+2028 or U+2029, which JSON does
+    not escape and where `splitlines` cuts: only the line feed ends a line here."""
+    found = [json.loads(line) for line in text.split("\n") if line]
     if any(not isinstance(row, dict) for row in found):
         raise RunsError("protocol")
     return found

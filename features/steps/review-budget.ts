@@ -185,6 +185,21 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
       display_title: `${title} other ${HEAD}`,
     })),
   ],
+  // Neither git nor JSON takes U+0085 for the end of a line; `splitlines` of Python does.
+  'a review of this head bound to a branch whose name holds U+0085': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run, { title }) => ({
+      ...run,
+      display_title: `${title} x\u0085y ${HEAD}`,
+    })),
+  ],
+  'a run of another head whose branch name holds U+0085': [
+    REVIEW,
+    answers(REVIEW, [pull()], [EARLIER], (run, { title }) => ({
+      ...run,
+      display_title: `${title} x\u0085y ${EARLIER}`,
+    })),
+  ],
   'a run of this head started by a pull request event': [
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, event: 'pull_request' })),

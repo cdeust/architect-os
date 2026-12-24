@@ -127,6 +127,14 @@ const RETRY: Record<string, Record<string, string>> = {
       }),
     ],
   ),
+  // Neither git nor JSON takes U+0085 for the end of a line; `splitlines` of Python does.
+  'its review failed on the rate limit, and the branch of a newer review holds U+0085': retryAnswers(
+    failed(1),
+    [LIMIT],
+    null,
+    {},
+    [reviewRun(42, { run_attempt: 1, display_title: `PR Review x\u0085y ${'b'.repeat(40)}` })],
+  ),
   'its review failed on the rate limit at attempt 3': retryAnswers(failed(3), [LIMIT], {
     state: 'pending',
     description: 'rate limit: run again, attempt 3 of 4',

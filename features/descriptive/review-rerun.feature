@@ -15,6 +15,7 @@ Feature: a review stopped by the rate limit is run again, a bounded number of ti
       | its review failed on the rate limit at attempt 1                           | yes   | pending: rate limit: run again, attempt 2 of 4             |
       | its review failed on the rate limit, and a pull request event ran a newer run of the review file | yes | pending: rate limit: run again, attempt 2 of 4 |
       | its review failed on the rate limit, and a newer review of another head succeeded | yes | pending: rate limit: run again, attempt 2 of 4 |
+      | its review failed on the rate limit, and the branch of a newer review holds U+0085 | yes | pending: rate limit: run again, attempt 2 of 4 |
       | its review failed on the rate limit at attempt 3                           | yes   | pending: rate limit: run again, attempt 4 of 4             |
       | its review failed on the rate limit at attempt 4                           | no    | failure: rate limit: 4 attempts spent; push again or rerun |
       | its review failed on the rate limit at attempt 4, the wait already written | no    |                                                            |

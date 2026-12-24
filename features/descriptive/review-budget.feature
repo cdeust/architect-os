@@ -31,6 +31,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a run of this head whose model step succeeded in its first attempt only | true  |
       | its own run, which reviewed this head in an earlier attempt             | false |
       | a review of this head bound to another head branch                      | true  |
+      | a review of this head bound to a branch whose name holds U+0085         | true  |
+      | a run of another head whose branch name holds U+0085                    | false |
       | a run of this head started by a pull request event                      | false |
       | a run of this head on another branch than main                          | false |
       | a run of another workflow file with the title of a review of this head  | false |

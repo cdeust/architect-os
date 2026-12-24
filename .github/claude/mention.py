@@ -57,7 +57,8 @@ def api(path, body=None):
             cmd, input=json.dumps(body).encode() if body is not None else b"",
             env=env, capture_output=True, timeout=30, check=True,
         )
-    return json.loads(result.stdout)
+    # A byte that is no text hides no other.
+    return json.loads(result.stdout.decode("utf-8", "replace"))
 
 
 def resolve(env, event, call):

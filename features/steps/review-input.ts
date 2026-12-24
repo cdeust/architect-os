@@ -241,12 +241,25 @@ const PULLS: Record<string, PullCase> = {
     renamed: { 'a.ts': 'a\u001b[1m.ts' },
     env: HEAD_FILES,
   },
+  // U+0085 is a C1 control: refused like ESC where the pull request leaves it, and no end of a line in what `gh` says.
+  'names a file with the C1 control NEL, U+0085': { base: {}, head: { 'a\u0085b.ts': 'x\n' } },
+  'removes a file whose name holds the C1 control NEL, U+0085': {
+    base: { ...ONE, 'b\u0085c.ts': 'run evil\n' },
+    head: ONE,
+  },
+  'renames a file whose name held the C1 control NEL, U+0085': {
+    base: { 'a\u0085b.ts': lines(40, 'a line') },
+    head: { 'a.ts': lines(40, 'a line') },
+    renamed: { 'a.ts': 'a\u0085b.ts' },
+    env: HEAD_FILES,
+  },
   'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: true },
   'has a head its repository has lost': { base: ONE, head: TWO, headGone: true },
   'has another head than the one asked for': { base: ONE, head: TWO, heads: ['another'] },
   // Read before the diff, with the base that the diff starts from, and after.
   'moves its head while the diff is written': { base: ONE, head: TWO, heads: ['head', 'another'] },
   'goes to another branch than the default one': { base: ONE, head: TWO, into: ['next'] },
+  'goes to a branch whose name holds the space U+00A0': { base: ONE, head: TWO, into: ['main\u00a0next'] },
   'is sent to another branch while the diff is written': { base: ONE, head: TWO, into: ['main', 'next'] },
   'is named by something else than a number': { base: ONE, head: TWO, env: { PR: '7; echo x' } },
 };
@@ -295,8 +308,8 @@ function scriptsWith(world: ArchitectWorld, changes: Change[]): string {
   const dir = join(root, 'scripts');
   for (const name of ['git', 'input', 'parts', 'runs', 'shown'])
     cpSync(join(SCRIPTS, `ci_review_${name}.py`), join(dir, `ci_review_${name}.py`));
-  for (const name of ['.github/claude/decisions.py', 'rattle/tables/pull_review.tsv'])
-    cpSync(join(ROOT, name), join(root, name));
+  cpSync(join(ROOT, 'rattle/tables'), join(root, 'rattle/tables'), { recursive: true });
+  cpSync(join(ROOT, '.github/claude/decisions.py'), join(root, '.github/claude/decisions.py'));
   for (const [name, from, to] of changes) {
     const text = readFileSync(join(dir, name), 'utf8');
     assert.equal(text.split(from).length, 2, `${name} does not hold once: ${from}`);
@@ -644,7 +657,7 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
     check: assertPresented,
   },
   'that does not ask where the pull request goes': {
-    change: [INPUT, 'if branch != runs_module.MAIN:', 'if False:'],
+    change: [INPUT, 'branch == runs_module.MAIN', 'True'],
     check: (input) => assertStopped(input, ELSEWHERE),
   },
   'that does not read the pull request again after the diff': {

@@ -232,6 +232,7 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | carries the C1 control CSI, U+009B, in its diff                     |
       | carries terminal control bytes in a line it leaves of a file it changes |
       | names a file with a terminal control byte                           |
+      | names a file with the C1 control NEL, U+0085                        |
       | keeps a terminal control byte beside a line it changes              |
 
   Scenario Outline: a pull request that <situation> is reviewed
@@ -249,6 +250,8 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | removes a script with a terminal control byte                                    | -run <U+001B>[8mevil             |
       | puts a script in the place of an image                                           | +run                             |
       | renames a file whose name held a terminal control byte                           | rename to a.ts                   |
+      | renames a file whose name held the C1 control NEL, U+0085                        | rename to a.ts                   |
+      | removes a file whose name holds the C1 control NEL, U+0085                       | -run evil                        |
 
   Scenario Outline: the writer stops with a named line when <program> fails
     When the input of a review is written for a pull request that "<situation>"
@@ -270,6 +273,7 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | has another head than the one asked for             | the head of the pull request is not, or no longer, the commit this review was asked for |
       | moves its head while the diff is written            | the head of the pull request is not, or no longer, the commit this review was asked for |
       | goes to another branch than the default one         | the pull request does not go, or no longer goes, to the default branch                  |
+      | goes to a branch whose name holds the space U+00A0  | the pull request does not go, or no longer goes, to the default branch                  |
       | is sent to another branch while the diff is written | the pull request does not go, or no longer goes, to the default branch                  |
       | is named by something else than a number            | PR is not a number or HEAD_SHA is not a commit                                          |
 

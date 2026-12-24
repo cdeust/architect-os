@@ -38,10 +38,21 @@ export const RESOLVER: ReviewResolver = { head: reviewedHead, verdicts: stepVerd
 
 const PATH = '.github/workflows/claude-review.yml';
 const HEAD = 'a'.repeat(40);
-/** Titles that name a head, and titles that nearly do. */
-export const TITLES: readonly string[] = [
+/**
+ * Titles that name a head: a branch name holds no U+0020, and may hold what Unicode calls a space, of which the `\s` of
+ * Python and that of TypeScript make two lists (U+0085 is in the first alone, U+FEFF in the second alone).
+ */
+const NAMING: readonly string[] = [
   `PR Review feature ${HEAD}`,
   `PR Review a/b-c.d ${HEAD}`,
+  `PR Review a\u0085b ${HEAD}`,
+  `PR Review a\u00a0b ${HEAD}`,
+  `PR Review a\ufeffb ${HEAD}`,
+  `PR Review a\u2028b ${HEAD}`,
+];
+/** And titles that nearly do. */
+export const TITLES: readonly string[] = [
+  ...NAMING,
   `PR Review ${HEAD}`,
   `PR Review two words ${HEAD}`,
   `PR Review  ${HEAD}`,
@@ -67,7 +78,11 @@ export function assertResolverOfTheReader(
     head_branch: table.main,
     display_title: TITLES[0] as string,
   };
-  assert.equal(heads[0], HEAD, 'the reader names no head in the title of a review');
+  assert.deepEqual(
+    TITLES.filter((_, rank) => heads[rank] === HEAD),
+    NAMING,
+    'the reader does not name the head in the titles that hold one, and in these alone',
+  );
   assert.deepEqual(
     TITLES.map((title) => resolver.head({ ...run, display_title: title }) ?? null),
     heads,

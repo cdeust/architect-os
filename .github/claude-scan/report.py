@@ -512,7 +512,7 @@ class Forge:
         # first line with a line feed, and each other line of the head with a carriage return too. When no answer came, it
         # writes its error on the other stream and nothing here.
         head, _, text = done.stdout.decode("utf-8", "replace").partition("\n\r\n")
-        first, *rest = head.splitlines() or [""]
+        first, *rest = head.split("\n")
         status = [*first.split(" "), ""][1]
         headers = {name.lower(): value.strip() for name, _, value in (line.partition(":") for line in rest)}
         return int(status) if status.isdecimal() else 0, headers, text

@@ -23,7 +23,7 @@ export interface PullCase {
   /** The heads GitHub says, one read after the other, when they are not the one asked for: `head`, or another commit. */
   heads?: ('head' | 'another')[];
   /** The branches GitHub says it goes to, one read after the other, when it does not stay on the default one. */
-  into?: ('main' | 'next')[];
+  into?: string[];
   /** `gh` fails when it is asked for the list of the files. */
   ghFails?: true;
   /** The repository no longer has the head. */
