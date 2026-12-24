@@ -2874,7 +2874,10 @@ const CI_GH = [
   'case "$2" in',
   '  */files*) printf \'{"filename":"%s"}\\n\' src/a.ts src/gone.ts src/new.ts ;;',
   '  */compare/*) echo "$BASE" ;;',
-  '  *) printf \'%s\\n\' "$HEAD_SHA" "$BASE" ;;',
+  '  */pulls/1)',
+  '    [ "$3 $4" = "--jq .head.sha, .base.ref, .base.sha" ] || exit 1',
+  '    printf \'%s\\n\' "$HEAD_SHA" main "$BASE" ;;',
+  '  *) exit 1 ;;',
   'esac',
 ].join('\n');
 

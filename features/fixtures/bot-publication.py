@@ -135,7 +135,7 @@ class Forge:
         assert cmd[:2] == ["gh", "api"], cmd
         if "--jq" in cmd:
             data = {
-                ".head.sha, .base.sha": f"{HEAD}\n{BASE}\n",
+                ".head.sha, .base.ref, .base.sha": f"{HEAD}\nmain\n{BASE}\n",
                 ".merge_base_commit.sha": f"{BASE}\n",
                 ".[] | {filename, previous_filename}": "\n".join(
                     json.dumps({"filename": name}) for name in [FILE] + [ADDED_FILE] * bool(ADDED and ADDED[1])
