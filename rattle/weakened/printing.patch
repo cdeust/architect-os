@@ -43,7 +43,7 @@ Refused: specimen_replay/proofs/Lib.antt
 +}
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -250,3 +250,4 @@
+@@ -358,3 +358,4 @@
  {
 -    print(&table())
 -}

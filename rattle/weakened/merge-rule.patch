@@ -1,0 +1,14 @@
+A merge rests on the gate it was admitted by, though one of its own began since.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -122,6 +122,4 @@
+     if !it.is_current {
+         Merge::Outdated
+-    } else if !it.is_last {
+-        Merge::Newer
+     } else if it.is_judged || it.is_mains {
+         Merge::Proved

@@ -1,0 +1,23 @@
+A merge rests on the gate it was admitted by, though one of its own began since.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Properties.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -39,5 +39,5 @@
+ merge it =
+     cond it.is_current
+-      (cond it.is_last (cond it.is_judged Proved (cond it.is_mains Proved Stale)) Newer)
++      (cond it.is_judged Proved (cond it.is_mains Proved Stale))
+       Outdated
+ 
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -122,6 +122,4 @@
+     if !it.is_current {
+         Merge::Outdated
+-    } else if !it.is_last {
+-        Merge::Newer
+     } else if it.is_judged || it.is_mains {
+         Merge::Proved

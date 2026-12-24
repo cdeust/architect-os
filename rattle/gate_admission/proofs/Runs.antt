@@ -1,0 +1,255 @@
+-- Which run a pull request is merged on, with any number of them on its commit. A list has the newest run first.
+
+from Rattle.gate_admission.crate.proofs.Properties use IsOfRun, IsWhole, received_is_whole
+from Rattle.gate_admission.specs use
+    Found, has_receipt, is_another, is_this, judged, last_of, said_by, whose
+from Rattle.gate_admission.types use
+    Another, Answer, Last, OnFailed, OnNone, OnOld, OnRefused, OnRunning, OnThis, Run, This
+from Rattle.row_rules.specs use Among
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- One run
+
+-- It is a gate, on the branch and at the commit of the pull request, and its receipt says that it judged it.
+abbrev pub IsOfThis : Run → Type 0
+IsOfThis it =
+    (it.is_gate ≡ true) × (it.from_here ≡ true) × (it.same_branch ≡ true)
+    × (it.same_head ≡ true) × (it.names_one ≡ true) × (it.same_number ≡ true)
+
+pub this_is_all : (it : Run) → whose it ≡ This → IsOfThis it
+this_is_all it is = grind_qf
+
+pub all_is_this : (it : Run) → IsOfThis it → whose it ≡ This
+all_is_this it (a, b, c, d, e, f) = grind_qf
+
+-- One whose receipt names another pull request is the gate of that one, whatever else is the same.
+pub named_for_another : (it : Run)
+    → it.names_one ≡ true
+    → it.same_number ≡ false
+    → whose it ≡ Another
+named_for_another it named other = grind_qf
+
+counted_is_this : (it : Found) → is_this it ≡ true → IsOfThis it.ran
+counted_is_this it is = grind_qf
+
+named_is_another : (it : Found)
+    → (it.ran.names_one ≡ true) × (it.ran.same_number ≡ false)
+    → is_another it ≡ true
+named_is_another it (named, other) = grind_qf
+
+another_says_so : (it : Found) → is_another it ≡ true → whose it.ran ≡ Another
+another_says_so it is = grind_qf
+
+this_is_no_other : (it : Found) → is_this it ≡ true → is_another it ≡ false
+this_is_no_other it is = grind_qf
+
+-- ---- All of them
+
+abbrev pub OfOthers : List Found → Type 0
+OfOthers [] = Unit {0}
+OfOthers (one ∷ later) = (is_another one ≡ true) × OfOthers later
+
+-- Those of others are passed over,
+passes_over : (newer rows : List Found)
+    → OfOthers newer
+    → last_of (newer ++ rows) ≡ last_of rows
+passes_over [] rows _ = refl
+passes_over (one ∷ newer) rows (is, later) =
+    ap (λ its. cond its (last_of (newer ++ rows)) (said_by one)) is ∙ passes_over newer rows later
+
+-- and the first that is left is all that is asked: what is older changes nothing, whatever became of it.
+pub the_last_one_decides : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_another one ≡ false
+    → judged (last_of (newer ++ (one ∷ older))) ≡ judged (said_by one)
+the_last_one_decides newer one older others its =
+    ap judged
+      (passes_over newer (one ∷ older) others
+        ∙ ap (λ is. cond is (last_of older) (said_by one)) its)
+
+failed : (it : Found)
+    → it.completed ≡ true
+    → it.succeeded ≡ false
+    → judged (said_by it) ≡ OnFailed
+failed it completed is = grind_qf
+
+running : (it : Found) → it.completed ≡ false → judged (said_by it) ≡ OnRunning
+running it is = grind_qf
+
+good : (it : Found)
+    → is_this it ≡ true
+    → it.completed ≡ true
+    → it.succeeded ≡ true
+    → has_receipt it.answers ≡ true
+    → judged (said_by it) ≡ OnThis
+good it is completed succeeded received = grind_qf
+
+unaccepted : (it : Found)
+    → is_this it ≡ true
+    → it.completed ≡ true
+    → it.succeeded ≡ true
+    → has_receipt it.answers ≡ false
+    → judged (said_by it) ≡ OnRefused
+unaccepted it is completed succeeded none = grind_qf
+
+unsaid : (it : Found)
+    → is_this it ≡ false
+    → it.completed ≡ true
+    → it.succeeded ≡ true
+    → it.old_kind ≡ true
+    → judged (said_by it) ≡ OnOld
+unsaid it is completed succeeded old = grind_qf
+
+-- So a pull request whose last gate failed is not merged on an older one that succeeded,
+pub after_a_failure_nothing_merges : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_another one ≡ false
+    → one.completed ≡ true
+    → one.succeeded ≡ false
+    → judged (last_of (newer ++ (one ∷ older))) ≡ OnFailed
+after_a_failure_nothing_merges newer one older others its completed is =
+    the_last_one_decides newer one older others its ∙ failed one completed is
+
+-- nor is one whose last gate has not ended.
+pub while_one_runs_nothing_merges : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_another one ≡ false
+    → one.completed ≡ false
+    → judged (last_of (newer ++ (one ∷ older))) ≡ OnRunning
+while_one_runs_nothing_merges newer one older others its is =
+    the_last_one_decides newer one older others its ∙ running one is
+
+-- And one that succeeded ends the wait, whatever the older ones and those of others say.
+pub its_own_gate_ends_the_wait : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_this one ≡ true
+    → one.completed ≡ true
+    → one.succeeded ≡ true
+    → has_receipt one.answers ≡ true
+    → judged (last_of (newer ++ (one ∷ older))) ≡ OnThis
+its_own_gate_ends_the_wait newer one older others is completed succeeded received =
+    the_last_one_decides newer one older others (this_is_no_other one is)
+      ∙ good one is completed succeeded received
+
+-- One of its own that succeeded without a receipt to rest on, as when it judged it for another base, gives its place to
+-- none: not to an older one that was accepted.
+pub without_a_whole_receipt_nothing_merges : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_this one ≡ true
+    → one.completed ≡ true
+    → one.succeeded ≡ true
+    → has_receipt one.answers ≡ false
+    → judged (last_of (newer ++ (one ∷ older))) ≡ OnRefused
+without_a_whole_receipt_nothing_merges newer one older others is completed succeeded none =
+    the_last_one_decides newer one older others (this_is_no_other one is)
+      ∙ unaccepted one is completed succeeded none
+
+-- Nor does one of the kind that names no pull request.
+pub one_of_the_old_kind_runs_again : (newer : List Found) (one : Found) (older : List Found)
+    → OfOthers newer
+    → is_another one ≡ false
+    → is_this one ≡ false
+    → one.completed ≡ true
+    → one.succeeded ≡ true
+    → one.old_kind ≡ true
+    → judged (last_of (newer ++ (one ∷ older))) ≡ OnOld
+one_of_the_old_kind_runs_again newer one older others its is completed succeeded old =
+    the_last_one_decides newer one older others its ∙ unsaid one is completed succeeded old
+
+-- Where the last one is in the list.
+pub record Place (rows : List Found) : Type 0 where
+  pub newer : List Found
+  pub one : Found
+  pub older : List Found
+  pub are_all : rows ≡ newer ++ (one ∷ older)
+  pub others : OfOthers newer
+  pub decides : last_of rows ≡ said_by one
+
+one_later : (one : Found) (rows : List Found) → is_another one ≡ true → Place rows → Place (one ∷ rows)
+one_later one rows is its = record {
+  newer = one ∷ its.newer;
+  one = its.one;
+  older = its.older;
+  are_all = ap (λ later. one ∷ later) its.are_all;
+  others = (is, its.others);
+  decides = ap (λ another. cond another (last_of rows) (said_by one)) is ∙ its.decides;
+}
+
+place : (rows : List Found) → (last_of rows).is_there ≡ true → Place rows
+place [] is = absurd (false≢true is)
+place (one ∷ rows) is = by_one (is_another one) refl is (place rows) where
+  by_one : (another : Bool)
+      → is_another one ≡ another
+      → (cond another (last_of rows) (said_by one)).is_there ≡ true
+      → ((last_of rows).is_there ≡ true → Place rows)
+      → Place (one ∷ rows)
+  by_one true its is later = one_later one rows its (later is)
+  by_one false its _ _ = record {
+    newer = [];
+    one = one;
+    older = rows;
+    are_all = refl;
+    others = tt;
+    decides = ap (λ another. cond another (last_of rows) (said_by one)) its;
+  }
+
+rests_on_this : (it : Last)
+    → judged it ≡ OnThis
+    → (it.is_there ≡ true) × (it.completed ≡ true) × (it.succeeded ≡ true) × (it.names_this ≡ true)
+      × (it.accepted ≡ true)
+rests_on_this it is = grind_qf
+
+-- What a pull request is merged on is a gate of its own that succeeded, and every newer gate of the commit is that of
+-- another one. That gate judged a merge into main, with the proof of what decides there.
+pub merged_on_its_own_gate : (runs : List Found)
+    → judged (last_of runs) ≡ OnThis
+    → (its : Place runs) × IsOfThis its.one.ran × (its.one.completed ≡ true) × (its.one.succeeded ≡ true)
+      × ((said : Answer) × Among said its.one.answers × IsOfRun said × IsWhole said)
+merged_on_its_own_gate runs is =
+    let (is_there, completed, succeeded, names, accepted) = rests_on_this (last_of runs) is in
+    let its = place runs is_there in
+    (its, counted_is_this its.one (sym (ap (λ last. last.names_this) its.decides) ∙ names),
+      sym (ap (λ last. last.completed) its.decides) ∙ completed,
+      sym (ap (λ last. last.succeeded) its.decides) ∙ succeeded,
+      received_is_whole its.one.answers (sym (ap (λ last. last.accepted) its.decides) ∙ accepted))
+
+-- However many gates of others succeeded on its commit, it waits for one of its own.
+pub the_gates_of_others_merge_nothing : (runs : List Found)
+    → ((one : Found) → Among one runs → (one.ran.names_one ≡ true) × (one.ran.same_number ≡ false))
+    → judged (last_of runs) ≡ OnNone
+the_gates_of_others_merge_nothing [] _ = refl
+the_gates_of_others_merge_nothing (one ∷ runs) others =
+    ap (λ another. judged (cond another (last_of runs) (said_by one)))
+      (named_is_another one (others one (inl refl)))
+    ∙ the_gates_of_others_merge_nothing runs (λ row among. others row (inr among))
+
+rests_on_none : (it : Last) → judged it ≡ OnNone → it.is_there ≡ false
+rests_on_none it is = grind_qf
+
+all_another : (rows : List Found) (row : Found)
+    → (last_of rows).is_there ≡ false
+    → Among row rows
+    → is_another row ≡ true
+all_another [] row _ among = absurd among
+all_another (first ∷ later) row none among =
+    by_first (is_another first) refl none among (all_another later row) where
+  by_first : (another : Bool)
+      → is_another first ≡ another
+      → (cond another (last_of later) (said_by first)).is_there ≡ false
+      → Among row (first ∷ later)
+      → ((last_of later).is_there ≡ false → Among row later → is_another row ≡ true)
+      → is_another row ≡ true
+  by_first true its _ (inl is) _ = ap is_another is ∙ its
+  by_first true _ none (inr among) others = others none among
+  by_first false _ none _ _ = absurd (false≢true (sym none))
+
+-- It waits for one to begin only when no run is a gate of its own, nor one that may be.
+pub it_waits_only_for_a_gate : (runs : List Found) (one : Found)
+    → judged (last_of runs) ≡ OnNone
+    → Among one runs
+    → whose one.ran ≡ Another
+it_waits_only_for_a_gate runs one is among =
+    another_says_so one (all_another runs one (rests_on_none (last_of runs) is) among)

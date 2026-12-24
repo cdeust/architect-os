@@ -1,0 +1,15 @@
+What an attempt before this one merged is one among the others.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -248,7 +248,4 @@
+     ensures { result ≡ specs.turn it }
+ {
+-    if it.merged_here {
+-        return Turn::HandedOn;
+-    }
+     if !it.is_open {
+         return Turn::LeftOut;

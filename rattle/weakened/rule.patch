@@ -38,7 +38,7 @@ Refused: specimen_replay/src/main.rt
          return Verdict::Deferred;
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -53,3 +53,3 @@
+@@ -73,3 +73,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }

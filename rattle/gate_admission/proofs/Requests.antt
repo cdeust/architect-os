@@ -1,0 +1,187 @@
+-- What becomes of the pull requests that share a commit, with any number of them.
+
+from Rattle.gate_admission.specs use check, comes_to, is_gated, is_on_this, or_later, taken, tried, turn
+from Rattle.gate_admission.types use
+    Candidate, Comes, Commit, Failure, First, GoesOn, HandedOn, Later, LeftOut, OnThis, Repeats, Rests, Stops,
+    Success, Takes, Tried
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, some_row_is_found
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Which pull request
+
+-- What was merged since the run began that this one starts again is handed on, whatever else GitHub says of it: what follows
+-- its merge can still be owed. Nothing else is.
+pub what_was_merged_is_handed_on : (it : Candidate) → it.merged_here ≡ true → turn it ≡ HandedOn
+what_was_merged_is_handed_on it is = grind_qf
+
+pub handed_on_was_merged_here : (it : Candidate) → turn it ≡ HandedOn → it.merged_here ≡ true
+handed_on_was_merged_here it is = grind_qf
+
+-- No other than one that is closed is left out,
+pub none_that_is_open_is_left_out : (it : Candidate)
+    → turn it ≡ LeftOut
+    → (it.merged_here ≡ false) × (it.is_open ≡ false)
+none_that_is_open_is_left_out it is = grind_qf
+
+-- and none that is closed is judged for a merge.
+pub what_is_judged_is_open : (it : Candidate)
+    → (turn it ≡ First) ⊎ (turn it ≡ Later)
+    → it.is_open ≡ true
+what_is_judged_is_open it is = grind_qf
+
+pub its_own_comes_first : (it : Candidate)
+    → it.merged_here ≡ false
+    → it.is_open ≡ true
+    → it.is_own ≡ true
+    → turn it ≡ First
+its_own_comes_first it here is_open own = grind_qf
+
+-- ---- What the resolver does after each
+
+-- One that was not merged before goes on to the next when it is held,
+pub held_goes_on : (it : Tried) → it.was_merged ≡ false → it.let_in ≡ false → tried it ≡ GoesOn
+held_goes_on it was held = grind_qf
+
+-- or when GitHub said that it made no merge.
+pub refused_goes_on : (it : Tried)
+    → it.was_merged ≡ false
+    → it.answered ≡ true
+    → it.merged ≡ false
+    → tried it ≡ GoesOn
+refused_goes_on it was answered merged = grind_qf
+
+ready_is_taken : (it : Tried)
+    → it.let_in ≡ true
+    → it.answered ≡ true
+    → it.merged ≡ true
+    → tried it ≡ taken it
+ready_is_taken it let_in answered merged = grind_qf
+
+unanswered_stops : (it : Tried)
+    → it.was_merged ≡ false
+    → it.let_in ≡ true
+    → it.answered ≡ false
+    → tried it ≡ Stops
+unanswered_stops it was let_in answered = grind_qf
+
+abbrev pub NoneEnds : List Tried → Type 0
+NoneEnds [] = Unit {0}
+NoneEnds (one ∷ later) = (tried one ≡ GoesOn) × NoneEnds later
+
+goes_past : (before rows : List Tried) → NoneEnds before → comes_to (before ++ rows) ≡ comes_to rows
+goes_past [] rows _ = refl
+goes_past (one ∷ before) rows (is, later) =
+    ap (λ its. or_later its (comes_to (before ++ rows))) is ∙ goes_past before rows later
+
+ends_with : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → comes_to (before ++ (one ∷ later)) ≡ or_later (tried one) (comes_to later)
+ends_with before one later none = goes_past before (one ∷ later) none
+
+taken_ends : (is_last : Bool) (later : Comes)
+    → or_later (cond is_last Takes Repeats) later ≡ cond is_last Takes Repeats
+taken_ends true _ = refl
+taken_ends false _ = refl
+
+-- So however many are held before it, one that is ready is merged,
+pub ready_is_taken_after_any_held : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → one.let_in ≡ true
+    → one.answered ≡ true
+    → one.merged ≡ true
+    → comes_to (before ++ (one ∷ later)) ≡ taken one
+ready_is_taken_after_any_held before one later none let_in answered merged =
+    ends_with before one later none
+      ∙ ap (λ its. or_later its (comes_to later)) (ready_is_taken one let_in answered merged)
+      ∙ taken_ends one.is_last (comes_to later)
+
+is_last_when_it_ends : (it : Tried) → tried it ≡ Takes → it.is_last ≡ true
+is_last_when_it_ends it is = grind_qf
+
+abbrev pub is_none : List Tried → Bool
+is_none [] = true
+is_none (_ ∷ _) = false
+
+-- and nothing ends with it while another is left, which no other event may wake.
+pub none_is_left_when_it_ends : (one : Tried) (later : List Tried)
+    → one.is_last ≡ is_none later
+    → tried one ≡ Takes
+    → later ≡ []
+none_is_left_when_it_ends one [] _ _ = refl
+none_is_left_when_it_ends one (_ ∷ _) says is = absurd (false≢true (sym says ∙ is_last_when_it_ends one is))
+
+-- After a request without an answer the run ends, whatever is left to judge.
+pub without_an_answer_it_stops : (before : List Tried) (one : Tried) (later : List Tried)
+    → NoneEnds before
+    → one.was_merged ≡ false
+    → one.let_in ≡ true
+    → one.answered ≡ false
+    → comes_to (before ++ (one ∷ later)) ≡ Stops
+without_an_answer_it_stops before one later none was let_in answered =
+    ends_with before one later none
+      ∙ ap (λ its. or_later its (comes_to later)) (unanswered_stops one was let_in answered)
+
+-- It leaves none behind that was merged: neither before, nor by its own request.
+pub none_behind_was_merged : (it : Tried) → tried it ≡ GoesOn → it.was_merged ≡ false
+none_behind_was_merged it is = grind_qf
+
+pub a_request_behind_was_refused : (it : Tried)
+    → tried it ≡ GoesOn
+    → it.let_in ≡ true
+    → (it.answered ≡ true) × (it.merged ≡ false)
+a_request_behind_was_refused it is let_in = grind_qf
+
+pub what_it_takes_was_let_in : (it : Tried)
+    → (tried it ≡ Takes) ⊎ (tried it ≡ Repeats)
+    → it.let_in ≡ true
+what_it_takes_was_let_in it is = grind_qf
+
+-- ---- What the check of the commit says
+
+-- A block is said of the commit whatever became of its gates, and whatever is still to come.
+pub a_block_is_a_failure : (it : Commit) → it.blocks ≡ true → check it ≡ Failure
+a_block_is_a_failure it is = grind_qf
+
+pub a_failure_is_a_block : (it : Commit) → check it ≡ Failure → it.blocks ≡ true
+a_failure_is_a_block it is = grind_qf
+
+-- No commit gets a success that its last review blocks, nor before a newer review has said what it gives.
+pub a_success_needs_all : (it : Commit)
+    → check it ≡ Success
+    → (it.blocks ≡ false) × (it.unsettled ≡ false) × (it.gated ≡ true)
+a_success_needs_all it is = grind_qf
+
+all_is_a_success : (it : Commit)
+    → it.blocks ≡ false
+    → it.unsettled ≡ false
+    → it.gated ≡ true
+    → check it ≡ Success
+all_is_a_success it blocks unsettled gated = grind_qf
+
+counted_is_on_this : (it : Rests) → is_on_this it ≡ true → it ≡ OnThis
+counted_is_on_this it is = grind_qf
+
+-- One pull request with a gate of its own is enough, however many others share the commit and whatever became of theirs,
+pub one_gate_is_enough : (it : Commit) (rests : List Rests)
+    → it.gated ≡ is_gated rests
+    → it.blocks ≡ false
+    → it.unsettled ≡ false
+    → Among OnThis rests
+    → check it ≡ Success
+one_gate_is_enough it rests gated blocks unsettled among =
+    all_is_a_success it blocks unsettled
+      (gated ∙ some_row_is_found is_on_this rests OnThis among refl)
+
+-- and there is no success without one.
+pub a_success_has_a_gate : (it : Commit) (rests : List Rests)
+    → it.gated ≡ is_gated rests
+    → check it ≡ Success
+    → Among OnThis rests
+a_success_has_a_gate it rests gated is =
+    let (_, _, has) = a_success_needs_all it is in
+    let (one, among, counts) = found_is_some_row is_on_this rests (sym gated ∙ has) in
+    subst (λ row. Among row rests) (counted_is_on_this one counts) among

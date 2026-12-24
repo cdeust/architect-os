@@ -14,7 +14,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { ArchitectWorld } from '../support/world.js';
 import { runNamed } from '../support/merge-chain.js';
-import { baseScenario } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  GATE_RECEIPT,
+  type Json,
+  MAIN_REF,
+  baseScenario,
+  gateReceipt,
+  proofOf,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { commit, git, put } from '../support/rattle-proof.js';
 
@@ -91,6 +98,7 @@ interface Said {
   stderr: string;
   outputs: Record<string, string>;
   proved: string;
+  tip: string;
   main: string;
   run: string;
   calls: string[];
@@ -160,6 +168,7 @@ function ask(root: string, server: string, { head, run, proved }: Asked): Said {
         .map((line) => line.split(/=(.*)/s).slice(0, 2) as [string, string]),
     ),
     proved,
+    tip: git(server, 'rev-parse', 'main').trim(),
     main: status === 0 ? surfaceOf(server, 'main') : '',
     run: status === 0 ? surfaceOf(server, run) : '',
     calls: readFileSync(join(root, 'git.log'), 'utf8').split('\n').filter(Boolean),
@@ -219,10 +228,12 @@ const LISTS: Record<string, string> = {
 /** The program of the job merge, on what the two jobs before it give, over a GitHub that merges what it is asked to. */
 async function mergeOn({ proved, outputs }: Said): Promise<string> {
   const scenario = baseScenario();
+  scenario.answers[MAIN_REF] = { ref: 'refs/heads/main', object: { type: 'commit', sha: outputs['main_sha'] } };
+  scenario.receipts[GATE_RECEIPT] = [gateReceipt({ proof: proofOf(JSON.parse(proved) as Json) })];
   const { code, stdout, stderr, calls } = await runNamed('merge', scenario, {
     ...scenario.environment,
     RUN_SURFACE: outputs['run_surface'],
-    PROVED_SURFACE: proved,
+    MAIN_SHA: outputs['main_sha'],
     MAIN_SURFACE: outputs['main_surface'],
     MERGED_SURFACE: outputs['merged_surface'],
   });
@@ -237,6 +248,7 @@ async function mergeOn({ proved, outputs }: Said): Promise<string> {
 Then(/^the merge is (made|decided again|held: .+)$/, async function (expected: string) {
   const surfaces = said(this);
   assert.equal(surfaces.status, 0, surfaces.stderr);
+  assert.equal(surfaces.outputs['main_sha'], surfaces.tip);
   assert.equal(surfaces.outputs['main_surface'], surfaces.main);
   assert.equal(surfaces.outputs['run_surface'], surfaces.run);
   assert.equal(await mergeOn(surfaces), expected);

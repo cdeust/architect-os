@@ -1,0 +1,23 @@
+A request to merge that got no answer is passed over.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Requests.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -121,5 +121,5 @@
+ tried it =
+     cond it.was_merged (cond it.let_in (taken it) Stops)
+-      (cond it.let_in (cond it.answered (cond it.merged (taken it) GoesOn) Stops) GoesOn)
++      (cond it.let_in (cond it.answered (cond it.merged (taken it) GoesOn) GoesOn) GoesOn)
+ 
+ -- What a run comes to, given what becomes of each pull request in its turn: the first that ends it.
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -297,5 +297,5 @@
+         }
+         if !it.answered {
+-            return Comes::Stops;
++            return Comes::GoesOn;
+         }
+     }

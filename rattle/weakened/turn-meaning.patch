@@ -1,0 +1,24 @@
+What an attempt before this one merged is one among the others.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Requests.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -112,5 +112,5 @@
+ 
+ abbrev pub turn : Candidate → Turn
+-turn it = cond it.merged_here HandedOn (cond it.is_open (cond it.is_own First Later) LeftOut)
++turn it = cond it.is_open (cond it.is_own First Later) LeftOut
+ 
+ -- Main has its commit. Those that are left are looked at by a new run, with what main has then.
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -248,7 +248,4 @@
+     ensures { result ≡ specs.turn it }
+ {
+-    if it.merged_here {
+-        return Turn::HandedOn;
+-    }
+     if !it.is_open {
+         return Turn::LeftOut;

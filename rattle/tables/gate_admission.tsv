@@ -31,29 +31,266 @@ admission	1	1	1	0	0	refused
 admission	1	1	1	0	1	refused
 admission	1	1	1	1	0	refused
 admission	1	1	1	1	1	admitted
-receipt	this_kind	this_run	this_signer	proof	answer
-receipt	0	0	0	0	passed_over
-receipt	0	0	0	1	passed_over
-receipt	0	0	1	0	passed_over
-receipt	0	0	1	1	passed_over
-receipt	0	1	0	0	passed_over
-receipt	0	1	0	1	passed_over
-receipt	0	1	1	0	passed_over
-receipt	0	1	1	1	passed_over
-receipt	1	0	0	0	passed_over
-receipt	1	0	0	1	passed_over
-receipt	1	0	1	0	passed_over
-receipt	1	0	1	1	passed_over
-receipt	1	1	0	0	passed_over
-receipt	1	1	0	1	passed_over
-receipt	1	1	1	0	passed_over
-receipt	1	1	1	1	accepted
-merge	is_current	is_judged	is_mains	answer
-merge	0	0	0	outdated
-merge	0	0	1	outdated
-merge	0	1	0	outdated
-merge	0	1	1	outdated
-merge	1	0	0	stale
-merge	1	0	1	proved
-merge	1	1	0	proved
-merge	1	1	1	proved
+receipt	this_kind	this_run	this_signer	green	into_main	proof	answer
+receipt	0	0	0	0	0	0	passed_over
+receipt	0	0	0	0	0	1	passed_over
+receipt	0	0	0	0	1	0	passed_over
+receipt	0	0	0	0	1	1	passed_over
+receipt	0	0	0	1	0	0	passed_over
+receipt	0	0	0	1	0	1	passed_over
+receipt	0	0	0	1	1	0	passed_over
+receipt	0	0	0	1	1	1	passed_over
+receipt	0	0	1	0	0	0	passed_over
+receipt	0	0	1	0	0	1	passed_over
+receipt	0	0	1	0	1	0	passed_over
+receipt	0	0	1	0	1	1	passed_over
+receipt	0	0	1	1	0	0	passed_over
+receipt	0	0	1	1	0	1	passed_over
+receipt	0	0	1	1	1	0	passed_over
+receipt	0	0	1	1	1	1	passed_over
+receipt	0	1	0	0	0	0	passed_over
+receipt	0	1	0	0	0	1	passed_over
+receipt	0	1	0	0	1	0	passed_over
+receipt	0	1	0	0	1	1	passed_over
+receipt	0	1	0	1	0	0	passed_over
+receipt	0	1	0	1	0	1	passed_over
+receipt	0	1	0	1	1	0	passed_over
+receipt	0	1	0	1	1	1	passed_over
+receipt	0	1	1	0	0	0	passed_over
+receipt	0	1	1	0	0	1	passed_over
+receipt	0	1	1	0	1	0	passed_over
+receipt	0	1	1	0	1	1	passed_over
+receipt	0	1	1	1	0	0	passed_over
+receipt	0	1	1	1	0	1	passed_over
+receipt	0	1	1	1	1	0	passed_over
+receipt	0	1	1	1	1	1	passed_over
+receipt	1	0	0	0	0	0	passed_over
+receipt	1	0	0	0	0	1	passed_over
+receipt	1	0	0	0	1	0	passed_over
+receipt	1	0	0	0	1	1	passed_over
+receipt	1	0	0	1	0	0	passed_over
+receipt	1	0	0	1	0	1	passed_over
+receipt	1	0	0	1	1	0	passed_over
+receipt	1	0	0	1	1	1	passed_over
+receipt	1	0	1	0	0	0	passed_over
+receipt	1	0	1	0	0	1	passed_over
+receipt	1	0	1	0	1	0	passed_over
+receipt	1	0	1	0	1	1	passed_over
+receipt	1	0	1	1	0	0	passed_over
+receipt	1	0	1	1	0	1	passed_over
+receipt	1	0	1	1	1	0	passed_over
+receipt	1	0	1	1	1	1	passed_over
+receipt	1	1	0	0	0	0	passed_over
+receipt	1	1	0	0	0	1	passed_over
+receipt	1	1	0	0	1	0	passed_over
+receipt	1	1	0	0	1	1	passed_over
+receipt	1	1	0	1	0	0	passed_over
+receipt	1	1	0	1	0	1	passed_over
+receipt	1	1	0	1	1	0	passed_over
+receipt	1	1	0	1	1	1	passed_over
+receipt	1	1	1	0	0	0	read
+receipt	1	1	1	0	0	1	read
+receipt	1	1	1	0	1	0	read
+receipt	1	1	1	0	1	1	read
+receipt	1	1	1	1	0	0	read
+receipt	1	1	1	1	0	1	read
+receipt	1	1	1	1	1	0	read
+receipt	1	1	1	1	1	1	accepted
+merge	is_current	is_last	is_judged	is_mains	answer
+merge	0	0	0	0	outdated
+merge	0	0	0	1	outdated
+merge	0	0	1	0	outdated
+merge	0	0	1	1	outdated
+merge	0	1	0	0	outdated
+merge	0	1	0	1	outdated
+merge	0	1	1	0	outdated
+merge	0	1	1	1	outdated
+merge	1	0	0	0	newer
+merge	1	0	0	1	newer
+merge	1	0	1	0	newer
+merge	1	0	1	1	newer
+merge	1	1	0	0	stale
+merge	1	1	0	1	proved
+merge	1	1	1	0	proved
+merge	1	1	1	1	proved
+whose	is_gate	from_here	same_branch	same_head	names_one	same_number	answer
+whose	0	0	0	0	0	0	another
+whose	0	0	0	0	0	1	another
+whose	0	0	0	0	1	0	another
+whose	0	0	0	0	1	1	another
+whose	0	0	0	1	0	0	another
+whose	0	0	0	1	0	1	another
+whose	0	0	0	1	1	0	another
+whose	0	0	0	1	1	1	another
+whose	0	0	1	0	0	0	another
+whose	0	0	1	0	0	1	another
+whose	0	0	1	0	1	0	another
+whose	0	0	1	0	1	1	another
+whose	0	0	1	1	0	0	another
+whose	0	0	1	1	0	1	another
+whose	0	0	1	1	1	0	another
+whose	0	0	1	1	1	1	another
+whose	0	1	0	0	0	0	another
+whose	0	1	0	0	0	1	another
+whose	0	1	0	0	1	0	another
+whose	0	1	0	0	1	1	another
+whose	0	1	0	1	0	0	another
+whose	0	1	0	1	0	1	another
+whose	0	1	0	1	1	0	another
+whose	0	1	0	1	1	1	another
+whose	0	1	1	0	0	0	another
+whose	0	1	1	0	0	1	another
+whose	0	1	1	0	1	0	another
+whose	0	1	1	0	1	1	another
+whose	0	1	1	1	0	0	another
+whose	0	1	1	1	0	1	another
+whose	0	1	1	1	1	0	another
+whose	0	1	1	1	1	1	another
+whose	1	0	0	0	0	0	another
+whose	1	0	0	0	0	1	another
+whose	1	0	0	0	1	0	another
+whose	1	0	0	0	1	1	another
+whose	1	0	0	1	0	0	another
+whose	1	0	0	1	0	1	another
+whose	1	0	0	1	1	0	another
+whose	1	0	0	1	1	1	another
+whose	1	0	1	0	0	0	another
+whose	1	0	1	0	0	1	another
+whose	1	0	1	0	1	0	another
+whose	1	0	1	0	1	1	another
+whose	1	0	1	1	0	0	another
+whose	1	0	1	1	0	1	another
+whose	1	0	1	1	1	0	another
+whose	1	0	1	1	1	1	another
+whose	1	1	0	0	0	0	another
+whose	1	1	0	0	0	1	another
+whose	1	1	0	0	1	0	another
+whose	1	1	0	0	1	1	another
+whose	1	1	0	1	0	0	another
+whose	1	1	0	1	0	1	another
+whose	1	1	0	1	1	0	another
+whose	1	1	0	1	1	1	another
+whose	1	1	1	0	0	0	another
+whose	1	1	1	0	0	1	another
+whose	1	1	1	0	1	0	another
+whose	1	1	1	0	1	1	another
+whose	1	1	1	1	0	0	unnamed
+whose	1	1	1	1	0	1	unnamed
+whose	1	1	1	1	1	0	another
+whose	1	1	1	1	1	1	this
+judged	is_there	completed	succeeded	names_this	accepted	old_kind	answer
+judged	0	0	0	0	0	0	none
+judged	0	0	0	0	0	1	none
+judged	0	0	0	0	1	0	none
+judged	0	0	0	0	1	1	none
+judged	0	0	0	1	0	0	none
+judged	0	0	0	1	0	1	none
+judged	0	0	0	1	1	0	none
+judged	0	0	0	1	1	1	none
+judged	0	0	1	0	0	0	none
+judged	0	0	1	0	0	1	none
+judged	0	0	1	0	1	0	none
+judged	0	0	1	0	1	1	none
+judged	0	0	1	1	0	0	none
+judged	0	0	1	1	0	1	none
+judged	0	0	1	1	1	0	none
+judged	0	0	1	1	1	1	none
+judged	0	1	0	0	0	0	none
+judged	0	1	0	0	0	1	none
+judged	0	1	0	0	1	0	none
+judged	0	1	0	0	1	1	none
+judged	0	1	0	1	0	0	none
+judged	0	1	0	1	0	1	none
+judged	0	1	0	1	1	0	none
+judged	0	1	0	1	1	1	none
+judged	0	1	1	0	0	0	none
+judged	0	1	1	0	0	1	none
+judged	0	1	1	0	1	0	none
+judged	0	1	1	0	1	1	none
+judged	0	1	1	1	0	0	none
+judged	0	1	1	1	0	1	none
+judged	0	1	1	1	1	0	none
+judged	0	1	1	1	1	1	none
+judged	1	0	0	0	0	0	running
+judged	1	0	0	0	0	1	running
+judged	1	0	0	0	1	0	running
+judged	1	0	0	0	1	1	running
+judged	1	0	0	1	0	0	running
+judged	1	0	0	1	0	1	running
+judged	1	0	0	1	1	0	running
+judged	1	0	0	1	1	1	running
+judged	1	0	1	0	0	0	running
+judged	1	0	1	0	0	1	running
+judged	1	0	1	0	1	0	running
+judged	1	0	1	0	1	1	running
+judged	1	0	1	1	0	0	running
+judged	1	0	1	1	0	1	running
+judged	1	0	1	1	1	0	running
+judged	1	0	1	1	1	1	running
+judged	1	1	0	0	0	0	failed
+judged	1	1	0	0	0	1	failed
+judged	1	1	0	0	1	0	failed
+judged	1	1	0	0	1	1	failed
+judged	1	1	0	1	0	0	failed
+judged	1	1	0	1	0	1	failed
+judged	1	1	0	1	1	0	failed
+judged	1	1	0	1	1	1	failed
+judged	1	1	1	0	0	0	unnamed
+judged	1	1	1	0	0	1	old
+judged	1	1	1	0	1	0	unnamed
+judged	1	1	1	0	1	1	old
+judged	1	1	1	1	0	0	refused
+judged	1	1	1	1	0	1	refused
+judged	1	1	1	1	1	0	this
+judged	1	1	1	1	1	1	this
+turn	merged_here	is_own	is_open	answer
+turn	0	0	0	left_out
+turn	0	0	1	later
+turn	0	1	0	left_out
+turn	0	1	1	first
+turn	1	0	0	handed_on
+turn	1	0	1	handed_on
+turn	1	1	0	handed_on
+turn	1	1	1	handed_on
+tried	was_merged	let_in	answered	merged	is_last	answer
+tried	0	0	0	0	0	go_on
+tried	0	0	0	0	1	go_on
+tried	0	0	0	1	0	go_on
+tried	0	0	0	1	1	go_on
+tried	0	0	1	0	0	go_on
+tried	0	0	1	0	1	go_on
+tried	0	0	1	1	0	go_on
+tried	0	0	1	1	1	go_on
+tried	0	1	0	0	0	stop
+tried	0	1	0	0	1	stop
+tried	0	1	0	1	0	stop
+tried	0	1	0	1	1	stop
+tried	0	1	1	0	0	go_on
+tried	0	1	1	0	1	go_on
+tried	0	1	1	1	0	take_then_again
+tried	0	1	1	1	1	take
+tried	1	0	0	0	0	stop
+tried	1	0	0	0	1	stop
+tried	1	0	0	1	0	stop
+tried	1	0	0	1	1	stop
+tried	1	0	1	0	0	stop
+tried	1	0	1	0	1	stop
+tried	1	0	1	1	0	stop
+tried	1	0	1	1	1	stop
+tried	1	1	0	0	0	take_then_again
+tried	1	1	0	0	1	take
+tried	1	1	0	1	0	take_then_again
+tried	1	1	0	1	1	take
+tried	1	1	1	0	0	take_then_again
+tried	1	1	1	0	1	take
+tried	1	1	1	1	0	take_then_again
+tried	1	1	1	1	1	take
+check	blocks	unsettled	gated	answer
+check	0	0	0	silent
+check	0	0	1	success
+check	0	1	0	silent
+check	0	1	1	silent
+check	1	0	0	failure
+check	1	0	1	failure
+check	1	1	0	failure
+check	1	1	1	failure

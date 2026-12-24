@@ -5,7 +5,8 @@ Feature: A merge gives main only decisions that a run proved together (journal ย
   rattle/surface.json lists what decides: the programs, their tables, what reads them and what asks them. The gate signs
   what git says of those paths at the commit it judged. Just before the merge, rattle/surface.py makes that merge with git,
   at the tip of main, and says the same of its result. The merge is made when that is what the gate judged, or what main
-  has already; the decision is a table of rattle/, proved like the others.
+  has already; the decision is a table of rattle/, proved like the others. The script names the commit of main that it
+  read: what it says holds while main has that commit (journal ยง445).
 
   The histories are real ones, in a repository of the scenario. The program of the job merge runs on what the script says,
   over a GitHub in memory.

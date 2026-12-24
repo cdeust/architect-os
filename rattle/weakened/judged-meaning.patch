@@ -1,0 +1,26 @@
+A merge rests on a gate that failed.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Runs.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -64,7 +64,5 @@
+     cond it.is_there
+       (cond it.completed
+-        (cond it.succeeded
+-          (cond it.names_this (cond it.accepted OnThis OnRefused) (cond it.old_kind OnOld OnUnnamed))
+-          OnFailed)
++        (cond it.names_this (cond it.accepted OnThis OnRefused) (cond it.old_kind OnOld OnUnnamed))
+         OnRunning)
+       OnNone
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -214,7 +214,4 @@
+         return Rests::OnRunning;
+     }
+-    if !it.succeeded {
+-        return Rests::OnFailed;
+-    }
+     if it.names_this {
+         return if it.accepted { Rests::OnThis } else { Rests::OnRefused };

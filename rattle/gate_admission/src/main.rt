@@ -1,13 +1,27 @@
-//! What the proof of the decisions is worth to the gate and to a merge, decided for every combination of what GitHub says.
+//! What the gate and the merge of a pull request rest on, decided for every combination of what GitHub says.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
-//! number of receipts: nothing is judged or merged without the proof of the very commit. `main` is proved to write
-//! `specs.table` and nothing else. `rattle/tables/gate_admission.tsv` is that output, and `.github/claude/admit.py` and
-//! `tools/workflow-programs` read each decision from there (docs/design/journal/430.md).
+//! number of receipts: nothing is judged or merged without the proof of the very commit.
+//!
+//! A commit can be the head of several pull requests, and GitHub keeps every gate run with the commit. `whose` says of
+//! which pull request a run is the gate, and `judged` what a merge rests on: the last one that is not another's. `turn` says
+//! which pull requests of the commit are looked at, and when, `tried` what is done after each, and `check` what the one
+//! check of the commit says for all of them. `proofs/Runs.antt` and `proofs/Requests.antt` say what they amount to over
+//! any number of runs and of pull requests: one is merged only on the last gate that ran for it, and one that is held
+//! keeps no other from its merge.
+//!
+//! `main` is proved to write `specs.table` and nothing else. `rattle/tables/gate_admission.tsv` is that output, and
+//! `.github/claude/admit.py` and `tools/workflow-programs` read each decision from there
+//! (docs/design/journal/430.md, 445.md).
 
 #![targets("x86_64-linux")]
 
-use decision_table::{Decision, print, push_table};
+mod tables;
+
+use decision_table::{print, push_table};
+use tables::{
+    AdmissionTable, CheckTable, JudgedTable, MergeTable, ReceiptTable, TriedTable, TurnTable, WhoseTable,
+};
 
 /// Whether gate-linux judges what its producers made.
 #[derive(Clone, Copy)]
@@ -16,10 +30,14 @@ pub enum Admission {
     Refused,
 }
 
-/// What a verified receipt says of the gate run that a merge rests on.
+/// What a verified receipt is worth to a merge.
 #[derive(Clone, Copy)]
 pub enum Receipt {
+    /// A merge can rest on it.
     Accepted,
+    /// It says which pull request the run judged, and no merge rests on it.
+    Read,
+    /// It is not that of the run, and says nothing of it.
     PassedOver,
 }
 
@@ -29,6 +47,8 @@ pub enum Merge {
     Proved,
     /// The gate has to run on both together.
     Stale,
+    /// Another gate decides once it has ended.
+    Newer,
     /// Whether to merge has to be decided again, by the files that main has now.
     Outdated,
 }
@@ -57,12 +77,16 @@ pub fn admission(it: Producers) -> Admission
 /// What a verified attestation holds.
 #[derive(Clone, Copy)]
 pub struct Answer {
-    /// The kind of the gate that requires the proof.
+    /// The kind that names the pull request of the run.
     this_kind: bool,
-    /// Its repository, base, head, run and attempt are those of the merge, and both verdicts are green.
+    /// Its repository, event, head, number and attempt are those of the run.
     this_run: bool,
     /// The gate of main signed it, in that attempt.
     this_signer: bool,
+    /// Both verdicts are a success.
+    green: bool,
+    /// What was judged is a merge into main.
+    into_main: bool,
     /// It names the run that proved the decisions of the commit that was judged.
     proof: bool,
 }
@@ -71,15 +95,20 @@ pub struct Answer {
 pub fn receipt(it: Answer) -> Receipt
     ensures { result ≡ specs.receipt it }
 {
-    if it.this_kind && it.this_run && it.this_signer && it.proof { Receipt::Accepted } else { Receipt::PassedOver }
+    if !it.this_kind || !it.this_run || !it.this_signer {
+        return Receipt::PassedOver;
+    }
+    if it.green && it.into_main && it.proof { Receipt::Accepted } else { Receipt::Read }
 }
 
-/// The files that decide, and those that ask them, when the turn of a merge comes: of main as it is now, and of what git
-/// gives when it merges the head into it.
+/// What the merge was admitted by, when its turn comes: its gates, then the files that decide and those that ask them, of
+/// main as it is now and of what git gives when it merges the head into it.
 #[derive(Clone, Copy)]
 pub struct Result {
-    /// Those by which this merge was admitted are those of main.
+    /// The files by which this merge was admitted are those of main.
     is_current: bool,
+    /// No gate that can be its own began since.
+    is_last: bool,
     /// Those of the result are those of the commit that the gate judged.
     is_judged: bool,
     /// Those of the result are those that main has already.
@@ -92,6 +121,8 @@ pub fn merge(it: Result) -> Merge
 {
     if !it.is_current {
         Merge::Outdated
+    } else if !it.is_last {
+        Merge::Newer
     } else if it.is_judged || it.is_mains {
         Merge::Proved
     } else {
@@ -99,137 +130,209 @@ pub fn merge(it: Result) -> Merge
     }
 }
 
-#[total]
-fn admission_name(it: Admission) -> &'static str
-    ensures { result.now ≡ specs.admission_name it }
-{
-    match it {
-        Admission::Admitted => "admitted",
-        Admission::Refused => "refused",
-    }
+/// A run that GitHub lists for the commit of a pull request.
+#[derive(Clone, Copy)]
+pub struct Run {
+    /// Its file is that of the gate, and a pull request started it.
+    is_gate: bool,
+    /// Its branch is one of this repository,
+    from_here: bool,
+    /// which is that of the pull request,
+    same_branch: bool,
+    /// and its commit is the head of the pull request.
+    same_head: bool,
+    /// Its receipt says which pull request it judged.
+    names_one: bool,
+    /// It is this one.
+    same_number: bool,
+}
+
+/// Which pull request a run is the gate of.
+#[derive(Clone, Copy)]
+pub enum Whose {
+    /// It is no gate of this one.
+    Another,
+    /// It can be of this one: no receipt says of which.
+    Unnamed,
+    This,
 }
 
 #[total]
-fn receipt_name(it: Receipt) -> &'static str
-    ensures { result.now ≡ specs.receipt_name it }
+pub fn whose(it: Run) -> Whose
+    ensures { result ≡ specs.whose it }
 {
-    match it {
-        Receipt::Accepted => "accepted",
-        Receipt::PassedOver => "passed_over",
+    if !it.is_gate || !it.from_here || !it.same_branch || !it.same_head {
+        return Whose::Another;
     }
+    if !it.names_one {
+        return Whose::Unnamed;
+    }
+    if it.same_number { Whose::This } else { Whose::Another }
+}
+
+/// What the last run says that is not the gate of another pull request.
+#[derive(Clone, Copy)]
+pub struct Last {
+    /// There is one.
+    is_there: bool,
+    completed: bool,
+    succeeded: bool,
+    /// It is `This`.
+    names_this: bool,
+    /// Its receipt is `Accepted`.
+    accepted: bool,
+    /// Its receipt is of the kind that names no pull request.
+    old_kind: bool,
+}
+
+/// What the merge rests on.
+#[derive(Clone, Copy)]
+pub enum Rests {
+    /// Nothing yet: it waits for a gate.
+    OnNone,
+    /// The last one has not ended, and its end wakes the resolver.
+    OnRunning,
+    /// It ended without success. An older one that succeeded does not stand in for it.
+    OnFailed,
+    /// It judged another merge than this one, or without the proof.
+    OnRefused,
+    /// It has to run again, to say of which pull request it is.
+    OnOld,
+    /// It has no receipt.
+    OnUnnamed,
+    OnThis,
 }
 
 #[total]
-fn merge_name(it: Merge) -> &'static str
-    ensures { result.now ≡ specs.merge_name it }
+pub fn judged(it: Last) -> Rests
+    ensures { result ≡ specs.judged it }
 {
-    match it {
-        Merge::Proved => "proved",
-        Merge::Stale => "stale",
-        Merge::Outdated => "outdated",
+    if !it.is_there {
+        return Rests::OnNone;
     }
+    if !it.completed {
+        return Rests::OnRunning;
+    }
+    if !it.succeeded {
+        return Rests::OnFailed;
+    }
+    if it.names_this {
+        return if it.accepted { Rests::OnThis } else { Rests::OnRefused };
+    }
+    if it.old_kind { Rests::OnOld } else { Rests::OnUnnamed }
 }
 
-struct AdmissionTable;
-
-impl Decision for AdmissionTable {
-    ghost name = { specs.admission_section.name };
-    ghost title = { specs.admission_section.title };
-    ghost columns = { 5 };
-    ghost answer = { specs.admission_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "admission\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "suite\tplan\tlanes\tproof\tsame_commit\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        5
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        admission_name(admission(Producers {
-            suite: cells[0],
-            plan: cells[1],
-            lanes: cells[2],
-            proof: cells[3],
-            same_commit: cells[4],
-        }))
-    }
+/// A pull request of the commit that woke the resolver.
+#[derive(Clone, Copy)]
+pub struct Candidate {
+    /// It was merged since the run began that this one starts again: what follows its merge can still be owed.
+    merged_here: bool,
+    /// Its branch is that of the run that woke the resolver.
+    is_own: bool,
+    is_open: bool,
 }
 
-struct ReceiptTable;
-
-impl Decision for ReceiptTable {
-    ghost name = { specs.receipt_section.name };
-    ghost title = { specs.receipt_section.title };
-    ghost columns = { 4 };
-    ghost answer = { specs.receipt_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "receipt\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "this_kind\tthis_run\tthis_signer\tproof\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        4
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        receipt_name(receipt(Answer {
-            this_kind: cells[0],
-            this_run: cells[1],
-            this_signer: cells[2],
-            proof: cells[3],
-        }))
-    }
+/// When the resolver looks at it.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    /// It is not judged again: the test of its commit and its issues are handed on.
+    HandedOn,
+    First,
+    /// Once those before it are held.
+    Later,
+    LeftOut,
 }
 
-struct MergeTable;
-
-impl Decision for MergeTable {
-    ghost name = { specs.merge_section.name };
-    ghost title = { specs.merge_section.title };
-    ghost columns = { 3 };
-    ghost answer = { specs.merge_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "merge\t"
+#[total]
+pub fn turn(it: Candidate) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.merged_here {
+        return Turn::HandedOn;
     }
-
-    #[total]
-    fn title() -> &'static str {
-        "is_current\tis_judged\tis_mains\tanswer"
+    if !it.is_open {
+        return Turn::LeftOut;
     }
+    if it.is_own { Turn::First } else { Turn::Later }
+}
 
-    #[total]
-    fn columns() -> usize {
-        3
-    }
+/// What became of a pull request in its turn.
+#[derive(Clone, Copy)]
+pub struct Tried {
+    /// It was merged before.
+    was_merged: bool,
+    /// Everything lets it in. Of one that was merged: GitHub says by which commit.
+    let_in: bool,
+    /// GitHub said what came of the request to merge it.
+    answered: bool,
+    /// It made the merge.
+    merged: bool,
+    /// None of the commit is left to look at after it.
+    is_last: bool,
+}
 
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        merge_name(merge(Result {
-            is_current: cells[0],
-            is_judged: cells[1],
-            is_mains: cells[2],
-        }))
+/// What the run does then.
+#[derive(Clone, Copy)]
+pub enum Comes {
+    /// No merge was made, so it looks at the next one.
+    GoesOn,
+    /// Main has the commit, and no other pull request is left.
+    Takes,
+    /// Main has the commit, and it is another main for those that are left: a new run looks at them.
+    Repeats,
+    /// A merge was made, or may have been, and its commit is not known: it ends, to be started again.
+    Stops,
+}
+
+#[total]
+pub fn tried(it: Tried) -> Comes
+    ensures { result ≡ specs.tried it }
+{
+    if !it.was_merged {
+        if !it.let_in {
+            return Comes::GoesOn;
+        }
+        if it.answered && !it.merged {
+            return Comes::GoesOn;
+        }
+        if !it.answered {
+            return Comes::Stops;
+        }
     }
+    if !it.let_in {
+        return Comes::Stops;
+    }
+    if it.is_last { Comes::Takes } else { Comes::Repeats }
+}
+
+/// What was read of a commit that has a verdict of the review, for all its pull requests together.
+#[derive(Clone, Copy)]
+pub struct Commit {
+    /// The last verdict is a block.
+    blocks: bool,
+    /// A newer review has given none yet.
+    unsettled: bool,
+    /// One of its pull requests rests on a gate of its own.
+    gated: bool,
+}
+
+/// What the check of the verdict says on it. GitHub keeps a check with the commit, never with a pull request.
+#[derive(Clone, Copy)]
+pub enum Check {
+    Failure,
+    Success,
+    /// It is not posted, and what stands on the commit stays.
+    Silent,
+}
+
+#[total]
+pub fn check(it: Commit) -> Check
+    ensures { result ≡ specs.check it }
+{
+    if it.blocks {
+        return Check::Failure;
+    }
+    if !it.unsettled && it.gated { Check::Success } else { Check::Silent }
 }
 
 #[total]
@@ -240,6 +343,11 @@ fn table() -> Vec<u8>
     push_table::<AdmissionTable>(&mut text);
     push_table::<ReceiptTable>(&mut text);
     push_table::<MergeTable>(&mut text);
+    push_table::<WhoseTable>(&mut text);
+    push_table::<JudgedTable>(&mut text);
+    push_table::<TurnTable>(&mut text);
+    push_table::<TriedTable>(&mut text);
+    push_table::<CheckTable>(&mut text);
     text
 }
 

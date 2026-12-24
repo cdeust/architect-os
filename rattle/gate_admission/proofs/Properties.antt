@@ -2,8 +2,9 @@
 
 from Rattle.gate_admission.specs use admission, has_receipt, is_accepted, merge, receipt
 from Rattle.gate_admission.types use
-    Accepted, Admitted, Answer, Outdated, PassedOver, Producers, Proved, Refused, Result, Stale
-from Rattle.row_rules.specs use Somewhere
+    Accepted, Admitted, Answer, Newer, Outdated, PassedOver, Producers, Proved, Read, Refused, Result, Stale
+from Rattle.row_rules.specs use Among, Somewhere
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row
 from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
 from std.Bool use false, true
 from std.List use List, []
@@ -32,21 +33,32 @@ pub without_the_proof_is_refused : (it : Producers)
     → admission it ≡ Refused
 without_the_proof_is_refused it missing = grind_qf
 
--- A receipt is accepted exactly when each of the four holds.
-pub accepted_has_all : (it : Answer)
-    → receipt it ≡ Accepted
-    → (it.this_kind ≡ true) × (it.this_run ≡ true) × (it.this_signer ≡ true) × (it.proof ≡ true)
+-- It is the receipt that the gate of main signed for this very attempt of the run.
+abbrev pub IsOfRun : Answer → Type 0
+IsOfRun it = (it.this_kind ≡ true) × (it.this_run ≡ true) × (it.this_signer ≡ true)
+
+-- The run judged a merge into main, both verdicts are a success, and it has the proof of what was judged.
+abbrev pub IsWhole : Answer → Type 0
+IsWhole it = (it.green ≡ true) × (it.into_main ≡ true) × (it.proof ≡ true)
+
+-- A receipt is accepted exactly when each of the six holds.
+pub accepted_has_all : (it : Answer) → receipt it ≡ Accepted → IsOfRun it × IsWhole it
 accepted_has_all it is = grind_qf
 
-pub all_is_accepted : (it : Answer)
-    → it.this_kind ≡ true
-    → it.this_run ≡ true
-    → it.this_signer ≡ true
-    → it.proof ≡ true
-    → receipt it ≡ Accepted
-all_is_accepted it kind run signer proof = grind_qf
+pub all_is_accepted : (it : Answer) → IsOfRun it → IsWhole it → receipt it ≡ Accepted
+all_is_accepted it (kind, run, signer) (green, main, proof) = grind_qf
 
--- One from before the proof was required, whatever it says, is not.
+-- What says of which pull request a run is the gate is signed by the gate of main as well, for that run,
+pub read_is_of_the_run : (it : Answer) → receipt it ≡ Read → IsOfRun it
+read_is_of_the_run it is = grind_qf
+
+-- and it can say so of a run that no merge rests on, a failure included.
+pub of_the_run_is_not_passed_over : (it : Answer)
+    → IsOfRun it
+    → (receipt it ≡ Accepted) ⊎ (receipt it ≡ Read)
+of_the_run_is_not_passed_over it (kind, run, signer) = grind_qf
+
+-- One of another kind, whatever it says, is not.
 pub of_another_kind_is_passed_over : (it : Answer) → it.this_kind ≡ false → receipt it ≡ PassedOver
 of_another_kind_is_passed_over it other = grind_qf
 
@@ -64,17 +76,38 @@ accepted_is_received answers somewhere = somewhere_is_found is_accepted answers 
 pub without_an_answer_is_none : has_receipt [] ≡ false
 without_an_answer_is_none = refl
 
+accepted_says_so : (it : Answer) → is_accepted it ≡ true → receipt it ≡ Accepted
+accepted_says_so it is = grind_qf
+
+pub received_is_whole : (answers : List Answer)
+    → has_receipt answers ≡ true
+    → (it : Answer) × Among it answers × IsOfRun it × IsWhole it
+received_is_whole answers is =
+    let (it, among, accepted) = found_is_some_row is_accepted answers is in
+    let (of_run, whole) = accepted_has_all it (accepted_says_so it accepted) in
+    (it, among, of_run, whole)
+
 -- What a merge gives to main was proved: it is what was judged, or what main has already.
 pub proved_is_judged_or_main : (it : Result)
     → merge it ≡ Proved
     → (it.is_judged ≡ true) ⊎ (it.is_mains ≡ true)
 proved_is_judged_or_main it is = grind_qf
 
--- Nothing merges on files that main no longer has, whatever they say.
+-- Nothing merges on files that main no longer has, whatever they say,
 pub proved_is_current : (it : Result) → merge it ≡ Proved → it.is_current ≡ true
 proved_is_current it is = grind_qf
 
--- It is then decided again, and for no other reason: a merge that waited while main took a document is not.
+-- nor on a gate that is no longer the last of its own.
+pub proved_is_last : (it : Result) → merge it ≡ Proved → it.is_last ≡ true
+proved_is_last it is = grind_qf
+
+pub not_last_is_newer : (it : Result)
+    → it.is_current ≡ true
+    → it.is_last ≡ false
+    → merge it ≡ Newer
+not_last_is_newer it current later = grind_qf
+
+-- With other files it is decided again, and for no other reason: a merge that waited while main took a document is not.
 pub not_current_is_outdated : (it : Result) → it.is_current ≡ false → merge it ≡ Outdated
 not_current_is_outdated it past = grind_qf
 
@@ -84,20 +117,23 @@ outdated_is_not_current it is = grind_qf
 -- Each of the two is enough: a merge waits for nothing else, however far main has moved.
 pub judged_is_proved : (it : Result)
     → it.is_current ≡ true
+    → it.is_last ≡ true
     → it.is_judged ≡ true
     → merge it ≡ Proved
-judged_is_proved it current judged = grind_qf
+judged_is_proved it current last judged = grind_qf
 
 pub mains_is_proved : (it : Result)
     → it.is_current ≡ true
+    → it.is_last ≡ true
     → it.is_mains ≡ true
     → merge it ≡ Proved
-mains_is_proved it current mains = grind_qf
+mains_is_proved it current last mains = grind_qf
 
 -- Files that nobody judged together wait.
 pub neither_is_stale : (it : Result)
     → it.is_current ≡ true
+    → it.is_last ≡ true
     → it.is_judged ≡ false
     → it.is_mains ≡ false
     → merge it ≡ Stale
-neither_is_stale it current judged mains = grind_qf
+neither_is_stale it current last judged mains = grind_qf

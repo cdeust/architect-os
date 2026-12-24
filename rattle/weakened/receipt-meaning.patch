@@ -1,0 +1,23 @@
+A merge can rest on a receipt that says the gate judged the pull request for another branch than main.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Properties.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -29,5 +29,5 @@
+       PassedOver where
+   worth : Receipt
+-  worth = cond it.green (cond it.into_main (cond it.proof Accepted Read) Read) Read
++  worth = cond it.green (cond it.proof Accepted Read) Read
+ 
+ -- A merge waits for its turn, and the one before it can change what decides: the files by which this one was admitted are
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -99,5 +99,5 @@
+         return Receipt::PassedOver;
+     }
+-    if it.green && it.into_main && it.proof { Receipt::Accepted } else { Receipt::Read }
++    if it.green && it.proof { Receipt::Accepted } else { Receipt::Read }
+ }
+ 

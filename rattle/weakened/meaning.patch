@@ -60,14 +60,14 @@ Refused: specimen_replay/proofs/Properties.antt
          return Verdict::Deferred;
 --- a/gate_admission/specs/Lib.antt
 +++ b/gate_admission/specs/Lib.antt
-@@ -17,3 +17,3 @@
+@@ -19,3 +19,3 @@
        (cond it.plan
 -        (cond it.lanes (cond it.proof (cond it.same_commit Admitted Refused) Refused) Refused)
 +        (cond it.lanes (cond it.proof Admitted Refused) Refused)
          Refused)
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -53,3 +53,3 @@
+@@ -73,3 +73,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }

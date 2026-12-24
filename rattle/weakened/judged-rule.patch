@@ -1,0 +1,15 @@
+A merge rests on a gate that failed.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -214,7 +214,4 @@
+         return Rests::OnRunning;
+     }
+-    if !it.succeeded {
+-        return Rests::OnFailed;
+-    }
+     if it.names_this {
+         return if it.accepted { Rests::OnThis } else { Rests::OnRefused };

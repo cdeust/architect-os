@@ -19,8 +19,18 @@ const weakened = (crate: string): string[] =>
   );
 /** The second rule of trust of a program has a set of its own: the refusal of one rule would hide that of the other. */
 const APART: Record<string, string[]> = { job_retry: ['fork.patch'] };
+/** The program that decides on a merge, whose first decision is the one that the sets of every program weaken. */
+const MERGE = 'gate_admission';
+/** Each decision after it has a set for its rule and one for its meaning, for the same reason. */
+function setsOf(program: string): string[] {
+  if (program !== MERGE) return APART[program] ?? [];
+  const table = readFileSync(join(RATTLE, 'tables', `${program}.tsv`), 'utf8');
+  const [first, ...others] = new Set(table.split('\n').flatMap((line) => line.split('\t').slice(0, -1).slice(0, 1)));
+  assert.ok(first !== undefined && others.length > 0);
+  return others.flatMap((decision) => [`${decision}-meaning.patch`, `${decision}-rule.patch`]);
+}
 Then(
-  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets, the retry in one more',
+  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets, the retry in one more and the merge in two for each decision after its first',
   () => {
     const programs = folders('src/main.rt');
     assert.deepEqual(
@@ -31,7 +41,7 @@ Then(
     for (const name of programs)
       assert.deepEqual(
         weakened(name).sort(),
-        [...(APART[name] ?? []), 'meaning.patch', 'printing.patch', 'rule.patch'],
+        [...setsOf(name), 'meaning.patch', 'printing.patch', 'rule.patch'].sort(),
         name,
       );
   },

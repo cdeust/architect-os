@@ -1,0 +1,23 @@
+The gate of another pull request of the same branch and commit is one of this one.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Runs.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -58,5 +58,5 @@
+ abbrev pub whose : Run → Whose
+ whose it =
+-    cond (fits it) (cond it.names_one (cond it.same_number This Another) Unnamed) Another
++    cond (fits it) (cond it.names_one This Unnamed) Another
+ 
+ abbrev pub judged : Last → Rests
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -168,5 +168,5 @@
+         return Whose::Unnamed;
+     }
+-    if it.same_number { Whose::This } else { Whose::Another }
++    Whose::This
+ }
+ 

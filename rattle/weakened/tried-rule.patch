@@ -1,0 +1,14 @@
+A request to merge that got no answer is passed over.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -297,5 +297,5 @@
+         }
+         if !it.answered {
+-            return Comes::Stops;
++            return Comes::GoesOn;
+         }
+     }

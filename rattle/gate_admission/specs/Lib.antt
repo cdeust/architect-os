@@ -1,11 +1,13 @@
--- What the proof of the decisions is worth to the gate and to a merge.
+-- What the gate and the merge of a pull request rest on.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Merge, Outdated, PassedOver, Producers, Proved, Receipt,
-    Refused, Result, Stale
+    Accepted, Admission, Admitted, Another, Answer, Candidate, Check, Comes, Commit, Failure, First, GoesOn, HandedOn, Last,
+    Later, LeftOut, Merge, Newer, OnFailed, OnNone, OnOld, OnRefused, OnRunning, OnThis, OnUnnamed, Outdated, PassedOver,
+    Producers, Proved, Read, Receipt, Refused, Repeats, Rests, Result, Run, Silent, Stale, Stops, Success, Takes, This, Tried,
+    Turn, Unnamed, Whose
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -19,28 +21,136 @@ admission it =
         Refused)
       Refused
 
--- The kind of a receipt says which gate wrote it: one from before the proof is of another kind.
+-- The kind of a receipt says which gate wrote it: one from before it named its pull request is of another kind.
 abbrev pub receipt : Answer → Receipt
 receipt it =
     cond it.this_kind
-      (cond it.this_run
-        (cond it.this_signer (cond it.proof Accepted PassedOver) PassedOver)
-        PassedOver)
-      PassedOver
+      (cond it.this_run (cond it.this_signer worth PassedOver) PassedOver)
+      PassedOver where
+  worth : Receipt
+  worth = cond it.green (cond it.into_main (cond it.proof Accepted Read) Read) Read
 
 -- A merge waits for its turn, and the one before it can change what decides: the files by which this one was admitted are
--- then no longer those of main, and nothing of what they say is taken.
+-- then no longer those of main, and nothing of what they say is taken. A gate of its own that began meanwhile takes the
+-- place of the one it was admitted by.
 -- What was judged was proved, and what main has was proved when it came there. Whether main has moved, and what the pull
 -- request changes, are not asked: main can take a change and leave it, and the merge then gives it again.
 abbrev pub merge : Result → Merge
-merge it = cond it.is_current (cond it.is_judged Proved (cond it.is_mains Proved Stale)) Outdated
+merge it =
+    cond it.is_current
+      (cond it.is_last (cond it.is_judged Proved (cond it.is_mains Proved Stale)) Newer)
+      Outdated
 
 abbrev pub is_accepted : Answer → Bool
-is_accepted it = elim (receipt it) [ Accepted ↦ true | PassedOver ↦ false ]
+is_accepted it = elim (receipt it) [ | Accepted ↦ true | Read ↦ false | PassedOver ↦ false ]
 
 -- The gate run has its receipt when one of the verified answers is accepted.
 abbrev pub has_receipt : (answers : List Answer) → Bool
 has_receipt answers = is_over 0 (each is_accepted answers)
+
+-- ---- The gate of a pull request
+
+-- A gate of this branch at this commit.
+abbrev pub fits : Run → Bool
+fits it =
+    cond it.is_gate (cond it.from_here (cond it.same_branch it.same_head false) false) false
+
+abbrev pub whose : Run → Whose
+whose it =
+    cond (fits it) (cond it.names_one (cond it.same_number This Another) Unnamed) Another
+
+abbrev pub judged : Last → Rests
+judged it =
+    cond it.is_there
+      (cond it.completed
+        (cond it.succeeded
+          (cond it.names_this (cond it.accepted OnThis OnRefused) (cond it.old_kind OnOld OnUnnamed))
+          OnFailed)
+        OnRunning)
+      OnNone
+
+-- A run that GitHub lists for the commit, what became of it, and what the verifier gave of its receipt.
+pub record Found : Type 0 where
+  pub ran : Run
+  pub completed : Bool
+  pub succeeded : Bool
+  pub answers : List Answer
+  pub old_kind : Bool
+
+abbrev pub is_this : Found → Bool
+is_this it = elim (whose it.ran) [ | Another ↦ false | Unnamed ↦ false | This ↦ true ]
+
+abbrev pub is_another : Found → Bool
+is_another it = elim (whose it.ran) [ | Another ↦ true | Unnamed ↦ false | This ↦ false ]
+
+abbrev pub said_by : Found → Last
+said_by it = record {
+  is_there = true;
+  completed = it.completed;
+  succeeded = it.succeeded;
+  names_this = is_this it;
+  accepted = has_receipt it.answers;
+  old_kind = it.old_kind;
+}
+
+abbrev pub none_there : Last
+none_there = record {
+  is_there = false;
+  completed = false;
+  succeeded = false;
+  names_this = false;
+  accepted = false;
+  old_kind = false;
+}
+
+-- Of runs that are given with the newest first, the first that is not another's. What is older says nothing.
+abbrev pub last_of : List Found → Last
+last_of [] = none_there
+last_of (one ∷ older) = cond (is_another one) (last_of older) (said_by one)
+
+-- ---- The pull requests of a commit
+
+abbrev pub turn : Candidate → Turn
+turn it = cond it.merged_here HandedOn (cond it.is_open (cond it.is_own First Later) LeftOut)
+
+-- Main has its commit. Those that are left are looked at by a new run, with what main has then.
+abbrev pub taken : Tried → Comes
+taken it = cond it.is_last Takes Repeats
+
+abbrev pub tried : Tried → Comes
+tried it =
+    cond it.was_merged (cond it.let_in (taken it) Stops)
+      (cond it.let_in (cond it.answered (cond it.merged (taken it) GoesOn) Stops) GoesOn)
+
+-- What a run comes to, given what becomes of each pull request in its turn: the first that ends it.
+abbrev pub or_later : Comes → Comes → Comes
+or_later GoesOn later = later
+or_later Takes _ = Takes
+or_later Repeats _ = Repeats
+or_later Stops _ = Stops
+
+abbrev pub comes_to : List Tried → Comes
+comes_to [] = GoesOn
+comes_to (one ∷ later) = or_later (tried one) (comes_to later)
+
+abbrev pub check : Commit → Check
+check it = cond it.blocks Failure (cond it.unsettled Silent (cond it.gated Success Silent))
+
+abbrev pub is_on_this : Rests → Bool
+is_on_this it =
+    elim it
+      [ | OnNone ↦ false
+        | OnRunning ↦ false
+        | OnFailed ↦ false
+        | OnRefused ↦ false
+        | OnOld ↦ false
+        | OnUnnamed ↦ false
+        | OnThis ↦ true
+      ]
+
+-- One of the pull requests that share the commit is enough, whatever the gates of the others came to.
+abbrev pub is_gated : (rests : List Rests) → Bool
+is_gated rests = is_over 0 (each is_on_this rests)
 
 -- ---- The table
 
@@ -50,12 +160,45 @@ admission_name Refused = ascii "refused"
 
 abbrev pub receipt_name : Receipt → List ℕ
 receipt_name Accepted = ascii "accepted"
+receipt_name Read = ascii "read"
 receipt_name PassedOver = ascii "passed_over"
 
 abbrev pub merge_name : Merge → List ℕ
 merge_name Proved = ascii "proved"
 merge_name Stale = ascii "stale"
+merge_name Newer = ascii "newer"
 merge_name Outdated = ascii "outdated"
+
+abbrev pub whose_name : Whose → List ℕ
+whose_name Another = ascii "another"
+whose_name Unnamed = ascii "unnamed"
+whose_name This = ascii "this"
+
+abbrev pub rests_name : Rests → List ℕ
+rests_name OnNone = ascii "none"
+rests_name OnRunning = ascii "running"
+rests_name OnFailed = ascii "failed"
+rests_name OnRefused = ascii "refused"
+rests_name OnOld = ascii "old"
+rests_name OnUnnamed = ascii "unnamed"
+rests_name OnThis = ascii "this"
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name HandedOn = ascii "handed_on"
+turn_name First = ascii "first"
+turn_name Later = ascii "later"
+turn_name LeftOut = ascii "left_out"
+
+abbrev pub comes_name : Comes → List ℕ
+comes_name GoesOn = ascii "go_on"
+comes_name Takes = ascii "take"
+comes_name Repeats = ascii "take_then_again"
+comes_name Stops = ascii "stop"
+
+abbrev pub check_name : Check → List ℕ
+check_name Failure = ascii "failure"
+check_name Success = ascii "success"
+check_name Silent = ascii "silent"
 
 abbrev pub admission_cells : Producers → List Bool
 admission_cells it = [ it.suite, it.plan, it.lanes, it.proof, it.same_commit ]
@@ -81,14 +224,16 @@ admission_section = record {
 }
 
 abbrev pub receipt_cells : Answer → List Bool
-receipt_cells it = [ it.this_kind, it.this_run, it.this_signer, it.proof ]
+receipt_cells it = [ it.this_kind, it.this_run, it.this_signer, it.green, it.into_main, it.proof ]
 
 abbrev pub receipt_of : (cells : List Bool) → Answer
 receipt_of cells = record {
   this_kind = get_or cells 0 false;
   this_run = get_or cells 1 false;
   this_signer = get_or cells 2 false;
-  proof = get_or cells 3 false;
+  green = get_or cells 3 false;
+  into_main = get_or cells 4 false;
+  proof = get_or cells 5 false;
 }
 
 abbrev pub receipt_answer : (cells : List Bool) → List ℕ
@@ -97,19 +242,20 @@ receipt_answer cells = receipt_name (receipt (receipt_of cells))
 abbrev pub receipt_section : Section
 receipt_section = record {
   name = ascii "receipt\t";
-  title = ascii "this_kind\tthis_run\tthis_signer\tproof\tanswer";
-  columns = 4;
+  title = ascii "this_kind\tthis_run\tthis_signer\tgreen\tinto_main\tproof\tanswer";
+  columns = 6;
   answer = receipt_answer;
 }
 
 abbrev pub merge_cells : Result → List Bool
-merge_cells it = [ it.is_current, it.is_judged, it.is_mains ]
+merge_cells it = [ it.is_current, it.is_last, it.is_judged, it.is_mains ]
 
 abbrev pub merge_of : (cells : List Bool) → Result
 merge_of cells = record {
   is_current = get_or cells 0 false;
-  is_judged = get_or cells 1 false;
-  is_mains = get_or cells 2 false;
+  is_last = get_or cells 1 false;
+  is_judged = get_or cells 2 false;
+  is_mains = get_or cells 3 false;
 }
 
 abbrev pub merge_answer : (cells : List Bool) → List ℕ
@@ -118,12 +264,126 @@ merge_answer cells = merge_name (merge (merge_of cells))
 abbrev pub merge_section : Section
 merge_section = record {
   name = ascii "merge\t";
-  title = ascii "is_current\tis_judged\tis_mains\tanswer";
-  columns = 3;
+  title = ascii "is_current\tis_last\tis_judged\tis_mains\tanswer";
+  columns = 4;
   answer = merge_answer;
+}
+
+abbrev pub whose_cells : Run → List Bool
+whose_cells it = [ it.is_gate, it.from_here, it.same_branch, it.same_head, it.names_one, it.same_number ]
+
+abbrev pub whose_of : (cells : List Bool) → Run
+whose_of cells = record {
+  is_gate = get_or cells 0 false;
+  from_here = get_or cells 1 false;
+  same_branch = get_or cells 2 false;
+  same_head = get_or cells 3 false;
+  names_one = get_or cells 4 false;
+  same_number = get_or cells 5 false;
+}
+
+abbrev pub whose_answer : (cells : List Bool) → List ℕ
+whose_answer cells = whose_name (whose (whose_of cells))
+
+abbrev pub whose_section : Section
+whose_section = record {
+  name = ascii "whose\t";
+  title = ascii "is_gate\tfrom_here\tsame_branch\tsame_head\tnames_one\tsame_number\tanswer";
+  columns = 6;
+  answer = whose_answer;
+}
+
+abbrev pub judged_cells : Last → List Bool
+judged_cells it = [ it.is_there, it.completed, it.succeeded, it.names_this, it.accepted, it.old_kind ]
+
+abbrev pub judged_of : (cells : List Bool) → Last
+judged_of cells = record {
+  is_there = get_or cells 0 false;
+  completed = get_or cells 1 false;
+  succeeded = get_or cells 2 false;
+  names_this = get_or cells 3 false;
+  accepted = get_or cells 4 false;
+  old_kind = get_or cells 5 false;
+}
+
+abbrev pub judged_answer : (cells : List Bool) → List ℕ
+judged_answer cells = rests_name (judged (judged_of cells))
+
+abbrev pub judged_section : Section
+judged_section = record {
+  name = ascii "judged\t";
+  title = ascii "is_there\tcompleted\tsucceeded\tnames_this\taccepted\told_kind\tanswer";
+  columns = 6;
+  answer = judged_answer;
+}
+
+abbrev pub turn_cells : Candidate → List Bool
+turn_cells it = [ it.merged_here, it.is_own, it.is_open ]
+
+abbrev pub turn_of : (cells : List Bool) → Candidate
+turn_of cells = record {
+  merged_here = get_or cells 0 false;
+  is_own = get_or cells 1 false;
+  is_open = get_or cells 2 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "merged_here\tis_own\tis_open\tanswer";
+  columns = 3;
+  answer = turn_answer;
+}
+
+abbrev pub tried_cells : Tried → List Bool
+tried_cells it = [ it.was_merged, it.let_in, it.answered, it.merged, it.is_last ]
+
+abbrev pub tried_of : (cells : List Bool) → Tried
+tried_of cells = record {
+  was_merged = get_or cells 0 false;
+  let_in = get_or cells 1 false;
+  answered = get_or cells 2 false;
+  merged = get_or cells 3 false;
+  is_last = get_or cells 4 false;
+}
+
+abbrev pub tried_answer : (cells : List Bool) → List ℕ
+tried_answer cells = comes_name (tried (tried_of cells))
+
+abbrev pub tried_section : Section
+tried_section = record {
+  name = ascii "tried\t";
+  title = ascii "was_merged\tlet_in\tanswered\tmerged\tis_last\tanswer";
+  columns = 5;
+  answer = tried_answer;
+}
+
+abbrev pub check_cells : Commit → List Bool
+check_cells it = [ it.blocks, it.unsettled, it.gated ]
+
+abbrev pub check_of : (cells : List Bool) → Commit
+check_of cells = record {
+  blocks = get_or cells 0 false;
+  unsettled = get_or cells 1 false;
+  gated = get_or cells 2 false;
+}
+
+abbrev pub check_answer : (cells : List Bool) → List ℕ
+check_answer cells = check_name (check (check_of cells))
+
+abbrev pub check_section : Section
+check_section = record {
+  name = ascii "check\t";
+  title = ascii "blocks\tunsettled\tgated\tanswer";
+  columns = 3;
+  answer = check_answer;
 }
 
 abbrev pub table : List ℕ
 table =
     tables
-      [ admission_section, receipt_section, merge_section ]
+      [ admission_section, receipt_section, merge_section, whose_section
+      , judged_section, turn_section, tried_section, check_section ]

@@ -1,0 +1,14 @@
+A success is posted on a commit that its last review blocks.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -330,5 +330,5 @@
+     ensures { result ≡ specs.check it }
+ {
+-    if it.blocks {
++    if it.blocks && !it.gated {
+         return Check::Failure;
+     }

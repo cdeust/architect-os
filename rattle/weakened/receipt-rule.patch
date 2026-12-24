@@ -1,0 +1,14 @@
+A merge can rest on a receipt that says the gate judged the pull request for another branch than main.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -99,5 +99,5 @@
+         return Receipt::PassedOver;
+     }
+-    if it.green && it.into_main && it.proof { Receipt::Accepted } else { Receipt::Read }
++    if it.green && it.proof { Receipt::Accepted } else { Receipt::Read }
+ }
+ 

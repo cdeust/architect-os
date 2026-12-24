@@ -1,0 +1,23 @@
+A success is posted on a commit that its last review blocks.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Requests.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -135,5 +135,5 @@
+ 
+ abbrev pub check : Commit → Check
+-check it = cond it.blocks Failure (cond it.unsettled Silent (cond it.gated Success Silent))
++check it = cond it.blocks (cond it.gated (cond it.unsettled Silent Success) Failure) (cond it.unsettled Silent (cond it.gated Success Silent))
+ 
+ abbrev pub is_on_this : Rests → Bool
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -330,5 +330,5 @@
+     ensures { result ≡ specs.check it }
+ {
+-    if it.blocks {
++    if it.blocks && !it.gated {
+         return Check::Failure;
+     }
