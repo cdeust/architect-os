@@ -117,7 +117,7 @@ no_stranger_is_candidate it is = grind_qf
 abbrev head : (some several ready : Bool) → Head
 head some several ready = record { some = some; several = several; ready = ready }
 
--- So the pull request of a stranger on the same commit gets no review, and takes none from another one: whatever the
+-- So the pull request of a stranger of the branch gets no review, and takes none from another one: whatever the
 -- others are and wherever it stands among them, what is found is what is found without it. Its fact `admitted` is
 -- what `author` says of who opened it.
 pub a_stranger_changes_nothing :

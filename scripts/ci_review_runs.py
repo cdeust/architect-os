@@ -14,7 +14,7 @@ pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is 
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 # Python runs the readers of this file with -I, which leaves no directory where `import` looks: the reader of the proved
 # decisions is loaded by its path.
@@ -69,7 +70,7 @@ REVIEWS: dict[str, Record] = {
 # granted by the owner. Every other value (CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, or a
 # value GitHub adds later) starts no review: a maintainer opens the pull request from his own branch instead.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
-# source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+# source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # The delivery App of this repository, to whose pull requests GitHub gives the association NONE. Its key sits in the
 # environment `delivery`, which jobs of the default branch alone enter: the App opens a pull request into main for the
@@ -194,11 +195,12 @@ def is_candidate(pull: Record, repo: str, head: str) -> bool:
     return bool(answer == "candidate")
 
 
-def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
+def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
     """The pull request that a request for a review of this commit is of, or None (`found` of rattle/review_request).
 
-    With two candidates on the commit, the review would not know which one it speaks of. The pull request of a stranger
-    is none, so it can neither get a review nor take one from another pull request.
+    GitHub is asked for those of the branch that the event names: another branch can be put on the same commit, and its
+    pull request is no second candidate. A branch has one open pull request into main at most. That of a stranger is
+    none, so it can neither get a review nor take one from another pull request.
     """
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
@@ -207,7 +209,8 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, author_id: .user.id, author_type: .user.type, association: .author_association}"
     )
-    text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    where = f"state=open&base={MAIN}&head={repo.split('/')[0]}:{quote(branch, safe='')}"
+    text = gh([f"repos/{repo}/pulls?{where}&per_page={PER_PAGE}", "--paginate", "--jq", jq])
     pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
     ready = any(pull.get("draft") is False for pull in pulls)
     if decisions.decide("review_request", "found", some=bool(pulls), several=len(pulls) > 1, ready=ready) != "one":

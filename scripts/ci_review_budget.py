@@ -4,8 +4,8 @@
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
-is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
-open pull request whose head it is and that a review can be asked for, by the proved table of rattle/review_request
+is believed but the head branch and the head commit GitHub gives in the event. From these two this script reads, by the
+API, the open pull request of that branch whose head is that commit and that a review can be asked for, by the proved table of rattle/review_request
 (ci_review_runs.py, `pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no
 draft, not Dependabot's). Without one, no review runs, and no model is called.
 
@@ -64,8 +64,10 @@ def bound(file: str, run: Record, pull: Record, head: str) -> bool:
     return run["branch"] == pull["branch"]
 
 
-def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
-    pull = runs_module.pull_of(gh, repo, head)
+def budget(gh, repo: str, file: str, asked: tuple[str, str], run_id: int) -> Record:
+    """The decision for the head that was asked for: its branch and its commit."""
+    head = asked[1]
+    pull = runs_module.pull_of(gh, repo, *asked)
     if pull is None:
         return {"pr": "", "skip": "true"}
     earlier = [
@@ -98,7 +100,8 @@ def main() -> int:
         raise SystemExit("REVIEW_FILE names no review")
     # A failure of gh or an answer of another shape is one named line, never a traceback: no review runs.
     try:
-        result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+        asked = (env["HEAD_BRANCH"], env["HEAD_SHA"])
+        result = budget(runs_module.gh_api, env["GH_REPO"], file, asked, int(env["RUN_ID"]))
     except subprocess.CalledProcessError as failed:
         print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api exited {failed.returncode}")
         return 1

@@ -336,7 +336,11 @@ When('the security review finds nothing beside {}', function (table: string) {
   const answer = APPROVING[table];
   assert.ok(answer !== undefined, `no table "${table}"`);
   const root = folder(this);
-  const publisher = ['.github/claude-review', '.github/claude-security-review', '.github/claude/decisions.py'];
+  const publisher = [
+    '.github/claude-review',
+    '.github/claude-security-review',
+    '.github/claude/decisions.py',
+  ];
   for (const name of [...publisher, 'rattle/tables'])
     cpSync(join(ROOT, name), join(root, name), { recursive: true });
   const file = join(root, 'rattle/tables/pull_review.tsv');

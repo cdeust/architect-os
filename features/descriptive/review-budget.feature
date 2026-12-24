@@ -1,7 +1,7 @@
 Feature: the Claude reviews call the model once per head of a trusted pull request, found by the API and the runs of the default branch's file
   The reviews run on `workflow_run`, from the files of the default branch (journal §201). The request that starts
-  them is a file of the pull request, so scripts/ci_review_budget.py believes one thing of it, the head commit GitHub
-  gives in the event. It reads the pull request of that commit by the API: one open pull request of this repository
+  them is a file of the pull request, so scripts/ci_review_budget.py believes two things of it, the head branch and the
+  head commit GitHub gives in the event. It reads the pull request of that branch by the API: one open pull request of this repository
   into main, by an author GitHub calls OWNER, MEMBER or COLLABORATOR (`author_association`, which no text of the pull
   request writes) or by the delivery App (its login, number and type; journal §404), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
   default branch's file (its path, the event workflow_run, the branch main), bound by its title to this head, whose
@@ -66,6 +66,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a pull request of a member                                  |
       | a pull request of a collaborator                            |
       | a trusted pull request and one of a stranger on the same head |
+      | a trusted pull request and another one of another branch on the same head |
+      | a pull request of a branch whose name means something else in an address |
       | a pull request of the delivery App                          |
       | a security review asked by the delivery App                 |
 
@@ -97,7 +99,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a closed pull request                                      |
       | a pull request into another branch                         |
       | a pull request whose head is another commit                |
-      | two trusted open pull requests with this head              |
+      | two trusted open pull requests of this branch              |
       | a security review asked for a draft                        |
       | a draft of the delivery App                                |
       | a pull request of the delivery App into another branch     |
@@ -141,8 +143,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | times out                         | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                            |
       | gives an answer of another shape  | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape        |
 
-  Scenario Outline: the budget job of <file> takes nothing of the request but its head commit
-    Then the budget job of "<file>" takes the head commit of the event alone, with read permissions
+  Scenario Outline: the budget job of <file> takes nothing of the request but its branch and its commit
+    Then the budget job of "<file>" takes the branch and the commit of the event alone, with read permissions
 
     Examples:
       | file                       |

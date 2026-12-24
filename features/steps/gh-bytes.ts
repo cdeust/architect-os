@@ -77,6 +77,7 @@ When('the budget of a review asks a gh that fails with a byte that is no text in
   this.state['failed-budget'] = python(this, gh, ['-I', join(ROOT, 'scripts/ci_review_budget.py')], {
     REVIEW_FILE: 'claude-review.yml',
     GH_REPO: 'o/r',
+    HEAD_BRANCH: 'feature',
     HEAD_SHA: HEAD,
     RUN_ID: '99',
   });

@@ -50,7 +50,7 @@ const RUN = '${{ github.sha }}';
 const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
 const ADMITTED = "needs.budget.outputs.skip == 'false'";
 /**
- * The first job, to the letter: from the default branch's commit, it finds the pull request of the head commit of the
+ * The first job, to the letter: from the default branch's commit, it finds the pull request of the head branch of the
  * event by the API and counts its reviews under this file's cap (scripts/ci_review_budget.py, journal §201).
  */
 const BUDGET = {
@@ -72,6 +72,7 @@ const BUDGET = {
         GH_TOKEN: '${{ github.token }}',
         GH_REPO: '${{ github.repository }}',
         REVIEW_FILE: 'claude-security-review.yml',
+        HEAD_BRANCH: '${{ github.event.workflow_run.head_branch }}',
         HEAD_SHA: EVENT_HEAD,
         RUN_ID: '${{ github.run_id }}',
       },

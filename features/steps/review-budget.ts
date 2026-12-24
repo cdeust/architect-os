@@ -25,7 +25,8 @@ const DRIVER = [
   '        return body',
   '    jq = args[args.index("--jq") + 1]',
   '    return subprocess.run(["jq", "-c", jq], input=body, capture_output=True, text=True, check=True).stdout',
-  'print(json.dumps(module.budget(gh, "o/r", os.environ["REVIEW_FILE"], os.environ["HEAD"], 99)))',
+  'asked = (os.environ["BRANCH"], os.environ["HEAD"])',
+  'print(json.dumps(module.budget(gh, "o/r", os.environ["REVIEW_FILE"], asked, 99)))',
 ].join('\n');
 
 interface Ran {
@@ -35,6 +36,9 @@ interface Ran {
 }
 
 const HEAD = 'a'.repeat(40);
+/** The branch that the event names, and one whose name means something else in an address. */
+const BRANCH = 'feature';
+const ODD_BRANCH = 'fix/a&state=closed#é+%41';
 const EARLIER = 'b'.repeat(40);
 const CREATED = '2026-11-20T00:00:00Z';
 /** What each review writes, as scripts/ci_review_runs.py holds it; features/descriptive/review-from-main.feature pins it. */
@@ -47,7 +51,7 @@ const NAMES: Record<string, { title: string; job: string; step: string }> = {
   },
 };
 
-/** An open pull request of this repository into main, by its owner, as GitHub lists it for its head commit. */
+/** An open pull request of this repository into main, by its owner, as GitHub lists it for its branch. */
 const pull = (changed: Record<string, unknown> = {}, labels: string[] = []): Record<string, unknown> => ({
   number: 7,
   state: 'open',
@@ -81,6 +85,17 @@ const session =
   ];
 
 /**
+ * What GitHub lists for a branch: of the pull requests given, those whose head it is, whatever repository it is in. It
+ * leaves out by itself those that are closed or go to another branch, and those of a fork, whose owner is another. They
+ * are left in here, for the script reads each fact again on what it is given.
+ */
+const listed = (branch: string, pulls: Record<string, unknown>[]): Record<string, string> => ({
+  [`repos/o/r/pulls?state=open&base=main&head=o:${encodeURIComponent(branch)}&per_page=100`]: JSON.stringify(
+    pulls.filter(({ head }) => (head as { ref: string }).ref === branch),
+  ),
+});
+
+/**
  * The answers of GitHub for the pull requests given and the earlier runs of the review file, one per head given, each
  * a run of the default branch's file bound by its title to the branch `feature` and to its head, changed as given,
  * whose jobs are those given (by default one job that succeeded, its model step too).
@@ -112,7 +127,8 @@ function answers(
   );
   const body = JSON.stringify({ jobs: jobs(names) });
   return {
-    [`repos/o/r/commits/${HEAD}/pulls?per_page=100`]: JSON.stringify(pulls),
+    ...listed(BRANCH, pulls),
+    ...listed(ODD_BRANCH, pulls),
     [`repos/o/r/actions/workflows/${file}/runs`]: JSON.stringify({ workflow_runs: runs }),
     ...Object.fromEntries(
       runs.map(({ id }) => [`repos/o/r/actions/runs/${String(id)}/jobs?filter=all&per_page=100`, body]),
@@ -130,7 +146,7 @@ const failed = session('failure', 'failure');
 const skipped = session('success', 'skipped');
 /** Its model answered, and the hand-over of the answer or a clean-up step failed: GitHub calls the job a failure. */
 const failedAfter = session('failure', 'success');
-const SITUATIONS: Record<string, [string, Record<string, string>]> = {
+const SITUATIONS: Record<string, [file: string, answers: Record<string, string>, branch?: string]> = {
   // claude-review.yml: one model call per head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
   'one review of this head': [REVIEW, answers(REVIEW, [pull()], [HEAD])],
@@ -267,6 +283,18 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull({ number: 8, author_association: 'NONE' }), pull()]),
   ],
+  'a trusted pull request and another one of another branch on the same head': [
+    REVIEW,
+    answers(REVIEW, [
+      pull({ number: 8, head: { sha: HEAD, ref: 'other', repo: { full_name: 'o/r' } } }),
+      pull(),
+    ]),
+  ],
+  'a pull request of a branch whose name means something else in an address': [
+    REVIEW,
+    answers(REVIEW, [pull({ head: { sha: HEAD, ref: ODD_BRANCH, repo: { full_name: 'o/r' } } })]),
+    ODD_BRANCH,
+  ],
   // The delivery App, to which GitHub gives no association (journal, §404): its login, its number and its type.
   'a pull request of the delivery App': [REVIEW, answers(REVIEW, [pull(APP)])],
   'a security review asked by the delivery App': [SECURITY, answers(SECURITY, [pull(APP)])],
@@ -344,14 +372,14 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull({ head: { sha: EARLIER, ref: 'feature', repo: { full_name: 'o/r' } } })]),
   ],
-  'two trusted open pull requests with this head': [REVIEW, answers(REVIEW, [pull(), pull({ number: 8 })])],
+  'two trusted open pull requests of this branch': [REVIEW, answers(REVIEW, [pull(), pull({ number: 8 })])],
   'a security review asked for a draft': [SECURITY, answers(SECURITY, [pull({ draft: true })])],
 };
 
 When('the budget of the Claude review counts a pull request with {string}', function (situation: string) {
   const given = SITUATIONS[situation];
   assert.ok(given !== undefined, `no situation named "${situation}"`);
-  const [file, table] = given;
+  const [file, table, branch = BRANCH] = given;
   const run = spawnSync('python3', ['-c', DRIVER], {
     encoding: 'utf8',
     env: {
@@ -359,6 +387,7 @@ When('the budget of the Claude review counts a pull request with {string}', func
       SCRIPTS: join(ROOT, 'scripts'),
       ANSWERS: JSON.stringify(table),
       REVIEW_FILE: file,
+      BRANCH: branch,
       HEAD,
       PYTHONDONTWRITEBYTECODE: '1',
     },
@@ -528,6 +557,7 @@ When('the budget meets a gh that {string}', function (how: string) {
       HOW: how,
       REVIEW_FILE: REVIEW,
       GH_REPO: 'o/r',
+      HEAD_BRANCH: BRANCH,
       HEAD_SHA: HEAD,
       RUN_ID: '99',
       RUNNER_TEMP: dir,
@@ -556,16 +586,16 @@ Then('the budget stops with the one line {string}, and no traceback', function (
 
 /**
  * The first job of each review, to the letter but its condition and its name: it reads run metadata and the pull
- * request of the head commit, with no secret and no write scope, and takes of the request the head commit alone.
+ * request of the head branch, with no secret and no write scope, and takes of the request its branch and its commit alone.
  */
 Then(
-  'the budget job of {string} takes the head commit of the event alone, with read permissions',
+  'the budget job of {string} takes the branch and the commit of the event alone, with read permissions',
   function (file: string) {
     const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
       jobs: { budget: { permissions: unknown; steps: { env?: Record<string, string>; run?: string }[] } };
     };
     const { permissions, steps } = doc.jobs.budget;
-    // GET .../commits/{sha}/pulls takes "Pull requests" in read; the runs and their jobs, "Actions" in read.
+    // GET .../pulls takes "Pull requests" in read; the runs and their jobs, "Actions" in read.
     assert.deepEqual(permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' });
     const count = steps.at(-1);
     assert.equal(count?.run, 'python3 -I scripts/ci_review_budget.py');
@@ -573,6 +603,7 @@ Then(
       GH_TOKEN: '${{ github.token }}',
       GH_REPO: '${{ github.repository }}',
       REVIEW_FILE: file,
+      HEAD_BRANCH: '${{ github.event.workflow_run.head_branch }}',
       HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
       RUN_ID: '${{ github.run_id }}',
     });
