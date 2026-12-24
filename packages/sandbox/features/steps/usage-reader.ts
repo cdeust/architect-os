@@ -92,9 +92,9 @@ Then(
 Then(
   /^an answer whose model takes (\d+) bytes of JSON (names its model|names no model)$/,
   function (bytes: string, outcome: string) {
-    const model = 'm'.repeat(Number(bytes) - 2);
+    const model = 'm'.repeat(Number(bytes) - '"" '.length);
     const { model: kept, ...counts } = read('application/json', [
-      Buffer.from(`{"model":"${model}","usage":{"input_tokens":3}}`),
+      Buffer.from(`{"model":"${model}" ,"usage":{"input_tokens":3}}`),
     ]);
     assert.equal(kept === undefined ? 'names no model' : 'names its model', outcome);
     assert.deepEqual(counts, { input_tokens: 3 });

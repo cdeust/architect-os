@@ -46,10 +46,16 @@ Feature: the usage of an answer, read as it comes (issue 333)
       | a body cut before its end    | {"model":"m","usage":{"input_tokens":1}      | {}                               |
       | a body cut in a string       | {"model":"m","id":"x                         | {}                               |
       | one bracket too many         | {"model":"m"}}                               | {}                               |
+      | a word after the end         | {"model":"m"} more                           | {}                               |
       | a name that is no JSON       | {"model":"m","usage":{input_tokens:1}}       | {}                               |
       | two values without a comma   | {"model":"m" "n"}                            | {}                               |
       | the names in an array        | ["model","m",{"model":"m"}]                  | {}                               |
       | a usage in an array          | {"usage":[{"input_tokens":1}]}               | {}                               |
+      | an array of a name and more  | ["usage",{"input_tokens":1}]                 | {}                               |
+      | an empty name first          | {"":1,"model":"m"}                           | {"model":"m"}                    |
+      | two values and no container  | 1,2                                          | {}                               |
+      | no JSON where nothing is read | {"model":"m","content":[{oops}]}            | {"model":"m"}                    |
+      | an array, then no comma      | {"id":[1,2] "model":"m"}                     | {}                               |
       | a model below                | {"message":{"model":"m"},"id":{"model":"m"}} | {}                               |
       | a name written with escapes  | {"mod\\u0065l":"m\\u0061x"}                  | {"model":"max"}                  |
       | blanks between the marks     | { "model" : "m" , "usage" : { } }            | {"model":"m"}                    |
@@ -114,10 +120,11 @@ Feature: the usage of an answer, read as it comes (issue 333)
       | a JSON answer |
       | a stream      |
 
-  Scenario Outline: of a name or a count longer than 65536 bytes nothing is kept: a model of <bytes> bytes
+  Scenario Outline: of a name or a count longer than 65536 bytes nothing is kept: a model of <bytes> bytes up to the comma
     Then an answer whose model takes <bytes> bytes of JSON <outcome>
 
     Examples:
       | bytes | outcome             |
       | 65536 | names its model     |
       | 65537 | names no model      |
+      | 70000 | names no model      |

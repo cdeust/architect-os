@@ -57,6 +57,13 @@ function messageReader(secrets: RequestSecrets): UsageReader {
 
 const LINE_FEED = 0x0a;
 const DATA = Buffer.from('data:');
+/** Where an event names its type, its model and its counts. */
+const OF_EVENT = [
+  ['type'],
+  ['message', 'model'],
+  ...COUNTS.map((name) => ['message', 'usage', name]),
+  ...COUNTS.map((name) => ['usage', name]),
+];
 
 /**
  * An answer in server-sent events: `message_start` names the model and the first counts, each `message_delta` the
@@ -64,49 +71,35 @@ const DATA = Buffer.from('data:');
  */
 function eventsReader(secrets: RequestSecrets): UsageReader {
   let usage: Usage = {};
-  /** The bytes of `data:` met at the start of the line, `undefined` once the line is another field. */
-  let field: number | undefined = 0;
+  /** The first bytes of the line, up to as many as `data:` has. */
+  let start = Buffer.alloc(0);
   let event: FieldReader | undefined;
-  const ended = (): void => {
-    const [type, model, ...counts] = event?.end() ?? [];
-    if (type === 'message_start') usage = { ...usage, ...modelOf(model, secrets), ...countsOf(counts) };
-    if (type === 'message_delta') usage = { ...usage, ...countsOf(counts.slice(COUNTS.length)) };
-    event = undefined;
-    field = 0;
+  const part = (bytes: Buffer): void => {
+    const missing = DATA.length - start.length;
+    if (missing > 0) {
+      start = Buffer.concat([start, bytes.subarray(0, missing)]);
+      if (start.equals(DATA)) event = fieldReader(OF_EVENT, ERROR_BODY_BOUND);
+    }
+    event?.add(bytes.subarray(missing));
   };
-  const begins = (byte: number): void => {
-    if (field === undefined) return;
-    field = byte === DATA[field] ? field + 1 : undefined;
-    if (field !== DATA.length) return;
-    event = fieldReader(
-      [
-        ['type'],
-        ['message', 'model'],
-        ...COUNTS.map((name) => ['message', 'usage', name]),
-        ...COUNTS.map((name) => ['usage', name]),
-      ],
-      ERROR_BODY_BOUND,
-    );
+  const ended = (): void => {
+    if (event !== undefined) {
+      const [type, model, ...counts] = event.end();
+      if (type === 'message_start') usage = { ...usage, ...modelOf(model, secrets), ...countsOf(counts) };
+      if (type === 'message_delta') usage = { ...usage, ...countsOf(counts.slice(COUNTS.length)) };
+    }
+    event = undefined;
+    start = Buffer.alloc(0);
   };
   return {
     add: (bytes) => {
-      let at = 0;
-      while (at < bytes.length) {
-        if (event === undefined) {
-          const byte = bytes[at++]!;
-          if (byte === LINE_FEED) ended();
-          else begins(byte);
-          continue;
-        }
-        const feed = bytes.indexOf(LINE_FEED, at);
-        const end = feed === -1 ? bytes.length : feed;
-        event.add(bytes.subarray(at, end));
-        at = end;
-        if (feed !== -1) {
-          at += 1;
-          ended();
-        }
+      let from = 0;
+      for (let feed = bytes.indexOf(LINE_FEED); feed !== -1; feed = bytes.indexOf(LINE_FEED, from)) {
+        part(bytes.subarray(from, feed));
+        ended();
+        from = feed + 1;
       }
+      part(bytes.subarray(from));
     },
     end: () => {
       ended();

@@ -12,86 +12,128 @@ export interface FieldReader {
   end(): readonly unknown[];
 }
 
-/** A container of the text that is still open: the key it is at, and whether a string that comes next in it is a key. */
+/** What the keys on the way to a place lead to, and the scalar that the text holds there. */
+interface Step {
+  readonly next: Map<unknown, Step>;
+  value?: unknown;
+}
+
+/** An open container on the way to a place: the key it is at, and whether a string that comes next in it is a key. */
 interface Open {
+  readonly step: Step;
   readonly object: boolean;
   awaitsKey: boolean;
   key?: unknown;
 }
 
 /** The bytes that JSON gives a role outside a string. source: RFC 8259, §2. */
-const [QUOTE, COMMA, COLON, BACKSLASH] = Buffer.from('",:\\');
+const byteOf = (mark: string): number => mark.charCodeAt(0);
+const QUOTE = byteOf('"');
+const COMMA = byteOf(',');
+const COLON = byteOf(':');
+const BACKSLASH = byteOf('\\');
 const OPENS = Buffer.from('{[');
 const CLOSES = Buffer.from('}]');
 const BLANKS = Buffer.from('\t\n\r ');
 
+const newStep = (): Step => ({ next: new Map() });
+
+/** The step that `place` ends at, from `root` on; those that are not there yet are made. */
+const stepAt = (root: Step, place: readonly string[]): Step =>
+  place.reduce((from, key) => {
+    const to = from.next.get(key) ?? newStep();
+    from.next.set(key, to);
+    return to;
+  }, root);
+
 /**
  * A reader of the scalars at `places`, each the keys that lead to it from the root. Of a scalar or a key longer than
- * `bound` bytes nothing is read. A text that stops before its end, or that holds what is not JSON where a place could
- * be, gives nothing.
+ * `bound` bytes nothing is read. A text that stops before its end, or that has something else than JSON for a key or a
+ * scalar of a container on the way to a place, gives nothing.
  */
 export function fieldReader(places: readonly (readonly string[])[], bound: number): FieldReader {
-  const found: unknown[] = places.map(() => undefined);
-  const deepest = Math.max(...places.map((place) => place.length));
-  /** The open containers, from the root at 1 down to `deepest`; what is below holds no place. */
+  const root = newStep();
+  const ends = places.map((place) => stepAt(root, place));
+  /** The open containers on the way to a place, from the root, and how many are open below them. */
   const open: Open[] = [];
-  let depth = 0;
+  let below = 0;
   let quoted = false;
   let escaped = false;
   let broken = false;
-  /** The bytes of the scalar or the key being read, while they can be of use, and how many came. */
-  let token: number[] = [];
-  let length = 0;
+  /** The bytes of the scalar or the key being read; `undefined` once they are too many. */
+  let token: number[] | undefined = [];
 
-  const take = (byte: number): void => {
-    length += 1;
-    if (length <= bound && depth <= deepest) token.push(byte);
-    else if (token.length > 0) token = [];
+  const take = (bytes: Uint8Array): void => {
+    if (token === undefined || below > 0) return;
+    if (token.length + bytes.length > bound) token = undefined;
+    else for (const byte of bytes) token.push(byte);
+  };
+  /** Where the value that comes next stands, `undefined` when it leads to no place. */
+  const here = (): Step | undefined => {
+    const container = open.at(-1);
+    return container === undefined ? root : container.step.next.get(container.key);
   };
   /** Ends the scalar or the key being read, if there is one. */
   const close = (): void => {
-    if (length === 0) return;
-    const value = token.length === 0 ? undefined : jsonOf(Buffer.from(token).toString('utf8'));
-    broken ||= token.length > 0 && value === undefined;
+    const bytes = token;
     token = [];
-    length = 0;
-    const container = open[depth];
+    if (bytes?.length === 0) return;
+    const value = bytes && jsonOf(Buffer.from(bytes).toString('utf8'));
+    broken ||= bytes !== undefined && value === undefined;
+    const container = open.at(-1);
+    const step = here();
     if (container?.awaitsKey) container.key = value;
-    else
-      places.forEach((place, index) => {
-        if (place.length === depth && place.every((key, at) => open[at + 1]?.key === key))
-          found[index] = value;
-      });
+    else if (step !== undefined) step.value = value;
   };
-  const structure = (byte: number): void => {
-    close();
-    if (OPENS.includes(byte)) {
-      depth += 1;
-      const object = byte === OPENS[0];
-      if (depth <= deepest) open[depth] = { object, awaitsKey: object };
-    } else if (CLOSES.includes(byte)) depth -= 1;
-    else if (depth <= deepest && open[depth] !== undefined)
-      open[depth]!.awaitsKey = byte === COMMA && open[depth]!.object;
+  const opens = (object: boolean): void => {
+    const step = here();
+    if (step === undefined) below += 1;
+    else open.push({ step, object, awaitsKey: object });
   };
-  const read = (byte: number): void => {
-    if (quoted) {
-      take(byte);
-      quoted = escaped || byte !== QUOTE;
-      escaped = !escaped && byte === BACKSLASH;
-    } else if (byte === COMMA || byte === COLON || OPENS.includes(byte) || CLOSES.includes(byte))
-      structure(byte);
-    else if (length > 0 || !BLANKS.includes(byte)) {
+  const closes = (): void => {
+    if (below > 0) below -= 1;
+    else broken ||= open.pop() === undefined;
+  };
+  const separates = (byte: number): void => {
+    const container = open.at(-1);
+    if (container !== undefined && below === 0) container.awaitsKey = byte === COMMA && container.object;
+  };
+  const outsideString = (byte: number): void => {
+    const separator = byte === COMMA || byte === COLON;
+    if (separator || OPENS.includes(byte) || CLOSES.includes(byte)) {
+      close();
+      if (separator) separates(byte);
+      else if (CLOSES.includes(byte)) closes();
+      else opens(byte === OPENS[0]);
+    } else if (token?.length !== 0 || !BLANKS.includes(byte)) {
       quoted = byte === QUOTE;
-      take(byte);
+      take(Uint8Array.of(byte));
     }
   };
   return {
     add: (bytes) => {
-      for (const byte of bytes) read(byte);
+      const characters = bytes.toString('latin1');
+      const marks = /["\\]/g;
+      for (let at = 0; at < bytes.length; at += 1) {
+        if (!quoted) outsideString(bytes[at]!);
+        else if (escaped) {
+          take(bytes.subarray(at, at + 1));
+          escaped = false;
+        } else {
+          // What a string holds up to its next quote or backslash is taken at once.
+          marks.lastIndex = at;
+          const end = marks.exec(characters)?.index ?? bytes.length;
+          take(bytes.subarray(at, end + 1));
+          quoted = bytes[end] !== QUOTE;
+          escaped = bytes[end] === BACKSLASH;
+          at = end;
+        }
+      }
     },
     end: () => {
       close();
-      return broken || quoted || depth !== 0 ? places.map(() => undefined) : found;
+      const whole = !broken && open.length === 0;
+      return ends.map(({ value }) => (whole ? value : undefined));
     },
   };
 }
