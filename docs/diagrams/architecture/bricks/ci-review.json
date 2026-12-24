@@ -25,7 +25,9 @@
     "features/descriptive/review-from-main.feature",
     "features/descriptive/review-input.feature",
     "features/descriptive/model-answer.feature",
+    "features/descriptive/gh-answers.feature",
     "features/descriptive/gh-bytes.feature",
-    "features/repository/workflow-folders.feature"
+    "features/repository/gh-programs.feature",
+    "features/repository/written-folders.feature"
   ]
 }
