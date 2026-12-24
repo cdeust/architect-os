@@ -162,7 +162,18 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Given a run of "oncall.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
     And 1000 other runs like it, the first of which GitHub refuses
     When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
-    Then it runs 1000 again and names the one it could not
+    Then it runs 1000 again and names the one it could not: "CalledProcessError"
+
+  Scenario Outline: a run GitHub gives in a form the retry cannot read holds back no other: its end is <ended>
+    Given a run of "oncall.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
+    And 2 other runs like it, the first of which ended at <ended>
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs 2 again and names the one it could not: "<error>"
+
+    Examples:
+      | ended       | error      |
+      | null        | RunsError  |
+      | "yesterday" | ValueError |
 
   Scenario: a job that repeats what others came to is no failure of its own
     Then each job that repeats what others came to is red for them at the step the retry knows
