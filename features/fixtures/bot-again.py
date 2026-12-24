@@ -45,8 +45,10 @@ class Kept(Forge):
         self.pr, self.lost, self.done = pr, lost, done
         # GitHub gives every branch whose name begins with the one that is asked for.
         self.refs = {**({self.branch: self.head} if pr else {}), f"{self.branch}5": "8" * 40}
-        # A comment of the bot that no run marked, and enough of another account to fill a page.
-        self.comments = [{"user": BOT, "body": "An earlier answer."}] + [{"user": STRANGER, "body": "Thanks."}] * 110
+        # A comment of the bot that no run marked, and of another account enough to fill a page, or one.
+        others = [{"user": STRANGER, "body": "Thanks."}] * (1 if pr else 110)
+        self.comments = [{"user": BOT, "body": "An earlier answer."}, *others]
+        self.earlier = len(self.comments)
 
     def write(self, path, body):
         lost = path == self.lost
@@ -143,7 +145,8 @@ def started(*how):
 def lost(pr, what, done):
     whole = started(pr)
     assert whole.attempt(1) == ("", True)
-    assert len(whole.comments) == 114, "the answer is not in three comments"
+    first = whole.earlier
+    assert len(whole.comments) == first + 3, "the answer is not in three comments"
     if what == "the last comment":
         cut = started(pr)
         assert cut.attempt(1) == ("", True)
@@ -153,9 +156,9 @@ def lost(pr, what, done):
         assert cut.attempt(1) == (SILENCE, False)
         # Another account copies what the bot was to say, its mark too.
         if what == "a comment" and not done:
-            copied = {"user": STRANGER, "body": whole.comments[111]["body"]}
+            copied = {"user": STRANGER, "body": whole.comments[first]["body"]}
             cut.comments.append(copied)
-            whole.comments.insert(111, copied)
+            whole.comments.insert(first, copied)
     assert cut.attempt(2) == ("", True)
     assert cut.left() == whole.left()
     # And a third one finds nothing to do.
@@ -200,7 +203,7 @@ def refused(pr, message, said):
 
     forge.keep = answer
     assert forge.attempt(1) == (said, False)
-    assert len(forge.comments) == 111, "the bot told of a commit that is not there"
+    assert len(forge.comments) == forge.earlier, "the bot told of a commit that is not there"
 
 
 if __name__ == "__main__":

@@ -7,12 +7,16 @@ or nothing. It takes the two calls a publisher makes and no other, and answers t
 """
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
 
 place = pathlib.Path(__file__).resolve().parent / "comments.json"
 kept = json.loads(place.read_text())
+# The token, the path and an empty folder of settings, and nothing else of the job. Python adds LC_CTYPE by itself.
+assert set(os.environ) - {"LC_CTYPE"} == {"PATH", "GH_TOKEN", "GH_CONFIG_DIR", "GH_PROMPT_DISABLED"}, set(os.environ)
+assert os.listdir(os.environ["GH_CONFIG_DIR"]) == []
 if kept["says"]:
     # What it writes may hold a byte that is no text.
     sys.stderr.buffer.write(b"\xff " + kept["says"].encode())

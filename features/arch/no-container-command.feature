@@ -74,6 +74,8 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | bench/sbx/isolation.json                         | offline SBX qualification data: only the immutable shell kit, base template and forbidden guest socket specified in the scenario below |
         | baseline/overhead-analyze.ts                     | labels the kept results of the measure of the overhead (docker configurations); it reads and writes files and starts nothing |
         | docs/design/platform-v3.html                     | the vision of 29 October 2026, before decisions 21 and 22, a dated record of the container design (Dockerfile trees, a Docker exposure), still cited by invariant A of platform-v3-srt.md (figure 1); it opens with a dated line (19 November 2026): since decisions 21 and 22 the platform has one means of isolation, srt, and no container, and what the page says of containers is history |
+        | .github/claude/silence.py                        | the message that GitHub's runner writes when it cannot fetch the image of an action, read in the annotations of a lost job: a pattern over a text, which starts nothing |
+        | features/descriptive/no-answer.feature           | that same message, given to the reader by a scenario |
         | features/descriptive/doc-paths.feature           | prose: it says that two commits removed the first realisation and Docker |
         | features/steps/doc-paths.ts                      | a comment of the step file of that feature, the same prose |
         | features/arch/no-container-command.feature      | this guard: it names the words it forbids and the poisoned copies |
