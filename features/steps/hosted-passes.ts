@@ -1,5 +1,6 @@
 // The job `loop / build` of features/repository/hosted-passes.feature: what it plays, says and leaves.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -17,36 +18,48 @@ import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When } from './helpers.js';
 import { hosted, JOB, play, STEP, TARGET, uploaded, type HostedBuild } from './hosted-passes-run.js';
 
+/** Commits files on the branch the repository is on, and answers the commit. */
+function commitOf(origin: string, files: Readonly<Record<string, string>>, subject: string): string {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(origin, path)), { recursive: true });
+    writeFileSync(join(origin, path), text);
+  }
+  commitAllInFixture(origin, subject);
+  return gitInFixture(origin, ['rev-parse', 'HEAD']).trim();
+}
+
+/** The run starts from a commit of main, and the reviewed Plan is one commit ahead on the branch of the Step. */
+function startOf(lab: string, files: Readonly<Record<string, string>>): HostedBuild {
+  const origin = join(lab, 'origin');
+  const destination = commitOf(origin, files, 'Trusted destination');
+  gitInFixture(origin, ['checkout', '-q', '-B', 'step/' + STEP]);
+  const start = commitOf(origin, { 'plan.md': '# Plan\n' }, 'Reviewed Plan');
+  gitInFixture(origin, ['checkout', '-q', 'main']);
+  return { lab, destination, start };
+}
+
 Given('a hosted Build of the approved Plan', function () {
   const lab = realpathSync(mkdtempSync(join(tmpdir(), 'hosted-passes-')));
   this.cleanups.push(() => rmSync(lab, { recursive: true, force: true }));
   const origin = join(lab, 'origin');
-  const write = (path: string, text: string) => {
-    mkdirSync(dirname(join(origin, path)), { recursive: true });
-    writeFileSync(join(origin, path), text);
-  };
-  write('src/kept.ts', 'export const kept = 1;\n');
-  write('package.json', JSON.stringify({ private: true, scripts: { test: 'node check.mjs' } }) + '\n');
-  write(
-    'check.mjs',
-    "import { readFileSync } from 'node:fs';\n" +
+  mkdirSync(origin);
+  gitInFixture(origin, ['init', '-q', '-b', 'main']);
+  const errorBase = { version: 1, reflected: [], provenance: [], entries: [] };
+  this.state['hosted build'] = startOf(lab, {
+    'src/kept.ts': 'export const kept = 1;\n',
+    'package.json': JSON.stringify({ private: true, scripts: { test: 'node check.mjs' } }) + '\n',
+    'check.mjs':
+      "import { readFileSync } from 'node:fs';\n" +
       "const change = readFileSync('src/change.ts', 'utf8');\n" +
       "if (change.includes('key')) console.log(['sk', 'ant', 'api03', 'a'.repeat(40)].join('-'));\n" +
       "if (change.includes('broken')) throw Error('the change is broken');\n",
-  );
-  const errorBase = { version: 1, reflected: [], provenance: [], entries: [] };
-  write('reflection/errors.json', JSON.stringify(errorBase, null, 2) + '\n');
-  write(TARGET, readFileSync(join(ROOT, TARGET), 'utf8'));
-  gitInFixture(origin, ['init', '-q', '-b', 'main']);
-  commitAllInFixture(origin, 'Trusted destination');
-  const head = () => gitInFixture(origin, ['rev-parse', 'HEAD']).trim();
-  const destination = head();
-  gitInFixture(origin, ['checkout', '-q', '-b', 'step/' + STEP]);
-  write('plan.md', '# Plan\n');
-  commitAllInFixture(origin, 'Reviewed Plan');
-  const start = head();
-  gitInFixture(origin, ['checkout', '-q', 'main']);
-  this.state['hosted build'] = { lab, destination, start } satisfies HostedBuild;
+    'reflection/errors.json': JSON.stringify(errorBase, null, 2) + '\n',
+    [TARGET]: readFileSync(join(ROOT, TARGET), 'utf8'),
+  });
+});
+
+Given('main already holds the Step {string}', function (name: string) {
+  this.state['hosted build'] = startOf(hosted(this).lab, { [`steps/${name}/brief.md`]: '# Another Step\n' });
 });
 
 When('its job plays {string}', JOB, function (plays: string) {
@@ -133,20 +146,33 @@ Then('its log holds {string}', function (lines: string) {
     'is broken',
     'change.ts',
   ])
-    assert.ok(!JSON.stringify(ended?.said).includes(text), text);
+    assert.ok(!JSON.stringify([ended?.said, ended?.summaries]).includes(text), text);
 });
 
-const evidenceOf = (build: HostedBuild) =>
-  build.ended?.said.map((line) => (JSON.parse(line) as Said).evidence).filter((said) => said !== undefined);
+Then('Step prints the summary of each of these passes before its line', function () {
+  const { ended } = hosted(this);
+  const lines = ended?.said.map((line) => JSON.parse(line) as Said).filter(({ build_pass }) => build_pass);
+  assert.deepEqual(
+    ended?.summaries.map(({ record, outcome }) => [record, outcome]),
+    lines?.map(({ build_pass, outcome }) => [`steps/${build_pass}/record.json`, outcome]),
+  );
+});
+
+/** What the log says it kept, once for each pass that was refused: the list of the files, or why there is none. */
+function evidenceOf(build: HostedBuild): unknown[] {
+  const said = build.ended!.said.map((line) => JSON.parse(line) as Said);
+  const kept = said.map(({ evidence }) => evidence).filter((evidence) => evidence !== undefined);
+  assert.equal(kept.length, said.filter(({ outcome }) => outcome === 'refused').length);
+  return kept;
+}
 
 Then('the job leaves no evidence', function () {
+  evidenceOf(hosted(this));
   assert.ok(!existsSync(uploaded(hosted(this), 'refused-build')));
-  assert.deepEqual(evidenceOf(hosted(this)), []);
 });
 
-Then('the evidence is {string}', function (kept: string) {
-  assert.ok(!existsSync(uploaded(hosted(this), 'refused-build')));
-  assert.deepEqual(evidenceOf(hosted(this)), [kept]);
+Then('its log says that the evidence of the last refusal is {string}', function (kept: string) {
+  assert.equal(evidenceOf(hosted(this)).at(-1), kept);
 });
 
 Then('no candidate leaves the job', function () {
@@ -183,26 +209,24 @@ Then(
         kept: { run: string; files: Record<string, string> };
       };
       assert.equal(record.outcome, 'refused');
-      return [...Object.keys(record.kept.files), 'pass.commit.json'].map(
-        (file) => `steps/${record.kept.run}/${name}/${file}`,
-      );
+      const { run, files } = record.kept;
+      const folder = `steps/${run}/${name}/`;
+      for (const [file, digest] of Object.entries(files)) {
+        const text = readFileSync(join(evidence, folder, file));
+        assert.equal(createHash('sha256').update(text).digest('hex'), digest, file);
+      }
+      return [...Object.keys(files), 'pass.commit.json'].map((file) => folder + file);
     });
     const files = ['refusal.json', 'work.bundle', ...kept].sort();
     assert.deepEqual(filesUnder(evidence), files);
-    assert.deepEqual(
-      evidenceOf(build)?.map((said) => (said as string[]).toSorted()),
-      [files],
-    );
-    const summary = JSON.parse(readFileSync(join(evidence, 'refusal.json'), 'utf8')) as {
-      passes: unknown[];
-    };
-    const said = build.ended!.said.map((line) => JSON.parse(line) as Said);
-    assert.deepEqual(summary, {
+    const said = evidenceOf(build).findLast((kept) => Array.isArray(kept)) as string[];
+    assert.deepEqual(said.toSorted(), files);
+    const lines = build.ended!.said.map((line) => JSON.parse(line) as Said);
+    assert.deepEqual(JSON.parse(readFileSync(join(evidence, 'refusal.json'), 'utf8')), {
       step: STEP,
       start: build.start,
       reason,
-      passes: said.filter(({ build_pass }) => build_pass !== undefined),
+      passes: passes.split(', ').map((name) => lines.find(({ build_pass }) => build_pass === name)),
     });
-    assert.equal(summary.passes.length, passes.split(', ').length);
   },
 );

@@ -68,6 +68,7 @@ export function assertBuildJob(job: unknown) {
           CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
         },
         run: './aos -- node --import tsx scripts/run-hosted-build.mjs',
+        'timeout-minutes': 350,
       },
       {
         id: 'upload',
@@ -80,7 +81,7 @@ export function assertBuildJob(job: unknown) {
       },
       {
         name: 'Keep the passes of a refused Build',
-        if: 'failure()',
+        if: 'failure() || cancelled()',
         uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
         with: {
           name: 'refused-build-' + review.STEP + '-' + review.EXECUTION_SHA,

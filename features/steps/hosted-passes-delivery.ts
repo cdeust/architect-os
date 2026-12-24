@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { passStepName } from '@architect-os/contracts';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import {
   ghForge,
@@ -31,15 +30,15 @@ function chain(repository: string, build: HostedBuild, last: string): string {
   return gitInFixture(repository, ['rev-list', '--reverse', '--parents', `${build.start}..${last}`])
     .trim()
     .split('\n')
-    .map((line, index) => {
+    .map((line) => {
       const [commit, ...parents] = line.split(' ');
       assert.deepEqual(parents, [before]);
       before = commit!;
-      const name = passStepName(STEP, index + 1);
       const changed = gitInFixture(repository, ['diff-tree', '--no-commit-id', '--name-only', '-r', before])
         .split('\n')
-        .filter((path) => path.endsWith('/record.json'));
-      assert.deepEqual(changed, [`steps/${name}/record.json`]);
+        .flatMap((path) => /^steps\/([^/]+)\/record\.json$/.exec(path)?.[1] ?? []);
+      assert.equal(changed.length, 1);
+      const [name] = changed;
       const record = gitInFixture(repository, ['show', `${before}:steps/${name}/record.json`]);
       return `${name} ${(JSON.parse(record) as { outcome: string }).outcome}`;
     })

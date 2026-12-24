@@ -3,7 +3,7 @@
 // 446). The log has numbers, identifiers and statuses the host validated; the texts are in an artifact, like those of a
 // refused Spec or Plan (refused-stage.mjs, journal 411).
 import './require-run.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCredentialInBytes } from '@architect-os/sandbox';
 import { findingLevels, ReviewVerdictSchema } from '../packages/sandbox/dist/src/review-verdict.js';
@@ -69,35 +69,53 @@ export function unservedSession({ step, record }) {
   return undefined;
 }
 
+/** What says why the Build stopped, beside its evidence. */
+const SUMMARY = 'refusal.json';
+
+/** @param {unknown} summary */
+const written = (summary) => JSON.stringify(summary, null, 2) + '\n';
+
 /**
- * Keep what explains a Build that no pass ended: the commits of its passes, the verdicts, the check outputs and the claims
- * their records bind, and the lines of the public log. One credential shape withholds everything. The refusal stays the
- * cause the job reports: what cannot be kept is named, never thrown.
+ * Keep what explains a Build no pass has ended yet: the commits of its refused passes, the verdicts, the check outputs and
+ * the claims their records bind, and the lines of the public log. The folder is replaced whole at each refusal, and names
+ * `BUILD_STOPPED` until the job says why it ends (`nameTheStop`): a job GitHub stops says nothing more. One credential
+ * shape withholds everything, what an earlier refusal kept included. The refusal stays the cause the job reports: what
+ * cannot be kept is named, never thrown, and what was kept before stays.
  * @param {Admission} first @param {readonly { pass: Pass, line: ReturnType<typeof publicPass> }[]} refused
- * @param {string} reason the code the job ends with @param {string} output a folder this call creates
+ * @param {string} output
  * @returns {string[] | 'withheld' | 'unavailable'}
  */
-export function keepRefusedBuild({ base, parent, worktree }, refused, reason, output) {
+export function keepRefusedBuild({ base, parent, worktree }, refused, output) {
+  const draft = output + '.draft';
   try {
     const passes = refused.map(({ pass }) => ({ pass, kept: keptOf(pass) }));
-    const summary = { step: base, start: parent, reason, passes: refused.map(({ line }) => line) };
-    const files = passes.map(({ pass, kept }) => ({ folder: passFolder(output, pass), kept }));
-    files.unshift({
-      folder: output,
-      kept: [{ name: 'refusal.json', text: JSON.stringify(summary, null, 2) + '\n' }],
-    });
-    if (files.some(({ kept }) => kept.some(({ text }) => findCredentialInBytes(Buffer.from(text)))))
+    const lines = refused.map(({ line }) => line);
+    const summary = written({ step: base, start: parent, reason: 'BUILD_STOPPED', passes: lines });
+    const files = passes.map(({ pass, kept }) => ({ folder: passFolder(draft, pass), kept }));
+    files.unshift({ folder: draft, kept: [{ name: SUMMARY, text: summary }] });
+    if (files.some(({ kept }) => kept.some(({ text }) => findCredentialInBytes(Buffer.from(text))))) {
+      rmSync(output, { recursive: true, force: true });
       return 'withheld';
+    }
     for (const { pass, kept } of passes) unchanged(pass, kept);
+    rmSync(draft, { recursive: true, force: true });
     for (const { folder, kept } of files) writePrivate(folder, kept);
-    packRefused(worktree, join(output, 'work.bundle'), { step: base, parent });
+    packRefused(worktree, join(draft, 'work.bundle'), { step: base, parent });
+    rmSync(output, { recursive: true, force: true });
+    renameSync(draft, output);
     return [
       'work.bundle',
       ...files.flatMap(({ folder, kept }) =>
-        kept.map(({ name }) => join(folder, name).slice(output.length + 1)),
+        kept.map(({ name }) => join(folder, name).slice(draft.length + 1)),
       ),
     ];
   } catch {
     return 'unavailable';
   }
+}
+
+/** Write in the evidence, if there is any, the code the job ends with. @param {string} output @param {string} reason */
+export function nameTheStop(output, reason) {
+  const file = join(output, SUMMARY);
+  if (existsSync(file)) writeFileSync(file, written({ ...JSON.parse(readFileSync(file, 'utf8')), reason }));
 }

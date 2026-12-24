@@ -1,18 +1,23 @@
 // @ts-check
 import './require-sandbox-room.mjs';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
 import { packBuild } from './build-bundle.mjs';
 import { keepRefusedPasses, relaunch } from './build-passes.mjs';
 import { admitHostedBuild } from './hosted-build.mjs';
-import { executionPath, publicErrors, sessionProcess, takeSubscription } from './hosted-launcher.mjs';
+import {
+  executionPath,
+  publicErrors,
+  sessionProcess,
+  stepErrors,
+  takeSubscription,
+} from './hosted-launcher.mjs';
 import { verifyHostedCommit } from './hosted-build-result.mjs';
-import { keepRefusedBuild, publicPass, unservedSession } from './refused-build.mjs';
+import { keepRefusedBuild, nameTheStop, publicPass, unservedSession } from './refused-build.mjs';
 
 /** @typedef {import('./hosted-build.mjs').Admission} Admission */
-/** @typedef {{ pass: import('./build-passes.mjs').Pass, line: ReturnType<typeof publicPass> }} Refused */
 
 function context() {
   const {
@@ -58,27 +63,30 @@ const say = (entry) => console.error(JSON.stringify(entry));
 
 /**
  * One pass, played by the code of a workstation. Only the host proxy of a session receives the subscription: Step and its
- * tools receive the runtime binding and the private admission path. Answers its exit code, with the refusal it named.
+ * tools receive the runtime binding and the private admission path. Answers its exit code, with the refusal Step named:
+ * the errors of a session go to another stream, so what it writes there is never read as one.
  * @param {ReturnType<typeof context>} at @param {string} PATH @param {ReturnType<typeof takeSubscription>} subscription
  */
 const player =
   (at, PATH, subscription) =>
   async (/** @type {Admission} */ { worktree, path, folder }) => {
     const base = sessionProcess({ root: at.root, run: at.run, PATH, worktree });
-    let named = 'BUILD_STEP_FAILED';
     const proc = {
       ...base,
       env: { ...base.env, ARCHITECT_OS_STEP_EVIDENCE: path },
       argv: [process.execPath, 'step', folder],
-      stderr: publicErrors((entry) => {
-        if ('step_refusal' in entry) named = entry.step_refusal;
-        say(entry);
-      }),
+      stderr: publicErrors(say),
     };
+    let named = 'BUILD_STEP_FAILED';
+    const stderr = stepErrors((entry) => {
+      named = entry.step_refusal;
+      say(entry);
+    });
     const unavailable = async () => {
       throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
     };
-    return { status: await runStep(stepDependencies(proc, unavailable, subscription)), named };
+    const step = stepDependencies(proc, unavailable, subscription);
+    return { status: await runStep({ ...step, stderr }), named };
   };
 
 /** Only a named refusal may reach the job log: network and Git errors can carry request data. @param {unknown} error */
@@ -89,12 +97,14 @@ function publicReason(error) {
 
 /**
  * Play one pass after the other until one is accepted or none follows, and give the accepted one with the refused passes
- * before it to the next job.
+ * before it to the next job. What refused a pass is kept before the next one starts: GitHub can stop the job in any pass.
  * @param {Admission} first @param {ReturnType<typeof player>} play @param {ReturnType<typeof context>} at
- * @param {Refused[]} refused the passes refused so far, which the caller keeps when this call ends without an accepted one
+ * @param {string} evidence the folder of what refused the passes, until one is accepted
  */
-async function playPasses(first, play, { temp, output }, refused) {
+async function playPasses(first, play, { temp, output }, evidence) {
   const { base, parent, worktree } = first;
+  /** @type {Parameters<typeof keepRefusedBuild>[1]} */
+  const refused = [];
   for (let admission = first; ;) {
     const { status, named } = await play(admission);
     // 1 is a refused pass, with its commit. Any other failure left nothing to correct.
@@ -111,9 +121,11 @@ async function playPasses(first, play, { temp, output }, refused) {
         refused.map((before) => before.pass),
       );
       appendFileSync(output, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
+      rmSync(evidence, { recursive: true, force: true });
       return { status, reason: undefined };
     }
     refused.push({ pass, line });
+    say({ evidence: keepRefusedBuild(first, refused, evidence) });
     const unserved = unservedSession(pass);
     if (unserved) {
       say({ session_not_served: unserved });
@@ -131,19 +143,13 @@ export async function runHostedBuild() {
   const first = await admitHostedBuild();
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
-  /** @type {Refused[]} */
-  const refused = [];
-  /** @param {string} reason */
-  const leave = (reason) => {
-    if (refused.length > 0)
-      say({ evidence: keepRefusedBuild(first, refused, reason, join(at.temp, 'refused-build')) });
-  };
+  const evidence = join(at.temp, 'refused-build');
   try {
-    const { status, reason } = await playPasses(first, player(at, PATH, subscription), at, refused);
-    if (reason !== undefined) leave(reason);
+    const { status, reason } = await playPasses(first, player(at, PATH, subscription), at, evidence);
+    if (reason !== undefined) nameTheStop(evidence, reason);
     return status;
   } catch (error) {
-    leave(publicReason(error));
+    nameTheStop(evidence, publicReason(error));
     throw error;
   }
 }

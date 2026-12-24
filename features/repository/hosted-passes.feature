@@ -10,6 +10,7 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     When its job plays "accepted"
     Then the job ends with "0" after the sessions "scout, build, review"
     And its log holds "change passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And Step prints the summary of each of these passes before its line
     And the candidate holds only "build.bundle"
     And the job leaves no evidence
     And the publisher opens the pull request of the passes "change passed"
@@ -18,6 +19,7 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     When its job plays "refused by the <judge>, accepted"
     Then the job ends with "0" after the sessions "<sessions>, scout, build, review"
     And its log holds "<refusal>; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And Step prints the summary of each of these passes before its line
     And the job leaves no evidence
     And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
@@ -27,6 +29,14 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
       | judge  | sessions             | refusal                                                                                 |
       | check  | scout, build         | change refused: unit failed                                                             |
       | review | scout, build, review | change refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted |
+
+  Scenario: A pass takes the next number when another Step already has its name
+    Given main already holds the Step "change-p2"
+    When its job plays "refused by the check, accepted"
+    Then the job ends with "0" after the sessions "scout, build, scout, build, review"
+    And its log holds "change refused: unit failed; change-p3 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And the publisher opens the pull request of the passes "change refused, change-p3 passed"
+    And that pull request says that 1 refused pass comes before the accepted one
 
   Scenario: The Build ends refused when step:next writes no other pass, and a person reads why
     When its job plays "refused by the review, refused by the check, refused by the review"
@@ -49,6 +59,18 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     And no candidate leaves the job
     And the job leaves as evidence of "PASS_CREDENTIAL" the passes "change"
 
+  Scenario: A job that GitHub stops during a later pass leaves the pass refused before it
+    When its job plays "refused by the review, the end of its time"
+    Then the job ends with "SIGKILL" after the sessions "scout, build, review, scout, build"
+    And no candidate leaves the job
+    And the job leaves as evidence of "BUILD_STOPPED" the passes "change"
+
+  Scenario: The reason of a stop comes from Step alone, never from what a session writes on its errors
+    When its job plays "refused by the check, refused by the check that prints a key"
+    Then the job ends with "2" after the sessions "scout, build, scout, build"
+    And its log holds "change refused: unit failed"
+    And the job leaves as evidence of "BUILD_STEP_FAILED" the passes "change"
+
   Scenario: A key that a check printed is kept nowhere: the pass stops without a commit
     When its job plays "refused by the check that prints a key"
     Then the job ends with "2" after the sessions "scout, build"
@@ -68,16 +90,28 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
       | build  | scout, build         | build   | build stopped short                    |
       | review | scout, build, review | quality | quality stopped short, quality invalid |
 
-  Scenario Outline: What the host kept of a refused pass is <kept> when a file of it has <change>
-    When its job plays "refused by the review, <change>"
+  Scenario Outline: The evidence keeps the text of a refusal whatever is changed later in what the host kept: <change>
+    When its job plays "refused by the review, accepted after <change>"
     Then the job ends with "BUILD_PASS_EVIDENCE_CHANGED" after the sessions "scout, build, review, scout, build, review"
     And no candidate leaves the job
-    And the evidence is "<kept>"
+    And the job leaves as evidence of "BUILD_PASS_EVIDENCE_CHANGED" the passes "change"
 
     Examples:
-      | change            | kept        |
-      | an altered text   | unavailable |
-      | a key in its text | withheld    |
+      | change            |
+      | an altered text   |
+      | a key in its text |
+
+  Scenario: A refusal whose files changed since adds nothing to what an earlier refusal kept
+    When its job plays "refused by the review, refused by the check after an altered text, a credential"
+    Then the job ends with "2" after the sessions "scout, build, review, scout, build, scout, build, review"
+    And its log says that the evidence of the last refusal is "unavailable"
+    And the job leaves as evidence of "PASS_CREDENTIAL" the passes "change"
+
+  Scenario: The shape of a key in one file withholds all of it, what an earlier refusal kept included
+    When its job plays "refused by the review, refused by the check after a key in its text, a credential"
+    Then the job ends with "2" after the sessions "scout, build, review, scout, build, scout, build, review"
+    And its log says that the evidence of the last refusal is "withheld"
+    And the job leaves no evidence
 
   Scenario Outline: The publisher delivers no pass it cannot derive again: <what>
     When its job plays "refused by the review, accepted"

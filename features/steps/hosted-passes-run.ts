@@ -17,6 +17,8 @@ export interface Ended {
   readonly started: string[];
   readonly commands: string[];
   readonly said: string[];
+  /** The line Step prints for each pass on the other stream of the job. */
+  readonly summaries: Record<string, unknown>[];
   readonly printed?: { stdout: string; stderr: string };
 }
 
@@ -134,11 +136,12 @@ export function play(build: HostedBuild, mode: Job, script: readonly string[]): 
     },
   );
   assert.ifError(run.error);
-  assert.equal(run.status, 0, run.stderr);
+  const stopped = script.at(-1) === 'the end of its time';
+  assert.deepEqual([run.status, run.signal], stopped ? [null, 'SIGKILL'] : [0, null], run.stderr);
   if (mode === 'build') {
     for (const name of ['refused-build', 'candidate'])
       if (existsSync(join(temp, name))) transfer(join(temp, name), uploaded(build, name));
     if (existsSync(join(temp, 'output'))) cpSync(join(temp, 'output'), uploaded(build, 'output'));
   }
-  return JSON.parse(run.stdout) as Ended;
+  return { ...(JSON.parse(run.stdout) as Ended), ...(run.signal && { refusal: run.signal }) };
 }

@@ -9,6 +9,7 @@ import { PassThrough } from 'node:stream';
 import { passStepName } from '@architect-os/contracts';
 import { sha256 } from '@architect-os/sandbox/step-record';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
+import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { readBoundedFile } from '../packages/sandbox/dist/src/private-text.js';
 import {
   readRetainedText,
@@ -104,13 +105,27 @@ function restoreRefusedPass(folder, pass) {
 }
 
 /**
+ * The number that names the pass after a refused one: the next one whose name no folder of `steps/` has in the commit of
+ * that pass. A long name is cut to make room for the number (`passStepName`), so another Step can already have it. Read in
+ * the commit, never on the disk: the runner that publishes derives the same name.
+ * @param {Admission} admission @param {Pass} refused
+ */
+function nextNumber({ base, pass, worktree }, { commit }) {
+  for (let number = pass + 1; ; number += 1) {
+    const folder = 'steps/' + passStepName(base, number) + '/';
+    if (committedTree(worktree, [folder], undefined, commit).entries.length === 0) return number;
+  }
+}
+
+/**
  * The admission of the pass that follows a refused one, from the files the host wrote for it. Ends with the code of
  * step:next when there is none: how many passes follow a refusal is its rule alone.
  * @param {Admission} admission @param {Pass} refused @param {string} temp @returns {Admission}
  */
 export function relaunch(admission, refused, temp) {
-  const { base, pass, step, worktree, path } = admission;
-  const next = passStepName(base, pass + 1);
+  const { base, step, worktree, path } = admission;
+  const number = nextNumber(admission, refused);
+  const next = passStepName(base, number);
   const folder = join(mkdtempSync(join(temp, 'build-input-')), next);
   const published = join(worktree, 'steps', step);
   const retained = retainedIn(boundBy(refused).run, step);
@@ -134,13 +149,14 @@ export function relaunch(admission, refused, temp) {
     folder: admissionFolder(folder, next),
     worktree,
   });
-  return { base, pass: pass + 1, step: next, parent: refused.commit, worktree, folder, ...receipt };
+  return { base, pass: number, step: next, parent: refused.commit, worktree, folder, ...receipt };
 }
 
 /**
- * Take the worktree of an admitted Build through the passes another runner played, first to last. Each commit is judged
- * against the receipt issued here for its pass: the last one for an accepted pass, each one before it for a refused pass,
- * which alone is followed by another. A commit nobody admitted has no receipt to agree with.
+ * Take the worktree of an admitted Build through the passes another runner played, first to last. Each commit is compared
+ * with the receipt issued here for its pass: the last one for an accepted pass, each one before it for a refused pass,
+ * which alone is followed by another. The receipt binds the inputs and the parent, so a commit added, moved or joined is
+ * refused. The work and the verdicts of a pass are those its commit holds: the runner that built it is believed on them.
  * @param {Admission} first @param {readonly string[]} commits @param {string} folder what `keepRefusedPasses` wrote to
  * @param {string} temp
  */

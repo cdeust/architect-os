@@ -78,6 +78,7 @@ function buildContext() {
 /**
  * What this runner issued for one pass of a Build. The first pass has the name of its Step and starts from the reviewed
  * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
+ * `pass` is the number in that name.
  * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
  *   approved_sha256: string }} Admission
  */
