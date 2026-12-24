@@ -534,7 +534,7 @@ function publicSession(session: RecordedSession): StepRecord['sessions'][number]
     exitCode: session.exitCode,
     stopped: session.stopped,
     durationSeconds: session.durationSeconds,
-    costUsd: session.provider === 'openai' ? null : session.costUsd,
+    costUsd: session.costUsd,
     costByModel: publicCosts(session.costByModel),
     ...(session.provider !== 'openai' && session.tokensByModel !== undefined
       ? sessionTokens(session.tokensByModel)

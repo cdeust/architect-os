@@ -373,11 +373,11 @@ interface StepOutputs {
   /** Les sessions que les pauses de la passe ont coupées, celles d'avant la reprise d'abord. */
   cut: StepRecord['sessions'];
   /**
-   * Ce que la prochaine session ou le prochain contrôle va lire, et que son résultat gardé nomme : rien avant la
+   * Ce que la prochaine session ou le prochain contrôle va lire, et que son résultat gardé nomme : absent avant la
    * construction, où c'est l'arbre de départ, déjà dans l'identité de la passe ; après elle, le lancement qui l'a jouée
    * et l'arbre du worktree. Un résultat d'un autre arbre, ou d'une autre construction, n'est jamais repris.
    */
-  judged: () => readonly string[];
+  judged?: () => readonly string[];
   /** Joue une partie de l'étape en disant quand elle démarre et finit. */
   part: Part;
 }
@@ -467,7 +467,7 @@ async function play(
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
   const effect = `${prefix}${page === 1 ? '' : `.${page}`}`;
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
-  const given = [outputs.judged(), tool, argv, brief];
+  const given = [outputs.judged?.(), tool, argv, brief];
   return once(outputs.journal, effect, given, playedPageSchema, async () => {
     start();
     const streamFile = join(outputs.streams, `${effect}.stream.jsonl`);
@@ -552,7 +552,7 @@ async function playCheck(
   fresh?: { readonly folder: string; readonly command: readonly string[]; readonly text: string },
 ): Promise<CheckReport> {
   // La commande d'un contrôle est celle du fichier d'étape, que l'identité de la passe tient : elle ne change pas ici.
-  const given = [outputs.judged(), fresh?.command, fresh?.text];
+  const given = [outputs.judged!(), fresh?.command, fresh?.text];
   const report = await once(outputs.journal, `${kind}.${config.name}`, given, checkReportSchema, () => {
     start();
     return runCheck(deps.check, deps.now, config, fresh?.folder);
@@ -656,7 +656,7 @@ async function review(
           (async (finding, target) => {
             const command = context.replay!.command(target);
             const effect = `review.${config.name}.replay.${finding}`;
-            const given = [outputs.judged(), command];
+            const given = [outputs.judged!(), command];
             const outcome = await once(outputs.journal, effect, given, checkOutcomeSchema, () => {
               start();
               return context.replay!.play(command);
@@ -877,8 +877,8 @@ interface ScoutOutcome {
   verified: Fact[];
   rejected: number;
   open: number;
-  /** Pourquoi la dernière session n'a pas fini la réponse : il peut manquer des faits. */
-  incomplete?: string;
+  /** Pourquoi la dernière session n'a pas fini la réponse, s'il peut manquer des faits. */
+  incomplete: string | undefined;
 }
 
 /** Une page de faits qu'une session a rendue, ou pourquoi l'hôte n'en reçoit aucun. */
@@ -941,9 +941,9 @@ async function scout(
   }
   retainMeasure(deps, outputs, 'scout.measure', config.name, sessions);
   const { verified, rejected } = checked;
-  // Une seule session, sans page reçue : ce n'est pas une réponse à finir, c'est un éclaireur qui n'a rien rendu.
-  const only = sessions.length === 1 ? factsOf(sessions[0]!) : undefined;
-  const kept = typeof only === 'string' ? { invalid: only } : { verified, rejected, open, incomplete };
+  // Une première session sans page reçue arrête tout : ce n'est pas une réponse à finir, c'est un éclaireur sans réponse.
+  const first = factsOf(sessions[0]!);
+  const kept = typeof first === 'string' ? { invalid: first } : { verified, rejected, open, incomplete };
   retain(deps, outputs, 'scout.facts', config.name, json(kept));
   return {
     config,
@@ -952,7 +952,7 @@ async function scout(
     verified,
     rejected: rejected.length,
     open: open.length,
-    ...(incomplete === undefined ? {} : { incomplete }),
+    incomplete,
   };
 }
 
@@ -1255,8 +1255,8 @@ const always =
 
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
 export async function runStep(deps: StepDependencies): Promise<number> {
-  // Ce que la passe fait d'une pause, dès qu'elle a un journal où la garder.
-  let wait = (_paused: StepPaused): Promise<void> => Promise.resolve();
+  // Ce que la passe fait d'une pause ; posé avec le journal où elle la garde, avant la première session.
+  let wait!: (paused: StepPaused) => Promise<void>;
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
@@ -1316,7 +1316,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
     const seconds = Math.floor(startedAt.getTime() / 1000);
     const cut = [...(earlier?.cut ?? [])];
-    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut, judged: () => [], part };
+    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut, part };
     // Le travail d'avant la pause, tant qu'il n'est pas revenu dans le worktree.
     let aside = earlier?.work;
     wait = ({ code }) =>
