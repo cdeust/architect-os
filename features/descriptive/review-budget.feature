@@ -1,8 +1,8 @@
 Feature: the Claude reviews call the model once per head of a trusted pull request, found by the API and the runs of the default branch's file
   The reviews run on `workflow_run`, from the files of the default branch (journal §201). The request that starts
-  them is a file of the pull request, so scripts/ci_review_budget.py believes one thing of it, the head commit GitHub
-  gives in the event. It reads the pull request of that commit by the API: one open pull request of this repository
-  into main, by an author GitHub calls OWNER, MEMBER or COLLABORATOR (`author_association`, which no text of the pull
+  them is a file of the pull request, so scripts/ci_review_budget.py believes two things of it, the head branch and the
+  head commit GitHub gives in the event. It reads the pull request of that branch by the API: the open one of this
+  repository into main, on that commit (several can have the commit, and one alone the branch, journal §445), by an author GitHub calls OWNER, MEMBER or COLLABORATOR (`author_association`, which no text of the pull
   request writes) or by the delivery App (its login, number and type; journal §404), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
   default branch's file (its path, the event workflow_run, the branch main), bound by its title to this head, whose
   model step succeeded in any attempt. The review calls the model once per head commit, without a count of heads: a
@@ -57,13 +57,16 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     And the budget names the pull request "7"
 
     Examples:
-      | situation                                                   |
-      | a pull request of its owner                                 |
-      | a pull request of a member                                  |
-      | a pull request of a collaborator                            |
-      | a trusted pull request and one of a stranger on the same head |
-      | a pull request of the delivery App                          |
-      | a security review asked by the delivery App                 |
+      | situation                                                             |
+      | a pull request of its owner                                           |
+      | a pull request of a member                                            |
+      | a pull request of a collaborator                                      |
+      | a trusted pull request and one of a stranger on the same head         |
+      | a trusted pull request and another one on the same head               |
+      | a trusted pull request and one of the same branch into another branch |
+      | a trusted pull request from a branch with a name of any characters    |
+      | a pull request of the delivery App                                    |
+      | a security review asked by the delivery App                           |
 
   Scenario Outline: the budget runs no review for <situation>
     Nothing of the request says which pull request it is, nor who wrote it: the trust rule is read on what the API
@@ -74,32 +77,36 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     And the budget names the pull request ""
 
     Examples:
-      | situation                                                  |
-      | a pull request of a contributor                            |
-      | a pull request of a first-time contributor                 |
-      | a pull request of a first-timer                            |
-      | a pull request of a mannequin                              |
-      | a pull request of an author without association           |
-      | a pull request whose association GitHub does not give      |
-      | a pull request whose association is written in lower case  |
-      | a stranger whose title, body and head branch claim OWNER   |
-      | a stranger whose pull request carries the label claude-rereview |
-      | a security review asked by a stranger                      |
-      | no pull request with this head                             |
-      | a pull request of a fork                                   |
-      | a pull request of a fork by a collaborator                 |
-      | a draft                                                    |
-      | a pull request of Dependabot                               |
-      | a closed pull request                                      |
-      | a pull request into another branch                         |
-      | a pull request whose head is another commit                |
-      | two trusted open pull requests with this head              |
-      | a security review asked for a draft                        |
-      | a draft of the delivery App                                |
-      | a pull request of the delivery App into another branch     |
-      | an account under the login of the delivery App             |
-      | another App under the login of the delivery App            |
-      | another App under the number of the delivery App           |
+      | situation                                                         |
+      | a pull request of a contributor                                   |
+      | a pull request of a first-time contributor                        |
+      | a pull request of a first-timer                                   |
+      | a pull request of a mannequin                                     |
+      | a pull request of an author without association                   |
+      | a pull request whose association GitHub does not give             |
+      | a pull request whose association is written in lower case         |
+      | a stranger whose title, body and head branch claim OWNER          |
+      | a stranger whose pull request carries the label claude-rereview   |
+      | a security review asked by a stranger                             |
+      | no pull request from this branch                                  |
+      | a pull request from another branch on the same head               |
+      | a pull request from another branch that GitHub lists all the same |
+      | a pull request from another repository of the same owner          |
+      | a pull request into another repository                            |
+      | a pull request of a fork                                          |
+      | a pull request of a fork by a collaborator                        |
+      | a draft                                                           |
+      | a pull request of Dependabot                                      |
+      | a closed pull request                                             |
+      | a closed pull request that GitHub lists all the same              |
+      | a pull request into another branch                                |
+      | a pull request whose head is another commit                       |
+      | a security review asked for a draft                               |
+      | a draft of the delivery App                                       |
+      | a pull request of the delivery App into another branch            |
+      | an account under the login of the delivery App                    |
+      | another App under the login of the delivery App                   |
+      | another App under the number of the delivery App                  |
 
   Scenario Outline: the budget tells a review the pull request, whether to run and what files its run, and nothing else: <situation>
     Every review reads the whole pull request (journal §201, § 4) and a head is reviewed once whatever came before it
@@ -126,16 +133,18 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
 
   Scenario Outline: the budget meets a gh that <how>, and says so by name
     When the budget meets a gh that "<how>"
-    Then the budget stops with the one line "<line>", and no traceback
+    Then the budget stops with the line "<line>", "<then>", and no traceback
 
     Examples:
-      | how                               | line                                                                    |
-      | fails                             | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                             |
-      | times out                         | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                            |
-      | gives an answer of another shape  | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape        |
+      | how                              | line                                                             | then             |
+      | refuses                          | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and nothing else |
+      | gets no answer                   | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
+      | is past the limit of the hour    | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
+      | times out                        | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                     | and starts again |
+      | gives an answer of another shape | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
 
-  Scenario Outline: the budget job of <file> takes nothing of the request but its head commit
-    Then the budget job of "<file>" takes the head commit of the event alone, with read permissions
+  Scenario Outline: the budget job of <file> takes nothing of the request but its head branch and its head commit
+    Then the budget job of "<file>" takes the head branch and the head commit of the event alone, with read permissions
 
     Examples:
       | file                       |

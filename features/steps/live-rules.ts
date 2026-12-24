@@ -23,13 +23,13 @@ const reversed = (value: any): any =>
       ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, reversed(one)]))
       : value;
 
-/** The rulesets of each case, from the committed ones; undefined when GitHub refuses. */
-const APPLIED: Record<string, (main: Json, tag: Json) => Json[] | undefined> = {
+/** The rulesets of each case, from the committed ones; the message of `gh` when GitHub gives none. */
+const APPLIED: Record<string, (main: Json, tag: Json) => Json[] | string> = {
   'the committed rules': (main, tag) => [main, tag],
   'the committed rules, each list in another order': (main, tag) => [reversed(tag), reversed(main)],
   'the committed rules beside others': (main, tag) => [
     { ...tag, id: 103, name: 'main', rules: [] },
-    { ...main, id: 104, name: 'other' },
+    { ...main, id: 104, name: 'another\u2028one\u0085here' },
     main,
     tag,
   ],
@@ -47,7 +47,8 @@ const APPLIED: Record<string, (main: Json, tag: Json) => Json[] | undefined> = {
   'rules that are only evaluated': (main, tag) => [{ ...main, enforcement: 'evaluate' }, tag],
   'no rule for the tag main': (main) => [main],
   'two rulesets named main': (main, tag) => [main, { ...main, id: 105 }, tag],
-  'nothing, since it refuses to answer': () => undefined,
+  'nothing, since it refuses to answer': () => 'gh: Resource not accessible by integration (HTTP 403)',
+  'nothing, since it gives no answer': () => 'gh: HTTP 502',
 };
 
 /** `gh` as the script calls it: the list, cut to the three fields the script asks for, and one ruleset by its number. */
@@ -55,7 +56,11 @@ const GH = `#!/usr/bin/env node
 const { readFileSync } = require('node:fs');
 const served = JSON.parse(readFileSync(process.env.SERVED, 'utf8'));
 const [, , api, path, ...rest] = process.argv;
-if (api !== 'api' || served === null) process.exit(1);
+if (api !== 'api') process.exit(1);
+if (typeof served === 'string') {
+  console.error(served);
+  process.exit(1);
+}
 const list = 'repos/o/r/rulesets?includes_parents=false&per_page=100';
 if (path === list && rest.join(' ') === '--paginate --jq .[] | [.id, .name, .target]')
   for (const { id, name, target } of served) console.log(JSON.stringify([id, name, target]));
@@ -69,7 +74,7 @@ else {
 Given(/^GitHub applies (.+)$/, function (applied: string) {
   const change = APPLIED[applied];
   assert.ok(change !== undefined, `no case "${applied}"`);
-  this.state['rulesets'] = change(served(101, held('main')), served(102, held('tag-main'))) ?? null;
+  this.state['rulesets'] = change(served(101, held('main')), served(102, held('tag-main')));
 });
 
 When('the rules are compared', function () {
@@ -88,6 +93,11 @@ When('the rules are compared', function () {
   });
 });
 
+Then(/^the comparison (is started again|is not started again)$/, function (then: string) {
+  const { stdout } = stored<ReturnType<typeof spawnSync>>(this, 'compared');
+  const again = String(stdout).split('\n').includes('::notice title=No answer::GITHUB');
+  assert.equal(again, then === 'is started again');
+});
 Then(/^the comparison ends in (success|failure) and says "(.+)"$/, function (end: string, words: string) {
   const { status, stdout, stderr } = stored<ReturnType<typeof spawnSync>>(this, 'compared');
   assert.equal(status, end === 'success' ? 0 : 1, String(stderr));

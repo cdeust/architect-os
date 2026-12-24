@@ -4,10 +4,10 @@
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
-is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
-open pull request of this repository whose head it is and whose author the repository trusts (ci_review_runs.py,
-`pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no draft, not
-Dependabot's). Without one, no review runs, and no model is called.
+is believed but the branch and the head commit GitHub gives in the event. From these this script reads, by the API, the
+pull request that is open from this branch of this repository on this commit, by an author the repository trusts
+(ci_review_runs.py, `pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no
+draft, not Dependabot's). Without one, no review runs, and no model is called.
 
 It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A model call is
 spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
@@ -26,7 +26,8 @@ a trusted pull request whose head (or, for the security review, whose pull reque
 name under which the job then leaves an artifact, so that the next reader finds this run (journal 435); it is empty when
 an earlier attempt of the run left it. Any API or protocol
 error exits non-zero with one named line (CI_REVIEW_BUDGET_GH_FAILED, CI_REVIEW_BUDGET_PROTOCOL), no traceback and no
-silent fallback to "review".
+silent fallback to "review". For want of an answer it also writes the line that starts the job again
+(.github/claude/silence.py).
 
 Sources: https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
@@ -59,20 +60,13 @@ def already(file: str) -> str:
     return "this pull request already had its security review, which runs once per pull request"
 
 
-def bound(file: str, run: Record, pull: Record, head: str) -> bool:
-    """True when a run of this review spent the call this request would spend: on this head, or on this pull request."""
-    if REVIEWS[file]["once"] == "head":
-        return run["head"] == head
-    return run["branch"] == pull["branch"]
-
-
-def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
-    pull = runs_module.pull_of(gh, repo, head)
+def budget(gh, repo: str, file: str, branch: str, head: str, run_id: int) -> Record:
+    pull = runs_module.pull_of(gh, repo, branch, head)
     if pull is None:
         return {"pr": "", "skip": "true", "filed": ""}
     of = head if REVIEWS[file]["once"] == "head" else pull["number"]
     runs = runs_module.review_runs(gh, repo, file, of)
-    earlier = [run for run in runs if run["id"] != run_id and bound(file, run, pull, head)]
+    earlier = [run for run in runs if run["id"] != run_id and runs_module.same_call(file, run, branch, head)]
     if any(runs_module.ran_the_model(gh, repo, file, run) for run in earlier):
         return {"pr": pull["number"], "skip": "true", "filed": ""}
     # An upload in the place of the artifact that an earlier attempt of this run left takes it away first, and nothing
@@ -102,12 +96,15 @@ def main() -> int:
         raise SystemExit("REVIEW_FILE names no review")
     # A failure of gh or an answer of another shape is one named line, never a traceback: no review runs.
     try:
-        result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+        this = env["HEAD_BRANCH"], env["HEAD_SHA"], int(env["RUN_ID"])
+        result = budget(runs_module.gh_api, env["GH_REPO"], file, *this)
     except subprocess.CalledProcessError as failed:
         print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api exited {failed.returncode}")
         return 1
-    except subprocess.TimeoutExpired:
-        print("::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api timed out")
+    except runs_module.silence.Unanswered as silent:
+        ended = "timed out" if silent.code is None else f"exited {silent.code}"
+        print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api {ended}")
+        print(runs_module.silence.SILENCE)
         return 1
     except ValueError:
         print("::error title=Claude review budget::CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape")
@@ -117,8 +114,8 @@ def main() -> int:
             out.write(f"{key}={value}\n")
     if result["pr"] == "":
         print(
-            "::notice title=Claude review not run::no open pull request of this repository by an author it trusts "
-            "has this head"
+            "::notice title=Claude review not run::this branch has no open pull request into main, by an author this "
+            "repository trusts, with this head"
         )
     elif result["skip"] == "true":
         print(f"::notice title=Claude review not run::{already(file)}")

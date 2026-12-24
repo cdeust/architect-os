@@ -63,6 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVIEW_FILE: claude-security-review.yml
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
         run: python3 -I scripts/ci_review_budget.py
@@ -313,6 +314,9 @@ jobs:
             /.github/claude-security-review/
             /.github/claude-review/comment-guard.py
             /.github/claude-review/credential-shapes.json
+            /.github/claude/decisions.py
+            /.github/claude/silence.py
+            /rattle/tables/
           sparse-checkout-cone-mode: false
       - name: Take the answers of the sessions
         if: needs.input.outputs.refused == 'false'

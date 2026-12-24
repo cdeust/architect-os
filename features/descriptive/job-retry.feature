@@ -4,8 +4,9 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is chosen here
   (docs/design/journal/426.md). From 21 to 23 December 2026, nine runs of the gate on main were red because GitHub found
   no macOS machine: such a job starts again at once. So does one that GitHub lost, with its machine or for want of an
-  answer to a step that only asks, and it waits when that happens again. The merge chain starts itself again, by its job decide-again
-  (journal/445.md): that job alone is run again here. All of it runs against a GitHub in memory.
+  answer to a step that only asks, and it waits when that happens again. The merge chain starts itself again, by its job
+  decide-again (docs/design/journal/445.md): that job alone is run again here. Nothing starts for what nobody waits for
+  any more. All of it runs against a GitHub in memory.
 
   Scenario Outline: a run of <file> that says <word>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "<word>"
@@ -13,21 +14,21 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | file              | word        | last     | now      | again   | wait                                                                     |
-      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 01:17:00 |         | pending: the model did not answer: runs again after 2026-12-20T02:00:00Z |
-      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 02:17:00 | job 410 | pending: the model did not answer: attempt 2 started                     |
-      | claude-review.yml | PROVIDER    | 01:17:00 | 02:00:00 | job 410 | pending: the model did not answer: attempt 2 started                     |
-      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 05:17:00 | job 410 | pending: the model did not answer: attempt 2 started                     |
-      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 01:59:59 |         |                                                                          |
-      | claude-review.yml | RATE_LIMIT  | 02:00:00 | 02:17:00 |         |                                                                          |
-      | claude-review.yml | AUTH        | 00:17:00 | 05:17:00 |         |                                                                          |
-      | claude-review.yml | ACCOUNT     | 00:17:00 | 05:17:00 |         |                                                                          |
-      | claude-review.yml | REQUEST     | 00:17:00 | 05:17:00 |         |                                                                          |
-      | claude-review.yml | UNAVAILABLE | 00:17:00 | 05:17:00 |         |                                                                          |
-      | oncall.yml        | RATE_LIMIT  | 01:17:00 | 02:17:00 | job 410 |                                                                          |
-      | loop.yml          | UNREACHED   | 01:17:00 | 02:17:00 | job 410 |                                                                          |
-      | loop.yml          | UNREACHED   | 00:17:00 | 01:17:00 |         |                                                                          |
-      | loop.yml          | TIME_SPENT  | 00:17:00 | 01:17:00 | job 410 |                                                                          |
+      | file              | word        | last     | now      | again   | wait                                                                |
+      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 01:17:00 |         | pending: a job got no answer: runs again after 2026-12-20T02:00:00Z |
+      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 02:17:00 | job 410 | pending: a job got no answer: attempt 2 started                     |
+      | claude-review.yml | PROVIDER    | 01:17:00 | 02:00:00 | job 410 | pending: a job got no answer: attempt 2 started                     |
+      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 05:17:00 | job 410 | pending: a job got no answer: attempt 2 started                     |
+      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 01:59:59 |         |                                                                     |
+      | claude-review.yml | RATE_LIMIT  | 02:00:00 | 02:17:00 |         |                                                                     |
+      | claude-review.yml | AUTH        | 00:17:00 | 05:17:00 |         |                                                                     |
+      | claude-review.yml | ACCOUNT     | 00:17:00 | 05:17:00 |         |                                                                     |
+      | claude-review.yml | REQUEST     | 00:17:00 | 05:17:00 |         |                                                                     |
+      | claude-review.yml | UNAVAILABLE | 00:17:00 | 05:17:00 |         |                                                                     |
+      | oncall.yml        | RATE_LIMIT  | 01:17:00 | 02:17:00 | job 410 |                                                                     |
+      | loop.yml          | UNREACHED   | 01:17:00 | 02:17:00 | job 410 |                                                                     |
+      | loop.yml          | UNREACHED   | 00:17:00 | 01:17:00 |         |                                                                     |
+      | loop.yml          | TIME_SPENT  | 00:17:00 | 01:17:00 | job 410 |                                                                     |
 
   Scenario Outline: a review where <change>
     Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 2 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
@@ -36,24 +37,33 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | change                                                  | again   | wait                                                                  |
-      | another failed job says it                              | job 411 | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it                                  | 41      | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it beside another                   | job 411 | pending: the model did not answer: attempt 3 started, 1 more after it |
-      | two failed jobs say it and another waited for them      | 41      | pending: the model did not answer: attempt 3 started                  |
-      | its note is on the attempt before                       | job 410 | pending: the model did not answer: attempt 3 started                  |
-      | the note has another title                              |         |                                                                       |
-      | the run is of another branch                            |         |                                                                       |
-      | the run is of the main branch of a fork                 |         |                                                                       |
-      | its pull request is a draft                             |         |                                                                       |
-      | its pull request is closed                              |         |                                                                       |
-      | its pull request has another head                       |         |                                                                       |
-      | its pull request comes from a fork                      |         |                                                                       |
-      | its title names no commit                               | job 410 |                                                                       |
-      | the review is the one of security                       | job 410 |                                                                       |
-      | it says to wait, and GitHub gives the runs of every end | job 410 | pending: the model did not answer: attempt 3 started                  |
-      | it succeeded, its wait written                          |         | success: the review ran                                               |
-      | it succeeded, no wait written                           |         |                                                                       |
+      | change                                                               | again   | wait                                                             |
+      | another failed job says it                                           | job 411 | pending: a job got no answer: attempt 3 started                  |
+      | two failed jobs say it                                               | 41      | pending: a job got no answer: attempt 3 started                  |
+      | two failed jobs say it beside another                                | job 411 | pending: a job got no answer: attempt 3 started, 1 more after it |
+      | two failed jobs say it and another waited for them                   | 41      | pending: a job got no answer: attempt 3 started                  |
+      | its note is on the attempt before                                    | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | the note has another title                                           |         |                                                                  |
+      | the run is of another branch                                         |         |                                                                  |
+      | the run is of the main branch of a fork                              |         |                                                                  |
+      | its pull request is a draft                                          |         |                                                                  |
+      | its pull request is closed                                           |         |                                                                  |
+      | its pull request has another head                                    |         |                                                                  |
+      | its pull request comes from a fork                                   |         |                                                                  |
+      | its pull request is closed, and another branch has one on its commit |         |                                                                  |
+      | another branch has a pull request on its commit too                  | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | a newer review of its head was admitted                              |         |                                                                  |
+      | a newer review that says it is of its head read another              | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | a newer review of its head found it reviewed already                 | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | its title names no commit                                            | job 410 |                                                                  |
+      | the review is the one of security                                    | job 410 |                                                                  |
+      | a newer review of security read its pull request                     |         |                                                                  |
+      | a newer review of security read another branch                       | job 410 |                                                                  |
+      | it says to wait, and GitHub gives the runs of every end              | job 410 | pending: a job got no answer: attempt 3 started                  |
+      | it succeeded, its wait written                                       |         | success: the review ran                                          |
+      | it succeeded, no wait written                                        |         |                                                                  |
+      | it succeeded at its first attempt, its wait written by another run   |         | success: the review ran                                          |
+      | it succeeded, and only found its head reviewed already               |         |                                                                  |
 
   Scenario Outline: a run of the gate where <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -102,6 +112,8 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job failed at an action without a name                                | job 410 |
       | a job failed at the end of its checkout                                 | job 410 |
       | a job failed before its first step                                      | job 410 |
+      | a job was cut by GitHub                                                 | job 410 |
+      | a job had its machine shut down                                         | job 410 |
       | a job failed at the image of an action                                  | job 410 |
       | a job of a pull request failed at its checkout                          | job 410 |
       | a job of a pull request failed at the image of an action                | job 410 |
@@ -116,6 +128,8 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Examples: a job that failed for what it judges, or whose result nobody waits for any more
       | change                                                               | again |
       | a job failed at a step and at its upload                             |       |
+      | a job failed at a step for want of a service                         |       |
+      | a job failed at its checkout for want of what it asked for           |       |
       | a job failed at a step named almost like a checkout                  |       |
       | a job that failed at a step wrote that it lost its machine           |       |
       | a job stopped without a step that failed or a word                   |       |
@@ -132,6 +146,65 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of a pull request from a fork failed at its checkout and wrote that it lost its machine |       |
       | a job of the approval of a pull request from a fork failed at its checkout                    |       |
       | a job of a pull request from a fork that is gone failed at its checkout                       |       |
+
+  Scenario Outline: a run of the gate of a pull request, whose job met no machine, where <change>
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T01:00:09Z", the last sweep having run at "2026-12-20T00:59:59Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples: a newer run of its concurrency group stands for it: started again, it would cancel that one
+      | change                                                              | again   |
+      | a newer run of its pull request was started                         |         |
+      | a newer run of its pull request was started in the same second      |         |
+      | a newer run of its branch that names no pull request was started    |         |
+      | it names no pull request, and a newer run of its branch was started |         |
+      | a run of its pull request was started before it                     | job 410 |
+      | a newer run of another pull request of its branch was started       | job 410 |
+      | a newer run of the same branch of a fork was started                | job 410 |
+      | a newer run of its branch was started by another event              | job 410 |
+      | a newer run of another branch was started                           | job 410 |
+      | a newer run of another file was started                             | job 410 |
+
+    Examples: a pull request is known by its number, else by its branch, and never by its commit
+      | change                                                                       | again   |
+      | its pull request was closed, and another of its branch is open on its commit |         |
+      | its pull request was closed, and one of another branch is open on its commit |         |
+      | it names no pull request, and one of its branch is open on its commit        | job 410 |
+      | the pull request of another file has the title of a run of the gate          | job 410 |
+
+  Scenario Outline: a run of <file> is started again while what its title names is there: <change>
+    Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples:
+      | file           | change                        | again   |
+      | claude.yml     | what it names is there        | job 410 |
+      | claude.yml     | its issue is closed           |         |
+      | claude.yml     | its title names no issue      |         |
+      | loop-stage.yml | what it names is there        | job 410 |
+      | loop-stage.yml | its branch has another commit |         |
+      | loop-stage.yml | its branch is gone            |         |
+      | loop-stage.yml | its title names no branch     |         |
+      | oncall.yml     | its issue is closed           | job 410 |
+
+  Scenario Outline: a program that GitHub left without an answer writes <title> and <word>
+    Given a run of "live.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And one of its jobs says "<title>" and "<word>"
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples: the word counts under its title alone
+      | title                  | word       | again   |
+      | No answer              | GITHUB     | job 410 |
+      | No answer              | RATE_LIMIT |         |
+      | Claude session failure | GITHUB     |         |
+
+  Scenario: the titles that the retry reads are those that the workflows write
+    Then the title of a run of each workflow is the one that the retry reads
+    And the retry knows each workflow whose newer run cancels the older one
 
   Scenario Outline: what a job writes starts nothing outside the files of the default branch: <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
@@ -195,7 +268,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
 
     Examples:
       | change                              | line                                                    |
-      | its job decide-again failed         | run 41: GitHub did not answer: attempt 2 started        |
+      | its job decide-again failed         | run 41: a job got no answer: attempt 2 started          |
       | its job decide-again met no machine | run 41: GitHub gave a job no machine: attempt 2 started |
 
   Scenario Outline: a run that ended in the second the last sweep began is looked at by the next one: <change>
@@ -205,11 +278,11 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | change                                 | again   | wait                                                 |
-      | two failed jobs say it                 | 41      | pending: the model did not answer: attempt 3 started |
-      | a job met no machine                   | job 410 |                                                      |
-      | a job of a pull request met no machine | job 410 |                                                      |
-      | it succeeded, its wait written         |         | success: the review ran                              |
+      | change                                 | again   | wait                                            |
+      | two failed jobs say it                 | 41      | pending: a job got no answer: attempt 3 started |
+      | a job met no machine                   | job 410 |                                                 |
+      | a job of a pull request met no machine | job 410 |                                                 |
+      | it succeeded, its wait written         |         | success: the review ran                         |
 
   Scenario Outline: a job without a machine is asked for once per attempt: <change>, seen by the last sweep
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -237,12 +310,12 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   Scenario: a review at its last attempt says on its pull request that a person starts a new run
     Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 51 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
     When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
-    Then it runs "" again, and the pull request reads "failure: the model did not answer: GitHub runs it again no more, a person starts a new run"
+    Then it runs "" again, and the pull request reads "failure: a job got no answer: GitHub runs it again no more, a person starts a new run"
 
   Scenario: the first sweep ever looks at the thirty days GitHub runs a run again
     Given a run of "claude-review.yml" created at "2026-12-01T00:00:00Z" whose attempt 1 failed at "2026-12-01T01:00:00Z", saying "RATE_LIMIT"
     When the retry sweeps at "2026-12-20T05:17:00Z", the last sweep having run at ""
-    Then it runs "job 410" again, and the pull request reads "pending: the model did not answer: attempt 2 started"
+    Then it runs "job 410" again, and the pull request reads "pending: a job got no answer: attempt 2 started"
 
   Scenario Outline: a wait that would end after GitHub stops running the run is told to a person: <ended>
     Given a run of "claude-review.yml" created at "2026-12-01T00:00:00Z" whose attempt 9 failed at "<ended>", saying "RATE_LIMIT"
@@ -250,9 +323,9 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "" again, and the pull request reads "<wait>"
 
     Examples:
-      | ended                | wait                                                                                       |
-      | 2026-12-15T23:59:00Z | pending: the model did not answer: runs again after 2026-12-30T23:58:00Z                   |
-      | 2026-12-16T00:00:00Z | failure: the model did not answer: GitHub runs it again no more, a person starts a new run |
+      | ended                | wait                                                                                  |
+      | 2026-12-15T23:59:00Z | pending: a job got no answer: runs again after 2026-12-30T23:58:00Z                   |
+      | 2026-12-16T00:00:00Z | failure: a job got no answer: GitHub runs it again no more, a person starts a new run |
 
   Scenario: a cause that waits for nothing starts the run again as long as GitHub does, whatever a wait would last
     Given a run of "gate.yml" created at "2026-12-01T00:00:00Z" whose attempt 9 failed at "2026-12-20T00:00:00Z", saying "AUTH"
@@ -274,7 +347,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
     And 5000 runs of the month that failed for another reason
     When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
-    Then it runs "job 410" again, and the pull request reads "pending: the model did not answer: attempt 2 started"
+    Then it runs "job 410" again, and the pull request reads "pending: a job got no answer: attempt 2 started"
     And it looked into 1 runs, in fewer than 40 calls
 
   Scenario: a run GitHub refuses to run again holds back no other

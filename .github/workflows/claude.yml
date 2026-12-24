@@ -1,4 +1,7 @@
 name: Claude Code
+# The number of the issue, or of the pull request, on which Claude was asked: the retry starts a run again while that
+# one is open (scripts/ci_run_awaited.py).
+run-name: 'Claude Code for #${{ github.event.issue.number }}'
 
 # Two events only, both of which GitHub serves from the default branch whatever a pull request holds: a comment on
 # an issue or a pull request, and an issue opened or assigned. A review and a review comment are not among them:
@@ -190,6 +193,7 @@ jobs:
             .github/claude
             .github/claude-review
             .github/claude-security-review
+            rattle/tables
           sparse-checkout-cone-mode: false
       - name: Take the answer of the session
         if: needs.claude.outputs.answer != ''

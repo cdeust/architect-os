@@ -211,7 +211,19 @@ const PULLS: Record<string, PullCase> = {
     head: { 'a.ts': lines(40, 'a line') },
     renamed: { 'a.ts': 'a\u001b[1m.ts' },
   },
-  'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: true },
+  'has files GitHub refuses to list': { base: ONE, head: TWO, ghFails: 'gh: Not Found (HTTP 404)' },
+  'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: 'gh: HTTP 502' },
+  'is on a server that goes silent': {
+    base: ONE,
+    head: TWO,
+    gitFails:
+      'fatal: unable to access: Operation too slow. Less than 1 bytes/sec transferred the last 120 seconds',
+  },
+  'is on a server that refuses the token': {
+    base: ONE,
+    head: TWO,
+    gitFails: 'fatal: unable to access: The requested URL returned error: 403',
+  },
   'has a head its repository has lost': { base: ONE, head: TWO, headGone: true },
   'has another head than the one asked for': { base: ONE, head: TWO, heads: ['another'] },
   // Read before the diff, with the base, and after.
@@ -263,8 +275,8 @@ function scriptsWith(world: ArchitectWorld, changes: Change[]): string {
   const dir = join(root, 'scripts');
   for (const name of ['git', 'input', 'parts', 'shown'])
     cpSync(join(SCRIPTS, `ci_review_${name}.py`), join(dir, `ci_review_${name}.py`));
-  for (const name of ['.github/claude/decisions.py', 'rattle/tables/pull_review.tsv'])
-    cpSync(join(ROOT, name), join(root, name));
+  for (const name of ['.github/claude/decisions.py', '.github/claude/silence.py', 'rattle/tables'])
+    cpSync(join(ROOT, name), join(root, name), { recursive: true });
   for (const [name, from, to] of changes) {
     const text = readFileSync(join(dir, name), 'utf8');
     assert.equal(text.split(from).length, 2, `${name} does not hold once: ${from}`);
@@ -767,7 +779,16 @@ Then(
       Object.entries(env).filter(([, value]) => holds(value)),
       [['GIT_CONFIG_VALUE_0', `AUTHORIZATION: basic ${basic}`]],
     );
-    assert.equal(env['GIT_CONFIG_KEY_0'], `http.file://${input.server}/.extraheader`);
+    // And git gives up on a server that has gone silent, which no time given to the whole fetch could tell.
+    const settings = Array.from({ length: Number(env['GIT_CONFIG_COUNT']) }, (_, place) => [
+      env[`GIT_CONFIG_KEY_${place}`],
+      env[`GIT_CONFIG_VALUE_${place}`],
+    ]);
+    assert.deepEqual(settings, [
+      [`http.file://${input.server}/.extraheader`, `AUTHORIZATION: basic ${basic}`],
+      ['http.lowSpeedLimit', '1'],
+      ['http.lowSpeedTime', '120'],
+    ]);
   },
 );
 Then('git reads no configuration of the machine', function () {
@@ -869,12 +890,13 @@ Then(
   },
 );
 Then(
-  'the writer stops with the one line {string}, no traceback and no byte of the program that failed',
-  function (line: string) {
+  /^the writer stops with the one line "(.+)", no traceback and no byte of the program that failed, and (starts again|nothing starts it again)$/,
+  function (line: string, then: string) {
     const input = stored<Written>(this, 'input');
+    const again = then === 'starts again' ? '::notice title=No answer::GITHUB\n' : '';
     assert.deepEqual(
       [input.status, input.stdout, input.stderr],
-      [1, `::error title=Claude review input::${line}\n`, ''],
+      [1, `::error title=Claude review input::${line}\n${again}`, ''],
     );
     assert.equal(input.output, '', 'the job was told something of an input that was not written');
   },

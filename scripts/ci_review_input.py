@@ -58,7 +58,8 @@ must not receive silently (docs/design/journal/232.md). A file that git takes fo
 shown: that is a cut, unless it is an image or a font.
 
 A failure of `gh` or of `git` exits non-zero with one named line, `CI_REVIEW_GH_FAILED` or `CI_REVIEW_GIT_FAILED`,
-its exit code and no byte of its output: no traceback. Only the standard library.
+its exit code and no byte of its output: no traceback. For want of an answer it also writes the line that starts the
+job again (.github/claude/silence.py). Only the standard library.
 
 Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
@@ -89,6 +90,7 @@ _spec.loader.exec_module(shown_module)
 parts_module = shown_module.loaded("ci_review_parts", Path(__file__).with_name("ci_review_parts.py"))
 decisions, git_module = shown_module.decisions, shown_module.git_module
 controls, text_of = shown_module.controls, git_module.text_of
+silence = git_module.silence
 Failed, Change, Git = git_module.Failed, git_module.Change, git_module.Git
 
 Gh = Callable[[list[str]], str]
@@ -150,13 +152,15 @@ def binary(data: bytes) -> bool:
 
 def gh_api(args: list[str]) -> str:
     try:
-        done = subprocess.run(["gh", "api", *args], capture_output=True, timeout=GH_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
+        said = silence.answer_of(["gh", "api", *args], timeout=GH_TIMEOUT_SECONDS)
+    except silence.Unanswered as silent:
+        raise Failed("gh", -1 if silent.code is None else silent.code, silent=True) from None
+    except subprocess.CalledProcessError as refused:
+        raise Failed("gh", refused.returncode) from None
+    except OSError:
         raise Failed("gh", -1) from None
-    if done.returncode != 0:
-        raise Failed("gh", done.returncode)
     # A byte that is no text hides no other: a commit that holds one has not its form, a path is none of the diff.
-    return done.stdout.decode("utf-8", "replace")
+    return str(said, "utf-8", "replace")
 
 
 def pull_of(gh: Gh, repo: str, pr: int) -> tuple[str, str]:
@@ -181,7 +185,8 @@ def listed_files(gh: Gh, repo: str, pr: int) -> list[dict]:
             ".[] | {filename, previous_filename}",
         ]
     )
-    files = [json.loads(line) for line in text.splitlines() if line.strip()]
+    # A path can hold U+2028 or U+0085. jq writes them as they are, and splitlines() would end a line there.
+    files = [json.loads(line) for line in text.split("\n") if line.strip()]
     if any(not isinstance(file, dict) or not isinstance(file.get("filename"), str) for file in files):
         raise SystemExit("the files of the pull request do not have the documented shape")
     return files
@@ -310,6 +315,8 @@ def main() -> int:
     except Failed as failed:
         name = f"CI_REVIEW_{failed.program.upper()}_FAILED"
         print(f"::error title=Claude review input::{name}: {failed.program} exited {failed.code}")
+        if failed.silent:
+            print(silence.SILENCE)
         return 1
     given, cut = written.given(), written.cut()
     # `refused`: nothing of the pull request was given, so the job runs no model on this input and its run is no

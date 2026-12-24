@@ -7,12 +7,14 @@ import { ROOT } from '../steps/helpers.js';
 
 /**
  * scripts/ci_job_retry.py against a GitHub in memory: it lists the runs by branch, conclusion and period, at most
- * 1,000 for one search as GitHub does, and a job run again is one more attempt that starts at the time of the sweep.
+ * 1,000 for one search as GitHub does, gives each thing in the shape of its API through the filter that is asked of
+ * `gh`, refuses an address or a parameter it does not know, and a job run again is one more attempt that starts at the
+ * time of the sweep.
  */
 const DRIVER = `
 import json, os, re, subprocess, sys
 from datetime import datetime, timedelta
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote
 sys.path.insert(0, os.environ["SCRIPTS"])
 import ci_job_retry as retry
 
@@ -21,7 +23,12 @@ with open(os.environ["HUB"], encoding="utf-8") as held:
 calls, reran, waits = [], [], []
 RAN = {"conclusion": "failure", "runner_id": 7, "steps": ["Work"], "completed_at": "2026-12-20T00:59:00Z"}
 
-def as_given(job):
+def through(args, body):
+    """What gh writes of this answer."""
+    asked = ["jq", "-c", args[args.index("--jq") + 1]]
+    return subprocess.run(asked, input=json.dumps(body), capture_output=True, encoding="utf-8", check=True).stdout
+
+def job_as_given(job):
     """A job as GitHub gives it: its steps ended as it did, one stays open when its machine is lost, and one that no
     machine ran has none."""
     ended = [{"name": name, "conclusion": job["conclusion"]} for name in job.pop("steps")]
@@ -31,65 +38,94 @@ def as_given(job):
         job["steps"] = first + ended
     return job
 
+def run_as_given(run):
+    named = run["head_repository"]
+    return {**run, "status": "completed", "head_repository": {"full_name": named} if named else None}
+
+def pull_as_given(pull):
+    return {
+        "number": pull["number"], "state": pull["state"], "draft": pull["draft"], "created_at": pull["created_at"],
+        "head": {"sha": pull["head"], "ref": pull["branch"], "repo": {"full_name": pull["repo"]}},
+        "base": {"ref": pull["base"], "repo": {"full_name": pull["base_repo"]}},
+        "user": {"login": pull["author"], "id": pull["author_id"], "type": pull["author_type"]},
+        "author_association": pull["association"],
+    }
+
+def runs_like(query, file):
+    since, _, until = query["created"].removeprefix(">=").partition("..")
+    assert until or query["created"].startswith(">=")
+    return [
+        run for run in hub["runs"]
+        if hub.get("deaf") or run["conclusion"] == query.get("status", run["conclusion"])
+        if since <= run["created_at"] <= (until or "9999")
+        and query.get("branch", run["head_branch"]) == run["head_branch"]
+        and (file is None or run["path"] == ".github/workflows/" + file)
+    ]
+
+def started(what, run):
+    if run in hub["refused"]:
+        raise subprocess.CalledProcessError(1, "gh")
+    reran.append(what)
+    return ""
+
 def gh(args):
     calls.append(args[0])
-    path, _, asked = args[0].partition("?")
-    query = {name: values[0] for name, values in parse_qs(asked).items()}
-    path = path.removeprefix("repos/o/r/")
-    if path.endswith("rerun-failed-jobs"):
-        run = int(path.split("/")[2])
-        if run in hub["refused"]:
-            raise subprocess.CalledProcessError(1, "gh")
-        reran.append(run)
-        return ""
-    if path.endswith("/rerun"):
-        job = int(path.split("/")[2])
-        if job // 10 in hub["refused"]:
-            raise subprocess.CalledProcessError(1, "gh")
-        reran.append(f"job {job}")
-        return ""
-    if path.startswith("statuses/"):
-        fields = dict(part.split("=", 1) for part in args if "=" in part)
-        waits.append([path.split("/")[1], fields["state"], fields["description"]])
-        return ""
-    if path.endswith("/status"):
-        return "".join(json.dumps({"state": state}) for state in hub["waits"].get(path.split("/")[1], []))
-    if path.endswith("job-retry.yml/runs"):
-        return json.dumps({"created_at": hub["last"]}) if hub["last"] else ""
-    if path.endswith("/runs"):
-        file = path.split("/")[2] if "workflows" in path else None
-        since, until = query["created"].split("..")
-        found = [
-            run for run in hub["runs"]
-            if hub.get("deaf") or run["conclusion"] == query["status"]
-            if since <= run["created_at"] <= until
-            and query.get("branch", run["head_branch"]) == run["head_branch"]
-            and query.get("event", run["event"]) == run["event"]
-            and (file is None or run["path"].endswith("/" + file))
-        ]
-        if args[-1] == ".total_count":
-            return str(len(found))
-        return "\\n".join(json.dumps(run) for run in found[:1000])
-    if path.endswith("/jobs"):
-        run = int(path.split("/")[2])
+    path, _, asked = args[0].removeprefix("repos/o/r/").partition("?")
+    query = {name: values[0] for name, values in parse_qs(asked, strict_parsing=bool(asked)).items()}
+
+    def at(address, *names):
+        """The parts of the path when it is this address, asked with these parameters and no other."""
+        found = re.fullmatch(address, path)
+        return found if found and set(query) == set(names) else None
+
+    if "--method" in args:
+        if found := at(r"actions/runs/(\\d+)/rerun-failed-jobs"):
+            return started(int(found[1]), int(found[1]))
+        if found := at(r"actions/jobs/(\\d+)/rerun"):
+            return started("job " + found[1], int(found[1]) // 10)
+        if found := at(r"statuses/([0-9a-f]{40})"):
+            fields = dict(part.split("=", 1) for part in args if "=" in part)
+            waits.append([found[1], fields["state"], fields["description"]])
+            return ""
+    elif found := at(r"commits/([0-9a-f]{40})/status"):
+        said = [{"context": "Claude review wait", "state": state} for state in hub["waits"].get(found[1], [])]
+        return through(args, {"statuses": [{"context": "another check", "state": "pending"}, *said]})
+    elif at(r"actions/workflows/job-retry\\.yml/runs", "branch", "status", "per_page"):
+        return through(args, {"workflow_runs": [{"created_at": hub["last"]}] * bool(hub["last"])})
+    elif found := at(r"actions(?:/workflows/([\\w.-]+))?/runs", *{"created", "per_page", *query} & {"created", "per_page", "status", "branch"}):
+        runs = runs_like(query, found[1])
+        size = int(query["per_page"]) * (10 if "--paginate" in args else 1)
+        return through(args, {"total_count": len(runs), "workflow_runs": [run_as_given(run) for run in runs[:size]]})
+    elif found := at(r"actions/runs/(\\d+)"):
+        [run] = [run for run in hub["runs"] if run["id"] == int(found[1])]
+        return through(args, run_as_given(run))
+    elif at(r"actions/artifacts", "name", "per_page"):
+        filed = hub["filed"].get(query["name"], [])
+        return through(args, {"artifacts": [{"workflow_run": {"id": run}} for run in filed]})
+    elif found := at(r"actions/runs/(\\d+)/jobs", "filter", "per_page"):
+        run = int(found[1])
         # An earlier attempt is read with filter=all alone, and gives another id to the job of the same name.
         attempts = [(run * 10, hub["words"][str(run)])] + [(0, hub["before"])] * (query["filter"] == "all")
-        body = {"jobs": [
-            as_given({"id": first + place, "name": f"job {place}", **RAN, **hub["ended"].get(title, {})})
-            for first, jobs in attempts for place, (title, _) in enumerate(jobs)]}
-        asked = ["jq", "-c", args[args.index("--jq") + 1]]
-        return subprocess.run(asked, input=json.dumps(body), capture_output=True, text=True, check=True).stdout
-    if path.endswith("/annotations"):
-        job = int(path.split("/")[1])
+        return through(args, {"jobs": [
+            job_as_given({"id": first + place, "name": f"job {place}", **RAN, **hub["ended"].get(title, {})})
+            for first, jobs in attempts for place, (title, _) in enumerate(jobs)]})
+    elif found := at(r"check-runs/(\\d+)/annotations"):
+        job = int(found[1])
         title, word = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
-        return json.dumps({"title": title, "message": word}) if word else ""
-    if "/matching-refs/" in path:
-        begins = "refs/" + path.split("/matching-refs/")[1]
-        found = [{"ref": ref, "object": {"sha": sha}} for ref, sha in hub["refs"].items() if ref.startswith(begins)]
-        asked = ["jq", "-c", args[args.index("--jq") + 1]]
-        return subprocess.run(asked, input=json.dumps(found), capture_output=True, text=True, check=True).stdout
-    if path.endswith("/pulls"):
-        return "\\n".join(json.dumps(pull) for pull in hub["pulls"].get(path.split("/")[1], []))
+        return through(args, [{"title": title, "message": word, "annotation_level": "notice"}] * bool(word))
+    elif found := at(r"git/matching-refs/(heads/.+)"):
+        begins = "refs/" + unquote(found[1])
+        refs = [{"ref": ref, "object": {"sha": sha}} for ref, sha in hub["refs"].items() if ref.startswith(begins)]
+        return through(args, refs)
+    elif at(r"pulls", "state", "head", "per_page"):
+        pulls = [
+            pull for pull in hub["pulls"]
+            if pull["state"] == query["state"]
+            and f"{pull['repo'].partition('/')[0]}:{pull['branch']}" == query["head"]
+        ]
+        return through(args, [pull_as_given(pull) for pull in pulls])
+    elif found := at(r"issues/(\\d+)"):
+        return through(args, {"number": int(found[1]), "state": hub["issues"][found[1]]})
     raise SystemExit("no answer for " + args[0])
 
 def swept():
@@ -152,7 +188,11 @@ export interface Hub {
   before: [string, string][];
   /** By that title: how the job ended, when it is not a failure on a machine. */
   ended: Record<string, Ended>;
-  pulls: Record<string, object[]>;
+  pulls: ReturnType<typeof pullOf>[];
+  /** The state of each issue. */
+  issues: Record<string, string>;
+  /** By the name of an artifact: the runs that left one of that name. */
+  filed: Record<string, number[]>;
   waits: Record<string, string[]>;
   /** The commit of each branch. */
   refs: Record<string, string>;
@@ -185,7 +225,7 @@ export const runOf = (id: number, changed: Partial<Run> = {}): Run => ({
   head_sha: HEAD,
   ...changed,
 });
-export const pullOf = (changed: object = {}) => ({
+const PULL = {
   number: 7,
   state: 'open',
   draft: false,
@@ -199,8 +239,8 @@ export const pullOf = (changed: object = {}) => ({
   author_id: 1,
   author_type: 'User',
   association: 'OWNER',
-  ...changed,
-});
+};
+export const pullOf = (changed: Partial<typeof PULL> = {}) => ({ ...PULL, ...changed });
 
 /** What the driver prints: one sweep, or the hours of the sweeps that ran it again when the hub has a limit. */
 export function drive(hub: Hub & { limit?: number }): unknown {

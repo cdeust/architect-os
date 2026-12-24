@@ -17,25 +17,25 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Then the writer says to the job that the input is "<said>", in <parts> part
 
     Examples:
-      | situation                                                | said                                                 | parts |
-      | adds one file and removes another                        | complete                                             | 1     |
-      | adds an image whose bytes hold 0x1B and 0x9B             | complete                                             | 1     |
-      | removes a program whose bytes hold 0x1B and 0x9B         | complete                                             | 1     |
-      | adds a script with a NUL byte                            | complete                                             | 1     |
-      | adds a program whose bytes hold 0x1B and 0x9B            | 1 file of no known type not displayed                | 1     |
-      | adds a script with the name of an image                  | 1 file of no known type not displayed                | 1     |
-      | adds an image with the name of a script                  | 1 file of no known type not displayed                | 1     |
-      | adds an image that can be run                            | 1 file of no known type not displayed                | 1     |
-      | puts an image in the place of a script                   | 1 file of no known type not displayed                | 1     |
-      | puts a script in the place of an image                   | 1 file of no known type not displayed                | 1     |
-      | adds two such programs, and a file GitHub does not list  | the diff and the list of github differ in 1 file; 2 files of no known type not displayed | 1 |
-      | renames a file and changes a line of it                  | complete                                             | 1     |
-      | makes a link of a file                                   | complete                                             | 1     |
-      | moves a submodule to another commit                      | complete                                             | 1     |
-      | writes Czech, a symbol and CJK in its diff               | complete                                             | 1     |
-      | changes more files than GitHub lists                     | complete                                             | 1     |
-      | has a file GitHub does not list                          | the diff and the list of github differ in 1 file     | 1     |
-      | lacks two of the files GitHub lists                      | the diff and the list of github differ in 2 files    | 1     |
+      | situation                                               | said                                                                                     | parts |
+      | adds one file and removes another                       | complete                                                                                 | 1     |
+      | adds an image whose bytes hold 0x1B and 0x9B            | complete                                                                                 | 1     |
+      | removes a program whose bytes hold 0x1B and 0x9B        | complete                                                                                 | 1     |
+      | adds a script with a NUL byte                           | complete                                                                                 | 1     |
+      | adds a program whose bytes hold 0x1B and 0x9B           | 1 file of no known type not displayed                                                    | 1     |
+      | adds a script with the name of an image                 | 1 file of no known type not displayed                                                    | 1     |
+      | adds an image with the name of a script                 | 1 file of no known type not displayed                                                    | 1     |
+      | adds an image that can be run                           | 1 file of no known type not displayed                                                    | 1     |
+      | puts an image in the place of a script                  | 1 file of no known type not displayed                                                    | 1     |
+      | puts a script in the place of an image                  | 1 file of no known type not displayed                                                    | 1     |
+      | adds two such programs, and a file GitHub does not list | the diff and the list of github differ in 1 file; 2 files of no known type not displayed | 1     |
+      | renames a file and changes a line of it                 | complete                                                                                 | 1     |
+      | makes a link of a file                                  | complete                                                                                 | 1     |
+      | moves a submodule to another commit                     | complete                                                                                 | 1     |
+      | writes Czech, a symbol and CJK in its diff              | complete                                                                                 | 1     |
+      | changes more files than GitHub lists                    | complete                                                                                 | 1     |
+      | has a file GitHub does not list                         | the diff and the list of github differ in 1 file                                         | 1     |
+      | lacks two of the files GitHub lists                     | the diff and the list of github differ in 2 files                                        | 1     |
 
   Scenario Outline: a pull request that <situation> is given in <parts> parts, each line of it once
     GitHub presents no diff over 300 files or 20,000 lines, and one session reads about a million tokens. Neither is a
@@ -45,11 +45,11 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     And the parts hold every line of the diff once, with the number it has in its file, and name the files they hold
 
     Examples:
-      | situation                                                | parts |
-      | adds 1,200 files                                         | 3     |
-      | changes 60,000 lines of one file                         | 9     |
-      | ends a file larger than a part with no newline           | 2     |
-      | changes a line of 810 kilobytes                          | 2     |
+      | situation                                      | parts |
+      | adds 1,200 files                               | 3     |
+      | changes 60,000 lines of one file               | 9     |
+      | ends a file larger than a part with no newline | 2     |
+      | changes a line of 810 kilobytes                | 2     |
 
   Scenario Outline: a line too long to be read at once is written as several, when a pull request <situation>
     Claude Code gives nothing of a line past 25,000 tokens, whatever part of the file it is asked for. A change behind
@@ -86,10 +86,10 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Then no part is given, and the session is told "<refusal>"
 
     Examples:
-      | part     | situation                         | refusal                                |
-      | 2        | changes one file and adds another | the input of the review has one part   |
-      | 4        | adds 1,200 files                  | the input of the review has no such part |
-      | ../pr    | adds 1,200 files                  | the input of the review has no such part |
+      | part  | situation                         | refusal                                  |
+      | 2     | changes one file and adds another | the input of the review has one part     |
+      | 4     | adds 1,200 files                  | the input of the review has no such part |
+      | ../pr | adds 1,200 files                  | the input of the review has no such part |
 
   Scenario: no attribute a pull request writes hides a file from the diff
     A .gitattributes that names a file `-diff` or `binary` makes git, and GitHub, say of it that binary files differ.
@@ -105,17 +105,17 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Then the diff says of "<file>": "<note>", and holds "<line>"
 
     Examples:
-      | situation                                                 | file  | note                                          | line        |
-      | adds a script with a NUL byte                             | a.sh  | each NUL byte of this file is written ␀ here  | +run evil   |
-      | adds a file with a NUL byte that git does not look for    | a.ts  | each NUL byte of this file is written ␀ here  | +run evil   |
-      | adds a script in another encoding                         | a.ps1 | each NUL byte of this file is written ␀ here  | +r␀u␀n␀ ␀e␀v␀i␀l␀ |
-      | makes a link of a script with a NUL byte                  | a.sh  | each NUL byte of this file is written ␀ here  | -run evil   |
-      | renames a script with a NUL byte and changes a line of it | a.sh  | the bytes of this file are shown as text      | +run evil   |
-      | changes a line far from the NUL byte of a script          | a.sh  | the bytes of this file are shown as text      | +run evil   |
-      | removes a script with a NUL byte                          | a.sh  | each NUL byte of this file is written ␀ here  | -run evil   |
-      | adds an image whose bytes hold 0x1B and 0x9B              | a.png | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files /dev/null and b/a.png differ |
-      | changes an image                                          | a.PNG | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files a/a.PNG and b/a.PNG differ |
-      | removes a program whose bytes hold 0x1B and 0x9B          | a.bin | NOT SHOWN: the pull request removes this file, and the default branch has it | Binary files a/a.bin and /dev/null differ |
+      | situation                                                 | file  | note                                                                                                          | line                                      |
+      | adds a script with a NUL byte                             | a.sh  | each NUL byte of this file is written ␀ here                                                                  | +run evil                                 |
+      | adds a file with a NUL byte that git does not look for    | a.ts  | each NUL byte of this file is written ␀ here                                                                  | +run evil                                 |
+      | adds a script in another encoding                         | a.ps1 | each NUL byte of this file is written ␀ here                                                                  | +r␀u␀n␀ ␀e␀v␀i␀l␀                         |
+      | makes a link of a script with a NUL byte                  | a.sh  | each NUL byte of this file is written ␀ here                                                                  | -run evil                                 |
+      | renames a script with a NUL byte and changes a line of it | a.sh  | the bytes of this file are shown as text                                                                      | +run evil                                 |
+      | changes a line far from the NUL byte of a script          | a.sh  | the bytes of this file are shown as text                                                                      | +run evil                                 |
+      | removes a script with a NUL byte                          | a.sh  | each NUL byte of this file is written ␀ here                                                                  | -run evil                                 |
+      | adds an image whose bytes hold 0x1B and 0x9B              | a.png | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read                    | Binary files /dev/null and b/a.png differ |
+      | changes an image                                          | a.PNG | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read                    | Binary files a/a.PNG and b/a.PNG differ   |
+      | removes a program whose bytes hold 0x1B and 0x9B          | a.bin | NOT SHOWN: the pull request removes this file, and the default branch has it                                  | Binary files a/a.bin and /dev/null differ |
       | adds a program whose bytes hold 0x1B and 0x9B             | a.bin | NOT READ: a file of no known type, with terminal control characters among its bytes; the review blocks for it | Binary files /dev/null and b/a.bin differ |
 
   Scenario: a thousand files that git does not show cost no more calls than one
@@ -136,27 +136,27 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Then a copy of the writer <kind> does not pass for the pull request that "<situation>"
 
     Examples:
-      | kind                                                  | situation                                      |
-      | that says nothing to the job                          | has a file GitHub does not list                |
-      | that always says the input is complete                | has a file GitHub does not list                |
-      | that does not hold the diff against the list          | lacks two of the files GitHub lists            |
-      | that starts the diff at the tip of the base           | changes one file and adds another              |
-      | that reads the attributes of the head                 | hides a file behind an attribute               |
-      | that numbers each piece of a hunk from its start      | changes 60,000 lines of one file               |
-      | that loses the line it cuts at                        | changes 60,000 lines of one file               |
-      | that parts a line from what is said of its end        | ends a file larger than a part with no newline |
-      | that leaves a line as long as it is                   | adds a line of 60 kilobytes                    |
-      | that cuts a character in two                          | adds a line of 60 kilobytes                    |
-      | that never parts a long line                          | changes a line of 810 kilobytes                |
-      | that says nothing of the lines it writes as several   | adds a line of 60 kilobytes                    |
-      | that gives the first part alone                       | adds 1,200 files                               |
-      | that counts no file nobody reads                      | adds a program whose bytes hold 0x1B and 0x9B  |
-      | that knows an image by its name                       | adds a script with the name of an image        |
-      | that knows an image by its first bytes                | adds an image with the name of a script        |
-      | that knows an image by one of its versions            | puts an image in the place of a script         |
-      | that lets an image be run                             | adds an image that can be run                  |
-      | that says nothing of what it leaves out               | adds an image whose bytes hold 0x1B and 0x9B   |
-      | that leaves a NUL byte in the diff                    | adds a script with a NUL byte                  |
+      | kind                                                | situation                                      |
+      | that says nothing to the job                        | has a file GitHub does not list                |
+      | that always says the input is complete              | has a file GitHub does not list                |
+      | that does not hold the diff against the list        | lacks two of the files GitHub lists            |
+      | that starts the diff at the tip of the base         | changes one file and adds another              |
+      | that reads the attributes of the head               | hides a file behind an attribute               |
+      | that numbers each piece of a hunk from its start    | changes 60,000 lines of one file               |
+      | that loses the line it cuts at                      | changes 60,000 lines of one file               |
+      | that parts a line from what is said of its end      | ends a file larger than a part with no newline |
+      | that leaves a line as long as it is                 | adds a line of 60 kilobytes                    |
+      | that cuts a character in two                        | adds a line of 60 kilobytes                    |
+      | that never parts a long line                        | changes a line of 810 kilobytes                |
+      | that says nothing of the lines it writes as several | adds a line of 60 kilobytes                    |
+      | that gives the first part alone                     | adds 1,200 files                               |
+      | that counts no file nobody reads                    | adds a program whose bytes hold 0x1B and 0x9B  |
+      | that knows an image by its name                     | adds a script with the name of an image        |
+      | that knows an image by its first bytes              | adds an image with the name of a script        |
+      | that knows an image by one of its versions          | puts an image in the place of a script         |
+      | that lets an image be run                           | adds an image that can be run                  |
+      | that says nothing of what it leaves out             | adds an image whose bytes hold 0x1B and 0x9B   |
+      | that leaves a NUL byte in the diff                  | adds a script with a NUL byte                  |
 
   Scenario: the writer of the input fails when the job gives it no file for its outputs
     When the input of a review is written for a pull request that "is written where the job reads no output"
@@ -220,21 +220,24 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Then the writer gives nothing of that pull request, says why, and the job is told it is refused
 
     Examples:
-      | situation                                                           |
-      | carries terminal control bytes in its diff                          |
-      | carries the C1 control CSI, U+009B, in its diff                     |
+      | situation                                                               |
+      | carries terminal control bytes in its diff                              |
+      | carries the C1 control CSI, U+009B, in its diff                         |
       | carries terminal control bytes in a line it leaves of a file it changes |
-      | names a file with a terminal control byte                           |
-      | renames a file whose name held a terminal control byte              |
+      | names a file with a terminal control byte                               |
+      | renames a file whose name held a terminal control byte                  |
 
   Scenario Outline: the writer stops with a named line when <program> fails
     When the input of a review is written for a pull request that "<situation>"
-    Then the writer stops with the one line "<line>", no traceback and no byte of the program that failed
+    Then the writer stops with the one line "<line>", no traceback and no byte of the program that failed, and <then>
 
     Examples:
-      | program | situation                            | line                                        |
-      | GitHub  | has files GitHub fails to list       | CI_REVIEW_GH_FAILED: gh exited 1            |
-      | git     | has a head its repository has lost   | CI_REVIEW_GIT_FAILED: git exited 128        |
+      | program | situation                             | line                                 | then                    |
+      | GitHub  | has files GitHub fails to list        | CI_REVIEW_GH_FAILED: gh exited 1     | starts again            |
+      | GitHub  | has files GitHub refuses to list      | CI_REVIEW_GH_FAILED: gh exited 1     | nothing starts it again |
+      | git     | has a head its repository has lost    | CI_REVIEW_GIT_FAILED: git exited 128 | nothing starts it again |
+      | git     | is on a server that goes silent       | CI_REVIEW_GIT_FAILED: git exited 1   | starts again            |
+      | git     | is on a server that refuses the token | CI_REVIEW_GIT_FAILED: git exited 1   | nothing starts it again |
 
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"

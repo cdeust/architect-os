@@ -16,12 +16,20 @@ Source: https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset
 from __future__ import annotations
 
 import difflib
+import importlib.util
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+# Python runs this file with -I, which keeps its directory off the import path.
+_spec = importlib.util.spec_from_file_location(
+    "silence", Path(__file__).resolve().parents[1] / ".github" / "claude" / "silence.py"
+)
+assert _spec is not None and _spec.loader is not None
+silence = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(silence)
 
 FILES = Path(__file__).resolve().parents[1] / "docs" / "design"
 # What the owner decides of a ruleset. GitHub adds its number, its dates and its links.
@@ -32,15 +40,7 @@ GH_TIMEOUT_SECONDS = 60
 
 
 def gh_api(*args: str) -> str:
-    done = subprocess.run(
-        ["gh", "api", *args],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-        timeout=GH_TIMEOUT_SECONDS,
-    )
-    return done.stdout
+    return str(silence.answer_of(["gh", "api", *args], timeout=GH_TIMEOUT_SECONDS), "utf-8", "replace")
 
 
 def unordered(value: Any) -> Any:
@@ -69,7 +69,7 @@ def difference(repo: str, held: dict[str, Any], numbers: list[int]) -> tuple[str
     return f"rules/{numbers[0]}", list(lines)
 
 
-def main() -> int:
+def compared() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     listed = gh_api(
         f"repos/{repo}/rulesets?includes_parents=false&per_page=100",
@@ -77,7 +77,8 @@ def main() -> int:
         "--jq",
         ".[] | [.id, .name, .target]",
     )
-    applied = [json.loads(line) for line in listed.splitlines()]
+    # A name can hold U+2028 or U+0085. jq writes them as they are, and splitlines() would end a line there.
+    applied = [json.loads(line) for line in listed.split("\n") if line]
     different = False
     for file in sorted(FILES.glob("ruleset-*.json")):
         held = json.loads(file.read_text(encoding="utf-8"))
@@ -91,6 +92,15 @@ def main() -> int:
         print(f"::error title=The ruleset {held['name']} is not the one of {file.name}::{where}")
         print("\n".join(lines))
     return int(different)
+
+
+def main() -> int:
+    try:
+        return compared()
+    except silence.Unanswered as silent:
+        print(f"::error title=The rulesets of GitHub were not read::{silent}")
+        print(silence.SILENCE)
+        return 1
 
 
 if __name__ == "__main__":

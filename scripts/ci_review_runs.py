@@ -8,14 +8,14 @@ branch writes it (`run-name`) from the head branch and the head commit of the re
 GitHub gives in the event. A run counts as a review only when GitHub says four things of it that no pull request
 writes: the path of its workflow file, the event `workflow_run`, the branch `main`, and that title.
 
-The budget (ci_review_budget.py) and the retry (ci_job_retry.py) import this file by its path; the resolver of
+The budget (ci_review_budget.py) and the retry (ci_run_awaited.py) import this file by its path; the resolver of
 pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is held equal to it by a scenario
 (features/descriptive/review-from-main.feature).
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository
 https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run
-https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 """
 
 from __future__ import annotations
@@ -23,19 +23,20 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-# Python runs the readers of this file with -I, which leaves no directory where `import` looks: the reader of the proved
-# decisions is loaded by its path.
+# Python runs the readers of this file with -I, which leaves no directory where `import` looks: what tells a refusal of
+# GitHub from a silence is loaded by its path, with the reader of the proved decisions.
 _spec = importlib.util.spec_from_file_location(
-    "decisions", Path(__file__).resolve().parents[1] / ".github" / "claude" / "decisions.py"
+    "silence", Path(__file__).resolve().parents[1] / ".github" / "claude" / "silence.py"
 )
 assert _spec is not None and _spec.loader is not None
-decisions = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(decisions)
+silence = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(silence)
+decisions = silence.decisions
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -70,7 +71,7 @@ REVIEWS: dict[str, Record] = {
 # granted by the owner. Every other value (CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, or a
 # value GitHub adds later) starts no review: a maintainer opens the pull request from his own branch instead.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
-# source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+# source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # The delivery App of this repository, to whose pull requests GitHub gives the association NONE. Its key sits in the
 # environment `delivery`, which jobs of the default branch alone enter: the App opens a pull request into main for the
@@ -82,8 +83,9 @@ DELIVERY_APP = {"login": "aos-livraison-cdeust[bot]", "id": 366754102, "type": "
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
 SHA = re.compile(r"[0-9a-f]{40}")
-# A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
-BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+# A branch name holds no space and no control character of ASCII, and any other one of Unicode it can hold
+# (git check-ref-format), so the two values of a title are read back without doubt.
+BOUND = re.compile(r"(?P<branch>[^\x00-\x20\x7f]+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: operational bound on one `gh api` call, far above its usual second.
@@ -96,19 +98,13 @@ class RunsError(ValueError):
 
 def gh_api(args: list[str]) -> str:
     """The answer of GitHub. A byte of it that is no text hides no other (docs/design/journal/445.md)."""
-    done = subprocess.run(
-        ["gh", "api", *args],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-        timeout=GH_TIMEOUT_SECONDS,
-    )
-    return done.stdout
+    said = silence.answer_of(["gh", "api", *args], timeout=GH_TIMEOUT_SECONDS)
+    return str(said, "utf-8", "replace")
 
 
 def rows(text: str) -> list[Record]:
-    found = [json.loads(line) for line in text.splitlines() if line.strip()]
+    # A title can hold U+2028 or U+0085. jq writes them as they are, and splitlines() would end a line there.
+    found = [json.loads(line) for line in text.split("\n") if line.strip()]
     if any(not isinstance(row, dict) for row in found):
         raise RunsError("protocol")
     return found
@@ -121,6 +117,11 @@ def bound_to(file: str, title: Any) -> tuple[str, str] | None:
         return None
     match = BOUND.fullmatch(title[len(prefix) :])
     return (match["branch"], match["head"]) if match else None
+
+
+def same_call(file: str, run: Record, branch: str, head: str) -> bool:
+    """True when a run of this review spent the call that a request for this head of this branch would spend."""
+    return bool(run["head"] == head if REVIEWS[file]["once"] == "head" else run["branch"] == branch)
 
 
 def filed(file: str, of: str | int) -> str:
@@ -139,7 +140,8 @@ def review_runs(gh: Gh, repo: str, file: str, of: str | int) -> list[Record]:
     ids = {row.get("run") for row in rows(gh([where, "--paginate", "--jq", ".artifacts[] | {run: .workflow_run.id}"]))}
     if any(type(run_id) is not int for run_id in ids):
         raise RunsError("protocol")
-    fields = "{id, status, conclusion, run_attempt, created_at, event, path, head_branch, display_title}"
+    fields = "{id, status, conclusion, run_attempt, created_at, event, path, head_branch, display_title, "
+    fields += "head_repository: .head_repository.full_name}"
     found = []
     for run_id in sorted(ids):
         for run in rows(gh([f"repos/{repo}/actions/runs/{run_id}", "--jq", fields])):
@@ -162,26 +164,32 @@ def trusted(pull: Record) -> bool:
     return pull.get("association") in TRUSTED or author == DELIVERY_APP
 
 
-def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The open pull request of this repository into the default branch whose head is this commit, or None.
+def open_pulls(owner: str, branch: str) -> str:
+    """Where GitHub gives the pull requests that are open from this branch of this owner: one at most into each branch.
+    Of a commit it gives those of every branch that has it, and who may write here can make another."""
+    return f"pulls?state=open&head={owner}:{quote(branch, safe='')}&per_page={PER_PAGE}"
+
+
+def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
+    """The pull request that is open from this branch of this repository into the default one, on this commit, or None.
 
     The trust rule of the reviews, in one place: a head in this repository, never a fork; an author the repository
-    trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
-    head is not counted, so it can neither get a review nor take one from a trusted pull request. None too when two
-    trusted pull requests share the head: the review would not know which one it speaks of.
+    trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. GitHub takes one open pull request from a
+    branch into another, so the branch says which one is meant when several have this commit.
     """
-    if not isinstance(head, str) or not SHA.fullmatch(head):
+    if not isinstance(head, str) or not SHA.fullmatch(head) or not branch:
         raise RunsError("protocol")
     jq = (
         ".[] | {number, state, draft, created_at, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, author_id: .user.id, author_type: .user.type, association: .author_association}"
     )
-    text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    text = gh([f"repos/{repo}/{open_pulls(repo.partition('/')[0], branch)}", "--paginate", "--jq", jq])
     pulls = [
         pull
         for pull in rows(text)
         if pull.get("state") == "open"
+        and pull.get("branch") == branch
         and pull.get("head") == head
         and pull.get("repo") == repo
         and pull.get("base") == MAIN
@@ -194,8 +202,6 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     if pull.get("draft") is not False or pull.get("author") == "dependabot[bot]":
         return None
     if type(pull.get("number")) is not int or not isinstance(pull.get("created_at"), str):
-        raise RunsError("protocol")
-    if not isinstance(pull.get("branch"), str):
         raise RunsError("protocol")
     return pull
 

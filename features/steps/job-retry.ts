@@ -9,6 +9,13 @@ import { Given, Then, When } from './helpers.js';
 const hubOf = (world: ArchitectWorld) => world.state['hub'] as Hub;
 const sweptOf = (world: ArchitectWorld) => world.state['swept'] as Swept;
 
+/** The title a workflow gives to its run, where it gives one. */
+const TITLES: Record<string, string> = {
+  'claude-review.yml': `PR Review feature ${HEAD}`,
+  'claude.yml': 'Claude Code for #7',
+  'loop-stage.yml': `Loop stage step/one ${HEAD}`,
+};
+
 Given(
   'a run of {string} created at {string} whose attempt {int} failed at {string}, saying {string}',
   function (
@@ -24,7 +31,7 @@ Given(
       run_attempt: attempt,
       created_at: created,
       updated_at: ended,
-      display_title: file === 'claude-review.yml' ? `PR Review feature ${HEAD}` : 'a title',
+      display_title: TITLES[file] ?? 'a title',
     });
     this.state['hub'] = {
       now: '',
@@ -33,11 +40,20 @@ Given(
       words: { 41: [[FAILURE, word]] },
       before: [],
       ended: ENDED,
-      pulls: { [HEAD]: [pullOf()] },
+      pulls: [pullOf()],
+      issues: { 7: 'open' },
+      filed: { [`claude-review-of-${HEAD}`]: [41] },
       waits: {},
-      refs: { 'refs/heads/main': 'c'.repeat(40) },
+      refs: { 'refs/heads/main': 'c'.repeat(40), 'refs/heads/step/one': HEAD },
       refused: [],
     } satisfies Hub;
+  },
+);
+
+Given(
+  'one of its jobs says {string} and {string}',
+  function (this: ArchitectWorld, title: string, word: string) {
+    hubOf(this).words['41'] = [[title, word]];
   },
 );
 

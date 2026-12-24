@@ -6,7 +6,8 @@ thousand a job may make in an hour. So git reads the change: the commits compare
 into a bare repository outside the checkout. No attribute of the pull request is read, so no `.gitattributes` hides a
 file from the diff. What git itself does not show, because it takes a file for binary, is ci_review_shown.py's.
 
-A failure of git keeps the program and its exit code, and no byte of its output. Only the standard library.
+A failure of git keeps the program, its exit code and whether a server answered it, and no byte of its output. Only the
+standard library.
 
 Sources: https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits
 https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
@@ -15,11 +16,20 @@ https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 from __future__ import annotations
 
 import base64
+import importlib.util
 import os
 import re
 import subprocess
 from pathlib import Path
 from typing import NamedTuple
+
+# Python runs the readers of this file with -I, which leaves no directory where `import` looks.
+_spec = importlib.util.spec_from_file_location(
+    "silence", Path(__file__).resolve().parents[1] / ".github" / "claude" / "silence.py"
+)
+assert _spec is not None and _spec.loader is not None
+silence = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(silence)
 
 # source: git's object model: the mode of a file that no one may run, of a submodule, of the side of a diff without the
 # file, and the tree that holds nothing.
@@ -27,15 +37,20 @@ FILE_MODE = "100644"
 SUBMODULE_MODE = "160000"
 ABSENT_MODE = "000000"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# A server that sends less than a byte a second for as long as one call of `gh` may take has gone silent, and git ends
+# there. No time is set for an answer that comes, however long it is.
+# source: https://git-scm.com/docs/git-config, `http.lowSpeedLimit` (bytes a second) and `http.lowSpeedTime`
+LOW_SPEED = {"http.lowSpeedLimit": "1", "http.lowSpeedTime": "120"}
 
 
 class Failed(Exception):
-    """gh or git failed; only the program and its exit code are kept."""
+    """gh or git failed; only the program, its exit code and whether it is for want of an answer are kept."""
 
-    def __init__(self, program: str, code: int) -> None:
+    def __init__(self, program: str, code: int, silent: bool = False) -> None:
         super().__init__(program, code)
         self.program = program
         self.code = code
+        self.silent = silent
 
 
 class Change(NamedTuple):
@@ -78,18 +93,17 @@ class Git:
         except OSError:
             raise Failed("git", -1) from None
         if done.returncode != 0:
-            raise Failed("git", done.returncode)
+            raise Failed("git", done.returncode, silence.no_service(done.stderr.decode("utf-8", "replace")))
         return done.stdout
 
     def fetch(self, server: str, repo: str, token: str, commits: list[str]) -> None:
         """The commits with their files and without their history. The token goes by the environment, as a header."""
         basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-        header = {
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": f"http.{server}/.extraheader",
-            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
-        }
-        self.run("fetch", "--quiet", "--no-tags", "--depth=1", f"{server}/{repo}", *commits, **header)
+        settings = {f"http.{server}/.extraheader": f"AUTHORIZATION: basic {basic}", **LOW_SPEED}
+        given = {"GIT_CONFIG_COUNT": str(len(settings))}
+        for place, (key, value) in enumerate(settings.items()):
+            given |= {f"GIT_CONFIG_KEY_{place}": key, f"GIT_CONFIG_VALUE_{place}": value}
+        self.run("fetch", "--quiet", "--no-tags", "--depth=1", f"{server}/{repo}", *commits, **given)
 
     def changes(self, base: str, head: str) -> list[Change]:
         """The files that differ, in the order of the diff."""

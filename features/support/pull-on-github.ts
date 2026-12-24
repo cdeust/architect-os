@@ -22,8 +22,10 @@ export interface PullCase {
   listed?: string[];
   /** The heads GitHub says, one read after the other, when they are not the one asked for: `head`, or another commit. */
   heads?: ('head' | 'another')[];
-  /** `gh` fails when it is asked for the list of the files. */
-  ghFails?: true;
+  /** What `gh` says when it is asked for the list of the files, and fails. */
+  ghFails?: string;
+  /** What `git` says when it is asked for the commits, and fails. */
+  gitFails?: string;
   /** The repository no longer has the head. */
   headGone?: true;
   env?: Record<string, string>;
@@ -155,9 +157,10 @@ with open(table) as file:
     answers = json.load(file)
 args = sys.argv[1:]
 endpoint = next(arg for arg in args if arg.startswith("repos/"))
-held = answers.get(endpoint, "fails")
-if args[0] != "api" or held == "fails":
-    sys.exit("gh: HTTP 502 \\u001b[31m" + endpoint)
+held = answers[endpoint]
+if isinstance(held, str):
+    sys.exit(held + " \\u001b[31m" + endpoint)
+assert args[0] == "api"
 body = held.pop(0) if len(held) > 1 else held[0]
 with open(table, "w") as file:
     json.dump(answers, file)
@@ -170,6 +173,13 @@ const WATCHED_GIT = (real: string): string => `#!/usr/bin/env python3
 import json, os, sys
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "git.log"), "a") as file:
     file.write(json.dumps({"args": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
+os.execv(${JSON.stringify(real)}, ["git", *sys.argv[1:]])
+`;
+/** The `git` of the machine, whose server answers so. */
+const FAILING_GIT = (real: string, said: string): string => `#!/usr/bin/env python3
+import os, sys
+if "fetch" in sys.argv:
+    sys.exit(${JSON.stringify(said)})
 os.execv(${JSON.stringify(real)}, ["git", *sys.argv[1:]])
 `;
 
@@ -202,13 +212,15 @@ export function runWriterFor(dir: string, server: string, given: PullCase, scrip
     join(bin, 'answers.json'),
     JSON.stringify({
       'repos/o/r/pulls/7': said,
-      'repos/o/r/pulls/7/files?per_page=100': given.ghFails ? 'fails' : [listOf(given)],
+      'repos/o/r/pulls/7/files?per_page=100': given.ghFails ?? [listOf(given)],
       [`repos/o/r/compare/${tip}...${head}?per_page=1`]: [{ merge_base_commit: { sha: base } }],
     }),
   );
   writeFileSync(join(bin, 'gh'), GH);
-  const programs = given.watched ? ['gh', 'git'] : ['gh'];
-  if (given.watched) writeFileSync(join(bin, 'git'), WATCHED_GIT(programOf('git')));
+  const { gitFails, watched } = given;
+  const programs = watched || gitFails !== undefined ? ['gh', 'git'] : ['gh'];
+  if (watched) writeFileSync(join(bin, 'git'), WATCHED_GIT(programOf('git')));
+  if (gitFails !== undefined) writeFileSync(join(bin, 'git'), FAILING_GIT(programOf('git'), gitFails));
   for (const program of programs) chmodSync(join(bin, program), 0o755);
   const { status, stdout, stderr } = spawnSync('python3', ['-I', join(scripts, 'ci_review_input.py')], {
     cwd: dir,

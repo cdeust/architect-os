@@ -68,10 +68,11 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
       Then that copy of the workflows of the gate is refused: "<refusal>"
 
       Examples:
-        | fault                                             | refusal                                                                    |
-        | gate.yml gains an environment above its jobs      | gate.yml holds other keys than name, on, concurrency, permissions and jobs |
-        | gate-push.yml gains an environment above its jobs | gate-push.yml holds other keys than name, on, permissions and jobs         |
-        | gate.yml widens its permissions                   | the permissions of gate-push.yml are not those of gate.yml                 |
+        | fault                                                | refusal                                                                              |
+        | gate.yml gains an environment above its jobs         | gate.yml holds other keys than name, run-name, on, concurrency, permissions and jobs |
+        | gate.yml titles its runs with the pull request alone | gate.yml does not title its runs with the number of their pull request               |
+        | gate-push.yml gains an environment above its jobs    | gate-push.yml holds other keys than name, on, permissions and jobs                   |
+        | gate.yml widens its permissions                      | the permissions of gate-push.yml are not those of gate.yml                           |
 
   Rule: the push entry, the jobs of the gate and the lane workflow declare no concurrency key, at workflow level nor on a job
 

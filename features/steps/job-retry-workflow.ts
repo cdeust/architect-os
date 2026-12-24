@@ -65,6 +65,88 @@ print(json.dumps({"known": sorted(retry.asking_steps()), "taken": taken}))`;
   },
 );
 
+/** What the function of scripts/ci_run_awaited.py that this Python calls gives. */
+function awaitedSays(expression: string, given: unknown): unknown {
+  const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_run_awaited as retry
+given = json.loads(sys.argv[2])
+print(json.dumps(${expression}))`;
+  const operands = [join(ROOT, 'scripts'), JSON.stringify(given)];
+  const run = spawnSync('python3', ['-B', '-c', driver, ...operands], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout);
+}
+
+/** The `run-name` of a workflow, with what GitHub gives in the event in the place of each expression. */
+function titled(file: string, github: object): string {
+  const { 'run-name': name } = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
+    'run-name': string;
+  };
+  return name.replace(/\$\{\{ github\.([a-z_.]+) \}\}/g, (_, path: string) =>
+    String(path.split('.').reduce<unknown>((held, key) => (held as Record<string, unknown>)[key], github)),
+  );
+}
+
+Then('the title of a run of each workflow is the one that the retry reads', function () {
+  const head = 'a'.repeat(40);
+  const pull_request = { number: 12, title: 'gate of #13: a title' };
+  const workflow_run = { head_branch: 'step/#1', head_sha: head };
+  const github = { event: { pull_request, issue: { number: 14 }, workflow_run } };
+  const read: [string, string, unknown][] = [
+    ['gate.yml', 'retry.number_of(given)', 12],
+    ['claude.yml', 'retry.ASKED.fullmatch(given["display_title"]).groups()', ['14']],
+    [
+      'loop-stage.yml',
+      'retry.runs_module.BOUND.fullmatch(given["display_title"].removeprefix(retry.STAGED)).groups()',
+      ['step/#1', head],
+    ],
+    ['claude-review.yml', 'retry.review_of(given)', ['step/#1', head]],
+    ['claude-security-review.yml', 'retry.review_of(given)', ['step/#1', head]],
+  ];
+  for (const [file, expression, expected] of read) {
+    const run = {
+      path: `.github/workflows/${file}`,
+      event: 'workflow_run',
+      display_title: titled(file, github),
+    };
+    assert.deepEqual(awaitedSays(expression, run), expected, file);
+  }
+  // Every workflow that names its runs, and the constant by which the retry knows each file.
+  const named = readdirSync(join(ROOT, '.github/workflows')).filter((file) =>
+    /^run-name:/m.test(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')),
+  );
+  assert.deepEqual(read.map(([file]) => file).sort(), named.sort());
+  assert.deepEqual(
+    awaitedSays('[retry.GATE, retry.REQUESTS, retry.STAGES, *retry.runs_module.REVIEWS]', {}),
+    [...read.map(([file]) => file)],
+  );
+});
+
+Then('the retry knows each workflow whose newer run cancels the older one', function () {
+  const directory = join(ROOT, '.github/workflows');
+  type Held = { concurrency?: { group: string; 'cancel-in-progress'?: unknown } };
+  const held = readdirSync(directory).map((file) => {
+    const whole = parse(readFileSync(join(directory, file), 'utf8')) as Held & { jobs: Record<string, Held> };
+    return { file, whole, jobs: Object.values(whole.jobs) };
+  });
+  const cancels = ({ concurrency }: Held) =>
+    ![undefined, false].includes(concurrency?.['cancel-in-progress'] as false);
+  // A group of the pull request, by its number: what the retry asks of GitHub, by the branch, holds each of its runs.
+  const cancelling = held.filter(({ whole }) => cancels(whole));
+  assert.deepEqual(
+    cancelling.map(({ file, whole }) => [file, whole.concurrency]),
+    [['gate.yml', { group: 'gate-pr-${{ github.event.pull_request.number }}', 'cancel-in-progress': true }]],
+  );
+  assert.deepEqual(
+    held.filter(({ jobs }) => jobs.some(cancels)).map(({ file }) => file),
+    [],
+  );
+  const known = awaitedSays(
+    'sorted(file.name for file in retry.WORKFLOWS.glob("*.yml") if retry.CANCELS.search(file.read_text("utf-8")))',
+    {},
+  );
+  assert.deepEqual(known, ['gate.yml']);
+});
+
 Then('every job that calls the model says why it failed, by the one program that names it', function () {
   const directory = join(ROOT, '.github/workflows');
   const jobs = readdirSync(directory).flatMap((file) => {
@@ -137,7 +219,14 @@ function assertRetryWorkflow(text: string): void {
   );
   assert.deepEqual(
     doc.jobs['retry']?.permissions,
-    { contents: 'read', actions: 'write', checks: 'read', 'pull-requests': 'read', statuses: 'write' },
+    {
+      contents: 'read',
+      actions: 'write',
+      checks: 'read',
+      'pull-requests': 'read',
+      issues: 'read',
+      statuses: 'write',
+    },
     'the retry has other permissions',
   );
   assert.ok(!text.includes('secrets.'), 'the retry uses a secret');

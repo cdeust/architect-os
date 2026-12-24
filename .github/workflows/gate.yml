@@ -11,6 +11,10 @@
 # of each name, which runs whatever the called jobs did and is green only when GitHub says that the verdict job of the
 # called file succeeded. They judge nothing and sign nothing: the receipt of the run is what the resolver believes.
 name: gate
+# The number of the pull request, which GitHub gives nowhere else in what it says of a run whose gate is a file of main:
+# scripts/ci_run_awaited.py tells by it the runs of two pull requests of one branch. The author of the branch can write
+# this line, and it changes only whether his own runs start again: the receipt has the number that the merge believes.
+run-name: 'gate of #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}'
 
 on:
   pull_request:

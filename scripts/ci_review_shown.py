@@ -42,8 +42,8 @@ def loaded(name: str, file: Path) -> Any:
 
 
 HERE = Path(__file__).resolve().parent
-decisions = loaded("decisions", HERE.parent / ".github" / "claude" / "decisions.py")
 git_module = loaded("ci_review_git", HERE / "ci_review_git.py")
+decisions = git_module.silence.decisions
 
 # The characters that start a terminal control: ESC, and the C1 controls U+0080 to U+009F, the one-character forms
 # of ESC Fe (CSI U+009B, OSC U+009D, DCS U+0090, ...), which a terminal may act on too.

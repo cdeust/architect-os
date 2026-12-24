@@ -6,16 +6,17 @@ answer when the account has reached its limit or the API is overloaded: nothing 
 starts it again. From 28 to 29 November 2026, 22 of 42 review runs failed so, and each pull request waited for a person.
 
 Every job that runs a session says why it failed, in one fixed word, as an annotation (.github/claude/failure.py; a
-hosted Spec, Plan or Build writes the same one). This program reads the failed runs, and asks GitHub to run again the
-jobs of the default branch whose word is one of UNREACHED, with those that depend on them. A job that failed for what it
-judged is never started again: a failure of the code stays one. The jobs that succeeded keep their outputs, so
-a review reads the head it admitted, and a stage goes on from the session it kept (scripts/stage-resume.mjs).
+hosted Spec, Plan or Build writes the same one), and a program that ends because GitHub was silent says that
+(.github/claude/silence.py). This program reads the failed runs, and asks GitHub to run again the jobs of the default
+branch whose word is one of UNREACHED, with those that depend on them. A job that failed for what it judged is never
+started again: a failure of the code stays one. The jobs that succeeded keep their outputs, so a review reads the head
+it admitted, and a stage goes on from the session it kept (scripts/stage-resume.mjs).
 
 When: a run is started again once it has waited as long as it already lasts, from its creation to its last end. The wait
 doubles, so a limit of any length is met without a number for it: a five-hour window and a weekly one alike. A stage
 that stopped because its machine was taken back waits for nothing: it goes on at the next sweep. This program sets no
-end to it: GitHub does, after 30 days (REOPENED) or 50 attempts (RERUNS), then a person decides. A review for a head
-that is no longer the one of an open pull request is left alone.
+end to it: GitHub does, after 30 days (REOPENED) or 50 attempts (RERUNS), then a person decides. A run that nobody
+waits for any more is left alone (ci_run_awaited.py).
 
 A job can also end without having started: GitHub looks for a machine for a quarter of an hour or more, finds none, and
 cancels the job. From 21 to 23 December 2026 nine runs of the gate on main were red for that alone, and each waited for
@@ -28,14 +29,14 @@ next.
 
 A job can start and be lost: GitHub loses the machine in the middle of a step, and says it in an annotation (LOST); or
 the first step that fails is one that only asks GitHub for something, a checkout, an artifact, a signature, the image of
-an action (asks). Of the 478 runs of this repository that failed from 24 November to 24 December 2026, four were lost
-so, and each waited for a person. Such a job starts again at once the first time. In a run that was started again
-already it waits as the model does: a service that is down is not asked without an end, and a step of this kind that
-fails for the commit after all costs a few attempts, each twice as far from the last.
+an action (asks), and an annotation says that no service answered (NO_SERVICE of .github/claude/silence.py). Of the 478
+runs of this repository that failed from 24 November to 24 December 2026, four were lost so, and each waited for a
+person. Such a job starts again at once the first time. In a run that was started again already it waits as the model
+does: a service that is down is not asked without an end. A step that asked for what is not there, a version of an
+action or a file to send, failed for the commit, and a second attempt would ask for the same.
 
-Both hold for every run that somebody still waits for: of the default branch, of a pull request that is open on that
-head, a fork's too, and of a push to a branch that is still there. What the jobs of another branch than the default one
-write starts nothing. The name of a step is the word of its author too: it says that a job was lost only in a run of
+Both hold for every run that somebody still waits for, a fork's too. What the jobs of another branch than the default
+one write starts nothing. The name of a step is the word of its author too: it says that a job was lost only in a run of
 this repository's own files, whose author may start the run again without this program. Who may not write here may not
 ("People with write permissions to a repository can re-run workflows in the repository", the page of REOPENED): in the
 run of a fork a name would do it for them, so there only what GitHub itself says of the machine counts.
@@ -43,7 +44,7 @@ run of a fork a name would do it for them, so there only what GitHub itself says
 The merge chain starts a new run of itself when one of its jobs lost an answer of GitHub (pipeline-after-merge.yml,
 docs/design/journal/445.md). So of a run of that file this program reads the job that does so and no other
 (RESTARTERS): it asks GitHub and does nothing else, so what stopped it is an answer that did not come. It starts again
-as a job that the model did not answer does.
+as a job that got no answer does.
 
 What a job came to, why a run starts again, when, and what is asked for it are proved decisions (rattle/job_retry,
 docs/design/journal/426.md): this program reads the facts, and the answers from the table it printed.
@@ -57,8 +58,8 @@ of a job, ended at 07:24:46 and woke the merge chain at 07:24:48).
 What it reads stays small whatever the history: a run is looked at when it failed, and when its wait ends, each once,
 between the last sweep that succeeded and this one.
 
-The wait of a review is written on its head as a commit status, visible on the pull request; a review that succeeds in a
-later attempt clears it, and its completion wakes the resolver as any review does.
+The wait of a review is written on its head as a commit status, visible on the pull request; a review of that head that
+succeeds clears it, a later attempt or another run, and its completion wakes the resolver as any review does.
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
 https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
@@ -78,35 +79,48 @@ from datetime import datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import quote
 
-# Python runs this file with -I, which keeps its directory off the import path: the one reader of the review runs
-# is loaded by its path, beside this file.
-_spec = importlib.util.spec_from_file_location("ci_review_runs", Path(__file__).with_name("ci_review_runs.py"))
+# Python runs this file with -I, which keeps its directory off the import path: the file that says who waits for a run is
+# loaded by its path, with the one reader of the review runs.
+_spec = importlib.util.spec_from_file_location("ci_run_awaited", Path(__file__).with_name("ci_run_awaited.py"))
 assert _spec is not None and _spec.loader is not None
-runs_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(runs_module)
-WORKFLOWS = Path(__file__).parents[1] / ".github/workflows"
+awaited_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(awaited_module)
+runs_module = awaited_module.runs_module
+WORKFLOWS = awaited_module.WORKFLOWS
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
-gh_api = runs_module.gh_api
+gh_api, rows, no_service = runs_module.gh_api, runs_module.rows, runs_module.silence.no_service
 decisions = runs_module.decisions
+of_this, of_main, review_of = awaited_module.of_this, awaited_module.of_main, awaited_module.review_of
 
 SELF = "job-retry.yml"
 REVIEW = ".github/workflows/claude-review.yml"
 FAILURE_TITLE = "Claude session failure"
-# The words that say the model did not answer: a limit of the account (429), an overload or an error of the API (5xx),
-# and the one of a hosted stage, whose session holds either (scripts/hosted-spec.mjs). Every other one needs a person:
-# the credential, the account, the request.
-UNREACHED = frozenset({"RATE_LIMIT", "PROVIDER", "UNREACHED"})
+# The titles and the words that say that a job got no answer: of the model, a limit of the account (429), an overload or
+# an error of the API (5xx), and the word of a hosted stage, whose session holds either (scripts/hosted-spec.mjs); of
+# GitHub, the one of a program that it left without (SILENCE of .github/claude/silence.py). Every other one needs a
+# person: the credential, the account, the request.
+UNREACHED = (
+    (FAILURE_TITLE, "RATE_LIMIT"),
+    (FAILURE_TITLE, "PROVIDER"),
+    (FAILURE_TITLE, "UNREACHED"),
+    ("No answer", "GITHUB"),
+)
 # The word of a hosted stage longer than the six hours GitHub gives a job.
-TIME_SPENT = frozenset({"TIME_SPENT"})
+TIME_SPENT = ((FAILURE_TITLE, "TIME_SPENT"),)
 # How the annotation of a job that GitHub gave no machine begins, read on the run 51252698831 of 23 December 2026.
 NO_MACHINE = "The job was not acquired by Runner"
 # And of a job whose machine it lost, read on the run 51539066578 of 24 December 2026: "The hosted runner lost
-# communication with the server."
-LOST = "The hosted runner "
+# communication with the server."; what the runner says when its machine is shut down (https://github.com/actions/runner,
+# src/Runner.Worker/JobRunner.cs); and what GitHub says of a job that it cancels itself, read on five jobs of the runs
+# 30151389714 and 30157313780 of ai-architect-mcp-codebase, 25 July 2026.
+LOST = (
+    "The hosted runner ",
+    "The runner has received a shutdown signal",
+    "GitHub Actions has encountered an internal error when running your job",
+)
 # The step GitHub adds to a job before the others: it takes the actions from their repositories.
 SET_UP = "Set up job"
 # And the one it adds for an action that runs in a container, read on the run 45462430211 of ai-architect-mcp-codebase:
@@ -122,22 +136,19 @@ AGGREGATES = {
 }
 # The files whose runs start themselves again, with the job that does it.
 RESTARTERS = {".github/workflows/pipeline-after-merge.yml": "decide-again"}
-# What is said of a run, by the cause for which it starts again.
+# What is said of a run, by the cause for which it starts again, and the jobs that have this cause.
 CAUSES = {
-    "machine": "GitHub gave a job no machine",
-    "loss": "GitHub lost a job",
-    "outage": "GitHub lost a job again",
-    "time": "a stage is longer than a job",
-    "model": "the model did not answer",
+    "machine": ("GitHub gave a job no machine", "queued"),
+    "loss": ("GitHub lost a job", "lost"),
+    "outage": ("GitHub lost a job again", "lost"),
+    "time": ("a stage is longer than a job", "spent"),
+    "silence": ("a job got no answer", "unanswered"),
 }
-UNANSWERED = "GitHub did not answer"
 # The causes that may last: the run waits before it starts again.
-WAITS = ("model", "outage")
+WAITS = ("silence", "outage")
 # Which runs a sweep asks GitHub for: every one, or those of the default branch.
 EVERY_RUN: dict[str, str] = {}
 MAIN_RUNS = {"branch": runs_module.MAIN}
-# The events whose run belongs to a pull request.
-PULLS = ("pull_request", "pull_request_review")
 # How a job ends that is not to be done again.
 # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, `conclusion`
 PASSED = ("success", "neutral", "skipped")
@@ -165,10 +176,6 @@ class Asked(NamedTuple):
     file: str | None = None
 
 
-def rows(text: str) -> list[Record]:
-    return runs_module.rows(text)
-
-
 def moment(text: Any) -> datetime:
     if not isinstance(text, str):
         raise runs_module.RunsError("protocol")
@@ -183,8 +190,8 @@ def ended_runs(gh: Gh, repo: str, asked: Asked, since: datetime, until: datetime
     """Every run asked for that was created in the period."""
     period = f"{written(since)}..{written(until)}"
     where = f"repos/{repo}/actions" + (f"/workflows/{asked.file}" if asked.file else "")
-    query = "&".join(f"{name}={value}" for name, value in asked.of.items())
-    query += f"&status={asked.conclusion}&created={period}"
+    of = {**asked.of, "status": asked.conclusion, "created": period}
+    query = "&".join(f"{name}={value}" for name, value in of.items())
     count = int(gh([f"{where}/runs?{query}&per_page=1", "--jq", ".total_count"]))
     if count > SEARCH and until - since > timedelta(seconds=1):
         middle = since + (until - since) // 2
@@ -200,20 +207,6 @@ def ended_runs(gh: Gh, repo: str, asked: Asked, since: datetime, until: datetime
         raise runs_module.RunsError("protocol")
     # Read again: a filter the API dropped would let a run in.
     return [run for run in found if run.get("conclusion") == asked.conclusion]
-
-
-def of_this(repo: str, run: Record) -> bool:
-    """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
-    return run["head_repository"] == repo
-
-
-def of_main(repo: str, run: Record) -> bool:
-    """True for a run of the files of the default branch.
-
-    The branch of a run is a name: a pull request from the `main` of a fork has it too, and runs the files of its
-    author. So may one from the default branch itself, whose run is one of the pull request.
-    """
-    return of_this(repo, run) and run["head_branch"] == runs_module.MAIN and run["event"] not in PULLS
 
 
 @cache
@@ -260,47 +253,67 @@ def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
     return rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", ".[] | {title, message}"]))
 
 
-def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
-    """What each job of the last attempt came to, by the table.
+class Notes:
+    """The annotations of one job of the last attempt, read once and only when they are asked for.
 
-    An attempt lists the jobs it did not run too, each a copy with another id, the times of the original and none of its
-    annotations (run 51194495549, attempts 1 and 2, read on 23 December 2026). The original has them.
+    An attempt lists the jobs it did not run too, each a copy with another id, the times, the machine and the steps of
+    the original and none of its annotations (run 51194495549, attempts 1 and 2, read on 23 December 2026). The original
+    has them.
     """
-    every = cache(lambda: jobs_of(gh, repo, run, "all"))
+
+    SAME = ("name", "completed_at", "conclusion", "runner_id", "steps")
+
+    def __init__(
+        self, read: Callable[[Record], list[Record]], job: Record, earlier: Callable[[], list[Record]]
+    ) -> None:
+        self.read, self.job, self.earlier = read, job, earlier
+        self.found: list[Record] | None = None
+
+    def all(self) -> list[Record]:
+        if self.found is None:
+            self.found = self.read(self.job) or [
+                note
+                for one in self.earlier()
+                if one["id"] != self.job["id"] and all(one[key] == self.job[key] for key in self.SAME)
+                for note in self.read(one)
+            ]
+        return self.found
+
+    def begin(self, start: str | tuple[str, ...]) -> bool:
+        """True when GitHub wrote on the job a line that begins so."""
+        return any(str(note.get("message")).startswith(start) for note in self.all())
+
+    def no_service(self) -> bool:
+        """True when it is written on the job that a service did not answer one of its steps."""
+        return any(no_service(str(note.get("message"))) for note in self.all())
+
+    def says(self, words: tuple[tuple[str, str], ...]) -> bool:
+        """True when the job wrote one of these words, under its title."""
+        return any((note.get("title"), note.get("message")) in words for note in self.all())
+
+
+def lost(job: Record, notes: Notes, ours: bool) -> bool:
+    """True when the failure of the job is that of its machine, or of a service that did not answer."""
+    failed = job["failed"]
+    fault = decisions.decide(
+        "job_retry",
+        "fault",
+        has_failed_step=bool(failed),
+        of_this_repository=ours,
+        first_asked=bool(failed) and asks(failed[0]),
+        service_silent=notes.no_service,
+        machine_lost=lambda: notes.begin(LOST),
+    )
+    return bool(fault == "theirs")
+
+
+def kind_of(job: Record, notes: Notes, run: Record, ours: bool) -> str:
+    """What the table says one job of the last attempt came to."""
     restarter = RESTARTERS.get(run["path"])
-    same = ("name", "completed_at", "conclusion")
-
-    def kind(job: Record) -> str:
-        @cache
-        def notes() -> list[Record]:
-            found = notes_of(gh, repo, job)
-            if found or run["run_attempt"] == 1:
-                return found
-            originals = [one for one in every() if one["id"] != job["id"] and all(one[key] == job[key] for key in same)]
-            return [note for one in originals for note in notes_of(gh, repo, one)]
-
-        # A job that its own run starts again is none of this program's: nothing it says is a cause here.
-        mine = restarter is None or job["name"] == restarter
-
-        def says(words: frozenset[str]) -> bool:
-            return any(note.get("title") == FAILURE_TITLE and note.get("message") in words for note in notes())
-
-        def wrote(start: str) -> bool:
-            return any(str(note.get("message")).startswith(start) for note in notes())
-
-        def was_lost() -> bool:
-            failed = job["failed"]
-            fault = decisions.decide(
-                "job_retry",
-                "fault",
-                has_failed_step=bool(failed),
-                of_this_repository=of_this(repo, run),
-                first_asked=bool(failed) and asks(failed[0]),
-                machine_lost=lambda: wrote(LOST),
-            )
-            return fault == "theirs"
-
-        return decisions.decide(
+    # A job that its own run starts again is none of this program's: nothing it says is a cause here.
+    mine = restarter in (None, job["name"])
+    return str(
+        decisions.decide(
             "job_retry",
             "job",
             passed=job["conclusion"] in PASSED,
@@ -309,14 +322,13 @@ def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
             cancelled=job["conclusion"] == "cancelled",
             has_no_runner=job["runner_id"] == 0,
             has_no_step=job["steps"] == 0,
-            # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells them.
-            no_machine=lambda: mine and wrote(NO_MACHINE),
-            was_lost=lambda: mine and was_lost(),
-            says_time=lambda: mine and says(TIME_SPENT),
-            says_unreached=lambda: mine and (restarter is not None or says(UNREACHED)),
+            # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells.
+            no_machine=lambda: mine and notes.begin(NO_MACHINE),
+            was_lost=lambda: mine and lost(job, notes, ours),
+            says_time=lambda: mine and notes.says(TIME_SPENT),
+            says_unreached=lambda: mine and (restarter is not None or notes.says(UNREACHED)),
         )
-
-    return [(kind(job), job) for job in jobs_of(gh, repo, run, "latest")]
+    )
 
 
 class Again(NamedTuple):
@@ -330,7 +342,9 @@ class Again(NamedTuple):
 
 
 def again_of(gh: Gh, repo: str, run: Record) -> Again:
-    kinds = kinds_of(gh, repo, run)
+    earlier = cache(lambda: jobs_of(gh, repo, run, "all") if run["run_attempt"] > 1 else [])
+    found, ours = jobs_of(gh, repo, run, "latest"), of_this(repo, run)
+    kinds = [(kind_of(job, Notes(lambda one: notes_of(gh, repo, one), job, earlier), run, ours), job) for job in found]
     some = {kind for kind, _ in kinds}
     cause = decisions.decide(
         "job_retry",
@@ -343,7 +357,7 @@ def again_of(gh: Gh, repo: str, run: Record) -> Again:
         some_spent="spent" in some,
         some_unanswered="unanswered" in some,
     )
-    wanted = {"machine": "queued", "loss": "lost", "outage": "lost", "time": "spent", "model": "unanswered"}.get(cause)
+    wanted = CAUSES[cause][1] if cause in CAUSES else None
     jobs = sorted((job for kind, job in kinds if kind == wanted), key=lambda job: moment(job["completed_at"]))
     others = some - {"done", "waited", wanted}
     asked = decisions.decide("job_retry", "request", several=len(jobs) > 1, some_other=bool(others))
@@ -357,44 +371,6 @@ def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
     gh([f"repos/{repo}/actions/{asked}", "--method", "POST"])
     left = 0 if together else len(jobs) - 1
     return f"attempt {run['run_attempt'] + 1} started" + (f", {left} more after it" if left else "")
-
-
-def on_open_pull(gh: Gh, repo: str, run: Record) -> bool:
-    """True when a pull request is open on the head of this run."""
-    head = run.get("head_sha")
-    if not isinstance(head, str) or not runs_module.SHA.fullmatch(head):
-        raise runs_module.RunsError("protocol")
-    jq = ".[] | {state, head: .head.sha}"
-    pulls = rows(gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq]))
-    return any({"state": "open", "head": head}.items() <= pull.items() for pull in pulls)
-
-
-def on_its_branch(gh: Gh, repo: str, run: Record) -> bool:
-    """True when the branch of this run is still at its commit."""
-    ref = f"heads/{run['head_branch']}"
-    # source: https://docs.github.com/en/rest/git/refs#list-matching-references: none is an empty list, not an error,
-    # and a longer name that begins so is one too.
-    refs = rows(gh([f"repos/{repo}/git/matching-refs/{quote(ref)}", "--jq", ".[] | {ref, sha: .object.sha}"]))
-    return {"ref": f"refs/{ref}", "sha": run["head_sha"]} in refs
-
-
-def reviewed_head(run: Record) -> str | None:
-    """The head a review speaks of, by its title; None for a run that reviews none."""
-    file = str(run.get("path")).removeprefix(".github/workflows/")
-    if file not in runs_module.REVIEWS or run.get("event") != runs_module.EVENT:
-        return None
-    bound = runs_module.bound_to(file, run.get("display_title"))
-    return bound[1] if bound else None
-
-
-def awaited(gh: Gh, repo: str, run: Record) -> bool:
-    """False for a run of a pull request, the review of one, or a run of a branch, that has another head now or none."""
-    if run["event"] in PULLS:
-        return on_open_pull(gh, repo, run)
-    if not of_main(repo, run):
-        return on_its_branch(gh, repo, run)
-    head = reviewed_head(run)
-    return head is None or runs_module.pull_of(gh, repo, head) is not None
 
 
 def set_wait(gh: Gh, repo: str, head: str, state: str, description: str) -> None:
@@ -430,7 +406,7 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str 
         wait_ended_since=last < wait_end <= now,
         has_cause=lambda: again().cause != "none",
         waits=lambda: again().cause in WAITS,
-        awaited=lambda: awaited(gh, repo, run),
+        awaited=lambda: awaited_module.awaited(gh, repo, run),
         wait_over=wait_end <= now,
         closed=closed,
     )
@@ -440,25 +416,28 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str 
         step = start(gh, repo, run, again())
     else:
         step = NO_MORE if turn == "person" else f"runs again after {written(wait_end)}"
-    cause = again().cause
-    said = UNANSWERED if cause == "model" and run["path"] in RESTARTERS else CAUSES[cause]
-    head = reviewed_head(run)
-    if cause in WAITS and head is not None and run["path"] == REVIEW:
-        set_wait(gh, repo, head, "failure" if turn == "person" else "pending", f"{said}: {step}")
+    cause, bound = again().cause, review_of(run)
+    said = CAUSES[cause][0]
+    if cause in WAITS and bound is not None and run["path"] == REVIEW:
+        set_wait(gh, repo, bound[1], "failure" if turn == "person" else "pending", f"{said}: {step}")
     return f"run {run['id']}: {said}: {step}"
 
 
 def cleared(gh: Gh, repo: str, run: Record, last: datetime) -> str | None:
-    """Clear the wait of a review that succeeded in a later attempt."""
-    head = reviewed_head(run)
+    """Clear the wait of a head that this run reviewed."""
+    bound = review_of(run)
+    if bound is None:
+        return None
+    head = bound[1]
     note = decisions.decide(
         "job_retry",
         "note",
-        ran_again=run["run_attempt"] > 1,
         ended_since=last <= moment(run.get("updated_at")),
-        said_to_wait=lambda: head is not None and waiting(gh, repo, head),
+        said_to_wait=lambda: waiting(gh, repo, head),
+        # One that found the head reviewed already, or no pull request to review, succeeds and reviews nothing.
+        reviewed=lambda: run["id"] in [one["id"] for one in awaited_module.spent_like(gh, repo, run)],
     )
-    if head is None or note == "keep":
+    if note == "keep":
         return None
     set_wait(gh, repo, head, "success", "the review ran")
     return f"run {run['id']}: the review ran"

@@ -23,3 +23,15 @@ Feature: Each day, the rules GitHub applies are compared with the ones the repos
       | no rule for the tag main                         | failure | GitHub has 0 rulesets of this name                                                     |
       | two rulesets named main                          | failure | GitHub has 2 rulesets of this name                                                     |
       | nothing, since it refuses to answer              | failure | returned non-zero exit status 1                                                        |
+      | nothing, since it gives no answer                | failure | ::error title=The rulesets of GitHub were not read::gh exited 1                        |
+
+  Scenario Outline: With <applied>, the comparison <then>
+    Given GitHub applies <applied>
+    When the rules are compared
+    Then the comparison <then>
+
+    Examples:
+      | applied                             | then                 |
+      | nothing, since it gives no answer   | is started again     |
+      | nothing, since it refuses to answer | is not started again |
+      | rules that an actor bypasses        | is not started again |

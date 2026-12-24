@@ -37,6 +37,9 @@ const RESOLVER = 'pipeline-after-merge.yml';
 /** The one group of the gate: the runs of one pull request, the newest cancelling the one in progress. */
 const GROUP = 'gate-pr-${{ github.event.pull_request.number }}';
 const PULL_REQUEST_GROUP = { group: GROUP, 'cancel-in-progress': true };
+/** What tells the runs of two pull requests of one branch (scripts/ci_run_awaited.py). */
+const PULL_REQUEST_TITLE =
+  'gate of #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}';
 
 /** Where both verdict jobs ask for the base of the count: the green run of the push entry on main for one commit. */
 const BASE_STEP = 'Base of the count (artifact of the last green main run)';
@@ -139,12 +142,16 @@ function assertGateEntries(gate: Gate): void {
   assertNoConcurrencyKey(gate, PROOF);
 
   // The push entry is written from the pull-request entry from its line `jobs:` on; what comes before is written by
-  // the generator. A key of the source above its jobs (env, defaults, run-name) would change one entry and not the
-  // other: the two hold exactly these keys, and the same permissions.
+  // the generator. A key of the source above its jobs (env, defaults) would change one entry and not the other: the two
+  // hold exactly these keys, and the same permissions. The title of a run of a pull request alone names one.
   const pushDoc = document(gate, PUSH_ENTRY);
   assert.ok(
-    isDeepStrictEqual(Object.keys(entry), ['name', 'on', 'concurrency', 'permissions', 'jobs']),
-    `${PULL_REQUEST_ENTRY} holds other keys than name, on, concurrency, permissions and jobs`,
+    isDeepStrictEqual(Object.keys(entry), ['name', 'run-name', 'on', 'concurrency', 'permissions', 'jobs']),
+    `${PULL_REQUEST_ENTRY} holds other keys than name, run-name, on, concurrency, permissions and jobs`,
+  );
+  assert.ok(
+    entry['run-name'] === PULL_REQUEST_TITLE,
+    `${PULL_REQUEST_ENTRY} does not title its runs with the number of their pull request`,
   );
   assert.ok(
     isDeepStrictEqual(Object.keys(pushDoc), ['name', 'on', 'permissions', 'jobs']),
@@ -268,6 +275,10 @@ const trigger = (lines: string) =>
 /** Each fault, as an edit of a copy of the committed tree on disk. */
 const FAULTS: Record<string, (root: string) => void> = {
   // What the generator does not copy: the keys above the jobs.
+  'gate.yml titles its runs with the pull request alone': edits(
+    PULL_REQUEST_ENTRY,
+    swap('gate of #${{ github.event.pull_request.number }}: ', ''),
+  ),
   'gate.yml gains an environment above its jobs': edits(
     PULL_REQUEST_ENTRY,
     swap('\njobs:\n', '\nenv:\n  X: "1"\n\njobs:\n'),
