@@ -18,6 +18,7 @@ import {
 } from '#workflow-programs/domain/gate-run.js';
 import {
   type Fields,
+  canonical,
   get,
   isInteger,
   isPositive,
@@ -25,14 +26,15 @@ import {
   item,
   repositoryName,
 } from '#workflow-programs/domain/json.js';
-import type { AttestationVerifier, Forge, Log } from '#workflow-programs/domain/ports.js';
+import type { AttestationVerifier, Decide, Forge, Log } from '#workflow-programs/domain/ports.js';
 import {
+  type Proved,
   RECEIPT_PREDICATE,
   RECEIPT_SIGNER,
   type ReceiptPolicy,
   VERDICT_PREDICATE,
   gateIdentity,
-  gateReceiptDetail,
+  provedBy,
   receiptSubject,
   reviewIdentity,
   reviewReceiptOf,
@@ -51,10 +53,12 @@ import { UNSETTLED, admitMerge, latestReview, records } from '#workflow-programs
 /** What the resolver reads with, and how it says what it found. */
 export interface Resolver {
   readonly forge: Forge;
+  readonly repository: string;
+  /** The decisions that `rattle/gate_admission` proves. */
+  readonly decide: Decide;
   readonly verifier: AttestationVerifier;
   readonly log: Log;
   readonly policy: ReceiptPolicy;
-  readonly repository: string;
 }
 
 /** The head of the run that woke the resolver; for the gate, that run itself, as the event carries it. */
@@ -67,11 +71,33 @@ const LATE: ReadonlyMap<unknown, (run: Fields, repository: string) => string> = 
   [APPROVAL_EVENT, headOfNotice],
 ]);
 
+/** The number of a run, as the input of a dispatch gives it: a text. */
+const RUN = /^[1-9][0-9]*$/;
+
 /** The notice of a block: the job verdict posts its failure, and nothing merges. */
 export const BLOCKED = 'merge held: Claude review verdict is block';
 
 /** What waits: the review, the gate or the approval of this head is not there yet, or a newer head has its own run. */
 export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
+
+/**
+ * The run that woke the resolver. The event carries it, or names it: the job merge that finds main with other decisions
+ * than its own starts a new run of the file with the number of the run that woke it, and a person can do the same
+ * (docs/design/journal/430.md). What GitHub says of that run now is read then as the event is, and refused by the same rules.
+ */
+async function sourceOf(event: unknown, { forge, repository }: Resolver): Promise<Fields> {
+  const inputs = get(event, 'inputs');
+  if (inputs === undefined) {
+    const source = get(event, 'workflow_run');
+    demand(isRecord(source), 'missing workflow_run');
+    return source;
+  }
+  const id = get(inputs, 'run');
+  demand(typeof id === 'string' && RUN.test(id), 'invalid source run ID');
+  const source = await forge.request('GET', `/repos/${repository}/actions/runs/${id}`);
+  demand(isRecord(source) && String(get(source, 'id')) === id, 'source run identity changed');
+  return source;
+}
 
 /**
  * The head of the completed run that woke the resolver, read without the gate run of that head. A gate run of a pull
@@ -84,8 +110,7 @@ export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
 async function wokenHead(event: unknown, context: Resolver): Promise<Woken> {
   const { forge, repository } = context;
   demand(repositoryName(event, 'repository') === repository, 'event repository differs');
-  const source = get(event, 'workflow_run');
-  demand(isRecord(source), 'missing workflow_run');
+  const source = await sourceOf(event, context);
   // By the event that started the run, never by its `name`, which is the `run-name` of its file where it has one.
   const headOf = LATE.get(get(source, 'event'));
   if (headOf === undefined) {
@@ -119,35 +144,32 @@ async function gateOfHead(head: string, context: Resolver): Promise<Fields> {
   return newest;
 }
 
-/** Reports the receipt of the gate run; requires it while the policy does. */
-async function gateReceipt(run: Fields, context: Resolver): Promise<void> {
-  const { repository, policy, log } = context;
-  let detail: string;
+/** What the gate run proved, from its receipt; without one, or with one that names no proof, nothing merges. */
+async function gateReceipt(run: Fields, context: Resolver): Promise<Proved> {
+  const { repository, decide, log } = context;
+  const of = `run ${String(item(run, 'id'))} attempt ${String(item(run, 'run_attempt'))}`;
   try {
     const answers = await context.verifier.verify(
       receiptSubject(repository, run),
       gateIdentity(repository),
       RECEIPT_PREDICATE,
     );
-    detail = gateReceiptDetail(answers, repository, run);
+    const proved = provedBy(answers, repository, run, decide);
+    log(`::notice title=Gate receipt::receipt of ${of} verified, with the proof of its decisions`);
+    return proved;
   } catch (error) {
-    if (policy.gateRequired) {
-      throw new PostMergeError(
-        `the gate run ${String(item(run, 'id'))} attempt ${String(item(run, 'run_attempt'))} has no receipt signed by ` +
-          `${RECEIPT_SIGNER} of the default branch: ${said(error)}`,
-      );
-    }
-    log(`::notice title=Gate receipt::refused (${said(error)}); observed, not required`);
-    return;
+    throw new PostMergeError(
+      `the gate ${of} has no receipt signed by ${RECEIPT_SIGNER} of the default branch that names the proof of its ` +
+        `decisions: ${said(error)}`,
+    );
   }
-  log(`::notice title=Gate receipt::${detail}${policy.gateRequired ? '' : '; observed, not required'}`);
 }
 
 /**
- * The gate run of the head, read again with its jobs, and its receipt: what a merge needs, never a block. Woken by the
- * gate, it is the run of the event; woken later, the newest gate run of the head that succeeded.
+ * What the gate run of the head proved, the run read again with its jobs and its receipt: what a merge needs, never a
+ * block. Woken by the gate, it is the run of the event; woken later, the newest gate run of the head that succeeded.
  */
-async function sourceRun(woken: Woken, context: Resolver): Promise<Fields> {
+async function sourceRun(woken: Woken, context: Resolver): Promise<Proved> {
   const { forge, repository } = context;
   const prefix = `/repos/${repository}`;
   const source = woken.gate ?? (await gateOfHead(woken.head, context));
@@ -169,8 +191,7 @@ async function sourceRun(woken: Woken, context: Resolver): Promise<Fields> {
     jobs.add(job);
   }
   validateJobs(jobs.jobs);
-  await gateReceipt(run, context);
-  return run;
+  return gateReceipt(run, context);
 }
 
 /**
@@ -262,7 +283,7 @@ async function reviewReceipt(
 /** What the merge of an approved head waits for, or nothing. */
 async function awaited(pr: Fields, head: string, context: Resolver): Promise<string | undefined> {
   try {
-    await admitMerge(context.forge, pr, head, context.repository);
+    await admitMerge(pr, head, context.forge, context.repository);
     return undefined;
   } catch (error) {
     // What is no wait (a hold a person put, a read refused) is said by the job merge, which reads it again and fails.
@@ -272,8 +293,8 @@ async function awaited(pr: Fields, head: string, context: Resolver): Promise<str
 
 /**
  * block on the review of its head whatever holds it or its gate run; approve on that review and on a gate run of its
- * head that holds its receipt, whatever holds the merge. The decision names the review it judged, and an approval
- * whether the job merge starts.
+ * head that holds its receipt, whatever holds the merge. The decision names the review it judged, and an approval what
+ * was proved and whether the job merge starts.
  */
 async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promise<Outputs> {
   // Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
@@ -281,7 +302,7 @@ async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promis
   await reviewReceipt(latest.run, woken.head, pr, latest.verdict, context);
   const review = reviewOf(latest.run);
   if (latest.verdict === 'block') return { decision: 'block', review, reason: BLOCKED };
-  await sourceRun(woken, context);
+  const proved = await sourceRun(woken, context);
   // A newer review that has not settled may block the head: the check waits for it, and the merge with it.
   demand(!latest.unsettled, UNSETTLED);
   const wait = await awaited(pr, woken.head, context);
@@ -289,6 +310,7 @@ async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promis
     decision: 'approve',
     review,
     merge: String(wait === undefined),
+    proved_surface: canonical(proved.surface),
     reason: wait ?? 'Claude approves this head: the check of the verdict, then the merge',
   };
 }

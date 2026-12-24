@@ -1,0 +1,100 @@
+# Proves the decisions of rattle/ (docs/design/journal/430.md): the theorems of each program, the table it prints against
+# the committed one that the hosts read, and the refusal of each weakened set. gate-run.yml calls it, and gate-linux
+# requires its result, for the commit that it judges itself.
+#
+# Two commits are checked out. `judged` is the one that the event gives. `judge` is the one that this file comes from: main
+# in every run of the gate, so the script that proves, the toolchains that it takes and the decision to leave a proof out
+# are never those of a pull request. A pull request that changes one of them is judged by those of main, and also runs its
+# own on the event below.
+#
+# It signs nothing: a job that runs programs of the judged commit gets no right to. gate-run.yml signs the record of the
+# proof in a job apart, from what this one named before it ran any of them.
+name: gate proof
+on:
+  workflow_call:
+    outputs:
+      commit:
+        description: The commit whose decisions are judged
+        value: ${{ jobs.proof.outputs.commit }}
+      judge:
+        description: The commit whose files judged them
+        value: ${{ jobs.proof.outputs.judge }}
+      surface:
+        description: What decides at the judged commit, each path with its mode and its object (rattle/surface.py)
+        value: ${{ jobs.proof.outputs.surface }}
+      record:
+        description: The name of the record of the proof, the SHA-256 of its manifest (rattle/record.py)
+        value: ${{ jobs.proof.outputs.record }}
+      run:
+        description: The run that proved them, this one or the one of a signed record, empty when none did
+        value: ${{ jobs.proof.outputs.run }}
+      attempt:
+        description: The attempt of that run
+        value: ${{ jobs.proof.outputs.attempt }}
+      proved:
+        description: Whether this run proved them itself, and has a record to sign
+        value: ${{ jobs.proof.outputs.proved }}
+  pull_request:
+    paths:
+      - .github/claude/decisions.py
+      - .github/workflows/gate-proof.yml
+      - rattle/MODULE.bazel
+      - rattle/MODULE.bazel.lock
+      - rattle/pins.json
+      - rattle/prove.sh
+      - rattle/record.py
+      - rattle/surface.py
+      - rattle/tables/proof_record.tsv
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  proof:
+    name: proof
+    runs-on: ubuntu-24.04
+    # What finds a machine that hangs, never what chooses the programs: ten times the 31 min 43 s that ten programs and
+    # five weakened sets took on four cores (docs/design/journal/430.md).
+    timeout-minutes: 320
+    outputs:
+      commit: ${{ steps.name.outputs.commit }}
+      judge: ${{ steps.name.outputs.judge }}
+      surface: ${{ steps.name.outputs.surface }}
+      record: ${{ steps.name.outputs.record }}
+      run: ${{ steps.name.outputs.run || (steps.proof.outcome == 'success' && github.run_id) || '' }}
+      attempt: ${{ steps.name.outputs.attempt || (steps.proof.outcome == 'success' && github.run_attempt) || '' }}
+      proved: ${{ steps.proof.outcome == 'success' }}
+    steps:
+      # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job. Without
+      # it the second checkout would be that of the event, and the commit that is judged would judge itself.
+      - name: Refuse a run that does not say which commit this file is of
+        env:
+          JUDGE: ${{ job.workflow_sha }}
+        run: printf '%s' "$JUDGE" | grep -Eqx '[0-9a-f]{40}'
+
+      - name: Checkout the commit that is judged
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: judged
+          persist-credentials: false
+
+      - name: Checkout the files that judge it
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ job.workflow_sha }}
+          path: judge
+          persist-credentials: false
+
+      # The only step with the token of the job, and it runs nothing of the commit that is judged.
+      - name: Name what is to be proved, and the run that proved it
+        id: name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash judge/rattle/prove.sh name judged "$RUNNER_TEMP/rattle"
+
+      # It builds and runs programs of the commit that is judged: the job gives nothing that this step writes.
+      - name: Prove the decisions
+        id: proof
+        if: steps.name.outputs.run == ''
+        run: bash judge/rattle/prove.sh prove "$RUNNER_TEMP/rattle"

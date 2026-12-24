@@ -7,7 +7,7 @@ name: Pipeline after merge
 # head approves (Cortex ADR-1121) and the repository owner, its code owner, approved that head on GitHub
 # (docs/design/journal/404.md); then the job test dispatches the gate on the merge commit.
 #
-# Four jobs, one chain (docs/design/journal/407.md). `resolve` decides and writes nothing to GitHub: approve, block,
+# One chain of jobs (docs/design/journal/407.md). `resolve` decides and writes nothing to GitHub: approve, block,
 # already merged, or a wait, which writes no output. `verdict` posts the check run `aos-verdict` on the head with the
 # token of the GitHub App aos-verdict-cdeust, whose key only the environment `verdict` holds: success for an approval,
 # failure for a block, nothing for a wait. `merge` merges, its head pinned, only after that check is posted. `test` and
@@ -18,8 +18,19 @@ name: Pipeline after merge
 # waits for one of these, so the owner sees a complete state before they approve. Those four hold the merge alone, and
 # `merge` reads them again just before it merges.
 #
+# The receipt also names what decides at the commit that the gate judged and proved. Just before it merges, `merge` makes
+# the merge with git at the tip of main: it goes on when that gives what was judged, or what main has already. Otherwise
+# main would get decisions that no run proved together, and the merge waits for a gate run of the branch with main in it
+# (docs/design/journal/430.md).
+#
+# A merge waits for its turn, and the one before it can change what decides. The files of this run are then no longer
+# those of main, and nothing that it decided is taken: `decide-again` starts a new run of this file, which GitHub takes
+# from main as it is now, with the number of the run that woke this one. It decides, posts its check and merges as any
+# other. A merge that only changed something else starts none.
+#
 # The programs are tools/workflow-programs, one source for what they share, run by plain Node from a checkout of
 # `github.sha`: for a workflow_run, the commit of main GitHub serves this file from. No job runs a file of a pull request.
+# They take the decisions of rattle/gate_admission from its table, rattle/tables/gate_admission.tsv, of that same commit.
 #
 # The verdict is read from the review run itself, never from a comment: a run of the default branch's claude-review.yml
 # (its path, the event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict`
@@ -46,6 +57,14 @@ on:
   workflow_run:
     workflows: [gate, PR Review, Owner approval]
     types: [completed]
+  # Started by `decide-again`, or by a person with write access: it reads the run named here as it does one of the event,
+  # and decides by the same rules.
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of a completed run of the gate, of the review or of the notice of an approval
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -57,7 +76,8 @@ defaults:
 jobs:
   resolve:
     if: >-
-      github.event.workflow_run.event == 'workflow_run'
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || github.event.workflow_run.event == 'workflow_run'
       || (github.event.workflow_run.conclusion == 'success'
         && (github.event.workflow_run.event == 'pull_request'
           || github.event.workflow_run.event == 'pull_request_review'))
@@ -75,6 +95,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       review: ${{ steps.resolve.outputs.review }}
+      proved_surface: ${{ steps.resolve.outputs.proved_surface }}
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
     steps:
@@ -88,6 +109,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -131,6 +153,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -176,6 +199,13 @@ jobs:
           && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')
         || needs.resolve.outputs.decision == 'already-merged'
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
+    # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
+    # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
+    # a hundred wait. A job that was cancelled here merged nothing, and its re-run merges nothing: a new run of this file
+    # does (a new completion of the gate or of the review, or an approval). source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
+    concurrency:
+      group: merge-into-main
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: operational cap; a sparse checkout and a few API calls.
     # source: docs.github.com, the permission each endpoint asks of a fine-grained token: "Merge a pull request",
@@ -189,6 +219,7 @@ jobs:
       tested_sha: ${{ steps.merge.outputs.tested_sha }}
       run_tests: ${{ steps.merge.outputs.run_tests }}
       pr_number: ${{ steps.merge.outputs.pr_number }}
+      again: ${{ steps.merge.outputs.again }}
     steps:
       - name: Checkout the programs of the merge chain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -198,6 +229,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/surface.py
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -205,6 +238,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      # The last thing before the merge: git makes it in a repository of its own, and says what would decide on main, and
+      # whether main still decides as this run does, whose files are those of `github.sha`. It runs nothing of the pull
+      # request. A re-run merges nothing, and a merged pull request is passed on: neither asks.
+      - name: Merge the head into main as it is now, in git alone
+        id: merged
+        if: needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        run: python3 -I rattle/surface.py merged "$HEAD_SHA" "$GITHUB_SHA"
       - name: Merge the pull request, its head pinned
         id: merge
         env:
@@ -213,9 +256,37 @@ jobs:
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           REVIEW: ${{ needs.resolve.outputs.review }}
+          RUN_SURFACE: ${{ steps.merged.outputs.run_surface }}
+          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}
+          MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}
+          MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}
           TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
           RUN_TESTS: ${{ needs.resolve.outputs.run_tests }}
         run: node tools/workflow-programs/src/cli.ts merge
+
+  # The turn of this merge came after another one changed what decides (docs/design/journal/430.md). The new run is given
+  # the run that woke this one, and nothing that this one decided. Each such run comes from a change of what decides on
+  # main while a merge waited, so there are no more of them than of those changes. One REST call, as in `test`, and one
+  # permission.
+  decide-again:
+    needs: merge
+    if: >-
+      !cancelled()
+      && needs.merge.result == 'success'
+      && needs.merge.outputs.again == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # source: operational cap; one API call.
+    permissions:
+      actions: write
+    steps:
+      - name: Start a new run of this file, as main has it now
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline-after-merge.yml/dispatches" -f ref=main -f "inputs[run]=$SOURCE_RUN"
 
   # The test of the merge commit: a merge made with GITHUB_TOKEN starts no push run, so without this job the commit
   # that lands on main is never judged by the gate and publishes no base for the next run. It dispatches the push

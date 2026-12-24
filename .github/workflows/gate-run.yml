@@ -1,7 +1,8 @@
-# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict,
-# then the receipt of the run. A reusable workflow: the two entries of the gate, gate.yml for pull requests and
-# gate-push.yml for pushes, hold one job that calls this file, and one job per required check that repeats what this
-# file says of its verdict (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
+# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, proof of
+# the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate,
+# gate.yml for pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per required
+# check that repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
+# docs/design/journal/206.md).
 # No secret, no cache, no input: nothing a caller writes reaches a job of this file. The commit a job judges is the one
 # GitHub checks out for the event of the run, and the tree it runs is that commit's: this file fixes which jobs run and
 # what the receipt says, never what the scripts of the judged tree do.
@@ -195,22 +196,110 @@ jobs:
     with:
       lane: ${{ matrix.lane }}
 
+  # The programs of rattle/ are proved beside the suite, and their tables compared with the committed ones that the hosts
+  # read (docs/design/journal/430.md).
+  gate-linux-proof:
+    name: gate-linux-proof
+    uses: ./.github/workflows/gate-proof.yml
+    permissions:
+      contents: read
+      attestations: read
+
+  # The record of a proof that this run made: which run, attempt and job proved which files, at which commit, judged by
+  # which. rattle/record.py leaves a proof out on such a record alone, verified against this file at main. The job runs
+  # nothing of the judged commit: it makes the manifest again from the two commits, and is red when its digest is not the
+  # one that the job of the proof named before it ran any program. Its time limit is that of the job `sign`, for the same
+  # service.
+  gate-linux-record:
+    name: gate-linux-record
+    needs: gate-linux-proof
+    if: ${{ needs.gate-linux-proof.outputs.proved == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout the commit that was judged
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: judged
+          persist-credentials: false
+
+      # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job.
+      - name: Checkout the files that judged it
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ job.workflow_sha }}
+          path: judge
+          persist-credentials: false
+
+      - name: Write the manifest and what its record says
+        env:
+          RECORD: ${{ needs.gate-linux-proof.outputs.record }}
+          COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}
+          JUDGE: ${{ needs.gate-linux-proof.outputs.judge }}
+          PROOF_RUN: ${{ needs.gate-linux-proof.outputs.run }}
+          PROOF_ATTEMPT: ${{ needs.gate-linux-proof.outputs.attempt }}
+        run: python3 -I judge/rattle/record.py sign judged "$RUNNER_TEMP/record"
+
+      - name: Attest the record
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/record/manifest.json
+          predicate-type: https://github.com/cdeust/architect-os/rattle-proof/v1
+          predicate-path: ${{ runner.temp }}/record/predicate.json
+          # A storage record describes a published artifact; a record of a proof is not one.
+          create-storage-record: false
+
+  # Whether gate-linux judges what its producers made: a decision proved in rattle/gate_admission. The table and the
+  # script that reads it are those of the commit this file comes from, never those of the commit that is judged. It says
+  # `admitted` or `refused` and stays green: gate-linux alone is red on a refusal.
+  gate-linux-admission:
+    name: gate-linux-admission
+    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-proof]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    outputs:
+      answer: ${{ steps.admission.outputs.answer }}
+    steps:
+      # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job.
+      - name: Checkout the decision and its reader
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/claude/admit.py
+            /.github/claude/decisions.py
+            /rattle/tables/
+          sparse-checkout-cone-mode: false
+
+      - name: Decide on the results of the producers
+        id: admission
+        env:
+          SUITE_RESULT: ${{ needs.gate-linux-cucumber.result }}
+          PLAN_RESULT: ${{ needs.gate-linux-plan.result }}
+          LANES_RESULT: ${{ needs.gate-linux-lane.result }}
+          PROOF_RESULT: ${{ needs.gate-linux-proof.result }}
+          PROVED_COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}
+        run: python3 -I .github/claude/admit.py
+
   gate-linux:
     name: gate-linux
     runs-on: ubuntu-24.04
     env:
       AOS_GATE_JOB: gate-linux
-    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]
+    needs: [gate-linux-plan, gate-linux-admission]
     if: ${{ always() }}
     steps:
       - name: Require all producers
         id: admission
         env:
-          CUCUMBER_RESULT: ${{ needs.gate-linux-cucumber.result }}
-          PLAN_RESULT: ${{ needs.gate-linux-plan.result }}
-          LANES_RESULT: ${{ needs.gate-linux-lane.result }}
-        # A plan job that failed or was cancelled leaves the lanes skipped: every result but success is red here.
-        run: test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success
+          ADMISSION: ${{ needs.gate-linux-admission.outputs.answer }}
+        # A job of the admission that failed or was cancelled gives no answer: every answer but `admitted` is red here.
+        run: test "$ADMISSION" = admitted
 
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -414,20 +503,21 @@ jobs:
           path: ${{ steps.exports.outputs.reports }}/gate-base.json
           if-no-files-found: error
 
-  # The receipt of the run (docs/infrastructure.md, "The receipt of the gate"). The only job that may ask for the
-  # identity token of the run, and the only one that sets its own permissions. It checks out nothing, runs no file of
+  # The receipt of the run (docs/infrastructure.md, "The receipt of the gate"). With the record of a proof, the only job
+  # that may ask for the identity token of the run. It checks out nothing, runs no file of
   # the judged tree and reads no artifact: what it signs is built from what GitHub itself records of this run (the
-  # results of the two verdict jobs, the event, the commit, the run and its attempt). A job that runs the judged tree
-  # has no identity token and cannot sign.
-  # The resolver requires the receipt (RECEIPT_POLICY.gateRequired, the third time of three: docs/design/journal/206.md,
-  # 218.md and 259.md), so a failed attestation fails this job, the calling job and the run, within the time limit of the
-  # job: the run is red where it failed, and rerunning its failed jobs signs the next attempt. While the receipt was
-  # only observed the attestation was isolated from the verdict of the gate; features/descriptive/gate-receipt.feature
-  # holds the two forms against the word of the resolver, so neither changes without the other.
+  # results of the two verdict jobs, the event, the commit, the run and its attempt) and from the outputs of the proof,
+  # whose script is that of the commit this file comes from. A job that runs the judged tree has no identity token and
+  # cannot sign.
+  # The bytes that are attested are those the resolver can write itself for a green run. The predicate beside them also
+  # says what only this run knows: the commit that was tested, what decides there, and the record, the run and the attempt
+  # that proved it (docs/design/journal/430.md).
+  # The resolver merges nothing without the receipt, so a failed attestation fails this job, the calling job and the run,
+  # within the time limit of the job: the run is red where it failed, and rerunning its failed jobs signs the next attempt.
   # The step that writes the receipt is not isolated either: its failure is a defect of this file.
   sign:
     name: sign
-    needs: [gate-linux, gate-macos]
+    needs: [gate-linux, gate-macos, gate-linux-proof]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -441,8 +531,14 @@ jobs:
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.ref }}
           LINUX_RESULT: ${{ needs.gate-linux.result }}
           MACOS_RESULT: ${{ needs.gate-macos.result }}
+          PROVED_COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}
+          PROOF_JUDGE: ${{ needs.gate-linux-proof.outputs.judge }}
+          PROOF_RECORD: ${{ needs.gate-linux-proof.outputs.record }}
+          PROOF_RUN: ${{ needs.gate-linux-proof.outputs.run }}
+          PROOF_ATTEMPT: ${{ needs.gate-linux-proof.outputs.attempt }}
+          PROVED_SURFACE: ${{ needs.gate-linux-proof.outputs.surface }}
         run: |
-          python3 - "$RUNNER_TEMP/gate-receipt.json" <<'RECEIPT'
+          python3 - "$RUNNER_TEMP/gate-receipt.json" "$RUNNER_TEMP/gate-predicate.json" <<'RECEIPT'
           import json, os, re, sys
 
           event = os.environ["GITHUB_EVENT_NAME"]
@@ -473,15 +569,26 @@ jobs:
               "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
               "jobs": {"gate-linux": os.environ["LINUX_RESULT"], "gate-macos": os.environ["MACOS_RESULT"]},
           }
-          with open(sys.argv[1], "w", encoding="utf-8") as out:
-              out.write(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+          # An output that the proof did not set is empty, and null here: the resolver accepts no such receipt.
+          proof = {
+              "commit": os.environ["PROVED_COMMIT"] or None,
+              "judge": os.environ["PROOF_JUDGE"] or None,
+              "record": os.environ["PROOF_RECORD"] or None,
+              "run_id": int(os.environ["PROOF_RUN"] or 0) or None,
+              "run_attempt": int(os.environ["PROOF_ATTEMPT"] or 0) or None,
+              "surface": json.loads(os.environ["PROVED_SURFACE"] or "null"),
+          }
+          predicate = {**receipt, "tested_sha": os.environ["GITHUB_SHA"], "proof": proof}
+          for path, said in zip(sys.argv[1:], (receipt, predicate), strict=True):
+              with open(path, "w", encoding="utf-8") as out:
+                  out.write(json.dumps(said, sort_keys=True, separators=(",", ":")))
           RECEIPT
 
       - name: Attest the receipt
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/gate-receipt.json
-          predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v1
-          predicate-path: ${{ runner.temp }}/gate-receipt.json
+          predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v2
+          predicate-path: ${{ runner.temp }}/gate-predicate.json
           # A storage record describes a published artifact; a receipt is not one.
           create-storage-record: false

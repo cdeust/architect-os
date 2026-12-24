@@ -1,0 +1,103 @@
+-- What the gate and a merge rest on. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.gate_admission.specs use admission, has_receipt, is_accepted, merge, receipt
+from Rattle.gate_admission.types use
+    Accepted, Admitted, Answer, Outdated, PassedOver, Producers, Proved, Refused, Result, Stale
+from Rattle.row_rules.specs use Somewhere
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List, []
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- gate-linux judges exactly when all its producers succeeded and the proof is that of its commit.
+pub admitted_has_all : (it : Producers)
+    → admission it ≡ Admitted
+    → (it.suite ≡ true) × (it.plan ≡ true) × (it.lanes ≡ true) × (it.proof ≡ true)
+      × (it.same_commit ≡ true)
+admitted_has_all it is = grind_qf
+
+pub all_is_admitted : (it : Producers)
+    → it.suite ≡ true
+    → it.plan ≡ true
+    → it.lanes ≡ true
+    → it.proof ≡ true
+    → it.same_commit ≡ true
+    → admission it ≡ Admitted
+all_is_admitted it suite plan lanes proof same_commit = grind_qf
+
+-- Nothing makes up for a proof that is missing, or that is of another commit.
+pub without_the_proof_is_refused : (it : Producers)
+    → (it.proof ≡ false) ⊎ (it.same_commit ≡ false)
+    → admission it ≡ Refused
+without_the_proof_is_refused it missing = grind_qf
+
+-- A receipt is accepted exactly when each of the four holds.
+pub accepted_has_all : (it : Answer)
+    → receipt it ≡ Accepted
+    → (it.this_kind ≡ true) × (it.this_run ≡ true) × (it.this_signer ≡ true) × (it.proof ≡ true)
+accepted_has_all it is = grind_qf
+
+pub all_is_accepted : (it : Answer)
+    → it.this_kind ≡ true
+    → it.this_run ≡ true
+    → it.this_signer ≡ true
+    → it.proof ≡ true
+    → receipt it ≡ Accepted
+all_is_accepted it kind run signer proof = grind_qf
+
+-- One from before the proof was required, whatever it says, is not.
+pub of_another_kind_is_passed_over : (it : Answer) → it.this_kind ≡ false → receipt it ≡ PassedOver
+of_another_kind_is_passed_over it other = grind_qf
+
+-- Over any number of answers: the run has its receipt exactly when one of them is accepted.
+pub received_was_accepted : (answers : List Answer)
+    → has_receipt answers ≡ true
+    → Somewhere is_accepted answers
+received_was_accepted answers is = found_somewhere is_accepted answers is
+
+pub accepted_is_received : (answers : List Answer)
+    → Somewhere is_accepted answers
+    → has_receipt answers ≡ true
+accepted_is_received answers somewhere = somewhere_is_found is_accepted answers somewhere
+
+pub without_an_answer_is_none : has_receipt [] ≡ false
+without_an_answer_is_none = refl
+
+-- What a merge gives to main was proved: it is what was judged, or what main has already.
+pub proved_is_judged_or_main : (it : Result)
+    → merge it ≡ Proved
+    → (it.is_judged ≡ true) ⊎ (it.is_mains ≡ true)
+proved_is_judged_or_main it is = grind_qf
+
+-- Nothing merges on files that main no longer has, whatever they say.
+pub proved_is_current : (it : Result) → merge it ≡ Proved → it.is_current ≡ true
+proved_is_current it is = grind_qf
+
+-- It is then decided again, and for no other reason: a merge that waited while main took a document is not.
+pub not_current_is_outdated : (it : Result) → it.is_current ≡ false → merge it ≡ Outdated
+not_current_is_outdated it past = grind_qf
+
+pub outdated_is_not_current : (it : Result) → merge it ≡ Outdated → it.is_current ≡ false
+outdated_is_not_current it is = grind_qf
+
+-- Each of the two is enough: a merge waits for nothing else, however far main has moved.
+pub judged_is_proved : (it : Result)
+    → it.is_current ≡ true
+    → it.is_judged ≡ true
+    → merge it ≡ Proved
+judged_is_proved it current judged = grind_qf
+
+pub mains_is_proved : (it : Result)
+    → it.is_current ≡ true
+    → it.is_mains ≡ true
+    → merge it ≡ Proved
+mains_is_proved it current mains = grind_qf
+
+-- Files that nobody judged together wait.
+pub neither_is_stale : (it : Result)
+    → it.is_current ≡ true
+    → it.is_judged ≡ false
+    → it.is_mains ≡ false
+    → merge it ≡ Stale
+neither_is_stale it current judged mains = grind_qf

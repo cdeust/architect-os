@@ -8,10 +8,12 @@ import {
   get,
   isEmpty,
   isInteger,
+  isPositive,
   isRecord,
   item,
   same,
 } from '#workflow-programs/domain/json.js';
+import type { Decide } from '#workflow-programs/domain/ports.js';
 import { PostMergeError, demand } from '#workflow-programs/domain/refusal.js';
 import { REVIEW_BRANCH, REVIEW_PATH } from '#workflow-programs/domain/review.js';
 
@@ -19,7 +21,8 @@ export const RECEIPT_SIGNER = '.github/workflows/gate-run.yml';
 const RECEIPT_REF = 'refs/heads/main';
 /** The base a merged pull request must have been judged against (journal 259). */
 const RECEIPT_BASE = 'main';
-export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
+/** The receipt that names the proof of the decisions (journal 430). One of `v1` says nothing of it, and is refused. */
+export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v2';
 export const RECEIPT_ISSUER = 'https://token.actions.githubusercontent.com';
 /** The two verdict jobs of gate-run.yml, the names its job `sign` writes. */
 const RECEIPT_JOBS = ['gate-linux', 'gate-macos'] as const;
@@ -37,15 +40,15 @@ const VERDICT_FIELDS = [
 ];
 
 /**
- * The times of the two receipts. The gate's is required (third time of three, journal 259). The review's is verified
- * and reported, and the step of its verdict still decides (first time of two, journal 219): the second time sets it.
+ * The time of the receipt of the review: it is verified and reported, and the step of its verdict still decides (first
+ * time of two, journal 219); the second time sets it. The gate's has no such time left: a merge reads in it what was
+ * proved (journals 259 and 430).
  */
 export interface ReceiptPolicy {
-  readonly gateRequired: boolean;
   readonly reviewRequired: boolean;
 }
 
-export const RECEIPT_POLICY: ReceiptPolicy = { gateRequired: true, reviewRequired: false };
+export const RECEIPT_POLICY: ReceiptPolicy = { reviewRequired: false };
 
 const invocation = (repository: string, run: Fields): string =>
   `https://github.com/${repository}/actions/runs/${String(item(run, 'id'))}/attempts/${String(item(run, 'run_attempt'))}`;
@@ -69,11 +72,43 @@ export function receiptSubject(repository: string, run: Fields): string {
   });
 }
 
+/** What decides at the commit that a gate run proved: each path of `rattle/surface.json`, its mode and its object. */
+export interface Proved {
+  readonly surface: Fields;
+}
+
+const isText = (value: unknown, form: RegExp): boolean => typeof value === 'string' && form.test(value);
+const SHA = /^[0-9a-f]{40}$/;
+/** What git says of a file or a folder. source: git-scm.com/docs/git-ls-tree, "Output format". */
+const ENTRY = /^(?:100644|100755|040000) [0-9a-f]{40}$/;
+
+const isSurface = (value: unknown): value is Fields =>
+  isRecord(value) &&
+  Object.hasOwn(value, 'rattle') &&
+  Object.values(value).every((entry) => isText(entry, ENTRY));
+
+const PROOF_FIELDS = ['commit', 'judge', 'record', 'run_attempt', 'run_id', 'surface'];
+
+/** What the receipt says of the proof, when it is that of the commit the run judged. */
+function proofOf(proof: unknown, tested: unknown): Proved | undefined {
+  if (!isRecord(proof) || !keysAre(proof, PROOF_FIELDS)) return undefined;
+  const { commit, judge, record, run_attempt: attempt, run_id: by, surface } = proof;
+  const isWhole =
+    isText(commit, SHA) &&
+    commit === tested &&
+    isText(judge, SHA) &&
+    isText(record, /^[0-9a-f]{64}$/) &&
+    isPositive(by) &&
+    isPositive(attempt);
+  return isWhole && isSurface(surface) ? { surface } : undefined;
+}
+
 /**
- * The detail of the receipt among the answers of the verifier that binds this run, this attempt and this head to two
- * green verdict jobs, signed by the file of the default branch; else a refusal.
+ * What the gate run proved, from the receipt among the answers of the verifier that `rattle/gate_admission` accepts:
+ * this kind, this run, attempt and head with two green verdict jobs, signed by the file of the default branch, with the
+ * proof of the commit that was judged; else a refusal.
  */
-export function gateReceiptDetail(answers: unknown, repository: string, run: Fields): string {
+export function provedBy(answers: unknown, repository: string, run: Fields, decide: Decide): Proved {
   demand(Array.isArray(answers) && answers.length > 0, 'no verified receipt');
   const identity = gateIdentity(repository);
   const subject: unknown = JSON.parse(receiptSubject(repository, run));
@@ -82,16 +117,21 @@ export function gateReceiptDetail(answers: unknown, repository: string, run: Fie
     const verified = isRecord(result) ? result : {};
     const statement = orEmpty(get(verified, 'statement'));
     const certificate = orEmpty(get(orEmpty(get(verified, 'signature')), 'certificate'));
-    if (
-      get(statement, 'predicateType') === RECEIPT_PREDICATE &&
-      same(get(statement, 'predicate'), subject) &&
-      get(certificate, 'subjectAlternativeName') === identity &&
-      get(certificate, 'runInvocationURI') === invocation(repository, run)
-    ) {
-      return `receipt of run ${String(item(run, 'id'))} attempt ${String(item(run, 'run_attempt'))} verified`;
-    }
+    const predicate = get(statement, 'predicate');
+    const { proof, tested_sha: tested, ...judged } = isRecord(predicate) ? predicate : {};
+    const proved = proofOf(proof, tested);
+    const said = decide('receipt', {
+      this_kind: get(statement, 'predicateType') === RECEIPT_PREDICATE,
+      this_run: same(judged, subject),
+      this_signer:
+        get(certificate, 'subjectAlternativeName') === identity &&
+        get(certificate, 'runInvocationURI') === invocation(repository, run),
+      proof: proved !== undefined,
+    });
+    // `accepted_has_all` (rattle/gate_admission/proofs/Properties.antt): an accepted receipt has its proof.
+    if (said === 'accepted') return proved as Proved;
   }
-  throw new PostMergeError('receipt does not bind this run, attempt and subject');
+  throw new PostMergeError('receipt does not bind this run, attempt, subject and proof');
 }
 
 /** Python's `value or {}`. */

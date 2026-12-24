@@ -3,7 +3,7 @@
 // https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow,
 // https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run,
 // https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request.
-import { type Fields, get, isInteger, item } from '#workflow-programs/domain/json.js';
+import { type Fields, get, isInteger, isRecord, item } from '#workflow-programs/domain/json.js';
 import type { Forge } from '#workflow-programs/domain/ports.js';
 import { approves, decidesForOwner, notOpenedByOwner } from '#workflow-programs/domain/approval.js';
 import { hold } from '#workflow-programs/domain/gate-run.js';
@@ -76,10 +76,10 @@ export async function latestReview(
 /**
  * What a merge needs of its pull request beyond the gate and the review: nothing on it holds the merge, and the last
  * decision of the owner approves this exact head (docs/design/journal/404.md). The ruleset of main requires that
- * approval too and refuses the merge without it: read first, a missing one is a wait and not a refused call. The
- * resolver reads it to know whether to start the job merge, and that job again before the PUT: one function for both.
+ * approval too and refuses the merge without it: read first, a missing one is a wait and not a refused call. The resolver
+ * reads it to know whether to start the job merge, and that job again before the PUT: one function for both.
  */
-export async function admitMerge(forge: Forge, pr: Fields, head: string, repository: string): Promise<void> {
+export async function admitMerge(pr: Fields, head: string, forge: Forge, repository: string): Promise<void> {
   hold(pr);
   notOpenedByOwner(pr, repository);
   // The list is chronological: the last decision stands.

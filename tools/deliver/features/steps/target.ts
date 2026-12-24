@@ -240,13 +240,19 @@ Then('the committed target description names the section of its design', functio
 });
 
 Then(
-  'the committed Linux gate requires its two cucumber shards, its plan and the lanes the run planned at {string}',
+  'the committed Linux gate requires its two cucumber shards, its plan, the proof of the decisions, its admission and the lanes the run planned at {string}',
   function (step: string) {
     assert.deepEqual(declaredCi(this).dependencies, {
       // The jobs of the gate are jobs of gate-run.yml, which the job `gate` of the push entry calls: GitHub names
       // each `gate / <job>` (docs/infrastructure.md, "The receipt of the gate").
       'gate / gate-linux': {
-        producers: ['gate / gate-linux-cucumber-1', 'gate / gate-linux-cucumber-2', 'gate / gate-linux-plan'],
+        producers: [
+          'gate / gate-linux-cucumber-1',
+          'gate / gate-linux-cucumber-2',
+          'gate / gate-linux-plan',
+          'gate / gate-linux-proof / proof',
+          'gate / gate-linux-admission',
+        ],
         plannedProducers: { prefix: 'gate / gate-linux-lane-', suffixes: [' / mutation', ' / replay'] },
         admissionStep: step,
       },

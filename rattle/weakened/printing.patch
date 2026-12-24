@@ -1,0 +1,23 @@
+Every program reports success, whatever it wrote.
+
+Refused: gate_admission/proofs/Lib.antt
+Refused: proof_record/proofs/Lib.antt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -237,3 +237,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -314,3 +314,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}

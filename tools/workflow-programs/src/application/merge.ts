@@ -1,12 +1,12 @@
 // The job `merge` of pipeline-after-merge.yml: the pull request the resolver approved, its head pinned, merged only
-// while nothing holds it, its owner approves that head, and the review the decision judged is still the latest verdict
-// of the head with no newer review unsettled; an already merged one passed on. A read that fails merges nothing
-// (docs/design/journal/407.md).
+// while nothing holds it, what would decide on main after it was proved together, its owner approves that head, and
+// the review the decision judged is still the latest verdict of the head with no newer review unsettled; an already
+// merged one passed on. A read that fails merges nothing (docs/design/journal/407.md, 430.md).
 // Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 import { ADVANCED, fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
 import { type Fields, get, isRecord } from '#workflow-programs/domain/json.js';
-import type { Forge } from '#workflow-programs/domain/ports.js';
+import type { Decide, Forge } from '#workflow-programs/domain/ports.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 import { reviewOf } from '#workflow-programs/domain/review.js';
 import {
@@ -15,13 +15,27 @@ import {
   isRerun,
   pullRequestOf,
   repositoryOf,
+  surfacesOf,
   testedOf,
 } from '#workflow-programs/application/environment.js';
 import { STALE, UNSETTLED, admitMerge, latestReview } from '#workflow-programs/application/reading.js';
 
 const MERGED_MEANWHILE = 'PR merged since the decision';
 
-/** What waits: a draft, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
+/** A merge that would give main decisions that no run proved together: the next gate run of the branch proves them. */
+export const UNPROVED =
+  'merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved ' +
+  'nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review ' +
+  'and its approval it merges';
+
+export const CONFLICT = 'merge held: this head conflicts with main as it is now; merge main into its branch';
+
+/** A merge whose turn came after another one changed what decides: nothing that this run decided is taken. */
+export const OUTDATED =
+  'merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what ' +
+  'main has now';
+
+/** What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
 export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
 
 /** What the resolver confirmed of a pull request already merged: its commit, and whether to test it. */
@@ -50,7 +64,8 @@ function mergedBefore(
 ): Readonly<Record<string, string>> {
   demand(
     get(pr, 'merged') === true,
-    'a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again',
+    'a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that ' +
+      'woke it, or approve the head again',
   );
   prIdentity(pr, repository, head);
   return {
@@ -61,9 +76,28 @@ function mergedBefore(
   };
 }
 
+/**
+ * Whether the files this run decided with are still those of main, which one with other files has to decide again when they
+ * are not (`not_current_is_outdated`, rattle/gate_admission/proofs/Properties.antt). When they are, what git makes of the
+ * head and of main as it is now takes the decisions that the gate proved, or those that main has already
+ * (`proved_is_judged_or_main`), or nothing merges. The step before this one reads main and makes the merge.
+ */
+function isOutdated(environment: Environment, decide: Decide): boolean {
+  const { run, proved, main, merged } = surfacesOf(environment);
+  demand(merged !== '', CONFLICT);
+  const answer = decide('merge', {
+    is_current: run === main,
+    is_judged: merged === proved,
+    is_mains: merged === main,
+  });
+  demand(answer !== 'stale', UNPROVED);
+  return answer !== 'proved';
+}
+
 export async function merge(
   environment: Environment,
   forge: Forge,
+  decide: Decide,
 ): Promise<Readonly<Record<string, string>>> {
   const repository = repositoryOf(environment);
   const number = pullRequestOf(environment);
@@ -82,7 +116,8 @@ export async function merge(
   // A person merged it meanwhile: the push of that merge starts the gate on main; nothing is left to this run.
   demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
   prIdentity(pr, repository, head);
-  await admitMerge(forge, pr, head, repository);
+  await admitMerge(pr, head, forge, repository);
+  if (isOutdated(environment, decide)) return { again: 'true', reason: OUTDATED };
   // The last read before the PUT: nothing between it and the PUT but this process. The review is read after the
   // approval, since the ruleset of main checks the approval again at the PUT and nothing there checks the review.
   const latest = await latestReview(forge, pr, head, repository);

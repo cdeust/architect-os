@@ -11,6 +11,7 @@ import {
   baseScenario,
   gateJob,
   gateRun,
+  SURFACE,
   page,
   reviewReceipt,
 } from '../../tools/workflow-programs/features/steps/fixtures.js';
@@ -21,7 +22,7 @@ import {
 } from '../../tools/workflow-programs/src/domain/receipt.js';
 import { type Ran, type Verification, answered, runNamed } from '../support/merge-chain.js';
 import { verifiedAttestation } from './review-workflows.js';
-import { RECEIPT_PREDICATE, attestationIsolated, isolatedAttestation, workflow } from './workflows.js';
+import { RECEIPT_PREDICATE, workflow } from './workflows.js';
 
 /**
  * The receipt of the gate (features/descriptive/gate-receipt.feature; docs/infrastructure.md, "The receipt of the
@@ -45,7 +46,27 @@ const ATTEMPT = 2;
 interface Written {
   status: number | null;
   receipt: string | undefined;
+  predicate: string | undefined;
 }
+/** The outputs of the job that proves, as the step that writes the receipt gets them. */
+interface Proof {
+  commit: string;
+  judge: string;
+  record: string;
+  run: string;
+  attempt: string;
+  surface: string;
+}
+const JUDGE = 'a'.repeat(40);
+const RECORD = 'b'.repeat(64);
+const PROOF: Proof = {
+  commit: MERGE,
+  judge: JUDGE,
+  record: RECORD,
+  run: String(RUN_ID),
+  attempt: String(ATTEMPT),
+  surface: JSON.stringify(SURFACE),
+};
 
 /** Runs the step that writes the receipt as GitHub runs a step (bash -e), with the variables of a runner. */
 function writeReceipt(
@@ -56,6 +77,7 @@ function writeReceipt(
   pullRequestBase: string,
   linux: string,
   macos: string,
+  proof: Proof,
 ): Written {
   const step = workflow(gateRun).jobs['sign']?.steps.find(({ name }) => name === 'Write the receipt');
   assert.ok(step?.run !== undefined, 'no step that writes the receipt');
@@ -75,10 +97,17 @@ function writeReceipt(
         PULL_REQUEST_BASE: pullRequestBase,
         LINUX_RESULT: linux,
         MACOS_RESULT: macos,
+        PROVED_COMMIT: proof.commit,
+        PROOF_JUDGE: proof.judge,
+        PROOF_RECORD: proof.record,
+        PROOF_RUN: proof.run,
+        PROOF_ATTEMPT: proof.attempt,
+        PROVED_SURFACE: proof.surface,
       },
     });
-    const file = join(dir, 'gate-receipt.json');
-    return { status: run.status, receipt: existsSync(file) ? readFileSync(file, 'utf8') : undefined };
+    const read = (name: string): string | undefined =>
+      existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined;
+    return { status: run.status, receipt: read('gate-receipt.json'), predicate: read('gate-predicate.json') };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -109,6 +138,7 @@ When(
         pullRequestBase,
         linux,
         macos,
+        PROOF,
       ),
     };
   },
@@ -118,13 +148,14 @@ const written = (world: Parameters<typeof stored>[0]): { event: string; written:
   stored<{ event: string; written: Written }>(world, 'receipt');
 
 Then('the receipt written is {string}', function (receipt: string) {
-  assert.deepEqual(written(this).written, { status: 0, receipt });
+  const { status, receipt: bytes } = written(this).written;
+  assert.deepEqual([status, bytes], [0, receipt]);
 });
 
 Then('its job sign fails and writes no receipt', function () {
-  const { status, receipt } = written(this).written;
+  const { status, receipt, predicate } = written(this).written;
   assert.notEqual(status, 0);
-  assert.equal(receipt, undefined);
+  assert.deepEqual([receipt, predicate], [undefined, undefined]);
 });
 
 Then('the resolver of the merge chain rebuilds the same bytes for that run', function () {
@@ -132,6 +163,30 @@ Then('the resolver of the merge chain rebuilds the same bytes for that run', fun
   assert.equal(result.status, 0);
   const run = { event, head_sha: HEAD, id: RUN_ID, run_attempt: ATTEMPT };
   assert.equal(receiptSubject('o/r', run), result.receipt);
+});
+
+const PROOFS: Record<string, Partial<Proof>> = {
+  'proved by this run': {},
+  'proved by a former run': { run: '7', attempt: '1' },
+  'whose proof failed': { commit: MERGE, run: '', attempt: '' },
+  'whose proof named nothing': { commit: '', judge: '', record: '', run: '', attempt: '', surface: '' },
+};
+When('its job sign writes the receipt of a green run of a pull request {string}', function (what: string) {
+  const proof = PROOFS[what];
+  assert.ok(proof !== undefined, `no proof named "${what}"`);
+  this.state['receipt'] = {
+    event: 'pull_request',
+    written: writeReceipt(text(this), 'pull_request', MERGE, HEAD, 'main', 'success', 'success', {
+      ...PROOF,
+      ...proof,
+    }),
+  };
+});
+Then('the receipt signs, beside its own fields, {string}', function (beside: string) {
+  const { status, receipt, predicate } = written(this).written;
+  assert.equal(status, 0);
+  const fields = { ...(JSON.parse(receipt ?? '') as object), ...(JSON.parse(beside) as object) };
+  assert.deepEqual(JSON.parse(predicate ?? ''), fields);
 });
 
 /** What the job `sign` writes for the source run when both verdict jobs passed, and who must have signed it. */
@@ -143,6 +198,18 @@ const SUBJECT = {
   repository: 'o/r',
   run_attempt: ATTEMPT,
   run_id: RUN_ID,
+};
+const SIGNED = {
+  ...SUBJECT,
+  tested_sha: MERGE,
+  proof: {
+    commit: MERGE,
+    judge: JUDGE,
+    record: RECORD,
+    run_attempt: ATTEMPT,
+    run_id: RUN_ID,
+    surface: SURFACE,
+  },
 };
 const SUBJECT_BYTES =
   `{"base_ref":"main","event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +
@@ -161,7 +228,7 @@ const attestation = (
 ): unknown =>
   verifiedAttestation(
     change.type ?? RECEIPT_PREDICATE,
-    'predicate' in change ? change.predicate : SUBJECT,
+    'predicate' in change ? change.predicate : SIGNED,
     change.signer ?? SIGNER,
     change.invocation ?? INVOCATION,
   );
@@ -210,40 +277,46 @@ const RECEIPTS: Record<string, Verification> = {
   'of another predicate type': { results: [attestation({ type: 'https://slsa.dev/provenance/v1' })] },
   'one that says gate-macos failed': {
     results: [
-      attestation({ predicate: { ...SUBJECT, jobs: { 'gate-linux': 'success', 'gate-macos': 'failure' } } }),
+      attestation({ predicate: { ...SIGNED, jobs: { 'gate-linux': 'success', 'gate-macos': 'failure' } } }),
     ],
   },
   'one that says gate-macos was skipped': {
     results: [
-      attestation({ predicate: { ...SUBJECT, jobs: { 'gate-linux': 'success', 'gate-macos': 'skipped' } } }),
+      attestation({ predicate: { ...SIGNED, jobs: { 'gate-linux': 'success', 'gate-macos': 'skipped' } } }),
     ],
   },
   'one that names no gate-macos': {
-    results: [attestation({ predicate: { ...SUBJECT, jobs: { 'gate-linux': 'success' } } })],
+    results: [attestation({ predicate: { ...SIGNED, jobs: { 'gate-linux': 'success' } } })],
   },
-  'that of another head': { results: [attestation({ predicate: { ...SUBJECT, head_sha: MERGE } })] },
-  'that of a push run': { results: [attestation({ predicate: { ...SUBJECT, event: 'push' } })] },
+  'that of another head': { results: [attestation({ predicate: { ...SIGNED, head_sha: MERGE } })] },
+  'that of a push run': { results: [attestation({ predicate: { ...SIGNED, event: 'push' } })] },
   'that of a run judged against another base': {
-    results: [attestation({ predicate: { ...SUBJECT, base_ref: 'trial/x' } })],
+    results: [attestation({ predicate: { ...SIGNED, base_ref: 'trial/x' } })],
   },
   'one that names no base': {
     results: [
       attestation({
-        predicate: Object.fromEntries(Object.entries(SUBJECT).filter(([key]) => key !== 'base_ref')),
+        predicate: Object.fromEntries(Object.entries(SIGNED).filter(([key]) => key !== 'base_ref')),
       }),
     ],
   },
-  'one with a field more': { results: [attestation({ predicate: { ...SUBJECT, approved: true } })] },
+  'one with a field more': { results: [attestation({ predicate: { ...SIGNED, approved: true } })] },
+  'one from before the proof': {
+    results: [
+      attestation({
+        type: 'https://github.com/cdeust/architect-os/gate-receipt/v1',
+        predicate: SUBJECT,
+      }),
+    ],
+  },
+  'one of this kind that names no proof': { results: [attestation({ predicate: SUBJECT })] },
+  'one with the proof of another commit': {
+    results: [attestation({ predicate: { ...SIGNED, proof: { ...SIGNED.proof, commit: HEAD } } })],
+  },
   'an empty list': { results: [] },
   'not a list': { results: attestation() },
   'a list of words': { results: ['verified'] },
   'a verification that breaks': { crash: 'the verification broke' },
-};
-
-/** The resolver of this tree requires the receipt (the third time); the first two times observed it. */
-const MODES: Record<string, ReceiptPolicy> = {
-  'as committed': RECEIPT_POLICY,
-  'observing only': { ...RECEIPT_POLICY, gateRequired: false },
 };
 
 /** The pull request 7, approved, whose gate run 51 succeeded at its second attempt, as its completion wakes the resolver. */
@@ -260,24 +333,20 @@ function gateWoken(): Scenario {
   return scenario;
 }
 
-function resolveOn(mode: string, receipt: string): Promise<Ran> {
-  const policy = MODES[mode];
+function resolveOn(receipt: string): Promise<Ran> {
   const verification = RECEIPTS[receipt];
-  assert.ok(policy !== undefined && verification !== undefined, `no mode "${mode}" or receipt "${receipt}"`);
+  assert.ok(verification !== undefined, `no receipt "${receipt}"`);
   const scenario = gateWoken();
   return runNamed('resolve', scenario, scenario.environment, {
-    policy,
+    policy: RECEIPT_POLICY,
     verify: (_subject, _identity, type) =>
       type === RECEIPT_PREDICATE ? answered(verification) : Promise.resolve([reviewReceipt()]),
   });
 }
 
-When(
-  'its resolver, {string}, reads a gate run whose receipt is {string}',
-  async function (mode: string, receipt: string) {
-    this.state['resolved'] = await resolveOn(mode, receipt);
-  },
-);
+When('its resolver reads a gate run whose receipt is {string}', async function (receipt: string) {
+  this.state['resolved'] = await resolveOn(receipt);
+});
 
 const resolved = (world: Parameters<typeof stored>[0]): Ran => stored<Ran>(world, 'resolved');
 
@@ -319,50 +388,6 @@ Then('the source run is {string} with the word {string}', function (outcome: str
   assert.deepEqual([code, said, stderr], [0, [`::notice title=Gate receipt::${word}`], []]);
   assert.ok(outputs.startsWith(APPROVED), outputs);
 });
-
-/**
- * The times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if the
- * resolver of the same tree does not require the receipt. Isolated and required, a run that signed nothing would be
- * green and never merged, with nothing red to rerun; not isolated and observed, the verdict of the gate would depend
- * on a service whose answer decides nothing. The tree holds the third time: required, and not isolated.
- */
-function assertTimes(gateRunFile: string, policy: ReceiptPolicy): void {
-  assert.equal(
-    attestationIsolated(gateRunFile),
-    !policy.gateRequired,
-    'a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required',
-  );
-}
-
-const TIMES_JOBS: Record<string, (yaml: string) => string> = {
-  'as committed': (yaml) => yaml,
-  // isolatedAttestation reads its copy back as the isolated form before it returns it: a pair is refused for the
-  // times it mixes, never for a copy the rule of the job sign refuses on its own.
-  'whose attestation is isolated': isolatedAttestation,
-};
-const TIMES_RESOLVERS: Record<string, ReceiptPolicy> = {
-  'as committed': RECEIPT_POLICY,
-  'that only observes the receipt': { ...RECEIPT_POLICY, gateRequired: false },
-};
-
-Then(
-  'its attestation {string} with the resolver {string} is {string}',
-  function (jobs: string, resolver: string, held: string) {
-    const editJobs = TIMES_JOBS[jobs];
-    const policy = TIMES_RESOLVERS[resolver];
-    assert.ok(editJobs !== undefined && policy !== undefined, `no pair named "${jobs}", "${resolver}"`);
-    const gateRunFile = editJobs(text(this));
-    // The copy is still a workflow: a pair is refused for the times it mixes, not for its syntax.
-    parse(gateRunFile);
-    if (held === 'accepted') return assertTimes(gateRunFile, policy);
-    const [, reason] = held.match(/^refused: (.+)$/) ?? [];
-    assert.ok(reason !== undefined, `no outcome named "${held}"`);
-    assert.throws(
-      () => assertTimes(gateRunFile, policy),
-      (error: Error) => error instanceof assert.AssertionError && error.message.startsWith(reason),
-    );
-  },
-);
 
 Then('its job resolve holds exactly the permissions:', function (table: DataTable) {
   const doc = parse(text(this)) as { jobs: Record<string, { permissions?: unknown }> };

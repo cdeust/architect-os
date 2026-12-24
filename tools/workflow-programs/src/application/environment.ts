@@ -6,6 +6,8 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 const SHA = /^[0-9a-f]{40}$/;
+/** The canonical text of a surface, as rattle/surface.py writes it. */
+const SURFACE = /^\{"[ -~]+"\}$/;
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;
 
 /** A variable the step must set; without it the program fails, it never waits. */
@@ -33,6 +35,17 @@ export const headOf = (environment: Environment): string =>
 
 export const testedOf = (environment: Environment): string =>
   checked(environment, 'TESTED_SHA', SHA, 'invalid tested SHA');
+
+/** What decides at the commit this run is of; at the one the gate proved, in its receipt; on main now; after the merge. */
+export const surfacesOf = (environment: Environment) => ({
+  run: checked(environment, 'RUN_SURFACE', SURFACE, 'invalid surface of this run'),
+  proved: checked(environment, 'PROVED_SURFACE', SURFACE, 'invalid proved surface'),
+  main: checked(environment, 'MAIN_SURFACE', SURFACE, 'invalid surface of main'),
+  /** Empty when the head conflicts with main. */
+  merged:
+    needed(environment, 'MERGED_SURFACE') &&
+    checked(environment, 'MERGED_SURFACE', SURFACE, 'invalid surface of the merge'),
+});
 
 /** Whether this is a re-run: the runner numbers the attempts of a run from 1. */
 export const isRerun = (environment: Environment): boolean =>

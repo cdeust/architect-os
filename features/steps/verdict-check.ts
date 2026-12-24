@@ -13,10 +13,12 @@ import {
 import {
   type Ended,
   type Job,
+  MERGED_IN_GIT,
   type Played,
   type Results,
   type Step,
   chain,
+  contextOf,
   copyWith,
   jobsOf,
   mergedBy,
@@ -27,20 +29,21 @@ import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
  * The check of the verdict and the merge after it (features/descriptive/verdict-check.feature;
- * docs/design/journal/407.md): the shape of the three jobs of pipeline-after-merge.yml that run a program, the
+ * docs/design/journal/407.md): the shape of the jobs of pipeline-after-merge.yml that run a program or start a run, the
  * conditions of its jobs, and whole runs of the chain.
  */
 const text = (world: Parameters<typeof stored>[0]): string =>
   stored<{ text: string }>(world, 'workflow').text;
 
 // ---------------------------------------------------------------------------------------------------------------
-// The shape of the three jobs that run a program.
+// The shape of the three jobs that run a program, and of the one that starts a new run (docs/design/journal/430.md).
 
 const KEY = '${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}';
 const MINT = 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
 
 /** What the three jobs begin with: the programs of the commit GitHub serves the workflow from, and Node. */
-const PROGRAMS: Step[] = [
+/** What each job checks out and sets up, with the files it needs beside the programs. */
+const programs = (more = ''): Step[] => [
   {
     name: 'Checkout the programs of the merge chain',
     uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
@@ -48,7 +51,7 @@ const PROGRAMS: Step[] = [
       ref: '${{ github.sha }}',
       'fetch-depth': 1,
       'persist-credentials': false,
-      'sparse-checkout': '/.nvmrc\n/tools/workflow-programs/\n',
+      'sparse-checkout': `/.nvmrc\n${more}/rattle/tables/\n/tools/workflow-programs/\n`,
       'sparse-checkout-cone-mode': false,
     },
   },
@@ -83,11 +86,12 @@ const SHAPES: Record<string, Job> = {
       'pr_number',
       'head_sha',
       'review',
+      'proved_surface',
       'tested_sha',
       'run_tests',
     ]),
     steps: [
-      ...PROGRAMS,
+      ...programs(),
       {
         name: 'Decide on the pull request of the completed run',
         id: 'resolve',
@@ -103,7 +107,7 @@ const SHAPES: Record<string, Job> = {
     permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
     outputs: written('post', ['posted']),
     steps: [
-      ...PROGRAMS,
+      ...programs(),
       {
         name: 'Mint the installation token, checks only',
         id: 'token',
@@ -128,21 +132,53 @@ const SHAPES: Record<string, Job> = {
   },
   merge: {
     needs: ['resolve', 'verdict'],
+    concurrency: { group: 'merge-into-main', queue: 'max' },
     'timeout-minutes': 5,
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
-    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
+    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number', 'again']),
     steps: [
-      ...PROGRAMS,
+      ...programs('/rattle/surface.py\n'),
+      {
+        name: 'Merge the head into main as it is now, in git alone',
+        id: 'merged',
+        if: "needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1",
+        env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: resolved('head_sha') },
+        run: MERGED_IN_GIT,
+      },
       {
         name: 'Merge the pull request, its head pinned',
         id: 'merge',
         env: {
           GH_TOKEN: '${{ github.token }}',
           ...DECIDED,
+          RUN_SURFACE: '${{ steps.merged.outputs.run_surface }}',
+          PROVED_SURFACE: resolved('proved_surface'),
+          MAIN_SURFACE: '${{ steps.merged.outputs.main_surface }}',
+          MERGED_SURFACE: '${{ steps.merged.outputs.merged_surface }}',
           TESTED_SHA: resolved('tested_sha'),
           RUN_TESTS: resolved('run_tests'),
         },
         run: start('merge'),
+      },
+    ],
+  },
+  'decide-again': {
+    needs: 'merge',
+    'timeout-minutes': 5,
+    permissions: { actions: 'write' },
+    steps: [
+      {
+        name: 'Start a new run of this file, as main has it now',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          SOURCE_RUN: '${{ github.event.workflow_run.id || github.event.inputs.run }}',
+        },
+        run: [
+          'set -euo pipefail',
+          `printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'`,
+          'gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline-after-merge.yml/dispatches" -f ref=main -f "inputs[run]=$SOURCE_RUN"',
+          '',
+        ].join('\n'),
       },
     ],
   },
@@ -156,7 +192,7 @@ function assertShapes(workflow: string): void {
   }
 }
 
-Then('its jobs resolve, verdict and merge are as journal 407 decided them', function () {
+Then('its jobs resolve, verdict, merge and decide-again are as journal 407 decided them', function () {
   assertShapes(text(this));
 });
 
@@ -186,10 +222,13 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/checkout@v7',
   ),
-  'checks out the whole repository': shared(
-    '          sparse-checkout: |\n            /.nvmrc\n            /tools/workflow-programs/\n',
-    '',
-  ),
+  'checks out the whole repository': (yaml, job) => {
+    const [head = '', ...rest] = yaml.split(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/);
+    assert.equal(rest.length, 3, 'the three jobs no longer check out a part of the repository each');
+    const lists = [...yaml.matchAll(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/g)].map(([list]) => list);
+    const joined = (kept: string[]): string => rest.reduce((text, part, at) => text + kept[at] + part, head);
+    return joined(lists.map((list, at) => (at + 1 === ORDER[job] ? '' : list)));
+  },
   'restores a cache of packages': shared('package-manager-cache: false', 'package-manager-cache: true'),
   'installs the packages': shared(
     '          package-manager-cache: false\n',
@@ -253,6 +292,52 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}',
     'TESTED_SHA: ${{ needs.resolve.outputs.head_sha }}',
   ),
+  'checks out no table of the decisions': shared('            /rattle/tables/\n', ''),
+  'merges beside another merge': once(
+    '    concurrency:\n      group: merge-into-main\n      queue: max\n',
+    '',
+  ),
+  'loses its place to a later merge': once('      queue: max\n', ''),
+  'merges on no proof': once('          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}\n', ''),
+  'takes the proved decisions for those of main': once(
+    'MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
+    'MAIN_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+  ),
+  'merges what the gate proved, whatever git makes of it': once(
+    'MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}',
+    'MERGED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+  ),
+  'makes the merge in reach of the modules of its directory': once(
+    'python3 -I rattle/surface.py merged',
+    'python3 rattle/surface.py merged',
+  ),
+  'goes on when git does not make the merge': once(
+    '        id: merged\n',
+    '        id: merged\n        continue-on-error: true\n',
+  ),
+  'takes the decisions of main for its own': once(
+    'RUN_SURFACE: ${{ steps.merged.outputs.run_surface }}',
+    'RUN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
+  ),
+  'does not say that a new run decides': once('      again: ${{ steps.merge.outputs.again }}\n', ''),
+  'starts the file of another branch': once(
+    '-f ref=main -f "inputs[run]',
+    '-f "ref=$GITHUB_REF" -f "inputs[run]',
+  ),
+  'starts another file': once('pipeline-after-merge.yml/dispatches', 'gate-push.yml/dispatches'),
+  'takes the number unchecked': once(`          printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'\n`, ''),
+  'gives its own number': once(
+    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
+    'SOURCE_RUN: ${{ github.run_id }}',
+  ),
+  'loses the number that a run before it was given': once(
+    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
+    'SOURCE_RUN: ${{ github.event.workflow_run.id }}',
+  ),
+  'may merge too': once(
+    '    permissions:\n      actions: write\n    steps:\n      - name: Start a new run',
+    '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Start a new run',
+  ),
   'reads no review': (yaml) =>
     copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
 };
@@ -303,7 +388,9 @@ async function after(workflow: string, row: Record<string, string>): Promise<str
       assert.ok(ended !== undefined, `no ending of the job verdict named "${result}"`);
       return ended;
     }
-    const merged = { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
+    // `again`: what decides changed on main, so the merge wrote that and nothing else.
+    const merged: Record<string, string> =
+      tests === 'again' ? { again: 'true' } : { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
     return { result, outputs: name === 'merge' ? merged : {} };
   };
   const kept: Results = { resolve: { result: row['resolve ends'] ?? '', outputs } };
@@ -373,6 +460,11 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     "  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && needs.merge.result == 'success'\n      && needs.merge.outputs.pr_number",
     "  close-issues:\n    needs: resolve\n    if: >-\n      !cancelled()\n      && needs.resolve.result == 'success'\n      && needs.resolve.outputs.pr_number",
   ),
+  'whose decide-again runs after any merge': once("\n      && needs.merge.outputs.again == 'true'", ''),
+  'whose decide-again follows the resolver': once(
+    '  decide-again:\n    needs: merge\n',
+    '  decide-again:\n    needs: resolve\n',
+  ),
   'whose test has no function of status': once(
     '  test:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
     '  test:\n    needs: merge\n    if: >-\n      ',
@@ -425,11 +517,12 @@ function scenarioOf(situation: string): Scenario {
   return scenario;
 }
 
-const policyOf = ({ required }: Scenario) =>
-  required === undefined ? {} : { policy: { gateRequired: required.gate, reviewRequired: required.review } };
+const policyOf = ({ reviewRequired }: Scenario) =>
+  reviewRequired === undefined ? {} : { policy: { reviewRequired } };
 
 When('the chain runs on {string}', async function (situation: string) {
   const scenario = scenarioOf(situation);
+  this.state['github'] = contextOf(scenario);
   this.state['played'] = await play(text(this), scenario, policyOf(scenario));
 });
 
@@ -440,6 +533,14 @@ When(
     this.state['played'] = await play(text(this), scenario, policyOf(scenario), {
       [job]: (now) => changesOf(meanwhile).forEach((change) => change(now)),
     });
+  },
+);
+
+When(
+  'the chain runs on {string}, and GitHub cancels its job {word}',
+  async function (situation: string, job: string) {
+    const scenario = scenarioOf(situation);
+    this.state['played'] = await play(text(this), scenario, policyOf(scenario), {}, [job]);
   },
 );
 

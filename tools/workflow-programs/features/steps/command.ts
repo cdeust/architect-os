@@ -23,6 +23,7 @@ When(
       environment: {},
       forge: () => assert.fail('no forge is built without a variable of the step'),
       verifier: { verify: () => assert.fail('nothing is verified before the variables of the step') },
+      decide: () => assert.fail('nothing is decided before the variables of the step'),
       read: () => assert.fail('nothing is read before the variables of the step'),
       append: () => assert.fail('nothing is written before the variables of the step'),
       stdout: (line) => (ended.stdout += `${line}\n`),
@@ -72,6 +73,7 @@ When(
       asked,
       read: dependencies.read(file),
       written,
+      decided: dependencies.decide('merge', { is_current: true, is_judged: false, is_mains: false }),
       verified: await dependencies.verifier.verify('{}', 'id', 'type'),
       repository: (JSON.parse(readFileSync(join(directory, 'record.json'), 'utf8')) as { argv: string[] })
         .argv[4],

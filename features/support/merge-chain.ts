@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
-import { type Scenario, HEAD, MERGED } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  type Scenario,
+  HEAD,
+  MERGED,
+  decide,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { type ReceiptPolicy, RECEIPT_POLICY } from '../../tools/workflow-programs/src/domain/receipt.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
 import { MemoryAttestation } from '../../tools/workflow-programs/src/infrastructure/memory-attestation.js';
@@ -11,7 +16,7 @@ import { runProgram } from '../../tools/workflow-programs/src/main.js';
  * The merge chain of pipeline-after-merge.yml, played on the host (docs/design/journal/407.md): the conditions of its
  * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program a job starts
  * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. The jobs that
- * start no program (`test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
+ * start no program (`decide-again`, `test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
  */
 export interface Step {
   id?: string;
@@ -26,6 +31,7 @@ export interface Job {
   needs?: string | string[];
   if?: string;
   'timeout-minutes'?: number;
+  concurrency?: { group: string; queue: string };
   environment?: unknown;
   permissions?: unknown;
   outputs?: Record<string, string>;
@@ -70,21 +76,12 @@ function ancestors(jobs: Record<string, Job>, name: string): string[] {
   return [...seen];
 }
 
-const atPath = (from: unknown, path: string[]): unknown =>
+/** What a path of the context `github` holds, or nothing. */
+export const atPath = (from: unknown, path: string[]): unknown =>
   path.reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], from);
 
-/**
- * Whether a job runs. Without a function of status in its condition, GitHub adds `success()`, which it decides over
- * every job before it in the chain of `needs`, not over the jobs it names alone: a job skipped two links up skips a
- * job with no function of status, even when the job it needs succeeded (actions/runner#2205; "Using conditions to
- * control job execution", docs.github.com). `!cancelled()` holds: no run here is cancelled. A job reads only the jobs
- * it needs. `==` compares two texts as they are, and a number with a text as numbers ("Operators", docs.github.com);
- * an output a job did not write is the empty text.
- */
-export function runs(jobs: Record<string, Job>, name: string, github: unknown, done: Results): boolean {
-  const job = jobs[name] as Job;
-  const needs = needsOf(job);
-  const condition = (job.if ?? '').trim();
+/** Whether the condition of a job, or of one of its steps, holds. It reads only the jobs that the job needs. */
+function holds(condition: string, needs: readonly string[], github: unknown, done: Results): boolean {
   let js = '';
   WORD.lastIndex = 0;
   while (WORD.lastIndex < condition.length) {
@@ -105,10 +102,24 @@ export function runs(jobs: Record<string, Job>, name: string, github: unknown, d
       js += JSON.stringify(kind === 'result' ? need.result : (need.outputs[output as string] ?? ''));
     } else js += word === '==' || word === '!=' ? ` ${word} ` : word;
   }
-  const implicit = !/\b(?:success|failure|always|cancelled)\(\)/.test(condition);
-  if (implicit && !ancestors(jobs, name).every((before) => done[before]?.result === 'success')) return false;
   // Loose equality is GitHub's: a text and a number compare as numbers; two texts compare as they are.
   return condition === '' || new Function(`return (${js});`)() === true;
+}
+
+/**
+ * Whether a job runs. Without a function of status in its condition, GitHub adds `success()`, which it decides over
+ * every job before it in the chain of `needs`, not over the jobs it names alone: a job skipped two links up skips a
+ * job with no function of status, even when the job it needs succeeded (actions/runner#2205; "Using conditions to
+ * control job execution", docs.github.com). `!cancelled()` holds: no run here is cancelled. A job reads only the jobs
+ * it needs. `==` compares two texts as they are, and a number with a text as numbers ("Operators", docs.github.com);
+ * an output a job did not write is the empty text.
+ */
+export function runs(jobs: Record<string, Job>, name: string, github: unknown, done: Results): boolean {
+  const job = jobs[name] as Job;
+  const condition = (job.if ?? '').trim();
+  const implicit = !/\b(?:success|failure|always|cancelled)\(\)/.test(condition);
+  if (implicit && !ancestors(jobs, name).every((before) => done[before]?.result === 'success')) return false;
+  return holds(condition, needsOf(job), github, done);
 }
 
 /** How a job ends, given what the jobs before it wrote. */
@@ -161,6 +172,8 @@ const pickConclusion = (body: unknown): { conclusion: unknown } => ({
   conclusion: (body as { conclusion: unknown }).conclusion,
 });
 
+/** The step that makes the merge in git (features/descriptive/rattle-surface.feature): what it gives is in the scenario. */
+export const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA" "$GITHUB_SHA"';
 const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
 /** Runs the program a job names, in process, with the variables of its step. */
@@ -196,6 +209,7 @@ export async function runNamed(
         return (given.verify ?? attestation.verify.bind(attestation))(subject, identity, type);
       },
     },
+    decide,
     read: () => JSON.stringify(scenario.event),
     append: (_path, text) => (ran.outputs += text),
     stdout: (line) => ran.stdout.push(line),
@@ -235,26 +249,46 @@ export interface Played {
 const STEP_OUTPUT = /^steps\.([a-z]+)\.outputs\.([a-z_]+)$/;
 const NEED_OUTPUT = /^needs\.([a-z-]+)\.outputs\.([a-z_]+)$/;
 
+/** The context `github` of a run: a dispatch names its branch, and GitHub serves any other event from main. */
+export const contextOf = ({ event, environment }: Scenario): Record<string, unknown> => ({
+  run_attempt: environment['GITHUB_RUN_ATTEMPT'],
+  event_name: Object.hasOwn(event as object, 'inputs') ? 'workflow_dispatch' : 'workflow_run',
+  ref: (event as { ref?: string }).ref ?? 'refs/heads/main',
+  event,
+});
+
 /**
  * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
- * between the decision and the jobs that act on it.
+ * between the decision and the jobs that act on it. `cancelled` holds the jobs that GitHub cancels before they start: their
+ * queue is full, or a person stops them.
  */
 export async function play(
   workflow: string,
   scenario: Scenario,
   given: Given = {},
   before: Readonly<Record<string, (scenario: Scenario) => void>> = {},
+  cancelled: readonly string[] = [],
 ): Promise<Played> {
   const programs: Record<string, Ran> = {};
   const runner = Object.fromEntries(
     Object.entries(scenario.environment).filter(([name]) => name.startsWith('GITHUB_')),
   );
-  const github = { run_attempt: runner['GITHUB_RUN_ATTEMPT'], event: scenario.event };
+  const github = contextOf(scenario);
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
+    if (cancelled.includes(name)) return { result: 'cancelled', outputs: {} };
     const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
     if (started === undefined) return { result: 'success', outputs: {} };
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
+    const inGit = (job.steps ?? []).find((step) => step.run === MERGED_IN_GIT);
+    if (inGit !== undefined)
+      stepOutputs[inGit.id ?? ''] = holds(inGit.if ?? '', needsOf(job), github, results)
+        ? {
+            run_surface: scenario.environment['RUN_SURFACE'] ?? '',
+            main_surface: scenario.environment['MAIN_SURFACE'] ?? '',
+            merged_surface: scenario.environment['MERGED_SURFACE'] ?? '',
+          }
+        : {};
     const read = (path: string): string | undefined => {
       if (path === 'github.token') return 'job-token';
       const [, step, output] = STEP_OUTPUT.exec(path) ?? [];

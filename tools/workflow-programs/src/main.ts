@@ -8,9 +8,10 @@ import { MERGE_WAITING, merge } from '#workflow-programs/application/merge.js';
 import { RESOLVE_WAITING, resolve } from '#workflow-programs/application/resolve.js';
 import { VERDICT_WAITING, post } from '#workflow-programs/application/verdict.js';
 import { get, isRecord, show } from '#workflow-programs/domain/json.js';
-import type { AttestationVerifier, Forge } from '#workflow-programs/domain/ports.js';
+import type { AttestationVerifier, Decide, Forge } from '#workflow-programs/domain/ports.js';
 import { RECEIPT_POLICY, type ReceiptPolicy } from '#workflow-programs/domain/receipt.js';
 import { ShapeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
+import { decisionsOf } from '#workflow-programs/infrastructure/decision-table.js';
 import { GhAttestation } from '#workflow-programs/infrastructure/gh-attestation.js';
 import { type Fetch, RestForge } from '#workflow-programs/infrastructure/rest-forge.js';
 
@@ -19,6 +20,8 @@ export interface ProgramDependencies {
   /** The client of GitHub with one token. */
   readonly forge: (token: string) => Forge;
   readonly verifier: AttestationVerifier;
+  /** The decisions that `rattle/gate_admission` proves. */
+  readonly decide: Decide;
   /** The text of a file of the runner: the event. */
   readonly read: (path: string) => string;
   /** Appends to a file of the runner: the outputs of the step. */
@@ -81,6 +84,7 @@ export function runResolve(dependencies: ProgramDependencies): Promise<number> {
     const decision = await resolve(event, {
       forge,
       verifier: dependencies.verifier,
+      decide: dependencies.decide,
       log: dependencies.stdout,
       policy: dependencies.policy ?? RECEIPT_POLICY,
       repository,
@@ -114,13 +118,16 @@ export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
   });
 }
 
-/** The job `merge`: the merge, its head pinned, or an already merged pull request passed on. */
+/** The job `merge`: the merge, its head pinned, an already merged pull request passed on, or a decision to take again. */
 export function runMerge(dependencies: ProgramDependencies): Promise<number> {
   return program(dependencies, 'merge', MERGE_WAITING, 'Merge not made', async () => {
-    const result = await merge(dependencies.environment, client(dependencies, 'GH_TOKEN'));
+    const forge = client(dependencies, 'GH_TOKEN');
+    const result = await merge(dependencies.environment, forge, dependencies.decide);
     write(dependencies, result);
     dependencies.stdout(
-      `PR #${String(result['pr_number'])}: ${String(result['reason'])}; SHA ${String(result['tested_sha'])}`,
+      result['again'] === 'true'
+        ? `::notice title=Merge not made::${String(result['reason'])}`
+        : `PR #${String(result['pr_number'])}: ${String(result['reason'])}; SHA ${String(result['tested_sha'])}`,
     );
     return 0;
   });
@@ -154,6 +161,9 @@ export const GH_COMMAND: readonly [string] = ['gh'];
 /** One bound of a verification of a receipt: one read of the attestations of the repository and one check. */
 const RECEIPT_TIMEOUT_MS = 60_000;
 
+/** The table that the proved program printed, of the commit these programs come from. */
+const DECISIONS = new URL('../../../rattle/tables/gate_admission.tsv', import.meta.url);
+
 /** The real adapters, over the process of the step; `gh` starts gh, and `fetcher` is Node's fetch on the runner. */
 export function programDependencies(
   process: {
@@ -170,6 +180,7 @@ export function programDependencies(
     environment: process.env,
     forge: (token) => new RestForge(token, fetcher),
     verifier: new GhAttestation(gh, process.env['GITHUB_REPOSITORY'] ?? '', RECEIPT_TIMEOUT_MS),
+    decide: decisionsOf(() => readFileSync(DECISIONS, 'utf8')),
     read: (path) => readFileSync(path, 'utf8'),
     append: (path, text) => appendFileSync(path, text),
     stdout: (line) => process.stdout.write(`${line}\n`),

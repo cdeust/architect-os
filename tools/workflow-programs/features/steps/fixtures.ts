@@ -2,12 +2,31 @@
 // review run (12) that approves it, one gate run (50) of that head with its two jobs and its receipt, and the approval of
 // that head by the owner, `o`. Each case of a feature is the base answer with one change, named in its Examples (cases.ts). The
 // words are written here as GitHub writes them, never imported from the tool: a scenario that read them from src would
-// judge a mutant with its own words.
+// judge a mutant with its own words. The decisions alone are read from the committed table, which rattle/prove.sh holds
+// against its proved program.
+
+import { readFileSync } from 'node:fs';
+import { decisionsOf } from '../../src/infrastructure/decision-table.js';
+import type { Decide } from '../../src/domain/ports.js';
+
+const TABLE = new URL('../../../../rattle/tables/gate_admission.tsv', import.meta.url);
+export const decide: Decide = decisionsOf(() => readFileSync(TABLE, 'utf8'));
+
+export type Json = Record<string, unknown>;
 
 export const HEAD = '1'.repeat(40);
 export const MERGED = '3'.repeat(40);
+/** The merge commit of the pull request that gate run 50 judged, and proved. */
+const TESTED = '4'.repeat(40);
+/** What decides at a commit whose folder rattle/ is this one: the paths of rattle/surface.json, as git names them. */
+export const surfaceOf = (tree: string): Json => ({
+  'gate.yml': `100644 ${'8'.repeat(40)}`,
+  rattle: `040000 ${tree}`,
+});
+/** Those of main, which the base pull request leaves as they are. */
+export const SURFACE = surfaceOf('5'.repeat(40));
 const CREATED = '2026-12-01T09:00:00Z';
-export const GATE_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
+export const GATE_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v2';
 export const REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/review-verdict/v1';
 
 /** The key of the first page of a list, as the programs read it. */
@@ -25,8 +44,6 @@ export const GATE_JOBS = page('/actions/runs/50/jobs?filter=all');
 export const APPROVALS = page('/pulls/7/reviews');
 export const PULLS_OF_HEAD = page(`/commits/${HEAD}/pulls`);
 export const PUSH_RUNS = page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${MERGED}`);
-
-export type Json = Record<string, unknown>;
 
 export const pullRequest = (): Json => ({
   number: 7,
@@ -107,7 +124,17 @@ export const gateJob = (id: number, name: string, more: Json = {}): Json => ({
   ...more,
 });
 
-export const gateReceipt = (predicate: Json = {}, certificate: Json = {}): Json => ({
+/** What the receipt says of the proof of a surface. */
+export const proofOf = (surface: Json): Json => ({
+  commit: TESTED,
+  judge: 'a'.repeat(40),
+  record: 'b'.repeat(64),
+  run_attempt: 1,
+  run_id: 50,
+  surface,
+});
+
+export const gateReceipt = (predicate: Json = {}, certificate: Json = {}, statement: Json = {}): Json => ({
   verificationResult: {
     statement: {
       predicateType: GATE_PREDICATE,
@@ -119,8 +146,11 @@ export const gateReceipt = (predicate: Json = {}, certificate: Json = {}): Json 
         run_id: 50,
         run_attempt: 1,
         jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
+        tested_sha: TESTED,
+        proof: proofOf(SURFACE),
         ...predicate,
       },
+      ...statement,
     },
     signature: {
       certificate: {
@@ -165,10 +195,17 @@ export interface Scenario {
   answers: Record<string, unknown>;
   receipts: Record<string, unknown>;
   environment: Record<string, string | undefined>;
-  required: { gate: boolean; review: boolean } | undefined;
+  /** Whether the policy requires the receipt of the review; the policy of the tool unless told. */
+  reviewRequired: boolean | undefined;
 }
 
 export const gateWoken = (): unknown => ({ repository: { full_name: 'o/r' }, workflow_run: gateRun() });
+/** A new run of the file, for the run that woke an earlier one: what GitHub gives a dispatch, its input a text. */
+export const askedAgain = (run: unknown): unknown => ({
+  repository: { full_name: 'o/r' },
+  ref: 'refs/heads/main',
+  inputs: { run },
+});
 export const reviewWoken = (): unknown => ({
   repository: { full_name: 'o/r' },
   workflow_run: { id: 12, event: 'workflow_run' },
@@ -206,7 +243,11 @@ export function baseScenario(): Scenario {
       HEAD_SHA: HEAD,
       DECISION: 'approve',
       REVIEW: '12/1',
+      RUN_SURFACE: JSON.stringify(SURFACE),
+      PROVED_SURFACE: JSON.stringify(SURFACE),
+      MAIN_SURFACE: JSON.stringify(SURFACE),
+      MERGED_SURFACE: JSON.stringify(SURFACE),
     },
-    required: undefined,
+    reviewRequired: undefined,
   };
 }

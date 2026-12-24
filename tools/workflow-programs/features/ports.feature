@@ -3,6 +3,35 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
   never the network. AttestationVerifier: `memory` answers by predicate type; `gh` starts a program, here the stand-in
   tools/workflow-programs/fixtures/fake-gh.mjs, which records what gh would receive. An error names the method, the
   path and the status, or the fixed words of the verifier, never a token, a header or what the program printed.
+  Decide: `memory` answers from the lines it is given; `table` reads those that a proved program of rattle/ printed
+  (docs/design/journal/430.md). A question that no line answers is a failure, never an answer.
+
+  Scenario: the decisions of rattle/gate_admission are those of its committed table, line by line
+    Then the reader of the table answers what each line of "rattle/tables/gate_admission.tsv" says
+
+  Scenario Outline: the decisions of the <adapter> answer their lines and refuse any other question: <case>
+    Given the decisions of the "<adapter>" on "turn", from the facts "ended" and "due", whose lines are "<lines>"
+    When the decision "<decision>" is asked with the facts "<facts>"
+    Then the decision is "<answer>"
+
+    Examples:
+      | adapter | case                       | lines       | decision | facts               | answer                                              |
+      | table   | none, every line is there  | 00 01 10 11 | turn     | ended=1 due=0       | waits                                               |
+      | memory  | none, every line is there  | 00 01 10 11 | turn     | ended=1 due=0       | waits                                               |
+      | table   | another decision           | 00 01 10 11 | due      | ended=1 due=0       | failed: no table answers due: ended due answer      |
+      | memory  | another decision           | 00 01 10 11 | due      | ended=1 due=0       | failed: no table answers due: ended due answer      |
+      | table   | the start of its name      | 00 01 10 11 | tur      | ended=1 due=0       | failed: no table answers tur: ended due answer      |
+      | memory  | the start of its name      | 00 01 10 11 | tur      | ended=1 due=0       | failed: no table answers tur: ended due answer      |
+      | table   | a fact less                | 00 01 10 11 | turn     | ended=1             | failed: no table answers turn: ended answer         |
+      | memory  | a fact less                | 00 01 10 11 | turn     | ended=1             | failed: no table answers turn: ended answer         |
+      | table   | a fact more                | 00 01 10 11 | turn     | ended=1 due=0 now=1 | failed: no table answers turn: ended due now answer |
+      | memory  | a fact more                | 00 01 10 11 | turn     | ended=1 due=0 now=1 | failed: no table answers turn: ended due now answer |
+      | table   | the facts in another order | 00 01 10 11 | turn     | due=0 ended=1       | failed: no table answers turn: due ended answer     |
+      | memory  | the facts in another order | 00 01 10 11 | turn     | due=0 ended=1       | failed: no table answers turn: due ended answer     |
+      | table   | a line missing             | 00 01 11    | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
+      | memory  | a line missing             | 00 01 11    | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
+      | table   | no line                    |             | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
+      | memory  | no line                    |             | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
 
   Scenario Outline: the forge <adapter> answers a call of GitHub with its JSON, or refuses it with its status
     Given the forge "<adapter>" answers "GET /repos/o/r/pulls/7" with <status> and '<body>'

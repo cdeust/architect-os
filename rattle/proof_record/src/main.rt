@@ -1,0 +1,316 @@
+//! When the programs beside this one are not proved again, decided for every combination of what git and GitHub say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of records: the proof is left out only on one that the gate of main signed for these very files, in the run
+//! that proved them. Nothing is proved of a repository that brings another build, claim or toolchain. `main` is proved to write `specs.table` and nothing else. `rattle/tables/proof_record.tsv` is that
+//! output, and `rattle/record.py` reads each decision from there (docs/design/journal/430.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What becomes of a path of the folder that is proved.
+#[derive(Clone, Copy)]
+pub enum Entry {
+    /// Its mode and its bytes are part of the name of the record.
+    Counted,
+    /// Nothing is proved.
+    Refused,
+}
+
+/// Whether what the commit brings is proved at all.
+#[derive(Clone, Copy)]
+pub enum Export {
+    /// It is given to the step that builds it.
+    Exported,
+    /// Nothing of it is built.
+    Withheld,
+}
+
+/// What a verified attestation says of a former proof.
+#[derive(Clone, Copy)]
+pub enum Receipt {
+    Kept,
+    PassedOver,
+}
+
+/// Whether the programs are proved.
+#[derive(Clone, Copy)]
+pub enum Proof {
+    /// A run that is named has proved these very files.
+    Done,
+    Needed,
+}
+
+/// The path in the tree of git, and its mode.
+#[derive(Clone, Copy)]
+pub struct Mode {
+    /// What it is for is known: the source of a program, its build file, a table, a weakened set, or the scripts.
+    has_a_place: bool,
+    /// 100644.
+    is_file: bool,
+    /// 100755.
+    is_program: bool,
+}
+
+#[total]
+pub fn entry(it: Mode) -> Entry
+    ensures { result ≡ specs.entry it }
+{
+    if it.has_a_place && (it.is_file || it.is_program) { Entry::Counted } else { Entry::Refused }
+}
+
+/// What the commit brings, each over all of its files: a fact fails when one file is at fault, or missing.
+#[derive(Clone, Copy)]
+pub struct Brought {
+    /// The build file of each crate is the one text that asks for its proof.
+    builds: bool,
+    /// Its toolchain is one that the judging commit has.
+    toolchain: bool,
+    /// The modules of the build are those of that toolchain.
+    modules: bool,
+    /// Each program claims to print its table and to make no other call to the system.
+    claims: bool,
+    /// Each weakened set changes sources that exist, and nothing else.
+    weakened: bool,
+    /// Its list of what decides names paths of the commit, and those that the proof reads among them.
+    surface: bool,
+}
+
+#[total]
+pub fn export(it: Brought) -> Export
+    ensures { result ≡ specs.export it }
+{
+    if it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface { Export::Exported } else { Export::Withheld }
+}
+
+/// What a verified attestation holds, and what its certificate says of the run that signed it.
+#[derive(Clone, Copy)]
+pub struct Attestation {
+    /// The kind of the record of a proof.
+    this_kind: bool,
+    /// The gate of main signed it.
+    this_signer: bool,
+    /// It names the job of the proof, in the run that signed it and in that attempt or one before.
+    this_run: bool,
+    /// It names the commit that the run judged, and the commit of main that judged it.
+    these_commits: bool,
+    /// The files that judge and those that are judged are the ones to prove now: their paths, modes and bytes.
+    same_files: bool,
+}
+
+#[total]
+pub fn receipt(it: Attestation) -> Receipt
+    ensures { result ≡ specs.receipt it }
+{
+    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
+}
+
+/// What the records come to.
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    /// Some record is kept.
+    kept: bool,
+}
+
+#[total]
+pub fn proof(it: Evidence) -> Proof
+    ensures { result ≡ specs.proof it }
+{
+    if it.kept { Proof::Done } else { Proof::Needed }
+}
+
+#[total]
+fn entry_name(it: Entry) -> &'static str
+    ensures { result.now ≡ specs.entry_name it }
+{
+    match it {
+        Entry::Counted => "counted",
+        Entry::Refused => "refused",
+    }
+}
+
+#[total]
+fn export_name(it: Export) -> &'static str
+    ensures { result.now ≡ specs.export_name it }
+{
+    match it {
+        Export::Exported => "exported",
+        Export::Withheld => "withheld",
+    }
+}
+
+#[total]
+fn receipt_name(it: Receipt) -> &'static str
+    ensures { result.now ≡ specs.receipt_name it }
+{
+    match it {
+        Receipt::Kept => "kept",
+        Receipt::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn proof_name(it: Proof) -> &'static str
+    ensures { result.now ≡ specs.proof_name it }
+{
+    match it {
+        Proof::Done => "done",
+        Proof::Needed => "needed",
+    }
+}
+
+struct EntryTable;
+
+impl Decision for EntryTable {
+    ghost name = { specs.entry_section.name };
+    ghost title = { specs.entry_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.entry_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "entry\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_a_place\tis_file\tis_program\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        entry_name(entry(Mode {
+            has_a_place: cells[0],
+            is_file: cells[1],
+            is_program: cells[2],
+        }))
+    }
+}
+
+struct ExportTable;
+
+impl Decision for ExportTable {
+    ghost name = { specs.export_section.name };
+    ghost title = { specs.export_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.export_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "export\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "builds\ttoolchain\tmodules\tclaims\tweakened\tsurface\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        export_name(export(Brought {
+            builds: cells[0],
+            toolchain: cells[1],
+            modules: cells[2],
+            claims: cells[3],
+            weakened: cells[4],
+            surface: cells[5],
+        }))
+    }
+}
+
+struct ReceiptTable;
+
+impl Decision for ReceiptTable {
+    ghost name = { specs.receipt_section.name };
+    ghost title = { specs.receipt_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.receipt_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "receipt\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "this_kind\tthis_signer\tthis_run\tthese_commits\tsame_files\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        receipt_name(receipt(Attestation {
+            this_kind: cells[0],
+            this_signer: cells[1],
+            this_run: cells[2],
+            these_commits: cells[3],
+            same_files: cells[4],
+        }))
+    }
+}
+
+struct ProofTable;
+
+impl Decision for ProofTable {
+    ghost name = { specs.proof_section.name };
+    ghost title = { specs.proof_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.proof_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "proof\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "kept\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        proof_name(proof(Evidence {
+            kept: cells[0],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EntryTable>(&mut text);
+    push_table::<ExportTable>(&mut text);
+    push_table::<ReceiptTable>(&mut text);
+    push_table::<ProofTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

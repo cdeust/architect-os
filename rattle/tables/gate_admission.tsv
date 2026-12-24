@@ -1,0 +1,59 @@
+admission	suite	plan	lanes	proof	same_commit	answer
+admission	0	0	0	0	0	refused
+admission	0	0	0	0	1	refused
+admission	0	0	0	1	0	refused
+admission	0	0	0	1	1	refused
+admission	0	0	1	0	0	refused
+admission	0	0	1	0	1	refused
+admission	0	0	1	1	0	refused
+admission	0	0	1	1	1	refused
+admission	0	1	0	0	0	refused
+admission	0	1	0	0	1	refused
+admission	0	1	0	1	0	refused
+admission	0	1	0	1	1	refused
+admission	0	1	1	0	0	refused
+admission	0	1	1	0	1	refused
+admission	0	1	1	1	0	refused
+admission	0	1	1	1	1	refused
+admission	1	0	0	0	0	refused
+admission	1	0	0	0	1	refused
+admission	1	0	0	1	0	refused
+admission	1	0	0	1	1	refused
+admission	1	0	1	0	0	refused
+admission	1	0	1	0	1	refused
+admission	1	0	1	1	0	refused
+admission	1	0	1	1	1	refused
+admission	1	1	0	0	0	refused
+admission	1	1	0	0	1	refused
+admission	1	1	0	1	0	refused
+admission	1	1	0	1	1	refused
+admission	1	1	1	0	0	refused
+admission	1	1	1	0	1	refused
+admission	1	1	1	1	0	refused
+admission	1	1	1	1	1	admitted
+receipt	this_kind	this_run	this_signer	proof	answer
+receipt	0	0	0	0	passed_over
+receipt	0	0	0	1	passed_over
+receipt	0	0	1	0	passed_over
+receipt	0	0	1	1	passed_over
+receipt	0	1	0	0	passed_over
+receipt	0	1	0	1	passed_over
+receipt	0	1	1	0	passed_over
+receipt	0	1	1	1	passed_over
+receipt	1	0	0	0	passed_over
+receipt	1	0	0	1	passed_over
+receipt	1	0	1	0	passed_over
+receipt	1	0	1	1	passed_over
+receipt	1	1	0	0	passed_over
+receipt	1	1	0	1	passed_over
+receipt	1	1	1	0	passed_over
+receipt	1	1	1	1	accepted
+merge	is_current	is_judged	is_mains	answer
+merge	0	0	0	outdated
+merge	0	0	1	outdated
+merge	0	1	0	outdated
+merge	0	1	1	outdated
+merge	1	0	0	stale
+merge	1	0	1	proved
+merge	1	1	0	proved
+merge	1	1	1	proved
