@@ -13,7 +13,7 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">What each session may touch</title>
-<desc id="d">One card for each of the six sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all six. Each path, address and variable is read from the files of packages/sandbox/profiles.</desc>
+<desc id="d">One card for each of the six sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all of them. Each path, address and variable is read from the files of packages/sandbox/profiles.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -25,7 +25,7 @@ label = 19 mono
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">The host starts each session in a sandbox, under one of six profiles. A</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">card says what its profile opens and what it closes, each with the exact</text>
-<text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">value in the file. The last card says what is closed to all six.</text>
+<text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">value in the file. The last card says what is closed to all of them.</text>
 <!-- the first card stands at 340, the cards are 1063, 790, 609, 749, 665, 506, 1226 tall -->
 <rect x="39" y="326" width="38" height="4606" rx="19" fill="#e2ded7"/>
 <g transform="translate(0 340)">
@@ -253,7 +253,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 4902)">
-<g id="profile-all" role="group" aria-label="EVERY PROFILE. Closed to all six. Reading is open everywhere else on the disk. Writing is open only where a card says so. None may write: the temporary folder sessions would share (/tmp/claude, /private/tmp/claude); the cache of the runtime (${runtime}/cache); the state of the runtime (${runtime}/state). None may read: your SSH, AWS and GPG keys (${home}/.ssh, ${home}/.aws, ${home}/.gnupg); your GitHub login (${home}/.config/gh); the authority files of the host (${home}/.config/architect-os); your saved npm and network logins (${home}/.npmrc, ${home}/.netrc); your own Claude Code (${home}/.claude, ${home}/.claude.json); ${home}/Library/Keychains; the password stores of your system (${home}/.local/share/keyrings, ${home}/.local/share/kwalletd); the folders of the other sessions (${sandboxes}); your npm cache (${home}/.npm); the runs in progress (${runtime}/run); the state of the runtime (${runtime}/state).">
+<g id="profile-all" role="group" aria-label="EVERY PROFILE. Closed to all of them. Reading is open everywhere else on the disk. Writing is open only where a card says so. None may write: the temporary folder sessions would share (/tmp/claude, /private/tmp/claude); the cache of the runtime (${runtime}/cache); the state of the runtime (${runtime}/state). None may read: your SSH, AWS and GPG keys (${home}/.ssh, ${home}/.aws, ${home}/.gnupg); your GitHub login (${home}/.config/gh); the authority files of the host (${home}/.config/architect-os); your saved npm and network logins (${home}/.npmrc, ${home}/.netrc); your own Claude Code (${home}/.claude, ${home}/.claude.json); ${home}/Library/Keychains; the password stores of your system (${home}/.local/share/keyrings, ${home}/.local/share/kwalletd); the folders of the other sessions (${sandboxes}); your npm cache (${home}/.npm); the runs in progress (${runtime}/run); the state of the runtime (${runtime}/state).">
 <rect x="125" y="7" width="574" height="1226" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="1226" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#845b00" stroke-width="3.5"/>
@@ -261,7 +261,7 @@ label = 19 mono
 <path d="M88 44L115 44" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">EVERY PROFILE</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Closed to all six</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Closed to all of them</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Reading is open everywhere else on the disk. Writing is</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">open only where a card says so.</text>
 <path d="M151 191L163 203" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import {
   type Copy,
   FX_CHECKER,
+  FX_KIT,
+  FX_MODELS,
+  FX_NIGHTLY,
+  FX_OTHER,
+  FX_PIN,
   FX_RULESET,
   type Json,
   LONG,
@@ -10,6 +15,7 @@ import {
   brick,
   card,
   explanation,
+  fact,
   nodesOf,
   part,
   profileOf,
@@ -219,6 +225,55 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = [LONG.trim()]),
   'an explanation title of three lines': (c) =>
     void (explanation(c, 'walk')['title'] = ['one', 'two', 'three']),
+  // facts.json, and what the generator reads of the code, the workflows and the proved programs (journal §447).
+  'a count typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs twice.'),
+  'a count typed into a brick': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
+  'a version typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs on 0.16.0.'),
+  'a card text that names a fact the file does not hold': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'It runs {absent} times.'),
+  'a fact whose constant the code no longer holds': (c) =>
+    rewrite(c, FX_KIT, (text) => text.replace('LAST_TRY', 'LAST_ROUND')),
+  'a fact read in a way the reader does not know': (c) => void (fact(c, 'tries')['read'] = 'typed'),
+  'a fact that does not say its file': (c) => void delete fact(c, 'tries')['file'],
+  'a fact with a value typed beside its place': (c) => void (fact(c, 'tries')['value'] = 2),
+  'a fact written in a form the list does not hold': (c) => void (fact(c, 'tries')['as'] = 'roman'),
+  'a model the view cannot name': (c) =>
+    rewrite(c, FX_MODELS, (text) => text.replace('claude-opus-5-5', 'opus')),
+  'a fact of another repository whose pin moved': (c) =>
+    rewrite(c, FX_PIN, (text) => text.replace('0123', '3210')),
+  'the facts that are no object': (c) => void (c.facts = [] as unknown as Json),
+  'a card that names no symbol': (c) =>
+    void (card(c, 'walk', 'build')['paths'] = ['packages/fx-kit/src/kit.ts']),
+  'a card whose symbol the code no longer declares': (c) =>
+    rewrite(c, FX_KIT, (text) => text.replace('function buildKit() {}', 'const calls = [buildKit()];')),
+  'what a job holds typed on its row': (c) =>
+    void (rowsOf(part(c, 'nightly', 'holds', 1))[0]!['holds'] = 'nothing'),
+  'a job that reads a secret the reader has no word for': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) => text.replace('- run: sign', '- run: sign ${{ secrets.NEW_KEY }}')),
+  'a job that gains the credential of a card that shows every job': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', '- run: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}'),
+    ),
+  'a job without the credential on a card that shows every job': (c) =>
+    void rowsOf(part(c, 'nightly', 'holds')).push(
+      structuredClone(rowsOf(part(c, 'nightly', 'holds', 1))[1]!),
+    ),
+  'a schedule the reader cannot say': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) => text.replace('17 3 * * *', '17 3 1 * *')),
+  'a workflow that starts to run on a schedule': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', "schedule:\n    - cron: '5 1 * * 1'")),
+  'a proved program that prints no table': (c) =>
+    void (rowsOf(part(c, 'nightly', 'clock', 1))[0]!['program'] = 'fx_absent'),
+  'a proved program that no row shows': (c) => {
+    const list = c.listFiles;
+    c.listFiles = (path) => [
+      ...list(path),
+      ...(path === 'rattle/tables' ? ['rattle/tables/fx_new.tsv'] : []),
+    ];
+  },
   // The files of the tree the views read, and the room of the drawing.
   'the shapes of a credential unreadable': (c) => {
     const read = c.readText;

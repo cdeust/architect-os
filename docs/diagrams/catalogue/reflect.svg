@@ -40,7 +40,7 @@ label = 19 mono
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-error-base" role="group" aria-label="The error base, written by the host · ready" data-status="ready">
 <title>The error base, written by the host · ready</title>
-<desc>npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen twice with no check.</desc>
+<desc>npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen again with no check.</desc>
 <rect x="35" y="542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
@@ -48,7 +48,7 @@ label = 19 mono
 <text x="164" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The error base, written by the host</text>
 <text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">npm run reflect binds each entry to kept attempts; no builder writes</text>
-<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">it; the gate is red on a defect seen twice with no check.</text>
+<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">it; the gate is red on a defect seen again with no check.</text>
 <text x="56" y="792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 2 -->
@@ -114,15 +114,15 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Built: rolling bands on the gate of main, a read-only diagnosis, one queue (§406). Owed: a real breach diagnosed on GitHub, then triaged.</desc>
+<desc>Built: rolling bands on the gate of main, a read-only diagnosis, one queue (§406). The daily run passes on GitHub. Owed: a real breach diagnosed there, then triaged.</desc>
 <rect x="35" y="2042" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
 <text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">Built: rolling bands on the gate of main, a read-only diagnosis, one</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">queue (§406). Owed: a real breach diagnosed on GitHub, then</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">triaged.</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">queue (§406). The daily run passes on GitHub. Owed: a real breach</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">diagnosed there, then triaged.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->
@@ -143,13 +143,13 @@ label = 19 mono
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-watch-reading" role="group" aria-label="The reading of the watch, the inventory · next" data-status="next">
 <title>The reading of the watch, the inventory · next</title>
-<desc>O.3e: readers in parallel, then the inventory of what Anthropic offers and the platform does not use.</desc>
+<desc>Readers in parallel, then the inventory of what Anthropic offers and the platform does not use.</desc>
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2659" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2676" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The reading of the watch, the inventory</text>
-<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">O.3e: readers in parallel, then the inventory of what Anthropic offers</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">and the platform does not use.</text>
+<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Readers in parallel, then the inventory of what Anthropic offers and</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">the platform does not use.</text>
 <text x="56" y="2892" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 9 -->
@@ -180,16 +180,17 @@ label = 19 mono
 </g>
 <!-- place reflect 11 -->
 <rect x="32" y="3536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-proved-decisions" role="group" aria-label="Decisions of the scan, proved · ready" data-status="ready">
-<title>Decisions of the scan, proved · ready</title>
-<desc>Three programs proved in Rattle print the tables that the scan reads its decisions from. The gate requires their proof.</desc>
+<g id="brick-proved-decisions" role="group" aria-label="Decisions proved in Rattle · ready" data-status="ready">
+<title>Decisions proved in Rattle · ready</title>
+<desc>Six proved programs print the tables that scripts read: the gate, the merge, the waits on GitHub, the start of aos and the scan. The gate requires their proof.</desc>
 <rect x="35" y="3542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="3536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="3559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="3576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
-<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Decisions of the scan, proved</text>
-<text x="56" y="3646" data-type-role="brick-text" font-size="20" fill="#4b4038">Three programs proved in Rattle print the tables that the scan reads</text>
-<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">its decisions from. The gate requires their proof.</text>
+<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Decisions proved in Rattle</text>
+<text x="56" y="3646" data-type-role="brick-text" font-size="20" fill="#4b4038">Six proved programs print the tables that scripts read: the gate, the</text>
+<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">merge, the waits on GitHub, the start of aos and the scan. The gate</text>
+<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">requires their proof.</text>
 <text x="56" y="3792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the playbook asks for no proof</text>
 </g>
 </svg>

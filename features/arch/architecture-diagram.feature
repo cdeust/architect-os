@@ -93,7 +93,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/e2e-feature.svg     |
         | docs/diagrams/explain/first-plan.svg      |
         | docs/diagrams/explain/pr-to-main.svg      |
+        | docs/diagrams/explain/proofs.svg          |
         | docs/diagrams/explain/refused-pass.svg    |
+        | docs/diagrams/explain/scheduled.svg       |
       And the second run wrote nothing and changed nothing
 
     Scenario: the cards are the stations of our loop and three bands, in this order, as the catalogue draws them
@@ -142,7 +144,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/first-plan.svg   |
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
+        | docs/diagrams/explain/proofs.svg       |
         | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/explain/scheduled.svg    |
 
   Rule: every brick file draws one sheet of the catalogue, whole, in the look of its status and at its slot, read from the image the files give
 

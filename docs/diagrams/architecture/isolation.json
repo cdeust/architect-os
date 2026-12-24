@@ -1,8 +1,8 @@
 {
-  "kicker": "ARCHITECT-OS \u00b7 THE SIX SANDBOX PROFILES",
+  "kicker": "ARCHITECT-OS · THE {PROFILES} SANDBOX PROFILES",
   "title": "What each session may touch",
-  "subtitle": "The host starts each session in a sandbox, under one of six profiles. A card says what its profile opens and what it closes, each with the exact value in the file. The last card says what is closed to all six.",
-  "desc": "One card for each of the six sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all six. Each path, address and variable is read from the files of packages/sandbox/profiles.",
+  "subtitle": "The host starts each session in a sandbox, under one of {profiles} profiles. A card says what its profile opens and what it closes, each with the exact value in the file. The last card says what is closed to all of them.",
+  "desc": "One card for each of the {profiles} sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all of them. Each path, address and variable is read from the files of packages/sandbox/profiles.",
   "profiles": [
     {
       "id": "builder",
@@ -36,7 +36,7 @@
     }
   ],
   "common": {
-    "title": "Closed to all six",
+    "title": "Closed to all of them",
     "role": "Reading is open everywhere else on the disk. Writing is open only where a card says so."
   },
   "words": {

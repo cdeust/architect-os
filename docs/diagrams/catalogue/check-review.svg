@@ -115,40 +115,40 @@ label = 19 mono
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-review-by-dimension" role="group" aria-label="Review by dimension, measured · next" data-status="next">
 <title>Review by dimension, measured · next</title>
-<desc>O.3d: the review in one reading, measured on a second specimen with real model sessions.</desc>
+<desc>The review in one reading, measured on a second specimen with real model sessions.</desc>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Review by dimension, measured</text>
-<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">O.3d: the review in one reading, measured on a second specimen</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">with real model sessions.</text>
+<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">The review in one reading, measured on a second specimen with</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">real model sessions.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 7 -->
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-mutation-phase" role="group" aria-label="Mutation as a phase of the Step · next" data-status="next">
 <title>Mutation as a phase of the Step · next</title>
-<desc>Today the host plays the mutation by hand between two passes; the Step would play it and give survivors to the next brief.</desc>
+<desc>Today the host plays the mutation by hand between passes; the Step would play it and give survivors to the next brief.</desc>
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2359" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2376" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2414" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Mutation as a phase of the Step</text>
-<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">Today the host plays the mutation by hand between two passes; the</text>
+<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">Today the host plays the mutation by hand between passes; the</text>
 <text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">Step would play it and give survivors to the next brief.</text>
 <text x="56" y="2592" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
 </g>
 <!-- place check-review 8 -->
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-verification-e2e" role="group" aria-label="Gated replay across two subjects · next" data-status="next">
-<title>Gated replay across two subjects · next</title>
-<desc>Repeat the loop with a gate three times on two subjects. Run scenarios from one replay against code from another. The local run (§244) had no target gate.</desc>
+<g id="brick-verification-e2e" role="group" aria-label="Gated replay across subjects · next" data-status="next">
+<title>Gated replay across subjects · next</title>
+<desc>Repeat the loop with a gate, more than once and on more than one subject. Run scenarios from one replay against code from another. The local run (§244) had no target gate.</desc>
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2659" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2676" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
-<text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gated replay across two subjects</text>
-<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Repeat the loop with a gate three times on two subjects. Run</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">scenarios from one replay against code from another. The local run</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">(§244) had no target gate.</text>
+<text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gated replay across subjects</text>
+<text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Repeat the loop with a gate, more than once and on more than one</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">subject. Run scenarios from one replay against code from another.</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">The local run (§244) had no target gate.</text>
 <text x="56" y="2892" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
 </g>
 <!-- place check-review 9 -->
@@ -168,13 +168,13 @@ label = 19 mono
 <rect x="32" y="3236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-checks-cost" role="group" aria-label="What the checks take off a review · next" data-status="next">
 <title>What the checks take off a review · next</title>
-<desc>Pilot HR2: what the checks without a model remove from the cost of a review is not measured.</desc>
+<desc>What the checks without a model remove from the cost of a review is not measured.</desc>
 <rect x="32" y="3236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3259" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3276" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3314" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">What the checks take off a review</text>
-<text x="56" y="3346" data-type-role="brick-text" font-size="20" fill="#4b4038">Pilot HR2: what the checks without a model remove from the cost of</text>
-<text x="56" y="3374" data-type-role="brick-text" font-size="20" fill="#4b4038">a review is not measured.</text>
+<text x="56" y="3346" data-type-role="brick-text" font-size="20" fill="#4b4038">What the checks without a model remove from the cost of a review</text>
+<text x="56" y="3374" data-type-role="brick-text" font-size="20" fill="#4b4038">is not measured.</text>
 <text x="56" y="3492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 11 -->

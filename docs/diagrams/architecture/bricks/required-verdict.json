@@ -1,9 +1,9 @@
 {
   "anchor": "review-merge",
   "slot": 1,
-  "title": "The verdict, a required check",
+  "title": "The verdict, a check of our App",
   "status": "ready",
-  "text": "§407, §419. The owner's App posts aos-verdict from a run of main: the gate and the Claude review. The ruleset requires it from that App alone, for a merge by hand too.",
+  "text": "§407, §419. Before each merge the owner's App posts aos-verdict from a run of main: the gate and the Claude review of that commit. The ruleset file of main asks for it from that App alone.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

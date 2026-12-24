@@ -110,6 +110,8 @@ const FROM_ROLE: Record<Row['kind'], PaperRole> = {
   job: 'badge',
   script: 'badge',
   profile: 'badge',
+  schedule: 'badge',
+  program: 'badge',
 };
 /** A command is typed at the plugin, a script at npm: the row shows what the operator writes. */
 const written = (r: Row) =>
@@ -118,14 +120,20 @@ const written = (r: Row) =>
 function rows(p: Extract<Part, { kind: 'rows' }>, look: (typeof LOOK)[Zone], wrap: Wrap): Laid {
   const column = Math.ceil(Math.max(...p.rows.map((r) => width(written(r), FROM_ROLE[r.kind]))));
   const to = IN + column + 62;
-  const laid = p.rows.map((r) => {
-    const holds = r.holds === '' ? 0 : width(r.holds, 'legend') + 28;
-    // The pill of what a row holds comes down to its second line, so both keep clear of it.
-    const room = RIGHT - to - (holds === 0 ? 0 : holds + 12);
-    const lines = wrap(r.to, room, 'brick-text');
-    const under = r.under === '' ? [] : wrap(r.under, room, 'label');
-    return { r, holds, lines, under, height: 25 * (lines.length + under.length) + 15 };
-  });
+  const lay = (below: boolean) =>
+    p.rows.map((r) => {
+      const holds = r.holds === '' ? 0 : width(r.holds, 'legend') + 28;
+      // The pill of what a row holds comes down to its second line, so both keep clear of it.
+      const room = RIGHT - to - (holds === 0 || below ? 0 : holds + 12);
+      const lines = wrap(r.to, room, 'brick-text');
+      const under = r.under === '' ? [] : wrap(r.under, room, 'label');
+      const height = Math.max(25 * (lines.length + under.length), below && holds > 0 ? 58 : 0) + 15;
+      return { r, holds, lines, under, height };
+    });
+  // The pills go under the names, where they all fit, when one of them would squeeze its sentence past three lines.
+  const beside = lay(false);
+  const below = beside.some((l) => l.lines.length > 3) && beside.every((l) => l.holds <= column);
+  const laid = below ? lay(true) : beside;
   return {
     height: laid.reduce((sum, l) => sum + l.height, 0) - 8,
     draw(y, pen) {
@@ -136,8 +144,9 @@ function rows(p: Extract<Part, { kind: 'rows' }>, look: (typeof LOOK)[Zone], wra
         lines.forEach((l, i) => pen(text(to, at + 25 * i, 'brick-text', l, PAPER.title)));
         under.forEach((l, i) => pen(text(to, at + 25 * (lines.length + i), 'label', l, PAPER.quiet)));
         if (holds > 0) {
-          pen(box(RIGHT - holds, at - 22, holds, 31, 15, WHITE, { stroke: PAPER.hair }));
-          pen(text(RIGHT - holds / 2, at, 'legend', r.holds, look.ink, 'middle'));
+          const [x, down] = below ? [IN, 33] : [RIGHT - holds, 0];
+          pen(box(x, at - 22 + down, holds, 31, 15, WHITE, { stroke: PAPER.hair }));
+          pen(text(x + holds / 2, at + down, 'legend', r.holds, look.ink, 'middle'));
         }
         at += height;
       }
@@ -203,10 +212,10 @@ function required(checks: readonly string[], look: (typeof LOOK)[Zone]): Laid {
     draw(y, pen) {
       let x = IN;
       for (const check of checks) {
-        const w = width(check, 'badge') + 54;
-        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 22, y + 19, look.ink));
-        pen(text(x + 38, y + 25, 'badge', check, look.ink));
-        x += w + 12;
+        const w = width(check, 'badge') + 47;
+        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 20, y + 19, look.ink));
+        pen(text(x + 34, y + 25, 'badge', check, look.ink));
+        x += w + 10;
       }
     },
   };

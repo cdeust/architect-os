@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "A Spec release, sandboxed and gated",
   "status": "next",
-  "text": "Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release, run under its own profile with no network and pinned whole, and live delivery on architect-os with gate and hosted CI.",
+  "text": "Both the live demo (§162) and local replay (§244) pinned source builds. Still due: pin a published Spec release and run it in its own sandbox with no network; then deliver on architect-os itself, with its gate and its CI.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

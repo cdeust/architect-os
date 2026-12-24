@@ -33,8 +33,8 @@
         }
       ],
       "paths": [
-        ".github/workflows/pull-request-delivery.yml",
-        ".github/workflows/build-delivery.yml",
+        ".github/workflows/pull-request-delivery.yml#publish",
+        "tools/deliver/src/domain/pull-request.ts#pullRequestBody",
         "tools/deliver/targets/architect-os.json"
       ]
     },
@@ -66,7 +66,7 @@
                 "workflow": ".github/workflows/gate-lane.yml",
                 "name": "replay"
               },
-              "to": "replays the mutation verdicts it can check"
+              "to": "checks again the verdicts of the job above"
             },
             {
               "job": {
@@ -110,10 +110,9 @@
       ],
       "stop": "Linux or macOS is not green",
       "paths": [
-        ".github/workflows/gate.yml",
-        ".github/workflows/gate-run.yml",
-        ".github/workflows/gate-lane.yml",
-        ".github/workflows/gate-proof.yml",
+        ".github/workflows/gate-run.yml#gate-linux-admission",
+        ".github/workflows/gate-lane.yml#mutation",
+        ".github/workflows/gate-proof.yml#proof",
         "docs/design/ruleset-main.json"
       ]
     },
@@ -141,14 +140,41 @@
           ]
         },
         {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "review"
+              },
+              "to": "reads the change as a whole"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-security-review.yml",
+                "name": "security-review"
+              },
+              "to": "reads it for flaws"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "attest"
+              },
+              "to": "signs the verdict"
+            }
+          ]
+        },
+        {
           "kind": "text",
           "text": "One review per commit, for an author the repository trusts. After a rate limit, a schedule runs it again."
         }
       ],
       "stop": "the review asks for a change",
       "paths": [
-        ".github/workflows/claude-review.yml",
-        ".github/workflows/claude-review-retry.yml",
+        ".github/workflows/claude-review.yml#review",
+        ".github/workflows/claude-security-review.yml#security-review",
+        ".github/workflows/claude-review-retry.yml#retry",
         "REVIEW.md"
       ]
     },
@@ -156,7 +182,7 @@
       "id": "resolver",
       "zone": "github",
       "tag": "THE RESOLVER",
-      "title": "Three yeses on one commit",
+      "title": "Every yes, on one commit",
       "parts": [
         {
           "kind": "track",
@@ -182,7 +208,7 @@
         },
         {
           "kind": "text",
-          "text": "They come in any order. Each one wakes resolve, from the files of main. The next two act only if it allows them."
+          "text": "They come in any order. Each one wakes resolve, from the files of main. The jobs under it act only if it allows them."
         },
         {
           "kind": "rows",
@@ -192,7 +218,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "resolve"
               },
-              "to": "reads the three and decides; it can write nothing"
+              "to": "reads each answer and decides; it can write nothing"
             },
             {
               "job": {
@@ -220,9 +246,10 @@
       ],
       "stop": "one is missing, or the commit has moved",
       "paths": [
-        ".github/workflows/pipeline-after-merge.yml",
-        ".github/workflows/owner-approval.yml",
-        "tools/workflow-programs/src/cli.ts"
+        "tools/workflow-programs/src/application/resolve.ts#resolve",
+        "tools/workflow-programs/src/application/merge.ts#merge",
+        "tools/workflow-programs/src/application/verdict.ts#post",
+        ".github/workflows/owner-approval.yml"
       ]
     },
     {
@@ -246,14 +273,33 @@
           "go": "dispatches"
         },
         {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "test"
+              },
+              "to": "starts the gate on the merge commit"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "close-issues"
+              },
+              "to": "closes the issues the change settles"
+            }
+          ]
+        },
+        {
           "kind": "text",
-          "text": "Before the merge, the ruleset asks everyone for a pull request, your approval and these three checks: the two of the gate and aos-verdict."
+          "text": "The ruleset file of main asks everyone for a pull request, your approval and the checks above. The owner applies it on GitHub."
         }
       ],
       "paths": [
-        ".github/workflows/pipeline-after-merge.yml",
+        ".github/workflows/pipeline-after-merge.yml#gate-push",
         ".github/workflows/gate-push.yml",
-        "docs/design/ruleset-main.json"
+        "docs/design/ruleset-main.json#required_status_checks"
       ]
     }
   ],

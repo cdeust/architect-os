@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { ARCHITECTURE_DIR } from '../support/architecture-files.js';
 import {
   type Copy,
   FX_CHECKER,
@@ -10,13 +13,23 @@ import {
   views,
 } from '../support/architecture-copy.js';
 import { drawnTexts } from '../support/drawn-image.js';
-import { Then, When } from './helpers.js';
+import { FACTS_FILE } from '../support/view-facts.js';
+import { ROOT, Then, When } from './helpers.js';
 
 When(
   'the profile "fx-checker" of the copy reaches {string} and holds {string}',
   function (domains: string, key: string) {
     const list = domains === '' ? [] : domains.split(' ');
     rewrite(copy(this), FX_CHECKER, () => profileOf(list, key === '' ? undefined : key));
+  },
+);
+
+When(
+  'the file {string} of the copy has {string} for {string}',
+  function (path: string, now: string, was: string) {
+    const c = copy(this);
+    assert.ok(c.readText(path)?.includes(was), `${path} does not hold ${was}`);
+    rewrite(c, path, (text) => text.replace(was, now));
   },
 );
 
@@ -50,3 +63,25 @@ Then(
     assert.deepEqual(textsOfCard(copy(this), path, id).slice(-words.length), words);
   },
 );
+
+Then(
+  'the text of the card {string} of the view {string} the copy gives is {string}',
+  function (id: string, path: string, words: string) {
+    // The number, the tag and the title of the card, then the lines of its one text.
+    assert.equal(textsOfCard(copy(this), path, id).slice(3).join(' '), words);
+  },
+);
+
+Then('each fact of the copy is named by a text of a view', function () {
+  const { facts } = copy(this);
+  const folder = join(ROOT, ARCHITECTURE_DIR);
+  const texts = readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.json') && name !== basename(FACTS_FILE))
+    .map((name) => readFileSync(join(folder, name), 'utf8'))
+    .join('');
+  assert.ok(Object.keys(facts).length > 0);
+  assert.deepEqual(
+    Object.keys(facts).filter((name) => !texts.includes(`{${name}}`)),
+    [],
+  );
+});

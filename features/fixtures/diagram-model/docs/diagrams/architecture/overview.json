@@ -1,7 +1,7 @@
 {
   "kicker": "A SYNTHETIC MODEL · ONE PAGE",
   "title": "A synthetic model",
-  "subtitle": "Seven stations and two bands; every mark comes from a brick file of the fixture.",
+  "subtitle": "{Stations} stations. {Bands} bands. Every mark comes from a brick file of the fixture.",
   "desc": "The overview of the synthetic model the scenarios of the views break and change; it describes no part of architect-os.",
   "zones": {
     "host": "THE HOST OF THE MODEL",

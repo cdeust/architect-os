@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "The files of a Plan in the code graph",
   "status": "ready",
-  "text": "The pinned, attested Codebase reads the repository under srt, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.",
+  "text": "The pinned, attested Codebase reads the repository in its sandbox, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"

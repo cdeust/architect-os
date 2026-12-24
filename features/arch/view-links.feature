@@ -12,7 +12,7 @@ Feature: the README shows the views, and every document opens a view at a size w
 
     Scenario: the README shows the view the three repositories share, the overview, each explanation under its question and the view of the playbook
       Given the text of the committed file "README.md"
-      Then the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue
+      Then the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of

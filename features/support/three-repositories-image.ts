@@ -28,13 +28,8 @@ import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
 import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
-import {
-  MODELS_FILE,
-  TOGETHER_FILE,
-  readTogether,
-  type Station,
-  type Together,
-} from './three-repositories-file.js';
+import { EXAMPLE_FILE } from './example-run.js';
+import { TOGETHER_FILE, readTogether, type Station, type Together } from './three-repositories-file.js';
 
 // docs/diagrams/three-repositories.svg: one request, from a sentence to main, through architect-os, Spec and Codebase
 // (journal §409). It is the one picture the three repositories share: Spec and Codebase each hold this file byte for
@@ -54,6 +49,7 @@ const MESH = { link: '#bdbba9', dot: '#9c9f86' };
 
 const card = (y: number, number: number, id: string, s: Station, b: Body): string[] => [
   `<g id="${id}" role="img" aria-label="${escapeXml(`${number}. ${s.title}. Stops if ${s.stop}.`)}">`,
+  `<desc>${escapeXml(s.paths.join(' '))}</desc>`,
   ...cardLines(y, number, s, b),
   '</g>',
 ];
@@ -150,7 +146,7 @@ const codebaseBody = (s: Together['codebase']): Body => ({
 });
 
 const specBody = (s: Together['spec']): Body => ({
-  height: 552,
+  height: 578,
   ink: PAPER.provider,
   sheet: PAPER.sheet,
   answers: true,
@@ -185,7 +181,7 @@ const specBody = (s: Together['spec']): Body => ({
         pen(text(x + 38, page + 64 + 31 * k, 'brick-text', l, PAPER.text));
       });
     });
-    pen(text(IN, y + 471, 'brick-text', s.note, PAPER.quiet));
+    s.notes.forEach((l, i) => pen(text(IN, y + 471 + 26 * i, 'brick-text', l, PAPER.quiet)));
   },
 });
 
@@ -347,9 +343,9 @@ export function togetherImage(t: Together): string {
 }
 
 /** The view from the sources of the views and the two files, parsed; refused, with every reason, when one is broken. */
-export function togetherView(sources: Sources, file: unknown, models: unknown): string {
+export function togetherView(sources: Sources, file: unknown, example: unknown): string {
   const reasons: string[] = [];
-  const together = readTogether(file, models, sources, reasons);
+  const together = readTogether(file, example, sources, reasons);
   const svg = reasons.length > 0 ? '' : togetherImage(together);
   if (svg !== '') reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${TOGETHER_IMAGE}: ${d}`));
   const shapes = credentialShapes(sources, reasons);
@@ -374,12 +370,12 @@ function loadJson(root: string, path: string): unknown {
 
 export const loadTogether = (root: string) => ({
   file: loadJson(root, TOGETHER_FILE),
-  models: loadJson(root, MODELS_FILE),
+  example: loadJson(root, EXAMPLE_FILE),
 });
 
 /** What `npm run diagram:architecture` does for this view, under `root`: writes it only if it differs, and says so. */
 export function writeTogetherImage(root: string): string[] {
-  const { file, models } = loadTogether(root);
-  const next = togetherView(loadSources(root), file, models);
+  const { file, example } = loadTogether(root);
+  const next = togetherView(loadSources(root), file, example);
   return writeIfChanged(root, TOGETHER_IMAGE, next) ? [TOGETHER_IMAGE] : [];
 }

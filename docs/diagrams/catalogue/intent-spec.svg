@@ -147,28 +147,28 @@ label = 19 mono
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-spec-release" role="group" aria-label="A Spec release, sandboxed and gated · next" data-status="next">
 <title>A Spec release, sandboxed and gated · next</title>
-<desc>Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release, run under its own profile with no network and pinned whole, and live delivery on architect-os with gate and hosted CI.</desc>
+<desc>Both the live demo (§162) and local replay (§244) pinned source builds. Still due: pin a published Spec release and run it in its own sandbox with no network; then deliver on architect-os itself, with its gate and its CI.</desc>
 <rect x="32" y="2636" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2659" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2676" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2714" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A Spec release, sandboxed and gated</text>
 <text x="56" y="2746" data-type-role="brick-text" font-size="20" fill="#4b4038">Both the live demo (§162) and local replay (§244) pinned source</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">builds. Still due: a published Spec release, run under its own profile</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">with no network and pinned whole, and live delivery on architect-os</text>
-<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">with gate and hosted CI.</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">builds. Still due: pin a published Spec release and run it in its own</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">sandbox with no network; then deliver on architect-os itself, with its</text>
+<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">gate and its CI.</text>
 <text x="56" y="2892" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 9 -->
 <rect x="32" y="2936" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-explorations" role="group" aria-label="Explorations before the Plan · next" data-status="next">
 <title>Explorations before the Plan · next</title>
-<desc>Three explorations before the Plan, and the human gates the first real run left open.</desc>
+<desc>Explorations of the code before the Plan, and the human gates the first real run left open.</desc>
 <rect x="32" y="2936" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2959" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2976" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3014" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Explorations before the Plan</text>
-<text x="56" y="3046" data-type-role="brick-text" font-size="20" fill="#4b4038">Three explorations before the Plan, and the human gates the first</text>
-<text x="56" y="3074" data-type-role="brick-text" font-size="20" fill="#4b4038">real run left open.</text>
+<text x="56" y="3046" data-type-role="brick-text" font-size="20" fill="#4b4038">Explorations of the code before the Plan, and the human gates the</text>
+<text x="56" y="3074" data-type-role="brick-text" font-size="20" fill="#4b4038">first real run left open.</text>
 <text x="56" y="3192" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 10 -->
@@ -185,13 +185,13 @@ label = 19 mono
 </g>
 <!-- place intent-spec 11 -->
 <rect x="32" y="3536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-evidence-desk-next" role="group" aria-label="The evidence desk, S.3 and S.4 · next" data-status="next">
-<title>The evidence desk, S.3 and S.4 · next</title>
+<g id="brick-evidence-desk-next" role="group" aria-label="The rest of the evidence desk · next" data-status="next">
+<title>The rest of the evidence desk · next</title>
 <desc>Full texts fetched by the host, and the desk as a module of the platform.</desc>
 <rect x="32" y="3536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3559" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
-<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The evidence desk, S.3 and S.4</text>
+<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The rest of the evidence desk</text>
 <text x="56" y="3646" data-type-role="brick-text" font-size="20" fill="#4b4038">Full texts fetched by the host, and the desk as a module of the</text>
 <text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">platform.</text>
 <text x="56" y="3792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>

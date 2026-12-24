@@ -3,7 +3,7 @@
   "slot": 0,
   "title": "The CI Claude review, security review",
   "status": "ready",
-  "text": "The two reviews run on workflow_run from the files of main, on the owner's subscription; a guard hook reads their comments.",
+  "text": "The general review and the security review run from the files of main, on the owner's subscription; a guard hook reads their comments.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

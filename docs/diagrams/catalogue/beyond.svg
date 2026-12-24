@@ -27,13 +27,14 @@ label = 19 mono
 <rect x="32" y="292" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="beyond-plan-approval" role="group" aria-label="The Plan, approved by its hashes · beyond the playbook">
 <title>The Plan, approved by its hashes · beyond the playbook</title>
-<desc>architect-os: a human approves the Plan, bound to the text shown. Partial until C-5a and C-12.</desc>
+<desc>architect-os: a human approves the Plan, bound to the text shown. Partial until the merge requires the receipts of the review and of the gate.</desc>
 <rect x="35" y="298" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="292" width="656" height="280" rx="18" fill="#eddccf" stroke="#dad5ce" stroke-width="1.5"/>
 <text x="56" y="332" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="56" y="370" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The Plan, approved by its hashes</text>
 <text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">architect-os: a human approves the Plan, bound to the text shown.</text>
-<text x="56" y="430" data-type-role="brick-text" font-size="20" fill="#4b4038">Partial until C-5a and C-12.</text>
+<text x="56" y="430" data-type-role="brick-text" font-size="20" fill="#4b4038">Partial until the merge requires the receipts of the review and of the</text>
+<text x="56" y="458" data-type-role="brick-text" font-size="20" fill="#4b4038">gate.</text>
 <text x="56" y="548" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: PR review, p. 39</text>
 </g>
 <!-- place beyond 1 -->
@@ -51,15 +52,15 @@ label = 19 mono
 </g>
 <!-- place beyond 2 -->
 <rect x="32" y="892" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="beyond-srt-per-role" role="group" aria-label="srt per role: six profiles · beyond the playbook">
-<title>srt per role: six profiles · beyond the playbook</title>
-<desc>architect-os: kernel denials per role: a hook is bypassed by rewording, denyWrite is not.</desc>
+<g id="beyond-srt-per-role" role="group" aria-label="One sandbox per role: six profiles · beyond the playbook">
+<title>One sandbox per role: six profiles · beyond the playbook</title>
+<desc>architect-os: the kernel refuses the write itself, however the command is worded; a hook only reads the words.</desc>
 <rect x="35" y="898" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="892" width="656" height="280" rx="18" fill="#eddccf" stroke="#dad5ce" stroke-width="1.5"/>
 <text x="56" y="932" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="56" y="970" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">srt per role: six profiles</text>
-<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">architect-os: kernel denials per role: a hook is bypassed by</text>
-<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">rewording, denyWrite is not.</text>
+<text x="56" y="970" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">One sandbox per role: six profiles</text>
+<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">architect-os: the kernel refuses the write itself, however the</text>
+<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">command is worded; a hook only reads the words.</text>
 <text x="56" y="1148" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 41</text>
 </g>
 <!-- place beyond 3 -->

@@ -37,7 +37,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   regard to case. It is not a guarantee: a path or a host written in another form, or prose that contradicts the
   profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
   references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
-  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the five
+  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the
   explanations, journal §205) and on the view the three repositories share (journal §409).
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.

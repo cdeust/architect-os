@@ -1,8 +1,10 @@
 import { COMMIT_HASH, MOVING_COUNT } from './svg-kit.js';
+import { NO_FACTS, type Facts } from './view-facts.js';
 
 // What the readers of the descriptive files of docs/diagrams/architecture/ share: the sources they read, the small
 // reader that refuses an unknown key, a missing one or a text of several lines by the name of its file, and the facts no
-// text may state (a count that moves, a commit, a page of the playbook).
+// text may state (a count that moves, a commit, a page of the playbook). A text names a number or a model as a fact of
+// facts.json, which this reader writes in its place (journal §447).
 
 /** The practices of the playbook a brick, a station or a ledger entry may cite: their names and nothing else. */
 export const PRACTICES = [
@@ -54,6 +56,8 @@ export interface Sources {
   /** The brick files, by name (`<id>.json`), with their parsed JSON, or the text that failed to parse. */
   bricks: ReadonlyMap<string, unknown>;
   overview: unknown;
+  /** The facts a text may name: facts.json, parsed. */
+  facts: unknown;
   /** The explanation files, by name (`<id>.json`), as the bricks. */
   explanations: ReadonlyMap<string, unknown>;
   roadmap: readonly RoadmapRow[];
@@ -64,11 +68,21 @@ export interface Sources {
   listFiles: (dir: string) => string[];
 }
 
+/** What the reader of a file is given besides that file: the tree, the facts, the scripts, and where a refusal goes. */
+export interface Reading {
+  sources: Sources;
+  facts: Facts;
+  /** The scripts of package.json. */
+  scripts: ReadonlySet<string>;
+  reasons: string[];
+}
+
 // A small reader: each object is checked against its closed list of keys, each refusal names its file and key.
 export class Reader {
   constructor(
     private readonly file: string,
     private readonly reasons: string[],
+    private readonly facts: Facts = NO_FACTS,
   ) {}
   fail(message: string): void {
     this.reasons.push(`${this.file}: ${message}`);
@@ -89,7 +103,13 @@ export class Reader {
     for (const key of keys.required) if (!(key in record)) this.fail(`${where} has no key "${key}"`);
     return record;
   }
+  /** A text a view draws, or the name of something: the facts it names are written, and a count typed in it refused. */
   string(value: unknown, where: string): string {
+    const content = this.label(value, where);
+    return this.facts.write(content, (why) => this.fail(`${where} ${why}`));
+  }
+  /** A text as another file writes it, such as the name of a row of the roadmap: nothing in it is written or refused. */
+  label(value: unknown, where: string): string {
     if (
       typeof value !== 'string' ||
       value.trim() === '' ||
@@ -122,8 +142,8 @@ export class Reader {
     }
     return value;
   }
-  strings(value: unknown, where: string): string[] {
-    const items = this.list(value, where).map((item, i) => this.string(item, `${where}[${i}]`));
+  strings(value: unknown, where: string, as: 'string' | 'label' = 'string'): string[] {
+    const items = this.list(value, where).map((item, i) => this[as](item, `${where}[${i}]`));
     if (new Set(items).size !== items.length) this.fail(`${where} names an item twice`);
     return items;
   }

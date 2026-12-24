@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { letter } from './architecture-copy.js';
 import { type Sources } from './architecture-image.js';
 import { ArchitectureRefused } from './architecture-files.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
@@ -114,7 +115,7 @@ export function addReady(c: PlaybookCopy, count: number, practice: { name: strin
   free.slice(0, count).forEach((place, i) =>
     bricks.set(`fx-more-${i}.json`, {
       ...place,
-      title: `One more brick ${i}`,
+      title: `Another brick, ${letter(i)}`,
       status: 'ready',
       text: 'A ready brick.',
       practice,

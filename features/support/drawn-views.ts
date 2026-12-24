@@ -13,7 +13,9 @@ export const EXPLANATIONS = [
   FEATURE,
   'docs/diagrams/explain/credentials.svg',
   'docs/diagrams/explain/pr-to-main.svg',
+  'docs/diagrams/explain/proofs.svg',
   'docs/diagrams/explain/refused-pass.svg',
+  'docs/diagrams/explain/scheduled.svg',
 ];
 // The view of the playbook, embedded after the explanations; its static reading is features/arch/playbook-diagram.feature.
 export const PLAYBOOK = 'docs/diagrams/playbook.svg';

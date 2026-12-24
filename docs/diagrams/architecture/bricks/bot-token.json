@@ -3,7 +3,7 @@
   "slot": 7,
   "title": "The subscription token on main only",
   "status": "next",
-  "text": "Every model job reads the subscription token in one environment. The owner limits it to main and stores the token there.",
+  "text": "Every model job reads the subscription token in one environment, and the reviews pass with it. Owed by the owner: limit it to main, and remove the federation secrets nothing uses.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

@@ -1,9 +1,9 @@
 {
   "anchor": "check-review",
   "slot": 8,
-  "title": "Gated replay across two subjects",
+  "title": "Gated replay across subjects",
   "status": "next",
-  "text": "Repeat the loop with a gate three times on two subjects. Run scenarios from one replay against code from another. The local run (§244) had no target gate.",
+  "text": "Repeat the loop with a gate, more than once and on more than one subject. Run scenarios from one replay against code from another. The local run (§244) had no target gate.",
   "practice": {
     "name": "Feedback loop",
     "pages": "p. 31-33"

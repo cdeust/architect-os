@@ -102,42 +102,44 @@ label = 19 mono
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-model-preset" role="group" aria-label="The Anthropic model preset, connected · next" data-status="next">
 <title>The Anthropic model preset, connected · next</title>
-<desc>A preparatory preset that selects no route today: one precedence rule with the host policy, no second router.</desc>
+<desc>The hosted Spec and Plan take their models from tools/plan/models.json. Left: one precedence rule for when an operator names others.</desc>
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="1759" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="1776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="1814" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The Anthropic model preset, connected</text>
-<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">A preparatory preset that selects no route today: one precedence</text>
-<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">rule with the host policy, no second router.</text>
+<text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">The hosted Spec and Plan take their models from</text>
+<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">tools/plan/models.json. Left: one precedence rule for when an</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">operator names others.</text>
 <text x="56" y="1992" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 6 -->
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-codebase-plan-files" role="group" aria-label="The files of a Plan in the code graph · ready" data-status="ready">
 <title>The files of a Plan in the code graph · ready</title>
-<desc>The pinned, attested Codebase reads the repository under srt, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.</desc>
+<desc>The pinned, attested Codebase reads the repository in its sandbox, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.</desc>
 <rect x="35" y="2042" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2036" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2059" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="2076" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2114" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The files of a Plan in the code graph</text>
-<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned, attested Codebase reads the repository under srt, with</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">no network; plan prepare-graph names known and unknown files</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">(§276). The separate Spec impact preview shows supplied facts</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">without approval binding.</text>
+<text x="56" y="2146" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned, attested Codebase reads the repository in its sandbox,</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">with no network; plan prepare-graph names known and unknown</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">files (§276). The separate Spec impact preview shows supplied</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">facts without approval binding.</text>
 <text x="56" y="2292" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 7 -->
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
 <title>Verify the hosted loop through Build · next</title>
-<desc>§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial push on GitHub.</desc>
+<desc>§383. Seen on GitHub: Spec and Plan pull requests opened by the App, and a Build that was refused. Owed: an accepted Build, its Gate and the App&apos;s trial push.</desc>
 <rect x="32" y="2336" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2359" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2376" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2414" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
-<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial</text>
-<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">push on GitHub.</text>
+<text x="56" y="2446" data-type-role="brick-text" font-size="20" fill="#4b4038">§383. Seen on GitHub: Spec and Plan pull requests opened by the</text>
+<text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">App, and a Build that was refused. Owed: an accepted Build, its</text>
+<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">Gate and the App&apos;s trial push.</text>
 <text x="56" y="2592" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->

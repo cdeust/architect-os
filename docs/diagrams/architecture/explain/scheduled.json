@@ -1,0 +1,237 @@
+{
+  "number": 6,
+  "title": ["What runs while", "you do nothing"],
+  "question": "Which jobs does GitHub start by itself, what may each one do, and what waits for the owner?",
+  "cards": [
+    {
+      "id": "clock",
+      "zone": "github",
+      "tag": "GITHUB STARTS THEM",
+      "title": "Each job on a schedule",
+      "parts": [
+        {
+          "kind": "rows",
+          "every": ["schedule"],
+          "rows": [
+            {
+              "schedule": ".github/workflows/bands.yml",
+              "to": "counts how often the gate of main fails"
+            },
+            {
+              "schedule": ".github/workflows/codebase-scan.yml",
+              "to": "looks for flaws in the parts of the code that are due"
+            },
+            {
+              "schedule": ".github/workflows/claude-review-retry.yml",
+              "to": "runs again a review that met a rate limit"
+            },
+            {
+              "schedule": ".github/workflows/watch.yml",
+              "to": "compares the sources we rely on with what we last read"
+            },
+            {
+              "schedule": ".github/workflows/broker-live.yml",
+              "to": "sends a few small paid requests to the real Claude API"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        ".github/workflows/bands.yml#cron",
+        ".github/workflows/codebase-scan.yml#cron",
+        ".github/workflows/watch.yml#cron"
+      ]
+    },
+    {
+      "id": "bands",
+      "zone": "github",
+      "tag": "THE GATE OF MAIN",
+      "title": "Red more often than usual?",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/bands.yml",
+                "name": "detect"
+              },
+              "to": "compares the last day with the days before, without a model"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/bands.yml",
+                "name": "diagnose"
+              },
+              "to": "a session looks for the cause; it can write nothing"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/bands.yml",
+                "name": "hold"
+              },
+              "to": "keeps the diagnosis for the owner, with its run"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/bands.yml",
+                "name": "revert"
+              },
+              "to": "past the last limit, prepares the undo of one commit"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The undo is a draft pull request. It meets the same gate and the same reviews as any change."
+        }
+      ],
+      "stop": "the runs of GitHub cannot be read",
+      "paths": [
+        "tools/watch/src/application/detect.ts#detect",
+        "tools/watch/src/domain/control-chart.ts#measure",
+        "tools/watch/src/application/diagnosis.ts#revertOf",
+        "tools/watch/bands.yaml"
+      ]
+    },
+    {
+      "id": "scan",
+      "zone": "provider",
+      "tag": "THE CODE, PART BY PART",
+      "title": "One looks, another doubts",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Session",
+              "lines": ["looks for", "flaws"]
+            },
+            {
+              "name": "Another",
+              "lines": ["tries to prove", "them wrong"]
+            },
+            {
+              "name": "Script",
+              "lines": ["publishes", "what is left"]
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/codebase-scan.yml",
+                "name": "select"
+              },
+              "to": "picks the parts that are due"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/codebase-scan-part.yml",
+                "name": "scan"
+              },
+              "to": "reads one part, and keeps each flaw out of the public log"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/codebase-scan-report.yml",
+                "name": "validate"
+              },
+              "to": "has not seen the reasons of the first session"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/codebase-scan-publish.yml",
+                "name": "alerts"
+              },
+              "to": "writes the alerts, without a model"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "A flaw becomes an alert that only the maintainers can read."
+        }
+      ],
+      "stop": "the part was not read whole",
+      "paths": [
+        "tools/watch/src/application/scan.ts#chooseParts",
+        "tools/watch/scans.json",
+        ".github/claude-scan/report.py"
+      ]
+    },
+    {
+      "id": "watch",
+      "zone": "github",
+      "tag": "WHAT WE RELY ON",
+      "title": "A red run is not a fault",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "from": "a source moved",
+              "to": "the run is red until somebody reads it"
+            },
+            {
+              "from": "known advisory",
+              "to": "one draft, kept with its run"
+            },
+            {
+              "from": "any other failure",
+              "to": "no draft, a diagnosis first"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        "tools/watch/src/application/check.ts#check",
+        "tools/watch/src/domain/advisory-finding.ts#advisoryFinding",
+        "tools/watch/src/infrastructure/scheduled-needs.ts#scheduledHostFromNeeds",
+        ".github/workflows/watch.yml"
+      ]
+    },
+    {
+      "id": "triage",
+      "zone": "operator",
+      "tag": "THEN YOU SORT",
+      "title": "Nothing starts by itself",
+      "parts": [
+        {
+          "kind": "track",
+          "points": [
+            {
+              "name": "draft",
+              "under": "kept"
+            },
+            {
+              "name": "you",
+              "under": "sort it",
+              "person": true
+            },
+            {
+              "name": "intent",
+              "under": "merged"
+            },
+            {
+              "name": "loop",
+              "under": "starts"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "A diagnosis, a new alert or an advisory leaves one draft of an intent. It is never planned before you have sorted it."
+        }
+      ],
+      "paths": [
+        "tools/watch/src/domain/triage.ts#decided",
+        "tools/watch/src/application/maintain.ts#maintain",
+        "docs/design/anthropic-watch.md"
+      ]
+    }
+  ],
+  "footer": "Each schedule and each job is read from its workflow file. No other workflow runs by the clock."
+}

@@ -3,7 +3,7 @@
   "slot": 3,
   "title": "The review runs from the files of main",
   "status": "ready",
-  "text": "The review is served from main, with no stored token; the verdict is the step its run ended in, read by the resolver.",
+  "text": "The review is served from main, on the subscription; the verdict is the step its run ended in, read by the merge job.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

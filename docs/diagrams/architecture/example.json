@@ -1,0 +1,89 @@
+{
+  "pull": 409,
+  "run": "https://github.com/cdeust/architect-os/actions/runs/51651938004",
+  "says": ["The names and the numbers of Codebase come from Intent {intent}."],
+  "intent": "# Intent: The gateway refuses a request before it reads its body\n\nAuthor: Architect OS maintainers\nStatus: ready\n\n## Problem\n\nThe HTTP host of the gateway is `gateway/src/presentation/http-host.ts::createHttpHost`. For every POST to /mcp, its helper `gateway/src/presentation/http-host.ts::readJson` reads the whole body into memory and parses it, and only then hands it to the HTTP transport of the MCP SDK. The bearer of the header Authorization is copied to the request, and nobody checks it at that point. It is checked later, and only for a tool call: the use case `gateway/src/application/call-tool.ts::CallTool` asks the port `gateway/src/domain/ports.ts::Authenticator`.\n\nThree faults follow. A caller without a token can make the process hold as many bytes as it sends. The MCP methods that open a session and list the tools, served by `gateway/src/presentation/mcp-server.ts::createGatewayServer`, answer a caller without a token, so anybody who reaches the port can read the catalogue of the tools. A body that is not JSON makes the helper throw, and the caller gets 500 although the fault is its own.\n\nThe roadmap records this as the brick \"The gateway refuses before it reads\", still to be built: its row in `docs/technical-reference.md` and its file `docs/diagrams/architecture/bricks/gateway-refuses-first.json`.\n\n## Proposed outcome\n\n1. A POST to /mcp whose bearer is missing or not valid is answered 401 with the headers \"WWW-Authenticate: Bearer\" and \"Connection: close\". The gateway reads no byte of its body, and the connection is closed: without the second header, Node keeps the connection open and goes on draining a body that never ends. This holds for every MCP method.\n2. The refusal is written once to the port `gateway/src/domain/ports.ts::AuditLog`: outcome error, error code UNAUTHORIZED, subject anonymous, owner null, and an empty string as the tool, since the body that names it was not read. The type `gateway/src/domain/ports.ts::AuditEntry` does not change.\n3. A request with a valid bearer is served as today, except that the transport of the MCP SDK reads its body and the gateway no longer does. The SDK then answers 400 to a body that is not JSON, and 413 to a body over its own limit of 4 mebibytes, which stays as it is.\n4. GET /healthz still answers 200 without a token. Any other path, and any other method on /mcp, still answers 404.\n5. When the authenticator fails for another reason than the bearer, or the audit log cannot write the refusal, the answer is 500 with the header \"Connection: close\", and the body is not read. A valid bearer adds nothing of its own to the audit log.\n\nScenarios play outcomes 1 to 5 on a real server that listens on 127.0.0.1. The one on the missing bearer sends the headers and the first bytes of a body that it never ends, and must receive the 401 and see the connection closed all the same. It fails on the present code.\n\n## Affected users and systems\n\nOperators of a gateway and the MCP clients that call it. A client that sends no valid bearer now gets 401 at its first request, where it used to get the catalogue.\n\nCode to change:\n\n- `gateway/src/presentation/http-host.ts`: the host checks the bearer before anything else on POST /mcp, and the helper that reads the body is removed.\n- A new use case in `gateway/src/application/`: it asks the authenticator whether the bearer is valid and writes the refusal to the audit log, with the time of the port `gateway/src/domain/ports.ts::Clock`.\n- `gateway/src/main.ts::compose` builds that use case and hands it out beside the factory of the servers, `gateway/src/main.ts::composeNative` passes it on, and `gateway/src/main.ts::serveUntilStop` gives it to the HTTP host.\n- `features/steps/gateway-native.ts`, the other caller of the HTTP host, and `features/support/srt-platform.ts`, which keeps what the composition returns for it, follow the new signature of the host.\n\nScenarios to add: a new feature file in `gateway/features/`, and its steps in `gateway/features/steps/`.\n\nDocuments to change: the row and the file of the brick, which becomes ready and says what was built; the diagrams drawn from that file; a new journal `docs/design/journal/448.md`, in French.\n\n## Constraints\n\nScope is low. The presentation layer calls the use case of the application layer and imports nothing from the domain. The port of the authenticator and its adapter `gateway/src/infrastructure/in-memory.ts::InMemoryAuthenticator` stay as they are. The check of the token at each tool call, the quota, and the callback host of the modules, `gateway/src/presentation/callback-host.ts::createCallbackHost`, stay as they are. Write no other reader of the body. Add no dependency and no setting. The security headers of issue 323 and the edge example are not part of this change.\n",
+  "intent_sha256": "b096cdc2f3a6028a4a033e0de99edb1ece8b6b3fb1746c5a58a4b210b26f759e",
+  "grounding": {
+    "commit": "9c39e59ecba0fc6daf3cb3b495ef3189faf99247",
+    "tree": "add590e0c92001ea8b7e9325b68f6763849585ac",
+    "producer": {
+      "version": "0.16.0",
+      "binary_sha256": "5a66b937050a8facb465240840a580c3f76d74cac8097463784e224df07de6a2"
+    },
+    "graph_stats": {
+      "nodes": 75538,
+      "edges": 107843,
+      "communities": 1795,
+      "processes": 1568
+    },
+    "matched_symbols": [
+      {
+        "qualified_name": "gateway/src/presentation/http-host.ts::createHttpHost",
+        "file_path": "gateway/src/presentation/http-host.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/presentation/http-host.ts::readJson",
+        "file_path": "gateway/src/presentation/http-host.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/application/call-tool.ts::CallTool",
+        "file_path": "gateway/src/application/call-tool.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/domain/ports.ts::Authenticator",
+        "file_path": "gateway/src/domain/ports.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/presentation/mcp-server.ts::createGatewayServer",
+        "file_path": "gateway/src/presentation/mcp-server.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/domain/ports.ts::AuditLog",
+        "file_path": "gateway/src/domain/ports.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/domain/ports.ts::AuditEntry",
+        "file_path": "gateway/src/domain/ports.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/domain/ports.ts::Clock",
+        "file_path": "gateway/src/domain/ports.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/main.ts::compose",
+        "file_path": "gateway/src/main.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/main.ts::composeNative",
+        "file_path": "gateway/src/main.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/main.ts::serveUntilStop",
+        "file_path": "gateway/src/main.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/infrastructure/in-memory.ts::InMemoryAuthenticator",
+        "file_path": "gateway/src/infrastructure/in-memory.ts",
+        "match_mode": "verbatim"
+      },
+      {
+        "qualified_name": "gateway/src/presentation/callback-host.ts::createCallbackHost",
+        "file_path": "gateway/src/presentation/callback-host.ts",
+        "match_mode": "verbatim"
+      }
+    ]
+  },
+  "grounding_sha256": "ff14cfc0084069229459483d20e867b4cc24b39fee6a847b30d63032a15a09ae"
+}

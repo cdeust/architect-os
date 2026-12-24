@@ -1,0 +1,86 @@
+{
+  "relaunches": {
+    "read": "constant",
+    "file": "packages/sandbox/src/refusal-brief.ts",
+    "symbol": "LAST_PASS",
+    "less": 1,
+    "as": "digits"
+  },
+  "relaunches-in-words": {
+    "read": "constant",
+    "file": "packages/sandbox/src/refusal-brief.ts",
+    "symbol": "LAST_PASS",
+    "less": 1,
+    "as": "word"
+  },
+  "RELAUNCHES": {
+    "read": "constant",
+    "file": "packages/sandbox/src/refusal-brief.ts",
+    "symbol": "LAST_PASS",
+    "less": 1,
+    "as": "WORD"
+  },
+  "relaunched": {
+    "read": "constant",
+    "file": "packages/sandbox/src/refusal-brief.ts",
+    "symbol": "LAST_PASS",
+    "less": 1,
+    "as": "times"
+  },
+  "passes": {
+    "read": "constant",
+    "file": "packages/sandbox/src/refusal-brief.ts",
+    "symbol": "LAST_PASS",
+    "as": "times"
+  },
+  "spec-repairs": {
+    "read": "pinned",
+    "pin": "tools/define/producer.json",
+    "at": "commit",
+    "commit": "be8a859ae801a71dd96292d3e4a00ebc775b3032",
+    "file": "packages/orchestration/src/handlers/define-findings.ts",
+    "symbol": "HOSTED_REVISIONS",
+    "value": 2,
+    "as": "times"
+  },
+  "drafter": {
+    "read": "json",
+    "file": "tools/plan/models.json",
+    "at": "planning.drafter.model",
+    "as": "model"
+  },
+  "reviewer": {
+    "read": "json",
+    "file": "tools/plan/models.json",
+    "at": "planning.reviewer.model",
+    "as": "model"
+  },
+  "second-judge": {
+    "read": "json",
+    "file": "tools/plan/models.json",
+    "at": "planning.panel_reviewer.model",
+    "as": "model"
+  },
+  "commands": {
+    "read": "cases",
+    "file": "plugins/architect-os/lib/deliver.mjs",
+    "as": "word"
+  },
+  "model-jobs": {
+    "read": "jobs",
+    "secret": "CLAUDE_CODE_OAUTH_TOKEN",
+    "as": "word"
+  },
+  "profiles": {
+    "read": "files",
+    "folder": "packages/sandbox/profiles",
+    "ending": ".json",
+    "as": "word"
+  },
+  "Programs": {
+    "read": "files",
+    "folder": "rattle/tables",
+    "ending": ".tsv",
+    "as": "Word"
+  }
+}

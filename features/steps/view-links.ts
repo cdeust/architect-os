@@ -20,7 +20,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // and links, at what size a link opens a view, and where the technical reference puts what is proven.
 
 Then(
-  'the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue',
+  'the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);

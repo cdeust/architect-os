@@ -1,56 +1,127 @@
 {
   "kicker": "ARCHITECT-OS + SPEC + CODEBASE",
-  "title": ["One request,", "three repositories"],
+  "title": ["One request,", "{repositories} repositories"],
   "lead": [
     "The host runs Codebase and Spec one after the other.",
     "They never call each other. Every hand-over is checked."
   ],
-  "desc": "One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.",
+  "desc": "One request, from a sentence to main, station by station, across {repositories} repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner's Claude subscription on GitHub, with your own login on your machine. A refused Spec is repaired {spec-repairs} at most. The host lays out a Spec, then a Plan. You approve {merges} merges, {files} files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched {relaunched} at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.",
   "rail": "architect-os, the host",
   "intent": {
     "tag": "YOU WRITE",
     "title": "An intent, approved on GitHub",
     "stop": "the text is not the approved one",
+    "paths": [
+      "tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent",
+      "tools/loop/src/domain/chain.ts#approvalRefusal"
+    ],
     "lines": [
-      { "text": "Resolve", "cited": "LAUNCHER_CHECKOUT" },
-      { "text": "using", "cited": "findPackageJSON(import.meta.url)" },
-      { "text": "in code-tool.ts" }
+      {
+        "text": "A request without a valid token"
+      },
+      {
+        "text": "is answered",
+        "cited": "401"
+      },
+      {
+        "text": "and",
+        "cited": "the body is not read"
+      }
     ]
   },
   "codebase": {
     "tag": "CODEBASE · NO NETWORK",
     "title": "Finds the declarations",
     "stop": "it is not the attested release",
-    "graph": { "seed": 5, "dots": 120, "caption": "68,809 nodes, 97,877 links, read in 29 s" },
-    "finds": [
-      { "from": "a name you wrote", "name": "LAUNCHER_CHECKOUT", "file": "step-admission.ts" },
-      { "from": "a call you cited", "name": "PKG", "file": "code-tool.ts" }
+    "paths": [
+      "scripts/hosted-grounding.mjs#observe",
+      "packages/sandbox/profiles/codebase.json",
+      "tools/runtime/codebase-pins"
     ],
-    "unclear": { "from": "an unclear name", "answer": "left out, not guessed" },
-    "seal": { "text": "The host seals the answer:", "digest": "85668af70a3a" }
+    "graph": {
+      "seed": 5,
+      "dots": 120,
+      "caption": "{nodes} nodes, {links} links, {found} names found"
+    },
+    "finds": [
+      {
+        "from": "a name you wrote",
+        "name": "createHttpHost"
+      },
+      {
+        "from": "another name",
+        "name": "AuditLog"
+      }
+    ],
+    "unclear": {
+      "from": "an unclear name",
+      "answer": "left out, not guessed"
+    },
+    "seal": "The host seals the answer:"
   },
   "spec": {
-    "tag": "SPEC · NO API KEY",
+    "tag": "SPEC · HOLDS NO CREDENTIAL",
     "title": "Asks. The host calls models.",
-    "stop": "the last review refuses it",
+    "stop": "it is still refused after its repairs",
+    "paths": [
+      "scripts/hosted-spec.mjs#generateHostedSpec",
+      "scripts/planning-launcher.mjs#settingsForLauncher",
+      "tools/plan/models.json",
+      "tools/define/producer.json"
+    ],
     "ask": "asks",
     "reply": "reply",
     "calls": "calls",
-    "roles": { "drafter": "drafts", "reviewer": "reviews", "panel_reviewer": "judges" },
-    "pages": [
-      { "name": "Spec", "lines": ["16 requirements", "17 criteria", "5 tasks"] },
-      { "name": "Plan", "lines": ["files to change", "checks to run", "covers each criterion"] }
+    "models": [
+      {
+        "name": "{drafter}",
+        "does": "drafts"
+      },
+      {
+        "name": "{reviewer}",
+        "does": "reviews"
+      },
+      {
+        "name": "{second-judge}",
+        "does": "judges"
+      }
     ],
-    "note": "The host lays out both pages without a model."
+    "pages": [
+      {
+        "name": "Spec",
+        "lines": ["requirements", "criteria to meet", "tasks"]
+      },
+      {
+        "name": "Plan",
+        "lines": ["files to change", "checks to run", "covers each criterion"]
+      }
+    ],
+    "notes": [
+      "A refused Spec is repaired {spec-repairs} at most.",
+      "The host lays out both pages without a model."
+    ]
   },
   "approve": {
     "tag": "YOU APPROVE, PAGE BY PAGE",
-    "title": "Three merges, seven files",
+    "title": "{Merges} merges, {files} files",
     "stop": "one byte differs from what you read",
+    "paths": [
+      "packages/contracts/src/stage-paths.ts#completeReviewTree",
+      "tools/loop/src/domain/chain.ts#validatedDocuments"
+    ],
     "merges": [
-      { "name": "Intent", "files": ["intent.md"] },
-      { "name": "Spec", "files": ["spec.md", "define.json", "define-review.json"] },
-      { "name": "Plan", "files": ["plan.md", "reviewed-plan.json", "policy.json"] }
+      {
+        "name": "Intent",
+        "files": ["intent.md"]
+      },
+      {
+        "name": "Spec",
+        "files": ["spec.md", "define.json", "define-review.json"]
+      },
+      {
+        "name": "Plan",
+        "files": ["plan.md", "reviewed-plan.json", "policy.json"]
+      }
     ],
     "next": "Each merge opens the next stage: Spec, Plan, Build."
   },
@@ -58,28 +129,66 @@
     "tag": "ISOLATED SESSIONS",
     "title": "Builds in sealed rooms",
     "stop": "the tests or the review refuse it",
-    "rooms": [
-      { "name": "Builder", "lines": ["writes code,", "never Git"], "profile": "builder" },
-      { "name": "Tests", "lines": ["no model,", "no network"], "profile": "checker" },
-      { "name": "Reviewer", "lines": ["reads,", "never writes"], "profile": "reviewer" }
+    "paths": [
+      "packages/sandbox/src/refusal-brief.ts#nextPass",
+      "packages/sandbox/src/auth-proxy.ts#startAuthProxy",
+      "scripts/run-hosted-build.mjs#runHostedBuild"
     ],
-    "back": "relaunch: 2 at most",
-    "key": "The API key stays with the host, on the left.",
+    "rooms": [
+      {
+        "name": "Builder",
+        "lines": ["writes code,", "never Git"],
+        "profile": "builder"
+      },
+      {
+        "name": "Tests",
+        "lines": ["no model,", "no network"],
+        "profile": "checker"
+      },
+      {
+        "name": "Reviewer",
+        "lines": ["reads,", "never writes"],
+        "profile": "reviewer"
+      }
+    ],
+    "back": "relaunch: {relaunches} at most",
+    "key": "The credential stays with the host, on the left.",
     "hosted": "The host relaunches. On GitHub, a refused build stops."
   },
   "github": {
     "tag": "GITHUB",
     "title": "Proven again, then merged",
     "stop": "the gate, a review or you refuse",
+    "paths": [
+      "tools/workflow-programs/src/application/merge.ts#merge",
+      ".github/workflows/gate-run.yml#gate-linux",
+      ".github/workflows/gate-run.yml#gate-macos",
+      ".github/workflows/claude-review.yml#review"
+    ],
     "steps": [
-      { "name": "gate" },
-      { "name": "CI", "under": "2 systems" },
-      { "name": "PR", "under": "open" },
-      { "name": "Claude", "under": "review" },
-      { "name": "you", "under": "approve", "person": "yes" },
-      { "name": "main" }
+      {
+        "name": "gate"
+      },
+      {
+        "name": "CI",
+        "under": "Linux, macOS"
+      },
+      {
+        "name": "PR"
+      },
+      {
+        "name": "Claude",
+        "under": "review"
+      },
+      {
+        "name": "you",
+        "under": "approve",
+        "person": "yes"
+      },
+      {
+        "name": "main"
+      }
     ]
   },
-  "seal": "The host checks that Codebase's seal is unchanged.",
-  "example": ["The names in this picture come from Intent 384."]
+  "seal": "The host checks that Codebase's seal is unchanged."
 }

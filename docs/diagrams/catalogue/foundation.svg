@@ -25,18 +25,18 @@ label = 19 mono
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises.</text>
 <!-- place foundation 0 -->
 <rect x="32" y="292" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-srt-per-role" role="group" aria-label="srt per role: six profiles · ready" data-status="ready" data-components="packages/sandbox">
-<title>srt per role: six profiles · ready</title>
-<desc>builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails eight attacks.</desc>
+<g id="brick-srt-per-role" role="group" aria-label="One sandbox per role: six profiles · ready" data-status="ready" data-components="packages/sandbox">
+<title>One sandbox per role: six profiles · ready</title>
+<desc>builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails the same attacks.</desc>
 <rect x="35" y="298" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="292" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="315" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="332" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="164" y="332" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="664" y="332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">packages/sandbox</text>
-<text x="56" y="370" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">srt per role: six profiles</text>
+<text x="56" y="370" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">One sandbox per role: six profiles</text>
 <text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">builder, reviewer, checker, module, worker and codebase, each with</text>
-<text x="56" y="430" data-type-role="brick-text" font-size="20" fill="#4b4038">its writes, network and credentials; each fails eight attacks.</text>
+<text x="56" y="430" data-type-role="brick-text" font-size="20" fill="#4b4038">its writes, network and credentials; each fails the same attacks.</text>
 <text x="56" y="548" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 1 -->
@@ -70,19 +70,18 @@ label = 19 mono
 </g>
 <!-- place foundation 3 -->
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-aos-admission" role="group" aria-label="./aos admission · ready" data-status="ready" data-components="tools/runtime">
-<title>./aos admission · ready</title>
-<desc>A marked runtime root and free-space floors; a private run owned through a FIFO; file modes that bind even the superuser; retired runs swept by provenance; a root too long for a sandbox socket refused.</desc>
+<g id="brick-aos-admission" role="group" aria-label="./aos, the start of each command · ready" data-status="ready" data-components="tools/runtime">
+<title>./aos, the start of each command · ready</title>
+<desc>It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind.</desc>
 <rect x="35" y="1198" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1215" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1232" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="1232" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/runtime</text>
-<text x="56" y="1270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">./aos admission</text>
-<text x="56" y="1302" data-type-role="brick-text" font-size="20" fill="#4b4038">A marked runtime root and free-space floors; a private run owned</text>
-<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">through a FIFO; file modes that bind even the superuser; retired</text>
-<text x="56" y="1358" data-type-role="brick-text" font-size="20" fill="#4b4038">runs swept by provenance; a root too long for a sandbox socket</text>
-<text x="56" y="1386" data-type-role="brick-text" font-size="20" fill="#4b4038">refused.</text>
+<text x="56" y="1270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">./aos, the start of each command</text>
+<text x="56" y="1302" data-type-role="brick-text" font-size="20" fill="#4b4038">It checks the runtime folder, its owner and the free disk space, gives</text>
+<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">the command a private folder of its own, and removes the folders</text>
+<text x="56" y="1358" data-type-role="brick-text" font-size="20" fill="#4b4038">that ended runs left behind.</text>
 <text x="56" y="1448" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the admission of a run, ours</text>
 </g>
 <!-- place foundation 4 -->
@@ -103,29 +102,30 @@ label = 19 mono
 <rect x="32" y="1792" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-kernel-guardrails" role="group" aria-label="Guardrails the kernel enforces · ready" data-status="ready">
 <title>Guardrails the kernel enforces · ready</title>
-<desc>srt denyWrite keeps .git, steps/ and reflection/ from the builder, and a canary runs before each command.</desc>
+<desc>The sandbox denies the builder any write to .git, steps/ and reflection/. Before each command, a forbidden read and a forbidden connection are tried, and both must fail.</desc>
 <rect x="35" y="1798" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1792" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1815" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1832" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1870" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Guardrails the kernel enforces</text>
-<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">srt denyWrite keeps .git, steps/ and reflection/ from the builder, and</text>
-<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">a canary runs before each command.</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">The sandbox denies the builder any write to .git, steps/ and</text>
+<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">reflection/. Before each command, a forbidden read and a forbidden</text>
+<text x="56" y="1958" data-type-role="brick-text" font-size="20" fill="#4b4038">connection are tried, and both must fail.</text>
 <text x="56" y="2048" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 6 -->
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-approval-gates" role="group" aria-label="Gates: receipt, ruleset, resolver · ready" data-status="ready">
 <title>Gates: receipt, ruleset, resolver · ready</title>
-<desc>No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run with its proof; the resolver merges.</desc>
+<desc>No build session starts without a sealed receipt. main changes only by a pull request its code owner approved. Each run of the gate is signed.</desc>
 <rect x="35" y="2098" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2115" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="2132" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2170" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gates: receipt, ruleset, resolver</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">No builder session without a sealed receipt; main by pull request its</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">code owner approved, no bypass; gate-run.yml signs each run with</text>
-<text x="56" y="2258" data-type-role="brick-text" font-size="20" fill="#4b4038">its proof; the resolver merges.</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">No build session starts without a sealed receipt. main changes only</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">by a pull request its code owner approved. Each run of the gate is</text>
+<text x="56" y="2258" data-type-role="brick-text" font-size="20" fill="#4b4038">signed.</text>
 <text x="56" y="2348" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 7 -->
@@ -146,14 +146,14 @@ label = 19 mono
 <rect x="32" y="2692" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-one-place-to-write" role="group" aria-label="One place to write, a list to read · next" data-status="next">
 <title>One place to write, a list to read · next</title>
-<desc>What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository&apos;s .git; today it reads all but 16 paths.</desc>
+<desc>What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository&apos;s .git; today it reads all but a closed list of paths.</desc>
 <rect x="32" y="2692" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2715" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2732" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2770" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">One place to write, a list to read</text>
 <text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">What is copied, what is written and what drifts: one place for the</text>
 <text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">state of a run. A session reads only that place, its engine and the</text>
-<text x="56" y="2858" data-type-role="brick-text" font-size="20" fill="#4b4038">repository&apos;s .git; today it reads all but 16 paths.</text>
+<text x="56" y="2858" data-type-role="brick-text" font-size="20" fill="#4b4038">repository&apos;s .git; today it reads all but a closed list of paths.</text>
 <text x="56" y="2948" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 9 -->
@@ -173,27 +173,27 @@ label = 19 mono
 <rect x="32" y="3292" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-native-skill-load" role="group" aria-label="No native skill load in a build session · next" data-status="next">
 <title>No native skill load in a build session · next</title>
-<desc>Under --bare skills still resolve and the builder does not deny the Skill tool: a skill the build wrote could load. To close by its own escape scenario.</desc>
+<desc>The Skill tool is not denied to a build session, so it could load a skill that the build itself wrote. Left: deny it, with a scenario that tries.</desc>
 <rect x="32" y="3292" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3315" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3332" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3370" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No native skill load in a build session</text>
-<text x="56" y="3402" data-type-role="brick-text" font-size="20" fill="#4b4038">Under --bare skills still resolve and the builder does not deny the</text>
-<text x="56" y="3430" data-type-role="brick-text" font-size="20" fill="#4b4038">Skill tool: a skill the build wrote could load. To close by its own</text>
-<text x="56" y="3458" data-type-role="brick-text" font-size="20" fill="#4b4038">escape scenario.</text>
+<text x="56" y="3402" data-type-role="brick-text" font-size="20" fill="#4b4038">The Skill tool is not denied to a build session, so it could load a skill</text>
+<text x="56" y="3430" data-type-role="brick-text" font-size="20" fill="#4b4038">that the build itself wrote. Left: deny it, with a scenario that tries.</text>
 <text x="56" y="3548" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Skills, p. 25-26</text>
 </g>
 <!-- place foundation 11 -->
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
 <title>The host issues the delivery token · next</title>
-<desc>Verify the delivery App&apos;s identity and write access for the trial push and final PR in this repository.</desc>
+<desc>The App opens pull requests in this repository. Owed: its push of a Build to the trial branch, which must start the CI, then the final pull request.</desc>
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3615" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3632" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3670" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">Verify the delivery App&apos;s identity and write access for the trial push</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">and final PR in this repository.</text>
+<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">The App opens pull requests in this repository. Owed: its push of a</text>
+<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">Build to the trial branch, which must start the CI, then the final pull</text>
+<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">request.</text>
 <text x="56" y="3848" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 </svg>

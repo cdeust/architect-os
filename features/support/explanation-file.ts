@@ -1,11 +1,15 @@
-import { ID, PAGE, Reader, movingFacts, type Sources } from './architecture-reader.js';
+import { ID, PAGE, Reader, movingFacts, type Reading, type Sources } from './architecture-reader.js';
+import { caseLabels, placeDefect } from './view-facts.js';
+import { cadenceOf, heldBy, jobsHolding, jobsOf, scheduled } from './workflow-jobs.js';
 
 // docs/diagrams/architecture/explain/<id>.json: one question about how architect-os works, answered by a few cards read
 // from top to bottom (journal §410). A card makes one claim and shows its mechanism in parts of a closed list: a flow
 // from one holder to the next, rows from a name to what it does, a track of points, sheets, a text. What a file of the
 // tree already says is not typed here: a profile gives its hop, its other hosts and its token; a ruleset its required
-// checks. What is typed is held to the tree by its name: a job is a job of its
-// workflow, a command a case of its file in its order, a script a script of package.json, a path a path of the tree.
+// checks; a job what it holds, and a workflow how often GitHub starts it (journal §447). What is typed is held to the
+// tree by its name: a job is a job of its workflow, a command a case of its file in its order, a script a script of
+// package.json, a program one that prints a table of rattle/. Each card names at least one symbol of the code that does
+// what it says, as path#symbol, and rows that say they show every job, schedule or program of a kind leave none out.
 
 export const ZONES = ['operator', 'host', 'sandbox', 'github', 'provider', 'repository'] as const;
 export type Zone = (typeof ZONES)[number];
@@ -18,7 +22,7 @@ export interface FlowNode {
   holds: string;
   sealed: boolean;
 }
-export type RowKind = 'words' | 'command' | 'job' | 'script' | 'profile';
+export type RowKind = 'words' | 'command' | 'job' | 'script' | 'profile' | 'schedule' | 'program';
 export interface Row {
   kind: RowKind;
   from: string;
@@ -54,27 +58,21 @@ export interface Explanation {
   footer: string;
 }
 
+/** A row whose words a file of the tree gives: what it is, what it holds, and the place that says so. */
+interface Named {
+  from: string;
+  holds: string;
+  key: string;
+}
+
+/** The name of a workflow file, without its folder and its ending. */
+const fileName = (path: string) => path.replace(/^.*\/|\.yml$/g, '');
+
 const CARDS = { least: 2, most: 8 };
 
-/** The labels of the `case '<label>':` of a file, in their order. */
-export function caseLabels(text: string): string[] {
-  return [...text.matchAll(/^\s*case '([a-z][a-z0-9-]*)':/gm)].map((m) => m[1]!);
-}
-
-/** The keys of the jobs of a workflow file: the keys two spaces in under `jobs:`, read without a YAML parser. */
-export function jobKeys(text: string): string[] {
-  const keys: string[] = [];
-  let inJobs = false;
-  for (const line of text.split('\n')) {
-    if (/^jobs:\s*$/.test(line)) inJobs = true;
-    else if (/^\S/.test(line)) inJobs = false;
-    else if (inJobs) {
-      const key = /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
-      if (key) keys.push(key[1]!);
-    }
-  }
-  return keys;
-}
+/** The programs proved in Rattle: each prints one table. */
+const TABLES = 'rattle/tables';
+const tableOf = (program: string) => `${TABLES}/${program}.tsv`;
 
 const HOPS = new Map([
   ['${authProxyPort}', 'host proxy'],
@@ -199,40 +197,83 @@ class ExplanationReader {
     };
   }
 
-  private job(value: unknown, where: string, card: string): string {
+  /** A job of a workflow, what it holds, and its place in the tree. */
+  private job(value: unknown, where: string, card: string): Named {
     const o = this.r.object(value, where, { required: ['workflow', 'name'] });
     const workflow = this.r.string(o['workflow'], `${where}.workflow`);
-    const name = this.r.string(o['name'], `${where}.name`);
-    if (!jobKeys(this.sources.readText(workflow) ?? '').includes(name))
-      this.r.fail(`card ${card} names the job ${name}, which is no job of ${workflow}`);
-    return name;
+    const from = this.r.string(o['name'], `${where}.name`);
+    const job = jobsOf(this.sources.readText(workflow) ?? '').get(from);
+    if (job === undefined) this.r.fail(`card ${card} names the job ${from}, which is no job of ${workflow}`);
+    const holds = heldBy(job ?? '');
+    if (holds === undefined)
+      this.r.fail(`card ${card} names the job ${from}, which reads a secret this reader has no word for`);
+    return { from, holds: holds ?? '', key: `${workflow}#${from}` };
   }
 
-  private row(value: unknown, where: string, card: string): Row {
-    const kinds = ['from', 'command', 'job', 'script', 'profile'] as const;
+  /** A workflow GitHub starts on a schedule, and how often. */
+  private schedule(value: unknown, where: string, card: string): Named {
+    const path = this.r.string(value, where);
+    const holds = cadenceOf(this.sources.readText(path));
+    if (holds === undefined) this.r.fail(`card ${card} reads no schedule it can say from ${path}`);
+    return { from: fileName(path), holds: holds ?? '', key: path };
+  }
+
+  private program(value: unknown, where: string, card: string): Named {
+    const name = this.r.string(value, where);
+    if (this.sources.kindOf(tableOf(name)) !== 'file')
+      this.r.fail(`card ${card} names the program ${name}, which prints no table of ${TABLES}`);
+    return { from: name.replaceAll('_', ' '), holds: '', key: tableOf(name) };
+  }
+
+  /** What rows that show every job, schedule or program of a kind must name: nothing of it is left out, nor added. */
+  private every(value: unknown, where: string, card: string, shown: readonly string[]): void {
+    const kinds = this.r.strings(value, where);
+    const all = kinds.flatMap((kind) =>
+      kind === 'schedule'
+        ? scheduled(this.sources)
+        : kind === 'program'
+          ? this.sources.listFiles(TABLES)
+          : jobsHolding(kind, this.sources),
+    );
+    for (const key of all)
+      if (!shown.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, without ${key}`);
+    for (const key of shown)
+      if (!all.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key}`);
+  }
+
+  private row(value: unknown, where: string, card: string): Row & { key: string } {
+    const read = ['job', 'schedule', 'program'] as const;
+    const kinds = ['from', 'command', 'script', 'profile', ...read] as const;
     const o = this.r.object(value, where, { required: [], optional: [...kinds, 'to', 'under', 'holds'] });
     const named = kinds.filter((k) => o[k] !== undefined);
     if (named.length !== 1) this.r.fail(`${where} names one of ${kinds.join(', ')}, and only one`);
     const kind = named[0] ?? 'from';
+    const typed = (keys: string[], whose: string) => {
+      for (const key of keys)
+        if (o[key] !== undefined) this.r.fail(`${where} types ${key}, which the file of its ${whose} says`);
+    };
     if (kind === 'profile') {
       const from = this.r.string(o['profile'], `${where}.profile`);
-      for (const key of ['to', 'under', 'holds'])
-        if (o[key] !== undefined) this.r.fail(`${where} types ${key}, which the file of its profile says`);
+      typed(['to', 'under', 'holds'], 'profile');
       const reach = this.reach(from, card);
-      return { kind, from, to: reach.hop, under: outside(reach.hosts.length), holds: reach.token };
+      const under = outside(reach.hosts.length);
+      return { kind, from, to: reach.hop, under, holds: reach.token, key: from };
     }
-    const from =
-      kind === 'job' ? this.job(o['job'], `${where}.job`, card) : this.r.string(o[kind], `${where}.${kind}`);
+    const words = {
+      to: this.r.string(o['to'], `${where}.to`),
+      under: this.optional(o['under'], `${where}.under`),
+    };
+    const reader = read.find((k) => k === kind);
+    if (reader) {
+      typed(['holds'], kind);
+      return { kind: reader, ...words, ...this[reader](o[kind], `${where}.${kind}`, card) };
+    }
+    const from = this.r.string(o[kind], `${where}.${kind}`);
     if (kind === 'command') this.commands.push({ card, command: from });
     if (kind === 'script' && !this.scripts.has(from))
       this.r.fail(`card ${card} names the script ${from}, which is no script of package.json`);
-    return {
-      kind: kind === 'from' ? 'words' : kind,
-      from,
-      to: this.r.string(o['to'], `${where}.to`),
-      under: this.optional(o['under'], `${where}.under`),
-      holds: this.optional(o['holds'], `${where}.holds`),
-    };
+    const holds = this.optional(o['holds'], `${where}.holds`);
+    return { kind: kind === 'from' ? 'words' : (kind as RowKind), from, ...words, holds, key: from };
   }
 
   private point(value: unknown, where: string) {
@@ -257,8 +298,24 @@ class ExplanationReader {
     return items.map((item, i) => read(item, `${where}[${i}]`));
   }
 
+  private rows(o: Record<string, unknown>, where: string, card: string): Row[] {
+    const read = this.some(o['rows'], `${where}.rows`, 1, 8, (v, w) => this.row(v, w, card));
+    // Two jobs of one name are told apart by their workflow: its name is written in place of theirs.
+    const rows = read.map((row) =>
+      row.kind === 'job' && read.filter((other) => other.from === row.from).length > 1
+        ? { ...row, from: fileName(row.key.split('#')[0]!) }
+        : row,
+    );
+    if (o['every'] === undefined) return rows;
+    const shown = rows.map((row) => row.key);
+    this.every(o['every'], `${where}.every`, card, shown);
+    // What every row of a card holds is said once, by its words: a pill on each of them would say nothing more.
+    const same = rows.every((row) => row.kind === 'job' && row.holds === rows[0]!.holds);
+    return same ? rows.map((row) => ({ ...row, holds: '' })) : rows;
+  }
+
   private part(value: unknown, where: string, card: string): Part {
-    const keys = ['nodes', 'go', 'back', 'rows', 'points', 'sheets', 'text', 'strong', 'ruleset'];
+    const keys = ['nodes', 'go', 'back', 'rows', 'points', 'sheets', 'text', 'strong', 'ruleset', 'every'];
     const any = this.r.object(value, where, { required: ['kind'], optional: keys });
     const kind = this.r.oneOf(any['kind'], `${where}.kind`, PARTS);
     const only = (required: string[], optional: string[] = []) =>
@@ -272,10 +329,7 @@ class ExplanationReader {
         return { kind, nodes, go, back };
       }
       case 'rows':
-        return {
-          kind,
-          rows: this.some(only(['rows'])['rows'], `${where}.rows`, 1, 8, (v, w) => this.row(v, w, card)),
-        };
+        return { kind, rows: this.rows(only(['rows'], ['every']), where, card) };
       case 'track':
         return {
           kind,
@@ -315,9 +369,12 @@ class ExplanationReader {
     if (!ID.test(id)) this.r.fail(`${where}.id "${id}" is not an identifier`);
     const paths = this.r.strings(o['paths'], `${where}.paths`);
     if (paths.length === 0) this.r.fail(`card ${id} names no path of the code it draws`);
-    for (const path of paths)
-      if (this.sources.kindOf(path.replace(/\/$/, '')) === undefined)
-        this.r.fail(`card ${id} names ${path}, which the tree does not hold`);
+    else if (!paths.some((path) => path.includes('#')))
+      this.r.fail(`card ${id} names no symbol of the code it draws, as path#symbol`);
+    for (const path of paths) {
+      const defect = placeDefect(path, this.sources);
+      if (defect !== undefined) this.r.fail(`card ${id} ${defect}`);
+    }
     return {
       id,
       zone: this.r.oneOf(o['zone'], `${where}.zone`, ZONES),
@@ -374,12 +431,10 @@ export const wordsOf = (e: Explanation): string[] =>
 export function readExplanation(
   name: string,
   value: unknown,
-  scripts: ReadonlySet<string>,
-  sources: Sources,
-  reasons: string[],
+  { sources, facts, scripts, reasons }: Reading,
 ): Explanation | undefined {
   const file = `explain/${name}`;
-  const r = new Reader(file, reasons);
+  const r = new Reader(file, reasons, facts);
   const id = name.replace(/\.json$/, '');
   if (!name.endsWith('.json') || !ID.test(id)) {
     reasons.push(`${file}: the name of an explanation file is <identifier>.json`);

@@ -10,7 +10,7 @@
 
 ### What do you need to see a first Plan on your machine?
 
-![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without a key; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without calling a model; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
 
 ### 1. Get a trusted copy
 
@@ -73,7 +73,7 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 **One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 384, and each station says what stops it. It shows how the loop works; [the catalogue](docs/catalogue.md) says how far each brick is built.
 
-![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, without an API key, and the host calls the models. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review; the API key stays with the host. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
+![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, holding no credential, and the host calls the models; a refused Spec is repaired within a fixed bound. You approve each merge, and each merge opens the next stage. Isolated sessions build, test and review; the credential stays with the host, and a refused build on GitHub ends the run. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
 
 **Spec to local Git: verified.** In [the paired run (§244)](docs/design/journal/244.md), the UTC date rule in the reviewed Plan reached the delivered Step unchanged. The same test failed before the build and passed all three cases after it. The host pushed the work branch to a local Git repository and left `main` untouched.
 
@@ -93,7 +93,7 @@ For a supervised Plan, you can [bind each acceptance criterion to a required che
 
 After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). After the last review, the host lays out `steps/<name>/report.md` the same way: what was built, the proof for each acceptance criterion, the checks, who reviewed with which model and verdict, the findings left open and what is not proved; the record binds it, and the pull request opens with it ([journal §287](docs/design/journal/287.md)). This supervised command keeps the original intent private. The GitHub workflow below commits it before planning.
 
-Four more questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); what a sandbox profile, the ruleset of `main` or the plugin's commands say is read from their files.
+More questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`). A picture types no count and no model name: [`facts.json`](docs/diagrams/architecture/facts.json) says where the code holds each one. What a sandbox profile, a workflow, the ruleset of `main` or the plugin's commands say is read from their files, and the gate refuses a picture that no longer says it ([journal §447](docs/design/journal/447.md)).
 
 ### How does a feature reach GitHub?
 
@@ -127,19 +127,27 @@ The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exa
 
 ### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
 
-![E2: the credentials, held by the host authority and the host processes; what each session profile reaches, a session token, a task token or nothing; and the secrets of the GitHub workflows.](docs/diagrams/explain/credentials.svg)
+![E2: who holds which credential. On your machine, a session gets a token and a proxy holds your Claude login. Each sandbox profile, with what it reaches and the token it holds. On the MCP platform, one process reads the key. On GitHub, every job that receives the token of the owner's Claude plan, every job that holds the key of a GitHub App, and every job that proves its identity, each read from its workflow. Last, the shapes of keys the host refuses in a text.](docs/diagrams/explain/credentials.svg)
 
 The [owner mention](docs/design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing. A hosted run still needs to confirm what subprocesses see.
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
-![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; the resolver posts the check aos-verdict, then merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the App opens the pull request, so that the owner can approve it; the jobs of the gate, as main holds them, play every scenario, break each changed line and prove the decisions of rattle; the Claude review reads the rules of main; the resolver posts aos-verdict, then merges the approved commit alone, on the signed gate, the review and the owner's approval; then the gate runs once more on the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+
+### Which decisions of architect-os are proved rather than tested, who checks the proof, and what happens without it?
+
+![E7: a proof covers every case where a test plays some. The programs of rattle, each with the decision it proves. A script holds no rule of its own: it looks the answer up in the table its program prints, and a case with no line is an error. On a pull request, main proves each program again with its own script and tools, weakens the programs on purpose to see them refused, and nothing merges without a receipt that names the proof.](docs/diagrams/explain/proofs.svg)
 
 **What the CI decides can be proved.** A decision of `rattle/` is a program proved in [Rattle](https://github.com/anthropics/rattle), and the scripts read the table that it prints. The gate proves the decisions of a pull request with the script and the tools of `main`, never with those of the pull request, and the resolver merges nothing without that proof, nor a head that would leave `main` with decisions nobody judged together ([how the gate requires it](docs/infrastructure.md#the-receipt-of-the-gate), [journal §430](docs/design/journal/430.md)).
 
 ### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 
-![E4: a refused pass committed by the host, the next brief and its receipt, the stop after two relaunches, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)
+![E4: a refused pass is kept and committed by the host; the next pass starts with the reasons in its brief and a new receipt; after the last relaunch it comes back to you; a session that can only read looks for the cause; the lesson joins the base of errors that later passes read; an error seen again needs a check.](docs/diagrams/explain/refused-pass.svg)
+
+### Which jobs does GitHub start by itself, what may each one do, and what waits for the owner?
+
+![E6: every job GitHub starts on a schedule, with how often, read from its workflow. The bands compare how often the gate of main fails, and a session that can write nothing looks for the cause. The scan reads the code part by part: one session looks for flaws, another tries to prove them wrong. The watch turns red when a source we rely on has moved. Each leaves one draft, and nothing is planned before the owner has sorted it.](docs/diagrams/explain/scheduled.svg)
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 

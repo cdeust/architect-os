@@ -1,9 +1,9 @@
 {
   "anchor": "review-merge",
   "slot": 5,
-  "title": "The @claude bot cannot weigh on it",
+  "title": "The bot @claude cannot approve",
   "status": "ready",
-  "text": "Its guard refuses Verdict and a colon, as GitHub renders them, in what it posts and its commit messages, not in files; no review trigger; the resolver reads no comment.",
+  "text": "It answers a comment that names it. A guard refuses a verdict in what it posts and in its commit messages; it starts no review, and the merge job reads no comment.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

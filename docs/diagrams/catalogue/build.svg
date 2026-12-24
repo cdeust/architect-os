@@ -38,14 +38,14 @@ label = 19 mono
 </g>
 <!-- place build 1 -->
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-builder-srt" role="group" aria-label="Builder: Claude Code under srt · ready" data-status="ready">
-<title>Builder: Claude Code under srt · ready</title>
+<g id="brick-builder-srt" role="group" aria-label="Builder: Claude Code in its sandbox · ready" data-status="ready">
+<title>Builder: Claude Code in its sandbox · ready</title>
 <desc>It writes its worktree only: git metadata, steps/ and reflection/ are denied to it, and the host makes the commit.</desc>
 <rect x="35" y="542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
-<text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Claude Code under srt</text>
+<text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Claude Code in its sandbox</text>
 <text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">It writes its worktree only: git metadata, steps/ and reflection/ are</text>
 <text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">denied to it, and the host makes the commit.</text>
 <text x="56" y="792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
@@ -80,30 +80,30 @@ label = 19 mono
 </g>
 <!-- place build 4 -->
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-auto-mode" role="group" aria-label="Auto mode, inside srt · ready" data-status="ready">
-<title>Auto mode, inside srt · ready</title>
-<desc>The operator approves the Plan; the Step then applies each change with no prompt, inside srt.</desc>
+<g id="brick-auto-mode" role="group" aria-label="Auto mode, inside the sandbox · ready" data-status="ready">
+<title>Auto mode, inside the sandbox · ready</title>
+<desc>The operator approves the Plan; the Step then applies each change with no prompt, inside the sandbox.</desc>
 <rect x="35" y="1442" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1459" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
-<text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Auto mode, inside srt</text>
+<text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Auto mode, inside the sandbox</text>
 <text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">The operator approves the Plan; the Step then applies each change</text>
-<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">with no prompt, inside srt.</text>
+<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">with no prompt, inside the sandbox.</text>
 <text x="56" y="1692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Auto mode, p. 21</text>
 </g>
 <!-- place build 5 -->
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-plugin-skills" role="group" aria-label="Plugin skills, committed review agents · ready" data-status="ready">
 <title>Plugin skills, committed review agents · ready</title>
-<desc>verify, plan-preview and deliver-feature drive host commands; the three review agents live under .claude/agents.</desc>
+<desc>verify, plan-preview and deliver-feature drive host commands; the review agents live under .claude/agents.</desc>
 <rect x="35" y="1742" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1736" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1759" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1814" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Plugin skills, committed review agents</text>
 <text x="56" y="1846" data-type-role="brick-text" font-size="20" fill="#4b4038">verify, plan-preview and deliver-feature drive host commands; the</text>
-<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">three review agents live under .claude/agents.</text>
+<text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">review agents live under .claude/agents.</text>
 <text x="56" y="1992" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Skills, p. 25-26</text>
 </g>
 <!-- place build 6 -->

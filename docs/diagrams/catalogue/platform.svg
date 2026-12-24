@@ -42,15 +42,15 @@ label = 19 mono
 <rect x="32" y="592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-memory-module" role="group" aria-label="Memory module · ready" data-status="ready" data-components="modules/memory modules/memory-agent">
 <title>Memory module · ready</title>
-<desc>MCP on its stdio under the module profile; its manifest bounds the tables it reads and writes.</desc>
+<desc>An MCP server with no port of its own: the gateway starts it in the module sandbox. Its manifest names the tables it reads and writes.</desc>
 <rect x="35" y="598" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="592" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="615" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="632" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="632" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">modules/memory modules/memory-agent</text>
 <text x="56" y="670" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Memory module</text>
-<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">MCP on its stdio under the module profile; its manifest bounds the</text>
-<text x="56" y="730" data-type-role="brick-text" font-size="20" fill="#4b4038">tables it reads and writes.</text>
+<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">An MCP server with no port of its own: the gateway starts it in the</text>
+<text x="56" y="730" data-type-role="brick-text" font-size="20" fill="#4b4038">module sandbox. Its manifest names the tables it reads and writes.</text>
 <text x="56" y="848" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 2 -->
@@ -72,15 +72,15 @@ label = 19 mono
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-data" role="group" aria-label="Data · ready" data-status="ready" data-components="data">
 <title>Data · ready</title>
-<desc>The only holder of pg; typed operations whose reads and writes are checked against DATA_OPS.</desc>
+<desc>The only code that opens the database: named operations, each checked against the tables it declares it reads and writes.</desc>
 <rect x="35" y="1198" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1192" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1215" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1232" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="1232" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">data</text>
 <text x="56" y="1270" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Data</text>
-<text x="56" y="1302" data-type-role="brick-text" font-size="20" fill="#4b4038">The only holder of pg; typed operations whose reads and writes are</text>
-<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">checked against DATA_OPS.</text>
+<text x="56" y="1302" data-type-role="brick-text" font-size="20" fill="#4b4038">The only code that opens the database: named operations, each</text>
+<text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">checked against the tables it declares it reads and writes.</text>
 <text x="56" y="1448" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 4 -->
@@ -102,28 +102,28 @@ label = 19 mono
 <rect x="32" y="1792" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-contracts" role="group" aria-label="Contracts · ready" data-status="ready" data-components="packages/contracts">
 <title>Contracts · ready</title>
-<desc>Result, Run and the zod schemas of tools and data operations; no logic.</desc>
+<desc>The types and the schemas that the tools and the data operations share; no logic.</desc>
 <rect x="35" y="1798" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1792" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1815" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1832" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="1832" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">packages/contracts</text>
 <text x="56" y="1870" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Contracts</text>
-<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">Result, Run and the zod schemas of tools and data operations; no</text>
-<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">logic.</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">The types and the schemas that the tools and the data operations</text>
+<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">share; no logic.</text>
 <text x="56" y="2048" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 6 -->
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-loop-through-gateway" role="group" aria-label="The loop through the gateway · next" data-status="next">
 <title>The loop through the gateway · next</title>
-<desc>O.2: the orchestration as a service of the platform, not a session of the maintainer.</desc>
+<desc>The orchestration as a service of the platform, not a session of the maintainer.</desc>
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2115" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2132" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2170" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The loop through the gateway</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">O.2: the orchestration as a service of the platform, not a session of</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">the maintainer.</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">The orchestration as a service of the platform, not a session of the</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">maintainer.</text>
 <text x="56" y="2348" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 7 -->
@@ -156,13 +156,13 @@ label = 19 mono
 <rect x="32" y="2992" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-platform-bricks" role="group" aria-label="Marketplace, server, Cortex memory · next" data-status="next">
 <title>Marketplace, server, Cortex memory · next</title>
-<desc>Bricks 1c and 2 to 8: marketplace, catalogue, code front, server deployment; Cortex as the memory of the platform.</desc>
+<desc>Still to build: the marketplace, the catalogue, the code front and the deployment of the server; Cortex as the memory of the platform.</desc>
 <rect x="32" y="2992" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3015" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3032" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3070" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Marketplace, server, Cortex memory</text>
-<text x="56" y="3102" data-type-role="brick-text" font-size="20" fill="#4b4038">Bricks 1c and 2 to 8: marketplace, catalogue, code front, server</text>
-<text x="56" y="3130" data-type-role="brick-text" font-size="20" fill="#4b4038">deployment; Cortex as the memory of the platform.</text>
+<text x="56" y="3102" data-type-role="brick-text" font-size="20" fill="#4b4038">Still to build: the marketplace, the catalogue, the code front and the</text>
+<text x="56" y="3130" data-type-role="brick-text" font-size="20" fill="#4b4038">deployment of the server; Cortex as the memory of the platform.</text>
 <text x="56" y="3248" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 10 -->
@@ -183,14 +183,14 @@ label = 19 mono
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next" data-status="next">
 <title>Codebase as a sandboxed module · next</title>
-<desc>Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: the read-only and state flags of 0.16.0, then review and scouts.</desc>
+<desc>Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: its read-only and state flags, then review and scouts.</desc>
 <rect x="32" y="3592" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3615" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3632" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3670" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
 <text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">Built for the files of a Plan (§276) and the declarations an Intent</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">points to, passed to Define as data (§405). Left: the read-only and</text>
-<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">state flags of 0.16.0, then review and scouts.</text>
+<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">points to, passed to Define as data (§405). Left: its read-only and</text>
+<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">state flags, then review and scouts.</text>
 <text x="56" y="3848" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 </svg>

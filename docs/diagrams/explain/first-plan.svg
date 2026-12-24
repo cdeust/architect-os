@@ -27,7 +27,7 @@ label = 19 mono
 <rect x="39" y="274" width="38" height="1228" rx="19" fill="#e2ded7"/>
 <!-- the first card stands at 288, the cards are 326, 348, 420, 244 tall, the view 1816 -->
 <g transform="translate(0 288)">
-<desc>.nvmrc docs/install-artifact.md docs/workstation.md</desc>
+<desc>.nvmrc docs/install-artifact.md docs/workstation.md#archive .github/workflows/preview-bundle.yml#preview-bundle</desc>
 <g id="card-copy" role="group" aria-label="1. Take the copy, and its Node. checkout. to develop, or to run the gate and deliver. archive. just to try it. The file .nvmrc names one exact version of Node. Install that one, with npm.. Stops if Node on the machine is another version.">
 <rect x="125" y="7" width="574" height="326" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="326" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -55,7 +55,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 644)">
-<desc>scripts/install-workstation aos package-lock.json</desc>
+<desc>scripts/install-workstation aos#admission package-lock.json</desc>
 <g id="card-install" role="group" aria-label="2. The installer builds it. folder. private. Node. checked. packages. locked. build. checked. The private folder keeps receipts, logs and temporary files outside your copy. No package runs an install script.. Stops if a folder it did not make has that name.">
 <rect x="125" y="7" width="574" height="348" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="348" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -94,7 +94,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1022)">
-<desc>docs/first-plan.md docs/examples/first-plan/ tools/plan/src</desc>
+<desc>docs/first-plan.md docs/examples/first-plan/ tools/plan/src/application/summary.ts#renderPlanSummary tools/plan/src/application/prepare.ts#preparePlan</desc>
 <g id="card-preview" role="group" aria-label="3. Read a Plan, call no model. Samples. a need, a plan,. a policy. Host. checks that. they agree. no key. You. read the Plan,. in plain words. It carries the fingerprint of these exact files. Change one, and it changes.. Stops if the plan cites an unknown criterion.">
 <rect x="125" y="7" width="574" height="420" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="420" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -132,7 +132,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1472)">
-<desc>.github/workflows/intent-delivery.yml .github/workflows/loop-stage.yml docs/install-claude-code.md</desc>
+<desc>.github/workflows/intent-delivery.yml#deliver-intent .github/workflows/loop-entry.yml#enter .github/workflows/loop-stage.yml#decide docs/install-claude-code.md</desc>
 <g id="card-nothing" role="group" aria-label="4. Nothing has started yet. No agent ran, no project changed, no pull request opened.. GitHub. propose an intent, then merge it. Claude Code. describe a feature in a sentence.">
 <rect x="125" y="7" width="574" height="244" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="244" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>

@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "A gap of build",
   "status": "gap",
-  "text": "A gap brick whose id has two digits.",
+  "text": "A gap brick whose id has more digits.",
   "practice": {
     "name": "Skills",
     "pages": "p. 25-26"

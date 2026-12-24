@@ -101,7 +101,7 @@ const CHANGES: Record<string, (c: Copy) => void> = {
       tag: 'ADDED',
       title: 'One more card',
       parts: [{ kind: 'text', text: 'A card added by a pull request.' }],
-      paths: ['plugins/fx/lib/commands.mjs'],
+      paths: ['tools/fx-ask/src/approve.ts#approve'],
     }),
   'a second owner for the card ask of the contents': secondOwner('ask', 'ci'),
   'a second owner for the card learn of the contents': secondOwner('learn', 'ci'),

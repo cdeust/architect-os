@@ -1,4 +1,4 @@
-import { PAGE, Reader, movingFacts, type Sources } from './architecture-reader.js';
+import { PAGE, Reader, movingFacts, type Reading, type Sources } from './architecture-reader.js';
 
 // docs/diagrams/architecture/overview.json, read and checked whole: where each station of the loop stands, one card per
 // anchor of frame.json but its ledger. The file says where a station runs and what happens there; it holds no name, no
@@ -79,10 +79,9 @@ function readReaders(
 export function readOverview(
   value: unknown,
   anchors: readonly string[],
-  sources: Sources,
-  reasons: string[],
+  { sources, facts, reasons }: Reading,
 ): Overview {
-  const r = new Reader('overview.json', reasons);
+  const r = new Reader('overview.json', reasons, facts);
   const root = r.object(value, 'the overview', {
     required: ['kicker', 'title', 'subtitle', 'desc', 'zones', 'cards', 'readers'],
   });

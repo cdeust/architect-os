@@ -1,7 +1,8 @@
 Feature: each explanation answers one question about how architect-os works, drawn from our code
-  docs/diagrams/explain/<id>.svg holds five explanations (journal §205): E1, one feature end to end through our
-  commands; E2, where each credential lives and what each session can reach; E3, how a pull request goes from review
-  to main; E4, a refused pass and how the next one learns from it; E5, from the install to a first Plan. Each is generated from one file of
+  docs/diagrams/explain/<id>.svg holds one explanation a question (journal §205): E1, one feature end to end through
+  our commands; E2, where each credential lives and what each session can reach; E3, how a pull request goes from
+  review to main; E4, a refused pass and how the next one learns from it; E5, from the install to a first Plan; E6, what
+  GitHub starts by the clock; E7, which decisions are proved (journal §447). Each is generated from one file of
   docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature, on the portrait
   model of the view the three repositories share (journal §410): 720 units wide for a phone, two to eight cards read
   from top to bottom, one claim per card and its mechanism under it, in parts of a closed list (a flow from one holder
@@ -11,16 +12,20 @@ Feature: each explanation answers one question about how architect-os works, dra
 
   Where the code can say it, the drawing is read from the code or held to it. Read, never typed: what a session
   reaches and the token it holds, from its profile (its network list and its environment); the checks of E3, from the
-  ruleset of main. The image names no port and no host of a network list: it counts the hosts, and the view of the
+  ruleset of main; what a job holds and how often a workflow starts, from the workflow. A number or a model name in a
+  text is a fact of docs/diagrams/architecture/facts.json, which says where the code holds it: the generator writes it,
+  and refuses a count typed in a text (journal §447). The image names no port and no host of a network list: it counts the hosts, and the view of the
   profiles lists them. Held by name: the commands of E1 are cases of the plugin's deliver.mjs, in their order; a job is
-  a job of its workflow file; a script is one of package.json; a path is a path of the tree. A profile that says
+  a job of its workflow file; a script is one of package.json; a path is a path of the tree, and each card names at least one
+  symbol there, path#symbol. A card that says it shows every job that holds a credential, every schedule or every proved
+  program leaves none out. A profile that says
   something the reader does not know is refused, so a new port is never drawn as nothing.
 
   Each view passes the reading of a figure of three-repositories-diagram.feature: two texts that touch, an edge on a
   text, a text out of the image or too small on a phone refuse the view that holds them.
 
   The first rule reads the committed explanations of architect-os, whatever they hold. The scenarios that edit a view
-  or break a copy start from the two explanations of the synthetic model of features/fixtures/diagram-model/ (journal
+  or break a copy start from the explanations of the synthetic model of features/fixtures/diagram-model/ (journal
   §227), whose literal checks read the files its manifest gives (a file of cases, a workflow, a ruleset, a profile):
   no scenario names a card or a job of architect-os.
 
@@ -41,6 +46,13 @@ Feature: each explanation answers one question about how architect-os works, dra
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/explain/first-plan.svg   |
+        | docs/diagrams/explain/scheduled.svg    |
+        | docs/diagrams/explain/proofs.svg       |
+
+    Scenario: every fact of facts.json is written by a view
+      Given the files of the views of the architecture, as committed
+      Then each fact of the copy is named by a text of a view
 
     Scenario: an explanation edited by hand is refused, with the command that regenerates it
       Given the files of the synthetic model of the views
@@ -71,6 +83,33 @@ Feature: each explanation answers one question about how architect-os works, dra
         | review         |
         | Stops if       |
         | a check is red |
+
+    Scenario: a fact is written as the code holds it
+      Given the files of the synthetic model of the views
+      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most."
+
+    Scenario: a bound that moves in the code makes the committed view refused, then drawn with its new value
+      Given the files of the synthetic model of the views
+      When the file "packages/fx-kit/src/kit.ts" of the copy has "LAST_TRY = 4" for "LAST_TRY = 3"
+      Then the committed view "docs/diagrams/explain/nightly.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
+      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most."
+
+    Scenario: what a job holds is drawn from its workflow, once for a card that shows every job that holds it
+      A job that only hands a secret to the workflow it calls holds none. Two jobs of one name are written by the name of
+      their workflow.
+      Given the files of the synthetic model of the views
+      Then the card "holds" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: read, reads the code, fx-nightly, reads the code, subscription, sign, signs, identity, fx-other, reports
+
+    Scenario Outline: a workflow that starts at <cron> is drawn as <cadence>
+      Given the files of the synthetic model of the views
+      When the file ".github/workflows/fx-nightly.yml" of the copy has "<cron>" for "17 3 * * *"
+      Then the card "clock" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: fx-nightly, reads the code, <cadence>, fx wait, how long to wait
+
+      Examples:
+        | cron         | cadence       |
+        | 5 4 * * *    | every day     |
+        | 0 4 * * 1    | every week    |
+        | 17 */2 * * * | every 2 hours |
 
   Rule: a broken copy of an explanation is refused, by its name
 
@@ -105,8 +144,8 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a command in an explanation that names no file of cases  | explain/merge.json: a card names a command, and commandsFrom names no file whose cases order them                                         |
         | a job that its workflow does not hold                    | explain/merge.json: card answer names the job gate-windows, which is no job of ci/fx-gate.yml                                             |
         | a script that package.json does not hold                 | explain/merge.json: card land names the script fx-fly, which is no script of package.json                                                 |
-        | a row that names two things                              | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, job, script, profile, and only one                              |
-        | a row that names nothing                                 | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, job, script, profile, and only one                              |
+        | a row that names two things                              | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, script, profile, job, schedule, program, and only one                              |
+        | a row that names nothing                                 | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, script, profile, job, schedule, program, and only one                              |
         | a hop typed on the row of a profile                      | explain/walk.json: cards[2].parts[0].rows[0] types to, which the file of its profile says                                                 |
         | a token typed on the row of a profile                    | explain/walk.json: cards[2].parts[0].rows[0] types holds, which the file of its profile says                                              |
         | a token typed on a holder that names a profile           | explain/walk.json: cards[1].parts[0].nodes[1] types holds, which the file of its profile says                                             |
@@ -124,7 +163,29 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a point of a track where a person is not true            | explain/merge.json: cards[3].parts[0].points[1].person is not true                                                                        |
         | two points of a track whose words touch                  | explain/merge.json: "passed" touches "approves the whole change and then merges"                                                          |
         | a sheet of seven lines                                   | explain/walk.json: cards[3].parts[1].sheets[0].lines holds more than 6 lines                                                              |
-        | a stop past its line                                     | explain/merge.json: an edge of a rect runs on "A sentence long enough to pass the room of four lines of a slot, written again and again." |
+        | a stop past its line                                     | explain/merge.json: an edge of a rect runs on "A sentence long enough to pass the room of the lines of a slot, written again and again." |
         | explanations numbered with a gap                         | explain/: the explanations are numbered from 1 without a gap                                                                              |
-        | an explanation title past its room                       | explain/walk.json: "A sentence long enough to pass the room of four lines of a slot, written again and again." leaves the image           |
+        | an explanation title past its room                       | explain/walk.json: "A sentence long enough to pass the room of the lines of a slot, written again and again." leaves the image           |
         | an explanation title of three lines                      | explain/walk.json: title holds one or two lines                                                                                           |
+        | a count typed into a card text | explain/merge.json: cards[2].parts[0].text types "twice": name a fact of facts.json, which reads it from the code |
+        | a count typed into a brick | bricks/fx-ship-core.json: text types "2": name a fact of facts.json, which reads it from the code |
+        | a version typed into a card text | explain/merge.json: cards[2].parts[0].text types "0.16.0": name a fact of facts.json, which reads it from the code |
+        | a card text that names a fact the file does not hold | explain/merge.json: cards[2].parts[0].text names the fact absent, which facts.json does not hold |
+        | a fact whose constant the code no longer holds | facts.json: tries is no longer where it was read |
+        | a fact read in a way the reader does not know | facts.json: tries reads none of constant, json, files, cases, jobs, pinned |
+        | a fact that does not say its file | facts.json: tries does not hold the keys read, as, file, symbol |
+        | a fact with a value typed beside its place | facts.json: tries does not hold the keys read, as, file, symbol |
+        | a fact written in a form the list does not hold | facts.json: tries cannot be written as roman |
+        | a model the view cannot name | facts.json: writer cannot be written as model |
+        | a fact of another repository whose pin moved | facts.json: repairs was read at 0123456789abcdef0123456789abcdef01234567, which ci/fx-pin.json no longer pins: read it there again |
+        | the facts that are no object | facts.json: is not an object of facts |
+        | a card that names no symbol | explain/walk.json: card build names no symbol of the code it draws, as path#symbol |
+        | a card whose symbol the code no longer declares | explain/walk.json: card build names buildKit, which packages/fx-kit/src/kit.ts does not hold |
+        | what a job holds typed on its row | explain/nightly.json: cards[1].parts[1].rows[0] types holds, which the file of its job says |
+        | a job that reads a secret the reader has no word for | explain/nightly.json: card holds names the job sign, which reads a secret this reader has no word for |
+        | a job that gains the credential of a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job without the credential on a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, and shows .github/workflows/fx-nightly.yml#sign |
+        | a schedule the reader cannot say | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
+        | a workflow that starts to run on a schedule | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
+        | a proved program that prints no table | explain/nightly.json: card clock names the program fx_absent, which prints no table of rattle/tables |
+        | a proved program that no row shows | explain/nightly.json: card clock says every program, without rattle/tables/fx_new.tsv |

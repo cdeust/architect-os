@@ -1,0 +1,250 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2787" width="720" height="2787" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<!--
+Typography (SVG units)
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 50 serif
+section-title = 32 serif
+brick-name = 24 serif
+brick-text = 20
+badge = 19 mono
+legend = 20
+label = 19 mono
+-->
+<title id="t">E6 · What runs while you do nothing</title>
+<desc id="d">Which jobs does GitHub start by itself, what may each one do, and what waits for the owner?</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
+<defs>
+</defs>
+<rect x="0" y="0" width="720" height="2787" fill="#f1eee7"/>
+<text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · EXPLAINER E6</text>
+<text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">What runs while</text>
+<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">you do nothing</text>
+<path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
+<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">Which jobs does GitHub start by itself, what may each one do, and what</text>
+<text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">waits for the owner?</text>
+<rect x="39" y="302" width="38" height="2095" rx="19" fill="#e2ded7"/>
+<!-- the first card stands at 316, the cards are 521, 531, 612, 267, 292 tall, the view 2787 -->
+<g transform="translate(0 316)">
+<desc>.github/workflows/bands.yml#cron .github/workflows/codebase-scan.yml#cron .github/workflows/watch.yml#cron</desc>
+<g id="card-clock" role="group" aria-label="1. Each job on a schedule. bands. counts how often the gate of main fails. every day. codebase-scan. looks for flaws in the parts of the code that are due. every day. claude-review-retry. runs again a review that met a rate limit. every 2 hours. watch. compares the sources we rely on with what we last read. every week. broker-live. sends a few small paid requests to the real Claude API. every week.">
+<rect x="125" y="7" width="574" height="521" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="521" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">1</text>
+<path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">GITHUB STARTS THEM</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Each job on a schedule</text>
+<text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">bands</text>
+<path d="M376 116L412 116" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 107L414 116L403 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">counts how often the gate</text>
+<text x="426" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">of main fails</text>
+<rect x="146" y="134" width="120.3" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="206.1" y="156" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every day</text>
+<text x="146" y="196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">codebase-scan</text>
+<path d="M376 189L412 189" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 180L414 189L403 198" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="196" data-type-role="brick-text" font-size="20" fill="#261d17">looks for flaws in the parts</text>
+<text x="426" y="221" data-type-role="brick-text" font-size="20" fill="#261d17">of the code that are due</text>
+<rect x="146" y="207" width="120.3" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="206.1" y="229" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every day</text>
+<text x="146" y="269" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">claude-review-retry</text>
+<path d="M376 262L412 262" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 253L414 262L403 271" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="269" data-type-role="brick-text" font-size="20" fill="#261d17">runs again a review that</text>
+<text x="426" y="294" data-type-role="brick-text" font-size="20" fill="#261d17">met a rate limit</text>
+<rect x="146" y="280" width="158.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="225" y="302" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every 2 hours</text>
+<text x="146" y="342" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">watch</text>
+<path d="M376 335L412 335" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 326L414 335L403 344" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="342" data-type-role="brick-text" font-size="20" fill="#261d17">compares the sources we</text>
+<text x="426" y="367" data-type-role="brick-text" font-size="20" fill="#261d17">rely on with what we last</text>
+<text x="426" y="392" data-type-role="brick-text" font-size="20" fill="#261d17">read</text>
+<rect x="146" y="353" width="134.7" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="213.4" y="375" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every week</text>
+<text x="146" y="432" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">broker-live</text>
+<path d="M376 425L412 425" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 416L414 425L403 434" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="432" data-type-role="brick-text" font-size="20" fill="#261d17">sends a few small paid</text>
+<text x="426" y="457" data-type-role="brick-text" font-size="20" fill="#261d17">requests to the real Claude</text>
+<text x="426" y="482" data-type-role="brick-text" font-size="20" fill="#261d17">API</text>
+<rect x="146" y="443" width="134.7" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="213.4" y="465" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">every week</text>
+</g>
+</g>
+<g transform="translate(0 867)">
+<desc>tools/watch/src/application/detect.ts#detect tools/watch/src/domain/control-chart.ts#measure tools/watch/src/application/diagnosis.ts#revertOf tools/watch/bands.yaml</desc>
+<g id="card-bands" role="group" aria-label="2. Red more often than usual?. detect. compares the last day with the days before, without a model. diagnose. a session looks for the cause; it can write nothing. subscription. hold. keeps the diagnosis for the owner, with its run. revert. past the last limit, prepares the undo of one commit. The undo is a draft pull request. It meets the same gate and the same reviews as any change.. Stops if the runs of GitHub cannot be read.">
+<rect x="125" y="7" width="574" height="531" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="531" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">2</text>
+<path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">THE GATE OF MAIN</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Red more often than usual?</text>
+<text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">detect</text>
+<path d="M250 116L286 116" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 107L288 116L277 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">compares the last day with the days</text>
+<text x="300" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">before, without a model</text>
+<text x="146" y="188" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">diagnose</text>
+<path d="M250 181L286 181" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 172L288 181L277 190" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="188" data-type-role="brick-text" font-size="20" fill="#261d17">a session looks for the</text>
+<text x="300" y="213" data-type-role="brick-text" font-size="20" fill="#261d17">cause; it can write</text>
+<text x="300" y="238" data-type-role="brick-text" font-size="20" fill="#261d17">nothing</text>
+<rect x="524" y="166" width="148" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="598" y="188" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">subscription</text>
+<text x="146" y="278" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">hold</text>
+<path d="M250 271L286 271" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 262L288 271L277 280" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="278" data-type-role="brick-text" font-size="20" fill="#261d17">keeps the diagnosis for the owner, with its</text>
+<text x="300" y="303" data-type-role="brick-text" font-size="20" fill="#261d17">run</text>
+<text x="146" y="343" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">revert</text>
+<path d="M250 336L286 336" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 327L288 336L277 345" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="343" data-type-role="brick-text" font-size="20" fill="#261d17">past the last limit, prepares the undo of</text>
+<text x="300" y="368" data-type-role="brick-text" font-size="20" fill="#261d17">one commit</text>
+<text x="146" y="418" data-type-role="brick-text" font-size="20" fill="#4b4038">The undo is a draft pull request. It meets the same gate</text>
+<text x="146" y="444" data-type-role="brick-text" font-size="20" fill="#4b4038">and the same reviews as any change.</text>
+<rect x="146" y="473" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 483L175 483L182 490L182 500L175 507L165 507L158 500L158 490Z" fill="#845b00"/>
+<path d="M165 495L175 495" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="502" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="502" data-type-role="brick-text" font-size="20" fill="#4b4038">the runs of GitHub cannot be read</text>
+</g>
+</g>
+<g transform="translate(0 1428)">
+<desc>tools/watch/src/application/scan.ts#chooseParts tools/watch/scans.json .github/claude-scan/report.py</desc>
+<g id="card-scan" role="group" aria-label="3. One looks, another doubts. Session. looks for. flaws. Another. tries to prove. them wrong. Script. publishes. what is left. select. picks the parts that are due. scan. reads one part, and keeps each flaw out of the public log. subscription. validate. has not seen the reasons of the first session. subscription. alerts. writes the alerts, without a model. A flaw becomes an alert that only the maintainers can read.. Stops if the part was not read whole.">
+<rect x="125" y="7" width="574" height="612" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="612" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#674f8d">3</text>
+<path d="M88 44L115 44" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">THE CODE, PART BY PART</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">One looks, another doubts</text>
+<rect x="146" y="104" width="148" height="112" rx="16" fill="#ffffff" stroke="#674f8d" stroke-width="2"/>
+<text x="220" y="144" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Session</text>
+<text x="220" y="174" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">looks for</text>
+<text x="220" y="198" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">flaws</text>
+<rect x="335" y="104" width="148" height="112" rx="16" fill="#ffffff" stroke="#674f8d" stroke-width="2"/>
+<text x="409" y="144" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Another</text>
+<text x="409" y="174" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">tries to prove</text>
+<text x="409" y="198" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">them wrong</text>
+<path d="M302 160L325 160" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M316 151L327 160L316 169" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="104" width="148" height="112" rx="16" fill="#ffffff" stroke="#674f8d" stroke-width="2"/>
+<text x="598" y="144" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Script</text>
+<text x="598" y="174" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">publishes</text>
+<text x="598" y="198" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">what is left</text>
+<path d="M491 160L514 160" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M505 151L516 160L505 169" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="146" y="255" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">select</text>
+<path d="M250 248L286 248" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 239L288 248L277 257" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="255" data-type-role="brick-text" font-size="20" fill="#261d17">picks the parts that are due</text>
+<text x="146" y="295" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">scan</text>
+<path d="M250 288L286 288" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 279L288 288L277 297" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="295" data-type-role="brick-text" font-size="20" fill="#261d17">reads one part, and</text>
+<text x="300" y="320" data-type-role="brick-text" font-size="20" fill="#261d17">keeps each flaw out of</text>
+<text x="300" y="345" data-type-role="brick-text" font-size="20" fill="#261d17">the public log</text>
+<rect x="524" y="273" width="148" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="598" y="295" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">subscription</text>
+<text x="146" y="385" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">validate</text>
+<path d="M250 378L286 378" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 369L288 378L277 387" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="385" data-type-role="brick-text" font-size="20" fill="#261d17">has not seen the</text>
+<text x="300" y="410" data-type-role="brick-text" font-size="20" fill="#261d17">reasons of the first</text>
+<text x="300" y="435" data-type-role="brick-text" font-size="20" fill="#261d17">session</text>
+<rect x="524" y="363" width="148" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="598" y="385" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#674f8d">subscription</text>
+<text x="146" y="475" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#674f8d">alerts</text>
+<path d="M250 468L286 468" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M277 459L288 468L277 477" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="475" data-type-role="brick-text" font-size="20" fill="#261d17">writes the alerts, without a model</text>
+<text x="146" y="525" data-type-role="brick-text" font-size="20" fill="#4b4038">A flaw becomes an alert that only the maintainers can read.</text>
+<rect x="146" y="554" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 564L175 564L182 571L182 581L175 588L165 588L158 581L158 571Z" fill="#845b00"/>
+<path d="M165 576L175 576" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="583" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="583" data-type-role="brick-text" font-size="20" fill="#4b4038">the part was not read whole</text>
+</g>
+</g>
+<g transform="translate(0 2070)">
+<desc>tools/watch/src/application/check.ts#check tools/watch/src/domain/advisory-finding.ts#advisoryFinding tools/watch/src/infrastructure/scheduled-needs.ts#scheduledHostFromNeeds .github/workflows/watch.yml</desc>
+<g id="card-watch" role="group" aria-label="4. A red run is not a fault. a source moved. the run is red until somebody reads it. known advisory. one draft, kept with its run. any other failure. no draft, a diagnosis first.">
+<rect x="125" y="7" width="574" height="267" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="267" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">4</text>
+<path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">WHAT WE RELY ON</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">A red run is not a fault</text>
+<text x="146" y="123" data-type-role="brick-text" font-size="20" fill="#4b4038">a source moved</text>
+<path d="M302 116L338 116" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M329 107L340 116L329 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="352" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">the run is red until somebody reads</text>
+<text x="352" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">it</text>
+<text x="146" y="188" data-type-role="brick-text" font-size="20" fill="#4b4038">known advisory</text>
+<path d="M302 181L338 181" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M329 172L340 181L329 190" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="352" y="188" data-type-role="brick-text" font-size="20" fill="#261d17">one draft, kept with its run</text>
+<text x="146" y="228" data-type-role="brick-text" font-size="20" fill="#4b4038">any other failure</text>
+<path d="M302 221L338 221" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M329 212L340 221L329 230" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="352" y="228" data-type-role="brick-text" font-size="20" fill="#261d17">no draft, a diagnosis first</text>
+</g>
+</g>
+<g transform="translate(0 2367)">
+<desc>tools/watch/src/domain/triage.ts#decided tools/watch/src/application/maintain.ts#maintain docs/design/anthropic-watch.md</desc>
+<g id="card-triage" role="group" aria-label="5. Nothing starts by itself. draft. kept. you. sort it. intent. merged. loop. starts. A diagnosis, a new alert or an advisory leaves one draft of an intent. It is never planned before you have sorted it..">
+<rect x="125" y="7" width="574" height="292" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="292" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">5</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">THEN YOU SORT</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Nothing starts by itself</text>
+<circle cx="196" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="196" cy="125" r="5" fill="#a53e00"/>
+<text x="196" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">draft</text>
+<text x="196" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">kept</text>
+<path d="M219 125L315 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="338" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="338" cy="119.8" r="5.2" fill="#a53e00"/>
+<path d="M328.9 134.8C328.9 123.7 347.1 123.7 347.1 134.8Z" fill="#a53e00"/>
+<text x="338" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
+<text x="338" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">sort it</text>
+<path d="M361 125L457 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="480" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="480" cy="125" r="5" fill="#a53e00"/>
+<text x="480" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">intent</text>
+<text x="480" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">merged</text>
+<path d="M503 125L599 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="622" cy="125" r="19" fill="#a53e00" stroke="#a53e00" stroke-width="3"/>
+<path d="M616 125L620 130L628 120" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="622" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">loop</text>
+<text x="622" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">starts</text>
+<text x="146" y="235" data-type-role="brick-text" font-size="20" fill="#4b4038">A diagnosis, a new alert or an advisory leaves one draft of</text>
+<text x="146" y="261" data-type-role="brick-text" font-size="20" fill="#4b4038">an intent. It is never planned before you have sorted it.</text>
+</g>
+</g>
+<text x="32" y="2713" data-type-role="brick-text" font-size="20" fill="#61554e">Each schedule and each job is read from its workflow file. No other</text>
+<text x="32" y="2741" data-type-role="brick-text" font-size="20" fill="#61554e">workflow runs by the clock.</text>
+<g class="motion">
+<g transform="translate(0 1428)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 160L524 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 2367)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M58 360V360H122H58V911H122H58V1472H122H58V2114H122H58V2411H122H58" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+</g>
+</svg>

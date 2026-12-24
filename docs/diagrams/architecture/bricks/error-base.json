@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "The error base, written by the host",
   "status": "ready",
-  "text": "npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen twice with no check.",
+  "text": "npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen again with no check.",
   "practice": {
     "name": "Closing the loop",
     "pages": "p. 48-50"

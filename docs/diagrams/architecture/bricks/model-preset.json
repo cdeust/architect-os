@@ -3,10 +3,11 @@
   "slot": 5,
   "title": "The Anthropic model preset, connected",
   "status": "next",
-  "text": "A preparatory preset that selects no route today: one precedence rule with the host policy, no second router.",
+  "text": "The hosted Spec and Plan take their models from tools/plan/models.json. Left: one precedence rule for when an operator names others.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
   },
-  "roadmap": ["Use the validated Anthropic preset"]
+  "roadmap": ["Use the validated Anthropic preset"],
+  "paths": ["tools/plan/models.json"]
 }
