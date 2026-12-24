@@ -553,7 +553,7 @@ When('the budget meets a gh that {string}', function (how: string) {
   writeFileSync(join(dir, 'output'), '');
   const failure = FAILURES[how];
   assert.ok(failure !== undefined, how);
-  writeFileSync(join(dir, 'gh'), `#!/bin/sh\n${failure.gh}\n`);
+  writeFileSync(join(dir, 'gh'), `#!/bin/sh\n[ "$1" = api ] || exit 9\n${failure.gh}\n`);
   chmodSync(join(dir, 'gh'), 0o755);
   const run = spawnSync('python3', ['-c', FAILING_DRIVER], {
     encoding: 'utf8',
