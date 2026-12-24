@@ -1,8 +1,8 @@
 //! Which jobs of the CI are started again, and when, decided for every combination of what GitHub says of them.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any
-//! number of jobs: only a job that no machine ran, or whose session the model did not answer, starts anything, a failure
-//! of the code never does, and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
+//! number of jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts anything, a
+//! failure of the code never does, and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
 //! `rattle/tables/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` reads each decision from there
 //! (docs/design/journal/426.md).
 
@@ -18,6 +18,8 @@ pub enum Kind {
     Waited,
     /// GitHub found no machine for it.
     Queued,
+    /// GitHub lost its machine, or a service that it asks and that decides nothing did not answer.
+    Lost,
     /// A stage longer than the time GitHub gives a job: it goes on from what it kept.
     Spent,
     /// The model did not answer its session.
@@ -30,6 +32,10 @@ pub enum Kind {
 #[derive(Clone, Copy)]
 pub enum Cause {
     Machine,
+    /// A job was lost, for the first time.
+    Loss,
+    /// One was lost again: the run waits.
+    Outage,
     Time,
     Model,
     NoCause,
@@ -63,6 +69,34 @@ pub enum Note {
     Keep,
 }
 
+/// Whose failure that of a job is.
+#[derive(Clone, Copy)]
+pub enum Fault {
+    /// That of the machine, or of a service that did not answer.
+    Theirs,
+    /// Its own.
+    OfJob,
+}
+
+/// Where a job that failed stopped.
+#[derive(Clone, Copy)]
+pub struct Stop {
+    has_failed_step: bool,
+    /// The first of them only asks a service for something and says nothing of the commit: what fails after it may fail
+    /// for it.
+    first_asked: bool,
+    /// GitHub wrote on the job that it lost the machine.
+    machine_lost: bool,
+}
+
+#[total]
+pub fn fault(it: Stop) -> Fault
+    ensures { result ≡ specs.fault it }
+{
+    let theirs = if it.has_failed_step { it.first_asked } else { it.machine_lost };
+    if theirs { Fault::Theirs } else { Fault::OfJob }
+}
+
 /// What GitHub says of a job of the last attempt.
 #[derive(Clone, Copy)]
 pub struct Job {
@@ -75,6 +109,8 @@ pub struct Job {
     has_no_step: bool,
     /// GitHub wrote on it that no machine took it.
     no_machine: bool,
+    /// Its failure is `Theirs`.
+    was_lost: bool,
     /// It wrote that the time of its job was over.
     says_time: bool,
     /// It wrote that the model did not answer.
@@ -97,6 +133,9 @@ pub fn job(it: Job) -> Kind
     if it.only_waited {
         return Kind::Waited;
     }
+    if it.was_lost {
+        return Kind::Lost;
+    }
     if it.says_time {
         return Kind::Spent;
     }
@@ -109,7 +148,10 @@ pub struct Stopped {
     /// It is a run of the default branch: what its jobs write is their own word, not that of the author of a pull
     /// request.
     of_main: bool,
+    /// It was started again already.
+    ran_again: bool,
     some_queued: bool,
+    some_lost: bool,
     some_spent: bool,
     some_unanswered: bool,
 }
@@ -120,6 +162,9 @@ pub fn cause(it: Stopped) -> Cause
 {
     if it.some_queued {
         return Cause::Machine;
+    }
+    if it.some_lost {
+        return if it.ran_again { Cause::Outage } else { Cause::Loss };
     }
     if !it.of_main {
         return Cause::NoCause;
@@ -139,7 +184,7 @@ pub struct Moment {
     wait_ended_since: bool,
     /// Its cause to start again is not `NoCause`.
     has_cause: bool,
-    /// Its cause is `Model`: it waits as long as it lasted.
+    /// Its cause is `Model` or `Outage`: it waits as long as it lasted.
     waits: bool,
     /// A pull request is open on the head it speaks of, or it speaks of none.
     awaited: bool,
@@ -196,6 +241,16 @@ pub fn note(it: Passed) -> Note
 }
 
 #[total]
+fn fault_name(it: Fault) -> &'static str
+    ensures { result.now ≡ specs.fault_name it }
+{
+    match it {
+        Fault::Theirs => "theirs",
+        Fault::OfJob => "own",
+    }
+}
+
+#[total]
 fn kind_name(it: Kind) -> &'static str
     ensures { result.now ≡ specs.kind_name it }
 {
@@ -203,6 +258,7 @@ fn kind_name(it: Kind) -> &'static str
         Kind::Done => "done",
         Kind::Waited => "waited",
         Kind::Queued => "queued",
+        Kind::Lost => "lost",
         Kind::Spent => "spent",
         Kind::Unanswered => "unanswered",
         Kind::Broken => "broken",
@@ -215,6 +271,8 @@ fn cause_name(it: Cause) -> &'static str
 {
     match it {
         Cause::Machine => "machine",
+        Cause::Loss => "loss",
+        Cause::Outage => "outage",
         Cause::Time => "time",
         Cause::Model => "model",
         Cause::NoCause => "none",
@@ -253,12 +311,45 @@ fn note_name(it: Note) -> &'static str
     }
 }
 
+struct FaultTable;
+
+impl Decision for FaultTable {
+    ghost name = { specs.fault_section.name };
+    ghost title = { specs.fault_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.fault_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "fault\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_failed_step\tfirst_asked\tmachine_lost\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        fault_name(fault(Stop {
+            has_failed_step: cells[0],
+            first_asked: cells[1],
+            machine_lost: cells[2],
+        }))
+    }
+}
+
 struct JobTable;
 
 impl Decision for JobTable {
     ghost name = { specs.job_section.name };
     ghost title = { specs.job_section.title };
-    ghost columns = { 9 };
+    ghost columns = { 10 };
     ghost answer = { specs.job_answer };
 
     #[total]
@@ -268,12 +359,12 @@ impl Decision for JobTable {
 
     #[total]
     fn title() -> &'static str {
-        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\tsays_time\tsays_unreached\tanswer"
+        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_time\tsays_unreached\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        9
+        10
     }
 
     #[total]
@@ -286,8 +377,9 @@ impl Decision for JobTable {
             has_no_runner: cells[4],
             has_no_step: cells[5],
             no_machine: cells[6],
-            says_time: cells[7],
-            says_unreached: cells[8],
+            was_lost: cells[7],
+            says_time: cells[8],
+            says_unreached: cells[9],
         }))
     }
 }
@@ -297,7 +389,7 @@ struct CauseTable;
 impl Decision for CauseTable {
     ghost name = { specs.cause_section.name };
     ghost title = { specs.cause_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 6 };
     ghost answer = { specs.cause_answer };
 
     #[total]
@@ -307,21 +399,23 @@ impl Decision for CauseTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_main\tsome_queued\tsome_spent\tsome_unanswered\tanswer"
+        "of_main\tran_again\tsome_queued\tsome_lost\tsome_spent\tsome_unanswered\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        6
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         cause_name(cause(Stopped {
             of_main: cells[0],
-            some_queued: cells[1],
-            some_spent: cells[2],
-            some_unanswered: cells[3],
+            ran_again: cells[1],
+            some_queued: cells[2],
+            some_lost: cells[3],
+            some_spent: cells[4],
+            some_unanswered: cells[5],
         }))
     }
 }
@@ -433,6 +527,7 @@ fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
+    push_table::<FaultTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CauseTable>(&mut text);
     push_table::<TurnTable>(&mut text);

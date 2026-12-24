@@ -25,12 +25,13 @@ calls, reran, waits = [], [], []
 RAN = {"conclusion": "failure", "runner_id": 7, "steps": ["Work"], "completed_at": "2026-12-20T00:59:00Z"}
 
 def as_given(job):
-    """A job as GitHub gives it: its steps ended as it did, and one that no machine ran has none."""
-    job["steps"] = [{"name": "Set up job", "conclusion": "success"}] + [
-        {"name": name, "conclusion": job["conclusion"]} for name in job["steps"]
-    ] if job["steps"] else []
-    if not job["steps"]:
-        del job["steps"]
+    """A job as GitHub gives it: its steps ended as it did, one stays open when its machine is lost, and one that no
+    machine ran has none."""
+    ended = [{"name": name, "conclusion": job["conclusion"]} for name in job.pop("steps")]
+    ended += [{"name": name, "conclusion": None} for name in job.pop("open", [])]
+    if ended:
+        first = [] if ended[0]["name"] == "Set up job" else [{"name": "Set up job", "conclusion": "success"}]
+        job["steps"] = first + ended
     return job
 
 def gh(args):
@@ -84,6 +85,11 @@ def gh(args):
         job = int(path.split("/")[1])
         title, word = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
         return json.dumps({"title": title, "message": word}) if word else ""
+    if "/matching-refs/" in path:
+        begins = "refs/" + path.split("/matching-refs/")[1]
+        found = [{"ref": ref, "object": {"sha": sha}} for ref, sha in hub["refs"].items() if ref.startswith(begins)]
+        asked = ["jq", "-c", args[args.index("--jq") + 1]]
+        return subprocess.run(asked, input=json.dumps(found), capture_output=True, text=True, check=True).stdout
     if path.endswith("/pulls"):
         return "\\n".join(json.dumps(pull) for pull in hub["pulls"].get(path.split("/")[1], []))
     raise SystemExit("no answer for " + args[0])
@@ -134,6 +140,8 @@ interface Ended {
   conclusion?: string;
   runner_id?: number;
   steps?: string[];
+  /** Those that had not ended when GitHub lost the machine. */
+  open?: string[];
   completed_at?: string;
 }
 interface Hub {
@@ -148,6 +156,8 @@ interface Hub {
   ended: Record<string, Ended>;
   pulls: Record<string, object[]>;
   waits: Record<string, string[]>;
+  /** The commit of each branch. */
+  refs: Record<string, string>;
   refused: number[];
 }
 interface Swept {
@@ -162,6 +172,10 @@ const HEAD = 'a'.repeat(40);
 const FAILURE = 'Claude session failure';
 /** The annotation GitHub writes on a job it found no machine for (run 51252698831, 23 December 2026). */
 const NO_MACHINE = 'The job was not acquired by Runner of type hosted even after multiple attempts';
+/** The one it writes on a job whose machine it lost (run 51539066578, 24 December 2026). */
+const LOST =
+  'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, ' +
+  'starves it for CPU/Memory, or blocks its network access can cause this error.';
 const NEVER_RAN = { conclusion: 'cancelled', runner_id: 0, steps: [] };
 /** How a job ended, by the title its annotation has here. GitHub gives the first two an empty title. */
 const ENDED: Hub['ended'] = {
@@ -176,7 +190,19 @@ const ENDED: Hub['ended'] = {
     steps: ['Repeat the macOS verdict of the called gate', 'Work'],
   },
   'under the name of one that waits': { name: 'gate-macos' },
+  'without its machine': { steps: [], open: ['Work'], completed_at: DAY + '00:50:00Z' },
+  'without its machine too': { steps: [], open: ['Work'], completed_at: DAY + '00:40:00Z' },
+  'at its checkout': { steps: ['Checkout'] },
+  'at a step without a name': {
+    steps: ['Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'],
+  },
+  'at the end of its checkout': { steps: ['Post Checkout'] },
+  'before its first step': { steps: ['Set up job'] },
+  'at its checkout, then at a step': { steps: ['Checkout', 'Work'] },
+  'at a step, then at its upload': { steps: ['Work', 'Upload reports'] },
+  'at a step named like one': { steps: ['Checkout of another kind'] },
   'decide-again': { name: 'decide-again' },
+  'decide-again without its machine': { name: 'decide-again', steps: [], open: ['Work'] },
   'decide-again in the queue': { ...NEVER_RAN, name: 'decide-again', completed_at: DAY + '00:50:00Z' },
   'decide-again in success': { name: 'decide-again', conclusion: 'success' },
   'decide-again on a machine': { name: 'decide-again', conclusion: 'cancelled' },
@@ -264,6 +290,7 @@ Given(
       ended: ENDED,
       pulls: { [HEAD]: [pullOf()] },
       waits: {},
+      refs: { 'refs/heads/main': 'c'.repeat(40) },
       refused: [],
     } satisfies Hub;
   },
@@ -328,6 +355,78 @@ function machines(): Record<string, (hub: Hub) => void> {
   };
 }
 
+/** The runs that lost a job, or look like it. */
+function losses(): Record<string, (hub: Hub) => void> {
+  const jobs =
+    (...words: [string, string][]) =>
+    (hub: Hub) =>
+      void (hub.words['41'] = words);
+  const lost: [string, string] = ['without its machine', LOST];
+  const at = (title: string, word = 'Process completed with exit code 128.') => jobs([title, word]);
+  const of = (run: Partial<Run>, change = jobs(lost)) => {
+    return (hub: Hub) => {
+      change(hub);
+      Object.assign(hub.runs[0]!, run);
+    };
+  };
+  const pushed = (refs: Record<string, string>, change = jobs(lost)) => {
+    const run = of({ event: 'push', head_branch: 'step/one' }, change);
+    return (hub: Hub) => {
+      run(hub);
+      hub.pulls = {};
+      hub.refs = refs;
+    };
+  };
+  const pulled = { event: 'pull_request', head_branch: 'feature' };
+  return {
+    'a job lost its machine': jobs(lost),
+    'a job lost its machine and another failed': jobs([FAILURE, 'AUTH'], lost),
+    'two jobs lost their machine': jobs(lost, ['without its machine too', LOST]),
+    'two jobs lost their machine and another failed': jobs(
+      lost,
+      ['without its machine too', LOST],
+      [FAILURE, 'AUTH'],
+    ),
+    'a job lost its machine and another waited for it': jobs(lost, ['for the others', '']),
+    'a job lost its machine and another met none': jobs(lost, ['in the queue', NO_MACHINE]),
+    'a job failed at its checkout': at('at its checkout'),
+    'a job failed at an action without a name': at('at a step without a name'),
+    'a job failed at the end of its checkout': at('at the end of its checkout'),
+    'a job failed before its first step': at('before its first step'),
+    'a job failed at its checkout and at what came after': at('at its checkout, then at a step'),
+    'a job of a pull request lost its machine': of(pulled),
+    'a job of a pull request from the main branch of a fork lost its machine': (hub) => {
+      of({ ...pulled, head_repository: 'fork/r', head_branch: 'main' })(hub);
+      hub.pulls[HEAD] = [pullOf({ repo: 'fork/r', association: 'NONE' })];
+    },
+    'a job of the approval of a pull request lost its machine': of({
+      ...pulled,
+      event: 'pull_request_review',
+    }),
+    'a job of a push to a branch lost its machine': pushed({
+      'refs/heads/step/one': HEAD,
+      'refs/heads/step/one/more': 'b'.repeat(40),
+    }),
+    'a job failed at a step and at its upload': at('at a step, then at its upload'),
+    'a job failed at a step named almost like a checkout': at('at a step named like one'),
+    'a job that failed at a step wrote that it lost its machine': at('of another job', LOST),
+    'a job stopped without a step that failed or a word': at('without its machine', 'something else'),
+    'a job of a closed pull request lost its machine': (hub) => {
+      of(pulled)(hub);
+      hub.pulls[HEAD] = [pullOf({ state: 'closed' })];
+    },
+    'a job of a push to a branch lost its machine, under a newer head': pushed({
+      'refs/heads/step/one': 'b'.repeat(40),
+      'refs/heads/step/one/more': HEAD,
+    }),
+    'a job of a push to a branch lost its machine, and the branch is gone': pushed({}),
+    'a job of a push to a branch says the model did not answer': pushed(
+      { 'refs/heads/step/one': HEAD },
+      jobs([FAILURE, 'RATE_LIMIT']),
+    ),
+  };
+}
+
 /** The runs of the merge chain: which of its jobs ended how. */
 function chains(): Record<string, (hub: Hub) => void> {
   const jobs =
@@ -347,6 +446,9 @@ function chains(): Record<string, (hub: Hub) => void> {
       'decide-again in the queue',
       NO_MACHINE,
     ]),
+    'its job decide-again lost its machine': jobs(['decide-again without its machine', LOST]),
+    'its job merge lost its machine and decide-again succeeded': jobs(['without its machine', LOST], asked),
+    'its job resolve failed at its checkout and decide-again succeeded': jobs(['at its checkout', ''], asked),
     'its job resolve failed and decide-again succeeded': jobs(other, asked),
     'its job merge met no machine and decide-again succeeded': jobs(queued, asked),
     'its job resolve says the model did not answer': jobs([FAILURE, 'RATE_LIMIT'], asked),
@@ -379,6 +481,7 @@ const CHANGES: Record<string, (hub: Hub) => void> = {
   },
   'it succeeded, no wait written': ({ runs }) => (runs[0]!.conclusion = 'success'),
   ...machines(),
+  ...losses(),
   ...chains(),
 };
 Given(/^(.*), for that run$/, function (this: ArchitectWorld, change: string) {
@@ -506,6 +609,34 @@ Then('each job that repeats what others came to is red for them at the step the 
     assert.deepEqual(Object.fromEntries([...waiting(entry, ''), ...called]), known, entry);
 });
 
+Then(
+  'the retry knows each step that only asks GitHub by its name, and no other step has such a name',
+  function () {
+    const directory = join(ROOT, '.github/workflows');
+    const steps = readdirSync(directory).flatMap((file) => {
+      const { jobs } = parse(readFileSync(join(directory, file), 'utf8')) as {
+        jobs: Record<string, { steps?: { name?: string; uses?: string }[] }>;
+      };
+      return Object.values(jobs).flatMap(({ steps = [] }) => steps);
+    });
+    const isAsking = ({ uses }: { uses?: string }) => uses?.startsWith('actions/') === true;
+    const names = (kept: typeof steps) =>
+      [...new Set(kept.map(({ name, uses }) => name ?? `Run ${uses}`))].sort();
+    const driver =
+      'import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_retry; print(json.dumps(sorted(ci_job_retry.asking_steps())))';
+    const run = spawnSync('python3', ['-B', '-c', driver, join(ROOT, 'scripts')], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const known = JSON.parse(run.stdout) as string[];
+    assert.ok(known.length > 0);
+    assert.deepEqual(known.sort(), names(steps.filter(isAsking)));
+    const others = new Set(names(steps.filter((step) => !isAsking(step))));
+    assert.deepEqual(
+      known.filter((name) => others.has(name)),
+      [],
+    );
+  },
+);
+
 Then('every job that calls the model says why it failed, by the one program that names it', function () {
   const directory = join(ROOT, '.github/workflows');
   const jobs = readdirSync(directory).flatMap((file) => {
@@ -596,32 +727,16 @@ Then('the retry workflow runs from main alone, with the permissions it names', f
   assertRetryWorkflow(readFileSync(join(ROOT, RETRY), 'utf8'));
 });
 
-Then(
-  'it listens to every workflow that runs a session, asks for a macOS machine or starts itself again, and to no other',
-  function () {
-    const directory = join(ROOT, '.github/workflows');
-    const texts = new Map(
-      readdirSync(directory).map((file) => [file, readFileSync(join(directory, file), 'utf8')]),
-    );
-    const read = (file: string) => parse(texts.get(file) ?? '') as Workflow;
-    // A file it calls asks in its name. The words are looked for in the code, not in its comments.
-    const asks = (file: string): boolean =>
-      /CLAUDE_CODE_OAUTH_TOKEN|macos-\d/.test(JSON.stringify(read(file))) ||
-      Object.values(read(file).jobs).some(({ uses }) => {
-        const called = uses?.split('@')[0]?.split('/').at(-1);
-        return called !== undefined && called !== file && asks(called);
-      });
-    const asking = [...texts.keys()].filter(
-      (file) =>
-        file === 'pipeline-after-merge.yml' ||
-        (Object.keys(read(file).on).join() !== 'workflow_call' && asks(file)),
-    );
-    assert.deepEqual(
-      parse(readFileSync(join(ROOT, RETRY), 'utf8')).on.workflow_run.workflows,
-      asking.map((file) => read(file).name).sort(),
-    );
-  },
-);
+Then('it listens to every other workflow that starts by itself, and to no other', function () {
+  const directory = join(ROOT, '.github/workflows');
+  const others = readdirSync(directory)
+    .map((file) => parse(readFileSync(join(directory, file), 'utf8')) as Workflow)
+    .filter(({ on, name }) => Object.keys(on).join() !== 'workflow_call' && name !== 'Job retry');
+  assert.deepEqual(
+    parse(readFileSync(join(ROOT, RETRY), 'utf8')).on.workflow_run.workflows,
+    others.map(({ name }) => name).sort(),
+  );
+});
 
 Then(
   'a run that ended in {string} at attempt {int} {string} the retry',

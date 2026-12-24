@@ -3,7 +3,8 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   them again: the event of a run is past. scripts/ci_job_retry.py, started by job-retry.yml, reads the word the failed
   job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is chosen here
   (docs/design/journal/426.md). From 21 to 23 December 2026, nine runs of the gate on main were red because GitHub found
-  no macOS machine: such a job starts again at once. The merge chain starts itself again, by its job decide-again
+  no macOS machine: such a job starts again at once. So does one that GitHub lost, with its machine or for want of an
+  answer to a step that only asks, and it waits when that happens again. The merge chain starts itself again, by its job decide-again
   (journal/445.md): that job alone is run again here. All of it runs against a GitHub in memory.
 
   Scenario Outline: a run of <file> that says <word>, swept at <now>
@@ -86,6 +87,50 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of a closed pull request met no machine              |       |
       | a job of a pull request met no machine, under a newer head |       |
 
+    Examples: GitHub lost the machine, or did not answer a step that only asks
+      | change                                                                  | again   |
+      | a job lost its machine                                                  | job 410 |
+      | a job lost its machine and another failed                               | job 411 |
+      | two jobs lost their machine                                             | 41      |
+      | two jobs lost their machine and another failed                          | job 411 |
+      | a job lost its machine and another waited for it                        | job 410 |
+      | a job lost its machine and another met none                             | job 411 |
+      | a job failed at its checkout                                            | job 410 |
+      | a job failed at an action without a name                                | job 410 |
+      | a job failed at the end of its checkout                                 | job 410 |
+      | a job failed before its first step                                      | job 410 |
+      | a job failed at its checkout and at what came after                     | job 410 |
+      | a job of a pull request lost its machine                                | job 410 |
+      | a job of a pull request from the main branch of a fork lost its machine | job 410 |
+      | a job of the approval of a pull request lost its machine                | job 410 |
+      | a job of a push to a branch lost its machine                            | job 410 |
+
+    Examples: a job that failed for what it judges, or whose result nobody waits for any more
+      | change                                                               | again |
+      | a job failed at a step and at its upload                             |       |
+      | a job failed at a step named almost like a checkout                  |       |
+      | a job that failed at a step wrote that it lost its machine           |       |
+      | a job stopped without a step that failed or a word                   |       |
+      | a job of a closed pull request lost its machine                      |       |
+      | a job of a push to a branch lost its machine, under a newer head     |       |
+      | a job of a push to a branch lost its machine, and the branch is gone |       |
+      | a job of a push to a branch says the model did not answer            |       |
+
+  Scenario Outline: a job that GitHub loses again waits as long as its run lasts: attempt <attempt> of <file>, swept at <now>
+    Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T<now>Z", the last sweep having run at "2026-12-20T<last>Z"
+    Then it runs "<again>" again, and the pull request reads "<wait>"
+    And it says "<line>"
+
+    Examples:
+      | file              | attempt | change                                   | last     | now      | again   | wait                                                                    | line                                                                      |
+      | gate.yml          | 1       | a job failed at its checkout             | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                              |
+      | gate.yml          | 2       | a job failed at its checkout             | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z    |
+      | gate.yml          | 2       | a job of a pull request lost its machine | 01:17:00 | 02:17:00 | job 410 |                                                                         | run 41: GitHub lost a job again: attempt 3 started                        |
+      | claude-review.yml | 1       | a job lost its machine                   | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                              |
+      | claude-review.yml | 2       | a job lost its machine                   | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z    |
+
   Scenario Outline: a run of the merge chain where <change>, swept at <now>
     Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
     And <change>, for that run
@@ -100,13 +145,16 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | its job decide-again failed, and merge met no machine | 01:17:00 | 02:17:00 | job 411 |
       | its job decide-again met no machine                   | 00:17:00 | 01:17:00 | job 410 |
       | its jobs resolve and decide-again met no machine      | 00:17:00 | 01:17:00 | job 411 |
+      | its job decide-again lost its machine                 | 00:17:00 | 01:17:00 | job 410 |
 
     Examples: its other jobs are left to it
-      | change                                                  | last     | now      | again |
-      | its job resolve failed and decide-again succeeded       | 01:17:00 | 02:17:00 |       |
-      | its job merge met no machine and decide-again succeeded | 00:17:00 | 01:17:00 |       |
-      | its job resolve says the model did not answer           | 01:17:00 | 02:17:00 |       |
-      | a person cancelled its job decide-again                 | 01:17:00 | 02:17:00 |       |
+      | change                                                            | last     | now      | again |
+      | its job resolve failed and decide-again succeeded                 | 01:17:00 | 02:17:00 |       |
+      | its job merge met no machine and decide-again succeeded           | 00:17:00 | 01:17:00 |       |
+      | its job merge lost its machine and decide-again succeeded         | 00:17:00 | 01:17:00 |       |
+      | its job resolve failed at its checkout and decide-again succeeded | 00:17:00 | 01:17:00 |       |
+      | its job resolve says the model did not answer                     | 01:17:00 | 02:17:00 |       |
+      | a person cancelled its job decide-again                           | 01:17:00 | 02:17:00 |       |
 
   Scenario Outline: what is said of a run of the merge chain where <change>
     Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -212,12 +260,15 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   Scenario: a job that repeats what others came to is no failure of its own
     Then each job that repeats what others came to is red for them at the step the retry knows
 
+  Scenario: the steps that only ask GitHub are read in the workflows
+    Then the retry knows each step that only asks GitHub by its name, and no other step has such a name
+
   Scenario: every job that calls the model says why it failed, by the one program that names it
     Then every job that calls the model says why it failed, by the one program that names it
 
   Scenario: job-retry.yml runs from main, when a run it may start again ends and on its schedule, with the permissions it names
     Then the retry workflow runs from main alone, with the permissions it names
-    And it listens to every workflow that runs a session, asks for a macOS machine or starts itself again, and to no other
+    And it listens to every other workflow that starts by itself, and to no other
 
   Scenario Outline: a run that ended in <conclusion> at attempt <attempt> <wakes> the retry
     Then a run that ended in "<conclusion>" at attempt <attempt> "<wakes>" the retry

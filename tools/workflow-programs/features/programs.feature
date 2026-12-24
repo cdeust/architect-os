@@ -201,6 +201,16 @@ Feature: The programs of the merge chain (application and composition root, over
         | a number of one digit                    |
         | a number of eleven digits                |
 
+    # The run that merged it may have stopped before the test of its commit, whatever had woken that one.
+    Scenario Outline: the resolver is given <case>, and passes its commit on to the test
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=already-merged\ntested_sha=3333333333333333333333333333333333333333\nrun_tests=true\nreason=Test the confirmed protected merge commit\n"
+
+      Examples:
+        | case                                                   |
+        | the number of the review run of a merged pull request |
+        | the number of the approval of a merged pull request   |
+
     Scenario: the run is read by its number first, then all that a decision reads
       When the program "resolve" runs on "the number of the gate run"
       Then the forge was asked, with the token of each call, in this order:

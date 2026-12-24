@@ -75,19 +75,24 @@ function failed(dependencies: ProgramDependencies, words: string, error: unknown
   return 1;
 }
 
+/** The refusals of a program that are a wait: how their words start, and the title of the notice that says one. */
+interface Waits {
+  readonly words: readonly string[];
+  readonly title: string;
+}
+
 /** Runs a program: 0 when it acted or waits (a wait writes no output), 1 when it fails, its words on stderr. */
 async function program(
   dependencies: ProgramDependencies,
   prefix: string,
-  waiting: readonly string[],
-  title: string,
+  waits: Waits | undefined,
   body: () => Promise<number>,
 ): Promise<number> {
   try {
     return await body();
   } catch (error) {
-    if (isWait(error, waiting)) {
-      dependencies.stdout(`::notice title=${title}::${said(error)}`);
+    if (waits !== undefined && isWait(error, waits.words)) {
+      dependencies.stdout(`::notice title=${waits.title}::${said(error)}`);
       return 0;
     }
     return failed(dependencies, prefix, error);
@@ -96,32 +101,37 @@ async function program(
 
 /** The job `resolve`: the decision on the pull request of the run that woke it; what holds the merge is a notice. */
 export function runResolve(dependencies: ProgramDependencies): Promise<number> {
-  return program(dependencies, 'post-merge', RESOLVE_WAITING, 'Merge not made', async () => {
-    const { environment } = dependencies;
-    const event = parsed(dependencies.read(needed(environment, 'GITHUB_EVENT_PATH')));
-    const repository = repositoryOf(environment);
-    const forge = client(dependencies, 'GH_TOKEN');
-    const decision = await resolve(event, {
-      forge,
-      verifier: dependencies.verifier,
-      decide: dependencies.decide,
-      log: dependencies.stdout,
-      policy: dependencies.policy ?? RECEIPT_POLICY,
-      repository,
-    });
-    write(dependencies, decision);
-    dependencies.stdout(
-      decision['decision'] === 'block' || decision['merge'] === 'false'
-        ? `::notice title=Merge not made::${String(decision['reason'])}`
-        : `PR #${String(decision['pr_number'])}: ${String(decision['reason'])}; head ${String(decision['head_sha'])}`,
-    );
-    return 0;
-  });
+  return program(
+    dependencies,
+    'post-merge',
+    { words: RESOLVE_WAITING, title: 'Merge not made' },
+    async () => {
+      const { environment } = dependencies;
+      const event = parsed(dependencies.read(needed(environment, 'GITHUB_EVENT_PATH')));
+      const repository = repositoryOf(environment);
+      const forge = client(dependencies, 'GH_TOKEN');
+      const decision = await resolve(event, {
+        forge,
+        verifier: dependencies.verifier,
+        decide: dependencies.decide,
+        log: dependencies.stdout,
+        policy: dependencies.policy ?? RECEIPT_POLICY,
+        repository,
+      });
+      write(dependencies, decision);
+      dependencies.stdout(
+        decision['decision'] === 'block' || decision['merge'] === 'false'
+          ? `::notice title=Merge not made::${String(decision['reason'])}`
+          : `PR #${String(decision['pr_number'])}: ${String(decision['reason'])}; head ${String(decision['head_sha'])}`,
+      );
+      return 0;
+    },
+  );
 }
 
 /** The job `verdict`: the check run of the decision, posted with the token of the App. */
 export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
-  return program(dependencies, 'verdict', VERDICT_WAITING, 'Check not posted', async () => {
+  return program(dependencies, 'verdict', { words: VERDICT_WAITING, title: 'Check not posted' }, async () => {
     const reader = client(dependencies, 'GH_TOKEN');
     const writer = client(dependencies, 'CHECKS_TOKEN');
     const { posted, unread } = await post(dependencies.environment, reader, writer);
@@ -139,7 +149,7 @@ export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
 
 /** The job `merge`: the merge, its head pinned, an already merged pull request passed on, or a decision to take again. */
 export function runMerge(dependencies: ProgramDependencies): Promise<number> {
-  return program(dependencies, 'merge', MERGE_WAITING, 'Merge not made', async () => {
+  return program(dependencies, 'merge', { words: MERGE_WAITING, title: 'Merge not made' }, async () => {
     const forge = client(dependencies, 'GH_TOKEN');
     const result = await merge(dependencies.environment, forge, dependencies.decide);
     write(dependencies, result);
@@ -154,7 +164,7 @@ export function runMerge(dependencies: ProgramDependencies): Promise<number> {
 
 /** The job `decide-again`: a new run of the chain when this one lost an answer, or asks for one. */
 export function runAgain(dependencies: ProgramDependencies): Promise<number> {
-  return program(dependencies, 'decide-again', [], '', async () => {
+  return program(dependencies, 'decide-again', undefined, async () => {
     const { environment, clock, wait, decide } = dependencies;
     const event = parsed(dependencies.read(needed(environment, 'GITHUB_EVENT_PATH')));
     const said = await again(event, parsed(needed(environment, 'NEEDS')), {
@@ -215,7 +225,7 @@ export function programDependencies(
   gh: readonly [string, ...string[]] = GH_COMMAND,
   fetcher: Fetch = fetch,
 ): EntryDependencies {
-  const decide = decisionsOf(() => TABLES.map((table) => readFileSync(table, 'utf8')).join(''));
+  const decide = decisionsOf(() => TABLES.map((table) => String(readFileSync(table))).join(''));
   const forge = (token: string): Forge => new RestForge(token, fetcher, decide);
   const { GH_TOKEN = '', GITHUB_REPOSITORY = '' } = process.env;
   return {

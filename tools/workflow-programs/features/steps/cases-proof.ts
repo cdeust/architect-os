@@ -81,6 +81,12 @@ export const PROOF_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a number of eleven digits': asked('51409451335', (s) => {
     s.answers['GET /repos/o/r/actions/runs/51409451335'] = notice({ id: 51_409_451_335 });
   }),
+  'the number of the review run of a merged pull request': asked('12', (s) => {
+    s.answers['GET /repos/o/r/pulls/7'] = merged();
+  }),
+  'the number of the approval of a merged pull request': asked('70', (s) => {
+    s.answers['GET /repos/o/r/pulls/7'] = merged();
+  }),
   'the number of the gate run, on another branch': (s) => {
     s.event = { ...(askedAgain('50') as object), ref: 'refs/heads/topic' };
   },
