@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { withInput } from '@architect-os/sandbox/child-input';
@@ -102,27 +102,42 @@ Then(/^(\S+\.py) gives the answer, with a mark in the place of the byte$/, funct
   assert.deepEqual(JSON.parse(stdout), READERS[file]!.said);
 });
 
-/** The programs whose text holds a command of gh: a list that begins with it, or a line given to a shell. */
+/**
+ * The programs in Python that start gh, of the texts it is given: one that holds the name of gh or a path to it, wherever
+ * it stands, or a line for a shell that has it as a word. A name put together while the program runs is not seen.
+ */
 const STARTERS = `
-import ast, json, sys
-SHELLS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput", "system", "popen"}
-def starts(node):
-    if isinstance(node, (ast.List, ast.Tuple)) and node.elts:
-        return isinstance(node.elts[0], ast.Constant) and node.elts[0].value == "gh"
-    if not isinstance(node, ast.Call) or not node.args or not isinstance(node.func, ast.Attribute):
-        return False
-    said = node.args[0].values[0] if isinstance(node.args[0], ast.JoinedStr) else node.args[0]
-    return node.func.attr in SHELLS and isinstance(said, ast.Constant) and str(said.value).startswith("gh ")
-files = json.load(sys.stdin)
-print(json.dumps([file for file in files if any(map(starts, ast.walk(ast.parse(open(file, "rb").read()))))]))
+import ast, json, re, sys
+STARTS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput", "system", "popen"}
+def texts(node):
+    return [one.value for one in ast.walk(node) if isinstance(one, ast.Constant) and isinstance(one.value, str)]
+def is_gh(word):
+    return word.rpartition("/")[2] == "gh"
+def in_line(node):
+    called = isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", None))
+    given = texts(node) if called in STARTS else []
+    return any(is_gh(word) for text in given for word in re.split(r"[\\s;&|()]+", text))
+def starts(tree):
+    return any(map(is_gh, texts(tree))) or any(map(in_line, ast.walk(tree)))
+print(json.dumps([name for name, text in json.load(sys.stdin).items() if starts(ast.parse(text))]))
 `;
+function startersOf(programs: Record<string, string>): string[] {
+  const found = withInput(JSON.stringify(programs), (stdin) =>
+    spawnSync('python3', ['-I', '-c', STARTERS], { encoding: 'utf8', stdio: [stdin] }),
+  );
+  assert.equal(found.status, 0, found.stderr);
+  return (JSON.parse(found.stdout) as string[]).sort();
+}
 Then('the programs in Python that start gh are those that are asked with such a byte', () => {
   const listed = ['ls-files', '-co', '--exclude-standard', '-z', '--', '*.py', ':!features/'];
   const files = execFileSync('git', listed, { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
   assert.ok(files.length > Object.keys(READERS).length);
-  const found = withInput(JSON.stringify(files), (stdin) =>
-    spawnSync('python3', ['-I', '-c', STARTERS], { cwd: ROOT, encoding: 'utf8', stdio: [stdin] }),
-  );
-  assert.equal(found.status, 0, found.stderr);
-  assert.deepEqual((JSON.parse(found.stdout) as string[]).sort(), Object.keys(READERS).sort());
+  const programs = Object.fromEntries(files.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]));
+  assert.deepEqual(startersOf(programs), Object.keys(READERS).sort());
 });
+Then(
+  /^a program that holds (.+) is (taken for one that starts gh|left aside)$/,
+  (text: string, said: string) => {
+    assert.deepEqual(startersOf({ 'it.py': text }), said === 'left aside' ? [] : ['it.py']);
+  },
+);

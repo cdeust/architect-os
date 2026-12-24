@@ -36,9 +36,9 @@ fails for the commit after all costs a few attempts, each twice as far from the 
 Both hold for every run that somebody still waits for: of the default branch, of a pull request that is open on that
 head, a fork's too, and of a push to a branch that is still there. What the jobs of another branch than the default one
 write starts nothing. The name of a step is the word of its author too: it says that a job was lost only in a run of
-this repository's own files, whose author may start the run again without this program. In the run of a stranger, which
-a person agreed to once, a name would start it as often as GitHub allows: there, only what GitHub itself says of the
-machine counts.
+this repository's own files, whose author may start the run again without this program. Who may not write here may not
+("People with write permissions to a repository can re-run workflows in the repository", the page of REOPENED): in the
+run of a fork a name would do it for them, so there only what GitHub itself says of the machine counts.
 
 The merge chain starts a new run of itself when one of its jobs lost an answer of GitHub (pipeline-after-merge.yml,
 docs/design/journal/445.md). So of a run of that file this program reads the job that does so and no other
