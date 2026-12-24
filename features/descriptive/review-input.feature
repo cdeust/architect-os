@@ -29,6 +29,8 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | puts an image in the place of a script                   | 1 file of no known type not displayed                | 1     |
       | adds two such programs, and a file GitHub does not list  | the diff and the list of github differ in 1 file; 2 files of no known type not displayed | 1 |
       | renames a file and changes a line of it                  | complete                                             | 1     |
+      | renames a file that GitHub lists as one removed and one added | complete                                        | 1     |
+      | writes a file again that GitHub lists as renamed         | complete                                             | 1     |
       | makes a link of a file                                   | complete                                             | 1     |
       | moves a submodule to another commit                      | complete                                             | 1     |
       | writes Czech, a symbol and CJK in its diff               | complete                                             | 1     |
@@ -49,6 +51,19 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | changes 60,000 lines of one file                         | 9     |
       | ends a file larger than a part with no newline           | 2     |
       | changes a line of 810 kilobytes                          | 2     |
+
+  Scenario Outline: a renamed file is shown and judged the same in a pull request of any size: one that <situation>
+    By itself git compares at most 1,000 files that are gone with as many new ones. Above, each renamed file would be
+    given as one removed and one added, whole: these programs hold a terminal control byte in a line the pull request
+    leaves, so nobody could have been shown them, and the verdict would have been `block`.
+    When the input of a review is written for a pull request that "<situation>"
+    Then the writer says to the job that the input is "complete", in <parts> parts
+    And each renamed file is given as renamed, with the line it adds
+
+    Examples:
+      | situation                                      | parts |
+      | renames 1 program and adds a line to it        | 1     |
+      | renames 1,001 programs and adds a line to each | 1     |
 
   Scenario Outline: a line too long to be read at once is written as several, when a pull request <situation>
     Claude Code gives nothing of a line past 25,000 tokens, whatever part of the file it is asked for. A change behind
@@ -141,6 +156,8 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | that says nothing to the job                          | has a file GitHub does not list                |
       | that always says the input is complete                | has a file GitHub does not list                |
       | that does not hold the diff against the list          | lacks two of the files GitHub lists            |
+      | that holds the new names alone against the list       | renames a file that GitHub lists as one removed and one added |
+      | that looks for no more renames than git does by itself | renames 1,001 programs and adds a line to each |
       | that starts the diff at the tip of the base           | changes one file and adds another              |
       | that reads the attributes of the head                 | hides a file behind an attribute               |
       | that numbers each piece of a hunk from its start      | changes 60,000 lines of one file               |

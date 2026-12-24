@@ -62,6 +62,19 @@ const CODE = Buffer.from([0x00, 0x1b, 0x5b, 0x32, 0x4a, 0x9b, 0xff]);
 /** The first bytes of an image, before others. */
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), CODE]);
 
+/** Programs that hold ESC in their first line, each renamed with one more line at its end. */
+function renamedPrograms(count: number): PullCase {
+  const ranks = Array.from({ length: count }, (_, rank) => rank);
+  const program = (rank: number, end = ''): Buffer =>
+    Buffer.concat([CODE, Buffer.from(`\n${lines(40, `a line of the program ${rank}`)}${end}`)]);
+  return {
+    base: Object.fromEntries(ranks.map((rank) => [`was${rank}.bin`, program(rank)])),
+    head: Object.fromEntries(ranks.map((rank) => [`is${rank}.bin`, program(rank, 'one more\n')])),
+    renamed: Object.fromEntries(ranks.map((rank) => [`is${rank}.bin`, `was${rank}.bin`])),
+    env: HEAD_FILES,
+  };
+}
+
 /** A change behind a prefix that no session can be shown at once, in characters of two to four bytes. */
 const behind = (repeated: number): string => `${'é€😀'.repeat(repeated)}; at_the_end();`;
 
@@ -123,6 +136,18 @@ const PULLS: Record<string, PullCase> = {
     renamed: { 'is.ts': 'was.ts' },
     env: HEAD_FILES,
   },
+  'renames a file that GitHub lists as one removed and one added': {
+    base: { 'was.ts': lines(40, 'a line') },
+    head: { 'is.ts': `${lines(40, 'a line')}one more\n` },
+  },
+  'writes a file again that GitHub lists as renamed': {
+    base: { 'was.ts': lines(40, 'a line') },
+    head: { 'is.ts': lines(40, 'nothing of what was there') },
+    renamed: { 'is.ts': 'was.ts' },
+  },
+  'renames 1 program and adds a line to it': renamedPrograms(1),
+  // One more than git compares by itself (`diff.renameLimit`).
+  'renames 1,001 programs and adds a line to each': renamedPrograms(1_001),
   'makes a link of a file': { base: ONE, head: { 'a.ts': { link: 'b.ts' } }, env: HEAD_FILES },
   'moves a submodule to another commit': {
     base: { lib: { module: 'c'.repeat(40) } },
@@ -400,6 +425,18 @@ Then(
   },
 );
 
+/** Each file that was renamed is given so, with the lines around its change and no other. */
+function assertRenamed(input: Written): void {
+  const given = read(input, 'pr.diff');
+  const renamed = Object.entries(input.given.renamed ?? {});
+  const said = [...given.matchAll(/^rename from (.*)\nrename to (.*)$/gm)].map(([, was, is]) => [is, was]);
+  assert.deepEqual(said.sort(), renamed.sort());
+  assert.equal(given.match(/^\+(?!\+\+ )/gm)?.length, renamed.length, 'the lines that the diff adds');
+}
+Then('each renamed file is given as renamed, with the line it adds', function () {
+  assertRenamed(written(this));
+});
+
 /** What the rest of a line written as several starts with, and the first words of what a session is told of them. */
 const GOES_ON = '\\ the line before goes on: ';
 const TOLD = '# A line here is too long to be read at once.';
@@ -651,6 +688,14 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
   'that does not hold the diff against the list': {
     change: [INPUT, 'Written(parts, differing(listed, changes), unread)', 'Written(parts, 0, unread)'],
     check: (input) => assertSaid(input, 'the diff and the list of github differ in 2 files', 1),
+  },
+  'that holds the new names alone against the list': {
+    change: [INPUT, 'for name in (change.path, change.was)', 'for name in (change.path,)'],
+    check: (input) => assertSaid(input, 'complete', 1),
+  },
+  'that looks for no more renames than git does by itself': {
+    change: [GIT, '["-M", "-l0"]', '["-M"]'],
+    check: assertRenamed,
   },
   'that starts the diff at the tip of the base': {
     change: [INPUT, 'base = merge_base(gh, repo, tip, head)', 'base = tip'],

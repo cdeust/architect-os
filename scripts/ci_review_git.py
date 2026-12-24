@@ -27,6 +27,11 @@ FILE_MODE = "100644"
 SUBMODULE_MODE = "160000"
 ABSENT_MODE = "000000"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# A renamed file is given as renamed, however many there are. source: git 2.43, Documentation/diff-options.txt, `-l`:
+# past `diff.renameLimit`, 1,000 files by default, git gives each file renamed and edited as one removed and one added;
+# 0 is no limit. The time grows with the square of their number: 10,000 take 81 seconds of processor each time git
+# compares them, measured on 24 December 2026.
+RENAMES = ["-M", "-l0"]
 
 
 class Failed(Exception):
@@ -93,7 +98,7 @@ class Git:
 
     def changes(self, base: str, head: str) -> list[Change]:
         """The files that differ, in the order of the diff."""
-        fields = self.run("diff", "--raw", "--no-abbrev", "-z", "-M", base, head).split(b"\0")[:-1]
+        fields = self.run("diff", "--raw", "--no-abbrev", "-z", *RENAMES, base, head).split(b"\0")[:-1]
         found = []
         while fields:
             old_mode, mode, old_blob, blob, status = fields.pop(0).decode().lstrip(":").split(" ")
@@ -104,7 +109,7 @@ class Git:
 
     def binaries(self, base: str, head: str) -> list[bool]:
         """Whether git takes each file that differs for binary, in the order of the diff, and so shows no line of it."""
-        fields = self.run("diff", "--numstat", "-z", "-M", base, head).split(b"\0")[:-1]
+        fields = self.run("diff", "--numstat", "-z", *RENAMES, base, head).split(b"\0")[:-1]
         found = []
         while fields:
             added, _, path = fields.pop(0).split(b"\t", 2)
@@ -114,7 +119,7 @@ class Git:
         return found
 
     def diff(self, base: str, head: str, *more: str) -> bytes:
-        shown = ["-M", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+        shown = [*RENAMES, "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
         return self.run("-c", "core.quotePath=false", "diff", *shown, *more, base, head)
 
     def blobs(self, names: list[str]) -> dict[str, bytes]:
