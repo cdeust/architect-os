@@ -3,6 +3,7 @@ properties of each program have to guarantee.
 
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
+Refused: launch_account/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: review_request/proofs/Properties.antt
@@ -37,6 +38,20 @@ Refused: scan_rhythm/proofs/Properties.antt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/launch_account/specs/Lib.antt
++++ b/launch_account/specs/Lib.antt
+@@ -14,3 +14,3 @@
+     cond it.told
+-      (cond it.exempt (cond it.gives_up BeginsAgain Refused) GoesOn)
++      (cond it.exempt BeginsAgain GoesOn)
+       (cond it.superuser Refused GoesOn)
+--- a/launch_account/src/main.rt
++++ b/launch_account/src/main.rt
+@@ -48,3 +48,3 @@
+     }
+-    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
++    Launch::BeginsAgain
+ }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
 @@ -36,3 +36,3 @@

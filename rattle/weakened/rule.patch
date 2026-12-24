@@ -2,6 +2,7 @@ Every program decides one case wrongly. The code is no longer what `specs` say.
 
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
+Refused: launch_account/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: review_request/src/main.rt
@@ -22,6 +23,13 @@ Refused: scan_rhythm/src/main.rt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/launch_account/src/main.rt
++++ b/launch_account/src/main.rt
+@@ -48,3 +48,3 @@
+     }
+-    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
++    Launch::BeginsAgain
+ }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -105,3 +105,3 @@

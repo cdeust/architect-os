@@ -1,0 +1,36 @@
+-- What the entry guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.launch_account.specs use is_bound, launch
+from Rattle.launch_account.types use Account, BeginsAgain, GoesOn
+from std.Bool use false, true
+from std.Path use refl, ◌≡◌
+
+-- A command starts exactly when the modes bind its account.
+pub starts_only_when_bound : (it : Account) → launch it ≡ GoesOn → is_bound it ≡ true
+starts_only_when_bound it is = grind_qf
+
+pub bound_starts : (it : Account) → is_bound it ≡ true → launch it ≡ GoesOn
+bound_starts it bound = grind_qf
+
+-- `aos` begins again only from an exemption that a trial could give up,
+pub begins_again_from_an_exemption : (it : Account)
+    → launch it ≡ BeginsAgain
+    → (it.told ≡ true) × (it.exempt ≡ true) × (it.gives_up ≡ true)
+begins_again_from_an_exemption it is = grind_qf
+
+-- and once: without the exemption, the same account starts.
+pub begins_again_once : (it after : Account)
+    → launch it ≡ BeginsAgain
+    → after.told ≡ it.told
+    → after.exempt ≡ false
+    → launch after ≡ GoesOn
+begins_again_once it after is same_host given_up = grind_qf
+
+-- The trial counts for an exemption alone: nothing else has to make it.
+pub trial_counts_for_an_exemption : (it another : Account)
+    → it.told ≡ another.told
+    → it.exempt ≡ false
+    → another.exempt ≡ false
+    → it.superuser ≡ another.superuser
+    → launch it ≡ launch another
+trial_counts_for_an_exemption it another host none none_either number = grind_qf

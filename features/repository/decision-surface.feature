@@ -3,12 +3,13 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   those of main (features/descriptive/rattle-surface.feature). A reader or a table that the list leaves out could then change
   on one side while a program changes on the other, and nothing would hold the merge.
 
-  A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
-  workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
-  and give its verdict its name. So have the workflows whose run is evidence for the merge, that of the review and that of
-  the approval; the workflows that one of the list calls, and the programs that it starts from main; and each file that one
-  of these loads or reads: they say what a decision is told. What describes them has none: the documents, the features
-  with their steps, and the areas of the scan, which name every folder.
+  A file has a part in a decision when it names the programs, their tables, a script that opens a table, or the workflow
+  that proves them: who asks such a script applies its answer, as the launcher `aos` does. So has a workflow that calls one
+  of the list: the entries of the gate choose which one judges, and give its verdict its name. So have the workflows whose
+  run is evidence for the merge, that of the review and that of the approval; the workflows that one of the list calls, and
+  the programs that it starts from main; and each file that one of these loads or reads: they say what a decision is told.
+  What describes them has none: the documents, the features with their steps, and the areas of the scan, which name every
+  folder.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
@@ -42,6 +43,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/owner-approval.yml                |
       | .github/workflows/pipeline-after-merge.yml          |
       | REVIEW.md                                           |
+      | aos                                                 |
       | rattle                                              |
       | scripts/ci_review_budget.py                         |
       | scripts/ci_review_git.py                            |
@@ -50,6 +52,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_retry.py                          |
       | scripts/ci_review_runs.py                           |
       | scripts/ci_review_shown.py                          |
+      | tools/runtime/account.sh                            |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
       | tools/workflow-programs/src                         |
@@ -62,6 +65,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | file                      | line                                                          | left out                  |
       | scripts/new.py            | TABLE = 'rattle/tables/gate_admission.tsv'                    | scripts/new.py            |
       | .github/workflows/new.yml | run: python3 -I .github/claude/admit.py                       | .github/workflows/new.yml |
+      | new                       | case $(/bin/sh tools/runtime/account.sh 0) in                 | new                       |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
@@ -95,4 +99,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/gate.yml      | another  |
       | .github/workflows/gate-push.yml | another  |
       | rattle/tables/proof_record.tsv  | another  |
+      | tools/runtime/account.sh        | another  |
+      | aos                             | another  |
       | docs/engineering.md             | the same |

@@ -23,6 +23,7 @@
   ".github/workflows/owner-approval.yml",
   ".github/workflows/pipeline-after-merge.yml",
   "REVIEW.md",
+  "aos",
   "rattle",
   "scripts/ci_review_budget.py",
   "scripts/ci_review_git.py",
@@ -31,6 +32,7 @@
   "scripts/ci_review_retry.py",
   "scripts/ci_review_runs.py",
   "scripts/ci_review_shown.py",
+  "tools/runtime/account.sh",
   "tools/watch/src",
   "tools/workflow-programs/package.json",
   "tools/workflow-programs/src"
