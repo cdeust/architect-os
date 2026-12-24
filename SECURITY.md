@@ -8,6 +8,8 @@ Please include: the affected component (`gateway`, `data`, `modules/broker`, `mo
 
 ## Scope and design notes
 
+Why the security requirements are met, and what is still open: [the assurance case](docs/assurance-case.md).
+
 - The gateway is the single entry. It listens on the loopback only, and authenticates, counts and audits every call; an edge in front of it is the operator's (`deploy/edge/` holds an example, which nothing in this tree starts).
 - Modules and workers run in `srt` sandboxes, one per task for a worker. A worker holds no secret: it reaches one port, the broker, with a token of its task that the broker revokes when the task ends. See `docs/architecture.md` and `docs/infrastructure.md`.
 - The API key is held by the broker alone, in a file only its user reads. Only `data` holds the database address and accesses the database, through typed operations.

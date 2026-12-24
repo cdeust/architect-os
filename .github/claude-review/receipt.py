@@ -104,7 +104,7 @@ def fields(review: dict[str, Any], env) -> dict[str, str]:
     """The verdict of the publisher and the tally by severity of the answer it checked."""
     return {
         "verdict": publish.verdict_of(review, env),
-        "blockers": str(len(review["blockers"])),
+        "blockers": str(len(review["blockers"] + review["before"])),
         "notes": str(len(review["notes"])),
     }
 

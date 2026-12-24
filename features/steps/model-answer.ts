@@ -32,14 +32,18 @@ const folder = (world: ArchitectWorld): string => {
   return root;
 };
 
-/** What the publisher of a review is given: the parts of the pull request, and the folder with the answer about each. */
+/**
+ * What the publisher of a review is given: the parts of the pull request, and the folder with the answer about each,
+ * null for none, or the answer of each attempt.
+ */
 export const answersOf = (
   world: ArchitectWorld,
-  ...answers: (string | null)[]
+  ...answers: (string | null | readonly string[])[]
 ): { PARTS: string; ANSWERS: string } => {
   const root = folder(world);
-  answers.forEach((text, index) => {
-    if (text !== null) writeFileSync(join(root, `${index + 1}.json`), text);
+  answers.forEach((given, index) => {
+    const attempts = typeof given === 'string' ? [given] : (given ?? []);
+    attempts.forEach((text, attempt) => writeFileSync(join(root, `${index + 1}-${attempt + 1}.json`), text));
   });
   return { PARTS: JSON.stringify(answers.map((_, index) => index + 1)), ANSWERS: root };
 };
@@ -76,9 +80,9 @@ interface Kept {
   outputs: string;
   file: string;
 }
-When(/^(a session .+) hands its answer over$/, function (session: string) {
-  const part = /^a session that answers for part (\d+)$/.exec(session)?.[1];
-  const results = part === undefined ? SESSIONS[session] : [{ structured_output: { part } }];
+const HANDED = /^(a session .+?) hands its answer over(?:, about part (\d+) in the attempt (\d+))?$/;
+When(HANDED, function (session: string, part: number | null, attempt: number | null) {
+  const results = SESSIONS[session];
   assert.ok(results !== undefined, `no session named "${session}"`);
   const root = folder(this);
   const execution = join(root, 'claude-execution-output.json');
@@ -95,7 +99,7 @@ When(/^(a session .+) hands its answer over$/, function (session: string) {
       EXECUTION_FILE: execution,
       RUNNER_TEMP: root,
       GITHUB_OUTPUT: join(root, 'outputs'),
-      ...(part === undefined ? {} : { PART: part }),
+      ...(part === null ? {} : { PART: String(part), ATTEMPT: String(attempt) }),
     },
   });
   assert.equal(stderr, '');
@@ -103,7 +107,7 @@ When(/^(a session .+) hands its answer over$/, function (session: string) {
   this.state['kept'] = {
     stdout,
     outputs: readFileSync(join(root, 'outputs'), 'utf8'),
-    file: join(root, `model-answer/${part ?? 'answer'}.json`),
+    file: join(root, `model-answer/${part === null ? 'answer' : `${part}-${attempt}`}.json`),
   } satisfies Kept;
 });
 
@@ -122,11 +126,14 @@ Then(
 Then('the file of the answer holds the second answer', function () {
   assert.deepEqual(JSON.parse(keptAnswer(stored<Kept>(this, 'kept'))), { cause: 'two' });
 });
-Then('the answer is in the file of part {int}', function (part: number) {
-  const kept = stored<Kept>(this, 'kept');
-  assert.ok(kept.file.endsWith(`/model-answer/${part}.json`), kept.file);
-  assert.deepEqual(JSON.parse(keptAnswer(kept)), { part: String(part) });
-});
+Then(
+  'the answer is in the file of the attempt {int} of part {int}',
+  function (attempt: number, part: number) {
+    const kept = stored<Kept>(this, 'kept');
+    assert.ok(kept.file.endsWith(`/model-answer/${part}-${attempt}.json`), kept.file);
+    assert.deepEqual(JSON.parse(keptAnswer(kept)), { cause: 'two' });
+  },
+);
 Then('the log says nothing of the answer', function () {
   assert.equal(stored<Kept>(this, 'kept').stdout, '');
 });
@@ -135,6 +142,11 @@ Then('no file is written, and the log warns: {string}', function (warning: strin
   assert.equal(stdout, `::warning title=Claude answer::${warning}\n`);
   assert.equal(outputs, '');
   assert.ok(!existsSync(file));
+});
+Then('the file of the answer is empty, and the log warns: {string}', function (warning: string) {
+  const kept = stored<Kept>(this, 'kept');
+  assert.equal(kept.stdout, `::warning title=Claude answer::${warning}\n`);
+  assert.equal(keptAnswer(kept), '');
 });
 
 interface Step {
@@ -171,12 +183,13 @@ Then('each session is followed by the program that keeps its answer, and hands t
         env: {
           EXECUTION_FILE: `\${{ steps.${id}.outputs.execution_file }}`,
           PART: '${{ matrix.part }}',
+          ATTEMPT: '${{ github.run_attempt }}',
         },
         run: `python3 -I ${PROGRAM}`,
       },
       file,
     );
-    // The file it kept, by its part, and the publisher that takes the files of all of them.
+    // The file it kept, by its part and its attempt, and the publisher that takes the files of all of them.
     assertParts(file, text);
   }
 });
@@ -290,7 +303,15 @@ interface Posted {
   outputs: string;
 }
 /** Posts an answer with one of the publishers. `refuses` is the rank of the comment GitHub refuses. */
-function post(world: ArchitectWorld, publisher: string, answer: unknown, refuses = 0): void {
+const post = (world: ArchitectWorld, publisher: string, answer: unknown, refuses = 0): void =>
+  postAll(world, publisher, [JSON.stringify(answer)], refuses);
+/** The same for the answers about several parts, each the one of its session or those of its attempts. */
+function postAll(
+  world: ArchitectWorld,
+  publisher: string,
+  answers: Parameters<typeof answersOf>[1][],
+  refuses = 0,
+): void {
   const root = folder(world);
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'posted'));
@@ -316,7 +337,7 @@ function post(world: ArchitectWorld, publisher: string, answer: unknown, refuses
       HEAD_SHA: 'a'.repeat(40),
       INPUT_COMPLETE: 'true',
       GH_TOKEN: 'a-token-of-nobody',
-      ...answersOf(world, JSON.stringify(answer)),
+      ...answersOf(world, ...answers),
       GITHUB_OUTPUT: join(root, 'output'),
       GITHUB_STEP_SUMMARY: join(root, 'summary'),
     },
@@ -352,6 +373,33 @@ const numbers = (length: number): string =>
 
 When('the security review posts {int} findings', function (count: number) {
   post(this, SECURITY, { findings: many(count) });
+});
+/** What the sessions of the two parts of a pull request answered; the one of the first part ran twice. */
+const AGAIN: Record<string, readonly [first: string, second: string]> = {
+  'finds one of the two again': [findings(1, 2), findings(2)],
+  'finds nothing': [findings(1, 2), findings()],
+  'gives no answer': [findings(1, 2), ''],
+  'answers at last': ['', findings(1, 2)],
+};
+function findings(...ranks: number[]): string {
+  return JSON.stringify({ findings: ranks.map((rank) => finding(rank)) });
+}
+When('a session of the security review is started again and {string}', function (how: string) {
+  const attempts = AGAIN[how];
+  assert.ok(attempts !== undefined, `no session "${how}"`);
+  postAll(this, SECURITY, [attempts, findings()]);
+});
+Then('both findings are posted once, and the comment names "{}" as not read', function (unread: string) {
+  const [body = '', ...others] = postedAnswer(this).bodies;
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    [...body.matchAll(/`src\/file-(\d+)\.ts:/g)].map(([, rank]) => rank),
+    ['1', '2'],
+  );
+  assert.deepEqual(
+    [...body.matchAll(/No answer could be published for (.+) of the pull request/g)].map(([, part]) => part),
+    unread === 'no part' ? [] : [unread],
+  );
 });
 When('the security review posts a finding of {int} characters', function (length: number) {
   post(this, SECURITY, { findings: [finding(1, numbers(length))] });

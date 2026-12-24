@@ -153,3 +153,4 @@ Feature: A planning run is as long as its document, and a limit of the account s
       | an account to verify   | SPEC_ACCOUNT_REFUSED   | 1        |
       | a bill to settle       | SPEC_ACCOUNT_REFUSED   | 1        |
       | an unknown model       | SPEC_SESSION_REFUSED   | 5        |
+      | a list in place of one | SPEC_SESSION_REFUSED   | 5        |

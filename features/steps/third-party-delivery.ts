@@ -688,6 +688,11 @@ When(
     });
     try {
       const tampered = this.state['tampered'] as Tampered | undefined;
+      const store = new FileStepStore((step) => {
+        const retained = join(s.root, 'retained', 'e2e-run', step);
+        mkdirSync(retained, { recursive: true, mode: 0o700 });
+        return { retained, streams: stepStreams, run: 'e2e-run' };
+      });
       const code = await runStep({
         ...deps,
         fingerprint(writeObjects) {
@@ -707,7 +712,8 @@ When(
       if (tampered) {
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
-        this.state['passRefusal'] = stderrBuf.join('').trim();
+        // The Step says each of its stages there as it goes; the refusal is its last word.
+        this.state['passRefusal'] = stderrBuf.join('').trim().split('\n').at(-1);
         return;
       }
       assert.equal(code, 0, `runStep failed: ${stderrBuf.join('')}\n${stdoutBuf.join('')}`);

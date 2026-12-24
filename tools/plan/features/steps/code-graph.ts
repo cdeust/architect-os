@@ -640,12 +640,13 @@ Then(
 );
 
 Then(
-  'the binary was launched once, under profile {string}, from the repository, given only its graph folder',
+  'the binary was launched once, under profile {string}, from the repository, to write in its graph folder alone',
   function (this: World, profile: string) {
     const { server, repo, parent, binary } = this.state['arranged'] as Arranged;
     assert.equal(server!.launches.length, 1);
     const [{ request, variables }] = server!.launches as [Launch];
-    assert.deepEqual(request, { profile, cwd: repo, command: [binary] });
+    const command = [binary, '--read-only-repo', '--state-dir', variables.graph];
+    assert.deepEqual(request, { profile, cwd: repo, command });
     assert.deepEqual(Object.keys(variables), ['graph']);
     assert.match(relative(parent, variables.graph), /^code-graph-[A-Za-z0-9]{6}$/);
     assert.equal(server!.seen.graphReal, true, 'the graph folder is named by its real path');

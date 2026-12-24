@@ -114,16 +114,18 @@ const TAKES = [
     run: 'python3 -I scripts/ci_review_parts.py take "$PART"',
   },
 ];
-/** The last word of a session: its answer, in a file named by its part, which a session started again replaces. */
+/**
+ * The last word of a session: its answer, in a file named by its part and its attempt. A session started again gives one
+ * more: what the one before found stays, and its approval stands for no other.
+ */
 const handsOver = ({ files }: Shape): object => ({
   name: 'Hand the answer over',
   if: "steps.kept.outputs.file != ''",
   uses: UPLOAD,
   with: {
-    name: `${files}-answer-\${{ needs.input.outputs.artifact }}-\${{ matrix.part }}`,
+    name: `${files}-answer-\${{ needs.input.outputs.artifact }}-\${{ matrix.part }}-\${{ github.run_attempt }}`,
     path: '${{ steps.kept.outputs.file }}',
     'if-no-files-found': 'error',
-    overwrite: true,
   },
 });
 const collects = ({ files }: Shape): object => ({
@@ -163,8 +165,12 @@ export function assertParts(file: string, text: string): void {
   assert.deepEqual({ name, needs, if: starts, strategy }, sessions(shape), 'the sessions of the review');
   assertSteps(session, TAKES, 'what gives a session its part');
   const kept = session?.steps?.find((step) => step['id'] === 'kept');
-  const { PART: part } = (kept?.['env'] ?? {}) as Record<string, string>;
-  assert.equal(part, '${{ matrix.part }}', 'the part the answer is named by');
+  const { PART, ATTEMPT } = (kept?.['env'] ?? {}) as Record<string, string>;
+  assert.deepEqual(
+    { PART, ATTEMPT },
+    { PART: '${{ matrix.part }}', ATTEMPT: '${{ github.run_attempt }}' },
+    'the part and the attempt the answer is named by',
+  );
   assertSteps(session, [handsOver(shape)], 'what hands the answer over');
   const model = session?.steps?.find((step) => String(step['uses']).startsWith('anthropics/'));
   assert.match(
@@ -221,8 +227,12 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
   ],
   'whose model does not wait for its part': () => [" && steps.part.outcome == 'success'", ''],
   'whose answers all have one name': () => [
-    '          PART: ${{ matrix.part }}\n        run: python3 -I .github/claude/answer.py\n',
-    '        run: python3 -I .github/claude/answer.py\n',
+    '          PART: ${{ matrix.part }}\n          ATTEMPT:',
+    '          ATTEMPT:',
+  ],
+  'whose session started again takes the place of the one before': () => [
+    '-${{ matrix.part }}-${{ github.run_attempt }}\n          path: ${{ steps.kept.outputs.file }}\n',
+    '-${{ matrix.part }}\n          path: ${{ steps.kept.outputs.file }}\n          overwrite: true\n',
   ],
   'that publishes the answers another input had': ({ files }) => [
     `          pattern: ${files}-answer-\${{ needs.input.outputs.artifact }}-*\n`,

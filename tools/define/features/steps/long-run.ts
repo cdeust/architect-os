@@ -322,7 +322,7 @@ Then('a machine with {int} MiB free holds {int} sessions', function (free: numbe
 Given(
   /^a Claude session that ends as the client does when the API answers (.*)$/,
   function (this: World, reason: string) {
-    const names: Record<string, string> = {
+    const errors: Record<string, unknown> = {
       'a limit of the account': 'rate_limit',
       'an overload': 'overloaded',
       'a fault of its own': 'server_error',
@@ -332,12 +332,15 @@ Given(
       'an account to verify': 'verification_required',
       'a bill to settle': 'billing_error',
       'an unknown model': 'model_not_found',
+      'a list in place of one': ['rate_limit'],
     };
     const recorded = readFileSync(new URL('../fixtures/account-limit.jsonl', import.meta.url), 'utf8');
     const machine = { sessions: 0, replies: [] } as unknown as Machine;
     const session: StepSession = async (_tool, _argv, _prompt, _limit, onOutput) => {
       machine.sessions++;
-      onOutput(Buffer.from(recorded.replace('"error":"rate_limit"', `"error":"${names[reason]!}"`)));
+      onOutput(
+        Buffer.from(recorded.replace('"error":"rate_limit"', `"error":${JSON.stringify(errors[reason])}`)),
+      );
       return { exitCode: 1, stopped: false };
     };
     machine.dispatcher = claudeSessions(session, 'subscription')(600);

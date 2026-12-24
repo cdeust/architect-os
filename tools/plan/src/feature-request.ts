@@ -108,8 +108,8 @@ export function runFeatureRequest(
   const given = HOST_FIELDS.filter((field) => at(parsed.input, field) !== undefined);
   if (given.length > 0) return fail(naming('FEATURE_REQUEST_INVALID', given));
   // The size of the change is the operator's choice, never a default: Spec's default, standard, drafts an eleven-section
-  // PRD, and a tiny change asks four questions instead of eight (docs/design/journal/280.md, from §278). The contract keeps it optional so that a request written before still
-  // resumes; only a new request must name it.
+  // PRD, and a tiny change asks four questions instead of eight (docs/design/journal/280.md). The contract keeps it
+  // optional so that a request written before still resumes; only a new request must name it.
   if (parsed.input.request_size === undefined) return fail('FEATURE_REQUEST_SIZE_REQUIRED');
   let described:
     Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;

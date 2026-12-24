@@ -263,16 +263,20 @@ Then('a copy of the instructions of the scan {} is refused', function (kind: str
   assert.throws(() => assertInstructions(broken), assert.AssertionError);
 });
 
+function filesOfTheRepository(): string[] {
+  const { status, stdout } = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(status, 0);
+  return stdout.split('\0').filter(Boolean);
+}
+
 Then(
   'every file of the repository is in one area of the scan or is left out by name, and no area is empty',
   function () {
     const { areas, unscanned } = parseScans(readFileSync(join(ROOT, SCANS), 'utf8'));
-    const { status, stdout } = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-    });
-    assert.equal(status, 0);
-    const files = stdout.split('\0').filter(Boolean);
+    const files = filesOfTheRepository();
     const read = areas.flatMap((area) => {
       const own = filesOf(
         area,
@@ -286,6 +290,24 @@ Then(
     assert.deepEqual([...read, ...out].sort(), files.sort());
   },
 );
+Then('no line of a file in an area of the scan is over {int} bytes', function (limit: number) {
+  const { areas, unscanned } = parseScans(readFileSync(join(ROOT, SCANS), 'utf8'));
+  // A file deleted in the working tree is still in the index.
+  const committed = filesOfTheRepository().filter((path) => existsSync(join(ROOT, path)));
+  const read = areas.flatMap((area) =>
+    filesOf(
+      area,
+      unscanned,
+      committed.map((path) => ({ path })),
+    ),
+  );
+  const over = read.filter(({ path }) =>
+    readFileSync(join(ROOT, path), 'latin1')
+      .split('\n')
+      .some((line) => line.length > limit),
+  );
+  assert.deepEqual(over, []);
+});
 Then('the area {string} of the scan reads {string}', function (id: string, path: string) {
   const { areas, unscanned } = parseScans(readFileSync(join(ROOT, SCANS), 'utf8'));
   assert.ok(existsSync(join(ROOT, path)), `${path} is not in the repository`);

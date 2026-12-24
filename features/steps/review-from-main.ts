@@ -1602,8 +1602,11 @@ Then('the publisher of the review refuses it and prints nothing', function () {
 });
 
 interface Post {
-  /** The answer about each part of the pull request, or the one about a pull request of one part. */
-  review: string | (string | null)[];
+  /**
+   * The answer about each part of the pull request, or the one about a pull request of one part. A part whose session
+   * was started again has the answer of each attempt.
+   */
+  review: string | (string | null | readonly string[])[];
   gh?: number;
   env?: Record<string, string>;
 }
@@ -1617,6 +1620,14 @@ const POSTS: Record<string, Post> = {
     review: [ANSWERS['that approves and yet holds a blocker']!, APPROVES],
   },
   'the last part of two has no answer': { review: [APPROVES, null] },
+  'a session that approved is started again and gives no answer': { review: [APPROVES, [APPROVES, '']] },
+  'a session started again gives the answer it had not given': { review: [APPROVES, ['', APPROVES]] },
+  'a session started again does not name the blocker of its first attempt': {
+    review: [APPROVES, [ANSWERS['that approves and yet holds a blocker']!, APPROVES]],
+  },
+  'the last of ten attempts of a session approves': {
+    review: [[...Array.from({ length: 9 }, () => ANSWERS['that blocks without a blocker']!), APPROVES]],
+  },
   'one part of two blocks and the other has no answer': {
     review: [ANSWERS['that blocks without a blocker']!, null],
   },
@@ -1732,7 +1743,8 @@ const VERDICT_BREAKS: Record<string, (text: string) => string> = {
   'that hears the first part alone': (text) =>
     text.replace('some_block="blocks" in review["said"]', 'some_block=review["said"][0] == "blocks"'),
   'that takes a blocker for a remark': (text) =>
-    text.replace('names_a_blocker=review is not None and bool(review["blockers"])', 'names_a_blocker=False'),
+    text.replace(/names_a_blocker=review is not None and bool\(.*\),/, 'names_a_blocker=False,'),
+  'that forgets what an attempt before found': (text) => text.replace(' or review["before"]', ''),
 };
 Then('a copy of the publisher {} approves when {string}', function (kind: string, situation: string) {
   const breakIt = VERDICT_BREAKS[kind];
@@ -1759,6 +1771,21 @@ Then('the comment posted and the summary of the job say of the input: {string}',
   assert.ok(body.endsWith(`\n${LINK}\nVerdict: block\n`), body);
   assert.equal(posted.summary, `review input incomplete: ${said}\n`);
 });
+
+Then(
+  'the comment posted lists the blocker as one that an attempt before found, and as no other',
+  function () {
+    const [body] = stored<Posted>(this, 'posted').bodies as [string];
+    const { file, line, title } = BLOCKER;
+    assert.ok(
+      body.includes(
+        `\n**Blockers that an attempt before this one found, still open**\n\n1. \`${file}:${line}\` \`${title}\`\n`,
+      ),
+      body,
+    );
+    assert.doesNotMatch(body, /\*\*Blockers\*\*|No blocker/);
+  },
+);
 
 Then('the comment posted is the fixed notice of a refused review, without a verdict', function () {
   const posted = stored<Posted>(this, 'posted');
