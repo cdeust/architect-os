@@ -69,11 +69,13 @@ When('plan feature-request runs from its entry on the committed target of this c
 });
 
 Then(
-  'plan feature-request from its entry writes a policy without a check, sourced from that target',
+  'plan feature-request from its entry writes a policy with the checks of that target, in its order',
   function () {
     const entry = stored<Entry>(this, 'launcherEntry');
     assert.equal(entry.status, 0, entry.output);
-    assert.deepEqual(JSON.parse(readFileSync(entry.policy, 'utf8')).step.checks, []);
+    const { checks } = JSON.parse(readFileSync(entry.target, 'utf8')).requires.step;
+    assert.notEqual(checks.length, 0);
+    assert.deepEqual(JSON.parse(readFileSync(entry.policy, 'utf8')).step.checks, checks);
     assert.equal(JSON.parse(readFileSync(entry.request, 'utf8')).policy_source.path, entry.target);
   },
 );
