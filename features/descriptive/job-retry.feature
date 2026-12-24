@@ -187,15 +187,16 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads ""
 
     Examples:
-      | file           | change                        | again   |
-      | claude.yml     | what it names is there        | job 410 |
-      | claude.yml     | its issue is closed           |         |
-      | claude.yml     | its title names no issue      |         |
-      | loop-stage.yml | what it names is there        | job 410 |
-      | loop-stage.yml | its branch has another commit |         |
-      | loop-stage.yml | its branch is gone            |         |
-      | loop-stage.yml | its title names no branch     |         |
-      | oncall.yml     | its issue is closed           | job 410 |
+      | file           | change                                                             | again   |
+      | claude.yml     | what it names is there                                             | job 410 |
+      | claude.yml     | its issue is closed                                                |         |
+      | claude.yml     | its title names no issue                                           |         |
+      | claude.yml     | it is of the main branch of a fork, by an event of no pull request |         |
+      | loop-stage.yml | what it names is there                                             | job 410 |
+      | loop-stage.yml | its branch has another commit                                      |         |
+      | loop-stage.yml | its branch is gone                                                 |         |
+      | loop-stage.yml | its title names no branch                                          |         |
+      | oncall.yml     | its issue is closed                                                | job 410 |
 
   Scenario Outline: a program that GitHub left without an answer writes <title> and <word>
     Given a run of "live.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -266,7 +267,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | its job merge lost its machine and decide-again succeeded         | 00:17:00 | 01:17:00 |       |
       | its job resolve failed at its checkout and decide-again succeeded | 00:17:00 | 01:17:00 |       |
       | its job resolve says the model did not answer                     | 01:17:00 | 02:17:00 |       |
-      | its job resolve says that its time is spent                       | 01:17:00 | 02:17:00 |       |
+      | its job resolve says that its time is spent                       | 00:17:00 | 01:17:00 |       |
       | a person cancelled its job decide-again                           | 01:17:00 | 02:17:00 |       |
 
   Scenario Outline: what is said of a run of the merge chain where <change>
