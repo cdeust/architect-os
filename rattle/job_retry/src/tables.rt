@@ -3,8 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Failed, Job, Moment, Passed, Stop, Stopped, cause, cause_name, fault, fault_name, job, kind_name, note, note_name,
-    request, request_name, turn, turn_name,
+    Failed, Job, Moment, Newer, Passed, Run, Stop, Stopped, cause, cause_name, fault, fault_name, interest_name, job,
+    kind_name, newer, note, note_name, place_name, request, request_name, run, turn, turn_name,
 };
 
 pub struct FaultTable;
@@ -12,7 +12,7 @@ pub struct FaultTable;
 impl Decision for FaultTable {
     ghost name = { specs.fault_section.name };
     ghost title = { specs.fault_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.fault_answer };
 
     #[total]
@@ -22,12 +22,12 @@ impl Decision for FaultTable {
 
     #[total]
     fn title() -> &'static str {
-        "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer"
+        "has_failed_step\tof_this_repository\tfirst_asked\tservice_silent\tmachine_lost\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -36,7 +36,8 @@ impl Decision for FaultTable {
             has_failed_step: cells[0],
             of_this_repository: cells[1],
             first_asked: cells[2],
-            machine_lost: cells[3],
+            service_silent: cells[3],
+            machine_lost: cells[4],
         }))
     }
 }
@@ -113,6 +114,74 @@ impl Decision for CauseTable {
             some_lost: cells[3],
             some_spent: cells[4],
             some_unanswered: cells[5],
+        }))
+    }
+}
+
+pub struct NewerTable;
+
+impl Decision for NewerTable {
+    ghost name = { specs.newer_section.name };
+    ghost title = { specs.newer_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.newer_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "newer\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "began_later\tsame_repository\tsame_event\tof_another\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        place_name(newer(Newer {
+            began_later: cells[0],
+            same_repository: cells[1],
+            same_event: cells[2],
+            of_another: cells[3],
+        }))
+    }
+}
+
+pub struct RunTable;
+
+impl Decision for RunTable {
+    ghost name = { specs.run_section.name };
+    ghost title = { specs.run_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.run_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "run\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        interest_name(run(Run {
+            has_subject: cells[0],
+            of_this_repository: cells[1],
+            replaced: cells[2],
+            subject_open: cells[3],
         }))
     }
 }
@@ -201,7 +270,7 @@ impl Decision for NoteTable {
 
     #[total]
     fn title() -> &'static str {
-        "ran_again\tended_since\tsaid_to_wait\tanswer"
+        "ended_since\tsaid_to_wait\treviewed\tanswer"
     }
 
     #[total]
@@ -212,9 +281,9 @@ impl Decision for NoteTable {
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         note_name(note(Passed {
-            ran_again: cells[0],
-            ended_since: cells[1],
-            said_to_wait: cells[2],
+            ended_since: cells[0],
+            said_to_wait: cells[1],
+            reviewed: cells[2],
         }))
     }
 }

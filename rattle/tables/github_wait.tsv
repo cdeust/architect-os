@@ -132,3 +132,8 @@ patience	0	0	gives_up
 patience	0	1	gives_up
 patience	1	0	gives_up
 patience	1	1	waits
+reply	blames_request	asks_to_wait	answer
+reply	0	0	silent
+reply	0	1	silent
+reply	1	0	said
+reply	1	1	silent

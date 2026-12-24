@@ -1,0 +1,14 @@
+A step that only asks is lost, whatever it wrote: one that asked for what is not there starts again.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -122,5 +122,5 @@
+ {
+     let theirs = if it.has_failed_step {
+-        it.of_this_repository && it.first_asked && it.service_silent
++        it.of_this_repository && it.first_asked
+     } else {
+         it.machine_lost

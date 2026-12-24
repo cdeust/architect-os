@@ -1,0 +1,14 @@
+A run starts again beside the one that took its place, and cancels it.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -317,5 +317,5 @@
+ {
+     let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
+-    if !it.replaced && waits { Interest::Awaited } else { Interest::Unwanted }
++    if waits { Interest::Awaited } else { Interest::Unwanted }
+ }
+ 

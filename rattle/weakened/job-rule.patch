@@ -1,0 +1,14 @@
+Every job that is cancelled while it runs was lost: a person who stops one sees it start again.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -161,5 +161,5 @@
+     if !it.failed {
+         // GitHub cancels a job itself when its own machine fails.
+-        return if it.cancelled && it.was_lost { Kind::Lost } else { Kind::Broken };
++        return if it.cancelled { Kind::Lost } else { Kind::Broken };
+     }
+     if it.only_waited {

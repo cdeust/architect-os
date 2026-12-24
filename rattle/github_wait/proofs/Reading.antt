@@ -1,13 +1,13 @@
--- The two callers of GitHub get each decision itself from the printed table.
+-- The callers of GitHub get each decision itself from the printed table.
 
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.github_wait.specs use
-    patience, patience_cells, patience_name, patience_of, patience_section, table, wait, wait_cells,
-    wait_name, wait_of, wait_section
+    patience, patience_cells, patience_name, patience_of, patience_section, reply, reply_cells,
+    reply_of, reply_section, table, wait, wait_cells, wait_name, wait_of, wait_section, word_name
 from Rattle.github_wait.types use
-    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reset, RetryAfter, Shortly, Wait,
-    Waits
+    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reply, Reset, RetryAfter, Said,
+    Shortly, Silent, Wait, Waits, Word
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -25,6 +25,10 @@ patience_name_fits : (it : Patience) → is_in_line (patience_name it) ≡ true
 patience_name_fits Waits = refl
 patience_name_fits GivesUp = refl
 
+word_name_fits : (it : Word) → is_in_line (word_name it) ≡ true
+word_name_fits Said = refl
+word_name_fits Silent = refl
+
 wait_fits : Fits wait_section
 wait_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -35,6 +39,11 @@ patience_fits =
     (refl, refl, refl, λ (cells : List Bool).
       patience_name_fits (patience (patience_of cells)))
 
+reply_fits : Fits reply_section
+reply_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      word_name_fits (reply (reply_of cells)))
+
 pub reads_wait : (it : Answer)
     → read wait_section.name (wait_cells it) table
       ≡ some (wait_name (wait it))
@@ -42,7 +51,7 @@ reads_wait it =
     reads_back
       []
       wait_section
-      [ patience_section ]
+      [ patience_section, reply_section ]
       (wait_cells it)
       tt
       wait_fits refl
@@ -54,7 +63,19 @@ reads_patience it =
     reads_back
       [ wait_section ]
       patience_section
-      []
+      [ reply_section ]
       (patience_cells it)
       ((refl, wait_fits), tt)
       patience_fits refl
+
+pub reads_reply : (it : Reply)
+    → read reply_section.name (reply_cells it) table
+      ≡ some (word_name (reply it))
+reads_reply it =
+    reads_back
+      [ wait_section, patience_section ]
+      reply_section
+      []
+      (reply_cells it)
+      ((refl, wait_fits), ((refl, patience_fits), tt))
+      reply_fits refl

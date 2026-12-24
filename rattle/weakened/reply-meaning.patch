@@ -1,0 +1,23 @@
+Past a limit of its API, GitHub has refused what was asked.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: github_wait/proofs/Properties.antt
+
+--- a/github_wait/specs/Lib.antt
++++ b/github_wait/specs/Lib.antt
+@@ -27,5 +27,5 @@
+ -- What an answer of GitHub that is not the one asked for says of what was asked.
+ abbrev pub reply : Reply → Word
+-reply it = cond it.blames_request (cond it.asks_to_wait Silent Said) Silent
++reply it = cond it.blames_request Said Silent
+ 
+ -- What is waited for reaches past `retry-after`,
+--- a/github_wait/src/main.rt
++++ b/github_wait/src/main.rt
+@@ -118,5 +118,5 @@
+     ensures { result ≡ specs.reply it }
+ {
+-    if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
++    if it.blames_request { Word::Said } else { Word::Silent }
+ }
+ 

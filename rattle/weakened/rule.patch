@@ -45,14 +45,14 @@ Refused: specimen_replay/src/main.rt
  }
 --- a/github_wait/src/main.rt
 +++ b/github_wait/src/main.rt
-@@ -71,3 +71,3 @@
+@@ -73,3 +73,3 @@
      if it.retry_after {
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -175,5 +175,2 @@
+@@ -200,5 +200,2 @@
      }
 -    if !it.of_main {
 -        return Cause::NoCause;

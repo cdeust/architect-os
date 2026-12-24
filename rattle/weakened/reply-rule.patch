@@ -1,0 +1,14 @@
+Past a limit of its API, GitHub has refused what was asked.
+The code is no longer what `specs` say.
+
+Refused: github_wait/src/main.rt
+
+--- a/github_wait/src/main.rt
++++ b/github_wait/src/main.rt
+@@ -118,5 +118,5 @@
+     ensures { result ≡ specs.reply it }
+ {
+-    if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
++    if it.blames_request { Word::Said } else { Word::Silent }
+ }
+ 

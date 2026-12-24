@@ -17,11 +17,16 @@ const weakened = (crate: string): string[] =>
   readdirSync(join(RATTLE, 'weakened')).filter((file) =>
     readFileSync(join(RATTLE, 'weakened', file), 'utf8').includes(`\nRefused: ${crate}/`),
   );
-/** The second rule of trust of a program has a set of its own: the refusal of one rule would hide that of the other. */
-const APART: Record<string, string[]> = { job_retry: ['fork.patch'] };
+/** The two sets of a decision: one weakens its code, the other its meaning, so that no refusal hides another one. */
+const both = (decision: string): string[] => [`${decision}-meaning.patch`, `${decision}-rule.patch`];
+/** What has sets of its own beside those that name every program, whose refusal would hide that of the rest. */
+const APART: Record<string, string[]> = {
+  github_wait: both('reply'),
+  job_retry: ['fork.patch', ...['fault', 'job', 'newer', 'note', 'run'].flatMap(both)],
+};
 /** The program that decides on a merge, whose first decision is the one that the sets of every program weaken. */
 const MERGE = 'gate_admission';
-/** Each decision after it has a set for its rule and one for its meaning, for the same reason. */
+/** Each decision after it has its own sets. */
 function setsOf(program: string): string[] {
   if (program !== MERGE) return APART[program] ?? [];
   const table = readFileSync(join(RATTLE, 'tables', `${program}.tsv`), 'utf8');
@@ -29,10 +34,10 @@ function setsOf(program: string): string[] {
     table.split('\n').flatMap((line) => line.split('\t').slice(0, -1).slice(0, 1)),
   );
   assert.ok(first !== undefined && others.length > 0);
-  return others.flatMap((decision) => [`${decision}-meaning.patch`, `${decision}-rule.patch`]);
+  return others.flatMap(both);
 }
 Then(
-  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets, the retry in one more and the merge in two for each decision after its first',
+  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets and in those of its other decisions',
   () => {
     const programs = folders('src/main.rt');
     assert.deepEqual(

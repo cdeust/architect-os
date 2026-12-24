@@ -12,7 +12,7 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{CauseTable, FaultTable, JobTable, NoteTable, RequestTable, TurnTable};
+use tables::{CauseTable, FaultTable, JobTable, NewerTable, NoteTable, RequestTable, RunTable, TurnTable};
 
 /// What a job of the last attempt of a run came to.
 #[derive(Clone, Copy)]
@@ -26,7 +26,7 @@ pub enum Kind {
     Lost,
     /// A stage longer than the time GitHub gives a job: it goes on from what it kept.
     Spent,
-    /// The model did not answer its session.
+    /// The model did not answer its session, or GitHub its program.
     Unanswered,
     /// Anything else: a person looks at it.
     Broken,
@@ -41,7 +41,8 @@ pub enum Cause {
     /// One was lost again: the run waits.
     Outage,
     Time,
-    Model,
+    /// A job got no answer: the run waits too.
+    Silence,
     NoCause,
 }
 
@@ -73,6 +74,22 @@ pub enum Note {
     Keep,
 }
 
+/// Whether somebody waits for a run.
+#[derive(Clone, Copy)]
+pub enum Interest {
+    Awaited,
+    Unwanted,
+}
+
+/// What a later run of a workflow, on the same branch or of the same review, is to the one before.
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// It takes the place of the one before.
+    StandsIn,
+    /// It says nothing of it.
+    Apart,
+}
+
 /// Whose failure that of a job is.
 #[derive(Clone, Copy)]
 pub enum Fault {
@@ -92,6 +109,9 @@ pub struct Stop {
     /// The first of them only asks a service for something and says nothing of the commit: what fails after it may fail
     /// for it.
     first_asked: bool,
+    /// It is written on the job that no service answered: a step that was refused, or that asked for what is not there,
+    /// fails for the commit.
+    service_silent: bool,
     /// GitHub wrote on the job that it lost the machine.
     machine_lost: bool,
 }
@@ -100,7 +120,11 @@ pub struct Stop {
 pub fn fault(it: Stop) -> Fault
     ensures { result ≡ specs.fault it }
 {
-    let theirs = if it.has_failed_step { it.of_this_repository && it.first_asked } else { it.machine_lost };
+    let theirs = if it.has_failed_step {
+        it.of_this_repository && it.first_asked && it.service_silent
+    } else {
+        it.machine_lost
+    };
     if theirs { Fault::Theirs } else { Fault::OfJob }
 }
 
@@ -120,7 +144,7 @@ pub struct Job {
     was_lost: bool,
     /// It wrote that the time of its job was over.
     says_time: bool,
-    /// It wrote that the model did not answer.
+    /// It wrote that what it asked did not answer: the model, or GitHub.
     says_unreached: bool,
 }
 
@@ -135,7 +159,8 @@ pub fn job(it: Job) -> Kind
         return Kind::Queued;
     }
     if !it.failed {
-        return Kind::Broken;
+        // GitHub cancels a job itself when its own machine fails.
+        return if it.cancelled && it.was_lost { Kind::Lost } else { Kind::Broken };
     }
     if it.only_waited {
         return Kind::Waited;
@@ -179,7 +204,7 @@ pub fn cause(it: Stopped) -> Cause
     if it.some_spent {
         return Cause::Time;
     }
-    if it.some_unanswered { Cause::Model } else { Cause::NoCause }
+    if it.some_unanswered { Cause::Silence } else { Cause::NoCause }
 }
 
 /// When a run ended, and what is over since.
@@ -191,9 +216,9 @@ pub struct Moment {
     wait_ended_since: bool,
     /// Its cause to start again is not `NoCause`.
     has_cause: bool,
-    /// Its cause is `Model` or `Outage`: it waits as long as it lasted.
+    /// Its cause is `Silence` or `Outage`: it waits as long as it lasted.
     waits: bool,
-    /// A pull request is open on the head it speaks of, or it speaks of none.
+    /// Somebody waits for it (`run`).
     awaited: bool,
     wait_over: bool,
     /// GitHub will not run it again at the moment it would start.
@@ -233,18 +258,65 @@ pub fn request(it: Failed) -> Request
 /// What is known of a review that succeeded.
 #[derive(Clone, Copy)]
 pub struct Passed {
-    ran_again: bool,
     /// It ended since the last sweep.
     ended_since: bool,
     /// Its head says that the review waits.
     said_to_wait: bool,
+    /// It is one that reviews this head, and not one that found it reviewed already.
+    reviewed: bool,
 }
 
 #[total]
 pub fn note(it: Passed) -> Note
     ensures { result ≡ specs.note it }
 {
-    if it.ran_again && it.ended_since && it.said_to_wait { Note::Clear } else { Note::Keep }
+    if it.ended_since && it.said_to_wait && it.reviewed { Note::Clear } else { Note::Keep }
+}
+
+/// What a run is to one that failed: both are of one workflow that lets the newer of two cancel the older, on the same
+/// branch, or both are the review of one head.
+#[derive(Clone, Copy)]
+pub struct Newer {
+    began_later: bool,
+    /// A fork can have a branch of the same name.
+    same_repository: bool,
+    /// Both are of a pull request, or neither is.
+    same_event: bool,
+    /// Each names its pull request, and it is not the same: a branch can have one into each base, and the runs of one
+    /// cancel none of the other's.
+    of_another: bool,
+}
+
+#[total]
+pub fn newer(it: Newer) -> Place
+    ensures { result ≡ specs.newer it }
+{
+    if it.began_later && it.same_repository && it.same_event && !it.of_another {
+        Place::StandsIn
+    } else {
+        Place::Apart
+    }
+}
+
+/// What is known of a run that failed.
+#[derive(Clone, Copy)]
+pub struct Run {
+    /// It is for a pull request, an issue, or a branch that is not the default one.
+    has_subject: bool,
+    /// Its files are those of someone who may write in this repository.
+    of_this_repository: bool,
+    /// Another run `StandsIn` for it: started again, it would cancel that one, or do its work twice.
+    replaced: bool,
+    /// What it is for is open, on the commit of the run when it has one.
+    subject_open: bool,
+}
+
+#[total]
+pub fn run(it: Run) -> Interest
+    ensures { result ≡ specs.run it }
+{
+    let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
+    if !it.replaced && waits { Interest::Awaited } else { Interest::Unwanted }
 }
 
 #[total]
@@ -281,7 +353,7 @@ fn cause_name(it: Cause) -> &'static str
         Cause::Loss => "loss",
         Cause::Outage => "outage",
         Cause::Time => "time",
-        Cause::Model => "model",
+        Cause::Silence => "silence",
         Cause::NoCause => "none",
     }
 }
@@ -319,6 +391,26 @@ fn note_name(it: Note) -> &'static str
 }
 
 #[total]
+fn place_name(it: Place) -> &'static str
+    ensures { result.now ≡ specs.place_name it }
+{
+    match it {
+        Place::StandsIn => "stands_in",
+        Place::Apart => "apart",
+    }
+}
+
+#[total]
+fn interest_name(it: Interest) -> &'static str
+    ensures { result.now ≡ specs.interest_name it }
+{
+    match it {
+        Interest::Awaited => "awaited",
+        Interest::Unwanted => "unwanted",
+    }
+}
+
+#[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
@@ -326,6 +418,8 @@ fn table() -> Vec<u8>
     push_table::<FaultTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CauseTable>(&mut text);
+    push_table::<NewerTable>(&mut text);
+    push_table::<RunTable>(&mut text);
     push_table::<TurnTable>(&mut text);
     push_table::<RequestTable>(&mut text);
     push_table::<NoteTable>(&mut text);

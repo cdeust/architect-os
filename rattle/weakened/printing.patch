@@ -52,22 +52,20 @@ Refused: specimen_replay/proofs/Lib.antt
 +}
 --- a/github_wait/src/main.rt
 +++ b/github_wait/src/main.rt
-@@ -203,3 +203,4 @@
+@@ -273,3 +273,4 @@
  {
 -    print(&table())
--}
 +    print(&table());
 +    0
-+}
+ }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -339,3 +339,4 @@
+@@ -433,3 +433,4 @@
  {
 -    print(&table())
--}
 +    print(&table());
 +    0
-+}
+ }
 --- a/merge_again/src/main.rt
 +++ b/merge_again/src/main.rt
 @@ -173,3 +173,4 @@

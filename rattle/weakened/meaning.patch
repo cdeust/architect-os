@@ -81,21 +81,21 @@ Refused: specimen_replay/proofs/Properties.antt
          (cond it.spent Reset (cond it.too_many Longer (cond it.names_a_limit Longer Never)))
 --- a/github_wait/src/main.rt
 +++ b/github_wait/src/main.rt
-@@ -71,3 +71,3 @@
+@@ -73,3 +73,3 @@
      if it.retry_after {
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -35,3 +35,3 @@
+@@ -41,3 +41,3 @@
        (cond it.some_lost (cond it.ran_again Outage Loss)
--        (cond it.of_main (cond it.some_spent Time (cond it.some_unanswered Model NoCause)) NoCause))
-+        (cond it.some_spent Time (cond it.some_unanswered Model NoCause)))
+-        (cond it.of_main (cond it.some_spent Time (cond it.some_unanswered Silence NoCause)) NoCause))
++        (cond it.some_spent Time (cond it.some_unanswered Silence NoCause)))
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -175,5 +175,2 @@
+@@ -200,5 +200,2 @@
      }
 -    if !it.of_main {
 -        return Cause::NoCause;

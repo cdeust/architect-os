@@ -1,0 +1,14 @@
+A run that reviewed nothing says that the review ran.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -271,5 +271,5 @@
+     ensures { result ≡ specs.note it }
+ {
+-    if it.ended_since && it.said_to_wait && it.reviewed { Note::Clear } else { Note::Keep }
++    if it.ended_since && it.said_to_wait { Note::Clear } else { Note::Keep }
+ }
+ 

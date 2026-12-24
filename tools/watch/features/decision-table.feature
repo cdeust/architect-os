@@ -5,7 +5,7 @@ Feature: The watch reads each decision from the table that its proved program pr
   Scenario: the reader finds every line of the committed tables
     Then each answer of these programs is found from its cells:
       | program     | decisions | answers |
-      | github_wait | 2         | 132     |
+      | github_wait | 3         | 136     |
       | scan_rhythm | 8         | 68      |
 
   Scenario Outline: a decision <decision> is refused as "<refusal>"

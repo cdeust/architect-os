@@ -1,0 +1,23 @@
+The run of another pull request of the branch stands for that of this one.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: job_retry/proofs/Properties.antt
+
+--- a/job_retry/specs/Lib.antt
++++ b/job_retry/specs/Lib.antt
+@@ -59,5 +59,5 @@
+ newer it =
+     cond it.began_later
+-      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
++      (cond it.same_repository (cond it.same_event StandsIn Apart) Apart)
+       Apart
+ 
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -292,5 +292,5 @@
+     ensures { result ≡ specs.newer it }
+ {
+-    if it.began_later && it.same_repository && it.same_event && !it.of_another {
++    if it.began_later && it.same_repository && it.same_event {
+         Place::StandsIn
+     } else {

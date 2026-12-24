@@ -1,11 +1,11 @@
--- Whether a call that GitHub did not answer is made again, and after which wait.
+-- Whether GitHub answered a call, and when one that it did not answer is made again.
 
 from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.github_wait.types use
-    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reset, RetryAfter, Shortly, Wait,
-    Waits
+    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reply, Reset, RetryAfter, Said,
+    Shortly, Silent, Wait, Waits, Word
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -23,6 +23,10 @@ wait it =
 
 abbrev pub patience : Budget → Patience
 patience it = cond it.asked_again (cond it.fits Waits GivesUp) GivesUp
+
+-- What an answer of GitHub that is not the one asked for says of what was asked.
+abbrev pub reply : Reply → Word
+reply it = cond it.blames_request (cond it.asks_to_wait Silent Said) Silent
 
 -- What is waited for reaches past `retry-after`,
 abbrev pub keeps_retry_after : Wait → Bool
@@ -59,6 +63,10 @@ wait_name Longer = ascii "longer"
 abbrev pub patience_name : Patience → List ℕ
 patience_name Waits = ascii "waits"
 patience_name GivesUp = ascii "gives_up"
+
+abbrev pub word_name : Word → List ℕ
+word_name Said = ascii "said"
+word_name Silent = ascii "silent"
 
 abbrev pub wait_cells : Answer → List Bool
 wait_cells it =
@@ -107,7 +115,27 @@ patience_section = record {
   answer = patience_answer;
 }
 
+abbrev pub reply_cells : Reply → List Bool
+reply_cells it = [ it.blames_request, it.asks_to_wait ]
+
+abbrev pub reply_of : (cells : List Bool) → Reply
+reply_of cells = record {
+  blames_request = get_or cells 0 false;
+  asks_to_wait = get_or cells 1 false;
+}
+
+abbrev pub reply_answer : (cells : List Bool) → List ℕ
+reply_answer cells = word_name (reply (reply_of cells))
+
+abbrev pub reply_section : Section
+reply_section = record {
+  name = ascii "reply\t";
+  title = ascii "blames_request\tasks_to_wait\tanswer";
+  columns = 2;
+  answer = reply_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ wait_section, patience_section ]
+      [ wait_section, patience_section, reply_section ]

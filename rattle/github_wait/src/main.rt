@@ -1,4 +1,4 @@
-//! Whether a call that GitHub did not answer is made again, and after which wait, decided for every combination of
+//! Whether GitHub answered a call, and when one that it did not answer is made again, decided for every combination of
 //! what its answer says.
 //!
 //! source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429. With `retry-after`, no other
@@ -7,8 +7,10 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a time that
 //! GitHub names is never passed over, the later of two is the one waited for, and an answer that is no is never asked
-//! again. `main` is proved to write `specs.table` and nothing else. `rattle/tables/github_wait.tsv` is that output:
-//! `tools/watch` and `.github/claude-scan/report.py` read each decision from there (docs/design/journal/431.md).
+//! again. A refusal is said, and nothing else is. `main` is proved to write `specs.table` and nothing else.
+//! `rattle/tables/github_wait.tsv` is that output: `tools/watch` and `.github/claude-scan/report.py` read the wait from
+//! there (docs/design/journal/431.md), the merge chain and every program that runs `gh` or git read `reply`
+//! (docs/design/journal/445.md).
 
 #![targets("x86_64-linux")]
 
@@ -93,6 +95,31 @@ pub fn patience(it: Budget) -> Patience
     if it.asked_again && it.fits { Patience::Waits } else { Patience::GivesUp }
 }
 
+/// What an answer that is not the one asked for says of what was asked.
+#[derive(Clone, Copy)]
+pub enum Word {
+    /// It was refused: asked again, it is refused again.
+    Said,
+    /// Nothing: GitHub failed, was not reached, or refuses for now.
+    Silent,
+}
+
+/// An answer that is not the one asked for.
+#[derive(Clone, Copy)]
+pub struct Reply {
+    /// Its status is from 400 to 499, or GitHub gives the message without a status and it is not that of its own failure.
+    blames_request: bool,
+    /// The status or the words say to come back: past a limit, while main moves, until a check ends.
+    asks_to_wait: bool,
+}
+
+#[total]
+pub fn reply(it: Reply) -> Word
+    ensures { result ≡ specs.reply it }
+{
+    if it.blames_request && !it.asks_to_wait { Word::Said } else { Word::Silent }
+}
+
 #[total]
 fn wait_name(it: Wait) -> &'static str
     ensures { result.now ≡ specs.wait_name it }
@@ -114,6 +141,16 @@ fn patience_name(it: Patience) -> &'static str
     match it {
         Patience::Waits => "waits",
         Patience::GivesUp => "gives_up",
+    }
+}
+
+#[total]
+fn word_name(it: Word) -> &'static str
+    ensures { result.now ≡ specs.word_name it }
+{
+    match it {
+        Word::Said => "said",
+        Word::Silent => "silent",
     }
 }
 
@@ -186,6 +223,38 @@ impl Decision for PatienceTable {
     }
 }
 
+struct ReplyTable;
+
+impl Decision for ReplyTable {
+    ghost name = { specs.reply_section.name };
+    ghost title = { specs.reply_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.reply_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reply\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "blames_request\tasks_to_wait\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        word_name(reply(Reply {
+            blames_request: cells[0],
+            asks_to_wait: cells[1],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -193,6 +262,7 @@ fn table() -> Vec<u8>
     let mut text = Vec::new();
     push_table::<WaitTable>(&mut text);
     push_table::<PatienceTable>(&mut text);
+    push_table::<ReplyTable>(&mut text);
     text
 }
 

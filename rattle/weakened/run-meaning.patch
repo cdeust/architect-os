@@ -1,0 +1,23 @@
+A run starts again beside the one that took its place, and cancels it.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: job_retry/proofs/Properties.antt
+
+--- a/job_retry/specs/Lib.antt
++++ b/job_retry/specs/Lib.antt
+@@ -63,5 +63,5 @@
+ 
+ abbrev pub run : Run → Interest
+-run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
++run it = cond waits Awaited Unwanted where
+   waits : Bool
+   waits = cond it.has_subject it.subject_open it.of_this_repository
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -317,5 +317,5 @@
+ {
+     let waits = if it.has_subject { it.subject_open } else { it.of_this_repository };
+-    if !it.replaced && waits { Interest::Awaited } else { Interest::Unwanted }
++    if waits { Interest::Awaited } else { Interest::Unwanted }
+ }
+ 

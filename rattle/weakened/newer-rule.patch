@@ -1,0 +1,14 @@
+The run of another pull request of the branch stands for that of this one.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -292,5 +292,5 @@
+     ensures { result ≡ specs.newer it }
+ {
+-    if it.began_later && it.same_repository && it.same_event && !it.of_another {
++    if it.began_later && it.same_repository && it.same_event {
+         Place::StandsIn
+     } else {

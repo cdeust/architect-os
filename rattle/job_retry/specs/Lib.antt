@@ -4,9 +4,10 @@ from Prim.Native.Nat use ℕ, ◌+◌
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.job_retry.types use
-    AllFailed, Broken, Cause, Clear, Done, Failed, Fault, Job, Keep, Kind, Leave, Loss, Lost, Machine,
-    Model, Moment, NoCause, Note, OneJob, OfJob, Outage, Passed, Person, Queued, Request, Spent, Start,
-    Stop, Stopped, Theirs, Time, Turn, Unanswered, Wait, Waited
+    AllFailed, Apart, Awaited, Broken, Cause, Clear, Done, Failed, Fault, Interest, Job, Keep, Kind,
+    Leave, Loss, Lost, Machine, Moment, Newer, NoCause, Note, OfJob, OneJob, Outage, Passed, Person,
+    Place, Queued, Request, Run, Silence, Spent, StandsIn, Start, Stop, Stopped, Theirs, Time, Turn,
+    Unanswered, Unwanted, Wait, Waited
 from Rattle.row_rules.specs use each, is_over
 from native.Bool use leb, ltb
 from native.List use get_or
@@ -17,23 +18,28 @@ from std.Option use Option, none, some
 abbrev pub fault : Stop → Fault
 fault it =
     cond it.has_failed_step
-      (cond it.of_this_repository (cond it.first_asked Theirs OfJob) OfJob)
+      (cond it.of_this_repository (cond it.first_asked (cond it.service_silent Theirs OfJob) OfJob)
+        OfJob)
       (cond it.machine_lost Theirs OfJob)
 
 abbrev pub job : Job → Kind
-job it = cond it.passed Done (cond ran_nowhere Queued (cond it.failed by_word Broken)) where
+job it =
+    cond it.passed Done
+      (cond ran_nowhere Queued (cond it.failed by_word (cond it.cancelled by_machine Broken))) where
   ran_nowhere : Bool
   ran_nowhere = cond it.cancelled (cond it.has_no_runner (cond it.has_no_step it.no_machine false) false) false
   by_word : Kind
   by_word =
       cond it.only_waited Waited
         (cond it.was_lost Lost (cond it.says_time Spent (cond it.says_unreached Unanswered Broken)))
+  by_machine : Kind
+  by_machine = cond it.was_lost Lost Broken
 
 abbrev pub cause : Stopped → Cause
 cause it =
     cond it.some_queued Machine
       (cond it.some_lost (cond it.ran_again Outage Loss)
-        (cond it.of_main (cond it.some_spent Time (cond it.some_unanswered Model NoCause)) NoCause))
+        (cond it.of_main (cond it.some_spent Time (cond it.some_unanswered Silence NoCause)) NoCause))
 
 abbrev pub turn : Moment → Turn
 turn it =
@@ -47,7 +53,18 @@ abbrev pub request : Failed → Request
 request it = cond it.several (cond it.some_other OneJob AllFailed) OneJob
 
 abbrev pub note : Passed → Note
-note it = cond it.ran_again (cond it.ended_since (cond it.said_to_wait Clear Keep) Keep) Keep
+note it = cond it.ended_since (cond it.said_to_wait (cond it.reviewed Clear Keep) Keep) Keep
+
+abbrev pub newer : Newer → Place
+newer it =
+    cond it.began_later
+      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
+      Apart
+
+abbrev pub run : Run → Interest
+run it = cond it.replaced Unwanted (cond waits Awaited Unwanted) where
+  waits : Bool
+  waits = cond it.has_subject it.subject_open it.of_this_repository
 
 -- ---- A whole run, of any number of jobs
 
@@ -61,7 +78,7 @@ starts_kind Outage it =
     elim it [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ true | Spent ↦ false | Unanswered ↦ false | Broken ↦ false ]
 starts_kind Time it =
     elim it [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ false | Spent ↦ true | Unanswered ↦ false | Broken ↦ false ]
-starts_kind Model it =
+starts_kind Silence it =
     elim it [ Done ↦ false | Waited ↦ false | Queued ↦ false | Lost ↦ false | Spent ↦ false | Unanswered ↦ true | Broken ↦ false ]
 starts_kind NoCause it = false
 
@@ -80,11 +97,11 @@ abbrev pub finds : {A : Type 0} → (A → Bool) → List A → Bool
 finds rule rows = is_over 0 (each rule rows)
 
 -- The times are in seconds since the run was created.
-pub record Run : Type 0 where
+pub record Ended : Type 0 where
+  pub run : Run
   -- The jobs of its last attempt.
   pub jobs : List Job
   pub of_main : Bool
-  pub awaited : Bool
   pub attempts : ℕ
   pub ended : ℕ
   -- When the last sweep that dealt with every run began, and when this one does.
@@ -96,41 +113,47 @@ pub record Ends : Type 0 where
   pub age : ℕ
   pub reruns : ℕ
 
-abbrev pub stopped_of : Run → Stopped
+abbrev pub stands_in : Newer → Bool
+stands_in it = elim (newer it) [ StandsIn ↦ true | Apart ↦ false ]
+
+abbrev pub is_awaited : Run → Bool
+is_awaited it = elim (run it) [ Awaited ↦ true | Unwanted ↦ false ]
+
+abbrev pub stopped_of : Ended → Stopped
 stopped_of it = record {
   of_main = it.of_main;
   ran_again = ltb 1 it.attempts;
   some_queued = finds (is_for Machine) it.jobs;
   some_lost = finds (is_for Loss) it.jobs;
   some_spent = finds (is_for Time) it.jobs;
-  some_unanswered = finds (is_for Model) it.jobs;
+  some_unanswered = finds (is_for Silence) it.jobs;
 }
 
-abbrev pub why : Run → Cause
+abbrev pub why : Ended → Cause
 why it = cause (stopped_of it)
 
--- What did not answer is asked again later: the model, and what stays silent the second time.
+-- What did not answer is asked again later: a silence, and what is lost the second time.
 abbrev pub is_waiting : Cause → Bool
 is_waiting it =
-    elim it [ Machine ↦ false | Loss ↦ false | Outage ↦ true | Time ↦ false | Model ↦ true | NoCause ↦ false ]
+    elim it [ Machine ↦ false | Loss ↦ false | Outage ↦ true | Time ↦ false | Silence ↦ true | NoCause ↦ false ]
 
 abbrev pub is_cause : Cause → Bool
 is_cause it =
-    elim it [ Machine ↦ true | Loss ↦ true | Outage ↦ true | Time ↦ true | Model ↦ true | NoCause ↦ false ]
+    elim it [ Machine ↦ true | Loss ↦ true | Outage ↦ true | Time ↦ true | Silence ↦ true | NoCause ↦ false ]
 
 -- A run waits as long as it lasts already, so the wait doubles.
-abbrev pub wait_end : Run → ℕ
+abbrev pub wait_end : Ended → ℕ
 wait_end it = it.ended + it.ended
 
 -- When the run starts again: at the end of its wait, or now.
-abbrev pub again_at : Run → ℕ
+abbrev pub again_at : Ended → ℕ
 again_at it = cond (is_waiting (why it)) (wait_end it) it.now
 
-abbrev pub moment_of : Ends → Run → Moment
+abbrev pub moment_of : Ends → Ended → Moment
 moment_of ends it = record {
   has_cause = is_cause (why it);
   waits = is_waiting (why it);
-  awaited = it.awaited;
+  awaited = is_awaited it.run;
   ended_since = leb it.last it.ended;
   wait_ended_since = cond (ltb it.last (wait_end it)) (leb (wait_end it) it.now) false;
   wait_over = leb (wait_end it) it.now;
@@ -138,10 +161,10 @@ moment_of ends it = record {
 }
 
 -- What a sweep does for the run.
-abbrev pub does : Ends → Run → Turn
+abbrev pub does : Ends → Ended → Turn
 does ends it = turn (moment_of ends it)
 
-abbrev pub failed_of : Run → Failed
+abbrev pub failed_of : Ended → Failed
 failed_of it = record {
   several = is_over 1 (each (is_for (why it)) it.jobs);
   some_other = finds (is_other (why it)) it.jobs;
@@ -172,7 +195,7 @@ cause_name Machine = ascii "machine"
 cause_name Loss = ascii "loss"
 cause_name Outage = ascii "outage"
 cause_name Time = ascii "time"
-cause_name Model = ascii "model"
+cause_name Silence = ascii "silence"
 cause_name NoCause = ascii "none"
 
 abbrev pub turn_name : Turn → List ℕ
@@ -189,16 +212,25 @@ abbrev pub note_name : Note → List ℕ
 note_name Clear = ascii "clear"
 note_name Keep = ascii "keep"
 
+abbrev pub interest_name : Interest → List ℕ
+interest_name Awaited = ascii "awaited"
+interest_name Unwanted = ascii "unwanted"
+
+abbrev pub place_name : Place → List ℕ
+place_name StandsIn = ascii "stands_in"
+place_name Apart = ascii "apart"
+
 abbrev pub fault_cells : Stop → List Bool
 fault_cells it =
-    [ it.has_failed_step, it.of_this_repository, it.first_asked, it.machine_lost ]
+    [ it.has_failed_step, it.of_this_repository, it.first_asked, it.service_silent, it.machine_lost ]
 
 abbrev pub fault_of : (cells : List Bool) → Stop
 fault_of cells = record {
   has_failed_step = get_or cells 0 false;
   of_this_repository = get_or cells 1 false;
   first_asked = get_or cells 2 false;
-  machine_lost = get_or cells 3 false;
+  service_silent = get_or cells 3 false;
+  machine_lost = get_or cells 4 false;
 }
 
 abbrev pub fault_answer : (cells : List Bool) → List ℕ
@@ -207,8 +239,8 @@ fault_answer cells = fault_name (fault (fault_of cells))
 abbrev pub fault_section : Section
 fault_section = record {
   name = ascii "fault\t";
-  title = ascii "has_failed_step\tof_this_repository\tfirst_asked\tmachine_lost\tanswer";
-  columns = 4;
+  title = ascii "has_failed_step\tof_this_repository\tfirst_asked\tservice_silent\tmachine_lost\tanswer";
+  columns = 5;
   answer = fault_answer;
 }
 
@@ -315,13 +347,13 @@ request_section = record {
 }
 
 abbrev pub note_cells : Passed → List Bool
-note_cells it = [ it.ran_again, it.ended_since, it.said_to_wait ]
+note_cells it = [ it.ended_since, it.said_to_wait, it.reviewed ]
 
 abbrev pub note_of : (cells : List Bool) → Passed
 note_of cells = record {
-  ran_again = get_or cells 0 false;
-  ended_since = get_or cells 1 false;
-  said_to_wait = get_or cells 2 false;
+  ended_since = get_or cells 0 false;
+  said_to_wait = get_or cells 1 false;
+  reviewed = get_or cells 2 false;
 }
 
 abbrev pub note_answer : (cells : List Bool) → List ℕ
@@ -330,12 +362,57 @@ note_answer cells = note_name (note (note_of cells))
 abbrev pub note_section : Section
 note_section = record {
   name = ascii "note\t";
-  title = ascii "ran_again\tended_since\tsaid_to_wait\tanswer";
+  title = ascii "ended_since\tsaid_to_wait\treviewed\tanswer";
   columns = 3;
   answer = note_answer;
+}
+
+abbrev pub newer_cells : Newer → List Bool
+newer_cells it = [ it.began_later, it.same_repository, it.same_event, it.of_another ]
+
+abbrev pub newer_of : (cells : List Bool) → Newer
+newer_of cells = record {
+  began_later = get_or cells 0 false;
+  same_repository = get_or cells 1 false;
+  same_event = get_or cells 2 false;
+  of_another = get_or cells 3 false;
+}
+
+abbrev pub newer_answer : (cells : List Bool) → List ℕ
+newer_answer cells = place_name (newer (newer_of cells))
+
+abbrev pub newer_section : Section
+newer_section = record {
+  name = ascii "newer\t";
+  title = ascii "began_later\tsame_repository\tsame_event\tof_another\tanswer";
+  columns = 4;
+  answer = newer_answer;
+}
+
+abbrev pub run_cells : Run → List Bool
+run_cells it = [ it.has_subject, it.of_this_repository, it.replaced, it.subject_open ]
+
+abbrev pub run_of : (cells : List Bool) → Run
+run_of cells = record {
+  has_subject = get_or cells 0 false;
+  of_this_repository = get_or cells 1 false;
+  replaced = get_or cells 2 false;
+  subject_open = get_or cells 3 false;
+}
+
+abbrev pub run_answer : (cells : List Bool) → List ℕ
+run_answer cells = interest_name (run (run_of cells))
+
+abbrev pub run_section : Section
+run_section = record {
+  name = ascii "run\t";
+  title = ascii "has_subject\tof_this_repository\treplaced\tsubject_open\tanswer";
+  columns = 4;
+  answer = run_answer;
 }
 
 abbrev pub table : List ℕ
 table =
     tables
-      [ fault_section, job_section, cause_section, turn_section, request_section, note_section ]
+      [ fault_section, job_section, cause_section, newer_section, run_section, turn_section,
+        request_section, note_section ]

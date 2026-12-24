@@ -1,7 +1,7 @@
 -- What a caller of GitHub guarantees. The build fails if an edit of `specs` breaks one of these.
 
-from Rattle.github_wait.specs use keeps_reset, keeps_retry_after, patience, wait
-from Rattle.github_wait.types use Answer, Budget, Longer, Never, Shortly, Waits
+from Rattle.github_wait.specs use keeps_reset, keeps_retry_after, patience, reply, wait
+from Rattle.github_wait.types use Answer, Budget, Longer, Never, Reply, Said, Shortly, Waits
 from std.Bool use false, true
 from std.Logic use ◌⊎◌
 from std.Path use refl, ◌≡◌
@@ -60,3 +60,15 @@ never_is_an_answer it is = grind_qf
 -- A wait is made whole, or the call gives up.
 pub waits_whole : (it : Budget) → patience it ≡ Waits → (it.asked_again ≡ true) × (it.fits ≡ true)
 waits_whole it is = grind_qf
+
+-- A refusal is said, and nothing else is: neither a failure of GitHub nor a request to come back.
+pub what_is_said_is_a_refusal : (it : Reply)
+    → reply it ≡ Said
+    → (it.blames_request ≡ true) × (it.asks_to_wait ≡ false)
+what_is_said_is_a_refusal it is = grind_qf
+
+pub a_refusal_is_said : (it : Reply)
+    → it.blames_request ≡ true
+    → it.asks_to_wait ≡ false
+    → reply it ≡ Said
+a_refusal_is_said it blames final = grind_qf
