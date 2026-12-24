@@ -74,6 +74,10 @@ UNREAD = "NOT READ: a file of no known type, with terminal control characters am
 WITH_NUL = "each NUL byte of this file is written ␀ here"
 WITH_CONTROL = "each terminal control character taken out of this file is written by its number here, as <U+001B>"
 AS_TEXT = "the bytes of this file are shown as text"
+SAME_BYTES = (
+    "NOT SHOWN: the pull request changes the name or the mode of this file, and not its bytes, "
+    "which the default branch has"
+)
 
 
 class Compared(NamedTuple):
@@ -152,7 +156,8 @@ def compared(git: Any, base: str, head: str) -> Compared:
             removed=change.status == "D",
         )
         if answer == "shown":
-            found[rank] = text if NUL in text else noted(text, AS_TEXT)
+            said = SAME_BYTES if change.old_blob == change.blob else AS_TEXT
+            found[rank] = text if NUL in text else noted(text, said)
         else:
             found[rank] = noted(found[rank], UNREAD if answer == "unread" else IMAGE if image else REMOVED)
         unread += answer == "unread"

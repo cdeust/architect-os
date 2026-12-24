@@ -47,8 +47,9 @@ absent, a link, not a regular file or not UTF-8 fails this step: no review runs 
 head is never a fallback. The pull request's own REVIEW.md, when it changes one, is a file of head/ like any other
 (docs/design/journal/210.md).
 
-The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull
-request whose head moved meanwhile fails this step, and its new head has its own run.
+The head is the commit GitHub gave in the event (HEAD_SHA), and a verdict on it is one of its merge into the default
+branch. Both are read before the diff, with the commit of the base that the diff starts from, and again after it: a
+pull request whose head moved, or that was sent to another branch, fails this step. A new head has its own run.
 
 A pull request that carries a terminal control character (ESC, or a C1 control such as CSI U+009B) in its diff, in
 a file name or in a text file of its head is refused, by name and closed: nothing of it is given, `refused=true`
@@ -87,6 +88,7 @@ assert _spec is not None and _spec.loader is not None
 shown_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(shown_module)
 parts_module = shown_module.loaded("ci_review_parts", Path(__file__).with_name("ci_review_parts.py"))
+runs_module = shown_module.loaded("ci_review_runs", Path(__file__).with_name("ci_review_runs.py"))
 decisions, git_module = shown_module.decisions, shown_module.git_module
 controls, text_of = shown_module.controls, git_module.text_of
 Failed, Change, Git = git_module.Failed, git_module.Change, git_module.Git
@@ -158,9 +160,15 @@ def gh_api(args: list[str]) -> bytes:
     return done.stdout
 
 
-def pull_of(gh: Gh, repo: str, pr: int) -> tuple[str, str]:
-    """The head of the pull request, and the commit of its base GitHub compares it with."""
-    return tuple(gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.sha"]).decode().split())
+def base_of(gh: Gh, repo: str, pr: int, head: str) -> str:
+    """The commit GitHub compares this pull request with, while it brings `head` into the default branch."""
+    said = gh([f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha, .base.ref, .base.sha"]).decode().split()
+    now, branch, base = said
+    if now != head:
+        raise SystemExit("the head of the pull request is not, or no longer, the commit this review was asked for")
+    if branch != runs_module.MAIN:
+        raise SystemExit("the pull request does not go, or no longer goes, to the default branch")
+    return base
 
 
 def merge_base(gh: Gh, repo: str, base: str, head: str) -> str:
@@ -260,11 +268,11 @@ def refuse(out: Path) -> Written:
     return Written(0, refused=True)
 
 
-def write_pull(gh: Gh, git: Git, env, out: Path) -> Written:
-    """Writes the pull request, in parts; `Refused` when it carries a terminal control."""
+def write_pull(gh: Gh, git: Git, env, tip: str, out: Path) -> Written:
+    """Writes the pull request, in parts, its base being at `tip`; `Refused` when it carries a terminal control."""
     repo, head, pr = env["GH_REPO"], env["HEAD_SHA"], int(env["PR"])
     listed = listed_files(gh, repo, pr)
-    base = merge_base(gh, repo, pull_of(gh, repo, pr)[1], head)
+    base = merge_base(gh, repo, tip, head)
     git.fetch(env["GITHUB_SERVER_URL"], repo, env["GH_TOKEN"], [base, head])
     changes, sections, unread = shown_module.compared(git, base, head)
     # The names that the pull request leaves, as they are: the diff shows a control byte of a name as an escape of
@@ -288,15 +296,13 @@ def write_input(gh: Gh, env, out: Path) -> Written:
     # Before anything of the pull request is asked for: the policy depends on nothing a pull request writes.
     if env.get("REVIEW_POLICY") == "1":
         write_policy(Path.cwd(), out)
-    if pull_of(gh, repo, int(env["PR"]))[0] != head:
-        raise SystemExit("the head of the pull request is no longer the commit this review was asked for")
+    tip = base_of(gh, repo, int(env["PR"]), head)
     with tempfile.TemporaryDirectory() as scratch:
         try:
-            written = write_pull(gh, Git(Path(scratch)), env, out)
+            written = write_pull(gh, Git(Path(scratch)), env, tip, out)
         except Refused:
             return refuse(out)
-    if pull_of(gh, repo, int(env["PR"]))[0] != head:
-        raise SystemExit("the head of the pull request moved while its diff was written")
+    base_of(gh, repo, int(env["PR"]), head)
     return written
 
 

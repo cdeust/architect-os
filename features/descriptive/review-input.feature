@@ -115,6 +115,8 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | adds an image whose bytes hold 0x1B and 0x9B              | a.png | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files /dev/null and b/a.png differ |
       | changes an image                                          | a.PNG | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files a/a.PNG and b/a.PNG differ |
       | removes a program whose bytes hold 0x1B and 0x9B          | a.bin | NOT SHOWN: the pull request removes this file, and the default branch has it | Binary files a/a.bin and /dev/null differ |
+      | renames a program whose bytes hold 0x1B and 0x9B          | a.bin | NOT SHOWN: the pull request changes the name or the mode of this file, and not its bytes, which the default branch has | rename to a.bin |
+      | lets a file whose bytes hold 0x1B and 0x9B be run         | a.bin | NOT SHOWN: the pull request changes the name or the mode of this file, and not its bytes, which the default branch has | new mode 100755 |
       | adds a program whose bytes hold 0x1B and 0x9B             | a.bin | NOT READ: a file of no known type, with terminal control characters among its bytes; the review blocks for it | Binary files /dev/null and b/a.bin differ |
 
   Scenario: a thousand files that git does not show cost no more calls than one
@@ -156,6 +158,9 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | that lets an image be run                             | adds an image that can be run                  |
       | that says nothing of what it leaves out               | adds an image whose bytes hold 0x1B and 0x9B   |
       | that leaves a NUL byte in the diff                    | adds a script with a NUL byte                  |
+      | that says shown of the bytes a pull request leaves as they are | renames a program whose bytes hold 0x1B and 0x9B |
+      | that does not ask where the pull request goes         | goes to another branch than the default one     |
+      | that does not read the pull request again after the diff | is sent to another branch while the diff is written |
       | that refuses a control byte whichever way it goes     | takes a terminal control byte out of a line    |
       | that gives a control byte that is kept as if it were taken out | keeps a terminal control byte beside a line it changes |
       | that refuses a name the pull request takes away       | renames a file whose name held a terminal control byte |
@@ -255,14 +260,18 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | git     | has a head its repository has lost   | CI_REVIEW_GIT_FAILED: git exited 128        |
 
   Scenario Outline: the input of a review is not written for a pull request that <situation>
+    A verdict on a head is one of its merge into the default branch. A pull request sent to another branch has another
+    diff, and the verdict on that diff would stay good for the head once the pull request is sent back to the default one.
     When the input of a review is written for a pull request that "<situation>"
     Then the writer of the input fails with "<refusal>"
 
     Examples:
-      | situation                                | refusal                                                                        |
-      | has another head than the one asked for  | the head of the pull request is no longer the commit this review was asked for |
-      | moves its head while the diff is written | the head of the pull request moved while its diff was written                  |
-      | is named by something else than a number | PR is not a number or HEAD_SHA is not a commit                                 |
+      | situation                                           | refusal                                                                                 |
+      | has another head than the one asked for             | the head of the pull request is not, or no longer, the commit this review was asked for |
+      | moves its head while the diff is written            | the head of the pull request is not, or no longer, the commit this review was asked for |
+      | goes to another branch than the default one         | the pull request does not go, or no longer goes, to the default branch                  |
+      | is sent to another branch while the diff is written | the pull request does not go, or no longer goes, to the default branch                  |
+      | is named by something else than a number            | PR is not a number or HEAD_SHA is not a commit                                          |
 
   Scenario Outline: one session of "<file>" answers for each part, and the review is that of all of them
     Then "<file>" gives each part to one session and publishes when they all answered

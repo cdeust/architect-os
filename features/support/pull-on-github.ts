@@ -22,6 +22,8 @@ export interface PullCase {
   listed?: string[];
   /** The heads GitHub says, one read after the other, when they are not the one asked for: `head`, or another commit. */
   heads?: ('head' | 'another')[];
+  /** The branches GitHub says it goes to, one read after the other, when it does not stay on the default one. */
+  into?: ('main' | 'next')[];
   /** `gh` fails when it is asked for the list of the files. */
   ghFails?: true;
   /** The repository no longer has the head. */
@@ -192,9 +194,10 @@ export function runWriterFor(dir: string, server: string, given: PullCase, scrip
   const { base, head, tip } = pullOf(server, given);
   writeFileSync(join(dir, 'output'), '');
   given.checkout?.(dir);
-  const said = (given.heads ?? ['head']).map((name) => ({
-    head: { sha: name === 'head' ? head : ANOTHER },
-    base: { sha: tip },
+  const { heads = ['head'], into = ['main'] } = given;
+  const said = Array.from({ length: Math.max(heads.length, into.length) }, (_, read) => ({
+    head: { sha: (heads[read] ?? heads.at(-1)) === 'head' ? head : ANOTHER },
+    base: { sha: tip, ref: into[read] ?? into.at(-1) },
   }));
   const bin = join(server, 'bin');
   mkdirSync(bin);

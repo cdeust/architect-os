@@ -98,6 +98,15 @@ const PULLS: Record<string, PullCase> = {
     head: { 'a.sh': `\0\n${lines(40, 'a line')}run evil\n` },
     renamed: { 'a.sh': 'was.sh' },
   },
+  'renames a program whose bytes hold 0x1B and 0x9B': {
+    base: { 'was.bin': CODE },
+    head: { 'a.bin': CODE },
+    renamed: { 'a.bin': 'was.bin' },
+  },
+  'lets a file whose bytes hold 0x1B and 0x9B be run': {
+    base: { 'a.bin': CODE },
+    head: { 'a.bin': { program: CODE } },
+  },
   'changes an image': { base: { 'a.PNG': PNG }, head: { 'a.PNG': Buffer.concat([PNG, CODE]) } },
   'adds a script with the name of an image': { base: {}, head: { 'a.png': CODE } },
   'adds an image with the name of a script': { base: {}, head: { 'a.sh': PNG } },
@@ -235,8 +244,10 @@ const PULLS: Record<string, PullCase> = {
   'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: true },
   'has a head its repository has lost': { base: ONE, head: TWO, headGone: true },
   'has another head than the one asked for': { base: ONE, head: TWO, heads: ['another'] },
-  // Read before the diff, with the base, and after.
-  'moves its head while the diff is written': { base: ONE, head: TWO, heads: ['head', 'head', 'another'] },
+  // Read before the diff, with the base that the diff starts from, and after.
+  'moves its head while the diff is written': { base: ONE, head: TWO, heads: ['head', 'another'] },
+  'goes to another branch than the default one': { base: ONE, head: TWO, into: ['next'] },
+  'is sent to another branch while the diff is written': { base: ONE, head: TWO, into: ['main', 'next'] },
   'is named by something else than a number': { base: ONE, head: TWO, env: { PR: '7; echo x' } },
 };
 
@@ -282,7 +293,7 @@ function writeInput(world: ArchitectWorld, situation: string, scripts?: string):
 function scriptsWith(world: ArchitectWorld, changes: Change[]): string {
   const root = scratch(world, 'scripts');
   const dir = join(root, 'scripts');
-  for (const name of ['git', 'input', 'parts', 'shown'])
+  for (const name of ['git', 'input', 'parts', 'runs', 'shown'])
     cpSync(join(SCRIPTS, `ci_review_${name}.py`), join(dir, `ci_review_${name}.py`));
   for (const name of ['.github/claude/decisions.py', 'rattle/tables/pull_review.tsv'])
     cpSync(join(ROOT, name), join(root, name));
@@ -602,7 +613,14 @@ const NOT_READ = '1 file of no known type not displayed';
 const PARTS = 'ci_review_parts.py';
 const IMAGE = 'NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read';
 const WITH_NUL = 'each NUL byte of this file is written ␀ here';
+const SAME_BYTES =
+  'NOT SHOWN: the pull request changes the name or the mode of this file, and not its bytes, which the default branch has';
+const ELSEWHERE = 'the pull request does not go, or no longer goes, to the default branch';
 const BINARY = (path: string): string => `Binary files /dev/null and b/${path} differ`;
+/** The writer stops with this line, and tells the job nothing: no session starts. */
+function assertStopped({ status, stderr, output }: Written, refusal: string): void {
+  assert.deepEqual({ status, stderr, output }, { status: 1, stderr: `${refusal}\n`, output: '' });
+}
 /** What a broken copy of the writer changes, and the check that refuses what it writes. */
 const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) => void }> = {
   'that says nothing to the job': {
@@ -622,12 +640,16 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
     check: (input) => assertSaid(input, 'the diff and the list of github differ in 2 files', 1),
   },
   'that starts the diff at the tip of the base': {
-    change: [
-      INPUT,
-      'base = merge_base(gh, repo, pull_of(gh, repo, pr)[1], head)',
-      'base = pull_of(gh, repo, pr)[1]',
-    ],
+    change: [INPUT, 'base = merge_base(gh, repo, tip, head)', 'base = tip'],
     check: assertPresented,
+  },
+  'that does not ask where the pull request goes': {
+    change: [INPUT, 'if branch != runs_module.MAIN:', 'if False:'],
+    check: (input) => assertStopped(input, ELSEWHERE),
+  },
+  'that does not read the pull request again after the diff': {
+    change: [INPUT, 'base_of(gh, repo, int(env["PR"]), head)\n    return written', 'return written'],
+    check: (input) => assertStopped(input, ELSEWHERE),
   },
   'that reads the attributes of the head': {
     change: [
@@ -720,6 +742,10 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
       '[name for change in changes for name in (change.path, change.was)]',
     ],
     check: (input) => assertSaid(input, 'complete', 1),
+  },
+  'that says shown of the bytes a pull request leaves as they are': {
+    change: [SHOWN, 'SAME_BYTES if change.old_blob == change.blob else AS_TEXT', 'AS_TEXT'],
+    check: (input) => assertNoted(input, 'a.bin', SAME_BYTES, 'rename to a.bin'),
   },
   'that leaves a NUL byte in the diff': {
     change: [SHOWN, '.replace(NUL, SEEN_NUL)', ''],
@@ -893,9 +919,7 @@ Then(
 );
 
 Then('the writer of the input fails with {string}', function (refusal: string) {
-  const input = stored<Written>(this, 'input');
-  assert.deepEqual([input.status, input.stderr], [1, `${refusal}\n`]);
-  assert.equal(input.output, '', 'the job was told something of an input that was refused');
+  assertStopped(stored<Written>(this, 'input'), refusal);
 });
 Then(
   'the writer gives nothing of that pull request, says why, and the job is told it is refused',
