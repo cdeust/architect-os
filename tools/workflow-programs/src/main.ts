@@ -3,14 +3,21 @@
 // commit, before any install: nothing on this path imports more than Node's built-ins and the modules of this tool
 // (`#workflow-programs/*`, package.json `imports`).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { type Environment, needed, repositoryOf } from '#workflow-programs/application/environment.js';
+import { setTimeout } from 'node:timers/promises';
+import {
+  type Environment,
+  isRerun,
+  needed,
+  repositoryOf,
+} from '#workflow-programs/application/environment.js';
+import { again } from '#workflow-programs/application/again.js';
 import { MERGE_WAITING, merge } from '#workflow-programs/application/merge.js';
 import { RESOLVE_WAITING, resolve } from '#workflow-programs/application/resolve.js';
 import { VERDICT_WAITING, post } from '#workflow-programs/application/verdict.js';
 import { get, isRecord, show } from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier, Decide, Forge } from '#workflow-programs/domain/ports.js';
 import { RECEIPT_POLICY, type ReceiptPolicy } from '#workflow-programs/domain/receipt.js';
-import { ShapeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
+import { LostAnswer, ShapeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
 import { decisionsOf } from '#workflow-programs/infrastructure/decision-table.js';
 import { GhAttestation } from '#workflow-programs/infrastructure/gh-attestation.js';
 import { type Fetch, RestForge } from '#workflow-programs/infrastructure/rest-forge.js';
@@ -20,7 +27,7 @@ export interface ProgramDependencies {
   /** The client of GitHub with one token. */
   readonly forge: (token: string) => Forge;
   readonly verifier: AttestationVerifier;
-  /** The decisions that `rattle/gate_admission` proves. */
+  /** The decisions that `rattle/gate_admission` and `rattle/merge_again` prove. */
   readonly decide: Decide;
   /** The text of a file of the runner: the event. */
   readonly read: (path: string) => string;
@@ -28,6 +35,9 @@ export interface ProgramDependencies {
   readonly append: (path: string, text: string) => void;
   readonly stdout: (line: string) => void;
   readonly stderr: (line: string) => void;
+  /** The time, in milliseconds. */
+  readonly clock: () => number;
+  readonly wait: (ms: number) => Promise<unknown>;
   readonly policy?: ReceiptPolicy;
 }
 
@@ -54,6 +64,17 @@ function parsed(text: string): unknown {
   }
 }
 
+/**
+ * Says why a program failed. A refusal is written as an output too: a job that stops without it is lost, and `again`
+ * starts a new run (docs/design/journal/445.md).
+ */
+function failed(dependencies: ProgramDependencies, words: string, error: unknown): number {
+  if (!(error instanceof LostAnswer) && dependencies.environment['GITHUB_OUTPUT'] !== undefined)
+    write(dependencies, { settled: 'true' });
+  dependencies.stderr(`${words}: ${said(error)}`);
+  return 1;
+}
+
 /** Runs a program: 0 when it acted or waits (a wait writes no output), 1 when it fails, its words on stderr. */
 async function program(
   dependencies: ProgramDependencies,
@@ -69,8 +90,7 @@ async function program(
       dependencies.stdout(`::notice title=${title}::${said(error)}`);
       return 0;
     }
-    dependencies.stderr(`${prefix}: ${said(error)}`);
-    return 1;
+    return failed(dependencies, prefix, error);
   }
 }
 
@@ -113,8 +133,7 @@ export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
     );
     if (unread === undefined) return 0;
     // The failure stands on the head; the run is red so that the read that failed is seen.
-    dependencies.stderr(`verdict: the failure is posted, but its read failed: ${said(unread)}`);
-    return 1;
+    return failed(dependencies, 'verdict: the failure is posted, but its read failed', unread);
   });
 }
 
@@ -133,10 +152,29 @@ export function runMerge(dependencies: ProgramDependencies): Promise<number> {
   });
 }
 
+/** The job `decide-again`: a new run of the chain when this one lost an answer, or asks for one. */
+export function runAgain(dependencies: ProgramDependencies): Promise<number> {
+  return program(dependencies, 'decide-again', [], '', async () => {
+    const { environment, clock, wait, decide } = dependencies;
+    const event = parsed(dependencies.read(needed(environment, 'GITHUB_EVENT_PATH')));
+    const said = await again(event, parsed(needed(environment, 'NEEDS')), {
+      forge: client(dependencies, 'GH_TOKEN'),
+      repository: repositoryOf(environment),
+      rerun: isRerun(environment),
+      clock,
+      wait,
+      decide,
+    });
+    dependencies.stdout(`::notice title=Decide again::${said}`);
+    return 0;
+  });
+}
+
 const PROGRAMS: ReadonlyMap<unknown, (dependencies: ProgramDependencies) => Promise<number>> = new Map([
   ['resolve', runResolve],
   ['verdict', runVerdict],
   ['merge', runMerge],
+  ['again', runAgain],
 ]);
 
 /** What the entry needs besides: the operands of its command. */
@@ -149,7 +187,7 @@ export function runProgram(dependencies: EntryDependencies): Promise<number> {
   const [name, ...others] = dependencies.operands;
   const run = others.length === 0 ? PROGRAMS.get(name) : undefined;
   if (run === undefined) {
-    dependencies.stderr('workflow-programs: USAGE resolve | verdict | merge');
+    dependencies.stderr('workflow-programs: USAGE resolve | verdict | merge | again');
     return Promise.resolve(2);
   }
   return run(dependencies);
@@ -158,11 +196,13 @@ export function runProgram(dependencies: EntryDependencies): Promise<number> {
 /** The command that starts gh on the runner: the one on the PATH of the hosted image. */
 export const GH_COMMAND: readonly [string] = ['gh'];
 
-/** One bound of a verification of a receipt: one read of the attestations of the repository and one check. */
+/** The bound of one start of gh: the read of the keys that sign, or one check. */
 const RECEIPT_TIMEOUT_MS = 60_000;
 
-/** The table that the proved program printed, of the commit these programs come from. */
-const DECISIONS = new URL('../../../rattle/tables/gate_admission.tsv', import.meta.url);
+/** The tables that the proved programs printed, of the commit these programs come from. No two hold a same decision. */
+const TABLES = ['gate_admission', 'github_wait', 'merge_again'].map(
+  (name) => new URL(`../../../rattle/tables/${name}.tsv`, import.meta.url),
+);
 
 /** The real adapters, over the process of the step; `gh` starts gh, and `fetcher` is Node's fetch on the runner. */
 export function programDependencies(
@@ -175,12 +215,17 @@ export function programDependencies(
   gh: readonly [string, ...string[]] = GH_COMMAND,
   fetcher: Fetch = fetch,
 ): EntryDependencies {
+  const decide = decisionsOf(() => TABLES.map((table) => readFileSync(table, 'utf8')).join(''));
+  const forge = (token: string): Forge => new RestForge(token, fetcher, decide);
+  const { GH_TOKEN = '', GITHUB_REPOSITORY = '' } = process.env;
   return {
     operands: process.argv.slice(2),
     environment: process.env,
-    forge: (token) => new RestForge(token, fetcher),
-    verifier: new GhAttestation(gh, process.env['GITHUB_REPOSITORY'] ?? '', RECEIPT_TIMEOUT_MS),
-    decide: decisionsOf(() => readFileSync(DECISIONS, 'utf8')),
+    forge,
+    verifier: new GhAttestation(gh, GITHUB_REPOSITORY, RECEIPT_TIMEOUT_MS, forge(GH_TOKEN)),
+    decide,
+    clock: Date.now,
+    wait: (ms) => setTimeout(ms),
     read: (path) => readFileSync(path, 'utf8'),
     append: (path, text) => appendFileSync(path, text),
     stdout: (line) => process.stdout.write(`${line}\n`),

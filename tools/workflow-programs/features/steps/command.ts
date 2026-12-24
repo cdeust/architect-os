@@ -28,6 +28,8 @@ When(
       append: () => assert.fail('nothing is written before the variables of the step'),
       stdout: (line) => (ended.stdout += `${line}\n`),
       stderr: (line) => (ended.stderr += `${line}\n`),
+      clock: () => assert.fail('the time is not read before the variables of the step'),
+      wait: () => assert.fail('nothing waits before the variables of the step'),
     });
     this.state['ended'] = ended;
   },
@@ -56,7 +58,7 @@ When(
       [process.execPath, FAKE_GH, join(directory, 'record.json'), 'json:[1]'],
       (url, init) => {
         asked.push(`${url} ${(init.headers as Record<string, string>)['Authorization'] ?? ''}`);
-        return Promise.resolve(new Response('{"ok":true}'));
+        return Promise.resolve(new Response('{"attestations":[]}'));
       },
     );
     const file = join(directory, 'file');
@@ -65,6 +67,9 @@ When(
     dependencies.stdout('a line');
     dependencies.stderr('an error');
     const forge = dependencies.forge('t0ken');
+    const before = Date.now();
+    await dependencies.wait(5);
+    const waited = dependencies.clock() - before;
     this.state['built'] = {
       operands: dependencies.operands,
       environment: dependencies.environment,
@@ -73,10 +78,17 @@ When(
       asked,
       read: dependencies.read(file),
       written,
-      decided: dependencies.decide('merge', { is_current: true, is_judged: false, is_mains: false }),
+      // One decision of each table.
+      decided: [
+        dependencies.decide('merge', { is_current: true, is_judged: false, is_mains: false }),
+        dependencies.decide('ending', { stopped: true, refused: false }),
+        dependencies.decide('patience', { asked_again: true, fits: true }),
+      ],
+      // A timer may end a millisecond early by the other clock.
+      waited: waited >= 4 && waited < 60_000,
       verified: await dependencies.verifier.verify('{}', 'id', 'type'),
       repository: (JSON.parse(readFileSync(join(directory, 'record.json'), 'utf8')) as { argv: string[] })
-        .argv[4],
+        .argv[8],
       gh: GH_COMMAND,
     };
   },

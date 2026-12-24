@@ -5,6 +5,13 @@
 /** A refusal to act; a wait when its words start with one of the waiting words of the program that raised it. */
 export class PostMergeError extends Error {}
 
+/**
+ * GitHub did not answer: it was not reached, it failed, or a limit of its API ended the call. Nothing was refused, so the
+ * decision is taken again by a new run. Every other error is settled: a new run would come to the same
+ * (docs/design/journal/445.md).
+ */
+export class LostAnswer extends PostMergeError {}
+
 /** An answer whose form the program does not read: a field of something that is not an object, a missing key. */
 export class ShapeError extends Error {}
 
@@ -19,7 +26,9 @@ export function demand(condition: boolean, message: string): asserts condition {
 
 /** Whether a refusal is one of the waits of a program: its words start with one of `waiting`. */
 export const isWait = (error: unknown, waiting: readonly string[]): boolean =>
-  error instanceof PostMergeError && waiting.some((word) => error.message.startsWith(word));
+  error instanceof PostMergeError &&
+  !(error instanceof LostAnswer) &&
+  waiting.some((word) => error.message.startsWith(word));
 
 /** What a program prints of an error it did not foresee: its message, never a stack. */
 export const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));

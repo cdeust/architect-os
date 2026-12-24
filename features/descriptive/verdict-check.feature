@@ -4,7 +4,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
   run aos-verdict on the head with the token of the GitHub App aos-verdict-cdeust, whose key only the environment
   verdict holds: success for an approval, failure for a block. The job merge merges, its head pinned, after that check
   is posted; test and close-issues follow it. When the merge before it changed what decides, the job merge takes nothing
-  that this run decided, and decide-again starts a new run, given the run that woke this one (journal/430.md). The check states the gate and the review: a draft, a title, a label or an
+  that this run decided, and decide-again starts a new run, given the run that woke this one (journal/430.md). It starts
+  one too when a job stopped for want of an answer (journal/445.md). The check states the gate and the review: a draft, a title, a label or an
   approval of the owner that is missing hold the merge alone. The ruleset of main (docs/design/ruleset-main.json)
   requires it from that App alone (journal/419.md). Nothing here reaches GitHub: the conditions of the jobs are decided
   as GitHub decides them, and the programs the jobs start run in process, each with what its YAML hands it, over a
@@ -16,7 +17,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     disk, and starts its program with plain Node: no install, and never a file of a pull request. The job of the key
     mints its token once the program is in place, for the write of checks alone, and hands it to the next step alone.
 
-    Scenario: the three jobs that run a program, and the one that starts a new run, are as decided, to the letter
+    Scenario: the four jobs that run a program are as decided, to the letter
       Given the committed workflow "pipeline-after-merge.yml"
       Then its jobs resolve, verdict, merge and decide-again are as journal 407 decided them
 
@@ -75,11 +76,19 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | merge        | goes on when git does not make the merge                 |
         | merge        | takes the decisions of main for its own                  |
         | merge        | does not say that a new run decides                      |
-        | decide-again | starts the file of another branch                        |
-        | decide-again | starts another file                                      |
-        | decide-again | takes the number unchecked                               |
-        | decide-again | gives its own number                                     |
-        | decide-again | loses the number that a run before it was given          |
+        | resolve      | does not say that it refuses                             |
+        | verdict      | does not say that it refuses                             |
+        | merge        | does not say that it refuses                             |
+        | resolve      | says that it refuses whatever stopped it                 |
+        | verdict      | says that it refuses whatever stopped it                 |
+        | merge        | says that it refuses whatever stopped it                 |
+        | decide-again | checks out the head of the run that woke it              |
+        | decide-again | checks out no commit it names                            |
+        | decide-again | keeps the credentials of the checkout                    |
+        | decide-again | checks out no table of the decisions                     |
+        | decide-again | is not told what the jobs came to                        |
+        | decide-again | is told of one job alone                                 |
+        | decide-again | starts nothing                                           |
         | decide-again | may merge too                                            |
         | decide-again | has no time limit                                        |
         | merge        | reads no review                                          |
@@ -89,9 +98,10 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     A re-run replays the file of its first attempt with the key, so only a first attempt posts. A re-run of failed jobs
     runs them and the jobs that need them, and the jobs it does not run keep their outputs ("Re-running workflows and
     jobs", docs.github.com). The job merge runs on any re-run that decided, whichever job had failed; its program merges
-    nothing: it passes on the commit an attempt merged before it failed, or is red
-    (tools/workflow-programs/features/programs.feature). Skipped, it would leave that commit without a test, or a head
-    without its check, under a green run. In these tables a job that runs is taken as ending in success. A pull request
+    nothing and asks for a new run (tools/workflow-programs/features/programs.feature). Skipped, it would leave a commit
+    without its test, or a head without its check, under a green run. The job decide-again runs when merge asks for it, or
+    when any job before it failed or was cancelled: it reads which of them said why (journal/445.md). In these tables a job
+    that runs is taken as ending in success, but for those the table names. A pull request
     already merged is passed on at any attempt. GitHub adds success() to a condition with no function of status over the whole chain
     of needs: verdict, skipped for a pull request already merged, would skip test and close-issues, which name only
     merge (actions/runner#2205). The job verdict says it posted only once its check is posted: a stale decision ends in
@@ -100,77 +110,93 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     Scenario: after the resolver, the jobs that run
       Given the committed workflow "pipeline-after-merge.yml"
       Then after the resolver, the jobs that run are:
-        | resolve ends | decision       | merge | attempt | kept from the attempt before                       | verdict ends             | tests | jobs that run                   |
-        | success      | approve        | true  | 1       |                                                    | success                  | true  | verdict merge test close-issues |
-        | success      | approve        | true  | 1       |                                                    | success                  | again | verdict merge decide-again      |
-        | success      | approve        | true  | 2       | verdict:success merge:success                      |                          | again | decide-again                    |
-        | success      | approve        | false | 1       |                                                    | success                  |       | verdict                         |
-        | success      | approve        | true  | 1       |                                                    | failure                  | true  | verdict                         |
-        | success      | approve        | true  | 1       |                                                    | cancelled                | true  | verdict                         |
-        | success      | approve        | true  | 1       |                                                    | success, posting nothing | true  | verdict                         |
-        | success      | approve        | true  | 1       |                                                    | failure, after posting   | true  | verdict                         |
-        | success      | approve        | true  | 1       |                                                    | cancelled, after posting | true  | verdict                         |
-        | success      | block          |       | 1       |                                                    | success                  |       | verdict                         |
-        | success      | approve        | true  | 2       |                                                    | success                  | true  | merge test close-issues         |
-        | success      | approve        | false | 2       |                                                    | success                  |       | merge close-issues              |
-        | success      | block          |       | 2       |                                                    | success                  |       | merge close-issues              |
-        | success      | approve        | true  | 2       | verdict:success                                    |                          | true  | merge test close-issues         |
-        | success      | approve        | true  | 2       | verdict:success merge:success close-issues:success |                          | true  | test                            |
-        | success      | already-merged |       | 1       |                                                    |                          | true  | merge test close-issues         |
-        | success      | already-merged |       | 1       |                                                    |                          | false | merge close-issues              |
-        | success      | already-merged |       | 2       |                                                    |                          | true  | merge test close-issues         |
-        | success      | already-merged |       | 2       | verdict:skipped merge:success close-issues:success |                          | true  | test                            |
-        | success      | none (a wait)  |       | 1       |                                                    |                          |       | none                            |
-        | success      | none (a wait)  |       | 2       |                                                    |                          |       | none                            |
-        | failure      | approve        | true  | 1       |                                                    | success                  | true  | none                            |
-        | failure      | already-merged |       | 1       |                                                    |                          | true  | none                            |
-        | failure      | approve        | true  | 2       |                                                    |                          | true  | none                            |
+        | resolve ends | decision       | merge | attempt | kept from the attempt before                       | verdict ends             | a later job ends       | tests | jobs that run                                |
+        | success      | approve        | true  | 1       |                                                    | success                  |                        | true  | verdict merge test close-issues              |
+        | success      | approve        | true  | 1       |                                                    | success                  |                        | again | verdict merge decide-again                   |
+        | success      | approve        | true  | 2       | verdict:success merge:success                      |                          |                        | again | decide-again                                 |
+        | success      | approve        | false | 1       |                                                    | success                  |                        |       | verdict                                      |
+        | success      | approve        | true  | 1       |                                                    | failure                  |                        | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                                                    | cancelled                |                        | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                                                    | success, posting nothing |                        | true  | verdict                                      |
+        | success      | approve        | true  | 1       |                                                    | failure, after posting   |                        | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                                                    | cancelled, after posting |                        | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                                                    | success                  | merge:failure          |       | verdict merge decide-again                   |
+        | success      | approve        | true  | 1       |                                                    | success                  | merge:cancelled        |       | verdict merge decide-again                   |
+        | success      | approve        | true  | 1       |                                                    | success                  | test:failure           | true  | verdict merge test close-issues decide-again |
+        | success      | approve        | true  | 1       |                                                    | success                  | test:cancelled         | true  | verdict merge test close-issues decide-again |
+        | success      | approve        | true  | 1       |                                                    | success                  | close-issues:failure   | true  | verdict merge test close-issues decide-again |
+        | success      | approve        | true  | 1       |                                                    | success                  | close-issues:cancelled | true  | verdict merge test close-issues decide-again |
+        | success      | block          |       | 1       |                                                    | success                  |                        |       | verdict                                      |
+        | success      | block          |       | 1       |                                                    | failure                  |                        |       | verdict decide-again                         |
+        | success      | approve        | true  | 2       |                                                    |                          |                        | again | merge decide-again                           |
+        | success      | approve        | false | 2       |                                                    |                          |                        | again | merge decide-again                           |
+        | success      | block          |       | 2       |                                                    |                          |                        | again | merge decide-again                           |
+        | success      | approve        | true  | 2       | verdict:success                                    |                          |                        | again | merge decide-again                           |
+        | success      | approve        | true  | 2       | verdict:success merge:success close-issues:success |                          |                        | true  | test                                         |
+        | success      | already-merged |       | 1       |                                                    |                          |                        | true  | merge test close-issues                      |
+        | success      | already-merged |       | 1       |                                                    |                          |                        | false | merge close-issues                           |
+        | success      | already-merged |       | 1       |                                                    |                          | close-issues:failure   | false | merge close-issues decide-again              |
+        | success      | already-merged |       | 2       |                                                    |                          |                        | true  | merge test close-issues                      |
+        | success      | already-merged |       | 2       | verdict:skipped merge:success close-issues:success |                          |                        | true  | test                                         |
+        | success      | none (a wait)  |       | 1       |                                                    |                          |                        |       | none                                         |
+        | success      | none (a wait)  |       | 2       |                                                    |                          |                        |       | none                                         |
+        | failure      | approve        | true  | 1       |                                                    |                          |                        | true  | decide-again                                 |
+        | failure      | already-merged |       | 1       |                                                    |                          |                        | true  | decide-again                                 |
+        | failure      | approve        | true  | 2       |                                                    |                          |                        | true  | decide-again                                 |
+        | cancelled    | none (a wait)  |       | 1       |                                                    |                          |                        |       | decide-again                                 |
 
     Scenario Outline: a copy <kind> does not run the jobs the committed one runs
       Given the committed workflow "pipeline-after-merge.yml"
       Then a copy "<kind>" does not run the jobs the committed one runs:
-        | resolve ends | decision       | merge | attempt | kept from the attempt before | verdict ends             | tests | jobs that run                   |
-        | success      | approve        | true  | 1       |                              | success                  | true  | verdict merge test close-issues |
-        | success      | approve        | true  | 1       |                              | success                  | again | verdict merge decide-again      |
-        | success      | approve        | false | 1       |                              | success                  |       | verdict                         |
-        | success      | approve        | true  | 1       |                              | failure                  | true  | verdict                         |
-        | success      | approve        | true  | 1       |                              | cancelled                | true  | verdict                         |
-        | success      | approve        | true  | 1       |                              | success, posting nothing | true  | verdict                         |
-        | success      | approve        | true  | 1       |                              | failure, after posting   | true  | verdict                         |
-        | success      | approve        | true  | 1       |                              | cancelled, after posting | true  | verdict                         |
-        | success      | block          |       | 1       |                              | success                  |       | verdict                         |
-        | success      | approve        | true  | 2       |                              | success                  | true  | merge test close-issues         |
-        | success      | block          |       | 2       |                              | success                  |       | merge close-issues              |
-        | success      | none (a wait)  |       | 2       |                              |                          |       | none                            |
-        | success      | approve        | true  | 2       | verdict:success              |                          | true  | merge test close-issues         |
-        | success      | already-merged |       | 1       |                              |                          | true  | merge test close-issues         |
-        | success      | none (a wait)  |       | 1       |                              |                          |       | none                            |
-        | failure      | approve        | true  | 1       |                              | success                  | true  | none                            |
-        | failure      | already-merged |       | 1       |                              |                          | true  | none                            |
+        | resolve ends | decision       | merge | attempt | kept from the attempt before | verdict ends             | a later job ends     | tests | jobs that run                                |
+        | success      | approve        | true  | 1       |                              | success                  |                      | true  | verdict merge test close-issues              |
+        | success      | approve        | true  | 1       |                              | success                  |                      | again | verdict merge decide-again                   |
+        | success      | approve        | false | 1       |                              | success                  |                      |       | verdict                                      |
+        | success      | approve        | true  | 1       |                              | failure                  |                      | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                              | cancelled                |                      | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                              | success, posting nothing |                      | true  | verdict                                      |
+        | success      | approve        | true  | 1       |                              | failure, after posting   |                      | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                              | cancelled, after posting |                      | true  | verdict decide-again                         |
+        | success      | approve        | true  | 1       |                              | success                  | merge:failure        |       | verdict merge decide-again                   |
+        | success      | approve        | true  | 1       |                              | success                  | test:failure         | true  | verdict merge test close-issues decide-again |
+        | success      | approve        | true  | 1       |                              | success                  | close-issues:failure | true  | verdict merge test close-issues decide-again |
+        | success      | block          |       | 1       |                              | success                  |                      |       | verdict                                      |
+        | success      | approve        | true  | 2       |                              |                          |                      | again | merge decide-again                           |
+        | success      | block          |       | 2       |                              |                          |                      | again | merge decide-again                           |
+        | success      | approve        | true  | 2       | verdict:success              |                          |                      | again | merge decide-again                           |
+        | success      | already-merged |       | 1       |                              |                          |                      | true  | merge test close-issues                      |
+        | success      | none (a wait)  |       | 1       |                              |                          |                      |       | none                                         |
+        | success      | none (a wait)  |       | 2       |                              |                          |                      |       | none                                         |
+        | failure      | approve        | true  | 1       |                              |                          |                      | true  | decide-again                                 |
+        | failure      | already-merged |       | 1       |                              |                          |                      | true  | decide-again                                 |
 
       Examples:
-        | kind                                              |
-        | whose verdict posts on a re-run                   |
-        | whose verdict posts on any decision               |
-        | whose verdict posts nothing while the merge waits |
-        | whose verdict runs whatever the resolver ended    |
-        | whose merge does not wait for the verdict         |
-        | whose merge runs on a block                       |
-        | whose merge runs while the merge waits            |
-        | whose merge is skipped on a re-run                |
-        | whose merge runs on a re-run of a wait            |
-        | whose merge runs on a re-run of an approval alone |
-        | whose merge runs unless the verdict failed        |
-        | whose merge runs though nothing was posted        |
-        | whose merge runs whatever the verdict ended       |
-        | whose merge runs whatever the resolver ended      |
-        | whose merge needs the resolver alone              |
-        | whose merge has no function of status             |
-        | whose close-issues follows the resolver           |
-        | whose decide-again runs after any merge           |
-        | whose decide-again follows the resolver           |
-        | whose test has no function of status              |
-        | whose close-issues has no function of status      |
+        | kind                                               |
+        | whose verdict posts on a re-run                    |
+        | whose verdict posts on any decision                |
+        | whose verdict posts nothing while the merge waits  |
+        | whose verdict runs whatever the resolver ended     |
+        | whose merge does not wait for the verdict          |
+        | whose merge runs on a block                        |
+        | whose merge runs while the merge waits             |
+        | whose merge is skipped on a re-run                 |
+        | whose merge runs on a re-run of a wait             |
+        | whose merge runs on a re-run of an approval alone  |
+        | whose merge runs unless the verdict failed         |
+        | whose merge runs though nothing was posted         |
+        | whose merge runs whatever the verdict ended        |
+        | whose merge runs whatever the resolver ended       |
+        | whose merge needs the resolver alone               |
+        | whose merge has no function of status              |
+        | whose close-issues follows the resolver            |
+        | whose decide-again leaves a merge that asks for it |
+        | whose decide-again leaves a job that failed        |
+        | whose decide-again leaves a job without a machine  |
+        | whose decide-again runs after a job skipped        |
+        | whose decide-again follows the merge alone         |
+        | whose decide-again has no function of status       |
+        | whose test has no function of status               |
+        | whose close-issues has no function of status       |
 
   Rule: the check says what the gate and the review say, whatever holds the merge
 
@@ -180,13 +206,14 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     approved yet. What waits (a draft, the approval of the owner) starts no job merge and is green. What decides on main
     after the merge is read by the job merge itself, when its turn comes: a head that must be proved again with main waits
     there, green too. What is no wait (a hold a person put, a closed pull request) is said by the job merge, which is red.
+    A red job that said why starts no new run: it would come to the same.
     Each situation and each change is a case, or several joined by a plus, of
     tools/workflow-programs/features/steps/fixtures.ts.
 
     Scenario Outline: on <situation>, the chain posts <posts> and merges: <merges>
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "<situation>"
-      Then it posts "<posts>", merges "<merges>", runs the jobs "<jobs that run>" and ends saying '<says>'
+      Then it posts "<posts>", merges "<merges>", runs the jobs "<jobs that run>", starts "none" and ends saying '<says>'
 
       Examples:
         | situation                                       | posts   | merges | jobs that run                           | says                                                                                                                                                                                                                                                                                             |
@@ -201,10 +228,10 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | decisions changed on main alone                 | success | yes    | resolve verdict merge test close-issues | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
         | decisions changed here and on main              | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
         | a head that conflicts with main                 | success | no     | resolve verdict merge                   | ::notice title=Merge not made::merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
-        | a label that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR label holds merge                                                                                                                                                                                                                                                                      |
-        | a title that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR title holds merge                                                                                                                                                                                                                                                                      |
-        | a closed pull request                           | success | no     | resolve verdict merge                   | merge: PR is closed                                                                                                                                                                                                                                                                              |
-        | the approvals refused                           | success | no     | resolve verdict merge                   | merge: GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                                                                                                                                       |
+        | a label that holds the merge                    | success | no     | resolve verdict merge decide-again      | merge: PR label holds merge                                                                                                                                                                                                                                                                      |
+        | a title that holds the merge                    | success | no     | resolve verdict merge decide-again      | merge: PR title holds merge                                                                                                                                                                                                                                                                      |
+        | a closed pull request                           | success | no     | resolve verdict merge decide-again      | merge: PR is closed                                                                                                                                                                                                                                                                              |
+        | the approvals refused                           | success | no     | resolve verdict merge decide-again      | merge: GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                                                                                                                                       |
         | a block                                         | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
         | a block woken by its review                     | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
         | a block + no approval                           | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
@@ -216,19 +243,18 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | a newer block over the approval                 | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
         | a block whose gate run is refused               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
         | a block whose required receipt is refused       | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
-        | a review receipt required and refused           | nothing | no     | resolve                                 | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                                                                                                        |
-        | a gate run without a receipt                    | nothing | no     | resolve                                 | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                                                                                                   |
+        | a review receipt required and refused           | nothing | no     | resolve decide-again                    | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                                                                                                        |
+        | a gate run without a receipt                    | nothing | no     | resolve decide-again                    | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt                                                                                                                   |
         | no review run                                   | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: no Claude review ran on this head                                                                                                                                                                                                                     |
         | a newer review running                          | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
         | an approval that came before the gate succeeded | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: Pipeline has not succeeded on this head                                                                                                                                                                                                               |
         | a merged pull request                           | nothing | no     | resolve merge test close-issues         | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
         | a merged pull request already tested on main    | nothing | no     | resolve merge close-issues              | PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333                                                                                                                                                                                                   |
 
-    Scenario Outline: on a re-run of <situation>, the chain posts nothing, merges nothing and is red
-      What the first attempt failed to post stays to be posted by a new run of the workflow; the run says which.
+    Scenario Outline: on a re-run of <situation>, the chain posts nothing, merges nothing and starts a new run
       Given the committed workflow "pipeline-after-merge.yml"
-      When the chain runs on "<situation> + a re-run on a pull request still open"
-      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again'
+      When the chain runs on "<situation> + a re-run"
+      Then it posts "nothing", merges "no", runs the jobs "resolve merge decide-again", starts "run 50 at once" and ends saying '::notice title=Merge not made::a re-run posts no check and merges nothing; a new run decides with what main has now'
 
       Examples:
         | situation   |
@@ -236,30 +262,50 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | no approval |
         | a block     |
 
-    Scenario Outline: a merge that GitHub cancelled in its queue is made by a new run of the chain, not by its re-run: <wake>
-      GitHub keeps a hundred merges in the queue and cancels the next one (docs/design/journal/430.md). A re-run merges
-      nothing, whatever the job that it runs again, and says what does.
+    Scenario Outline: a run that lost an answer starts a new one, which merges: <situation>
+      A 502 of GitHub on one read left an approved head without its merge (docs/design/journal/445.md).
       Given the committed workflow "pipeline-after-merge.yml"
-      When the chain runs on "the base", and GitHub cancels its job merge
-      Then it posts "success", merges "no", runs the jobs "resolve verdict merge" and ends saying 'posted check run 900 by app 6125816: success'
-      When the chain runs on "the base + a re-run on a pull request still open"
-      Then it posts "nothing", merges "no", runs the jobs "resolve merge" and ends saying 'merge: a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again'
-      When the chain runs on "<wake>"
-      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
+      When the chain runs on "<situation>"
+      Then it posts "<posts>", merges "<asked>", runs the jobs "<jobs that run>", starts "run 50 after 1 min" and ends saying '<says>'
+      When the chain runs on "the number of the gate run"
+      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
 
       Examples:
-        | wake                            |
-        | the base                        |
-        | an approval woken by its review |
-        | the approval of the owner       |
+        | situation                              | posts   | asked | jobs that run                      | says                                                                                                                                             |
+        | a review list refused                  | nothing | no    | resolve decide-again               | post-merge: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a review run refused                   | nothing | no    | resolve decide-again               | post-merge: GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                      |
+        | a gate receipt that did not come       | nothing | no    | resolve decide-again               | post-merge: the words of the network                                                                                                             |
+        | a check run whose post is not answered | success | no    | resolve verdict decide-again       | verdict: GitHub POST /repos/o/r/check-runs: HTTP 502                                                                                             |
+        | a merge whose answer is lost           | success | yes   | resolve verdict merge decide-again | merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                             |
+        | a merge that GitHub refuses            | success | yes   | resolve verdict merge decide-again | merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                             |
+
+    Scenario: a merge that was made though its answer was lost is tested by the new run
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "a merge whose answer is lost"
+      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge decide-again", starts "run 50 after 1 min" and ends saying 'merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502'
+      When the chain runs on "a merged pull request + the number of the gate run"
+      Then it posts "nothing", merges "no", runs the jobs "resolve merge test close-issues", starts "none" and ends saying 'PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333'
+
+    Scenario Outline: a job without a machine, or pushed out of the queue of the merges, starts a new run: <job>
+      GitHub keeps a hundred merges in the queue and cancels the next one (docs/design/journal/430.md).
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "the base", and GitHub cancels its job <job>
+      Then it posts "<posts>", merges "<merges>", runs the jobs "<jobs that run>", starts "run 50 after 1 min" and ends saying '<says>'
+
+      Examples:
+        | job          | posts   | merges | jobs that run                                        | says                                                                                                                      |
+        | resolve      | nothing | no     | resolve decide-again                                 |                                                                                                                           |
+        | verdict      | nothing | no     | resolve verdict decide-again                         | PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111 |
+        | merge        | success | no     | resolve verdict merge decide-again                   | posted check run 900 by app 6125816: success                                                                              |
+        | test         | success | yes    | resolve verdict merge test close-issues decide-again | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                            |
+        | close-issues | success | yes    | resolve verdict merge test close-issues decide-again | PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333                            |
 
     Scenario Outline: a merge that waited while what decides changed is decided again by a new run, whatever woke the first: <wake>
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "another merge changed what decides, and this one was judged with it + <wake>"
-      Then it posts "success", merges "no", runs the jobs "resolve verdict merge decide-again" and ends saying '::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now'
-      And its job decide-again starts the file of main with the number "<number>"
+      Then it posts "success", merges "no", runs the jobs "resolve verdict merge decide-again", starts "run <number> at once" and ends saying '::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now'
       When the chain runs on "<case>"
-      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
+      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
 
       Examples:
         | wake                            | number | case                                     |
@@ -270,19 +316,19 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     Scenario: a run by hand on another branch decides nothing
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "the number of the gate run, on another branch"
-      Then it posts "nothing", merges "no", runs the jobs "" and ends saying ''
+      Then it posts "nothing", merges "no", runs the jobs "", starts "none" and ends saying ''
 
     Scenario: a review that ends on a superseded head is a wait
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "a review woken on a superseded head"
-      Then it posts "nothing", merges "no", runs the jobs "resolve" and ends saying '::notice title=Merge not made::PR head advanced after testing'
+      Then it posts "nothing", merges "no", runs the jobs "resolve", starts "none" and ends saying '::notice title=Merge not made::PR head advanced after testing'
 
     Scenario: a success posted before the owner approves is followed by the merge once they do
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "no approval"
-      Then it posts "success", merges "no", runs the jobs "resolve verdict" and ends saying 'posted check run 900 by app 6125816: success'
+      Then it posts "success", merges "no", runs the jobs "resolve verdict", starts "none" and ends saying 'posted check run 900 by app 6125816: success'
       When the chain runs on "the approval of the owner"
-      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
+      Then it posts "success", merges "yes", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
 
   Rule: a run acts on its decision only while the review it judged is the latest verdict of the head
 
@@ -294,24 +340,24 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     Scenario Outline: on <situation>, then <meanwhile> before the job <job>, the chain posts <posts>
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "<situation>", and "<meanwhile>" comes before its job <job>
-      Then it posts "<posts>", merges "no", runs the jobs "<jobs that run>" and ends saying '<says>'
+      Then it posts "<posts>", merges "no", runs the jobs "<jobs that run>", starts "<starts>" and ends saying '<says>'
 
       Examples:
-        | situation | meanwhile                       | job     | posts   | jobs that run         | says                                                                                                                                                                                      |
-        | the base  | a newer block over the approval | verdict | nothing | resolve verdict       | ::notice title=Check not posted::merge held: a newer review of this head decides                                                                                                          |
-        | the base  | a newer review running          | verdict | nothing | resolve verdict       | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict                                                                       |
-        | the base  | a review list refused           | verdict | nothing | resolve verdict       | verdict: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                             |
-        | the base  | a newer block over the approval | merge   | success | resolve verdict merge | ::notice title=Merge not made::merge held: a newer review of this head decides                                                                                                            |
-        | the base  | a newer review running          | merge   | success | resolve verdict merge | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                         |
-        | the base  | a review list refused           | merge   | success | resolve verdict merge | merge: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                               |
-        | the base  | an approval, then dismissed     | merge   | success | resolve verdict merge | ::notice title=Merge not made::merge held: the owner has not approved this head                                                                                                           |
-        | the base  | a draft                         | merge   | success | resolve verdict merge | ::notice title=Merge not made::merge held: PR is a draft                                                                                                                                  |
-        | the base  | a label that holds the merge    | merge   | success | resolve verdict merge | merge: PR label holds merge                                                                                                                                                               |
-        | the base  | a head that moved               | merge   | success | resolve verdict merge | ::notice title=Merge not made::PR head advanced after testing                                                                                                                             |
-        | the base  | a merge made meanwhile          | merge   | success | resolve verdict merge | ::notice title=Merge not made::PR merged since the decision                                                                                                                               |
-        | a block   | a newer approval over the block | verdict | nothing | resolve verdict       | ::notice title=Check not posted::merge held: a newer review of this head decides                                                                                                          |
-        | a block   | a review list refused           | verdict | failure | resolve verdict       | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a block   | a review run without a verdict  | verdict | failure | resolve verdict       | posted check run 900 by app 6125816: failure                                                                                                                                              |
+        | situation | meanwhile                       | job     | posts   | jobs that run                      | starts             | says                                                                                                                                                                                      |
+        | the base  | a newer block over the approval | verdict | nothing | resolve verdict                    | none               | ::notice title=Check not posted::merge held: a newer review of this head decides                                                                                                          |
+        | the base  | a newer review running          | verdict | nothing | resolve verdict                    | none               | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict                                                                       |
+        | the base  | a review list refused           | verdict | nothing | resolve verdict decide-again       | run 50 after 1 min | verdict: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                             |
+        | the base  | a newer block over the approval | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::merge held: a newer review of this head decides                                                                                                            |
+        | the base  | a newer review running          | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                         |
+        | the base  | a review list refused           | merge   | success | resolve verdict merge decide-again | run 50 after 1 min | merge: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                               |
+        | the base  | an approval, then dismissed     | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::merge held: the owner has not approved this head                                                                                                           |
+        | the base  | a draft                         | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::merge held: PR is a draft                                                                                                                                  |
+        | the base  | a label that holds the merge    | merge   | success | resolve verdict merge decide-again | none               | merge: PR label holds merge                                                                                                                                                               |
+        | the base  | a head that moved               | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::PR head advanced after testing                                                                                                                             |
+        | the base  | a merge made meanwhile          | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::PR merged since the decision                                                                                                                               |
+        | a block   | a newer approval over the block | verdict | nothing | resolve verdict                    | none               | ::notice title=Check not posted::merge held: a newer review of this head decides                                                                                                          |
+        | a block   | a review list refused           | verdict | failure | resolve verdict decide-again       | run 50 after 1 min | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a block   | a review run without a verdict  | verdict | failure | resolve verdict                    | none               | posted check run 900 by app 6125816: failure                                                                                                                                              |
 
   Rule: an event wakes the chain when a review, a gate or an approval of the head completes
 

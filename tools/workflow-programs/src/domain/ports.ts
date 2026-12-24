@@ -1,13 +1,19 @@
 // The ports of the programs of the merge chain. Each has an adapter in memory and a real one (src/infrastructure).
 
-/** The REST API of GitHub, with the token of one job: the parsed JSON of a 2xx answer, or a PostMergeError. */
+export type Method = 'GET' | 'POST' | 'PUT';
+
+/**
+ * The REST API of GitHub, with the token of one job: the parsed JSON of a 2xx answer, null for one that has no content, or
+ * a PostMergeError. It is a LostAnswer when GitHub did not answer: the call can be made again.
+ */
 export interface Forge {
-  request(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<unknown>;
+  request(method: Method, path: string, body?: unknown): Promise<unknown>;
 }
 
 /**
  * `gh attestation verify` on the bytes of a subject, for one certificate identity and one predicate type: the parsed
- * JSON it printed, or a PostMergeError when it refused, did not complete or printed what is not JSON.
+ * JSON it printed, or a PostMergeError when it refused or printed what is not JSON. It is a LostAnswer when what it
+ * verifies with could not be had, or when it did not complete.
  */
 export interface AttestationVerifier {
   verify(subject: string, identity: string, predicateType: string): Promise<unknown>;

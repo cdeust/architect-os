@@ -379,7 +379,7 @@ Then('the source run is {string} with the word {string}', function (outcome: str
         code: 1,
         said: [],
         stderr: [`post-merge: ${word}`],
-        outputs: '',
+        outputs: 'settled=true\n',
       },
     );
     return;

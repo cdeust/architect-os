@@ -7,6 +7,7 @@ Refused: evidence_desk/proofs/Properties.antt
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: merge_again/proofs/Properties.antt
 Refused: mutant_finding/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
@@ -100,6 +101,20 @@ Refused: specimen_replay/proofs/Properties.antt
 -        return Cause::NoCause;
 -    }
      if it.some_spent {
+--- a/merge_again/specs/Lib.antt
++++ b/merge_again/specs/Lib.antt
+@@ -13,3 +13,3 @@
+ abbrev pub ending : Job → End
+-ending it = cond it.stopped (cond it.refused Settled Lost) Settled
++ending it = cond it.stopped Lost Settled
+ 
+--- a/merge_again/src/main.rt
++++ b/merge_again/src/main.rt
+@@ -45,3 +45,3 @@
+ {
+-    if it.stopped && !it.refused { End::Lost } else { End::Settled }
++    if it.stopped { End::Lost } else { End::Settled }
+ }
 --- a/mutant_finding/specs/Lib.antt
 +++ b/mutant_finding/specs/Lib.antt
 @@ -16,3 +16,3 @@

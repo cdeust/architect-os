@@ -2,8 +2,9 @@ Feature: The programs of the merge chain (application and composition root, over
   The three programs of pipeline-after-merge.yml, resolve, verdict and merge, run through main.ts with every dependency
   injected: GitHub answers from memory, keyed by the exact call, and the verifier of receipts answers by predicate type.
   Each case is one change to a pull request #7 of o/r whose head 1111…, reviewed by run 12, approved by its owner o, and
-  judged green by gate run 50 with its two jobs and its receipt (docs/design/journal/407.md). A wait ends green, writes no output
-  and says why in a notice; a failure is red, writes no output and says why on stderr.
+  judged green by gate run 50 with its two jobs and its receipt (docs/design/journal/407.md). A wait ends green, writes no
+  output and says why in a notice. A failure is red and says why on stderr. One that refuses for what it read writes
+  that it is settled; one that lost an answer writes nothing, and a new run decides again (again.feature).
 
   Rule: the resolver decides approve, block or already-merged, and writes it
 
@@ -108,9 +109,13 @@ Feature: The programs of the merge chain (application and composition root, over
         | a review woken on a run of another file                             | merge held: the review that woke the resolver is not a completed run of the default branch's file                |
         | a review woken before the gate succeeded                            | merge held: Pipeline has not succeeded on this head                                                              |
 
+    Scenario: a step that gives no output file is refused, with nowhere to say so
+      When the program "resolve" runs on "no output file"
+      Then the program fails with "post-merge: the step sets no GITHUB_OUTPUT" and has nowhere to write
+
     Scenario Outline: the resolver fails on <case>
       When the program "resolve" runs on "<case>"
-      Then the program fails with "post-merge: <error>" and writes no output
+      Then the program fails with "post-merge: <error>" and says that it refuses
 
       Examples:
         | case                                                         | error                                                                                                                                                                                                     |
@@ -119,10 +124,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | a base of another repository                                 | PR base is not this main                                                                                                                                                                                  |
         | a head that is null                                          | the field repo of an answer that is not an object                                                                                                                                                         |
         | a pull request refused                                       | GitHub GET /repos/o/r/pulls/7: HTTP 403                                                                                                                                                                   |
-        | a review list refused                                        | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                                                      |
         | a review list that is not a list                             | GitHub returned an invalid record list                                                                                                                                                                    |
         | a review list whose artifact names no run                    | an artifact of the Claude review names no run                                                                                                                                                             |
-        | a review run refused                                         | GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                                                                                           |
         | another repository in the event                              | event repository differs                                                                                                                                                                                  |
         | an event without its run                                     | missing workflow_run                                                                                                                                                                                      |
         | a repository that is not a name                              | invalid repository                                                                                                                                                                                        |
@@ -168,8 +171,18 @@ Feature: The programs of the merge chain (application and composition root, over
         | a merged pull request whose merge commit is short            | GitHub did not return a full commit SHA                                                                                                                                                                   |
         | an event that is not JSON                                    | the event is not JSON                                                                                                                                                                                     |
         | no token                                                     | GH_TOKEN is required                                                                                                                                                                                      |
-        | no output file                                               | the step sets no GITHUB_OUTPUT                                                                                                                                                                            |
         | no event file                                                | the step sets no GITHUB_EVENT_PATH                                                                                                                                                                        |
+
+    Scenario Outline: the resolver loses its answer on <case>
+      When the program "resolve" runs on "<case>"
+      Then the program is lost with "post-merge: <error>" and writes no output
+
+      Examples:
+        | case                                        | error                                                                                                                                |
+        | a review list refused                       | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a review run refused                        | GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                      |
+        | a gate receipt that did not come            | the words of the network                                                                                                             |
+        | a review receipt required that did not come | the words of the network                                                                                                             |
 
   Rule: a new run of the file is given the run that woke an earlier one, and decides on it as on that of an event
 
@@ -202,7 +215,7 @@ Feature: The programs of the merge chain (application and composition root, over
 
     Scenario Outline: the resolver refuses <case>
       When the program "resolve" runs on "<case>"
-      Then the program fails with "post-merge: <error>" and writes no output
+      Then the program fails with "post-merge: <error>" and says that it refuses
 
       Examples:
         | case                                      | error                                            |
@@ -284,6 +297,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | case                                   | review                                                                                                                                                                                              | gate                                                                                               |
         | the base                               | ::notice title=Review receipt::receipt of review run 12 attempt 1 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 2; agrees with the step; observed, not required                 | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions |
         | a review receipt refused               | ::notice title=Review receipt::refused (gh attestation verify refused the receipt); observed, not required                                                                                          | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions |
+        | a review receipt that did not come     | ::notice title=Review receipt::refused (the words of the network); observed, not required                                                                                                           | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions |
         | a review receipt that disagrees        | ::notice title=Review receipt::receipt of review run 12 attempt 1 verified: block, 2 blockers, 3 notes, Codex reviews of the head unread; disagrees with the step (approve); observed, not required | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions |
         | a review receipt required and verified | ::notice title=Review receipt::receipt of review run 12 attempt 1 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 2; agrees with the step                                         | ::notice title=Gate receipt::receipt of run 50 attempt 1 verified, with the proof of its decisions |
 
@@ -326,38 +340,47 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with <code>, its last line "<last>", its error "<error>" and its outputs "<outputs>"
 
       Examples:
-        | case                                                    | code | last                                                                                                                | error                                                                                                                                                                                     | outputs       |
-        | a success judged on another review                      | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
-        | a newer review running                                  | 0    | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict | (none)                                                                                                                                                                                    | (none)        |
-        | a failure to post                                       | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
-        | a failure of a head with no verdict left                | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
-        | a failure under a newer block                           | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
-        | a failure judged on a later attempt                     | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
-        | a failure whose read is refused                         | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 | posted=true\n |
-        | a failure whose review is not named                     | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: the decision names no review                                                                                                         | posted=true\n |
-        | a failure under a newer approval                        | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
-        | a failure under the same review run again and approving | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
-        | a check run without its app                             | 0    | posted check run 901 by app None: failure                                                                           | (none)                                                                                                                                                                                    | posted=true\n |
+        | case                                                    | code | last                                                                                                                | error                                                                                                                                                                                     | outputs                     |
+        | a success judged on another review                      | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)                      |
+        | a newer review running                                  | 0    | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict | (none)                                                                                                                                                                                    | (none)                      |
+        | a failure to post                                       | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n               |
+        | a failure of a head with no verdict left                | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n               |
+        | a failure under a newer block                           | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n               |
+        | a failure judged on a later attempt                     | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n               |
+        | a failure whose read is refused                         | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 | posted=true\n               |
+        | a failure whose read is forbidden                       | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 403 | posted=true\nsettled=true\n |
+        | a failure whose review is not named                     | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: the decision names no review                                                                                                         | posted=true\nsettled=true\n |
+        | a failure under a newer approval                        | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)                      |
+        | a failure under the same review run again and approving | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)                      |
+        | a check run without its app                             | 0    | posted check run 901 by app None: failure                                                                           | (none)                                                                                                                                                                                    | posted=true\n               |
 
     Scenario Outline: the job verdict fails on <case>
       When the program "verdict" runs on "<case>"
-      Then the program fails with "verdict: <error>" and writes no output
+      Then the program fails with "verdict: <error>" and says that it refuses
 
       Examples:
-        | case                                  | error                                                                                                                                |
-        | a success whose read is refused       | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a success whose review is not named   | the decision names no review                                                                                                         |
-        | no token                              | GH_TOKEN is required                                                                                                                 |
-        | no token of the App                   | CHECKS_TOKEN is required                                                                                                             |
-        | a check run answered as a list        | GitHub returned no check run                                                                                                         |
-        | no run id                             | the step sets no GITHUB_RUN_ID                                                                                                       |
-        | no server                             | the step sets no GITHUB_SERVER_URL                                                                                                   |
-        | no head                               | the step sets no HEAD_SHA                                                                                                            |
-        | a head that is not a commit           | invalid head SHA                                                                                                                     |
-        | a pull request number that is not one | invalid PR number                                                                                                                    |
-        | a merge already made                  | the decision is neither approve nor block                                                                                            |
-        | no decision                           | the decision is neither approve nor block                                                                                            |
-        | a repository that is not a name       | invalid repository                                                                                                                   |
+        | case                                  | error                                     |
+        | a success whose review is not named   | the decision names no review              |
+        | no token                              | GH_TOKEN is required                      |
+        | no token of the App                   | CHECKS_TOKEN is required                  |
+        | a check run answered as a list        | GitHub returned no check run              |
+        | no run id                             | the step sets no GITHUB_RUN_ID            |
+        | no server                             | the step sets no GITHUB_SERVER_URL        |
+        | no head                               | the step sets no HEAD_SHA                 |
+        | a head that is not a commit           | invalid head SHA                          |
+        | a pull request number that is not one | invalid PR number                         |
+        | a merge already made                  | the decision is neither approve nor block |
+        | no decision                           | the decision is neither approve nor block |
+        | a repository that is not a name       | invalid repository                        |
+
+    Scenario Outline: the job verdict loses its answer on <case>
+      When the program "verdict" runs on "<case>"
+      Then the program is lost with "verdict: <error>" and writes no output
+
+      Examples:
+        | case                                   | error                                                                                                                                |
+        | a success whose read is refused        | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a check run whose post is not answered | GitHub POST /repos/o/r/check-runs: HTTP 502                                                                                          |
 
     Scenario: a failure is posted with its conclusion and the review it judged
       When the program "verdict" runs on "a failure whose review is not named"
@@ -435,30 +458,24 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=false\npr_number=7\nreason=Already merged, confirmed by the resolver\n"
       And the forge was asked 0 times
 
-    Scenario: a re-run merges nothing, and passes on the commit an earlier attempt merged before it failed
-      An attempt can fail after GitHub merged: the answer of the PUT is lost, or the read that confirms it fails. The
-      commit is on main and no push run judges it, so the re-run hands it to its test.
-      When the program "merge" runs on "a re-run after a merge that was not confirmed"
-      Then the program ends with 0, its last line "PR #7: Test the commit an earlier attempt merged; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the commit an earlier attempt merged\n"
-      And the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7 |
+    Scenario Outline: a re-run asks for a new run of the file, and reads nothing: <case>
+      A re-run replays the file of its first attempt, and keeps what that one decided. An attempt can also have merged
+      before it failed. The new run reads which.
+      When the program "merge" runs on "<case>"
+      Then the program ends with 0, its last line "::notice title=Merge not made::a re-run posts no check and merges nothing; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=a re-run posts no check and merges nothing; a new run decides with what main has now\n"
+      And the forge was asked 0 times
 
-    Scenario: a re-run passes on the commit merged on a head its own attempt had blocked
-      The attempt failed to post its failure; a later approval of the head merged it. A test asked twice is harmless,
-      a commit of main without one is not.
-      When the program "merge" runs on "a re-run of a block after a merge"
-      Then the program ends with 0, its last line "PR #7: Test the commit an earlier attempt merged; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the commit an earlier attempt merged\n"
+      Examples:
+        | case                |
+        | a re-run            |
+        | a re-run of a block |
+        | a tenth attempt     |
 
     Scenario: a superseded head costs the read of its run and of its pull requests, never its gate
       When the program "resolve" runs on "a review woken on a superseded head"
       Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/12 |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                            |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1 |
-
-    Scenario: a re-run on a pull request still open asks for no merge
-      When the program "merge" runs on "a re-run on a pull request still open"
-      Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7 |
 
     Scenario: the job merge reads the approval of the owner, then the review, right before the PUT
       When the program "merge" runs on "no approval"
@@ -484,51 +501,56 @@ Feature: The programs of the merge chain (application and composition root, over
         | a pull request the owner opened           | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                                                                               |
         | a success judged on another review        | merge held: a newer review of this head decides                                                                                                                                                                                                                   |
         | a newer review running                    | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
-        | a merge read again on a moved head        | PR head advanced after testing                                                                                                                                                                                                                                    |
+
+    Scenario Outline: the job merge loses its answer on <case>
+      Once the merge is asked for, nothing is settled until the pull request says that it is merged: a new run reads which.
+      When the program "merge" runs on "<case>"
+      Then the program is lost with "merge: <error>" and writes no output
+
+      Examples:
+        | case                                            | error                                                                                                                                |
+        | the base                                        | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its title                | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its labels               | PR does not confirm the returned merge commit                                                                                        |
+        | a label without its name                        | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request does not confirm       | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request confirms as not merged | PR does not confirm the returned merge commit                                                                                        |
+        | a merge read again as nothing                   | GitHub returned no pull request                                                                                                      |
+        | a merge GitHub did not make                     | GitHub did not confirm a completed merge                                                                                             |
+        | a merge whose commit is short                   | GitHub did not return a full commit SHA                                                                                              |
+        | a review list refused                           | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a merge read again on a moved head              | PR head advanced after testing                                                                                                       |
+        | a merge whose answer is lost                    | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                        |
+        | a merge that GitHub refuses                     | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                        |
 
     Scenario Outline: the job merge fails on <case>
       When the program "merge" runs on "<case>"
-      Then the program fails with "merge: <error>" and writes no output
+      Then the program fails with "merge: <error>" and says that it refuses
 
       Examples:
-        | case                                             | error                                                                                                                                                          |
-        | a step that did not make the merge               | the step sets no MERGED_SURFACE                                                                                                                                |
-        | a step that does not say what this run decides with | invalid surface of this run                                                                                                                                    |
-        | a step that did not read main                    | invalid surface of main                                                                                                                                        |
-        | a decision that names nothing proved             | invalid proved surface                                                                                                                                         |
-        | the base                                         | PR does not confirm the returned merge commit                                                                                                                  |
-        | a pull request without its title                 | PR does not confirm the returned merge commit                                                                                                                  |
-        | a pull request without its labels                | PR does not confirm the returned merge commit                                                                                                                  |
-        | a label without its name                         | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge the pull request does not confirm        | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge the pull request confirms as not merged  | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge read again as nothing                    | GitHub returned no pull request                                                                                                                                |
-        | a merge GitHub did not make                      | GitHub did not confirm a completed merge                                                                                                                       |
-        | a merge whose commit is short                    | GitHub did not return a full commit SHA                                                                                                                        |
-        | a merge already made, its test unnamed           | the resolver did not say whether to test                                                                                                                       |
-        | a merge already made of a short commit           | invalid tested SHA                                                                                                                                             |
-        | a decision to block                              | the decision is neither approve nor already-merged                                                                                                             |
-        | a pull request number that is not one            | invalid PR number                                                                                                                                              |
-        | a head that is not a commit                      | invalid head SHA                                                                                                                                               |
-        | a pull request that is not an object             | GitHub returned no pull request                                                                                                                                |
-        | no decision                                      | the decision is neither approve nor already-merged                                                                                                             |
-        | a closed pull request                            | PR is closed                                                                                                                                                   |
-        | a closed draft                                   | PR is closed                                                                                                                                                   |
-        | a pull request without its draft state           | PR draft state is not a boolean                                                                                                                                |
-        | a draft state that is text                       | PR draft state is not a boolean                                                                                                                                |
-        | a draft state that is not a boolean              | PR draft state is not a boolean                                                                                                                                |
-        | a title that holds the merge                     | PR title holds merge                                                                                                                                           |
-        | a label that holds the merge                     | PR label holds merge                                                                                                                                           |
-        | a label named hold                               | PR label holds merge                                                                                                                                           |
-        | a title that is not text                         | a title or a label name that is not text                                                                                                                       |
-        | labels that are not a list                       | an answer that is not a list                                                                                                                                   |
-        | the approvals refused                            | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                            |
-        | a review list refused                            | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a re-run on a pull request still open               | a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again          |
-        | a re-run of a block on a pull request still open    | a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again          |
-        | a re-run without a decision                      | the decision is neither approve nor already-merged                                                                                                             |
-        | a re-run after a merge into another branch       | PR base is not this main                                                                                                                                       |
-        | a re-run after a merge whose commit is short     | GitHub did not return a full commit SHA                                                                                                                        |
-        | no run attempt                                   | the step sets no GITHUB_RUN_ATTEMPT                                                                                                                            |
-        | no token                                         | GH_TOKEN is required                                                                                                                                           |
-        | a repository that is not a name                  | invalid repository                                                                                                                                             |
+        | case                                                | error                                                               |
+        | a step that did not make the merge                  | the step sets no MERGED_SURFACE                                     |
+        | a step that does not say what this run decides with | invalid surface of this run                                         |
+        | a step that did not read main                       | invalid surface of main                                             |
+        | a decision that names nothing proved                | invalid proved surface                                              |
+        | a merge already made, its test unnamed              | the resolver did not say whether to test                            |
+        | a merge already made of a short commit              | invalid tested SHA                                                  |
+        | a decision to block                                 | the decision is neither approve nor already-merged                  |
+        | a pull request number that is not one               | invalid PR number                                                   |
+        | a head that is not a commit                         | invalid head SHA                                                    |
+        | a pull request that is not an object                | GitHub returned no pull request                                     |
+        | no decision                                         | the decision is neither approve nor already-merged                  |
+        | a closed pull request                               | PR is closed                                                        |
+        | a closed draft                                      | PR is closed                                                        |
+        | a pull request without its draft state              | PR draft state is not a boolean                                     |
+        | a draft state that is text                          | PR draft state is not a boolean                                     |
+        | a draft state that is not a boolean                 | PR draft state is not a boolean                                     |
+        | a title that holds the merge                        | PR title holds merge                                                |
+        | a label that holds the merge                        | PR label holds merge                                                |
+        | a label named hold                                  | PR label holds merge                                                |
+        | a title that is not text                            | a title or a label name that is not text                            |
+        | labels that are not a list                          | an answer that is not a list                                        |
+        | the approvals refused                               | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403 |
+        | no run attempt                                      | the step sets no GITHUB_RUN_ATTEMPT                                 |
+        | no token                                            | GH_TOKEN is required                                                |
+        | a repository that is not a name                     | invalid repository                                                  |

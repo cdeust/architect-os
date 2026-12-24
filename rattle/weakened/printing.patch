@@ -6,6 +6,7 @@ Refused: evidence_desk/proofs/Lib.antt
 Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: job_retry/proofs/Lib.antt
+Refused: merge_again/proofs/Lib.antt
 Refused: mutant_finding/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
@@ -67,6 +68,14 @@ Refused: specimen_replay/proofs/Lib.antt
 +    print(&table());
 +    0
 +}
+--- a/merge_again/src/main.rt
++++ b/merge_again/src/main.rt
+@@ -173,3 +173,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
 @@ -348,3 +348,4 @@

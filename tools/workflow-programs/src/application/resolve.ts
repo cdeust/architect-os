@@ -40,7 +40,7 @@ import {
   reviewReceiptOf,
   reviewSubject,
 } from '#workflow-programs/domain/receipt.js';
-import { PostMergeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
+import { LostAnswer, PostMergeError, demand, isWait, said } from '#workflow-programs/domain/refusal.js';
 import {
   REVIEW_EVENT,
   REVIEW_PATH,
@@ -158,6 +158,7 @@ async function gateReceipt(run: Fields, context: Resolver): Promise<Proved> {
     log(`::notice title=Gate receipt::receipt of ${of} verified, with the proof of its decisions`);
     return proved;
   } catch (error) {
+    if (error instanceof LostAnswer) throw error;
     throw new PostMergeError(
       `the gate ${of} has no receipt signed by ${RECEIPT_SIGNER} of the default branch that names the proof of its ` +
         `decisions: ${said(error)}`,
@@ -259,6 +260,7 @@ async function reviewReceipt(
     receipt = reviewReceiptOf(answers, repository, run, head, get(pr, 'number'));
   } catch (error) {
     if (required) {
+      if (error instanceof LostAnswer) throw error;
       throw new PostMergeError(
         `the review run ${id} has no receipt signed by ${REVIEW_PATH} of the default branch: ${said(error)}`,
       );
@@ -326,8 +328,11 @@ async function hasPushRun(sha: string, context: Resolver): Promise<boolean> {
 /** The outputs of the job. */
 export type Outputs = Readonly<Record<string, string>>;
 
-/** What is left of a pull request already merged is the test of its commit, which the job merge passes on. */
-async function passOn(pr: Fields, woken: Woken, context: Resolver): Promise<Outputs> {
+/**
+ * What is left of a pull request already merged is the test of its commit, which the job merge passes on. A new run of the
+ * file can follow one that merged and stopped before that test, so it passes it on whatever woke that one.
+ */
+async function passOn(pr: Fields, woken: Woken, context: Resolver, isNewRun: boolean): Promise<Outputs> {
   // Its gate run and receipt are required, as for a merge.
   await sourceRun(woken, context);
   const sha = fullSha(get(pr, 'merge_commit_sha'));
@@ -336,7 +341,7 @@ async function passOn(pr: Fields, woken: Woken, context: Resolver): Promise<Outp
     return { ...merged, run_tests: 'false', reason: 'An exact-SHA main push Pipeline already exists' };
   }
   // The completion of the gate merged this pull request, and tests the merge commit.
-  if (woken.gate === undefined) {
+  if (woken.gate === undefined && !isNewRun) {
     return { ...merged, run_tests: 'false', reason: 'Already merged when the review or the approval came' };
   }
   return { ...merged, run_tests: 'true', reason: 'Test the confirmed protected merge commit' };
@@ -345,6 +350,10 @@ async function passOn(pr: Fields, woken: Woken, context: Resolver): Promise<Outp
 export async function resolve(event: unknown, context: Resolver): Promise<Outputs> {
   const woken = await wokenHead(event, context);
   const { number, pr } = await pullRequest(woken, context);
-  const decide = get(pr, 'merged') === true ? passOn : decideOpenPr;
-  return { pr_number: String(number), head_sha: woken.head, ...(await decide(pr, woken, context)) };
+  const isNewRun = get(event, 'inputs') !== undefined;
+  const decided =
+    get(pr, 'merged') === true
+      ? await passOn(pr, woken, context, isNewRun)
+      : await decideOpenPr(pr, woken, context);
+  return { pr_number: String(number), head_sha: woken.head, ...decided };
 }

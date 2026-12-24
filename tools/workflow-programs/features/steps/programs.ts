@@ -54,6 +54,8 @@ export async function runProgramOn(program: string, scenario: Scenario): Promise
     append: (path, text) => ran.appended.set(path, (ran.appended.get(path) ?? '') + text),
     stdout: (line) => ran.stdout.push(line),
     stderr: (line) => ran.stderr.push(line),
+    clock: () => assert.fail('only decide-again reads the time'),
+    wait: () => assert.fail('only decide-again waits'),
     ...(scenario.reviewRequired === undefined ? {} : { policy: { reviewRequired: scenario.reviewRequired } }),
   };
   const runner = RUNNERS[program];
@@ -97,9 +99,28 @@ Then(
   },
 );
 
-Then('the program fails with {string} and writes no output', function (this: ProgramsWorld, error: string) {
-  const result = ran(this);
-  assert.deepEqual([result.code, result.stderr, [...result.appended.keys()]], [1, [error], []]);
+/** How a program failed: its code, its words, and what it wrote for the job that decides whether to run it again. */
+function failedWith(world: ProgramsWorld, error: string, written: [string, string][]): void {
+  const { code, stderr, appended } = ran(world);
+  assert.deepEqual([code, stderr, [...appended]], [1, [error], written]);
+}
+
+Then(
+  'the program fails with {string} and says that it refuses',
+  function (this: ProgramsWorld, error: string) {
+    failedWith(this, error, [['/runner/output', 'settled=true\n']]);
+  },
+);
+
+Then(
+  'the program fails with {string} and has nowhere to write',
+  function (this: ProgramsWorld, error: string) {
+    failedWith(this, error, []);
+  },
+);
+
+Then('the program is lost with {string} and writes no output', function (this: ProgramsWorld, error: string) {
+  failedWith(this, error, []);
 });
 
 Then('the program printed, in this order:', function (this: ProgramsWorld, table: DataTable) {

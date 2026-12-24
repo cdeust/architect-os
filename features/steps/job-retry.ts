@@ -41,13 +41,13 @@ def gh(args):
     if path.endswith("rerun-failed-jobs"):
         run = int(path.split("/")[2])
         if run in hub["refused"]:
-            raise retry.subprocess.CalledProcessError(1, "gh")
+            raise subprocess.CalledProcessError(1, "gh")
         reran.append(run)
         return ""
     if path.endswith("/rerun"):
         job = int(path.split("/")[2])
         if job // 10 in hub["refused"]:
-            raise retry.subprocess.CalledProcessError(1, "gh")
+            raise subprocess.CalledProcessError(1, "gh")
         reran.append(f"job {job}")
         return ""
     if path.startswith("statuses/"):
@@ -176,6 +176,10 @@ const ENDED: Hub['ended'] = {
     steps: ['Repeat the macOS verdict of the called gate', 'Work'],
   },
   'under the name of one that waits': { name: 'gate-macos' },
+  'decide-again': { name: 'decide-again' },
+  'decide-again in the queue': { ...NEVER_RAN, name: 'decide-again', completed_at: DAY + '00:50:00Z' },
+  'decide-again in success': { name: 'decide-again', conclusion: 'success' },
+  'decide-again on a machine': { name: 'decide-again', conclusion: 'cancelled' },
 };
 const hubOf = (world: ArchitectWorld) => world.state['hub'] as Hub;
 const sweptOf = (world: ArchitectWorld) => world.state['swept'] as Swept;
@@ -324,6 +328,32 @@ function machines(): Record<string, (hub: Hub) => void> {
   };
 }
 
+/** The runs of the merge chain: which of its jobs ended how. */
+function chains(): Record<string, (hub: Hub) => void> {
+  const jobs =
+    (...words: [string, string][]) =>
+    (hub: Hub) =>
+      void (hub.words['41'] = words);
+  const failed: [string, string] = ['decide-again', ''];
+  const queued: [string, string] = ['in the queue', NO_MACHINE];
+  const asked: [string, string] = ['decide-again in success', ''];
+  const other: [string, string] = ['of another job', ''];
+  return {
+    'its job decide-again failed': jobs(failed),
+    'its jobs resolve and decide-again failed': jobs(other, failed),
+    'its job decide-again failed, and merge met no machine': jobs(queued, failed),
+    'its job decide-again met no machine': jobs(['decide-again in the queue', NO_MACHINE]),
+    'its jobs resolve and decide-again met no machine': jobs(queued, [
+      'decide-again in the queue',
+      NO_MACHINE,
+    ]),
+    'its job resolve failed and decide-again succeeded': jobs(other, asked),
+    'its job merge met no machine and decide-again succeeded': jobs(queued, asked),
+    'its job resolve says the model did not answer': jobs([FAILURE, 'RATE_LIMIT'], asked),
+    'a person cancelled its job decide-again': jobs(['decide-again on a machine', 'The run was canceled']),
+  };
+}
+
 const CHANGES: Record<string, (hub: Hub) => void> = {
   'its note is on the attempt before': (hub) => {
     hub.before = hub.words['41']!;
@@ -349,6 +379,7 @@ const CHANGES: Record<string, (hub: Hub) => void> = {
   },
   'it succeeded, no wait written': ({ runs }) => (runs[0]!.conclusion = 'success'),
   ...machines(),
+  ...chains(),
 };
 Given(/^(.*), for that run$/, function (this: ArchitectWorld, change: string) {
   CHANGES[change]!(hubOf(this));
@@ -566,7 +597,7 @@ Then('the retry workflow runs from main alone, with the permissions it names', f
 });
 
 Then(
-  'it listens to every workflow that runs a session or asks for a macOS machine, and to no other',
+  'it listens to every workflow that runs a session, asks for a macOS machine or starts itself again, and to no other',
   function () {
     const directory = join(ROOT, '.github/workflows');
     const texts = new Map(
@@ -581,7 +612,9 @@ Then(
         return called !== undefined && called !== file && asks(called);
       });
     const asking = [...texts.keys()].filter(
-      (file) => Object.keys(read(file).on).join() !== 'workflow_call' && asks(file),
+      (file) =>
+        file === 'pipeline-after-merge.yml' ||
+        (Object.keys(read(file).on).join() !== 'workflow_call' && asks(file)),
     );
     assert.deepEqual(
       parse(readFileSync(join(ROOT, RETRY), 'utf8')).on.workflow_run.workflows,

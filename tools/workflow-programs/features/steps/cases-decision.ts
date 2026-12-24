@@ -86,36 +86,28 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a check run without its app': (s) => {
     s.answers['POST /repos/o/r/check-runs'] = { id: 901, conclusion: 'failure' };
   },
-  'a re-run after a merge that was not confirmed': (s) => {
-    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-  },
-  'a re-run on a pull request still open': (s) => {
+  'a re-run': (s) => {
     s.environment['GITHUB_RUN_ATTEMPT'] = '2';
   },
-  'a re-run of a block on a pull request still open': (s) => {
+  'a re-run of a block': (s) => {
     s.environment['GITHUB_RUN_ATTEMPT'] = '2';
     s.environment['DECISION'] = 'block';
   },
-  'a re-run of a block after a merge': (s) => {
-    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+  'a tenth attempt': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '10';
+  },
+  'a merge whose answer is lost': (s) => {
+    s.answers['PUT /repos/o/r/pulls/7/merge'] = { '(http status)': 502 };
+  },
+  'a merge that GitHub refuses': (s) => {
+    s.answers['PUT /repos/o/r/pulls/7/merge'] = { '(http status)': 405 };
+  },
+  'a check run whose post is not answered': (s) => {
+    s.answers['POST /repos/o/r/check-runs'] = { '(http status)': 502 };
+  },
+  'a failure whose read is forbidden': (s) => {
     s.environment['DECISION'] = 'block';
-    s.answers['GET /repos/o/r/pulls/7'] = merged();
-  },
-  'a re-run without a decision': (s) => {
-    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
-    s.environment['DECISION'] = undefined;
-  },
-  'a re-run after a merge into another branch': (s) => {
-    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
-    s.answers['GET /repos/o/r/pulls/7'] = {
-      ...merged(),
-      base: { ref: 'other', repo: { full_name: 'o/r' } },
-    };
-  },
-  'a re-run after a merge whose commit is short': (s) => {
-    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
-    s.answers['GET /repos/o/r/pulls/7'] = { ...merged(), merge_commit_sha: 'abc' };
+    s.answers[REVIEWS] = { '(http status)': 403 };
   },
   'no run attempt': (s) => {
     s.environment['GITHUB_RUN_ATTEMPT'] = undefined;

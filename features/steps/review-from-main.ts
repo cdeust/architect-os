@@ -327,8 +327,8 @@ function assertVerdictKey(file: string, doc: Workflow): void {
   assert.deepEqual(Object.keys(doc.on).sort(), CHAIN_EVENTS, `${file} holds the key of an App`);
   assert.deepEqual(
     Object.keys((doc.on['workflow_dispatch'] as { inputs?: object } | null)?.inputs ?? {}),
-    ['run'],
-    `${file} takes by hand another input than the number of a run`,
+    ['run', 'since'],
+    `${file} takes by hand another input than the number of a run and the time its trouble began`,
   );
   const { resolve, ...others } = doc.jobs;
   assert.match(

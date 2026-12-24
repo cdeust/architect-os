@@ -3,7 +3,7 @@
   "slot": 11,
   "title": "Decisions proved",
   "status": "ready",
-  "text": "Eleven programs proved in Rattle print the tables from which the scan, the reviews, the retry, the replays, the Build, the delivery, the gate and the evidence desk decide. The gate requires their proof.",
+  "text": "Twelve programs proved in Rattle print the tables from which the scan, the reviews, the retry, the merge, the replays, the Build, the delivery, the gate and the evidence desk decide. The gate requires their proof.",
   "practice": {
     "name": "none",
     "reason": "the playbook asks for no proof"
@@ -14,6 +14,7 @@
     "rattle/github_wait",
     "rattle/pull_review",
     "rattle/job_retry",
+    "rattle/merge_again",
     "rattle/specimen_replay",
     "rattle/build_pass",
     "rattle/session_incident",
@@ -26,6 +27,7 @@
     "features/descriptive/codebase-scan-report.feature",
     "features/descriptive/review-input.feature",
     "features/descriptive/job-retry.feature",
+    "tools/workflow-programs/features/again.feature",
     "packages/sandbox/features/hosted-specimens.feature",
     "features/repository/decision-tables.feature"
   ]

@@ -1,0 +1,14 @@
+ending	stopped	refused	answer
+ending	0	0	settled
+ending	0	1	settled
+ending	1	0	lost
+ending	1	1	settled
+again	asked	lost	spent	answer
+again	0	0	0	never
+again	0	0	1	never
+again	0	1	0	later
+again	0	1	1	never
+again	1	0	0	now
+again	1	0	1	now
+again	1	1	0	now
+again	1	1	1	now

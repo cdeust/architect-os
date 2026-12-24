@@ -44,15 +44,36 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | rest    | 200    | {"number":7}      | {"number":7}                                     |
       | memory  | 200    | null              | null                                             |
       | rest    | 201    | null              | null                                             |
+      | memory  | 500    | {}                | lost: GitHub GET /repos/o/r/pulls/7: HTTP 500    |
+      | rest    | 204    | (none)            | null                                             |
       | memory  | 403    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 403 |
       | rest    | 403    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 403 |
-      | rest    | 500    | t0ken in the body | refused: GitHub GET /repos/o/r/pulls/7: HTTP 500 |
+      | rest    | 500    | t0ken in the body | lost: GitHub GET /repos/o/r/pulls/7: HTTP 500    |
       | rest    | 302    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 302 |
 
-  Scenario Outline: the REST forge refuses an answer it cannot read: <body>
+  Scenario Outline: the REST forge tells a refusal from an answer that did not come: <status>, <case>
+    Given the REST forge answers with <status>, the headers "<headers>" and the body "<body>"
+    When the forge is asked "GET" "/repos/o/r/pulls/7"
+    Then the forge answers "<answer>: GitHub GET /repos/o/r/pulls/7: HTTP <status>"
+
+    Examples:
+      | status | case                                   | headers                  | body                                     | answer  |
+      | 403    | without a permission                   | (none)                   | Resource not accessible by integration   | refused |
+      | 403    | with requests left                     | x-ratelimit-remaining: 1 | Resource not accessible by integration   | refused |
+      | 403    | with none left                         | x-ratelimit-remaining: 0 | API rate limit exceeded                  | lost    |
+      | 403    | with a time to wait                    | retry-after: 60          | (none)                                   | lost    |
+      | 403    | with the name of a limit               | (none)                   | You have exceeded a secondary rate limit | lost    |
+      | 429    | whatever it says                       | (none)                   | (none)                                   | lost    |
+      | 404    | with none left                         | x-ratelimit-remaining: 0 | Not Found                                | refused |
+      | 405    | with a time to wait                    | retry-after: 60          | not mergeable                            | refused |
+      | 422    | with the name of a limit               | (none)                   | a secondary rate limit                   | refused |
+      | 500    | the first one that says that it failed | (none)                   | (none)                                   | lost    |
+      | 502    | without a word                         | (none)                   | (none)                                   | lost    |
+
+  Scenario Outline: the REST forge takes an answer it cannot read for one that did not come: <body>
     Given the forge "rest" answers "GET /repos/o/r/pulls/7" with 200 and '<body>'
     When the forge is asked "GET" "/repos/o/r/pulls/7"
-    Then the forge answers 'refused: GitHub GET /repos/o/r/pulls/7: unreadable response'
+    Then the forge answers 'lost: GitHub GET /repos/o/r/pulls/7: unreadable response'
 
     Examples:
       | body           |
@@ -60,10 +81,15 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | not JSON t0ken |
       | {"number":     |
 
-  Scenario: the REST forge refuses a call that does not reach GitHub, without the words of fetch
-    Given the REST forge whose fetch rejects
+  Scenario Outline: the REST forge loses a call without the words of fetch: <case>
+    Given the REST forge whose <case>
     When the forge is asked "GET" "/repos/o/r/pulls/7"
-    Then the forge answers 'refused: GitHub GET /repos/o/r/pulls/7: unreadable response'
+    Then the forge answers 'lost: GitHub GET /repos/o/r/pulls/7: unreadable response'
+
+    Examples:
+      | case              |
+      | fetch rejects     |
+      | answer breaks off |
 
   Scenario: the REST forge reads with the token of the job, and sends no body
     Given the forge "rest" answers "GET /repos/o/r/pulls/7" with 200 and "{}"
@@ -98,7 +124,7 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | ["GET","/repos/o/r/pulls/7",null] |
       | ["GET","/repos/o/r/pulls/7",null] |
 
-  Scenario Outline: the verifier <adapter> answers with the JSON of the verification, or refuses: <mode>
+  Scenario Outline: the verifier <adapter> answers with the JSON of the verification, refuses, or loses it: <mode>
     Given the verifier "<adapter>" answers '<mode>'
     When the verifier is asked for the subject '{"run_id":50}'
     Then the verifier answers '<answer>'
@@ -112,30 +138,38 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | memory  | exit                | refused: gh attestation verify refused the receipt      |
       | gh      | exit                | refused: gh attestation verify refused the receipt      |
       | memory  | (refusal)           | refused: the words                                      |
+      | memory  | (lost)              | lost: the words                                         |
       | gh      | json:not JSON t0ken | refused: gh attestation verify returned unreadable JSON |
-      | gh      | sleep               | refused: gh attestation verify did not complete         |
-      | gh      | signal              | refused: gh attestation verify did not complete         |
+      | gh      | sleep               | lost: gh attestation verify did not complete            |
+      | gh      | signal              | lost: gh attestation verify did not complete            |
       | gh      | noisy               | []                                                      |
-      | missing | exit                | refused: gh attestation verify did not complete         |
+      | gh      | rootless            | lost: gh attestation trusted-root gave no trusted root  |
+      | gh      | silent              | lost: gh attestation trusted-root gave no trusted root  |
+      | missing | exit                | lost: gh attestation trusted-root gave no trusted root  |
 
-  Scenario: gh is given the subject in a file it reads, its identity, issuer and type, and no self-hosted runner
+  Scenario Outline: what GitHub says of the attestations is a refusal, or an answer that did not come: <case>
+    Given GitHub answers the attestations of the subject with '<answer>'
+    And the verifier "gh" answers "json:[]"
+    When the verifier is asked for the subject '{"run_id":50}'
+    Then the verifier answers '<said>'
+
+    Examples:
+      | case                          | answer                | said                                                                                                                                                                 |
+      | the subject has none          | {"(http status)":404} | refused: GitHub GET /repos/o/r/attestations/sha256:e3a5d4b1db35bb31429e315a74432d694ce3648311ad5152ac14c31afa421908?per_page=100&predicate_type=the%20type: HTTP 404 |
+      | GitHub fails                  | {"(http status)":502} | lost: GitHub GET /repos/o/r/attestations/sha256:e3a5d4b1db35bb31429e315a74432d694ce3648311ad5152ac14c31afa421908?per_page=100&predicate_type=the%20type: HTTP 502    |
+      | an answer without its list    | {}                    | refused: an answer without the field attestations                                                                                                                    |
+      | a list that is not one        | {"attestations":{}}   | refused: an answer that is not a list                                                                                                                                |
+      | an attestation without bundle | {"attestations":[{}]} | refused: an answer without the field bundle                                                                                                                          |
+
+  Scenario: gh verifies what was read before it, and asks nobody
     Given the verifier "gh" answers "json:[]"
     When the verifier is asked for the subject '{"run_id":50}'
-    Then gh was given the subject '{"run_id":50}' in a file removed after it, with the arguments:
-      | attestation                                 |
-      | verify                                      |
-      | <subject file>                              |
-      | --repo                                      |
-      | o/r                                         |
-      | --cert-identity                             |
-      | the identity                                |
-      | --cert-oidc-issuer                          |
-      | https://token.actions.githubusercontent.com |
-      | --predicate-type                            |
-      | the type                                    |
-      | --deny-self-hosted-runners                  |
-      | --format                                    |
-      | json                                        |
+    Then GitHub was asked "GET /repos/o/r/attestations/sha256:e3a5d4b1db35bb31429e315a74432d694ce3648311ad5152ac14c31afa421908?per_page=100&predicate_type=the%20type"
+    And gh was given these files, all removed after it:
+      | subject.json       | {"run_id":50}        |
+      | bundles.jsonl      | {"a":1}\\n{"b":2}\\n |
+      | trusted-root.jsonl | the root             |
+    And gh was given the arguments "attestation verify <subject.json> --bundle <bundles.jsonl> --custom-trusted-root <trusted-root.jsonl> --repo o/r --cert-identity the identity --cert-oidc-issuer https://token.actions.githubusercontent.com --predicate-type the type --deny-self-hosted-runners --format json"
 
   Scenario: the memory verifier records the subject, the identity and the type
     Given the verifier "memory" answers "json:[]"

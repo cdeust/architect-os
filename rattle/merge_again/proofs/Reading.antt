@@ -1,0 +1,56 @@
+-- The merge chain gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.merge_again.specs use
+    again, again_cells, again_name, again_of, again_section, end_name, ending, ending_cells,
+    ending_of, ending_section, table
+from Rattle.merge_again.types use
+    Again, Chain, End, Job, Later, Lost, Never, Now, Settled
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+end_name_fits : (it : End) → is_in_line (end_name it) ≡ true
+end_name_fits Settled = refl
+end_name_fits Lost = refl
+
+again_name_fits : (it : Again) → is_in_line (again_name it) ≡ true
+again_name_fits Now = refl
+again_name_fits Later = refl
+again_name_fits Never = refl
+
+ending_fits : Fits ending_section
+ending_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      end_name_fits (ending (ending_of cells)))
+
+again_fits : Fits again_section
+again_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      again_name_fits (again (again_of cells)))
+
+pub reads_ending : (it : Job)
+    → read ending_section.name (ending_cells it) table
+      ≡ some (end_name (ending it))
+reads_ending it =
+    reads_back
+      []
+      ending_section
+      [ again_section ]
+      (ending_cells it)
+      tt
+      ending_fits refl
+
+pub reads_again : (it : Chain)
+    → read again_section.name (again_cells it) table
+      ≡ some (again_name (again it))
+reads_again it =
+    reads_back
+      [ ending_section ]
+      again_section
+      []
+      (again_cells it)
+      ((refl, ending_fits), tt)
+      again_fits refl

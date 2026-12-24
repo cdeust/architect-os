@@ -902,7 +902,10 @@ Then('the resolver decides {word}, with the notice {string}', function (decision
 
 Then('the resolver fails with {string}, and decides nothing', function (word: string) {
   const { code, stderr, outputs } = resolved(this);
-  assert.deepEqual({ code, stderr, outputs }, { code: 1, stderr: [`post-merge: ${word}`], outputs: '' });
+  assert.deepEqual(
+    { code, stderr, outputs },
+    { code: 1, stderr: [`post-merge: ${word}`], outputs: 'settled=true\n' },
+  );
   assert.deepEqual(noticesOf(resolved(this)), []);
 });
 
@@ -910,7 +913,10 @@ Then(
   'the resolver fails with {string}, having said {string}, and decides nothing',
   function (word: string, notice: string) {
     const { code, stderr, outputs } = resolved(this);
-    assert.deepEqual({ code, stderr, outputs }, { code: 1, stderr: [`post-merge: ${word}`], outputs: '' });
+    assert.deepEqual(
+      { code, stderr, outputs },
+      { code: 1, stderr: [`post-merge: ${word}`], outputs: 'settled=true\n' },
+    );
     assert.deepEqual(noticesOf(resolved(this)), [`::notice title=Review receipt::${notice}`]);
   },
 );

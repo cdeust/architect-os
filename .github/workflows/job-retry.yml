@@ -1,10 +1,12 @@
 name: Job retry
 
 # A job that stopped for want of the model (a limit of the account, an overload), of time, or of a machine is run again
-# (scripts/ci_job_retry.py; docs/design/journal/426.md). GitHub serves both events from the default branch only, with
+# (scripts/ci_job_retry.py; docs/design/journal/426.md), and so is the one that starts the merge chain again when GitHub
+# did not answer it (docs/design/journal/445.md). GitHub serves both events from the default branch only, with
 # this file and the script as they are there; nothing of the run that woke this one is read from its event.
 on:
-  # Each workflow that asks for a macOS machine or runs a session: the end of its run is what may need this.
+  # Each workflow that asks for a macOS machine or runs a session, and the merge chain: the end of its run is what may
+  # need this.
   # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
   workflow_run:
     workflows:
@@ -12,6 +14,7 @@ on:
       - Claude security review
       - Loop stage
       - PR Review
+      - Pipeline after merge
       - Preview bundle smoke
       - bands
       - bench-sandbox
@@ -62,7 +65,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
-      - name: Run again the jobs that stopped for want of the model, of time or of a machine
+      - name: Run again the jobs that stopped for want of an answer, of time or of a machine
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

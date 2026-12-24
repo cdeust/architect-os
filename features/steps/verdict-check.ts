@@ -24,6 +24,7 @@ import {
   mergedBy,
   play,
   postedBy,
+  startedBy,
 } from '../support/merge-chain.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
@@ -41,8 +42,7 @@ const text = (world: Parameters<typeof stored>[0]): string =>
 const KEY = '${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}';
 const MINT = 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
 
-/** What the three jobs begin with: the programs of the commit GitHub serves the workflow from, and Node. */
-/** What each job checks out and sets up, with the files it needs beside the programs. */
+/** What the four jobs begin with: the programs of the commit GitHub serves the workflow from, and Node. */
 const programs = (more = ''): Step[] => [
   {
     name: 'Checkout the programs of the merge chain',
@@ -89,6 +89,7 @@ const SHAPES: Record<string, Job> = {
       'proved_surface',
       'tested_sha',
       'run_tests',
+      'settled',
     ]),
     steps: [
       ...programs(),
@@ -105,7 +106,7 @@ const SHAPES: Record<string, Job> = {
     'timeout-minutes': 5,
     environment: 'verdict',
     permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
-    outputs: written('post', ['posted']),
+    outputs: written('post', ['posted', 'settled']),
     steps: [
       ...programs(),
       {
@@ -135,7 +136,7 @@ const SHAPES: Record<string, Job> = {
     concurrency: { group: 'merge-into-main', queue: 'max' },
     'timeout-minutes': 5,
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
-    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number', 'again']),
+    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number', 'again', 'settled']),
     steps: [
       ...programs('/rattle/surface.py\n'),
       {
@@ -163,22 +164,15 @@ const SHAPES: Record<string, Job> = {
     ],
   },
   'decide-again': {
-    needs: 'merge',
-    'timeout-minutes': 5,
-    permissions: { actions: 'write' },
+    needs: ['resolve', 'verdict', 'merge', 'test', 'close-issues'],
+    'timeout-minutes': 150,
+    permissions: { contents: 'read', actions: 'write' },
     steps: [
+      ...programs(),
       {
-        name: 'Start a new run of this file, as main has it now',
-        env: {
-          GH_TOKEN: '${{ github.token }}',
-          SOURCE_RUN: '${{ github.event.workflow_run.id || github.event.inputs.run }}',
-        },
-        run: [
-          'set -euo pipefail',
-          `printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'`,
-          'gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline-after-merge.yml/dispatches" -f ref=main -f "inputs[run]=$SOURCE_RUN"',
-          '',
-        ].join('\n'),
+        name: 'Start a new run of this file, as main has it then',
+        env: { GH_TOKEN: '${{ github.token }}', NEEDS: '${{ toJSON(needs) }}' },
+        run: start('again'),
       },
     ],
   },
@@ -196,8 +190,8 @@ Then('its jobs resolve, verdict, merge and decide-again are as journal 407 decid
   assertShapes(text(this));
 });
 
-/** Where each job comes among those that check out: the nth occurrence of a text the three share. */
-const ORDER: Record<string, number> = { resolve: 1, verdict: 2, merge: 3 };
+/** Where each job comes among those that check out: the nth occurrence of a text the four share. */
+const ORDER: Record<string, number> = { resolve: 1, verdict: 2, merge: 3, 'decide-again': 4 };
 const shared = (find: string, replace: string) => (yaml: string, job: string) =>
   copyWith(yaml, find, replace, ORDER[job]);
 const once = (find: string, replace: string) => (yaml: string) => copyWith(yaml, find, replace);
@@ -206,6 +200,9 @@ const MINT_STEP = '      - name: Mint the installation token, checks only\n';
 const POST_STEP = '      - name: Post the check of the verdict\n';
 const VERDICT_RIGHTS =
   '      contents: read # the checkout\n      pull-requests: read # the pull request\n      actions: read';
+
+/** The step of each job that says how the job ended. */
+const STEP_OF: Record<string, string> = { resolve: 'resolve', verdict: 'post', merge: 'merge' };
 
 const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   'checks out the head of the run that woke it': shared(
@@ -224,7 +221,7 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   ),
   'checks out the whole repository': (yaml, job) => {
     const [head = '', ...rest] = yaml.split(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/);
-    assert.equal(rest.length, 3, 'the three jobs no longer check out a part of the repository each');
+    assert.equal(rest.length, 4, 'the four jobs no longer check out a part of the repository each');
     const lists = [...yaml.matchAll(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/g)].map(([list]) => list);
     const joined = (kept: string[]): string => rest.reduce((text, part, at) => text + kept[at] + part, head);
     return joined(lists.map((list, at) => (at + 1 === ORDER[job] ? '' : list)));
@@ -235,7 +232,7 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     '          package-manager-cache: false\n      - run: npm ci\n',
   ),
   'has no time limit': (yaml, job) => {
-    const at = yaml.indexOf('    timeout-minutes: 5', yaml.indexOf(`\n  ${job}:\n`));
+    const at = yaml.indexOf('    timeout-minutes: ', yaml.indexOf(`\n  ${job}:\n`));
     return yaml.slice(0, at) + yaml.slice(yaml.indexOf('\n', at) + 1);
   },
   'may write the contents': once('contents: read # the checkout', 'contents: write # the checkout'),
@@ -320,23 +317,19 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'RUN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
   ),
   'does not say that a new run decides': once('      again: ${{ steps.merge.outputs.again }}\n', ''),
-  'starts the file of another branch': once(
-    '-f ref=main -f "inputs[run]',
-    '-f "ref=$GITHUB_REF" -f "inputs[run]',
-  ),
-  'starts another file': once('pipeline-after-merge.yml/dispatches', 'gate-push.yml/dispatches'),
-  'takes the number unchecked': once(`          printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'\n`, ''),
-  'gives its own number': once(
-    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
-    'SOURCE_RUN: ${{ github.run_id }}',
-  ),
-  'loses the number that a run before it was given': once(
-    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
-    'SOURCE_RUN: ${{ github.event.workflow_run.id }}',
+  'does not say that it refuses': (yaml, job) =>
+    copyWith(yaml, `      settled: \${{ steps.${STEP_OF[job]}.outputs.settled }}\n`, ''),
+  'says that it refuses whatever stopped it': (yaml, job) =>
+    copyWith(yaml, `settled: \${{ steps.${STEP_OF[job]}.outputs.settled }}`, "settled: 'true'"),
+  'is not told what the jobs came to': once('          NEEDS: ${{ toJSON(needs) }}\n', ''),
+  'is told of one job alone': once('toJSON(needs)', 'toJSON(needs.merge)'),
+  'starts nothing': once(
+    'actions: write # the start of the new run',
+    'actions: read # the start of the new run',
   ),
   'may merge too': once(
-    '    permissions:\n      actions: write\n    steps:\n      - name: Start a new run',
-    '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Start a new run',
+    'contents: read # the checkout\n      actions: write # the start',
+    'contents: write # the checkout\n      actions: write # the start',
   ),
   'reads no review': (yaml) =>
     copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
@@ -398,8 +391,9 @@ async function after(workflow: string, row: Record<string, string>): Promise<str
     const [name, result] = word.split(':') as [string, string];
     kept[name] = ends(name, result);
   }
+  const last = Object.fromEntries((row['a later job ends'] ?? '').split(' ').map((word) => word.split(':')));
   const { ran } = await chain(workflow, { run_attempt: row['attempt'] }, kept, (name) =>
-    ends(name, name === 'verdict' ? row['verdict ends'] || 'success' : 'success'),
+    ends(name, (name === 'verdict' ? row['verdict ends'] : (last[name] as string | undefined)) || 'success'),
   );
   return ran.join(' ') || 'none';
 }
@@ -460,10 +454,26 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     "  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && needs.merge.result == 'success'\n      && needs.merge.outputs.pr_number",
     "  close-issues:\n    needs: resolve\n    if: >-\n      !cancelled()\n      && needs.resolve.result == 'success'\n      && needs.resolve.outputs.pr_number",
   ),
-  'whose decide-again runs after any merge': once("\n      && needs.merge.outputs.again == 'true'", ''),
-  'whose decide-again follows the resolver': once(
+  'whose decide-again leaves a merge that asks for it': once(
+    "(needs.merge.outputs.again == 'true'\n        || ",
+    '(',
+  ),
+  'whose decide-again leaves a job that failed': once("\n        || contains(needs.*.result, 'failure')", ''),
+  'whose decide-again leaves a job without a machine': once(
+    "\n        || contains(needs.*.result, 'cancelled')",
+    '',
+  ),
+  'whose decide-again runs after a job skipped': once(
+    "contains(needs.*.result, 'cancelled')",
+    "contains(needs.*.result, 'skipped')",
+  ),
+  'whose decide-again follows the merge alone': once(
+    '  decide-again:\n    needs: [resolve, verdict, merge, test, close-issues]\n',
     '  decide-again:\n    needs: merge\n',
-    '  decide-again:\n    needs: resolve\n',
+  ),
+  'whose decide-again has no function of status': once(
+    '    needs: [resolve, verdict, merge, test, close-issues]\n    if: >-\n      !cancelled()\n      && ',
+    '    needs: [resolve, verdict, merge, test, close-issues]\n    if: >-\n      ',
   ),
   'whose test has no function of status': once(
     '  test:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
@@ -544,24 +554,26 @@ When(
   },
 );
 
-/** The last word of the last program that ran: its error, or the last line of its log. */
+/** The last word of the last program that decided: its error, or the last line of its log. */
 const lastWord = ({ programs }: Played): string => {
-  const last = Object.values(programs).at(-1);
+  const { 'decide-again': _after, ...deciding } = programs;
+  const last = Object.values(deciding).at(-1);
   return last?.stderr.at(-1) ?? last?.stdout.at(-1) ?? '';
 };
 
 Then(
-  'it posts {string}, merges {string}, runs the jobs {string} and ends saying {string}',
-  function (posts: string, merges: string, jobs: string, says: string) {
+  'it posts {string}, merges {string}, runs the jobs {string}, starts {string} and ends saying {string}',
+  function (posts: string, merges: string, jobs: string, starts: string, says: string) {
     const played = stored<Played>(this, 'played');
     assert.deepEqual(
       {
         posts: postedBy(played),
         merges: mergedBy(played) ? 'yes' : 'no',
         jobs: played.ran.join(' '),
+        starts: startedBy(played),
         says: lastWord(played),
       },
-      { posts, merges, jobs, says },
+      { posts, merges, jobs, starts, says },
     );
   },
 );

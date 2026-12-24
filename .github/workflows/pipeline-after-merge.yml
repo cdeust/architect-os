@@ -28,6 +28,10 @@ name: Pipeline after merge
 # from main as it is now, with the number of the run that woke this one. It decides, posts its check and merges as any
 # other. A merge that only changed something else starts none.
 #
+# It starts one too when GitHub did not answer a job, or gave it no machine: a 502 on one read left an approved head
+# without its merge (docs/design/journal/445.md). A program that refuses for what it read says so, in the output `settled`:
+# that one is red, and a new run would come to the same.
+#
 # The programs are tools/workflow-programs, one source for what they share, run by plain Node from a checkout of
 # `github.sha`: for a workflow_run, the commit of main GitHub serves this file from. No job runs a file of a pull request.
 # They take the decisions of rattle/gate_admission from its table, rattle/tables/gate_admission.tsv, of that same commit.
@@ -40,10 +44,9 @@ name: Pipeline after merge
 # reviews of the head again just before they act, and act only while that review is still the latest verdict.
 #
 # A re-run posts nothing and merges nothing: it replays the file of its first attempt with the key, and a re-run of
-# failed jobs keeps the outputs of the jobs it does not run (docs.github.com, "Re-running workflows and jobs"). It only
-# passes on to `test` the commit an earlier attempt merged; on any other decision its job `merge` is red and says what
-# to do (docs/design/journal/416.md). What judges a head again is a new run of this file: a new completion of its gate
-# or of its review, or an approval.
+# failed jobs keeps the outputs of the jobs it does not run (docs.github.com, "Re-running workflows and jobs"). Its job
+# `merge` asks for a new run instead, which reads everything again, and finds what an earlier attempt merged
+# (docs/design/journal/416.md, 445.md).
 #
 # The review, the gate and the owner's approval come in any order: each completion wakes it (ADR-1127), the approval by
 # the notice of owner-approval.yml, a file of the pull request that is believed for its head commit alone. Every
@@ -65,6 +68,10 @@ on:
         description: The number of a completed run of the gate, of the review or of the notice of an approval
         type: string
         required: true
+      since:
+        description: When the trouble began for which `decide-again` starts this run, in milliseconds; a person leaves it empty
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -98,6 +105,7 @@ jobs:
       proved_surface: ${{ steps.resolve.outputs.proved_surface }}
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
+      settled: ${{ steps.resolve.outputs.settled }}
     steps:
       # The programs of this commit of main, the one GitHub serves this file from, on a re-run too: never a file of the
       # pull request. Only that directory, with no credentials left on the disk and no install: Node's built-ins alone.
@@ -144,6 +152,7 @@ jobs:
     # Written only once the check is posted: a stale decision posts nothing, and merges nothing either.
     outputs:
       posted: ${{ steps.post.outputs.posted }}
+      settled: ${{ steps.post.outputs.settled }}
     steps:
       - name: Checkout the programs of the merge chain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -185,11 +194,10 @@ jobs:
   # The merge: once the check of an approval is posted and nothing the resolver read makes the merge wait, or, for a pull
   # request already merged, to pass on what the resolver confirmed. The program merges on a first attempt only, which it
   # reads from the runner (GITHUB_RUN_ATTEMPT). It runs on a re-run all the same, whatever job failed before and whatever
-  # was decided: when the attempt before merged, then failed, its commit is passed on to `test`; otherwise the job is
-  # red. Skipped, as `verdict` is on a re-run, it would end the run green with no check posted and no merge. A wait
-  # decided nothing and stays green: what is missing starts its own run. A pull request already merged is passed on at
-  # any attempt, so that a re-run of a red `test` dispatches the gate on its commit again. A hold a person put (a title,
-  # a label) or a closed pull request does not wait: this job reads it, merges nothing and is red.
+  # was decided, to ask for a new run. Skipped, as `verdict` is on a re-run, it would end the run green with no check
+  # posted and no merge. A wait decided nothing and stays green: what is missing starts its own run. A pull request already
+  # merged is passed on at any attempt, so that a re-run of a red `test` dispatches the gate on its commit again. A hold a
+  # person put (a title, a label) or a closed pull request does not wait: this job reads it, merges nothing and is red.
   merge:
     needs: [resolve, verdict]
     if: >-
@@ -201,8 +209,8 @@ jobs:
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
     # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
     # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
-    # a hundred wait. A job that was cancelled here merged nothing, and its re-run merges nothing: a new run of this file
-    # does (a new completion of the gate or of the review, or an approval). source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
+    # a hundred wait. A job that was cancelled here merged nothing, and `decide-again` starts a new run.
+    # source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
     concurrency:
       group: merge-into-main
       queue: max
@@ -220,6 +228,7 @@ jobs:
       run_tests: ${{ steps.merge.outputs.run_tests }}
       pr_number: ${{ steps.merge.outputs.pr_number }}
       again: ${{ steps.merge.outputs.again }}
+      settled: ${{ steps.merge.outputs.settled }}
     steps:
       - name: Checkout the programs of the merge chain
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -263,30 +272,6 @@ jobs:
           TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
           RUN_TESTS: ${{ needs.resolve.outputs.run_tests }}
         run: node tools/workflow-programs/src/cli.ts merge
-
-  # The turn of this merge came after another one changed what decides (docs/design/journal/430.md). The new run is given
-  # the run that woke this one, and nothing that this one decided. Each such run comes from a change of what decides on
-  # main while a merge waited, so there are no more of them than of those changes. One REST call, as in `test`, and one
-  # permission.
-  decide-again:
-    needs: merge
-    if: >-
-      !cancelled()
-      && needs.merge.result == 'success'
-      && needs.merge.outputs.again == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; one API call.
-    permissions:
-      actions: write
-    steps:
-      - name: Start a new run of this file, as main has it now
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline-after-merge.yml/dispatches" -f ref=main -f "inputs[run]=$SOURCE_RUN"
 
   # The test of the merge commit: a merge made with GITHUB_TOKEN starts no push run, so without this job the commit
   # that lands on main is never judged by the gate and publishes no base for the next run. It dispatches the push
@@ -465,3 +450,44 @@ jobs:
           if __name__ == "__main__":
               sys.exit(main())
           CLOSE
+
+  # A new run of this file, for one of two reasons. A job asked for it: the turn of a merge came after another one changed
+  # what decides (docs/design/journal/430.md), or a re-run cannot decide. Or a job is lost: it stopped without the output
+  # `settled`, for want of an answer of GitHub, of a machine, or of a step before its program (docs/design/journal/445.md).
+  # Nothing else wakes the chain for that head: the review, the gate and the approval are done. The new run is given the
+  # run that woke this one, and nothing that this one decided. The first kind waits for nothing. The second waits as long as
+  # the trouble already lasts, for an hour of it. Past it, or when this job is lost itself, it is red, and job-retry.yml runs it again.
+  decide-again:
+    needs: [resolve, verdict, merge, test, close-issues]
+    if: >-
+      !cancelled()
+      && (needs.merge.outputs.again == 'true'
+        || contains(needs.*.result, 'failure')
+        || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150 # source: job-time-limits.feature; its waits, two hours at most, and the calls between them.
+    permissions:
+      contents: read # the checkout
+      actions: write # the start of the new run
+    steps:
+      - name: Checkout the programs of the merge chain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /.nvmrc
+            /rattle/tables/
+            /tools/workflow-programs/
+          sparse-checkout-cone-mode: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Start a new run of this file, as main has it then
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: node tools/workflow-programs/src/cli.ts again

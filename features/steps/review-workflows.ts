@@ -45,9 +45,9 @@ function assertAfterMerge(workflow: string): void {
       ['resolve', undefined],
       ['verdict', 'resolve'],
       ['merge', ['resolve', 'verdict']],
-      ['decide-again', 'merge'],
       ['test', 'merge'],
       ['close-issues', 'merge'],
+      ['decide-again', ['resolve', 'verdict', 'merge', 'test', 'close-issues']],
     ],
     'the jobs of the chain do not follow one another as decided',
   );
@@ -440,7 +440,7 @@ Then(
     assert.ok(mergedBy(played), 'the chain asked for no merge');
     assert.deepEqual(played.done['merge'], {
       result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: 'true', pr_number: '7', again: '' },
+      outputs: { tested_sha: MERGED, run_tests: 'true', pr_number: '7', again: '', settled: '' },
     });
     assert.ok(played.ran.includes('test'), 'the job test did not run');
   },
@@ -452,7 +452,7 @@ Then(
     const played = stored<Played>(this, 'played');
     assert.deepEqual(played.done['merge'], {
       result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: wanted, pr_number: '7', again: '' },
+      outputs: { tested_sha: MERGED, run_tests: wanted, pr_number: '7', again: '', settled: '' },
     });
     assert.deepEqual([played.ran.includes('test'), mergedBy(played)], [wanted === 'true', false]);
   },

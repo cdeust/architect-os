@@ -190,6 +190,16 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   'a review receipt refused': (s) => {
     s.receipts[REVIEW_PREDICATE] = { '(refusal)': 'gh attestation verify refused the receipt' };
   },
+  'a review receipt that did not come': (s) => {
+    s.receipts[REVIEW_PREDICATE] = { '(lost)': 'the words of the network' };
+  },
+  'a review receipt required that did not come': (s) => {
+    s.reviewRequired = true;
+    s.receipts[REVIEW_PREDICATE] = { '(lost)': 'the words of the network' };
+  },
+  'a gate receipt that did not come': (s) => {
+    s.receipts[GATE_PREDICATE] = { '(lost)': 'the words of the network' };
+  },
   'a review receipt that disagrees': (s) => {
     s.receipts[REVIEW_PREDICATE] = [
       reviewReceipt({ verdict: 'block', severity: { blocker: 2, note: 3 }, codex: null }),

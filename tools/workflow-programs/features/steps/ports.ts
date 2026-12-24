@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DataTable } from '@cucumber/cucumber';
 import type { AttestationVerifier, Decide, Forge } from '../../src/domain/ports.js';
-import { ShapeError } from '../../src/domain/refusal.js';
+import { LostAnswer, ShapeError } from '../../src/domain/refusal.js';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { GhAttestation } from '../../src/infrastructure/gh-attestation.js';
 import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
 import { memoryDecisions } from '../../src/infrastructure/memory-decisions.js';
 import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
-import { RestForge } from '../../src/infrastructure/rest-forge.js';
+import { type Fetch, RestForge } from '../../src/infrastructure/rest-forge.js';
+import { decide } from './fixtures.js';
 import { Given, Then, When, cell, kept, scratchDirectory, type ProgramsWorld } from './support.js';
 
 const FAKE_GH = fileURLToPath(new URL('../../fixtures/fake-gh.mjs', import.meta.url));
@@ -24,12 +25,19 @@ interface Asked {
   body?: string;
 }
 
-/** The answer of one call of a contract scenario: what the call returned, or the words it was refused with. */
+/** What the stand-in for gh recorded of a verification: its arguments, the files among them and their texts. */
+interface Given {
+  argv: string[];
+  files: string[];
+  texts: string[];
+}
+
+/** The answer of one call of a contract scenario: what the call returned, or the words it was refused or lost with. */
 async function settle(call: () => Promise<unknown>): Promise<string> {
   try {
     return JSON.stringify(await call());
   } catch (error) {
-    return `refused: ${(error as Error).message}`;
+    return `${error instanceof LostAnswer ? 'lost' : 'refused'}: ${(error as Error).message}`;
   }
 }
 
@@ -119,20 +127,43 @@ Given(
       return;
     }
     assert.equal(adapter, 'rest');
-    this.state['forge'] = new RestForge('t0ken', (url, init) => {
+    const fetcher: Fetch = (url, init) => {
       asked.push({
         url,
         method: init.method,
         headers: init.headers as Record<string, string>,
         ...(init.body === undefined ? {} : { body: init.body as string }),
       });
-      return Promise.resolve(new Response(cell(body), { status }));
-    });
+      // The body of an answer without content is null: Response refuses any other.
+      return Promise.resolve(new Response(status === 204 ? null : cell(body), { status }));
+    };
+    this.state['forge'] = new RestForge('t0ken', fetcher, decide);
   },
 );
 
+Given(
+  'the REST forge answers with {int}, the headers {string} and the body {string}',
+  function (this: ProgramsWorld, status: number, headers: string, body: string) {
+    const given = Object.fromEntries(
+      cell(headers)
+        .split(', ')
+        .filter(Boolean)
+        .map((header) => header.split(': ') as [string, string]),
+    );
+    const answer = (): Promise<Response> =>
+      Promise.resolve(new Response(cell(body), { status, headers: given }));
+    this.state['forge'] = new RestForge('t0ken', answer, decide);
+  },
+);
+
+Given('the REST forge whose answer breaks off', function (this: ProgramsWorld) {
+  const broken = new ReadableStream({ start: (stream) => stream.error(new Error('t0ken')) });
+  this.state['forge'] = new RestForge('t0ken', () => Promise.resolve(new Response(broken)), decide);
+});
+
 Given('the REST forge whose fetch rejects', function (this: ProgramsWorld) {
-  this.state['forge'] = new RestForge('t0ken', () => Promise.reject(new TypeError('fetch failed t0ken')));
+  const fetcher: Fetch = () => Promise.reject(new TypeError('fetch failed t0ken'));
+  this.state['forge'] = new RestForge('t0ken', fetcher, decide);
 });
 
 Given(
@@ -194,13 +225,33 @@ Given(
       const answers: Record<string, unknown> =
         mode === 'exit'
           ? {}
-          : { 'the type': mode === '(refusal)' ? { '(refusal)': 'the words' } : JSON.parse(mode.slice(5)) };
+          : { 'the type': mode.startsWith('(') ? { [mode]: 'the words' } : JSON.parse(mode.slice(5)) };
       this.state['verifier'] = new MemoryAttestation(answers);
       return;
     }
     const command: [string, ...string[]] =
       adapter === 'gh' ? [process.execPath, FAKE_GH, record, mode] : [join(directory, 'no such program')];
-    this.state['verifier'] = new GhAttestation(command, 'o/r', mode === 'sleep' ? 300 : 30_000);
+    const hangs = ['sleep', 'silent'].includes(mode);
+    this.state['verifier'] = new GhAttestation(command, 'o/r', hangs ? 300 : 30_000, attestations(this));
+  },
+);
+
+/** The attestations of the subject `{"run_id":50}`, as GitHub lists them, and the forge that is asked for them. */
+const OF_SUBJECT =
+  'GET /repos/o/r/attestations/sha256:e3a5d4b1db35bb31429e315a74432d694ce3648311ad5152ac14c31afa421908?per_page=100&predicate_type=the%20type';
+function attestations(world: ProgramsWorld): MemoryForge {
+  const answer = world.state['attestations'] ?? {
+    attestations: [{ bundle: { a: 1 } }, { bundle: { b: 2 } }],
+  };
+  const forge = new MemoryForge({ [OF_SUBJECT]: answer });
+  world.state['asked for'] = forge;
+  return forge;
+}
+
+Given(
+  'GitHub answers the attestations of the subject with {string}',
+  function (this: ProgramsWorld, answer: string) {
+    this.state['attestations'] = JSON.parse(answer) as unknown;
   },
 );
 
@@ -213,27 +264,31 @@ Then('the verifier answers {string}', function (this: ProgramsWorld, expected: s
   assert.equal(kept<string>(this, 'answer'), expected);
 });
 
-Then(
-  'gh was given the subject {string} in a file removed after it, with the arguments:',
-  function (this: ProgramsWorld, subject: string, table: DataTable) {
-    const given = JSON.parse(readFileSync(kept<string>(this, 'record'), 'utf8')) as {
-      argv: string[];
-      subject: string;
-      path: string;
-    };
-    assert.equal(given.subject, subject);
-    assert.equal(
-      dirname(dirname(given.path)),
-      tmpdir(),
-      'the subject file is outside the temporary directory',
-    );
-    assert.equal(existsSync(given.path), false, 'the subject file is left on the runner');
-    assert.deepEqual(
-      given.argv.map((argument) => (argument === given.path ? '<subject file>' : argument)),
-      table.raw().map((row) => row[0]),
-    );
-  },
-);
+Then('gh was given these files, all removed after it:', function (this: ProgramsWorld, table: DataTable) {
+  const given = JSON.parse(readFileSync(kept<string>(this, 'record'), 'utf8')) as Given;
+  assert.deepEqual(
+    given.files.map((file, index) => [basename(file), given.texts[index]]),
+    table.raw().map(([name, text]) => [name, cell(text as string)]),
+  );
+  for (const file of given.files) {
+    assert.equal(dirname(dirname(file)), tmpdir(), `${file} is outside the temporary directory`);
+    assert.equal(existsSync(file), false, `${file} is left on the runner`);
+  }
+});
+
+Then('gh was given the arguments {string}', function (this: ProgramsWorld, expected: string) {
+  const { argv, files } = JSON.parse(readFileSync(kept<string>(this, 'record'), 'utf8')) as Given;
+  const words = argv.map((argument) => (files.includes(argument) ? `<${basename(argument)}>` : argument));
+  assert.equal(words.join(' '), expected);
+});
+
+Then('GitHub was asked {string}', function (this: ProgramsWorld, expected: string) {
+  const { calls } = kept<MemoryForge>(this, 'asked for');
+  assert.deepEqual(
+    calls.map(([method, path]) => `${method} ${path}`),
+    [expected],
+  );
+});
 
 Then('the memory verifier recorded the subject {string}', function (this: ProgramsWorld, subject: string) {
   assert.deepEqual(kept<MemoryAttestation>(this, 'verifier').calls, [[subject, 'the identity', 'the type']]);

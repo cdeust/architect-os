@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run again the jobs that stopped for want of the model, of time, or of a machine.
+"""Run again the jobs that stopped for want of an answer, of time, or of a machine.
 
 Runs from the checkout of the default branch's commit, in job-retry.yml. A session ends without an
 answer when the account has reached its limit or the API is overloaded: nothing is wrong with the work, and nothing else
@@ -27,6 +27,11 @@ one: so the jobs that start again start together when each other one passed, or 
 next. This holds for the runs of the default branch and for those of a pull request that
 is open on that head, a fork's too: nothing of its author decides here.
 
+The merge chain starts a new run of itself when one of its jobs lost an answer of GitHub (pipeline-after-merge.yml,
+docs/design/journal/445.md). So of a run of that file this program reads the job that does so and no other
+(RESTARTERS): it asks GitHub and does nothing else, so what stopped it is an answer that did not come. It starts again as
+a job that the model did not answer does.
+
 What a job came to, why a run starts again, when, and what is asked for it are proved decisions (rattle/job_retry,
 docs/design/journal/426.md): this program reads the facts, and the answers from the table it printed.
 
@@ -53,7 +58,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
@@ -92,12 +96,15 @@ AGGREGATES = {
     "gate / gate-linux": "Require all producers",
     "Add the replays to the branch": "Require that the branch owes nothing",
 }
+# The files whose runs start themselves again, with the job that does it.
+RESTARTERS = {".github/workflows/pipeline-after-merge.yml": "decide-again"}
 # What is said of a run, by the cause for which it starts again.
 CAUSES = {
     "machine": "GitHub gave a job no machine",
     "time": "a stage is longer than a job",
     "model": "the model did not answer",
 }
+UNANSWERED = "GitHub did not answer"
 # Which runs a sweep reads: those of the default branch, and those of the pull requests.
 MAIN_RUNS = {"branch": runs_module.MAIN}
 PULL_RUNS = {"event": "pull_request"}
@@ -203,6 +210,7 @@ def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
     annotations (run 51194495549, attempts 1 and 2, read on 23 December 2026). The original has them.
     """
     every = cache(lambda: jobs_of(gh, repo, run, "all"))
+    restarter = RESTARTERS.get(run["path"])
     same = ("name", "completed_at", "conclusion")
 
     def kind(job: Record) -> str:
@@ -213,6 +221,9 @@ def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
                 return found
             originals = [one for one in every() if one["id"] != job["id"] and all(one[key] == job[key] for key in same)]
             return [note for one in originals for note in notes_of(gh, repo, one)]
+
+        # A job that its own run starts again is none of this program's: nothing it says is a cause here.
+        mine = restarter is None or job["name"] == restarter
 
         def says(words: frozenset[str]) -> bool:
             return any(note.get("title") == FAILURE_TITLE and note.get("message") in words for note in notes())
@@ -227,9 +238,9 @@ def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
             has_no_runner=job["runner_id"] == 0,
             has_no_step=job["steps"] == 0,
             # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells them.
-            no_machine=lambda: any(str(note.get("message")).startswith(NO_MACHINE) for note in notes()),
-            says_time=lambda: says(TIME_SPENT),
-            says_unreached=lambda: says(UNREACHED),
+            no_machine=lambda: mine and any(str(note.get("message")).startswith(NO_MACHINE) for note in notes()),
+            says_time=lambda: mine and says(TIME_SPENT),
+            says_unreached=lambda: mine and (restarter is not None or says(UNREACHED)),
         )
 
     return [(kind(job), job) for job in jobs_of(gh, repo, run, "latest")]
@@ -343,10 +354,12 @@ def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str 
         step = start(gh, repo, run, again())
     else:
         step = NO_MORE if turn == "person" else f"runs again after {written(wait_end)}"
+    cause = again().cause
+    said = UNANSWERED if cause == "model" and run["path"] in RESTARTERS else CAUSES[cause]
     head = reviewed_head(run)
-    if again().cause == "model" and head is not None and run.get("path") == REVIEW:
-        set_wait(gh, repo, head, "failure" if turn == "person" else "pending", f"{CAUSES['model']}: {step}")
-    return f"run {run['id']}: {CAUSES[again().cause]}: {step}"
+    if cause == "model" and head is not None and run["path"] == REVIEW:
+        set_wait(gh, repo, head, "failure" if turn == "person" else "pending", f"{said}: {step}")
+    return f"run {run['id']}: {said}: {step}"
 
 
 def cleared(gh: Gh, repo: str, run: Record, last: datetime) -> str | None:

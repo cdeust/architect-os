@@ -1,0 +1,175 @@
+//! Whether a run of the merge chain that stopped starts a new one, decided for every combination of how its jobs ended.
+//!
+//! A job stops for what it read, and says so, or for want of an answer: of GitHub, of a machine, of the program itself.
+//! The second kind is decided again by a new run, which reads everything again.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of jobs: no unanswered question is left within the time, and no refusal is asked twice. `main` is proved to
+//! write `specs.table` and nothing else. `rattle/tables/merge_again.tsv` is that output, and `tools/workflow-programs`
+//! reads each decision from there (docs/design/journal/445.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a job of the chain came to.
+#[derive(Clone, Copy)]
+pub enum End {
+    /// It did its work, or refused for what it read: the same again would be refused again.
+    Settled,
+    /// It stopped before it could say.
+    Lost,
+}
+
+/// Whether a new run of the chain starts.
+#[derive(Clone, Copy)]
+pub enum Again {
+    Now,
+    /// After a wait as long as the trouble already lasts.
+    Later,
+    Never,
+}
+
+/// How a job of the chain ended.
+#[derive(Clone, Copy)]
+pub struct Job {
+    /// It failed, or GitHub gave it no machine or no place.
+    stopped: bool,
+    /// Its program said that it refuses for what it read.
+    refused: bool,
+}
+
+#[total]
+pub fn ending(it: Job) -> End
+    ensures { result ≡ specs.ending it }
+{
+    if it.stopped && !it.refused { End::Lost } else { End::Settled }
+}
+
+/// How the run stands once all its jobs ended.
+#[derive(Clone, Copy)]
+pub struct Chain {
+    /// One of its jobs asks for a new run.
+    asked: bool,
+    /// One of its jobs is lost.
+    lost: bool,
+    /// The time to ask again is over.
+    spent: bool,
+}
+
+#[total]
+pub fn again(it: Chain) -> Again
+    ensures { result ≡ specs.again it }
+{
+    if it.asked {
+        Again::Now
+    } else if it.lost && !it.spent {
+        Again::Later
+    } else {
+        Again::Never
+    }
+}
+
+#[total]
+fn end_name(it: End) -> &'static str
+    ensures { result.now ≡ specs.end_name it }
+{
+    match it {
+        End::Settled => "settled",
+        End::Lost => "lost",
+    }
+}
+
+#[total]
+fn again_name(it: Again) -> &'static str
+    ensures { result.now ≡ specs.again_name it }
+{
+    match it {
+        Again::Now => "now",
+        Again::Later => "later",
+        Again::Never => "never",
+    }
+}
+
+struct EndingTable;
+
+impl Decision for EndingTable {
+    ghost name = { specs.ending_section.name };
+    ghost title = { specs.ending_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.ending_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "ending\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "stopped\trefused\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        end_name(ending(Job {
+            stopped: cells[0],
+            refused: cells[1],
+        }))
+    }
+}
+
+struct AgainTable;
+
+impl Decision for AgainTable {
+    ghost name = { specs.again_section.name };
+    ghost title = { specs.again_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.again_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "again\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "asked\tlost\tspent\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        again_name(again(Chain {
+            asked: cells[0],
+            lost: cells[1],
+            spent: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<EndingTable>(&mut text);
+    push_table::<AgainTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

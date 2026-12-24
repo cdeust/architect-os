@@ -1,9 +1,10 @@
-Feature: A job that stopped for want of the model, of time or of a machine is run again, until it is done
+Feature: A job that stopped for want of an answer, of time or of a machine is run again, until it is done
   From 28 to 29 November 2026, 22 of 42 runs of the Claude review failed on the limit of their account, and nothing ran
   them again: the event of a run is past. scripts/ci_job_retry.py, started by job-retry.yml, reads the word the failed
   job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is chosen here
   (docs/design/journal/426.md). From 21 to 23 December 2026, nine runs of the gate on main were red because GitHub found
-  no macOS machine: such a job starts again at once. It runs here against a GitHub in memory.
+  no macOS machine: such a job starts again at once. The merge chain starts itself again, by its job decide-again
+  (journal/445.md): that job alone is run again here. All of it runs against a GitHub in memory.
 
   Scenario Outline: a run of <file> that says <word>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "<word>"
@@ -84,6 +85,39 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
       | a job that succeeded wrote those words                     |       |
       | a job of a closed pull request met no machine              |       |
       | a job of a pull request met no machine, under a newer head |       |
+
+  Scenario Outline: a run of the merge chain where <change>, swept at <now>
+    Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T<now>Z", the last sweep having run at "2026-12-20T<last>Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples: the job that starts the chain again is run again alone, at once without a machine, else after the wait
+      | change                                                | last     | now      | again   |
+      | its job decide-again failed                           | 01:17:00 | 02:17:00 | job 410 |
+      | its job decide-again failed                           | 00:17:00 | 01:17:00 |         |
+      | its jobs resolve and decide-again failed              | 01:17:00 | 02:17:00 | job 411 |
+      | its job decide-again failed, and merge met no machine | 01:17:00 | 02:17:00 | job 411 |
+      | its job decide-again met no machine                   | 00:17:00 | 01:17:00 | job 410 |
+      | its jobs resolve and decide-again met no machine      | 00:17:00 | 01:17:00 | job 411 |
+
+    Examples: its other jobs are left to it
+      | change                                                  | last     | now      | again |
+      | its job resolve failed and decide-again succeeded       | 01:17:00 | 02:17:00 |       |
+      | its job merge met no machine and decide-again succeeded | 00:17:00 | 01:17:00 |       |
+      | its job resolve says the model did not answer           | 01:17:00 | 02:17:00 |       |
+      | a person cancelled its job decide-again                 | 01:17:00 | 02:17:00 |       |
+
+  Scenario Outline: what is said of a run of the merge chain where <change>
+    Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T00:17:00Z"
+    Then it says "<line>"
+
+    Examples:
+      | change                              | line                                                    |
+      | its job decide-again failed         | run 41: GitHub did not answer: attempt 2 started        |
+      | its job decide-again met no machine | run 41: GitHub gave a job no machine: attempt 2 started |
 
   Scenario Outline: a run that ended in the second the last sweep began is looked at by the next one: <change>
     Given a run of "claude-review.yml" created at "2026-12-20T01:00:00Z" whose attempt 2 failed at "2026-12-20T01:17:00Z", saying "RATE_LIMIT"
@@ -183,7 +217,7 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
 
   Scenario: job-retry.yml runs from main, when a run it may start again ends and on its schedule, with the permissions it names
     Then the retry workflow runs from main alone, with the permissions it names
-    And it listens to every workflow that runs a session or asks for a macOS machine, and to no other
+    And it listens to every workflow that runs a session, asks for a macOS machine or starts itself again, and to no other
 
   Scenario Outline: a run that ended in <conclusion> at attempt <attempt> <wakes> the retry
     Then a run that ended in "<conclusion>" at attempt <attempt> "<wakes>" the retry

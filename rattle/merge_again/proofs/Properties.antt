@@ -1,0 +1,57 @@
+-- What the merge chain rests on. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.merge_again.specs use again, ending, has_lost, is_lost
+from Rattle.merge_again.types use Chain, Job, Later, Lost, Never, Now, Settled
+from Rattle.row_rules.specs use Somewhere
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List, []
+from std.Path use refl, ◌≡◌
+
+-- A job is lost exactly when it stopped and did not say why.
+pub lost_stopped_unsaid : (it : Job)
+    → ending it ≡ Lost
+    → (it.stopped ≡ true) × (it.refused ≡ false)
+lost_stopped_unsaid it is = grind_qf
+
+pub stopped_unsaid_is_lost : (it : Job)
+    → it.stopped ≡ true
+    → it.refused ≡ false
+    → ending it ≡ Lost
+stopped_unsaid_is_lost it stopped unsaid = grind_qf
+
+-- Over any number of jobs: the run has a lost one exactly when one of them is.
+pub found_is_some_job : (jobs : List Job) → has_lost jobs ≡ true → Somewhere is_lost jobs
+found_is_some_job jobs is = found_somewhere is_lost jobs is
+
+pub some_job_is_found : (jobs : List Job) → Somewhere is_lost jobs → has_lost jobs ≡ true
+some_job_is_found jobs somewhere = somewhere_is_found is_lost jobs somewhere
+
+pub without_a_job_none_is_lost : has_lost [] ≡ false
+without_a_job_none_is_lost = refl
+
+-- A new run starts at once exactly when a job asks for it.
+pub now_was_asked : (it : Chain) → again it ≡ Now → it.asked ≡ true
+now_was_asked it is = grind_qf
+
+pub asked_is_now : (it : Chain) → it.asked ≡ true → again it ≡ Now
+asked_is_now it asked = grind_qf
+
+-- Within the time, no lost job is left without a new run.
+pub lost_in_time_is_later : (it : Chain)
+    → it.asked ≡ false
+    → it.lost ≡ true
+    → it.spent ≡ false
+    → again it ≡ Later
+lost_in_time_is_later it asked lost spent = grind_qf
+
+-- It ends: once the time is over, only a job that asks starts one.
+pub later_is_in_time : (it : Chain) → again it ≡ Later → (it.lost ≡ true) × (it.spent ≡ false)
+later_is_in_time it is = grind_qf
+
+pub spent_is_never : (it : Chain) → it.asked ≡ false → it.spent ≡ true → again it ≡ Never
+spent_is_never it asked spent = grind_qf
+
+-- A run whose jobs all said what they came to is left as it is.
+pub settled_is_never : (it : Chain) → it.asked ≡ false → it.lost ≡ false → again it ≡ Never
+settled_is_never it asked lost = grind_qf

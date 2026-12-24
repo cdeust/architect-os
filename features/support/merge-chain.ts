@@ -16,7 +16,8 @@ import { runProgram } from '../../tools/workflow-programs/src/main.js';
  * The merge chain of pipeline-after-merge.yml, played on the host (docs/design/journal/407.md): the conditions of its
  * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program a job starts
  * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. The jobs that
- * start no program (`decide-again`, `test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
+ * start no program (`test`, `close-issues`) are played as ending in success. The clock moves only when a program waits.
+ * Nothing reaches GitHub.
  */
 export interface Step {
   id?: string;
@@ -58,10 +59,12 @@ export function copyWith(yaml: string, find: string, replace: string, occurrence
 
 /**
  * The words a condition of these jobs may hold: `!cancelled()`, a path of `github`, the result or an output of a job
- * it needs, a quoted text, a number, `==`, `!=`, `&&`, `||` and brackets. Any other word is refused, not guessed.
+ * it needs, whether one of those jobs ended in a result, a quoted text, a number, `==`, `!=`, `&&`, `||` and brackets.
+ * Any other word is refused, not guessed.
  */
+const ONE_ENDED = /^contains\(needs\.\*\.result, '([a-z]+)'\)$/;
 const WORD =
-  /\s+|!cancelled\(\)|github(?:\.[a-z_]+)+|needs\.[a-z-]+\.(?:result|outputs\.[a-z_]+)|'[^']*'|\d+|==|!=|&&|\|\||[()]/y;
+  /\s+|!cancelled\(\)|contains\(needs\.\*\.result, '[a-z]+'\)|github(?:\.[a-z_]+)+|needs\.[a-z-]+\.(?:result|outputs\.[a-z_]+)|'[^']*'|\d+|==|!=|&&|\|\||[()]/y;
 
 const needsOf = (job: Job | undefined): string[] =>
   typeof job?.needs === 'string' ? [job.needs] : (job?.needs ?? []);
@@ -93,7 +96,10 @@ function holds(condition: string, needs: readonly string[], github: unknown, don
     );
     if (/^\s+$/.test(word)) js += ' ';
     else if (word === '!cancelled()') js += 'true';
-    else if (word.startsWith('github.')) {
+    else if (word.startsWith('contains(')) {
+      const result = ONE_ENDED.exec(word)?.[1];
+      js += String(needs.some((name) => done[name]?.result === result));
+    } else if (word.startsWith('github.')) {
       js += JSON.stringify(atPath(github, word.split('.').slice(1)) ?? '');
     } else if (word.startsWith('needs.')) {
       const [, needed, kind, output] = word.split('.') as [string, string, string, string?];
@@ -159,6 +165,8 @@ export interface Ran {
   writes: { token: string; call: string; body: unknown }[];
   /** `[subject, identity, predicate type]` of each verification. */
   verified: [string, string, string][];
+  /** How long the program waited, each time, in minutes. */
+  waits: number[];
 }
 
 export interface Given {
@@ -183,7 +191,17 @@ export async function runNamed(
   environment: Record<string, string | undefined>,
   given: Given = {},
 ): Promise<Ran> {
-  const ran: Ran = { code: -1, stdout: [], stderr: [], outputs: '', calls: [], writes: [], verified: [] };
+  const ran: Ran = {
+    code: -1,
+    stdout: [],
+    stderr: [],
+    outputs: '',
+    calls: [],
+    writes: [],
+    verified: [],
+    waits: [],
+  };
+  let now = Date.UTC(2026, 11, 24);
   const forge = new MemoryForge(scenario.answers);
   const attestation = new MemoryAttestation(scenario.receipts);
   // GitHub gives the pull request as merged once it answered the merge.
@@ -214,6 +232,12 @@ export async function runNamed(
     append: (_path, text) => (ran.outputs += text),
     stdout: (line) => ran.stdout.push(line),
     stderr: (line) => ran.stderr.push(line),
+    clock: () => now,
+    wait: (ms) => {
+      ran.waits.push(ms / 60_000);
+      now += ms;
+      return Promise.resolve();
+    },
     policy: { ...RECEIPT_POLICY, ...given.policy },
   });
   return ran;
@@ -227,9 +251,12 @@ const outputsOf = (text: string): Record<string, string> =>
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   );
 
+/** What GitHub gives a job of the jobs it needs, as the text of one variable. */
+const ALL_NEEDS = 'toJSON(needs)';
+
 /** The value of `${{ path }}`, for the paths these jobs read; the text itself when it holds no expression. */
 function expression(text: string, read: (path: string) => string | undefined): string {
-  const path = /^\$\{\{ ([a-z_.-]+) \}\}$/i.exec(text)?.[1];
+  const path = /^\$\{\{ ([a-z_.-]+|toJSON\(needs\)) \}\}$/i.exec(text)?.[1];
   if (path === undefined) {
     assert.ok(!text.includes('${{'), `an expression this scenario cannot read: ${text}`);
     return text;
@@ -291,6 +318,8 @@ export async function play(
         : {};
     const read = (path: string): string | undefined => {
       if (path === 'github.token') return 'job-token';
+      if (path === ALL_NEEDS)
+        return JSON.stringify(Object.fromEntries(needsOf(job).map((needed) => [needed, results[needed]])));
       const [, step, output] = STEP_OUTPUT.exec(path) ?? [];
       if (step !== undefined)
         return step in stepOutputs ? (stepOutputs[step]?.[output as string] ?? '') : undefined;
@@ -314,10 +343,13 @@ export async function play(
   return { ran, done, programs };
 }
 
+/** The start of a new run of the chain. */
+export const NEW_RUN = 'POST /repos/o/r/actions/workflows/pipeline-after-merge.yml/dispatches';
+
 /** The conclusions the chain posted on the head, with the token of the App alone, or `nothing`. */
 export function postedBy({ programs }: Played): string {
   const writes = Object.values(programs).flatMap((ran) => ran.writes);
-  const posts = writes.filter(({ call }) => call.startsWith('POST '));
+  const posts = writes.filter(({ call }) => call.startsWith('POST ') && call !== NEW_RUN);
   for (const post of posts) {
     assert.equal(`${post.token} ${post.call}`, 'app-token POST /repos/o/r/check-runs');
     assert.equal((post.body as { head_sha: string }).head_sha, HEAD);
@@ -339,6 +371,18 @@ export function mergedBy({ programs }: Played): boolean {
     },
   ]);
   return true;
+}
+
+/** The new run that the chain started: its number and the wait before it, or `none`. One at most, on the file of main. */
+export function startedBy({ programs }: Played): string {
+  const starts = Object.values(programs).flatMap(({ writes, waits }) =>
+    writes.filter(({ call }) => call === NEW_RUN).map(({ token, body }) => ({ token, body, waits })),
+  );
+  const [start, ...others] = starts;
+  if (start === undefined) return 'none';
+  const { ref, inputs } = start.body as { ref: string; inputs: { run: string } };
+  assert.deepEqual([start.token, ref, others], ['job-token', 'main', []]);
+  return `run ${inputs.run} ${start.waits.length === 0 ? 'at once' : `after ${start.waits.join(' and ')} min`}`;
 }
 
 /** What a verification of a receipt answers in a scenario; `raw` is the JSON gh printed, `crash` a failure of its own. */

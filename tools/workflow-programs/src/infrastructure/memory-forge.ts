@@ -1,9 +1,10 @@
 // The Forge in memory: answers keyed by `METHOD path`, each call recorded as `[method, path, body]`. An answer
-// `{ "(http status)": n }` is the refusal the REST adapter gives for that status; `{ "(in turn)": [a, b] }` answers a
-// at the first call of its key, b at the next and every later one; a call it does not answer fails.
+// `{ "(http status)": n }` is the refusal the REST adapter gives for that status, a lost answer from 500 on;
+// `{ "(in turn)": [a, b] }` answers a at the first call of its key, b at the next and every later one; a call it does not
+// answer fails.
 import { isRecord } from '#workflow-programs/domain/json.js';
-import type { Forge } from '#workflow-programs/domain/ports.js';
-import { PostMergeError } from '#workflow-programs/domain/refusal.js';
+import type { Forge, Method } from '#workflow-programs/domain/ports.js';
+import { LostAnswer, PostMergeError } from '#workflow-programs/domain/refusal.js';
 
 export type Call = readonly [method: string, path: string, body: unknown];
 
@@ -16,16 +17,16 @@ export class MemoryForge implements Forge {
     this.#answers = new Map(Object.entries(answers));
   }
 
-  request(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<unknown> {
+  request(method: Method, path: string, body?: unknown): Promise<unknown> {
     this.calls.push([method, path, body ?? null]);
     const key = `${method} ${path}`;
     if (!this.#answers.has(key))
       return Promise.reject(new PostMergeError(`the forge in memory answers no ${key}`));
     const answer = this.#inTurn(key, this.#answers.get(key));
     if (isRecord(answer) && Object.hasOwn(answer, '(http status)')) {
-      return Promise.reject(
-        new PostMergeError(`GitHub ${method} ${path}: HTTP ${String(answer['(http status)'])}`),
-      );
+      const status = answer['(http status)'] as number;
+      const said = `GitHub ${method} ${path}: HTTP ${status}`;
+      return Promise.reject(status >= 500 ? new LostAnswer(said) : new PostMergeError(said));
     }
     return Promise.resolve(structuredClone(answer));
   }

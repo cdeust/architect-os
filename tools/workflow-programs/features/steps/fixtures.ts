@@ -2,15 +2,17 @@
 // review run (12) that approves it, one gate run (50) of that head with its two jobs and its receipt, and the approval of
 // that head by the owner, `o`. Each case of a feature is the base answer with one change, named in its Examples (cases.ts). The
 // words are written here as GitHub writes them, never imported from the tool: a scenario that read them from src would
-// judge a mutant with its own words. The decisions alone are read from the committed table, which rattle/prove.sh holds
-// against its proved program.
+// judge a mutant with its own words. The decisions alone are read from the committed tables, which rattle/prove.sh holds
+// against their proved programs.
 
 import { readFileSync } from 'node:fs';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import type { Decide } from '../../src/domain/ports.js';
 
-const TABLE = new URL('../../../../rattle/tables/gate_admission.tsv', import.meta.url);
-export const decide: Decide = decisionsOf(() => readFileSync(TABLE, 'utf8'));
+const TABLES = ['gate_admission', 'github_wait', 'merge_again'].map(
+  (name) => new URL(`../../../../rattle/tables/${name}.tsv`, import.meta.url),
+);
+export const decide: Decide = decisionsOf(() => TABLES.map((table) => readFileSync(table, 'utf8')).join(''));
 
 export type Json = Record<string, unknown>;
 
@@ -235,6 +237,7 @@ export function baseScenario(): Scenario {
       [GATE_LIST]: { workflow_runs: [gateRun()] },
       [PUSH_RUNS]: { workflow_runs: [] },
       'POST /repos/o/r/check-runs': { id: 900, app: { id: 6125816 }, conclusion: 'success' },
+      'POST /repos/o/r/actions/workflows/pipeline-after-merge.yml/dispatches': null,
       'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     },
     receipts: { [GATE_PREDICATE]: [gateReceipt()], [REVIEW_PREDICATE]: [reviewReceipt()] },

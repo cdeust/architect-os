@@ -1,0 +1,83 @@
+-- Whether a run of the merge chain that stopped starts a new one.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.merge_again.types use
+    Again, Chain, End, Job, Later, Lost, Never, Now, Settled
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub ending : Job → End
+ending it = cond it.stopped (cond it.refused Settled Lost) Settled
+
+-- A job asks for a new run when what decides has changed, or when it cannot decide in this one. That is no failure, and
+-- waits for nothing.
+abbrev pub again : Chain → Again
+again it = cond it.asked Now (cond it.lost (cond it.spent Never Later) Never)
+
+abbrev pub is_lost : Job → Bool
+is_lost it = elim (ending it) [ Settled ↦ false | Lost ↦ true ]
+
+-- One lost job is enough, whatever the others came to.
+abbrev pub has_lost : (jobs : List Job) → Bool
+has_lost jobs = is_over 0 (each is_lost jobs)
+
+-- ---- The table
+
+abbrev pub end_name : End → List ℕ
+end_name Settled = ascii "settled"
+end_name Lost = ascii "lost"
+
+abbrev pub again_name : Again → List ℕ
+again_name Now = ascii "now"
+again_name Later = ascii "later"
+again_name Never = ascii "never"
+
+abbrev pub ending_cells : Job → List Bool
+ending_cells it = [ it.stopped, it.refused ]
+
+abbrev pub ending_of : (cells : List Bool) → Job
+ending_of cells = record {
+  stopped = get_or cells 0 false;
+  refused = get_or cells 1 false;
+}
+
+abbrev pub ending_answer : (cells : List Bool) → List ℕ
+ending_answer cells = end_name (ending (ending_of cells))
+
+abbrev pub ending_section : Section
+ending_section = record {
+  name = ascii "ending\t";
+  title = ascii "stopped\trefused\tanswer";
+  columns = 2;
+  answer = ending_answer;
+}
+
+abbrev pub again_cells : Chain → List Bool
+again_cells it = [ it.asked, it.lost, it.spent ]
+
+abbrev pub again_of : (cells : List Bool) → Chain
+again_of cells = record {
+  asked = get_or cells 0 false;
+  lost = get_or cells 1 false;
+  spent = get_or cells 2 false;
+}
+
+abbrev pub again_answer : (cells : List Bool) → List ℕ
+again_answer cells = again_name (again (again_of cells))
+
+abbrev pub again_section : Section
+again_section = record {
+  name = ascii "again\t";
+  title = ascii "asked\tlost\tspent\tanswer";
+  columns = 3;
+  answer = again_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ ending_section, again_section ]

@@ -20,7 +20,7 @@ import { MERGED_IN_GIT } from '../support/merge-chain.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /**
- * The three programs of the merge chain, started as pipeline-after-merge.yml starts them: the paths its jobs check out,
+ * The four programs of the merge chain, started as pipeline-after-merge.yml starts them: the paths its jobs check out,
  * the command each names, plain Node, no install (docs/design/journal/407.md).
  */
 interface Step {
@@ -36,7 +36,7 @@ interface Ended {
   outputs: string;
 }
 
-const PROGRAM_JOBS = ['resolve', 'verdict', 'merge'] as const;
+const PROGRAM_JOBS = ['resolve', 'verdict', 'merge', 'decide-again'] as const;
 const TOOL = 'tools/workflow-programs';
 const cell = (text: string): string => (text === '(none)' ? '' : text.replaceAll('\\n', '\n'));
 
@@ -159,12 +159,14 @@ Given(
     writeFileSync(join(directory, 'calls'), '');
     writeFileSync(join(directory, 'verified'), '');
     const gh = join(directory, 'gh');
-    // gh as the programs call it: the predicate type asked for is recorded, and its attestations are printed.
+    // gh as the programs call it: it gives the keys that sign, then the predicate type asked for is recorded, and its
+    // attestations are printed.
     writeFileSync(
       gh,
       [
         `#!${process.execPath}`,
         "const { appendFileSync, readFileSync } = require('node:fs');",
+        "if (process.argv.includes('trusted-root')) return process.stdout.write('the root');",
         "const type = process.argv[process.argv.indexOf('--predicate-type') + 1];",
         `appendFileSync(${JSON.stringify(join(directory, 'verified'))}, type + '\\n');`,
         `const receipts = JSON.parse(readFileSync(${JSON.stringify(join(directory, 'receipts.json'))}, 'utf8'));`,

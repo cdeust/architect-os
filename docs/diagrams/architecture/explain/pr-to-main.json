@@ -209,7 +209,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "decide-again"
               },
-              "to": "starts over when the rules changed on main meanwhile"
+              "to": "starts over when GitHub gave no answer, or the rules changed"
             }
           ]
         }
