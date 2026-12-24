@@ -224,6 +224,8 @@ Only a refused pass can be readmitted. The worktree must still be at its exact c
 
 It re-derives the next intake from those inputs and requires an exact match with the supplied folder. It re-derives specimens from the current launcher's committed replays and requires agreement with the previous admission. The new receipt binds the next inputs and launcher, the refused worktree commit, and the prior receipt and record digests. Use it for `npm run step` on that worktree. No prior receipt is replaced. The approval of the Plan is carried into the new receipt only when the authority directory still holds it, byte for byte, in version 2 (`ADMIT_NOT_APPROVED`, `ADMIT_APPROVAL_MISMATCH`, `ADMIT_APPROVAL_VERSION_REFUSED`; journal, §172). A series admitted before the approval was recorded there resumes once the operator approves the same three sources again at the terminal (`plan approve`), which records the same decision; a series whose receipt carries a version 1 approval cannot be relaunched and starts again from a new Plan.
 
+On GitHub you run neither command. The job that builds [does both](../scripts/build-passes.mjs) after each refused pass, with the same programs: `step:next` writes the pass, this issuer admits it, and Step plays it in the same worktree. The job ends at the first accepted pass, or when `step:next` refuses to write another one (`STEP_NEXT_PASSES_EXHAUSTED` after pass 3). See [journal §446](design/journal/446.md).
+
 ### Issue the receipt of the build specimen
 
 The build specimen replays only under its own narrow receipt (`kind: "specimen"`). Issue it from the same trusted launcher checkout:

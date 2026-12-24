@@ -13,7 +13,7 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.</desc>
+<desc id="d">One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice, on your machine and on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -350,7 +350,7 @@ label = 19 mono
 <path d="M211 2413L220 2402L229 2413" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="2433" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
 <text x="146" y="2472" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The API key stays with the host, on the left.</text>
-<text x="146" y="2499" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
+<text x="146" y="2499" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches, on your machine and on GitHub.</text>
 <circle cx="58" cy="2304" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
 <path d="M58 2314L58 2342M58 2340L67 2340M58 2330L65 2330" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="146" y="2518" width="526" height="44" rx="10" fill="#eae4d5"/>

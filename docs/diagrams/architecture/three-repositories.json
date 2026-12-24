@@ -5,7 +5,7 @@
     "The host runs Codebase and Spec one after the other.",
     "They never call each other. Every hand-over is checked."
   ],
-  "desc": "One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice on your machine, and ends the run on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.",
+  "desc": "One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the declarations the intent names, and the host seals the answer. 3: Spec asks, without an API key, and the host calls the models; the host lays out a Spec, then a Plan. 4: you approve three merges, seven files, and each merge opens the next stage. 5: isolated sessions build, test and review, and the API key stays with the host; a refused build is relaunched at most twice, on your machine and on GitHub. 6: GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it. The names in the picture come from Intent 384.",
   "rail": "architect-os, the host",
   "intent": {
     "tag": "YOU WRITE",
@@ -65,7 +65,7 @@
     ],
     "back": "relaunch: 2 at most",
     "key": "The API key stays with the host, on the left.",
-    "hosted": "The host relaunches. On GitHub, a refused build stops."
+    "hosted": "The host relaunches, on your machine and on GitHub."
   },
   "github": {
     "tag": "GITHUB",

@@ -116,13 +116,14 @@
         },
         {
           "kind": "text",
-          "text": "On GitHub, a refused build ends the run. Nothing relaunches it."
+          "text": "On GitHub, one job plays them all, by the same rule."
         }
       ],
       "paths": [
         "packages/sandbox/src/refusal-brief.ts",
         "packages/sandbox/src/step-file.ts",
-        ".github/workflows/loop-stage.yml"
+        "scripts/run-hosted-build.mjs",
+        "scripts/build-passes.mjs"
       ]
     },
     {
