@@ -35,6 +35,7 @@ import {
 } from '../../packages/sandbox/src/step-admission-issuer.js';
 import { readPlanningPolicy } from '../../packages/sandbox/src/planning-target.js';
 import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
+import { filePassJournals } from '../../packages/sandbox/src/pass-journal-file.js';
 import { FileStepStore } from '../../packages/sandbox/src/step-store-file.js';
 import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.js';
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
@@ -681,6 +682,11 @@ When(
     mkdirSync(stepStreams, { recursive: true });
     try {
       const tampered = this.state['tampered'] as Tampered | undefined;
+      const store = new FileStepStore((step) => {
+        const retained = join(s.root, 'retained', 'e2e-run', step);
+        mkdirSync(retained, { recursive: true, mode: 0o700 });
+        return { retained, streams: stepStreams, run: 'e2e-run' };
+      });
       const code = await runStep({
         ...deps,
         fingerprint(writeObjects) {
@@ -688,13 +694,10 @@ When(
             TAMPERINGS[tampered.how]!(s.worktree, join(s.worktree, 'steps', 'delivery', tampered.artifact));
           return deps.fingerprint(writeObjects);
         },
-        store: new FileStepStore((step) => {
-          const retained = join(s.root, 'retained', 'e2e-run', step);
-          mkdirSync(retained, { recursive: true, mode: 0o700 });
-          return { retained, streams: stepStreams, run: 'e2e-run' };
-        }),
-        streams: () => stepStreams,
-        run: () => 'e2e-run',
+        store,
+        streams: (step) => store.streams(step),
+        run: (step) => store.run(step),
+        journal: filePassJournals(join(s.root, 'retained'), (step) => store.retained(step)),
         readLauncher: (file) => readFileSync(join(s.launcher, 'packages', 'sandbox', file), 'utf8'),
         session: scriptedSession,
         builder: new ClaudeBuilder(scriptedSession),
@@ -703,7 +706,8 @@ When(
       if (tampered) {
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
-        this.state['passRefusal'] = stderrBuf.join('').trim();
+        // The Step says each of its stages there as it goes; the refusal is its last word.
+        this.state['passRefusal'] = stderrBuf.join('').trim().split('\n').at(-1);
         return;
       }
       assert.equal(code, 0, `runStep failed: ${stderrBuf.join('')}\n${stdoutBuf.join('')}`);

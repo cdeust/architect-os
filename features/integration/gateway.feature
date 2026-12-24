@@ -110,6 +110,6 @@ Feature: the gateway launches its modules in their sandboxes and routes the call
     Given the module "memory-write" hangs until its call is cancelled
     When "task-1" calls "memory.remember" over MCP with '{}' without waiting
     And the module calls back the data operation "memory.search" with '{"query":"q"}' through the callback host of the gateway with "call-1"
-    Then the callback answers '[]'
+    Then the callback answers '{"items":[]}'
     When the module calls back the data operation "runs.get" with '{"run_id":"00000000-0000-4000-8000-000000000000"}' through the callback host of the gateway with "call-1"
     Then the callback is refused with '{"code":"FORBIDDEN_READ","message":"memory-write may not read runs"}'
