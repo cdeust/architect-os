@@ -16,7 +16,7 @@ import type { ArchitectWorld } from '../support/world.js';
 import { runNamed } from '../support/merge-chain.js';
 import { baseScenario } from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { commit, git, put } from './rattle-proof.js';
+import { commit, git, put } from '../support/rattle-proof.js';
 
 /**
  * What would decide on main after a merge (docs/design/journal/430.md): rattle/surface.py on real histories, in

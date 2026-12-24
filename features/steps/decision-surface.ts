@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path/posix';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { commit, git, put } from './rattle-proof.js';
+import { commit, git, put } from '../support/rattle-proof.js';
 import { surfaceOf } from './rattle-surface.js';
 
 /** The programs and their tables, by their folder; the two scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */

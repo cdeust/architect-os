@@ -16,7 +16,7 @@ import {
   prove,
   put,
   sha256,
-} from './rattle-proof.js';
+} from '../support/rattle-proof.js';
 import { Then, When } from './helpers.js';
 
 /**
