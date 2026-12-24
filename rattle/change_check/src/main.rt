@@ -1,0 +1,110 @@
+//! What one scenario says of the change of a step, when the host plays it before it pays for a review, decided for every
+//! combination of what was played.
+//!
+//! `scenario` is proved to be `specs.scenario`. `proofs/Properties.antt` says what it amounts to: what the change adds or
+//! edits has to pass, and one that the starting commit already has refuses the change only when it fails with it and
+//! passes without it. `main` is proved to write `specs.table` and nothing else. `rattle/tables/change_check.tsv` is that
+//! output: packages/sandbox/src/change-check.ts reads each decision from there (docs/design/journal/451.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Holds,
+    /// It refuses nothing: the check says it, and the reviews and the gate judge.
+    Told,
+    Refuses,
+}
+
+/// What the check knows of a scenario. A feature file that cannot be loaded has the facts of a scenario that fails.
+#[derive(Clone, Copy)]
+pub struct Scenario {
+    /// It was played to its end with the change, and passed.
+    passes: bool,
+    /// What it needs is not in the sandbox of the check.
+    unplayable: bool,
+    /// The change adds it or edits it.
+    added: bool,
+    /// Played once more with the change, its file alone, it fails.
+    fails_again: bool,
+    /// Its file alone on the starting commit, it passes.
+    passes_at_start: bool,
+}
+
+#[total]
+pub fn scenario(it: Scenario) -> Verdict
+    ensures { result ≡ specs.scenario it }
+{
+    if it.passes {
+        return Verdict::Holds;
+    }
+    if it.unplayable {
+        return Verdict::Told;
+    }
+    if it.added || (it.fails_again && it.passes_at_start) { Verdict::Refuses } else { Verdict::Told }
+}
+
+#[total]
+fn scenario_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.scenario_name it }
+{
+    match it {
+        Verdict::Holds => "holds",
+        Verdict::Told => "told",
+        Verdict::Refuses => "refuses",
+    }
+}
+
+struct ScenarioTable;
+
+impl Decision for ScenarioTable {
+    ghost name = { specs.scenario_section.name };
+    ghost title = { specs.scenario_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.scenario_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "scenario\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passes\tunplayable\tadded\tfails_again\tpasses_at_start\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        scenario_name(scenario(Scenario {
+            passes: cells[0],
+            unplayable: cells[1],
+            added: cells[2],
+            fails_again: cells[3],
+            passes_at_start: cells[4],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ScenarioTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

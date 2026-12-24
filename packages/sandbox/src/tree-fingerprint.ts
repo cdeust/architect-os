@@ -101,7 +101,13 @@ function throwawayObjects(
   return { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: store };
 }
 
-function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: boolean): TreeFingerprint {
+function computeFingerprint(
+  worktree: string,
+  timeoutMs: number,
+  writeObjects: boolean,
+  // Lit l'index temporaire et son magasin, une fois l'arbre écrit et avant que l'un et l'autre soient retirés.
+  read?: (env: Readonly<Record<string, string>>, tree: string) => void,
+): TreeFingerprint {
   const host = machineIndependentGitEnvironment();
   const commit = gitHash(worktree, ['rev-parse', 'HEAD'], host, timeoutMs);
   const folder = mkdtempSync(join(tmpdir(), 'aos-tree-'));
@@ -129,6 +135,7 @@ function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: b
       );
     git(worktree, ['add', '-A'], env, timeoutMs);
     const tree = gitHash(worktree, ['write-tree'], env, timeoutMs);
+    read?.(env, tree);
     const committed = gitHash(worktree, ['rev-parse', 'HEAD^{tree}'], host, timeoutMs);
     return { commit, tree, clean: tree === committed };
   } finally {
@@ -150,4 +157,33 @@ export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFinge
  */
 export function writeTreeFingerprint(worktree: string, timeoutMs = 60_000): TreeFingerprint {
   return computeFingerprint(worktree, timeoutMs, true);
+}
+
+/** Un fichier qu'une passe a ajouté (`A`), modifié (`M`), retiré (`D`) ou changé de nature (`T`, un lien par exemple). */
+export interface ChangedFile {
+  readonly status: 'A' | 'M' | 'D' | 'T';
+  readonly path: string;
+}
+
+/** Ce qu'une passe a changé : le commit d'où elle part, l'arbre qu'elle commiterait, et chaque fichier qui en diffère. */
+export interface TreeChange {
+  readonly start: string;
+  readonly tree: string;
+  readonly files: readonly ChangedFile[];
+}
+
+/**
+ * Ce que l'arbre de travail de `worktree` change au commit `start`, lu par l'hôte dans l'arbre que la passe commiterait
+ * (journal, §451) : un fichier que les règles du dépôt écartent n'y est pas. Git donne les fichiers dans l'ordre de
+ * leurs octets, un renommage en un retrait et un ajout. Rien n'est écrit dans le magasin du dépôt.
+ */
+export function readChange(worktree: string, start: string, timeoutMs = 60_000): TreeChange {
+  const files: ChangedFile[] = [];
+  const { tree } = computeFingerprint(worktree, timeoutMs, false, (env, committed) => {
+    const call = ['diff-tree', '-r', '-z', '--no-renames', '--name-status', start, committed];
+    const fields = git(worktree, call, env, timeoutMs).toString('utf8').split('\0');
+    for (let at = 0; at + 1 < fields.length; at += 2)
+      files.push({ status: fields[at] as ChangedFile['status'], path: fields[at + 1]! });
+  });
+  return { start, tree, files };
 }

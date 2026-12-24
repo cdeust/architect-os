@@ -1,0 +1,51 @@
+-- What the check guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.change_check.specs use scenario
+from Rattle.change_check.types use Holds, Refuses, Scenario, Told
+from std.Bool use false, true
+from std.Path use refl, ◌≡◌
+
+-- Nothing is said to hold that was not seen to pass.
+pub holds_only_when_it_passes : (it : Scenario)
+    → scenario it ≡ Holds
+    → it.passes ≡ true
+holds_only_when_it_passes it is = grind_qf
+
+-- What the change adds or edits has to pass, unless this check cannot play it,
+pub added_has_to_pass : (it : Scenario)
+    → it.added ≡ true
+    → it.unplayable ≡ false
+    → it.passes ≡ false
+    → scenario it ≡ Refuses
+added_has_to_pass it added playable not_passed = grind_qf
+
+-- and what the starting commit makes of it refuses nothing: a refactoring has no scenario that is red there.
+pub start_is_not_asked_of_an_added_one : (it another : Scenario)
+    → it.added ≡ true
+    → another.added ≡ true
+    → it.passes ≡ another.passes
+    → it.unplayable ≡ another.unplayable
+    → scenario it ≡ scenario another
+start_is_not_asked_of_an_added_one it another added another_added passes unplayable = grind_qf
+
+-- One that the starting commit already has refuses the change only when it fails with it and passes without it.
+pub known_refuses_only_what_the_change_broke : (it : Scenario)
+    → it.added ≡ false
+    → scenario it ≡ Refuses
+    → (it.fails_again ≡ true) × (it.passes_at_start ≡ true)
+known_refuses_only_what_the_change_broke it known is = grind_qf
+
+pub broken_one_refuses : (it : Scenario)
+    → it.passes ≡ false
+    → it.unplayable ≡ false
+    → it.fails_again ≡ true
+    → it.passes_at_start ≡ true
+    → scenario it ≡ Refuses
+broken_one_refuses it not_passed playable fails starts = grind_qf
+
+-- What this check cannot play never refuses: that would refuse the sandbox of the check, not the change.
+pub unplayable_never_refuses : (it : Scenario)
+    → it.unplayable ≡ true
+    → it.passes ≡ false
+    → scenario it ≡ Told
+unplayable_never_refuses it unplayable not_passed = grind_qf

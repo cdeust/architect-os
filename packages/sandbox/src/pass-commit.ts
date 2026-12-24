@@ -108,6 +108,13 @@ export function passScanMaxBytes(): number {
  * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
  * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
  */
+/** Refuse un chemin de la passe qui porte une forme de secret, avant qu'un brief ou un commit ne l'écrive. */
+export function refuseNamedCredential(path: string): void {
+  const named = findWrittenCredential(path);
+  if (named !== undefined)
+    throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
+}
+
 /**
  * Lit une fois chaque blob que la passe ajoute ou change : refusé si son chemin ou ses octets portent une forme de
  * secret, s'il dépasse la borne de sa lecture, ou si c'est un fichier publié dont les octets ne sont pas ceux que
@@ -117,9 +124,7 @@ export function passScanMaxBytes(): number {
 function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, string>): void {
   let compared = 0;
   for (const blob of blobs) {
-    const named = findWrittenCredential(blob.path);
-    if (named !== undefined)
-      throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
+    refuseNamedCredential(blob.path);
     const file = quoted(blob.path);
     if (blob.size > passScanMaxBytes())
       throw new PassRefusal('PASS_UNSCANNED_FILE', `${file} dépasse ${passScanMaxBytes()} octets`);

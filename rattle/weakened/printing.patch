@@ -1,5 +1,6 @@
 Every program reports success, whatever it wrote.
 
+Refused: change_check/proofs/Lib.antt
 Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: launch_account/proofs/Lib.antt
@@ -7,6 +8,14 @@ Refused: proof_record/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
 
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -108,3 +108,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
 @@ -250,3 +250,4 @@

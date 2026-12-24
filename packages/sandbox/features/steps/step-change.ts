@@ -1,0 +1,220 @@
+// Steps of step-change.feature: the change of a pass, from the host's reading to the checks and the reviews.
+
+import type { DataTable } from '@cucumber/cucumber';
+import assert from 'node:assert/strict';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { withInput } from '../../src/child-input.js';
+import { freezeStepLauncher } from '../../src/step-admission.js';
+import { checkSchema, parseStepFile } from '../../src/step-file.js';
+import { checkInput, checkVariables, launcherFiles, reviewBrief } from '../../src/step-tool.js';
+import type { ChangedFile, TreeChange } from '../../src/tree-fingerprint.js';
+import { Given, PKG, stored, Then, When } from './helpers.js';
+import { startingCommit, stepChange } from './step-tool.js';
+
+const unescaped = (text: string) => JSON.parse(`"${text.replaceAll('"', '\\"')}"`) as string;
+const changeOf = (...files: ChangedFile[]): TreeChange => ({
+  start: 'c'.repeat(40),
+  tree: 'd'.repeat(40),
+  files,
+});
+
+// --- the schema ---------------------------------------------------------------------------------------------
+
+interface Read {
+  readonly written: { name: string; command: string[]; limitSeconds: number };
+  readonly parsed: ReturnType<ReturnType<typeof checkSchema>['safeParse']>;
+}
+
+When('a check with the command {string} is read', function (command: string) {
+  const written = { name: 'judge', command: JSON.parse(command) as string[], limitSeconds: 60 };
+  this.state['check'] = { written, parsed: checkSchema().safeParse(written) } satisfies Read;
+});
+
+Then('the check is read as it is written', function () {
+  const { written, parsed } = stored<Read>(this, 'check');
+  assert.deepEqual(parsed.error?.issues, undefined);
+  assert.deepEqual(parsed.data, written);
+});
+
+Then('the check is refused at {string} with {string}', function (path: string, reason: string) {
+  const { parsed } = stored<Read>(this, 'check');
+  assert.deepEqual(
+    parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.message]),
+    [[path, reason]],
+  );
+});
+
+Then('the host gives it nothing on its input, for a change of the file {string}', function (path: string) {
+  const { command, limitSeconds } = stored<Read>(this, 'check').written;
+  assert.equal(checkInput(command, limitSeconds, changeOf({ status: 'M', path }), 0), '');
+});
+
+// --- what the program of the launcher is given --------------------------------------------------------------
+
+const read = (file: string) => readFileSync(join(PKG, file), 'utf8');
+const filesOf = (command: string) =>
+  launcherFiles(
+    read,
+    parseStepFile({
+      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 60 },
+      checks: [{ name: 'judge', command: JSON.parse(command) as string[], limitSeconds: 60 }],
+    }),
+  );
+
+When('I take the launcher files of a step with the check {string}', function (command: string) {
+  this.state['launcher'] = filesOf(command);
+});
+
+Then('they include {string}', function (names: string) {
+  const files = stored<Record<string, string>>(this, 'launcher');
+  for (const name of names.split(' ')) assert.equal(files[name], read(name), name);
+});
+
+Then('they include none of {string}', function (names: string) {
+  const files = Object.keys(stored<Record<string, string>>(this, 'launcher'));
+  assert.deepEqual(
+    names.split(' ').filter((name) => files.includes(name)),
+    [],
+  );
+});
+
+When('the launcher freezes the files of a step with the check {string}', function (command: string) {
+  const frozen = freezeStepLauncher(filesOf(command), PKG);
+  this.cleanups.push(frozen.dispose);
+  this.state['frozen'] = frozen.dir;
+});
+
+When(
+  'the frozen program is started on {string} with the input {string}',
+  function (mode: string, input: string) {
+    const program = join(stored<string>(this, 'frozen'), 'change-check.mjs');
+    this.state['played'] = withInput(input, (stdin) =>
+      spawnSync(process.execPath, [program, mode], { cwd: tmpdir(), encoding: 'utf8', stdio: [stdin] }),
+    );
+  },
+);
+
+const played = (world: Parameters<typeof stored>[0]) => stored<SpawnSyncReturns<string>>(world, 'played');
+
+Then('it exits with {int} and prints {string}', function (code: number, line: string) {
+  const { status, stdout, stderr } = played(this);
+  assert.equal(status, code, stderr);
+  assert.equal(stdout.split('\n')[0], line);
+});
+
+Then('it prints {string}', function (line: string) {
+  assert.ok(played(this).stdout.split('\n').includes(line), played(this).stdout);
+});
+
+Then(
+  /^the variables of a check with (?:no inputs|the inputs "(.*)") and (?:no launcher|the launcher "(.*)") are '(.*)'$/,
+  function (inputs: string | null, launcher: string | null, variables: string) {
+    assert.deepEqual(checkVariables(inputs ?? undefined, launcher ?? undefined), JSON.parse(variables));
+  },
+);
+
+When(
+  'the host prepares the input of the check {string}, limited to {int} seconds and started at {int} milliseconds, for a change of the file {string}',
+  function (command: string, seconds: number, now: number, path: string) {
+    const change = changeOf({ status: 'M', path });
+    this.state['input'] = checkInput(JSON.parse(command) as string[], seconds, change, now);
+  },
+);
+
+Then(
+  'the input is, on one line, the packages of the launcher being "<modules>":',
+  function (expected: string) {
+    const modules = JSON.stringify(resolve(PKG, '..', '..', 'node_modules')).slice(1, -1);
+    assert.equal(stored<string>(this, 'input'), expected.replace('<modules>', modules));
+  },
+);
+
+Then('a check of the change with no change to judge gets nothing on its input', function () {
+  assert.equal(checkInput(['node', '${launcher}/change-check.mjs', 'compile'], 7, undefined, 0), '');
+});
+
+// --- the step -----------------------------------------------------------------------------------------------
+
+Given('the build of the step changes the files:', function (table: DataTable) {
+  stepChange(this).change.files = table.hashes() as unknown as ChangedFile[];
+});
+
+Given(
+  'the build of the step changes the file {string} with the status {string}',
+  function (path: string, status: string) {
+    stepChange(this).change.files = [{ status: status as ChangedFile['status'], path: unescaped(path) }];
+  },
+);
+
+Given('the build of the step changes no file', function () {
+  stepChange(this).change.files = [];
+});
+
+Given('the check {int} changes the tree of the worktree', function (n: number) {
+  const { change, writeFile } = stepChange(this);
+  change.onCheck = () => {
+    if (change.given.length === n) writeFile();
+  };
+});
+
+Given('the review sessions change the tree of the worktree', function () {
+  const { change, writeFile } = stepChange(this);
+  change.onReview = () => void writeFile();
+});
+
+Then('the change was read 1 time, from the commit the step started from', function () {
+  const { reads } = stepChange(this).change;
+  assert.deepEqual(
+    reads.map(({ change, sessions }) => [change.start, sessions]),
+    [[startingCommit(this).fingerprint, 1]],
+  );
+});
+
+Then('the change was read 0 times', function () {
+  assert.deepEqual(stepChange(this).change.reads, []);
+});
+
+Then('each of the {int} checks was given that change', function (count: number) {
+  const { reads, given } = stepChange(this).change;
+  assert.equal(given.length, count);
+  for (const one of given) assert.equal(one, reads[0]!.change);
+});
+
+const reviewBriefs = (world: Parameters<typeof stepChange>[0]) =>
+  stepChange(world)
+    .calls.filter(({ tool }) => tool === 'review.json')
+    .map(({ brief }) => brief);
+
+Then(
+  'the brief of each of the {int} reviews holds, once, before {string}:',
+  function (count: number, heading: string, block: string) {
+    const briefs = reviewBriefs(this);
+    assert.equal(briefs.length, count);
+    for (const brief of briefs) {
+      const [before, ...others] = brief.split(`\n${block}\n\n${heading}\n`);
+      assert.equal(others.length, 1, brief);
+      assert.equal(before, 'Build the thing.\n');
+    }
+  },
+);
+
+Then(
+  'the lines of the session {int} that hold {string} are:',
+  function (n: number, text: string, lines: string) {
+    const brief = stepChange(this).calls[n - 1]!.brief;
+    assert.deepEqual(
+      brief.split('\n').filter((line) => line.includes(text)),
+      lines.split('\n'),
+    );
+  },
+);
+
+Then(
+  'the review brief of {string} composed as a specimen composes it is exactly {string}',
+  function (brief: string, expected: string) {
+    assert.equal(reviewBrief(brief, undefined, []), expected);
+  },
+);

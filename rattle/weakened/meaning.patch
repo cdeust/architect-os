@@ -1,6 +1,7 @@
 The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
 properties of each program have to guarantee.
 
+Refused: change_check/proofs/Properties.antt
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: launch_account/proofs/Properties.antt
@@ -8,6 +9,20 @@ Refused: proof_record/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
+--- a/change_check/specs/Lib.antt
++++ b/change_check/specs/Lib.antt
+@@ -20,3 +20,3 @@
+           Refuses
+-          (cond it.fails_again (cond it.passes_at_start Refuses Told) Told)))
++          (cond it.fails_again Refuses Told)))
+ 
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -45,3 +45,3 @@
+     }
+-    if it.added || (it.fails_again && it.passes_at_start) { Verdict::Refuses } else { Verdict::Told }
++    if it.added || it.fails_again { Verdict::Refuses } else { Verdict::Told }
+ }
 --- a/gate_admission/specs/Lib.antt
 +++ b/gate_admission/specs/Lib.antt
 @@ -17,3 +17,3 @@

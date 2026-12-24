@@ -88,7 +88,14 @@ import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
-import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
+import {
+  changeCheck,
+  DEFAULT_SESSION_PROVIDER,
+  parseStepFile,
+  readsChange,
+  type StepFile,
+} from './step-file.js';
+import { renderChange, type ChangeFacts } from './step-change.js';
 import {
   observedTokens,
   buildRecord,
@@ -98,7 +105,13 @@ import {
   type RecordedSession,
   type RecordParts,
 } from './step-record.js';
-import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
+import {
+  admitPass,
+  commitPass,
+  PassRefusal,
+  refuseNamedCredential,
+  type PassRepository,
+} from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -120,7 +133,13 @@ import {
   type AdmittedTarget,
   type StepAdmissionSubject,
 } from './step-admission.js';
-import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
+import {
+  fingerprintTree,
+  readChange,
+  writeTreeFingerprint,
+  type TreeChange,
+  type TreeFingerprint,
+} from './tree-fingerprint.js';
 import { quoted } from './quoted.js';
 import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
@@ -134,12 +153,14 @@ export type { StepSession, ToolFile } from './builder.js';
 
 /**
  * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
- * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu.
+ * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu. `change` est
+ * le changement de la passe, que l'hôte donne au programme du lanceur qui le juge (`readsChange`) et à aucun autre.
  */
 export type StepCheck = (
   command: readonly string[],
   limitSeconds: number,
   inputs?: string,
+  change?: TreeChange,
 ) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
@@ -184,6 +205,8 @@ export interface StepDependencies {
    * `writeObjects: true` écrit les objets dans le magasin du dépôt pour le commit de la passe.
    */
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
+  /** Ce que le worktree change au commit `start`, lu par l'hôte ; lève un message fixe si git échoue. */
+  readonly change: (start: string) => TreeChange;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
   /** Le texte du formulaire du Plan et ce que la cible admise demande à la livraison, pour le rapport (journal, §287). */
@@ -372,9 +395,10 @@ async function play(
 }
 
 /**
- * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis le bloc des contrôles
- * joués, puis, pour une étape, la politique de revue du dépôt lue à sa destination. Une étape et le rejeu d'un spécimen
- * le composent par cette seule fonction ; un spécimen a son propre dépôt, sans destination, et ne donne pas de politique.
+ * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis, pour une étape, le
+ * changement lu par l'hôte, puis le bloc des contrôles joués, puis, pour une étape, la politique de revue du dépôt lue à
+ * sa destination. Une étape et le rejeu d'un spécimen le composent par cette seule fonction ; un spécimen a son propre
+ * dépôt, sans passe ni destination, et ne donne ni changement ni politique.
  */
 export function reviewBrief(
   brief: string,
@@ -384,10 +408,12 @@ export function reviewBrief(
   fresh?: Parameters<typeof renderFreshOutcomes>[0],
   errors?: string,
   policy?: ReviewPolicy,
+  change?: TreeChange,
 ): string {
   return withBlocks(brief, [
     errors,
     acceptance ? renderAcceptance(acceptance) : undefined,
+    change === undefined ? undefined : renderChange(change),
     claims && claims.length > 0 ? renderClaims(claims) : undefined,
     played.length > 0 ? renderChecks(played, outputBound()) : undefined,
     fresh === undefined ? undefined : renderFreshOutcomes(fresh),
@@ -411,8 +437,9 @@ async function playCheck(
   config: CheckConfig,
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   inputs?: string,
+  change?: TreeChange,
 ): Promise<CheckReport> {
-  const report = await runCheck(deps.check, deps.now, config, inputs);
+  const report = await runCheck(deps.check, deps.now, config, inputs, change);
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -433,9 +460,10 @@ export async function runCheck(
   now: () => number,
   config: CheckConfig,
   inputs?: string,
+  change?: TreeChange,
 ): Promise<CheckReport> {
   const before = now();
-  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds, inputs);
+  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds, inputs, change);
   const durationSeconds = Math.round((now() - before) / 1000);
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
@@ -940,6 +968,10 @@ export function launcherFiles(
   // Les contrôles, les rejeux et les entrées inventées tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
   if (step.checks.length > 0 || step.replay !== undefined || fresh) files.set(checker, readLauncher(checker));
+  // Le programme qui juge le changement est celui du lanceur, avec l'environnement fermé qu'il donne à git.
+  if (step.checks.some(({ command }) => readsChange(command)))
+    for (const file of [changeCheck(), 'src/change-check.ts', 'git-closed.json'])
+      files.set(file, readLauncher(file));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
 }
 
@@ -1127,12 +1159,15 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Les contrôles, l'un après l'autre ; le premier qui ne passe pas met fin à la phase.
     const played: CheckReport[] = [];
     // Until publication, take observations in a throwaway object store.
-    const checkedTree = built && step.acceptanceChecks ? deps.fingerprint().tree : undefined;
+    // Le changement que les contrôles jugent et que les revues reçoivent : la passe ne commite que cet arbre-là.
+    const change = built ? deps.change(tree.commit) : undefined;
+    // Un contrôle et une revue reçoivent ces chemins.
+    for (const { path } of change?.files ?? []) refuseNamedCredential(path);
+    const checkedTree = step.acceptanceChecks ? change?.tree : undefined;
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config);
-        if (checkedTree !== undefined && deps.fingerprint().tree !== checkedTree)
-          throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+        const report = await playCheck(deps, outputs, config, 'check', undefined, change);
+        if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
         if (!passed(report)) break;
       }
@@ -1162,6 +1197,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
+      change,
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
@@ -1325,7 +1361,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const published = { ...inputs, 'record.json': recordText, [REPORT_DOCUMENT]: reportText };
     // Save the witnessed tree for comparison with the final Git object. Reviews
     // and fresh-input sessions cannot substitute a different candidate either.
-    if (checkedTree !== undefined && deps.fingerprint(true).tree !== checkedTree)
+    if (change !== undefined && deps.fingerprint(true).tree !== change.tree)
       throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
@@ -1334,7 +1370,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
-      checkedTree,
+      checkedTree: change?.tree,
       published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
@@ -1443,7 +1479,7 @@ export function codeToolSession(
 }
 
 /**
- * Un contrôle réel, sur un `SandboxRunner` : le profil `checker` dans `cwd`, l'entrée fermée aussitôt, les deux sorties
+ * Un contrôle réel, sur un `SandboxRunner` : le profil `checker` dans `cwd`, l'entrée close après `input`, les deux sorties
  * mêlées dans l'ordre d'arrivée et gardées par leur fin (`outputTail`) ; rendu quand le processus a fini et que ses
  * sorties sont closes. La limite borne les deux : elle arrête le groupe et ferme les sorties, qu'un descendant sorti du
  * groupe (sa propre session) tiendrait ouvertes après la fin du processus. Le minuteur est annulé quand tout a fini
@@ -1453,10 +1489,11 @@ export function sandboxCheck(
   runner: SandboxRunner,
   cwd: string,
   schedule: (fire: () => void, ms: number) => () => void = timer,
+  input = '',
 ): StepCheck {
   return async (command, limitSeconds) => {
     const sandbox = await runner.start({ profile: 'checker', cwd, command });
-    sandbox.stdin.end();
+    sandbox.stdin.end(input);
     const tail = outputTail(outputBound());
     sandbox.stdout.on('data', tail.push);
     sandbox.stderr.on('data', tail.push);
@@ -1586,11 +1623,31 @@ export function rootOf(cwd: string): string {
 }
 
 /**
- * Les variables du lanceur pour un contrôle : `inputs` quand il lit la pose des entrées inventées, aucune sinon (le
- * profil `checker` lit alors le worktree par `${inputs}`).
+ * Les variables du lanceur pour un contrôle : `inputs` quand il lit la pose des entrées inventées (sans elle, le profil
+ * `checker` lit le worktree par `${inputs}`), `launcher`, le dossier figé à l'admission, quand il joue un de ses programmes.
  */
-export function checkVariables(inputs: string | undefined): Record<string, string> {
-  return inputs === undefined ? {} : { inputs };
+export function checkVariables(inputs: string | undefined, launcher?: string): Record<string, string> {
+  return { ...(inputs === undefined ? {} : { inputs }), ...(launcher === undefined ? {} : { launcher }) };
+}
+
+/**
+ * Ce que l'hôte écrit sur l'entrée d'un contrôle commencé à `now` : le changement et ce qu'il lui accorde, pour le
+ * programme du lanceur qui le juge ; rien pour tout autre.
+ */
+export function checkInput(
+  command: readonly string[],
+  limitSeconds: number,
+  change: TreeChange | undefined,
+  now: number,
+): string {
+  if (change === undefined || !readsChange(command)) return '';
+  const facts: ChangeFacts = {
+    ...change,
+    deadline: now + limitSeconds * 1000,
+    modules: resolve(PKG, '..', '..', 'node_modules'),
+    outputBytes: outputBound(),
+  };
+  return JSON.stringify(facts);
 }
 
 /** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
@@ -1639,15 +1696,17 @@ export function stepDependencies(
           ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
           : new ClaudeBuilder(launch).build(request),
     },
-    check: (command, limitSeconds, inputs) =>
-      sandboxCheck(new SrtSandboxRunner(srtOptions(proc, checkVariables(inputs), admittedRoot())), cwd)(
-        command,
-        limitSeconds,
-      ),
+    check: (command, limitSeconds, inputs, change) => {
+      const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
+      const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));
+      const input = checkInput(command, limitSeconds, change, Date.now());
+      return sandboxCheck(runner, cwd, undefined, input)(command, limitSeconds);
+    },
     now: () => Date.now(),
     date: () => new Date(),
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
+    change: (start) => readChange(root(), start),
     readLauncher,
     planForm: () => readPlanFormText(),
     deliveryDemands: () => {
