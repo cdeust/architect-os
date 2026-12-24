@@ -1130,6 +1130,32 @@ Then(
     assert.deepEqual(pausesOf([Number(status), headers]), [Number(seconds)]);
   },
 );
+/** A call that GitHub ends the same way each time, at that clock: what the script says of it. */
+const ENDS = `
+import importlib.util, json, sys, time
+spec = importlib.util.spec_from_file_location("report", sys.argv[1])
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+clock, answer = [1000], json.loads(sys.argv[3])
+time.time = time.monotonic = lambda: clock[0]
+time.sleep = lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+forge = report.Forge({"GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "of-nobody"})
+forge.call = lambda path, options, body: answer
+try:
+    forge.text(sys.argv[2])
+except report.Unavailable as ended:
+    print(json.dumps([str(ended), ended.silent]))
+`;
+Then(
+  /^a call to (\S+) that GitHub ends with status (\d+) and (\{.*\}) says "(.+)", and starts (the job again|nothing)$/,
+  function (path: string, status: string, headers: string, said: string, starts: string) {
+    const answer = JSON.stringify([Number(status), JSON.parse(headers), '']);
+    const operands = ['-I', '-B', '-c', ENDS, join(ROOT, '.github/claude-scan/report.py'), path, answer];
+    const ran = spawnSync('python3', operands, { encoding: 'utf8' });
+    assert.equal(ran.stderr, '');
+    assert.deepEqual(JSON.parse(ran.stdout), [said, starts === 'the job again']);
+  },
+);
 const LIMIT = JSON.stringify({
   message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
 });

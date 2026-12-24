@@ -538,7 +538,7 @@ class Forge:
                 kind, name = path.split("?")[0].split("/")[:2]
                 asked = name if kind in ("code-scanning", "actions") else kind
                 limited = status == 403 and ("retry-after" in headers or headers.get("x-ratelimit-remaining") == "0")
-                if silence.is_silent(status or None, text, limited=limited):
+                if silence.is_silent(status, text, limited=limited):
                     raise Unavailable(f"GitHub did not answer a call to {asked}", silent=True)
                 raise Unavailable(f"GitHub refused a call to {asked}")
             time.sleep(wait)

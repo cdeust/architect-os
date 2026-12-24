@@ -103,9 +103,9 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the pass sends <others>, has <left> to judge, leaves something out and says that a flaw is in no alert
 
     Examples:
-      | others    | left      |
-      | nothing   | nothing   |
-      | one flaw  | something |
+      | others   | left      |
+      | nothing  | nothing   |
+      | one flaw | something |
 
   Scenario Outline: a text of the model reaches the alert as text: <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -113,11 +113,11 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the message of its alert starts with "<message>"
 
     Examples:
-      | case                                                      | message                                                 |
-      | a credential, a line break and a character nobody sees    | The key [credential] is sent.                           |
-      | a link                                                    | See [the fix] (https://example.com/fix).                |
-      | a link whose two halves a character nobody sees separates | See [the fix] (https://example.com/fix).                |
-      | a link whose text is a credential                         | See [the [credential]] (https://example.com/fix).       |
+      | case                                                      | message                                           |
+      | a credential, a line break and a character nobody sees    | The key [credential] is sent.                     |
+      | a link                                                    | See [the fix] (https://example.com/fix).          |
+      | a link whose two halves a character nobody sees separates | See [the fix] (https://example.com/fix).          |
+      | a link whose text is a credential                         | See [the [credential]] (https://example.com/fix). |
 
   Scenario Outline: an answer of a model is refused whole when it is <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -125,15 +125,15 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the script refuses it, exits 2 and prints nothing of the finding
 
     Examples:
-      | case                                        |
-      | no structured output                        |
-      | a list where the object is                  |
-      | a candidate with a key nobody asked for     |
-      | a candidate of another severity             |
-      | a candidate without its quote               |
-      | a verdict with a text                       |
-      | a confidence that is not a number           |
-      | a verdict for the rank zero                 |
+      | case                                    |
+      | no structured output                    |
+      | a list where the object is              |
+      | a candidate with a key nobody asked for |
+      | a candidate of another severity         |
+      | a candidate without its quote           |
+      | a verdict with a text                   |
+      | a confidence that is not a number       |
+      | a verdict for the rank zero             |
 
   Scenario Outline: the verdicts are refused whole when the second session judges <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -154,15 +154,15 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the alert of the analysis before is <place>
 
     Examples:
-      | case                                                | line | now                                        | place     |
-      | nothing changed                                     | 1    | eval(name)\npass\neval(name)               | at line 1 |
-      | nothing changed, and it is on the second of the two | 3    | eval(name)\npass\neval(name)               | at line 3 |
-      | a line was added above                              | 1    | # added\neval(name)\npass\neval(name)      | at line 2 |
-      | its block was indented                              | 3    | eval(name)\nif name:\n    eval(name)       | at line 3 |
-      | its line was corrected, and the other one stays     | 3    | eval(name)\npass\nparse(name)              | closed    |
-      | the other line was corrected                        | 3    | parse(name)\npass\neval(name)              | at line 3 |
-      | its line moved below                                | 1    | pass\neval(name)\nreturn\neval(name)       | at line 4 |
-      | both lines were corrected                           | 1    | parse(name)\npass\nparse(name)             | closed    |
+      | case                                                | line | now                                   | place     |
+      | nothing changed                                     | 1    | eval(name)\npass\neval(name)          | at line 1 |
+      | nothing changed, and it is on the second of the two | 3    | eval(name)\npass\neval(name)          | at line 3 |
+      | a line was added above                              | 1    | # added\neval(name)\npass\neval(name) | at line 2 |
+      | its block was indented                              | 3    | eval(name)\nif name:\n    eval(name)  | at line 3 |
+      | its line was corrected, and the other one stays     | 3    | eval(name)\npass\nparse(name)         | closed    |
+      | the other line was corrected                        | 3    | parse(name)\npass\neval(name)         | at line 3 |
+      | its line moved below                                | 1    | pass\neval(name)\nreturn\neval(name)  | at line 4 |
+      | both lines were corrected                           | 1    | parse(name)\npass\nparse(name)        | closed    |
 
   Scenario Outline: an alert of the analysis before is <place> when its file <change>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -329,9 +329,9 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then it exits 3, gives no alert and says only "<said>"
 
     Examples:
-      | case                                 | said                                             |
-      | GitHub refuses the list of the runs  | unavailable: GitHub refused a call to workflows  |
-      | GitHub does not know the workflow    | unavailable: an answer has another shape         |
+      | case                                | said                                            |
+      | GitHub refuses the list of the runs | unavailable: GitHub refused a call to workflows |
+      | GitHub does not know the workflow   | unavailable: an answer has another shape        |
 
   Scenario: a run is asked once whether it told the owner of an alert
     An area keeps its open alerts for as long as nobody closes them: to ask about each of them at each publication would
@@ -354,14 +354,14 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then it exits 3, gives no alert and says only "<said>"
 
     Examples:
-      | case                                      | said                                                    |
-      | GitHub refuses the token                  | unavailable: GitHub refused a call to analyses          |
-      | GitHub refuses the token, with calls left | unavailable: GitHub refused a call to analyses          |
-      | GitHub lists an analysis it has not       | unavailable: the analysis before is not on GitHub       |
-      | GitHub refuses the analysis               | unavailable: GitHub refused a call to sarifs            |
-      | GitHub cannot process the analysis        | unavailable: GitHub could not process the analysis      |
-      | GitHub answers another shape              | unavailable: an answer has another shape                |
-      | GitHub answers what is not JSON           | unavailable: an answer has another shape                |
+      | case                                      | said                                               |
+      | GitHub refuses the token                  | unavailable: GitHub refused a call to analyses     |
+      | GitHub refuses the token, with calls left | unavailable: GitHub refused a call to analyses     |
+      | GitHub lists an analysis it has not       | unavailable: the analysis before is not on GitHub  |
+      | GitHub refuses the analysis               | unavailable: GitHub refused a call to sarifs       |
+      | GitHub cannot process the analysis        | unavailable: GitHub could not process the analysis |
+      | GitHub answers another shape              | unavailable: an answer has another shape           |
+      | GitHub answers what is not JSON           | unavailable: an answer has another shape           |
 
   Scenario Outline: the publication starts again when GitHub gave no answer in the time of a call: <case>
     A limit that ends past the hour is no refusal: the same call is answered later, by another attempt of the job.
@@ -393,6 +393,20 @@ Feature: the script that turns what a scan found into code scanning alerts
       | a limit that ends at once                | 429    | {"retry-after": "0"}                                                             | 4       |
       | a limit that says when                   | 403    | {"retry-after": "12", "x-ratelimit-remaining": "9"}                              | 12      |
       | a limit that says nothing                | 429    | {}                                                                               | 60      |
+
+  Scenario Outline: a call to <path> that GitHub ends with status <status> and <headers> is over
+    Past a limit the calls left are none: that alone is no limit, since the last call allowed can be refused.
+    Then a call to <path> that GitHub ends with status <status> and <headers> says "<said>", and starts <starts>
+
+    Examples:
+      | path         | status | headers                        | said                                   | starts        |
+      | issues/1     | 0      | {}                             | GitHub did not answer a call to issues | the job again |
+      | issues/1     | 502    | {}                             | GitHub did not answer a call to issues | the job again |
+      | issues/1     | 403    | {"retry-after": "1"}           | GitHub did not answer a call to issues | the job again |
+      | issues/1     | 403    | {"x-ratelimit-remaining": "0"} | GitHub did not answer a call to issues | the job again |
+      | issues/1     | 422    | {"x-ratelimit-remaining": "0"} | GitHub refused a call to issues        | nothing       |
+      | issues/1     | 403    | {"x-ratelimit-remaining": "9"} | GitHub refused a call to issues        | nothing       |
+      | actions/runs | 403    | {}                             | GitHub refused a call to runs          | nothing       |
 
   Scenario Outline: a limit that gives no time is waited for twice as long each time, while the hour holds it: status <status>
     Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960" seconds, then no more
@@ -445,7 +459,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then a call that ends with status <status> and <headers> is not made again
 
     Examples:
-      | case                     | status | headers                          |
-      | a right the token has not | 403   | {"x-ratelimit-remaining": "9"}   |
-      | a body it does not take  | 422    | {"x-ratelimit-remaining": "0"}   |
-      | the last of the 4xx      | 499    | {}                               |
+      | case                      | status | headers                        |
+      | a right the token has not | 403    | {"x-ratelimit-remaining": "9"} |
+      | a body it does not take   | 422    | {"x-ratelimit-remaining": "0"} |
+      | the last of the 4xx       | 499    | {}                             |
