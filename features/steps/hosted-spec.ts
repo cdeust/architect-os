@@ -91,6 +91,7 @@ Then(
         reserved: 1,
         received: 0,
         account_refused: 0,
+        last_batch_refused: 0,
         receipt_refused: 1,
       };
       assert.equal(
@@ -153,13 +154,14 @@ async function launcherSettings(): Promise<Launcher> {
 }
 
 Then(
-  'the planning roles of the launcher share one account, and a job of {int} hours has no time to reach its turns or its verdicts',
-  async (hours: number) => {
+  'the planning roles of the launcher share one account without a count of turns, and one review asks for {int} verdicts at most',
+  async (verdicts: number) => {
     const { settings } = await launcherSettings();
     const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
     assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
-    // A turn starts a process and calls a model: it lasts more than a second.
-    for (const count of [settings.drafter.quota, settings.verdict_cap]) assert.ok(count >= hours * 3600);
+    // The contract wants a count: the largest it admits stops no run.
+    assert.equal(settings.drafter.quota, Number.MAX_SAFE_INTEGER);
+    assert.equal(settings.verdict_cap, verdicts);
   },
 );
 
@@ -197,7 +199,8 @@ Then(
             last_batch: 'judge',
             reserved: 4,
             received: 3,
-            account_refused: trial === 'route' ? 0 : 2,
+            account_refused: 2,
+            last_batch_refused: trial === 'route' ? 0 : 2,
             receipt_refused: 1,
           },
           categories: categories === 'none' ? [] : categories.split(','),

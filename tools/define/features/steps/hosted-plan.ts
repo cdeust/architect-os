@@ -6,7 +6,7 @@ import { Then } from '@cucumber/cucumber';
 import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
 import { withStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
-import { fixture, passedProducer } from './spec-host-recovery.js';
+import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -128,7 +128,7 @@ Then<PlanningWorld>(
       assert.deepEqual(await run(), {
         status: 'needs_attention',
         run_id: 'run_fixture_native',
-        activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
+        activity: noBatch,
         action: {
           kind: 'done',
           summary: '',
@@ -413,7 +413,7 @@ Then('hosted Plan stops at the failure of its producer', async () => {
   assert.deepEqual(await driveHostedPlan(host, config, source), {
     status: 'failed',
     run_id,
-    activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
+    activity: noBatch,
     action: { kind: 'failed', step: 'plan', reason: 'producer stopped' },
   });
   assert.deepEqual(turns, []);

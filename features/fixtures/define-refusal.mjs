@@ -5,7 +5,8 @@ const activity = {
   last_batch: 'judge',
   reserved: 4,
   received: 3,
-  account_refused: trial === 'route' ? 0 : 2,
+  account_refused: 2,
+  last_batch_refused: trial === 'route' ? 0 : 2,
   receipt_refused: 1,
 };
 const secret = 'SPEC_PRIVATE_CONTENT';
