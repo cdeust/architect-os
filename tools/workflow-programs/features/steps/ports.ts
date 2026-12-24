@@ -173,6 +173,14 @@ Given(
   },
 );
 
+Given(
+  'the memory forge answers {string} until {string} with {string}',
+  function (this: ProgramsWorld, key: string, call: string, answers: string) {
+    const [before, after] = JSON.parse(answers) as unknown[];
+    this.state['forge'] = new MemoryForge({ [key]: { '(until)': [call, before, after] }, [call]: [] });
+  },
+);
+
 When(
   'the forge is asked {string} {string}',
   async function (this: ProgramsWorld, method: string, path: string) {

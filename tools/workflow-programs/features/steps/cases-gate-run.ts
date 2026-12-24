@@ -6,6 +6,7 @@ import {
   GATE_LIST,
   GATE_RECEIPT,
   RECEIPT_OF_GATE,
+  RUN_OF,
   type Scenario,
   gateJob,
   gateReceipt,
@@ -81,8 +82,10 @@ export const GATE_RUN_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a gate run that failed, then passed when it was started again': (s) => startedAgain(s, 'success'),
   'a gate run that passed, then failed when it was started again': (s) => startedAgain(s, 'failure'),
   // The list, the event and the jobs are those of the attempt before: the run itself, read last, says that it runs.
-  'a gate run started again between its jobs and its state': (s) =>
-    rereadGate(s, { run_attempt: 2, status: 'in_progress', conclusion: null }),
+  'a gate run started again between its jobs and its state': (s) => {
+    const again = gateRun({ run_attempt: 2, status: 'in_progress', conclusion: null });
+    s.answers[RUN_OF(50)] = { '(until)': [GATE_JOBS, gateRun(), again] };
+  },
   'a gate run read again of another head': (s) => rereadGate(s, { head_sha: NEWER }),
   'a gate run read again of a fork': (s) => rereadGate(s, { head_repository: { full_name: 'fork/r' } }),
   'a gate run read again of another file': (s) => rereadGate(s, { path: '.github/workflows/other.yml' }),

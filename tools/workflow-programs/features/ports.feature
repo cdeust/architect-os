@@ -124,6 +124,18 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | ["GET","/repos/o/r/pulls/7",null] |
       | ["GET","/repos/o/r/pulls/7",null] |
 
+  Scenario Outline: the memory forge answers a key by what was asked before: after <asked>
+    Given the memory forge answers "GET /repos/o/r/actions/runs/50" until "GET /repos/o/r/actions/runs/50/jobs" with '[{"status":"completed"},{"status":"in_progress"}]'
+    When the forge is asked "<method>" "<asked>"
+    And the forge is asked "GET" "/repos/o/r/actions/runs/50"
+    Then the forge answers '<answer>'
+
+    Examples:
+      | method | asked                           | answer                   |
+      | GET    | /repos/o/r/actions/runs/50/jobs | {"status":"in_progress"} |
+      | GET    | /repos/o/r/actions/runs/50      | {"status":"completed"}   |
+      | PUT    | /repos/o/r/actions/runs/50/jobs | {"status":"completed"}   |
+
   Scenario Outline: the verifier <adapter> answers with the JSON of the verification, refuses, or loses it: <mode>
     Given the verifier "<adapter>" answers '<mode>'
     When the verifier is asked for the subject '{"run_id":50}'
