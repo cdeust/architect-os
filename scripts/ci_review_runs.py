@@ -177,7 +177,7 @@ def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
     trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. GitHub takes one open pull request from a
     branch into another, so the branch says which one is meant when several have this commit.
     """
-    if not isinstance(head, str) or not SHA.fullmatch(head) or not branch:
+    if not SHA.fullmatch(head) or not branch:
         raise RunsError("protocol")
     jq = (
         ".[] | {number, state, draft, created_at, head: .head.sha, branch: .head.ref, "

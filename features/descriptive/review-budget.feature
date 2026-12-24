@@ -136,12 +136,14 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     Then the budget stops with the line "<line>", "<then>", and no traceback
 
     Examples:
-      | how                              | line                                                             | then             |
-      | refuses                          | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and nothing else |
-      | gets no answer                   | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
-      | is past the limit of the hour    | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
-      | times out                        | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                     | and starts again |
-      | gives an answer of another shape | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
+      | how                                             | line                                                             | then             |
+      | refuses                                         | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and nothing else |
+      | gets no answer                                  | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
+      | is past the limit of the hour                   | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                      | and starts again |
+      | times out                                       | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                     | and starts again |
+      | gives an answer of another shape                | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
+      | would refuse, for an event that names no branch | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
+      | would refuse, for an event that names no commit | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
 
   Scenario Outline: the budget job of <file> takes nothing of the request but its head branch and its head commit
     Then the budget job of "<file>" takes the head branch and the head commit of the event alone, with read permissions

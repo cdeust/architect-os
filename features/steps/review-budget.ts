@@ -536,8 +536,11 @@ const FAILING_DRIVER = [
   '    module.runs_module.GH_TIMEOUT_SECONDS = float(os.environ["SECONDS"])',
   'sys.exit(module.main())',
 ].join('\n');
-const FAILURES: Record<string, { gh: string; seconds?: string }> = {
-  refuses: { gh: 'echo "gh: Not Found (HTTP 404)" >&2; exit 4' },
+const REFUSES = 'echo "gh: Not Found (HTTP 404)" >&2; exit 4';
+const FAILURES: Record<string, { gh: string; seconds?: string; event?: Record<string, string> }> = {
+  refuses: { gh: REFUSES },
+  'would refuse, for an event that names no branch': { gh: REFUSES, event: { HEAD_BRANCH: '' } },
+  'would refuse, for an event that names no commit': { gh: REFUSES, event: { HEAD_SHA: 'main' } },
   'gets no answer': { gh: 'echo "gh: Bad Gateway (HTTP 502)" >&2; exit 4' },
   'is past the limit of the hour': { gh: 'echo "gh: API rate limit exceeded (HTTP 403)" >&2; exit 4' },
   'times out': { gh: 'exec sleep 60', seconds: '0.2' },
@@ -566,6 +569,7 @@ When('the budget meets a gh that {string}', function (how: string) {
       RUNNER_TEMP: dir,
       GITHUB_OUTPUT: join(dir, 'output'),
       PYTHONDONTWRITEBYTECODE: '1',
+      ...failure.event,
     },
   });
   this.state['failed-budget'] = {
