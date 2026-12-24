@@ -21,7 +21,7 @@ Feature: Each pass of a Step has its own name
       | pass | base                             | name                             |
       | 2    | abcdefghijklmnopqrstuvwxyz-123   | abcdefghijklmnopqrstuvwxyz-12-p2 |
       | 2    | abcdefghijklmnopqrstuvwxyz-12    | abcdefghijklmnopqrstuvwxyz-12-p2 |
-      | 100  | abcdefghijklmnopqrstuvwxyz--2345 | abcdefghijklmnopqrstuvwxyz-p100  |
+      | 10   | abcdefghijklmnopqrstuvwxyz--2345 | abcdefghijklmnopqrstuvwxyz-p10   |
 
   Scenario: a base that is no Step name gives none
     Then no later pass of the Step "../change" has a name

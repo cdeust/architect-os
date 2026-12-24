@@ -130,6 +130,7 @@ Given('a hosted Build that refused the passes {string} delivers that step', func
   state.hosted = { run: 45, attempt: 2, start: '2'.repeat(40) };
   const refused = passes === '' ? [] : passes.split(', ');
   state.changedFiles = [
+    'docs/steps/other/record.json',
     'src/a.ts',
     'steps/_review/record.json.ts',
     ...refused.flatMap((name) =>

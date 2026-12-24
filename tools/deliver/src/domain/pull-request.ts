@@ -201,9 +201,9 @@ function passPath(file: string): string {
 }
 
 /** The passes a hosted Build refused before the one it delivers: each published its record in the same change. */
-function refusedPasses({ hosted, changedFiles = [] }: Delivered): string[] {
-  const records = hosted ? changedFiles.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]) : [];
-  return records.filter((name) => name !== undefined);
+function refusedPasses({ hosted, changedFiles }: Delivered): string[] {
+  const records = (hosted && changedFiles)?.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]);
+  return records?.filter((name) => name !== undefined) ?? [];
 }
 
 function passFiles(delivered: Delivered): string[] {

@@ -314,9 +314,13 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       And a hosted Build that refused the passes "<passes>" delivers that step
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds "https://github.com/cdeust/architect-os/actions/runs/45/attempts/2"
-      And the body of the pull request holds "and the change from `2222222222222222222222222222222222222222`."
       And the body of the pull request holds "### Files changed by these passes outside `steps/step/`"
-      And the body of the pull request holds "<said>"
+      And the body of the pull request holds:
+        """
+        from typed fields of that record and the change from `2222222222222222222222222222222222222222`.
+
+        <said>
+        """
 
       Examples:
         | count      | passes           | said |
