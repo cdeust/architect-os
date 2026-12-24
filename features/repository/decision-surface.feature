@@ -44,7 +44,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_input.py                          |
       | scripts/ci_review_runs.py                           |
       | tools/runtime/account.sh                            |
-      | tools/runtime/account.sh                            |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
       | tools/workflow-programs/src                         |
