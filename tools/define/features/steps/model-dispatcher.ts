@@ -362,9 +362,8 @@ Given(
         },
       }),
     });
-    const told: string[] = [];
-    const sessions = codeToolSession(metered(dependencies, (line) => told.push(line)));
-    const make = claudeSessions(sessions, 'api-key');
+    const { answers: told, dependencies: counted } = metered(dependencies);
+    const make = claudeSessions(codeToolSession(counted), 'api-key');
     this.state['dispatcher'] = { make, dispatcher: make(600), calls: [] } satisfies Fixture;
     this.state['real session'] = { keys, statuses, stderr: () => stderr, root, told };
   },

@@ -1802,18 +1802,24 @@ export const toolDependencies =
     processDependencies(proc, isatty, tool, undefined, undefined, launcherCredential);
 
 /**
- * The same dependencies, whose sessions tell `onAnswer` the usage line of each answer they are given. The journal of the
- * runtime root holds the lines of every session on it: only this says which are those of the caller (journal 444).
+ * The same dependencies, and in `answers` the usage line of each answer their sessions are given, there once it is given.
+ * The journal of the runtime root holds the lines of every session on it: only this says which are those of the caller
+ * (journal 444).
  */
-export const metered =
-  (
-    dependencies: (tool: ToolFile) => CodeToolDependencies,
-    onAnswer: (line: string) => void,
-  ): ((tool: ToolFile) => CodeToolDependencies) =>
-  (tool) => {
-    const given = dependencies(tool);
-    return { ...given, startProxy: (options) => given.startProxy({ ...options, onAnswer }) };
+export function metered(dependencies: (tool: ToolFile) => CodeToolDependencies): {
+  readonly dependencies: (tool: ToolFile) => CodeToolDependencies;
+  readonly answers: readonly string[];
+} {
+  const answers: string[] = [];
+  return {
+    answers,
+    dependencies: (tool) => {
+      const given = dependencies(tool);
+      const onAnswer = (line: string) => void answers.push(line);
+      return { ...given, startProxy: (options) => given.startProxy({ ...options, onAnswer }) };
+    },
   };
+}
 
 /**
  * La lecture d'un fichier du worktree où l'étape tourne : le chemin est résolu depuis `cwd`, et rien n'est lu si le
