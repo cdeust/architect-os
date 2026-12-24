@@ -98,7 +98,9 @@ def gh_api(args: list[str]) -> str:
     done = subprocess.run(
         ["gh", "api", *args],
         capture_output=True,
-        text=True,
+        # A byte that is no text must not hide what the others say, nor how gh ended.
+        encoding="utf-8",
+        errors="replace",
         check=True,
         timeout=GH_TIMEOUT_SECONDS,
     )

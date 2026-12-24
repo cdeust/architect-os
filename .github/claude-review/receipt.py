@@ -88,7 +88,9 @@ def read_codex(env) -> str:
                     "GH_PROMPT_DISABLED": "1",
                 },
                 capture_output=True,
-                text=True,
+                # A byte that is no text, of a warning or of a review, must not hide the count.
+                encoding="utf-8",
+                errors="replace",
                 timeout=GH_TIMEOUT_SECONDS,
                 check=False,
             )

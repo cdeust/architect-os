@@ -303,8 +303,8 @@ def post_one(body: str) -> int:
         done = subprocess.run(
             ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
             env=env,
+            # Read by nobody, so not decoded: it may hold a byte that is no text.
             capture_output=True,
-            text=True,
             timeout=GH_TIMEOUT_SECONDS,
             check=False,
         )
