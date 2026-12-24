@@ -1,4 +1,4 @@
-Feature: the Claude reviews call the model once per head of a trusted pull request, found by the API and the runs of the default branch's file
+Feature: the Claude review reads each head of a trusted pull request once, and the security review a pull request once, found by the API and the runs of the default branch's file
   The reviews run on `workflow_run`, from the files of the default branch (journal §201). The request that starts
   them is a file of the pull request, so scripts/ci_review_budget.py believes two things of it, the head branch and the
   head commit GitHub gives in the event. It reads the pull request of that branch by the API: one open pull request of this repository
@@ -117,8 +117,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     When the budget of the Claude review counts a pull request with "four earlier heads reviewed and this head new"
     Then the budget gives the pull request and no skip, and nothing else
 
-  Scenario: what one model call is spent on, and who may start one, is the table of the reader of the review runs
-    Then the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members, collaborators and the delivery App alone
+  Scenario: what is reviewed once, and who may start a review, is the table of the reader of the review runs
+    Then the reader of the review runs gives one review to each head, one security review to each pull request, and trusts the owner, members, collaborators and the delivery App alone
     And no workflow, script or review file names the label claude-rereview
 
   Scenario: two requests of one head are admitted one after the other, in a group a fork cannot join

@@ -5,8 +5,9 @@ name: PR Review
 # `github.sha`: this file, the managed settings, the scripts and the publisher all come from that one commit, on a
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it
 # is believed but the head branch and the head commit of the event; the job `budget` reads the pull request again by
-# the API, and calls the model once per head commit of a pull request whose author the repository trusts
-# (docs/design/journal/232.md).
+# the API, and lets each head commit be reviewed once, when the repository trusts the author of the pull request
+# (docs/design/journal/232.md). A review is one session of the model for each part of the change
+# (docs/design/journal/429.md).
 # The model is paid by the owner's Claude subscription (journal 420). Its token is a secret of the environment
 # `claude-bot`, which GitHub gives to a job of the default branch alone; no other job of this file names it.
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.

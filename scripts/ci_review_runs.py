@@ -44,7 +44,7 @@ Gh = Callable[[list[str]], str]
 MAIN = "main"
 EVENT = "workflow_run"
 # What each review writes, by the name of its workflow file: the first words of its title, the job and the step
-# that run the model, and what one model call is spent on (`once`). The scenario pins each against the workflow.
+# that run the model, and what is reviewed once (`once`). The scenario pins each against the workflow.
 # `once` of claude-review.yml, `head`: one review of each head commit, so the head the resolver merges is always one
 # that was reviewed, whatever the number of pushes before it. The owner's decision that lifts the cap of three reviews
 # per pull request of ADR-1119: docs/design/journal/232.md.

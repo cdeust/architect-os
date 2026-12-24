@@ -174,7 +174,7 @@ function withoutAnswer(file: typeof REVIEW | typeof SECURITY, head: string): Sit
   ];
 }
 const SITUATIONS: Record<string, Situation> = {
-  // claude-review.yml: one model call per head commit, without a count of heads.
+  // claude-review.yml: one review of each head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
   'one review of this head': [REVIEW, answers(REVIEW, [pull()], [HEAD])],
   'two runs of this head that each reviewed it': [REVIEW, answers(REVIEW, [pull()], [HEAD, HEAD])],
@@ -287,7 +287,7 @@ const SITUATIONS: Record<string, Situation> = {
       display_title: `Claude security review feature ${HEAD}`,
     })),
   ],
-  // claude-security-review.yml: one model call per pull request.
+  // claude-security-review.yml: one review of each pull request.
   'no security review yet': [SECURITY, answers(SECURITY, [pull()])],
   'one security review of an earlier head': [SECURITY, answers(SECURITY, [pull()], [EARLIER])],
   'one security review of an earlier head and the label claude-rereview': [
@@ -469,9 +469,9 @@ Then('the budget gives the pull request and no skip, and nothing else', function
   assert.deepEqual(budgetOf(this), { pr: 7, skip: 'false' });
 });
 
-/** The table of scripts/ci_review_runs.py: what one model call is spent on, and who may start one. */
+/** The table of scripts/ci_review_runs.py: what is reviewed once, and who may start a review. */
 Then(
-  'the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members, collaborators and the delivery App alone',
+  'the reader of the review runs gives one review to each head, one security review to each pull request, and trusts the owner, members, collaborators and the delivery App alone',
   function () {
     const ran = spawnSync(
       'python3',
