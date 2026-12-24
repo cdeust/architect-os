@@ -1,0 +1,23 @@
+{
+  "step": {
+    "build": {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "limitSeconds": 7200,
+      "provider": "anthropic"
+    },
+    "scouts": [],
+    "checks": [],
+    "reviews": [
+      {
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "limitSeconds": 7200,
+        "name": "acceptance",
+        "provider": "anthropic"
+      }
+    ],
+    "parallel": 2
+  },
+  "scout_questions": {}
+}
