@@ -111,7 +111,7 @@ Feature: the hosted part of deploy, status and rollback
 
   Scenario Outline: a refusal of <call> is red, and starts nothing again
     Given a version to publish, where there is two drafts of this run
-    And GitHub refuses <call>
+    And the release is refused <call>
     When the run publishes it
     Then the job is red for what GitHub refused, and it does not start again
 

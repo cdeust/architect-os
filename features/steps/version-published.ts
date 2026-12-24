@@ -97,7 +97,7 @@ Given(
     keep(publicationOf(this), { lost, done });
   },
 );
-Given('GitHub refuses {}', function (refused: string) {
+Given('the release is refused {}', function (refused: string) {
   keep(publicationOf(this), { refused });
 });
 Given('GitHub does not list yet what was just made', function () {
