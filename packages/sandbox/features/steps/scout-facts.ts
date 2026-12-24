@@ -4,6 +4,7 @@ import {
   factsJsonSchema,
   parseFacts,
   renderFacts,
+  renderGivenFacts,
   verifyFacts,
   type Fact,
   type Facts,
@@ -192,6 +193,10 @@ Then('the files read were {string}', function (paths: string) {
 
 Then('no file was read', function () {
   assert.deepEqual(worktree(this).reads, []);
+});
+
+When('I render the places of these facts:', function (table: DataTable) {
+  this.state['rendered'] = renderGivenFacts(factsOf(table));
 });
 
 When('I render these facts:', function (table: DataTable) {

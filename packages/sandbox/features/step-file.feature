@@ -277,9 +277,15 @@ Feature: step.json, the descriptive file of a step
       | relaunches limited to no dollar |
       | an unknown limit of the relaunches |
 
-  Scenario: two equal tags are refused, and the refusal says so
-    When I break a copy of the step file example with a tag twice
-    Then parsing the broken step file fails with "tags: duplicate tag"
+  Scenario Outline: what a schema cannot name is refused with its reason: <defect>
+    When I break a copy of the step file example with <defect>
+    Then parsing the broken step file fails with "<reason>"
+
+    Examples:
+      | defect                                         | reason                                                         |
+      | a tag twice                                    | tags: duplicate tag                                            |
+      | a check argument of 131072 bytes               | checks.0.command.0: an argument the kernel refuses             |
+      | a pass after another one than its last refused | pass: the refused passes are not those before this one         |
 
   Scenario Outline: what the operator writes in a step file has no ceiling of the host: <edge>
     When I parse a copy of the step file example holding <edge>

@@ -46,7 +46,7 @@ export class InMemoryPassRepository implements PassRepository {
   /** Les modes de chaque arbre : le même texte, sous deux modes, fait deux arbres. */
   private readonly treeModes = new Map<string, ReadonlyMap<string, string>>();
   private readonly byContent = new Map<string, string>();
-  private readonly paused = new Map<string, string>();
+  private readonly paused = new Map<string, string | undefined>();
   private written = 0;
 
   constructor(start: InMemoryStart) {
@@ -167,8 +167,7 @@ export class InMemoryPassRepository implements PassRepository {
   }
 
   keepPausedWork(pass: string, commit: string | undefined): void {
-    if (commit === undefined) this.paused.delete(pass);
-    else this.paused.set(pass, commit);
+    this.paused.set(pass, commit);
   }
 
   moveWork(from: string, to: string): void {

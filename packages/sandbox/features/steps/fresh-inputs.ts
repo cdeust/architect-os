@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator, type GherkinDocument } from '@cucumber/messages';
 import {
+  addFreshInputs,
   freshInputId,
   freshInputsJsonSchema,
   freshReasons,
@@ -12,6 +13,7 @@ import {
   renderFreshRequest,
   renderFreshScenario,
   runOutcome,
+  type FreshInput,
   type FreshInputOutcome,
   type FreshInputs,
 } from '../../src/fresh-inputs.js';
@@ -265,6 +267,28 @@ Then(
     assert.equal(renderFreshRequest(count, commit), text);
   },
 );
+
+/** An input of the feature: `<target> | <title>`, of one step. */
+const invented = (line: string): FreshInput => {
+  const [target = '', title = ''] = line.split(' | ');
+  return { target, input: { title, steps: [{ keyword: 'Given', text: title }] }, expected: 'done' };
+};
+
+Then(
+  'the fresh request for {int} inputs, once {string} and {string} are invented, ends with:',
+  function (count: number, one: string, other: string, text: string) {
+    const request = renderFreshRequest(count, 'c0', [invented(one), invented(other)]);
+    assert.equal(request, `${renderFreshRequest(count, 'c0')}${text}\n`);
+  },
+);
+
+Then('what two fresh sessions could not reach is kept in their order', function () {
+  const page = (open: string) => ({ inputs: [invented(`${open} | t`)], open: [open] });
+  assert.deepEqual(addFreshInputs(page('a'), page('b')), {
+    inputs: [invented('a | t'), invented('b | t')],
+    open: ['a', 'b'],
+  });
+});
 
 Then(
   'a run of a fresh input that exits {word} and was stopped {word} is {string}',

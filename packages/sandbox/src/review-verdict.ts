@@ -189,10 +189,9 @@ export function recordedCriteriaRefusal(
   expected: readonly string[],
   files: SourceFiles,
 ): string | undefined {
-  const cited = verdict.criteria.filter(({ status }) => MET_CRITERION(status));
   // La preuve d'un rejeu ne garde aucun arbre de départ : seul le worktree du spécimen est relu.
   const places = citedPlaces(
-    cited.flatMap(({ evidence }) => evidence),
+    verdict.criteria.flatMap(({ evidence }) => evidence),
     [],
     { built: files, base: noTree },
   );

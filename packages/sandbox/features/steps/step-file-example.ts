@@ -191,6 +191,14 @@ export const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
   'a non-integer parallel': (s) => (s['parallel'] = 1.5),
   'a parallel that is a string': (s) => (s['parallel'] = '2'),
   'a tag twice': (s) => (s['tags'] = ['gate', 'gate']),
+  'a pass after another one than its last refused': (s) =>
+    (s['pass'] = {
+      number: 2,
+      after: 'other',
+      record_sha256: '0'.repeat(64),
+      brief_bytes: 1,
+      refused: [{ step: 'demo', stage: 0, open: 1, cost_usd: null }],
+    }),
   'a tag with an upper-case letter': (s) => (s['tags'] = ['Gate']),
   'a tag of 33 characters': (s) => (s['tags'] = [`t${'a'.repeat(32)}`]),
   'tags that is not a list': (s) => (s['tags'] = 'gate'),

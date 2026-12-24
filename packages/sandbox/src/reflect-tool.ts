@@ -94,6 +94,7 @@ function prepare(deps: ReflectDependencies) {
     brief,
     record: record.data,
     session,
+    // Stryker disable next-line ArrayDeclaration: équivalent: aucune étiquette de la base n'a la forme du texte mis à la place
     tags: stepFile.data.tags ?? [],
     kept,
     sources,

@@ -63,11 +63,7 @@ export function verifyFacts(
   const verified = [...given];
   const rejected: { fact: Fact; reason: Rejection }[] = [];
   const seen = new Set(given.map(keyOf));
-  const cited = readCitations(
-    facts.filter((fact) => !seen.has(keyOf(fact))),
-    [],
-    files,
-  );
+  const cited = readCitations(facts, [], files);
   for (const fact of facts) {
     const key = keyOf(fact);
     if (seen.has(key)) continue;

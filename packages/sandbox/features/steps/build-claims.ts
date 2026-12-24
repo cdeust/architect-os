@@ -125,7 +125,7 @@ Then(
   function (count: number, told: string) {
     const rendered = renderClaims(parseClaims({ claims: Array.from({ length: count }, claim) }));
     const line = `The build was asked for at most 20 claims and gave ${count}: it may have departed from the brief elsewhere without saying so. Do not take this list as complete.`;
-    assert.equal(rendered.includes(`\n\`\`\`\n\n${line}\n`), told === 'yes');
+    assert.equal(rendered.endsWith(`\n\`\`\`\n\n${line}\n`), told === 'yes');
     assert.equal(rendered.includes('Do not take this list'), told === 'yes');
   },
 );

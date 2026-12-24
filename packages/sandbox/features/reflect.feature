@@ -125,6 +125,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     And the reflection session proposes nothing
     When the reflection runs with the arguments "demo"
     Then every heading of the reflection material is one the host writes
+    And the reflection material ends with "search it before you propose an entry."
 
   # A review whose own words hold one of these characters is refused (journal, §287): the kept verdict carries them in
   # the line it quotes from the repository, which the host shows by code and does not refuse.

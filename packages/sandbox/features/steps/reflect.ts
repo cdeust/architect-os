@@ -677,6 +677,10 @@ Then('every heading of the reflection material is one the host writes', function
   ]);
 });
 
+Then('the reflection material ends with {string}', function (end: string) {
+  assert.ok(call(reflectOf(this)).brief.endsWith(`${end}\n`));
+});
+
 Given(
   'the base of errors before the reflection holds the technique entries {string} each seen in {string}',
   function (ids: string, seen: string) {

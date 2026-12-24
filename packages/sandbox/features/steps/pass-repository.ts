@@ -431,7 +431,7 @@ Then(
     const c = contract(this);
     const before = c.driver.snapshot().tree;
     assert.notEqual(before, c.snapshot?.tree);
-    assert.throws(() => c.driver.repository.moveWork(c.written as string, c.first));
+    assert.throws(() => c.driver.repository.moveWork(c.written as string, c.first), /a\.txt|read-tree/);
     assert.equal(c.driver.snapshot().tree, before);
   },
 );
