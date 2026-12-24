@@ -81,8 +81,10 @@ export class IssuesGitHub {
   readonly runs: Record<string, unknown>[] = [];
   /** `METHOD path body` of each write, in order, whatever became of its answer. */
   readonly writes: string[] = [];
-  /** The calls that GitHub does not know. */
+  /** The calls that GitHub does not know, and the pages of a list that a program reads again. */
   readonly unknown: string[] = [];
+  /** `METHOD path` of each call of the program that runs, in order: the cursor of a page of GraphQL stands for its body. */
+  readonly calls: string[] = [];
   /** The status that GitHub gives in the place of its answer to a call, by `METHOD path`, and whether it does the write. */
   readonly failing = new Map<string, { status: number; done?: boolean; once?: boolean }>();
   spoil: (built: Built) => void = () => undefined;
@@ -99,6 +101,12 @@ export class IssuesGitHub {
     for (const issue of names) this.issues.set(issue.number, issue);
   }
 
+  /** A program starts: it has written nothing yet, and has read no page. */
+  start(): void {
+    this.calls.length = 0;
+    this.writes.length = 0;
+  }
+
   readonly fetch: Fetch = (address, init) => {
     const method = String(init.method);
     const url = new URL(address);
@@ -106,11 +114,15 @@ export class IssuesGitHub {
     const isWrite = method !== 'GET' && url.pathname !== '/graphql';
     if (isWrite) this.writes.push(`${method} ${url.pathname} ${JSON.stringify(body)}`);
     const key = `${method} ${url.pathname}`;
+    const { number, after } = (body as Partial<Query> | undefined)?.variables ?? {};
+    const call = `${key}${url.search}${url.pathname === '/graphql' ? ` #${String(number)} ${String(after)}` : ''}`;
+    const isAgain = !isWrite && this.calls.includes(call);
+    this.calls.push(call);
     const failing = this.failing.get(key);
     if (failing?.once === true) this.failing.delete(key);
     const done = failing === undefined || failing.done === true;
     if (isWrite && done) this.#seconds += 1;
-    const answer = done ? this.#answer(method, url, body) : {};
+    const answer = isAgain ? undefined : done ? this.#answer(method, url, body) : {};
     if (answer === undefined) this.unknown.push(`${method} ${address}`);
     // BYTE is a byte that is no text.
     const [first = '', ...others] = JSON.stringify(answer ?? {}).split('BYTE');

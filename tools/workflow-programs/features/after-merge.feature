@@ -28,6 +28,15 @@ Feature: The two jobs that follow a merge run again without doing anything twice
         | #14 is closed already |
       And GitHub was asked to write nothing
 
+    Scenario: an issue is read no more than it takes, and closed before it is said to be
+      Given the resolver merged #7, which names the issue 12, open, with a hundred labels
+      When the job that closes the issues runs for "7"
+      Then GitHub was asked, in this order:
+        | POST /graphql #7 null                               |
+        | GET /repos/o/r/issues/12/events?per_page=100&page=1 |
+        | PATCH /repos/o/r/issues/12                          |
+        | POST /repos/o/r/issues/12/comments                  |
+
     Scenario Outline: an issue <what> is closed
       Given the resolver merged #7, which names the issue 12, <what>
       When the job that closes the issues runs for "7"
@@ -143,6 +152,14 @@ Feature: The two jobs that follow a merge run again without doing anything twice
       And GitHub does not say yet that #7 is merged
       When the job that closes the issues runs for "7"
       Then the job is lost with "close-issues: GitHub does not say yet that #7 is merged"
+      And GitHub was asked to write nothing
+
+    Scenario: a pull request that GitHub gives in part is read again by a new run
+      What each part left out does is in features/descriptive/oncall-workflow.feature.
+      Given the resolver merged #7, which names the issue 12, open
+      And GitHub leaves out who merged #7
+      When the job that closes the issues runs for "7"
+      Then the job is lost with "close-issues: GitHub did not give the whole of what #7 closes"
       And GitHub was asked to write nothing
 
     Scenario Outline: the pull requests "<given>" are refused before GitHub is asked anything

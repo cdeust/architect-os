@@ -21,6 +21,7 @@ export async function runAfterMerge(
   environment: ProgramDependencies['environment'],
 ): Promise<AfterMerge> {
   const ran: AfterMerge = { code: -1, stdout: [], stderr: [], outputs: '' };
+  gitHub.start();
   const nothing = (what: string) => (): never => assert.fail(`a job after the merge ${what}`);
   ran.code = await runProgram({
     operands: [program],
@@ -140,6 +141,9 @@ Given('GitHub does not say yet that #7 is merged', function (this: ProgramsWorld
   gitHubOf(this).spoil = ({ pull }) =>
     Object.assign(pull, { mergedAt: 'none', mergedBy: { login: 'nobody' } });
 });
+Given('GitHub leaves out who merged #7', function (this: ProgramsWorld) {
+  gitHubOf(this).spoil = ({ pull }) => (pull['mergedBy'] = null);
+});
 Given('GitHub does not know #7', function (this: ProgramsWorld) {
   gitHubOf(this).pulls.delete(7);
 });
@@ -161,7 +165,6 @@ When('the job that tests the merges runs for {string}', async function (this: Pr
   this.state['ran'] = await runAfterMerge('test', gitHubOf(this), { TESTED_SHAS: shas(cell(given)) });
 });
 When('it runs again for {string}', async function (this: ProgramsWorld, given: string) {
-  gitHubOf(this).writes.length = 0;
   this.state['ran'] = await runAfterMerge('close', gitHubOf(this), { PR_NUMBERS: given });
 });
 
@@ -176,6 +179,12 @@ Then('the job is lost with {string}', function (this: ProgramsWorld, error: stri
 Then('the job refuses with {string}', function (this: ProgramsWorld, error: string) {
   const { code, stderr, outputs } = ranOf(this);
   assert.deepEqual([code, stderr, outputs], [1, [shas(error)], 'settled=true\n']);
+});
+Then('GitHub was asked, in this order:', function (this: ProgramsWorld, table: DataTable) {
+  assert.deepEqual(
+    gitHubOf(this).calls,
+    table.raw().map(([line]) => line),
+  );
 });
 Then('GitHub was asked to write nothing', function (this: ProgramsWorld) {
   assert.deepEqual(gitHubOf(this).writes, []);

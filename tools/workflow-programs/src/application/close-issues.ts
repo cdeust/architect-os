@@ -44,7 +44,7 @@ function isWhole(value: unknown): boolean {
   if (Array.isArray(value)) return value.every(isWhole);
   if (isRecord(value))
     return Object.entries(value).every(([name, held]) => name === 'endCursor' || isWhole(held));
-  return value !== null && value !== undefined;
+  return !isEmpty(value);
 }
 
 /** The pull request with one page of the issues it closes. */
@@ -56,25 +56,22 @@ async function pageOf(number: number, after: unknown, { forge, repository }: Aft
   return item(item(data, 'repository'), 'pullRequest');
 }
 
-/** The pull request, and every issue that it closes: read whole before the first one is closed, which moves the pages. */
+/** The pull request, and the issues that it closes from this page on: all are read before the first one is closed, which
+ *  moves the pages. */
 async function linkedTo(
   number: number,
   context: AfterMerge,
+  after: unknown = null,
 ): Promise<{ pull: unknown; issues: readonly unknown[] }> {
-  const pull = await pageOf(number, null, context);
+  const pull = await pageOf(number, after, context);
   // The job merge, or the resolver, read that it is merged: this is an answer of before.
   if (get(pull, 'merged') !== true) throw new LostAnswer(`GitHub does not say yet that #${number} is merged`);
-  const issues: unknown[] = [];
-  for (let page = pull; ;) {
-    const links = item(page, 'closingIssuesReferences');
-    issues.push(...list(item(links, 'nodes')));
-    const { hasNextPage, endCursor } = item(links, 'pageInfo') as {
-      hasNextPage: unknown;
-      endCursor: unknown;
-    };
-    if (hasNextPage !== true) return { pull, issues };
-    page = await pageOf(number, endCursor, context);
-  }
+  const links = item(pull, 'closingIssuesReferences');
+  const issues = list(item(links, 'nodes'));
+  const page = item(links, 'pageInfo');
+  if (get(page, 'hasNextPage') !== true) return { pull, issues };
+  const others = await linkedTo(number, context, get(page, 'endCursor'));
+  return { pull, issues: [...issues, ...others.issues] };
 }
 
 const nameOf = (label: unknown): unknown => get(label, 'name');
