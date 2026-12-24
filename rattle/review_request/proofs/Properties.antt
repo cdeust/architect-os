@@ -2,9 +2,9 @@
 
 from Prim.Native.Nat use suc, ℕ, ◌<◌
 from Rattle.review_request.specs use
-    Listed, author, candidate, found, head_of, is_candidate, is_ready
+    Listed, author, candidate, found, head_of, is_candidate, is_ready, still
 from Rattle.review_request.types use
-    Admitted, Candidate, Head, Nothing, One, Opener, PassedOver, Pull, Stranger
+    Admitted, Candidate, Elsewhere, Head, Nothing, Now, One, Opener, PassedOver, Pull, Same, Stranger
 from Rattle.row_rules.specs use Somewhere, count, each, is_over
 from Rattle.row_rules.specs.Lemmas.Rows use
     found_somewhere, over_is_more, somewhere_is_found, under_is_no_more
@@ -140,3 +140,18 @@ a_stranger_changes_nothing before it after opener fact stranger =
     ∙ ap (λ ready. found (head (is_over 0 (each is_candidate (before ++ after)))
           (is_over 1 (each is_candidate (before ++ after))) ready))
       (over_without is_ready 0 before it after unready)
+
+-- What the sessions read is the diff that a verdict would let into the default branch: that of the commit that was
+-- asked for, against that branch and no other.
+pub same_is_both : (it : Now) → still it ≡ Same → (it.of_this_head ≡ true) × (it.to_default ≡ true)
+same_is_both it is = grind_qf
+
+pub both_is_same : (it : Now) → it.of_this_head ≡ true → it.to_default ≡ true → still it ≡ Same
+both_is_same it head main = grind_qf
+
+-- One that was sent to another branch is named as such, so that its author does not look for another commit.
+pub to_another_branch_is_elsewhere : (it : Now)
+    → it.of_this_head ≡ true
+    → it.to_default ≡ false
+    → still it ≡ Elsewhere
+to_another_branch_is_elsewhere it head other = grind_qf

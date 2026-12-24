@@ -5,10 +5,10 @@ from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.review_request.specs use
     author, author_cells, author_name, author_of, author_section, candidacy_name, candidate,
     candidate_cells, candidate_of, candidate_section, found, found_cells, found_name, found_of,
-    found_section, table
+    found_section, still, still_cells, still_name, still_of, still_section, table
 from Rattle.review_request.types use
-    Admitted, Author, Candidacy, Candidate, Found, Head, Nothing, One, Opener, PassedOver, Pull,
-    Stranger
+    Admitted, Author, Candidacy, Candidate, Elsewhere, Found, Head, Moved, Nothing, Now, One, Opener,
+    PassedOver, Pull, Same, Still, Stranger
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -26,6 +26,11 @@ found_name_fits : (it : Found) → is_in_line (found_name it) ≡ true
 found_name_fits One = refl
 found_name_fits Nothing = refl
 
+still_name_fits : (it : Still) → is_in_line (still_name it) ≡ true
+still_name_fits Same = refl
+still_name_fits Moved = refl
+still_name_fits Elsewhere = refl
+
 author_fits : Fits author_section
 author_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -41,6 +46,11 @@ found_fits =
     (refl, refl, refl, λ (cells : List Bool).
       found_name_fits (found (found_of cells)))
 
+still_fits : Fits still_section
+still_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      still_name_fits (still (still_of cells)))
+
 pub reads_author : (it : Opener)
     → read author_section.name (author_cells it) table
       ≡ some (author_name (author it))
@@ -48,7 +58,7 @@ reads_author it =
     reads_back
       []
       author_section
-      [ candidate_section, found_section ]
+      [ candidate_section, found_section, still_section ]
       (author_cells it)
       tt
       author_fits refl
@@ -60,7 +70,7 @@ reads_candidate it =
     reads_back
       [ author_section ]
       candidate_section
-      [ found_section ]
+      [ found_section, still_section ]
       (candidate_cells it)
       ((refl, author_fits), tt)
       candidate_fits refl
@@ -72,7 +82,19 @@ reads_found it =
     reads_back
       [ author_section, candidate_section ]
       found_section
-      []
+      [ still_section ]
       (found_cells it)
       ((refl, author_fits), ((refl, candidate_fits), tt))
       found_fits refl
+
+pub reads_still : (it : Now)
+    → read still_section.name (still_cells it) table
+      ≡ some (still_name (still it))
+reads_still it =
+    reads_back
+      [ author_section, candidate_section, found_section ]
+      still_section
+      []
+      (still_cells it)
+      ((refl, author_fits), ((refl, candidate_fits), ((refl, found_fits), tt)))
+      still_fits refl

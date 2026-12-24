@@ -4,8 +4,8 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.review_request.types use
-    Admitted, Author, Candidacy, Candidate, Found, Head, Nothing, One, Opener, PassedOver, Pull,
-    Stranger
+    Admitted, Author, Candidacy, Candidate, Elsewhere, Found, Head, Moved, Nothing, Now, One, Opener,
+    PassedOver, Pull, Same, Still, Stranger
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -27,6 +27,10 @@ candidate it =
 -- With two candidates, a review would not know of which one it speaks.
 abbrev pub found : Head → Found
 found it = cond it.some (cond it.several Nothing (cond it.ready One Nothing)) Nothing
+
+-- Time passes between the request and its input, and the author can change both: the two are asked again.
+abbrev pub still : Now → Still
+still it = cond it.of_this_head (cond it.to_default Same Elsewhere) Moved
 
 -- A pull request as GitHub lists it: what makes it a candidate, and whether it is a draft.
 pub record Listed : Type 0 where
@@ -59,6 +63,11 @@ candidacy_name PassedOver = ascii "passed over"
 abbrev pub found_name : Found → List ℕ
 found_name One = ascii "one"
 found_name Nothing = ascii "none"
+
+abbrev pub still_name : Still → List ℕ
+still_name Same = ascii "same"
+still_name Moved = ascii "moved"
+still_name Elsewhere = ascii "elsewhere"
 
 abbrev pub author_cells : Opener → List Bool
 author_cells it = [ it.trusted, it.its_app, it.dependabot ]
@@ -127,7 +136,27 @@ found_section = record {
   answer = found_answer;
 }
 
+abbrev pub still_cells : Now → List Bool
+still_cells it = [ it.of_this_head, it.to_default ]
+
+abbrev pub still_of : (cells : List Bool) → Now
+still_of cells = record {
+  of_this_head = get_or cells 0 false;
+  to_default = get_or cells 1 false;
+}
+
+abbrev pub still_answer : (cells : List Bool) → List ℕ
+still_answer cells = still_name (still (still_of cells))
+
+abbrev pub still_section : Section
+still_section = record {
+  name = ascii "still\t";
+  title = ascii "of_this_head\tto_default\tanswer";
+  columns = 2;
+  answer = still_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ author_section, candidate_section, found_section ]
+      [ author_section, candidate_section, found_section, still_section ]

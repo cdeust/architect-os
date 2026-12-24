@@ -4,7 +4,8 @@
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
 //! number of pull requests: only an author whom the repository trusts and its delivery App get a review, and the pull
 //! request of anybody else changes nothing for the others. `main` is proved to write `specs.table` and nothing else.
-//! `rattle/tables/review_request.tsv` is that output, and `scripts/ci_review_runs.py` reads each decision from there.
+//! `rattle/tables/review_request.tsv` is that output, and `scripts/ci_review_runs.py` and `scripts/ci_review_input.py`
+//! read each decision from there.
 
 #![targets("x86_64-linux")]
 
@@ -31,6 +32,16 @@ pub enum Candidacy {
 pub enum Found {
     One,
     Nothing,
+}
+
+/// Whether the pull request is still the one that the review was asked for, when its input is written.
+#[derive(Clone, Copy)]
+pub enum Still {
+    Same,
+    /// It has another head, whose own run reviews it.
+    Moved,
+    /// It goes to another branch: an approval of that diff would count for the default one.
+    Elsewhere,
 }
 
 /// What GitHub says of the author. No text of the pull request says it.
@@ -96,6 +107,28 @@ pub fn found(it: Head) -> Found
     if it.some && !it.several && it.ready { Found::One } else { Found::Nothing }
 }
 
+/// What GitHub says of the pull request just before its diff is read, and again once it is written.
+#[derive(Clone, Copy)]
+pub struct Now {
+    /// Its head is the commit that the review was asked for.
+    of_this_head: bool,
+    /// It goes to the default branch.
+    to_default: bool,
+}
+
+#[total]
+pub fn still(it: Now) -> Still
+    ensures { result ≡ specs.still it }
+{
+    if !it.of_this_head {
+        Still::Moved
+    } else if it.to_default {
+        Still::Same
+    } else {
+        Still::Elsewhere
+    }
+}
+
 #[total]
 fn author_name(it: Author) -> &'static str
     ensures { result.now ≡ specs.author_name it }
@@ -123,6 +156,17 @@ fn found_name(it: Found) -> &'static str
     match it {
         Found::One => "one",
         Found::Nothing => "none",
+    }
+}
+
+#[total]
+fn still_name(it: Still) -> &'static str
+    ensures { result.now ≡ specs.still_name it }
+{
+    match it {
+        Still::Same => "same",
+        Still::Moved => "moved",
+        Still::Elsewhere => "elsewhere",
     }
 }
 
@@ -228,6 +272,38 @@ impl Decision for FoundTable {
     }
 }
 
+struct StillTable;
+
+impl Decision for StillTable {
+    ghost name = { specs.still_section.name };
+    ghost title = { specs.still_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.still_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "still\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_this_head\tto_default\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        still_name(still(Now {
+            of_this_head: cells[0],
+            to_default: cells[1],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -236,6 +312,7 @@ fn table() -> Vec<u8>
     push_table::<AuthorTable>(&mut text);
     push_table::<CandidateTable>(&mut text);
     push_table::<FoundTable>(&mut text);
+    push_table::<StillTable>(&mut text);
     text
 }
 

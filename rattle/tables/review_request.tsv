@@ -81,3 +81,8 @@ found	1	0	0	none
 found	1	0	1	one
 found	1	1	0	none
 found	1	1	1	none
+still	of_this_head	to_default	answer
+still	0	0	moved
+still	0	1	moved
+still	1	0	elsewhere
+still	1	1	same

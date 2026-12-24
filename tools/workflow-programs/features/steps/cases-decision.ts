@@ -1,7 +1,16 @@
 // The cases on the environment of a step, the check posted and the merge made.
 
 import { block, merged, withPr } from './changes.js';
-import { JOBS_OF, MERGED, REVIEWS, type Scenario, pullRequest, reviewRun, verdictJobs } from './fixtures.js';
+import {
+  HEAD,
+  JOBS_OF,
+  MERGED,
+  REVIEWS,
+  type Scenario,
+  pullRequest,
+  reviewRun,
+  verdictJobs,
+} from './fixtures.js';
 
 /** Each case: the base scenario with one change. */
 export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
@@ -102,6 +111,27 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
     s.answers['GET /repos/o/r/pulls/7'] = {
       ...merged(),
       base: { ref: 'other', repo: { full_name: 'o/r' } },
+    };
+  },
+  'a re-run after a merge on a moved head': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.answers['GET /repos/o/r/pulls/7'] = {
+      ...merged(),
+      head: { sha: '2'.repeat(40), repo: { full_name: 'o/r' } },
+    };
+  },
+  'a re-run after a merge from another repository': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.answers['GET /repos/o/r/pulls/7'] = {
+      ...merged(),
+      head: { sha: HEAD, repo: { full_name: 'x/r' } },
+    };
+  },
+  'a re-run after a merge into another main': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.answers['GET /repos/o/r/pulls/7'] = {
+      ...merged(),
+      base: { ref: 'main', repo: { full_name: 'x/r' } },
     };
   },
   'a re-run after a merge whose commit is short': (s) => {
