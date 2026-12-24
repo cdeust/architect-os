@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 /** What release.yml and release-try.yml may do, and in which order (docs/design/journal/422.md); and their broken copies. */
 
 interface Step {
+  id?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -134,11 +135,17 @@ export function checkRelease(text: string): void {
     GH_TOKEN: TOKEN,
     TAG: '${{ fromJSON(needs.plan.outputs.plan).build }}',
   });
-  assert.match(release?.run ?? '', /^gh release create "\$TAG" version\/\* .* --target "\$GITHUB_SHA" /);
-  assert.match(
-    release?.run ?? '',
-    /--prerelease --latest=false /,
-    'a version reaches users when it is published',
+  // What it asks of GitHub is played by release-workflow.feature.
+  assert.equal(release?.run, 'python3 -I scripts/ci_publish_version.py version');
+  // A job that starts again alone finds no archive under the number of its own attempt.
+  assert.deepEqual(
+    [
+      doc.jobs['build']?.outputs?.['archives'],
+      doc.jobs['build']?.steps?.at(-1)?.id,
+      publish?.steps?.at(-2)?.with?.['artifact-ids'],
+    ],
+    ['${{ steps.archives.outputs.artifact-id }}', 'archives', '${{ needs.build.outputs.archives }}'],
+    'the publication does not take the archives that were built',
   );
   for (const [id, versions] of [
     ['try', 'tries'],
@@ -243,7 +250,8 @@ export const RELEASE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '\npermissions: {}\n', '\npermissions: {}\n\nconcurrency:\n  group: release\n'),
   'that drops a change that waits': (yaml) => at(yaml, '      queue: max\n', ''),
   'whose plan may write': (yaml) => at(yaml, '      deployments: read', '      deployments: write'),
-  'that sends users to a version as it is published': (yaml) => at(yaml, ' --latest=false', ''),
+  'whose publication looks for the archives of its own attempt': (yaml) =>
+    at(yaml, 'artifact-ids: ${{ needs.build.outputs.archives }}', 'name: version-${{ github.run_attempt }}'),
   'that applies something else than the plan': (yaml) => at(yaml, '.plan).changes) }}', '.plan)) }}'),
   'that holds a secret': (yaml) =>
     at(yaml, 'GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}'),
