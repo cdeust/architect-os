@@ -5,7 +5,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
   into main, by an author GitHub calls OWNER, MEMBER or COLLABORATOR (`author_association`, which no text of the pull
   request writes) or by the delivery App (its login, number and type; journal §404), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
   default branch's file (its path, the event workflow_run, the branch main), bound by its title to this head, whose
-  model step succeeded in any attempt. The review calls the model once per head commit, without a count of heads: a
+  session ran the model and ended well in any attempt. The review calls the model once per head commit, without a count of heads: a
   new push is reviewed again, so the head the resolver merges is one that was reviewed (journal §232, which lifts the
   cap of three reviews per pull request and the label claude-rereview). The security review, advisory, runs once per
   pull request. Run here against a table that stands for gh.
@@ -26,7 +26,8 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | one review of this head and the label claude-rereview                   | true  |
       | a run of this head whose model step failed                              | false |
       | a run of this head whose input was refused, so no model ran             | false |
-      | a run of this head that failed after its model step succeeded           | true  |
+      | a run of this head whose session failed after its model step succeeded  | false |
+      | a run of this head that failed after its session succeeded              | true  |
       | a run of this head whose model step succeeded in its first attempt only | true  |
       | its own run, which reviewed this head in an earlier attempt             | false |
       | a review of this head bound to another head branch                      | true  |
@@ -48,6 +49,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | one security review of an earlier head and the label claude-rereview | true  |
       | a security review whose input was refused, so no model ran           | false |
       | a security review whose model step failed                            | false |
+      | a security review whose session failed after its model step          | false |
       | a security review of another head branch                             | false |
       | three reviews of claude-review.yml and no security review            | false |
 

@@ -40,8 +40,7 @@ export const REVIEWS: Record<string, Shape> = {
     said: [],
     // Advisory: without the token of the subscription its sessions review nothing, and succeed.
     published:
-      "!cancelled() && needs.input.result != 'skipped' && (needs.input.result != 'success' || " +
-      "needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')",
+      "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'",
     ended: { INPUT: '${{ needs.input.result }}', SESSIONS: '${{ needs.security-review.result }}' },
   },
 };

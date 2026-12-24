@@ -165,7 +165,7 @@ pub fn verdict(it: Review) -> Verdict
 pub struct Sessions {
     /// It has a job for one part or more.
     has_parts: bool,
-    /// No attempt of a part ran the model to its end.
+    /// A part has no session that ran the model and ended well, in any attempt.
     some_never_ran: bool,
 }
 

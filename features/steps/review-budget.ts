@@ -73,19 +73,24 @@ const app = (changed: object) => pull({ ...APP, user: { ...APP.user, ...changed 
 type Run = Record<string, unknown>;
 type Job = Record<string, unknown>;
 
+/** The one job of a run: how it ended, and how the step of its model did. */
+const session =
+  (ended: string, model: string) =>
+  ({ job, step }: { job: string; step: string }): Job[] => [
+    { id: 50, name: job, run_attempt: 1, conclusion: ended, steps: [{ name: step, conclusion: model }] },
+  ];
+
 /**
  * The answers of GitHub for the pull requests given and the earlier runs of the review file, one per head given, each
  * a run of the default branch's file bound by its title to the branch `feature` and to its head, changed as given,
- * whose jobs are those given (by default one job whose model step succeeded).
+ * whose jobs are those given (by default one job that succeeded, its model step too).
  */
 function answers(
   file: string,
   pulls: Record<string, unknown>[],
   heads: string[] = [],
   changed: (run: Run, names: { title: string }) => Run = (run) => run,
-  jobs: (names: { job: string; step: string }) => Job[] = ({ job, step }) => [
-    { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'success' }] },
-  ],
+  jobs: (names: { job: string; step: string }) => Job[] = session('success', 'success'),
 ): Record<string, string> {
   const names = NAMES[file]!;
   const runs = heads.map((head, at) =>
@@ -120,13 +125,11 @@ const SECURITY = 'claude-security-review.yml';
 /** Heads of earlier pushes of the same pull request, each reviewed once. */
 const OLDER = (count: number): string[] =>
   Array.from({ length: count }, (_, at) => String(at + 1).repeat(40));
-const failed = ({ job, step }: { job: string; step: string }): Job[] => [
-  { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'failure' }] },
-];
+const failed = session('failure', 'failure');
 /** The job of a run whose writer refused the input: the step of the model did not run (journal §232). */
-const skipped = ({ job, step }: { job: string; step: string }): Job[] => [
-  { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'skipped' }] },
-];
+const skipped = session('success', 'skipped');
+/** Its model answered, and the hand-over of the answer or a clean-up step failed: GitHub calls the job a failure. */
+const failedAfter = session('failure', 'success');
 const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   // claude-review.yml: one model call per head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
@@ -150,7 +153,11 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => run, failed),
   ],
-  'a run of this head that failed after its model step succeeded': [
+  'a run of this head whose session failed after its model step succeeded': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' }), failedAfter),
+  ],
+  'a run of this head that failed after its session succeeded': [
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' })),
   ],
@@ -161,9 +168,9 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
       [pull()],
       [HEAD],
       (run) => ({ ...run, run_attempt: 2, conclusion: 'failure' }),
-      ({ job, step }) => [
-        { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'success' }] },
-        { id: 51, name: job, run_attempt: 2, steps: [{ name: step, conclusion: 'failure' }] },
+      (names) => [
+        ...session('success', 'success')(names),
+        ...failed(names).map((job) => ({ ...job, id: 51, run_attempt: 2 })),
       ],
     ),
   ],
@@ -215,6 +222,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   'a security review whose model step failed': [
     SECURITY,
     answers(SECURITY, [pull()], [EARLIER], (run) => run, failed),
+  ],
+  'a security review whose session failed after its model step': [
+    SECURITY,
+    answers(SECURITY, [pull()], [EARLIER], (run) => run, failedAfter),
   ],
   'a security review of another head branch': [
     SECURITY,
