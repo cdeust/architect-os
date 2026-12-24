@@ -10,7 +10,7 @@ const HEAD = 'a'.repeat(40);
 
 /**
  * Each program in Python that starts gh: the answer it is given, where BYTE is one that is no text, how it is asked, and
- * what it says, where U+FFFD stands for that byte. The one that posts reads no answer: it says how gh ended.
+ * what it says, where U+FFFD stands for that byte.
  */
 const READERS: Record<string, { answer: string; asked: string; said: unknown }> = {
   '.github/claude/mention.py': {
@@ -33,8 +33,8 @@ const READERS: Record<string, { answer: string; asked: string; said: unknown }> 
   },
   '.github/claude-security-review/publish.py': {
     answer: 'https://github.com/o/r/pull/1#a BYTE b',
-    asked: 'module["post_one"]("a finding")',
-    said: 0,
+    asked: 'module["gh"]("pr", "comment", "1")',
+    said: 'https://github.com/o/r/pull/1#a \uFFFD b',
   },
   'rattle/record.py': {
     answer: '[{"verificationResult": "a BYTE b"}]',

@@ -111,7 +111,8 @@ class Forge:
                           "head": {"repo": REPO, "ref": self.branch, "sha": HEAD}},
             "/branches/feature%2Fdocs": {"commit": {"sha": HEAD}, "protected": False, "name": self.branch},
             "/branches/main": {"commit": {"sha": BASE}},
-            f"/git/commits/{self.head}": {"sha": self.head, "tree": {"sha": TREE}},
+            f"/git/commits/{self.head}": {
+                "sha": self.head, "message": "Notes", "parents": [{"sha": BASE}], "tree": {"sha": TREE}},
             # One folder at a time: GitHub cuts the whole tree of a large repository.
             f"/git/trees/{TREE}": {"sha": TREE, "truncated": False, "tree": [
                 {"path": "docs", "type": "tree", "sha": DOCS}]},
@@ -124,7 +125,7 @@ class Forge:
             "GITHUB_EVENT_NAME": "issue_comment" if pr else "issues",
             "GITHUB_ACTOR_ID": "9", "GITHUB_REPOSITORY": "owner/test", "GITHUB_SHA": BASE, "GITHUB_REF": "refs/heads/main",
             "GITHUB_EVENT_PATH": "event.json", "GITHUB_OUTPUT": "out", "GITHUB_RUN_ID": "55",
-            "GITHUB_SERVER_URL": SERVER, "GH_TOKEN": "fixture", "PATH": os.environ["PATH"],
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SERVER_URL": SERVER, "GH_TOKEN": "fixture", "PATH": os.environ["PATH"],
         }
         self.writes = []
         self.after_read = None

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { REVIEWS, assertParts } from '../support/review-parts.js';
 import type { ArchitectWorld } from '../support/world.js';
+import { unmarked } from '../support/run-mark.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 const PROGRAM = '.github/claude/answer.py';
@@ -295,7 +296,12 @@ Then('no workflow reads the answer as an output of the action', function () {
     assert.ok(!/outputs\.structured_output/.test(text), file);
 });
 
-const RUN = { GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '42' };
+const RUN = {
+  GITHUB_SERVER_URL: 'https://github.com',
+  GITHUB_REPOSITORY: 'o/r',
+  GITHUB_RUN_ID: '42',
+  GITHUB_RUN_ATTEMPT: '1',
+};
 const LINK = '[View job run](https://github.com/o/r/actions/runs/42)';
 interface Posted {
   code: number | null;
@@ -345,7 +351,7 @@ function postAll(
   const ranks = readdirSync(join(root, 'posted')).sort((a, b) => Number(a) - Number(b));
   world.state['posted answer'] = {
     code: status,
-    bodies: ranks.map((rank) => readFileSync(join(root, 'posted', rank), 'utf8')),
+    bodies: ranks.map((rank) => unmarked(readFileSync(join(root, 'posted', rank), 'utf8'))),
     outputs: readFileSync(join(root, 'output'), 'utf8'),
   } satisfies Posted;
 }

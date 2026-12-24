@@ -3,8 +3,10 @@
 
 It stands beside a file `forge.json` (features/steps/oncall.ts) and answers the routes oncall.py asks for, in the shape
 of docs.github.com/en/rest. A route it does not know, a field GitHub does not take or a page nobody asked for by its
-size stops the script: nothing is answered by chance."""
+size stops the script: nothing is answered by chance. The answer to the write that `lost` names does not come, once,
+whether GitHub did it (`done`) or not."""
 
+import base64
 import json
 import pathlib
 import re
@@ -18,6 +20,9 @@ forge = json.loads((HERE / "forge.json").read_text())
 assert sys.argv[1] == "api"
 route = sys.argv[2]
 body = json.load(sys.stdin) if sys.argv[3:] == ["--input", "-"] else None
+
+
+COMMIT, BLOB = "c" * 40, "b" * 40
 
 
 def missing():
@@ -41,11 +46,20 @@ def write(path):
     if path == "graphql":
         value = body["variables"]["input"]
         assert set(value) == {"branch", "expectedHeadOid", "message", "fileChanges"}
-        assert value["branch"]["branchName"] in forge["branches"]
-        return {"data": {"createCommitOnBranch": {"commit": {"oid": "c" * 40}}}}
+        branch = value["branch"]["branchName"]
+        if forge["branches"][branch] != value["expectedHeadOid"]:
+            return {"data": {"createCommitOnBranch": None}, "errors": [{"message": "Expected branch to point to another"}]}
+        forge["branches"][branch] = COMMIT
+        [added] = value["fileChanges"]["additions"]
+        forge["committed"] = {"message": value["message"]["headline"], "parents": [{"sha": value["expectedHeadOid"]}],
+                              "path": added["path"], "contents": added["contents"]}
+        return {"data": {"createCommitOnBranch": {"commit": {"oid": COMMIT}}}}
     if path == "/git/refs":
-        forge["branches"].append(body["ref"].removeprefix("refs/heads/"))
-        return {"ref": body["ref"]}
+        branch = body["ref"].removeprefix("refs/heads/")
+        if branch in forge["branches"]:
+            sys.exit("gh: Reference already exists (HTTP 422)")
+        forge["branches"][branch] = body["sha"]
+        return {"ref": body["ref"], "object": {"sha": body["sha"]}}
     if path == "/labels":
         assert body["name"] not in forge["labels"]
         forge["labels"].append(body["name"])
@@ -67,7 +81,31 @@ def write(path):
     return issue["comments"][-1]
 
 
+def objects(kind, sha):
+    """The commit of the branch, the folders of the file it holds, one in the other, and that file."""
+    made = forge["committed"]
+    *folders, name = made["path"].split("/")
+    names = [f"{index}".rjust(40, "0") for index in range(len(folders) + 1)]
+    if kind == "commits" and sha == COMMIT:
+        return {"sha": sha, "message": made["message"], "parents": made["parents"], "tree": {"sha": names[0]}}
+    if kind == "blobs" and sha == BLOB:
+        return {"sha": sha, "encoding": "base64", "content": made["contents"]}
+    assert kind == "trees", (kind, sha)
+    at, size = names.index(sha), len(base64.b64decode(made["contents"]))
+    entry = (
+        {"path": folders[at], "type": "tree", "sha": names[at + 1]}
+        if at < len(folders)
+        else {"path": name, "type": "blob", "mode": "100644", "sha": BLOB, "size": size}
+    )
+    return {"sha": sha, "truncated": False, "tree": [entry]}
+
+
 def read(path, query):
+    if found := re.fullmatch(r"/git/matching-refs/heads/(.+)", path):
+        held = [(name, sha) for name, sha in forge["branches"].items() if name.startswith(found[1])]
+        return [{"ref": f"refs/heads/{name}", "object": {"sha": sha}} for name, sha in held]
+    if found := re.fullmatch(r"/git/(commits|trees|blobs)/([0-9a-f]{40})", path):
+        return objects(*found.groups())
     if path == "":
         return {"owner": {"id": 9, "login": "cdeust"}}
     if path == "/issues":
@@ -102,8 +140,12 @@ def read(path, query):
 
 
 if forge["down"]:
-    sys.exit("gh: OSPREY (HTTP 502)")
+    sys.exit(f"gh: OSPREY (HTTP {forge['down']})")
 path, _, query = route.removeprefix(REPOSITORY).partition("?")
-answer = read(path, query) if body is None else write(path)
+lost = forge.pop("lost") if body is not None and forge.get("lost", {}).get("path") == path else None
+if lost is None or lost["done"]:
+    answer = read(path, query) if body is None else write(path)
 (HERE / "forge.json").write_text(json.dumps(forge))
+if lost is not None:
+    sys.exit("gh: OSPREY (HTTP 502)")
 print(json.dumps(answer))

@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
+import { unmarked } from '../support/run-mark.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
@@ -1396,6 +1397,7 @@ const RUN_ENV = {
   GITHUB_SERVER_URL: 'https://github.com',
   GITHUB_REPOSITORY: 'o/r',
   GITHUB_RUN_ID: '42',
+  GITHUB_RUN_ATTEMPT: '1',
   HEAD_SHA: HEAD,
   // What the writer of the input says of a whole pull request (scripts/ci_review_input.py).
   INPUT_COMPLETE: 'true',
@@ -1533,7 +1535,8 @@ function publisherWith(world: Parameters<typeof stored>[0], change: (text: strin
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, '.github');
   cpSync(join(ROOT, 'rattle/tables'), join(root, 'rattle/tables'), { recursive: true });
-  cpSync(join(ROOT, '.github/claude/decisions.py'), join(dir, 'claude/decisions.py'));
+  for (const name of ['decisions.py', 'silence.py'])
+    cpSync(join(ROOT, '.github/claude', name), join(dir, 'claude', name));
   for (const name of ['claude-review', 'claude-security-review']) {
     mkdirSync(join(dir, name));
     for (const file of readdirSync(join(ROOT, '.github', name), { withFileTypes: true })) {
@@ -1727,7 +1730,7 @@ function postFor(world: Parameters<typeof stored>[0], situation: string, file: s
   return {
     code: ran.status,
     output: readFileSync(join(dir, 'output'), 'utf8'),
-    bodies: existsSync(join(dir, 'body')) ? [readFileSync(join(dir, 'body'), 'utf8')] : [],
+    bodies: existsSync(join(dir, 'body')) ? [unmarked(readFileSync(join(dir, 'body'), 'utf8'))] : [],
     summary: readFileSync(join(dir, 'summary'), 'utf8'),
     args: existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8').split('\n') : [],
   };

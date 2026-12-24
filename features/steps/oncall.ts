@@ -53,20 +53,29 @@ interface TrialJob {
 }
 interface Forge {
   clock: number;
-  down: boolean;
+  /** The status GitHub answers every call with, or 0. */
+  down: number;
   live: string;
   issues: Issue[];
   labels: string[];
   runs: number[];
   jobs: Record<string, number>;
   trial: TrialJob[];
-  branches: string[];
+  branches: Record<string, string>;
+  /** The commit of the lesson. */
+  committed?: { message: string };
   written: { path: string; body: Record<string, unknown> }[];
   /** Each run and job a claim was looked up by. */
   looked: string[];
   /** The rank of the post GitHub refuses. */
   refuses?: number;
+  /** The write whose answer does not come, once, and whether GitHub did it all the same. */
+  lost?: { path: string; done: boolean };
 }
+/** The write that GitHub does not answer, once: it did it, or it did not. */
+const lose = (path: string, did: string) => (forge: Forge) => {
+  forge.lost = { path, done: did === 'did all the same' };
+};
 interface Scene {
   root: string;
   event: unknown;
@@ -105,14 +114,14 @@ Given('a repository on call, whose users are on {string}', function (live: strin
   this.state['oncall'] = scene;
   const forge: Forge = {
     clock: 0,
-    down: false,
+    down: 0,
     live,
     issues: [],
     labels: [],
     runs: [12, 13],
     jobs: { 5: 12 },
     trial: [],
-    branches: [],
+    branches: {},
     written: [],
     looked: [],
   };
@@ -257,6 +266,23 @@ When(
     const scene = sceneOf(this);
     edit(scene, (forge) => (forge.refuses = refuses === null ? 0 : 3));
     alarm(scene, DAY, 2, JSON.stringify({ ...DIAGNOSIS, cause: LONGEST }));
+  },
+);
+const DID = '(did all the same|did not do)';
+When(
+  new RegExp(`^the gate alerts, and gets no answer about the incident it opens, which GitHub ${DID}$`),
+  function (did: string) {
+    edit(sceneOf(this), lose('/issues', did));
+    alarm(sceneOf(this), DAY, 2);
+  },
+);
+When(
+  new RegExp(
+    `^the gate alerts with the longest diagnosis, and gets no answer about a post, which GitHub ${DID}$`,
+  ),
+  function (did: string) {
+    edit(sceneOf(this), lose('/issues/40/comments', did));
+    alarm(sceneOf(this), DAY, 2, JSON.stringify({ ...DIAGNOSIS, cause: LONGEST }));
   },
 );
 When(/^the gate alerts with a claim whose source is "(.+)"$/, function (named: string) {
@@ -718,6 +744,36 @@ When(/^the job "(learn|thread)" runs with a lesson$/, function (job: string) {
   run(sceneOf(this), job, { ANSWER: JSON.stringify(this.state['lesson']) });
 });
 
+Given(
+  new RegExp(`^GitHub gives no answer about (the branch|the commit), which it ${DID}$`),
+  function (what: string, did: string) {
+    edit(sceneOf(this), lose(what === 'the branch' ? '/git/refs' : 'graphql', did));
+  },
+);
+Given('the commit that is there is not of this program', function () {
+  edit(sceneOf(this), (forge) => (forge.committed!.message = 'Another change'));
+});
+Then(
+  'the lesson is on one branch, {string}, in one commit titled {string}',
+  function (branch: string, title: string) {
+    const scene = sceneOf(this);
+    done(scene);
+    const { body, ...outputs } = outputsOf(scene);
+    assert.deepEqual(outputs, { branch, head: 'c'.repeat(40), title });
+    assert.match(body!, /^Incident #40 is closed\./);
+    const { branches, written, committed } = forgeOf(scene);
+    assert.deepEqual(branches, { [`${branch}1`]: 'f'.repeat(40), [branch]: 'c'.repeat(40) });
+    assert.equal(committed!.message, title);
+    assert.deepEqual(
+      written.map(({ path }) => path),
+      ['/git/refs', 'graphql'],
+    );
+  },
+);
+Given('a branch {string} of another run', function (branch: string) {
+  edit(sceneOf(this), (forge) => (forge.branches[branch] = 'f'.repeat(40)));
+});
+
 const threadOf = ({ root }: Scene) =>
   JSON.parse(readFileSync(join(root, 'checkout/oncall-input/incident.json'), 'utf8')) as {
     incident: number;
@@ -784,11 +840,15 @@ When('the job "learn" runs with a lesson, once it is merged', function () {
 Then('nothing was written on the forge', function () {
   assert.deepEqual(forgeOf(sceneOf(this)).written, []);
 });
-Given('GitHub answers nothing', function () {
+Given('GitHub answers every call with the status {int}', function (status: number) {
   const scene = sceneOf(this);
   scene.event = { issue: { number: 40 } };
-  edit(scene, (forge) => (forge.down = true));
+  edit(scene, (forge) => (forge.down = status));
 });
-Then('it exits 3 and warns only {string}', function (said: string) {
-  assert.deepEqual(sceneOf(this).ran, { status: 3, stdout: '', stderr: `${said}\n` });
-});
+Then(
+  /^it exits 3, warns only "(.+)", and (starts again|nothing starts it again)$/,
+  function (said: string, then: string) {
+    const stdout = then === 'starts again' ? '::notice title=No answer::GITHUB\n' : '';
+    assert.deepEqual(sceneOf(this).ran, { status: 3, stdout, stderr: `${said}\n` });
+  },
+);

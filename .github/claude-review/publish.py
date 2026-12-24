@@ -28,7 +28,8 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
                        (.github/claude/answer.py), then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
                        GITHUB_REPOSITORY; posts the comments with gh and writes `verdict`; an answer refused, or a part
                        without one, posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and no verdict; exit
-                       0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+                       0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict). The job starts
+                       again when GitHub did not answer, and what is posted already is not posted twice
 
 A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
 theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md). A
@@ -66,7 +67,7 @@ def _load(name: str, path: Path) -> Any:
 # One checker of a schema, one code span and one way to post for the two publishers; one guard for every comment.
 shared = _load("security_publish", HERE.parent / "claude-security-review" / "publish.py")
 guard = _load("comment_guard", HERE / "comment-guard.py")
-decisions = _load("decisions", HERE.parent / "claude" / "decisions.py")
+decisions = shared.silence.decisions
 
 SCHEMA = HERE / "review.schema.json"
 Refused = shared.Refused
@@ -277,7 +278,7 @@ def main(argv: list[str]) -> int:
         cut = incomplete(env)
         if cut is not None:
             shared.summary(f"review input incomplete: {cut}")
-        code = shared.post(*shared.comments(text, last))
+        code = shared.post(text, last)
         if code == 0:
             write_verdict(verdict_of(review, env))
         return code

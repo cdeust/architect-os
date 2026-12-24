@@ -14,13 +14,16 @@ needs for the whole answer (docs/design/journal/429.md).
                        (.github/claude/answer.py), then PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
                        comments with gh. A part whose JSON is refused, or that has none, is named, and the findings of
                        the others are posted; when every one is refused, a fixed notice is. The reason goes to
-                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
+                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails.
+                       For want of an answer it also writes the line that starts the job again
+                       (.github/claude/silence.py), and what an attempt before posted is not posted twice
 
 Only the standard library: the job installs nothing.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -39,6 +42,10 @@ SCHEMA = HERE / "findings.schema.json"
 guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
 visible = guard["visible"]
 CREDENTIALS = guard["credential_shapes"]()
+_spec = importlib.util.spec_from_file_location("silence", HERE.parent / "claude" / "silence.py")
+assert _spec is not None and _spec.loader is not None
+silence = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(silence)
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
@@ -257,36 +264,75 @@ def summary(line: str) -> None:
             handle.write(line + "\n")
 
 
-def post(*bodies: str) -> int:
-    """Posts each comment, in order. The first one GitHub refuses ends it."""
-    return next((code for code in map(post_one, bodies) if code != 0), 0)
+class NotTaken(Exception):
+    """GitHub refused a call, or did not answer it."""
 
 
-def post_one(body: str) -> int:
-    pr = os.environ["PR"]
+def mark() -> str:
+    """The end of every comment of this run, which GitHub does not show: an attempt after the first knows by it what the
+    one before posted, whatever any other run says."""
+    return f"\n\n<!-- run {os.environ['GITHUB_RUN_ID']} -->"
+
+
+def post(text: str, last: str = "") -> int:
+    """Posts the text, in as many comments as GitHub needs, in order. The first one it does not take ends it. An attempt
+    after the first goes on where the one before stopped."""
+    bodies = comments(text, last, mark())
+    try:
+        there = [] if os.environ["GITHUB_RUN_ATTEMPT"] == "1" else posted()
+        for body in bodies[taken(bodies, there) :]:
+            post_one(body)
+    except NotTaken as refused:
+        summary(f"The findings could not be posted ({refused}).")
+        return 3
+    return 0
+
+
+def taken(bodies: list[str], there: list[str]) -> int:
+    """How many of these comments, from the first one, are the last that this run left among those that are there.
+
+    A job that got no answer starts again (scripts/ci_job_retry.py), and what it posted before stays, the comment whose
+    answer was lost too. One that is there and is not the last word of the run is posted again: another attempt said
+    something else after it."""
+    wanted, end = [body.strip() for body in bodies], mark().strip()
+    mine = [body.strip() for body in there if body.strip().endswith(end)]
+    return max(count for count in range(len(wanted) + 1) if mine[len(mine) - count :] == wanted[:count])
+
+
+def posted() -> list[str]:
+    """The comments of this workflow's author on the pull request, the oldest first.
+    source: https://docs.github.com/en/rest/issues/comments#list-issue-comments, "ordered by ascending ID" """
+    listing = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{os.environ['PR']}/comments?per_page=100"
+    ours = '.[] | select(.user.login == "github-actions[bot]") | .body | tojson'
+    # A text can hold U+2028. jq writes it as it is, and splitlines() would end a line there.
+    return [json.loads(line) for line in gh("api", listing, "--paginate", "--jq", ours).split("\n") if line]
+
+
+def post_one(body: str) -> None:
     with tempfile.TemporaryDirectory() as scratch:
         file = Path(scratch) / "body.md"
         file.write_text(body, encoding="utf-8")
+        gh("pr", "comment", os.environ["PR"], "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file))
+
+
+def gh(*arguments: str) -> str:
+    """What `gh` writes. When it fails for want of an answer the job says so, and starts again."""
+    with tempfile.TemporaryDirectory() as config:
         # A closed environment: the token, the path, and a config directory of its own.
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "GH_TOKEN": os.environ["GH_TOKEN"],
-            "GH_CONFIG_DIR": scratch,
+            "GH_CONFIG_DIR": config,
             "GH_PROMPT_DISABLED": "1",
         }
-        done = subprocess.run(
-            ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
-            env=env,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=GH_TIMEOUT_SECONDS,
-            check=False,
-        )
-    if done.returncode != 0:
-        summary("The findings could not be posted (gh exited with %d)." % done.returncode)
-        return 3
-    return 0
+        try:
+            said = silence.answer_of(["gh", *arguments], env=env, timeout=GH_TIMEOUT_SECONDS)
+        except silence.Unanswered as silent:
+            print(silence.SILENCE)
+            raise NotTaken(str(silent)) from None
+        except subprocess.CalledProcessError as refused:
+            raise NotTaken(f"gh exited {refused.returncode}") from None
+    return str(said, "utf-8", "replace")
 
 
 def main(argv: list[str]) -> int:
@@ -311,7 +357,7 @@ def main(argv: list[str]) -> int:
         except Refused as error:
             summary(f"The review was not published: `{error}`.")
             return post(REFUSED)
-        return post(*comments(text))
+        return post(text)
     sys.stderr.write("usage: publish.py render | post\n")
     return 2
 

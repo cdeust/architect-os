@@ -356,11 +356,25 @@ Feature: the script that turns what a scan found into code scanning alerts
     Examples:
       | case                                      | said                                                    |
       | GitHub refuses the token                  | unavailable: GitHub refused a call to analyses          |
+      | GitHub refuses the token, with calls left | unavailable: GitHub refused a call to analyses          |
       | GitHub lists an analysis it has not       | unavailable: the analysis before is not on GitHub       |
       | GitHub refuses the analysis               | unavailable: GitHub refused a call to sarifs            |
       | GitHub cannot process the analysis        | unavailable: GitHub could not process the analysis      |
       | GitHub answers another shape              | unavailable: an answer has another shape                |
       | GitHub answers what is not JSON           | unavailable: an answer has another shape                |
+
+  Scenario Outline: the publication starts again when GitHub gave no answer in the time of a call: <case>
+    A limit that ends past the hour is no refusal: the same call is answered later, by another attempt of the job.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a code scanning where GitHub has a limit, by <case>, longer than a call
+    When the scan is published with one confirmed finding
+    Then it exits 3, gives no alert and says only "unavailable: GitHub did not answer a call to analyses", and starts again
+
+    Examples:
+      | case       |
+      | its status |
+      | a header   |
+      | its hour   |
 
   Scenario Outline: a call GitHub did not answer is made again when GitHub says to: <case>
     Then a call that ends with status <status> and <headers> is made again after <seconds> seconds

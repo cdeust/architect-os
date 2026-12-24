@@ -87,7 +87,8 @@ def _loaded(name: str, file: Path) -> Any:
 
 
 review = _loaded("security_review", HERE.parent / "claude-security-review" / "publish.py")
-decisions = _loaded("decisions", HERE.parent / "claude" / "decisions.py")
+silence = review.silence
+decisions = silence.decisions
 Refused = review.Refused
 
 TOOL = "Codebase scan of architect-os"
@@ -134,8 +135,6 @@ WAIT_SECONDS = 3600
 # to a secondary rate limit, wait for an exponentially increasing amount of time between retries, and throw an error
 # after a specific number of retries."
 UNSAID_SECONDS = 60
-# source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js).
-SECONDARY = re.compile(r"\bsecondary rate\b", re.IGNORECASE)
 
 
 # "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
@@ -159,7 +158,12 @@ REOPENED = timedelta(days=30)
 
 
 class Unavailable(RuntimeError):
-    """GitHub did not answer as expected. The message is fixed text: never a byte of the answer."""
+    """GitHub did not answer as expected. The message is fixed text: never a byte of the answer. `silent`: it gave no
+    answer in the time of the call, and the job starts again (.github/claude/silence.py)."""
+
+    def __init__(self, message: str, silent: bool = False) -> None:
+        super().__init__(message)
+        self.silent = silent
 
 
 def schema(name: str) -> Any:
@@ -454,7 +458,7 @@ class Patience:
             too_many=status == 429,
             retry_after=after is not None,
             spent=headers.get("x-ratelimit-remaining") == "0" and reset is not None,
-            names_a_limit=SECONDARY.search(text) is not None,
+            names_a_limit=silence.FOR_NOW.search(text) is not None,
         )
         seconds = max(PAUSE_SECONDS, self.asked(kind, after or 0, (reset or 0) - time.time()))
         facts = {"asked_again": kind != "never", "fits": time.monotonic() + seconds <= self.until}
@@ -532,7 +536,11 @@ class Forge:
             wait = patience.pause(status, headers, text)
             if wait is None:
                 kind, name = path.split("?")[0].split("/")[:2]
-                raise Unavailable(f"GitHub refused a call to {name if kind in ('code-scanning', 'actions') else kind}")
+                asked = name if kind in ("code-scanning", "actions") else kind
+                limited = status == 403 and ("retry-after" in headers or headers.get("x-ratelimit-remaining") == "0")
+                if silence.is_silent(status or None, text, limited=limited):
+                    raise Unavailable(f"GitHub did not answer a call to {asked}", silent=True)
+                raise Unavailable(f"GitHub refused a call to {asked}")
             time.sleep(wait)
 
     def ask(self, path: str, *options: str, body: dict[str, Any] | None = None) -> Any:
@@ -802,6 +810,8 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"refused: {error}\n")
         return 2
     except Unavailable as error:
+        if error.silent:
+            print(silence.SILENCE)
         sys.stderr.write(f"unavailable: {error}\n")
         return 3
     except decisions.Undecided as error:

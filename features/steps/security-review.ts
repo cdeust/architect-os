@@ -13,6 +13,7 @@ import {
   runsTheAction,
 } from './claude-review-workflow.js';
 import { assertParts } from '../support/review-parts.js';
+import { unmarked } from '../support/run-mark.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { committedMainRuleset, requiredChecks } from './ruleset-main.js';
 import { withInput } from '@architect-os/sandbox/child-input';
@@ -72,6 +73,7 @@ const BUDGET = {
         GH_TOKEN: '${{ github.token }}',
         GH_REPO: '${{ github.repository }}',
         REVIEW_FILE: 'claude-security-review.yml',
+        HEAD_BRANCH: '${{ github.event.workflow_run.head_branch }}',
         HEAD_SHA: EVENT_HEAD,
         RUN_ID: '${{ github.run_id }}',
       },
@@ -153,11 +155,13 @@ const REVIEW_FILES = {
   'sparse-checkout': '.github/claude-security-review',
   'sparse-checkout-cone-mode': false,
 };
-/** The files of the job that publishes: with the publisher, the guard of the comments and the shapes it reads. */
+/** The files of the job that publishes: with the publisher, the guard of the comments, the shapes it reads, and what
+ *  tells a silence of GitHub from a refusal, with its table (journal §445). */
 const PUBLISH_FILES = {
   ...REVIEW_FILES,
   'sparse-checkout':
-    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n',
+    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n' +
+    '/.github/claude/decisions.py\n/.github/claude/silence.py\n/rattle/tables/\n',
 };
 
 /** The trust rule of the Claude review: the condition of the budget job of claude-review.yml. */
@@ -895,6 +899,8 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
         PATH: `${dir}:${process.env['PATH'] ?? '/usr/bin:/bin'}`,
         GH_TOKEN: 'token-of-the-job',
         GITHUB_REPOSITORY: 'owner/repo',
+        GITHUB_RUN_ID: '42',
+        GITHUB_RUN_ATTEMPT: '1',
         GITHUB_STEP_SUMMARY: summary,
         RUN_URL: 'https://github.com/owner/repo/actions/runs/42',
         PARTS: '[1]',
@@ -907,7 +913,7 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
     return {
       status: run.status,
       calls: read('calls').split('\n').filter(Boolean),
-      body: read('body'),
+      body: existsSync(join(dir, 'body')) ? unmarked(read('body')) : '',
       env: read('env'),
       summary: read('summary'),
     };
@@ -971,7 +977,7 @@ Then('the publisher posts nothing for a pull request number that is not a number
 Then('the publisher exits 3 and says so in the job summary when gh fails', function () {
   const posted = publishPost({ PR: '141', FINDINGS: JSON.stringify({ findings: [] }) }, 1);
   assert.equal(posted.status, 3);
-  assert.match(posted.summary, /could not be posted \(gh exited with 1\)/);
+  assert.match(posted.summary, /could not be posted \(gh exited 1\)/);
 });
 
 Then('the publisher leaves out a run link that is not a run of GitHub', function () {

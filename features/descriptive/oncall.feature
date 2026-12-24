@@ -96,17 +96,17 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     And its comments say "<said>"
 
     Examples:
-      | case                                         | then                                                                    | said                    |
-      | the same breach is read again                | the gate alerts with the diagnosis of Claude                            | out 2026-12-23 |
-      | another breach follows                       | the gate alerts of "2026-12-24" with the diagnosis of Claude            | out 2026-12-23, out 2026-12-24-unexplained, out 2026-12-24 |
-      | the gate is back inside its bands            | the gate is measured inside its bands                                   | out 2026-12-23, back 2026-12-24 |
-      | it is back for two days                      | the gate is measured inside its bands twice                             | out 2026-12-23, back 2026-12-24 |
-      | a flat baseline is not departed from         | the gate is measured on its flat baseline                               | out 2026-12-23, back 2026-12-24 |
-      | a flat baseline is departed from             | the gate is measured off its flat baseline                              | out 2026-12-23, out flat-baseline-2026-12-24 |
-      | the same departure is read again             | the gate is measured off its flat baseline twice                        | out 2026-12-23, out flat-baseline-2026-12-24 |
-      | the report starts again without the answer   | the gate alerts with no diagnosis                                       | out 2026-12-23 |
-      | the gate judged too little to be measured    | the gate is not measured                                                | out 2026-12-23 |
-      | it leaves its bands again after it was back  | the gate is measured inside its bands, then alerts of the same breach   | out 2026-12-23, back 2026-12-24, out 2026-12-23-unexplained, out 2026-12-23 |
+      | case                                        | then                                                                  | said                                                                        |
+      | the same breach is read again               | the gate alerts with the diagnosis of Claude                          | out 2026-12-23                                                              |
+      | another breach follows                      | the gate alerts of "2026-12-24" with the diagnosis of Claude          | out 2026-12-23, out 2026-12-24-unexplained, out 2026-12-24                  |
+      | the gate is back inside its bands           | the gate is measured inside its bands                                 | out 2026-12-23, back 2026-12-24                                             |
+      | it is back for two days                     | the gate is measured inside its bands twice                           | out 2026-12-23, back 2026-12-24                                             |
+      | a flat baseline is not departed from        | the gate is measured on its flat baseline                             | out 2026-12-23, back 2026-12-24                                             |
+      | a flat baseline is departed from            | the gate is measured off its flat baseline                            | out 2026-12-23, out flat-baseline-2026-12-24                                |
+      | the same departure is read again            | the gate is measured off its flat baseline twice                      | out 2026-12-23, out flat-baseline-2026-12-24                                |
+      | the report starts again without the answer  | the gate alerts with no diagnosis                                     | out 2026-12-23                                                              |
+      | the gate judged too little to be measured   | the gate is not measured                                              | out 2026-12-23                                                              |
+      | it leaves its bands again after it was back | the gate is measured inside its bands, then alerts of the same breach | out 2026-12-23, back 2026-12-24, out 2026-12-23-unexplained, out 2026-12-23 |
 
   Scenario: a rate that leaves a baseline that never moved opens an incident, without a distance and without a model
     When the gate is measured off its flat baseline
@@ -149,13 +149,13 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     And the incident gives the measure, then "<said>" and nothing of the answer
 
     Examples:
-      | case                                      | said                                                                                    |
-      | no diagnosis                              | Claude gave none: the run says why.                                                     |
-      | a diagnosis that is not JSON              | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis nested without an end         | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis that says a field twice       | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis with a field nobody asked for | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis that quotes a credential      | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
+      | case                                      | said                                                                               |
+      | no diagnosis                              | Claude gave none: the run says why.                                                |
+      | a diagnosis that is not JSON              | What Claude answered is not of the shape asked for, or a comment may not carry it. |
+      | a diagnosis nested without an end         | What Claude answered is not of the shape asked for, or a comment may not carry it. |
+      | a diagnosis that says a field twice       | What Claude answered is not of the shape asked for, or a comment may not carry it. |
+      | a diagnosis with a field nobody asked for | What Claude answered is not of the shape asked for, or a comment may not carry it. |
+      | a diagnosis that quotes a credential      | What Claude answered is not of the shape asked for, or a comment may not carry it. |
 
   Scenario: the explanation that comes a day late is added to the incident
     When the gate alerts with no diagnosis
@@ -174,29 +174,43 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     When the gate alerts with the longest diagnosis
     Then the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice
 
+  Scenario Outline: what got no answer is posted once by the job that starts again, whether GitHub <did> it or not
+    When the gate alerts, and gets no answer about the incident it opens, which GitHub <did>
+    Then it exits 3, warns only "failed: GitHub did not answer", and starts again
+    When the gate alerts with the longest diagnosis, and gets no answer about a post, which GitHub <did>
+    Then it exits 3, warns only "failed: GitHub did not answer", and starts again
+    When the gate alerts with the longest diagnosis
+    Then the open incidents are "gate"
+    And the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice
+
+    Examples:
+      | did              |
+      | did all the same |
+      | did not do       |
+
   Scenario Outline: a claim is posted with its link, or left out: "<source>"
     When the gate alerts with a claim whose source is "<source>"
     Then the claim is <posted>
 
     Examples:
-      | source                    | posted                                                                                                               |
-      | run 12                    | linked to "actions/runs/12"                                                                                          |
-      | run 99                    | left out                                                                                                             |
-      | run 12 job 5              | linked to "actions/runs/12/job/5"                                                                                    |
-      | run 13 job 5              | left out                                                                                                             |
-      | run 12 job 99             | left out                                                                                                             |
-      | docs/note.md#L3           | linked to "blob/0123456789abcdef0123456789abcdef01234567/docs/note.md#L3"                                            |
-      | docs/note.md#L4           | left out                                                                                                             |
-      | docs/none.md#L1           | left out                                                                                                             |
-      | docs#L1                   | left out                                                                                                             |
-      | ../outside.md#L1          | left out                                                                                                             |
-      | .git/config#L1            | left out                                                                                                             |
-      | docs/link.md#L1           | left out                                                                                                             |
-      | away/outside.md#L1        | left out                                                                                                             |
-      | run 12 of today           | left out                                                                                                             |
-      | https://example.com/a     | left out                                                                                                             |
-      | run 99999999999999999999  | left out                                                                                                             |
-      | a name longer than the disk takes | left out                                                                                                     |
+      | source                            | posted                                                                    |
+      | run 12                            | linked to "actions/runs/12"                                               |
+      | run 99                            | left out                                                                  |
+      | run 12 job 5                      | linked to "actions/runs/12/job/5"                                         |
+      | run 13 job 5                      | left out                                                                  |
+      | run 12 job 99                     | left out                                                                  |
+      | docs/note.md#L3                   | linked to "blob/0123456789abcdef0123456789abcdef01234567/docs/note.md#L3" |
+      | docs/note.md#L4                   | left out                                                                  |
+      | docs/none.md#L1                   | left out                                                                  |
+      | docs#L1                           | left out                                                                  |
+      | ../outside.md#L1                  | left out                                                                  |
+      | .git/config#L1                    | left out                                                                  |
+      | docs/link.md#L1                   | left out                                                                  |
+      | away/outside.md#L1                | left out                                                                  |
+      | run 12 of today                   | left out                                                                  |
+      | https://example.com/a             | left out                                                                  |
+      | run 99999999999999999999          | left out                                                                  |
+      | a name longer than the disk takes | left out                                                                  |
 
   Scenario Outline: anyone may write on a public repository, and only this script opens and follows an incident: <case>
     Given <case>
@@ -204,11 +218,11 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then the gate has its own incident, and what others wrote changed nothing
 
     Examples:
-      | case                                                       |
-      | an issue of another account with the mark of this script   |
-      | an issue of this script whose mark is not its last line    |
-      | an incident of the live version                            |
-      | a pull request with the mark of this script                |
+      | case                                                     |
+      | an issue of another account with the mark of this script |
+      | an issue of this script whose mark is not its last line  |
+      | an incident of the live version                          |
+      | a pull request with the mark of this script              |
 
   Scenario: a comment of another account that says the failure is over changes nothing
     When the gate alerts with the diagnosis of Claude
@@ -229,10 +243,10 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then it exits <code> with the outputs <outputs>
 
     Examples:
-      | live             | code | outputs                                                      |
+      | live             | code | outputs                                                        |
       | v0.3.0-preview.2 | 0    | {"tag":"v0.3.0-preview.2","versions":"[\"v0.3.0-preview.2\"]"} |
-      |                  | 0    | {}                                                           |
-      | $(touch x)       | 2    | {}                                                           |
+      |                  | 0    | {}                                                             |
+      | $(touch x)       | 2    | {}                                                             |
 
   Scenario Outline: what the machines saw of the live version is <state> when <case>
     Given the trial of the live version where <case>
@@ -240,14 +254,14 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then it judges the live version "<state>", with the failures "<failures>" and <news>
 
     Examples:
-      | case                                         | state      | failures                                                                       | news    |
-      | every machine installed it                   | back       |                                                                                | no news |
-      | one machine could not install it             | out        | darwin-arm64 5 Install it and prepare the example Plan                         | news    |
-      | no machine could download it                 | out        | linux-x64 4 Download it from its public address, darwin-arm64 5 Download it from its public address | news |
-      | one machine failed before the version        | unmeasured |                                                                                | no news |
-      | one machine never started                    | unmeasured |                                                                                | no news |
-      | no machine was asked                         | unmeasured |                                                                                | no news |
-      | another version was tried                    | unmeasured |                                                                                | no news |
+      | case                                  | state      | failures                                                                                            | news    |
+      | every machine installed it            | back       |                                                                                                     | no news |
+      | one machine could not install it      | out        | darwin-arm64 5 Install it and prepare the example Plan                                              | news    |
+      | no machine could download it          | out        | linux-x64 4 Download it from its public address, darwin-arm64 5 Download it from its public address | news    |
+      | one machine failed before the version | unmeasured |                                                                                                     | no news |
+      | one machine never started             | unmeasured |                                                                                                     | no news |
+      | no machine was asked                  | unmeasured |                                                                                                     | no news |
+      | another version was tried             | unmeasured |                                                                                                     | no news |
 
   Scenario: a live version that does not install opens its incident once, and says when it installs again
     Given the trial of the live version where one machine could not install it
@@ -349,13 +363,13 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then the thread holds 2 comments
 
     Examples:
-      | case                         | planned          | result  | now              | said                                                                                                                 |
-      | done and checked             | v0.3.0-preview.1 | success | v0.3.0-preview.1 | Users were sent back to v0.3.0-preview.1, which was installed again on clean machines                                |
+      | case                         | planned          | result  | now              | said                                                                                                                              |
+      | done and checked             | v0.3.0-preview.1 | success | v0.3.0-preview.1 | Users were sent back to v0.3.0-preview.1, which was installed again on clean machines                                             |
       | done, but not checked        | v0.3.0-preview.1 | failure | v0.3.0-preview.1 | did not end well, and [run 900](https://github.com/cdeust/architect-os/actions/runs/900) says why. Users are on v0.3.0-preview.1. |
-      | planned, but not done        | v0.3.0-preview.1 | failure | v0.3.0-preview.2 | says why. Users are on v0.3.0-preview.2.                                                                             |
-      | not due                      | nothing          | success | v0.3.0-preview.2 | Users were not sent back: that would not take 1111111111111111111111111111111111111111 away from them                |
-      | refused before it planned    |                  | failure | v0.3.0-preview.2 | says why. Users are on v0.3.0-preview.2.                                                                             |
-      | GitHub tells no live version | v0.3.0-preview.1 | success |                  | No version is known to be live.                                                                                      |
+      | planned, but not done        | v0.3.0-preview.1 | failure | v0.3.0-preview.2 | says why. Users are on v0.3.0-preview.2.                                                                                          |
+      | not due                      | nothing          | success | v0.3.0-preview.2 | Users were not sent back: that would not take 1111111111111111111111111111111111111111 away from them                             |
+      | refused before it planned    |                  | failure | v0.3.0-preview.2 | says why. Users are on v0.3.0-preview.2.                                                                                          |
+      | GitHub tells no live version | v0.3.0-preview.1 | success |                  | No version is known to be live.                                                                                                   |
 
   Scenario: a return nobody has an incident for is said in the run alone
     When that return planned "nothing" and ended in "success", with users on "v0.3.0-preview.2"
@@ -368,13 +382,13 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then it is refused, because "<refusal>"
 
     Examples:
-      | case                                            | refusal                                                   |
-      | "someone" comments "/rollback"                  | the comment is no longer /rollback, alone, from the owner |
-      | "cdeust" comments "/rollback, or not?"          | the comment is no longer /rollback, alone, from the owner |
-      | "cdeust" comments "/rollback", then deletes it  | the comment is no longer /rollback, alone, from the owner |
-      | "cdeust" comments "/rollback" once it is closed | this incident is closed                                   |
-      | "cdeust" comments "/rollback" in another issue  | this issue is not an incident                             |
-      | "cdeust" comments "/rollback" before the first deployment | no version is live                              |
+      | case                                                                     | refusal                                                                                      |
+      | "someone" comments "/rollback"                                           | the comment is no longer /rollback, alone, from the owner                                    |
+      | "cdeust" comments "/rollback, or not?"                                   | the comment is no longer /rollback, alone, from the owner                                    |
+      | "cdeust" comments "/rollback", then deletes it                           | the comment is no longer /rollback, alone, from the owner                                    |
+      | "cdeust" comments "/rollback" once it is closed                          | this incident is closed                                                                      |
+      | "cdeust" comments "/rollback" in another issue                           | this issue is not an incident                                                                |
+      | "cdeust" comments "/rollback" before the first deployment                | no version is live                                                                           |
       | "cdeust" comments "/rollback" once users left the version it was told of | users are no longer on the version this thread had said: write it again if you still want it |
 
   Scenario Outline: a decision that started nothing holds back no other: <case>
@@ -385,9 +399,9 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then it exits 0 with the outputs {"before":"v0.3.0-preview.2"}
 
     Examples:
-      | case                                | first       |
-      | a comment edited into a decision    | /rollback   |
-      | a decision after a space            |  /rollback  |
+      | case                             | first     |
+      | a comment edited into a decision | /rollback |
+      | a decision after a space         | /rollback |
 
   Scenario: what another account writes as an answer is not one, and says nothing of the version users are on
     Given an open incident of the gate
@@ -423,10 +437,10 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then it exits 0 with the outputs {"before":"<now>"}
 
     Examples:
-      | case                              | now              | result  | answer                                                                                       |
-      | the version before does not exist | v0.3.0-preview.2 | failure | Users are still on v0.3.0-preview.2: the return did not happen, and                          |
-      | nothing moved                     | v0.3.0-preview.2 | success | Users are still on v0.3.0-preview.2: the return did not happen, and                          |
-      | the check after it failed         | v0.3.0-preview.1 | failure | Users are on v0.3.0-preview.1, no longer on v0.3.0-preview.2, but                            |
+      | case                              | now              | result  | answer                                                              |
+      | the version before does not exist | v0.3.0-preview.2 | failure | Users are still on v0.3.0-preview.2: the return did not happen, and |
+      | nothing moved                     | v0.3.0-preview.2 | success | Users are still on v0.3.0-preview.2: the return did not happen, and |
+      | the check after it failed         | v0.3.0-preview.1 | failure | Users are on v0.3.0-preview.1, no longer on v0.3.0-preview.2, but   |
 
   Scenario: a decision is answered even when GitHub does not tell which version users are on
     Given an open incident of the gate
@@ -449,7 +463,7 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
   Scenario: the lesson of a closed incident is one entry more in one file, on a new branch
     Given a closed incident of the gate, where "someone" wrote "WALRUS" and "cdeust" wrote "The runner was full."
     When the job "learn" runs with a lesson
-    Then it exits 0 with the branch "oncall/incident-40-900-1" at the commit it made, titled "Learn from incident 40"
+    Then it exits 0 with the branch "oncall/incident-40-900" at the commit it made, titled "Learn from incident 40"
     And the commit adds to the lessons, and to nothing else:
       """
 
@@ -483,14 +497,39 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
       | a lesson that quotes a credential      | learn  |
       | a lesson with a field nobody asked for | learn  |
 
-  Scenario Outline: an error nobody foresaw is said by its kind, without a byte of an answer: "<job>"
-    Given an open incident of the gate
-    And GitHub answers nothing
-    When the job "<job>" runs
-    Then it exits 3 and warns only "failed: CalledProcessError"
+  Scenario Outline: a lesson is committed once, though GitHub gives no answer about <what>, which it <did>
+    Given a closed incident of the gate, where "someone" wrote "WALRUS" and "cdeust" wrote "The runner was full."
+    And a branch "oncall/incident-40-9001" of another run
+    And GitHub gives no answer about <what>, which it <did>
+    When the job "learn" runs with a lesson
+    Then it exits 3, warns only "failed: GitHub did not answer", and starts again
+    When the job "learn" runs with a lesson
+    Then the lesson is on one branch, "oncall/incident-40-900", in one commit titled "Learn from incident 40"
 
     Examples:
-      | job     |
-      | version |
-      | judge   |
-      | thread  |
+      | what       | did              |
+      | the branch | did all the same |
+      | the branch | did not do       |
+      | the commit | did all the same |
+      | the commit | did not do       |
+
+  Scenario: a commit that this program did not make is not proposed as its lesson
+    Given a closed incident of the gate, where "someone" wrote "WALRUS" and "cdeust" wrote "The runner was full."
+    And GitHub gives no answer about the commit, which it did all the same
+    When the job "learn" runs with a lesson
+    And the commit that is there is not of this program
+    And the job "learn" runs with a lesson
+    Then it exits 3, warns only "failed: ValueError", and nothing starts it again
+
+  Scenario Outline: an error nobody foresaw is said by its kind, without a byte of an answer: "<job>", <status>
+    Given an open incident of the gate
+    And GitHub answers every call with the status <status>
+    When the job "<job>" runs
+    Then it exits 3, warns only "failed: <said>", and <then>
+
+    Examples:
+      | job     | status | said                  | then                    |
+      | version | 502    | GitHub did not answer | starts again            |
+      | judge   | 502    | GitHub did not answer | starts again            |
+      | thread  | 502    | GitHub did not answer | starts again            |
+      | thread  | 401    | CalledProcessError    | nothing starts it again |

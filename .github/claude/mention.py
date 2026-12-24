@@ -4,6 +4,9 @@
 The model sees text and suggests literal edits. It chooses neither an API call nor a destination.
 Before writing, reconstruct the recipient from GitHub and compare the bound request, including the
 head. No checkout of proposed files; createCommitOnBranch checks the head again atomically.
+
+A job that GitHub left without an answer says it (silence.py) and starts again. What it did before stays, the commit or
+the comment whose answer was lost too: it is found again, and nothing is written twice (journal §445).
 """
 
 from __future__ import annotations
@@ -15,7 +18,6 @@ import os
 from pathlib import Path
 import re
 import runpy
-import subprocess
 import sys
 import tempfile
 from urllib.parse import quote
@@ -25,6 +27,7 @@ review = runpy.run_path(str(HERE.parent / "claude-review" / "publish.py"))
 guard = runpy.run_path(str(HERE / "bot-guard.py"))
 shared = review["shared"]
 comment = review["guard"]
+silence = shared.silence
 SHA = review["SHA"]
 PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*")
 COMMIT = """mutation ($input: CreateCommitOnBranchInput!) {
@@ -51,11 +54,16 @@ def api(path, body=None, timeout=30):
         }
         if "GH_TOKEN" in os.environ:
             env["GH_TOKEN"] = os.environ["GH_TOKEN"]
-        result = subprocess.run(
-            cmd, input=json.dumps(body).encode() if body is not None else b"",
-            env=env, capture_output=True, timeout=timeout, check=True,
-        )
-    return json.loads(result.stdout.decode("utf-8", "replace"))
+        given = json.dumps(body).encode() if body is not None else b""
+        said = silence.answer_of(cmd, input=given, env=env, timeout=timeout)
+    answer = json.loads(said.decode("utf-8", "replace"))
+    # GraphQL gives its errors with the status 200, and can give a part of the data beside them.
+    # source: https://spec.graphql.org/October2021/#sec-Errors
+    errors = (answer.get("errors") or []) if path == "graphql" else []
+    if any(silence.is_silent(None, str(error.get("message")), said=True) for error in errors):
+        raise silence.Unanswered("gh")
+    require(not errors)
+    return answer
 
 
 def resolve(env, event, call):
@@ -189,16 +197,19 @@ def folder(call, read, tree_id):
     return read[tree_id]
 
 
-def changes(call, head, paths):
-    """Read the exact tree and literal blobs. Never materialise proposed paths or run their contents."""
+def commit_of(call, head):
     commit = call(f"/git/commits/{head}")
-    tree_id = commit["tree"]["sha"]
-    require(commit["sha"] == head and SHA.fullmatch(tree_id))
+    require(commit["sha"] == head and SHA.fullmatch(commit["tree"]["sha"]))
+    return commit
+
+
+def texts(call, commit, paths):
+    """Each of these files at this commit, None for one that is not there. Never materialise proposed paths or run their
+    contents."""
     folders = {}
-    additions = []
-    for path, edits in paths.items():
+    for path in paths:
         *parents, name = path.split("/")
-        at = tree_id
+        at = commit["tree"]["sha"]
         for parent in parents:
             directory = folder(call, folders, at)[parent.casefold()]
             require(directory["type"] == "tree" and directory["path"] == parent)
@@ -214,10 +225,55 @@ def changes(call, head, paths):
             require(len(raw) == entry["size"])
             text = raw.decode("utf-8")
         require(text is None or "\x00" not in text)
-        result = edit(text, edits)
-        require("\x00" not in result)
-        additions.append({"path": path, "contents": base64.b64encode(result.encode()).decode("ascii")})
-    return {"additions": additions}
+        yield path, text
+
+
+def edited(call, head, paths):
+    """Each proposed file as the proposal leaves it."""
+    held = {path: edit(text, paths[path]) for path, text in texts(call, commit_of(call, head), paths)}
+    require(not any("\x00" in text for text in held.values()))
+    return held
+
+
+def parent(call, oid, message):
+    """The commit this one was made on, when it is alone and this one has this message; else None."""
+    commit = commit_of(call, oid)
+    above = [held["sha"] for held in commit["parents"]]
+    return above[0] if commit["message"] == message and len(above) == 1 else None
+
+
+def tip(call, branch):
+    """The commit of this branch, None when there is no such branch. A longer name that begins so is one too.
+    source: https://docs.github.com/en/rest/git/refs#list-matching-references"""
+    found = call(f"/git/matching-refs/heads/{quote(branch)}")
+    return next((ref["object"]["sha"] for ref in found if ref["ref"] == f"refs/heads/{branch}"), None)
+
+
+def proposed(call, target, message, files):
+    """The commit of the proposal, on the head of the target. `at` is where its branch is: nowhere, and it is made; at
+    that head; or at the commit of an attempt before this one, which is not made twice. Its message is the word of
+    whoever pushed it, and what its files hold is not. CommittableBranch accepts an unqualified branchName, not the REST
+    ref used when creating a branch."""
+    branch, head, at = target["branch"], target["head"], target["at"]
+    if at not in (None, head):
+        require(parent(call, at, message) == head and dict(texts(call, commit_of(call, at), files)) == files)
+        return at
+    if at is None:
+        ref = f"refs/heads/{branch}"
+        created = call("/git/refs", {"ref": ref, "sha": head})
+        require(created["ref"] == ref and created["object"]["sha"] == head)
+    additions = [
+        {"path": path, "contents": base64.b64encode(text.encode()).decode("ascii")} for path, text in files.items()
+    ]
+    response = call("graphql", {"query": COMMIT, "variables": {"input": {
+        "branch": {"repositoryNameWithOwner": target["repository"], "branchName": branch},
+        "expectedHeadOid": head,
+        "message": {"headline": message},
+        "fileChanges": {"additions": additions},
+    }}})
+    oid = response["data"]["createCommitOnBranch"]["commit"]["oid"]
+    require(SHA.fullmatch(oid) and oid != head)
+    return oid
 
 
 def checked(tool, payload):
@@ -229,47 +285,46 @@ def posts(text):
     """The comments that carry the text, once the guard of the comments let the whole of it through, so that no cut hides
     a credential, and once each guard let each comment through."""
     require(comment.decide({"tool_name": comment.TRACKING, "tool_input": {"body": text}}) is None)
-    held = shared.comments(text)
+    held = shared.comments(text, each=shared.mark())
     for body in held:
         checked(comment.TRACKING, {"body": body})
     return held
 
 
+def thread(call, number):
+    """The comments of the bot on this issue, or pull request, the oldest first."""
+    held, page = [], 1
+    while found := call(f"/issues/{number}/comments?per_page=100&page={page}"):
+        held += [post["body"] for post in found if post["user"]["login"] == "github-actions[bot]"]
+        page += 1
+    return held
+
+
 def publish(env, event, call):
     answer, paths = proposal(shared.answer(env))
-    target = resolve(env, event, call)
+    live, again = resolve(env, event, call), env["GITHUB_RUN_ATTEMPT"] != "1"
+    number, branch, head = live["issue"], live["branch"], live["head"]
+    message = f"Apply the owner request in #{number} (Claude bot, run {live['run']})"
+    # Where the branch is. The head of a pull request can be the commit of an attempt before this one, which stands on
+    # the head that was asked for; the branch of an issue is made here.
+    at = head if live["pr"] else tip(call, branch) if again else None
+    target = {**live, "head": again and live["pr"] and parent(call, head, message) or head}
     require(binding(target) == env["BINDING"])
-    number, branch, head = target["issue"], target["branch"], target["head"]
-    message = f"Apply the owner request in #{number} (Claude bot, run {target['run']})"
     checked("mcp__github_file_ops__commit_files", {"message": message, "files": list(paths)})
     note = f"Branch: `{branch}`." if paths else "No files changed."
-    body = (f"### Claude bot · owner request\n\nSource: `{head}`. {note}\n\n"
+    body = (f"### Claude bot · owner request\n\nSource: `{target['head']}`. {note}\n\n"
             f"{review['span'](answer)}\n\nRun {target['run']}. This is not a review.")
     posts(answer)
     posts(body)
-    # CommittableBranch accepts an unqualified branchName, not the REST ref used when creating
-    # a branch. Prepare the complete request before creating anything, including for an issue.
-    if paths:
-        payload = {
-            "branch": {"repositoryNameWithOwner": target["repository"], "branchName": branch},
-            "expectedHeadOid": head,
-            "message": {"headline": message},
-            "fileChanges": changes(call, head, paths),
-        }
+    # Prepare the whole proposal before creating anything, including for an issue.
+    files = edited(call, target["head"], paths) if paths else {}
 
     # Check every mutable input again after reading files and before the first write.
-    require(resolve(env, event, call) == target)
+    require(resolve(env, event, call) == live)
     if paths:
-        if not target["pr"]:
-            ref = f"refs/heads/{branch}"
-            created = call("/git/refs", {"ref": ref, "sha": head})
-            require(created["ref"] == ref and created["object"]["sha"] == head)
-        response = call("graphql", {"query": COMMIT, "variables": {"input": payload}})
-        require(not response.get("errors"))
-        oid = response["data"]["createCommitOnBranch"]["commit"]["oid"]
-        require(SHA.fullmatch(oid) and oid != head)
-        body += f"\n\nCommit: `{oid}`."
-    for part in posts(body):
+        body += f"\n\nCommit: `{proposed(call, {**target, 'at': at}, message, files)}`."
+    written = posts(body)
+    for part in written[shared.taken(written, thread(call, number) if again else []) :]:
         call(f"/issues/{number}/comments", {"body": part})
 
 
@@ -286,6 +341,8 @@ def main(mode, env, call=api):
 if __name__ == "__main__":
     try:
         main(sys.argv[1], os.environ)
-    except Exception:
+    except Exception as stopped:
+        if getattr(stopped, "silent", False):
+            print(silence.SILENCE)
         # Never print an API response, request, model field or proposed file.
         sys.exit("The owner request could not be processed. Check its target and proposal before rerunning.")

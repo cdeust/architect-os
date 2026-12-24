@@ -720,6 +720,29 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
     ...first,
     'code-scanning/analyses': [{ status: 403, body: `Forbidden ${TOKEN}` }],
   }),
+  // Each says a time past the hour of a call: it is waited for by another attempt.
+  'GitHub has a limit, by its status, longer than a call': () => ({
+    ...first,
+    'code-scanning/analyses': [{ status: 429, headers: { 'Retry-After': '3601' }, body: 'WALRUS' }],
+  }),
+  'GitHub has a limit, by a header, longer than a call': () => ({
+    ...first,
+    'code-scanning/analyses': [{ status: 403, headers: { 'Retry-After': '3601' }, body: 'WALRUS' }],
+  }),
+  'GitHub has a limit, by its hour, longer than a call': () => ({
+    ...first,
+    'code-scanning/analyses': [
+      {
+        status: 403,
+        headers: { 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '99999999999' },
+        body: 'WALRUS',
+      },
+    ],
+  }),
+  'GitHub refuses the token, with calls left': () => ({
+    ...first,
+    'code-scanning/analyses': [{ status: 403, headers: { 'X-RateLimit-Remaining': '9' }, body: 'WALRUS' }],
+  }),
   'GitHub lists an analysis it has not': (scene) => ({
     ...withEarlier(scene),
     'code-scanning/analyses/3': [NOT_FOUND],
@@ -834,9 +857,10 @@ Then('it exits 0, sends GitHub nothing, gives no alert and says that the part is
 Then('nothing it printed is a text of the finding', function () {
   assertSilent(sceneOf(this));
 });
-Then('it exits 3, gives no alert and says only {string}', function (said: string) {
+Then(/^it exits 3, gives no alert and says only "(.+?)"(, and starts again|)$/, function (said, again) {
   const scene = sceneOf(this);
-  assert.deepEqual([scene.ran.status, scene.ran.stdout, scene.ran.stderr], [3, '', `${said}\n`]);
+  const told = again === '' ? '' : '::notice title=No answer::GITHUB\n';
+  assert.deepEqual([scene.ran.status, scene.ran.stdout, scene.ran.stderr], [3, told, `${said}\n`]);
   assert.deepEqual(outputs(scene), {});
   assertSilent(scene);
 });

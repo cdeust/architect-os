@@ -21,14 +21,14 @@ limit of the job. Every one also reads GITHUB_REPOSITORY, GITHUB_SERVER_URL, GIT
 GITHUB_RUN_ATTEMPT and GH_TOKEN, and writes GITHUB_OUTPUT. This repository
 is public: anyone may comment, so only the owner and this script are read in a thread. The answers of the model are
 untrusted: each text is one code span a line, and a claim is posted only with a link to a run, a job or a line that this
-script found. Nothing here writes a file of the repository but the lessons.
+script found. Nothing here writes a file of the repository but the lessons. A job that GitHub left without an answer
+says it (.github/claude/silence.py) and starts again: what it posted or committed before is found, and not done twice.
 
 Only the standard library: the job installs nothing.
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -43,7 +43,7 @@ from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 bot = runpy.run_path(str(HERE.parent / "claude" / "mention.py"))
-shared, comment, span = bot["shared"], bot["comment"], bot["review"]["span"]
+shared, comment, span, silence = bot["shared"], bot["comment"], bot["review"]["span"], bot["silence"]
 Call = Callable[..., Any]
 Env = dict[str, str]
 STARTED = time.monotonic()
@@ -268,7 +268,7 @@ def look_up(env: Env, call: Call, sources: Iterable[str]) -> dict[str, str | Non
             links[source] = found_at(env, lambda path: call(path, timeout=min(30, left)), source)
         except OSError:
             links[source] = None
-        except subprocess.TimeoutExpired:
+        except silence.Unanswered:
             continue
         except subprocess.CalledProcessError as error:
             if b"HTTP 422" in error.stderr:
@@ -440,7 +440,7 @@ def seen(call: Call) -> str:
     """The version users are on, as a post says it: an incident is told even when GitHub does not tell that."""
     try:
         return live_tag(call) or NONE
-    except (Refused, subprocess.CalledProcessError):
+    except (Refused, silence.Unanswered, subprocess.CalledProcessError):
         return NONE
 
 
@@ -615,17 +615,10 @@ def learn(env: Env, call: Call) -> None:
     ])
     if comment.decide({"tool_name": comment.TRACKING, "tool_input": {"body": entry}}) is not None:
         raise Refused("the lesson carries a mention, a verdict or the shape of a credential")
-    branch = f"oncall/incident-{number}-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
-    call("/git/refs", {"ref": f"refs/heads/{branch}", "sha": env["GITHUB_SHA"]})
-    title = f"Learn from incident {number}"
-    contents = base64.b64encode(f"{learnt}\n{entry}".encode()).decode()
-    answer = call("graphql", {"query": bot["COMMIT"], "variables": {"input": {
-        "branch": {"repositoryNameWithOwner": env["GITHUB_REPOSITORY"], "branchName": branch},
-        "expectedHeadOid": env["GITHUB_SHA"],
-        "message": {"headline": title},
-        "fileChanges": {"additions": [{"path": LESSONS, "contents": contents}]},
-    }}})
-    head = answer["data"]["createCommitOnBranch"]["commit"]["oid"]
+    branch, title = f"oncall/incident-{number}-{env['GITHUB_RUN_ID']}", f"Learn from incident {number}"
+    # The same job started again finds there the branch, and the commit, whose answer was lost.
+    target = {"repository": env["GITHUB_REPOSITORY"], "branch": branch, "head": env["GITHUB_SHA"]}
+    head = bot["proposed"](call, {**target, "at": bot["tip"](call, branch)}, title, {LESSONS: f"{learnt}\n{entry}"})
     body = (
         f"Incident #{number} is closed. Claude drafted this lesson from its thread and {run_link(env)} proposes it: every "
         f"later diagnosis reads `{LESSONS}` first, so correct what is wrong here before it is merged."
@@ -644,6 +637,10 @@ def main(argv: list[str]) -> int:
     except (Refused, shared.Refused) as error:
         sys.stderr.write(f"refused: {error}\n")
         return 2
+    except silence.Unanswered:
+        print(silence.SILENCE)
+        sys.stderr.write("failed: GitHub did not answer\n")
+        return 3
     except Exception as error:  # noqa: BLE001 - a traceback could show an answer
         sys.stderr.write(f"failed: {type(error).__name__}\n")
         return 3

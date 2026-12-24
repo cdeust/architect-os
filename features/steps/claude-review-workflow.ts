@@ -1739,7 +1739,8 @@ Then('only the publisher of the bot may write and no job of it asks for an ident
           ref: '${{ github.sha }}',
           'fetch-depth': 1,
           'persist-credentials': false,
-          'sparse-checkout': '.github/claude\n.github/claude-review\n.github/claude-security-review\n',
+          'sparse-checkout':
+            '.github/claude\n.github/claude-review\n.github/claude-security-review\nrattle/tables\n',
           'sparse-checkout-cone-mode': false,
         },
       },
