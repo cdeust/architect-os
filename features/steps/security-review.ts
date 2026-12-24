@@ -861,7 +861,7 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
   const dir = mkdtempSync(join(tmpdir(), 'publish-'));
   try {
     mkdirSync(join(dir, 'answers'));
-    writeFileSync(join(dir, 'answers/1.json'), FINDINGS ?? '');
+    writeFileSync(join(dir, 'answers/1-1.json'), FINDINGS ?? '');
     const fake = join(dir, 'gh');
     writeFileSync(
       fake,

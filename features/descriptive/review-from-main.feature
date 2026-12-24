@@ -473,6 +473,10 @@ Feature: the Claude reviews run from the files of the default branch
       | one part of two blocks and the other has no answer |  | 0    |
       | one part of two has an answer that is refused |       | 0    |
       | a part has no answer on an input whose diff was cut | | 0    |
+      | a session that approved is started again and gives no answer | | 0 |
+      | a session started again gives the answer it had not given | approve | 0 |
+      | the last of ten attempts of a session approves | approve | 0 |
+      | a session started again does not name the blocker of its first attempt | block | 0 |
 
   Scenario Outline: a copy of the publisher <kind> approves what the committed one does not
     What the facts lead to is proved (rattle/pull_review); that the publisher gives them is shown here.
@@ -483,6 +487,13 @@ Feature: the Claude reviews run from the files of the default branch
       | that forgets a part without an answer | the last part of two has no answer          |
       | that hears the first part alone       | the last part of three alone blocks         |
       | that takes a blocker for a remark     | the first part of two alone holds a blocker |
+      | that forgets what an attempt before found | a session started again does not name the blocker of its first attempt |
+
+  Scenario: a blocker that a session found stays open when the session is started again and does not name it
+    A session started again has the input it had, and nobody tells it what its first attempt found: its silence says
+    nothing of it.
+    When the publisher of the review posts an answer when "a session started again does not name the blocker of its first attempt"
+    Then the comment posted lists the blocker as one that an attempt before found, and as no other
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published
     When the publisher of the review posts an answer when "the answer is refused"

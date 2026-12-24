@@ -62,6 +62,9 @@ const CODE = Buffer.from([0x00, 0x1b, 0x5b, 0x32, 0x4a, 0x9b, 0xff]);
 /** The first bytes of an image, before others. */
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), CODE]);
 
+/** A change behind a prefix that no session can be shown at once, in characters of two to four bytes. */
+const behind = (repeated: number): string => `${'é€😀'.repeat(repeated)}; at_the_end();`;
+
 const PULLS: Record<string, PullCase> = {
   'changes one file and adds another': { base: ONE, head: { ...TWO, 'b.ts': 'export const b = 1;\n' } },
   'adds one file and removes another': {
@@ -138,9 +141,16 @@ const PULLS: Record<string, PullCase> = {
   },
   'ends a file larger than a part with no newline': {
     base: {},
-    // The last line alone fills the part: what git says of its end would open another one.
-    head: { 'a.ts': `${lines(10, 'a line')}${'x'.repeat(512 * 1024 - 1)}` },
+    // Each line of the diff has 64 bytes, so the last one fills the second part: what git says of its end would open
+    // another one.
+    head: { 'a.ts': `${'x'.repeat(62)}\n`.repeat(2 * 8192).slice(0, -1) },
   },
+  // More than a part. The next line of the file has the words of the mark.
+  'changes a line of 810 kilobytes': {
+    base: { 'a.js': 'kept\nshort\nlast\n' },
+    head: { 'a.js': `kept\n${behind(90_000)}\n\\ the line before goes on: not that\nlast\n` },
+  },
+  'adds a line of 60 kilobytes': { base: {}, head: { 'a.js': `x${behind(6_667)}\n` } },
   'adds a file of 9 MiB': {
     base: {},
     head: { 'a.txt': lines(9 * 16 * 1024, 'x'.repeat(58)).slice(0, 9 * 1024 * 1024) },
@@ -345,28 +355,56 @@ Then(
   },
 );
 
+/** What the rest of a line written as several starts with, and the first words of what a session is told of them. */
+const GOES_ON = '\\ the line before goes on: ';
+const TOLD = '# A line here is too long to be read at once.';
+/** The Read tool gives a session nothing of a line of more tokens, and a token has one byte at least. */
+const READ_TOKENS = 25_000;
+/** A diff without what the writer says of its long lines: it says it once, first, and only when there is one. */
+function legible(diff: string, name: string): string {
+  const text = diff.split('\n');
+  const longest = text.reduce((most, line) => Math.max(most, Buffer.byteLength(line)), 0);
+  assert.ok(longest <= READ_TOKENS, `${name} has a line of ${longest} bytes`);
+  const told = text.filter((line) => line.startsWith(TOLD));
+  assert.equal(
+    told.length,
+    text.some((line) => line.startsWith(GOES_ON)) ? 1 : 0,
+    `${name} does not say it once`,
+  );
+  if (told.length > 0) assert.ok(text.indexOf(told[0]!) < 2, `${name} says it after the diff`);
+  return text.filter((line) => !line.startsWith(TOLD)).join('\n');
+}
+
 /**
  * Every line of a diff with its file and its number on each side, as the hunks give them, and the lines that open each
- * file. The numbers a hunk announces are counted down, so that a line of a file is never taken for a line of the diff.
+ * file. The numbers a hunk announces are counted down, so that a line of a file is never taken for a line of the diff. A
+ * line written as several is put together; `body` holds the lines before, those of the part before this one.
  */
-function numbered(diff: string): { body: string[]; opening: Map<string, Set<string>> } {
-  const body: string[] = [];
+function numbered(diff: string, body: string[] = []): { body: string[]; opening: Map<string, Set<string>> } {
   const opening = new Map<string, Set<string>>();
   let file = '';
   let [old, now, oldLeft, nowLeft] = [0, 0, 0, 0];
+  // Whether this hunk has given a line, or the end of one, that a remark of git can be about.
+  let beside = false;
   const text = diff.split('\n');
   assert.equal(text.pop(), '', 'a diff ends with a line');
   for (const line of text) {
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (oldLeft + nowLeft > 0) {
+    if (line.startsWith(GOES_ON)) {
+      body.push(`${body.pop()}${line.slice(GOES_ON.length)}`);
+      beside = true;
+    } else if (oldLeft + nowLeft > 0) {
       const [before, after] = [line[0] !== '+', line[0] !== '-'];
       assert.match(line, /^[ +-]/, 'a hunk announces more lines than it holds');
       body.push(`${file} ${before ? old : '-'} ${after ? now : '-'} ${line}`);
       if (before) [old, oldLeft] = [old + 1, oldLeft - 1];
       if (after) [now, nowLeft] = [now + 1, nowLeft - 1];
+      beside = true;
     } else if (line.startsWith('\\')) {
+      assert.ok(beside, 'what is said of the end of a line is apart from it');
       body.push(`${body.pop()} ${line}`);
     } else if (hunk) {
+      beside = false;
       // A side without a line is numbered by the line before it.
       [oldLeft, nowLeft] = [Number(hunk[2] ?? 1), Number(hunk[4] ?? 1)];
       [old, now] = [Number(hunk[1]) + (oldLeft ? 0 : 1), Number(hunk[3]) + (nowLeft ? 0 : 1)];
@@ -386,14 +424,13 @@ function assertWhole(input: Written): void {
     readdirSync(join(input.dir, 'parts')).sort(),
     ranks.flatMap((rank) => [`${rank}.diff`, `${rank}.txt`]).sort(),
   );
-  const whole = numbered(read(input, 'pr.diff'));
+  const whole = numbered(legible(read(input, 'pr.diff'), 'pr.diff'));
   const held: string[] = [];
   const named = new Set<string>();
   for (const rank of ranks) {
-    const [said = '', ...rest] = read(input, `parts/${rank}.diff`).split('\n');
+    const [said = '', ...rest] = legible(read(input, `parts/${rank}.diff`), `part ${rank}`).split('\n');
     assert.ok(said.startsWith(`# PART ${rank} OF ${ranks.length}: `), said);
-    const part = numbered(rest.join('\n'));
-    held.push(...part.body);
+    const part = numbered(rest.join('\n'), held);
     for (const [file, opening] of part.opening) assert.deepEqual(opening, whole.opening.get(file), file);
     const listed = read(input, `parts/${rank}.txt`).trimEnd().split('\n');
     assert.deepEqual(
@@ -416,6 +453,22 @@ Then(
     assertWhole(written(this));
   },
 );
+
+/** The long line of the head is in the diff, whole once put together, and no part is larger than a part. */
+function assertReadable(input: Written): void {
+  const { body } = numbered(legible(read(input, 'pr.diff'), 'pr.diff'));
+  assert.equal(
+    body.filter((line) => /^\S.* \+x?(é€😀)+; at_the_end\(\);$/.test(line)).length,
+    1,
+    'the long line',
+  );
+  for (const name of everyFile(input).filter((file) => file.endsWith('.diff') && file.startsWith('parts/')))
+    // What the writer says before a part, and before the lines of a file that goes on, is not counted in it.
+    assert.ok(Buffer.byteLength(read(input, name)) < 512 * 1024 + 1024, `${name} is larger than a part`);
+}
+Then('every line of the diff can be read, and the long one is whole once put together', function () {
+  assertReadable(written(this));
+});
 
 Then(
   'a part of a review is as large as a part of the recurring scan, and a matrix has the jobs GitHub allows',
@@ -566,8 +619,28 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
     check: assertWhole,
   },
   'that parts a line from what is said of its end': {
-    change: [PARTS, ' and not line.startswith(b"\\\\")', ''],
+    change: [PARTS, ' and (line.startswith(GOES_ON) or not line.startswith(b"\\\\"))', ''],
     check: assertWhole,
+  },
+  'that leaves a line as long as it is': {
+    change: [INPUT, 'parts_module.readable(section)', 'section'],
+    check: assertReadable,
+  },
+  'that cuts a character in two': {
+    change: [PARTS, 'rest[at] & 0xC0 == 0x80 and at > LINE_BYTES - 3', 'False'],
+    check: assertReadable,
+  },
+  'that never parts a long line': {
+    change: [
+      PARTS,
+      '(line.startswith(GOES_ON) or not line.startswith(b"\\\\"))',
+      'not line.startswith(b"\\\\")',
+    ],
+    check: assertReadable,
+  },
+  'that says nothing of the lines it writes as several': {
+    change: [PARTS, 'return LONG if', 'return b"" if'],
+    check: assertReadable,
   },
   'that gives the first part alone': {
     change: [INPUT, 'json.dumps(list(range(1, written.parts + 1)))', 'json.dumps([1])'],

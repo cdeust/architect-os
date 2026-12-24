@@ -31,7 +31,9 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
                        0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
 A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
-theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md).
+theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md). A
+session started again has the input it had, and is not told of what the attempt before found: a blocker of that one stays
+open, and the part blocks.
 
 What an answer amounts to and what the review says are the decisions `said` and `verdict` of the program
 rattle/pull_review, proved for any number of parts and read from the table it printed (.github/claude/decisions.py).
@@ -97,14 +99,27 @@ def parse(raw: str) -> dict[str, Any]:
     return data
 
 
+def found_before(review: dict[str, Any], attempts: list[str]) -> list[dict[str, Any]]:
+    """The blockers of the answers that attempts before gave about a part, and that its last one does not name. An
+    answer that is refused has none: the attempt that gave it has said so, and has approved nothing."""
+    found: list[dict[str, Any]] = []
+    for raw in attempts:
+        try:
+            named = parse(raw)["blockers"]
+        except Refused:
+            continue
+        found.extend(blocker for blocker in named if blocker not in (*review["blockers"], *found))
+    return found
+
+
 def said(review: dict[str, Any] | None) -> str:
-    """What the answer about one part amounts to: `approves`, `blocks`, or `none` for one that is not there."""
+    """What the answers about one part amount to: `approves`, `blocks`, or `none` when the last one is not there."""
     return decisions.decide(
         "pull_review",
         "said",
         valid=review is not None,
         approves=review is not None and review["verdict"] == "approve",
-        names_a_blocker=review is not None and bool(review["blockers"]),
+        names_a_blocker=review is not None and bool(review["blockers"] or review["before"]),
     )
 
 
@@ -115,6 +130,7 @@ def merged(answered: list[dict[str, Any] | None]) -> dict[str, Any]:
         "said": [said(review) for review in answered],
         "summaries": [review["summary"] for review in reviews],
         "blockers": [blocker for review in reviews for blocker in review["blockers"]],
+        "before": [blocker for review in reviews for blocker in review["before"]],
         "notes": [note for review in reviews for note in review["notes"]],
     }
 
@@ -125,9 +141,10 @@ def review_of(env) -> dict[str, Any]:
     if env.get("INPUT_REFUSED") == "true":
         return merged([])
     answered, reasons = [], []
-    for where, raw in shared.answers(env):
+    for where, attempts in shared.answers(env):
         try:
-            answered.append(parse(raw))
+            review = parse(attempts[-1])
+            answered.append({**review, "before": found_before(review, attempts[:-1])})
         except Refused as error:
             answered.append(None)
             reasons.append(f"{where}: {error}" if where else str(error))
@@ -161,6 +178,16 @@ def verdict_of(review: dict[str, Any], env) -> str:
     )
 
 
+def listed(title: str, blockers: list[dict[str, Any]], start: int) -> str:
+    """The blockers under their title, numbered from `start`; nothing for none."""
+    lines = (
+        f"\n{index}. {span(blocker['file'] + ':' + str(blocker['line']))} {span(blocker['title'])}\n\n"
+        f"   {span(blocker['description'])}\n"
+        for index, blocker in enumerate(blockers, start=start)
+    )
+    return f"\n**{title}**\n{''.join(lines)}" if blockers else ""
+
+
 def render(review: dict[str, Any], env) -> tuple[str, str]:
     """The text of the review, and its last lines, which no comment may cut: the link of the run and the verdict."""
     link = guard.run_link()
@@ -169,19 +196,17 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     head = env.get("HEAD_SHA", "")
     if not SHA.fullmatch(head):
         raise Refused("the head of the review is not what the workflow writes")
-    blockers, notes = review["blockers"], review["notes"]
+    blockers, before, notes = review["blockers"], review["before"], review["notes"]
     parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n"]
     summaries = [span(summary) for summary in review["summaries"]]
     if len(summaries) == 1:
         parts.append(f"{summaries[0]}\n")
     else:
         parts.extend(f"- Part {part} of {len(summaries)}: {said}\n" for part, said in enumerate(summaries, start=1))
-    parts.append("\n**Blockers**\n" if blockers else "\nNo blocker.\n")
-    for index, blocker in enumerate(blockers, start=1):
-        parts.append(
-            f"\n{index}. {span(blocker['file'] + ':' + str(blocker['line']))} {span(blocker['title'])}\n\n"
-            f"   {span(blocker['description'])}\n"
-        )
+    if not blockers and not before:
+        parts.append("\nNo blocker.\n")
+    parts.append(listed("Blockers", blockers, 1))
+    parts.append(listed("Blockers that an attempt before this one found, still open", before, len(blockers) + 1))
     if notes:
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
     cut = incomplete(env)
@@ -222,7 +247,7 @@ def main(argv: list[str]) -> int:
     env = os.environ
     if argv == ["render"]:
         try:
-            sys.stdout.write("".join(render(merged([parse(sys.stdin.read())]), env)))
+            sys.stdout.write("".join(render(merged([{**parse(sys.stdin.read()), "before": []}]), env)))
         except (Refused, OSError, re.error) as error:
             sys.stderr.write(f"refused: {error}\n")
             return 2

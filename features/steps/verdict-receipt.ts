@@ -59,7 +59,7 @@ const BLOCKER = {
 const answer = (changed: Record<string, unknown> = {}): string =>
   JSON.stringify({ verdict: 'approve', summary: 'Reviewed the diff.', blockers: [], notes: [], ...changed });
 /** What the sessions handed over, one text for each part of the pull request; `null` for a part without an answer. */
-type Handed = (string | null)[];
+type Handed = (string | null | readonly string[])[];
 const ANSWERS: Record<string, Handed> = {
   'that approves': [answer()],
   'that approves with two notes': [answer({ notes: ['one', 'two'] })],
@@ -70,6 +70,7 @@ const ANSWERS: Record<string, Handed> = {
   'of two parts that approve, with a note each': [answer({ notes: ['one'] }), answer({ notes: ['two'] })],
   'of two parts, one that blocks': [answer(), answer({ verdict: 'block', blockers: [BLOCKER] })],
   'of two parts, one without an answer': [answer(), null],
+  'whose first attempt alone holds a blocker': [[answer({ blockers: [BLOCKER] }), answer()]],
 };
 /** What the writer of the input says of it (scripts/ci_review_input.py), as the publisher reads it. */
 const INPUTS: Record<string, Record<string, string>> = {

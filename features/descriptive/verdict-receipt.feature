@@ -43,6 +43,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | of two parts, one that blocks      | said to be whole | block   | 0    | blockers=1\nnotes=0\ncodex=0\n         |
         | of two parts, one that blocks      | said to be whole | approve | 2    |                                        |
         | of two parts, one without an answer | said to be whole | approve | 2   |                                        |
+        | whose first attempt alone holds a blocker | said to be whole | block | 0 | blockers=1\nnotes=0\ncodex=0\n   |
 
     Scenario: the reader of the fields is called with one word, fields
       Given the reader of the fields of the receipt

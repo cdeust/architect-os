@@ -49,6 +49,18 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | adds 1,200 files                                         | 3     |
       | changes 60,000 lines of one file                         | 9     |
       | ends a file larger than a part with no newline           | 2     |
+      | changes a line of 810 kilobytes                          | 2     |
+
+  Scenario Outline: a line too long to be read at once is written as several, when a pull request <situation>
+    Claude Code gives nothing of a line past 25,000 tokens, whatever part of the file it is asked for. A change behind
+    such a prefix was in the input, and no session could read it.
+    When the input of a review is written for a pull request that "<situation>"
+    Then every line of the diff can be read, and the long one is whole once put together
+
+    Examples:
+      | situation                       |
+      | changes a line of 810 kilobytes |
+      | adds a line of 60 kilobytes     |
 
   Scenario: a part grows when there would be more of them than a matrix has jobs
     When the input of a review is written, by a writer of parts of 1024 bytes in a matrix of 4 jobs, for a pull request that "adds 40 files"
@@ -133,6 +145,10 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | that numbers each piece of a hunk from its start      | changes 60,000 lines of one file               |
       | that loses the line it cuts at                        | changes 60,000 lines of one file               |
       | that parts a line from what is said of its end        | ends a file larger than a part with no newline |
+      | that leaves a line as long as it is                   | adds a line of 60 kilobytes                    |
+      | that cuts a character in two                          | adds a line of 60 kilobytes                    |
+      | that never parts a long line                          | changes a line of 810 kilobytes                |
+      | that says nothing of the lines it writes as several   | adds a line of 60 kilobytes                    |
       | that gives the first part alone                       | adds 1,200 files                               |
       | that counts no file nobody reads                      | adds a program whose bytes hold 0x1B and 0x9B  |
       | that knows an image by its name                       | adds a script with the name of an image        |
@@ -259,6 +275,8 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | claude-security-review.yml | whose model does not wait for its part                           |
       | claude-review.yml          | whose answers all have one name                                  |
       | claude-security-review.yml | whose answers all have one name                                  |
+      | claude-review.yml          | whose session started again takes the place of the one before    |
+      | claude-security-review.yml | whose session started again takes the place of the one before    |
       | claude-review.yml          | that publishes the answers another input had                     |
       | claude-security-review.yml | that publishes the answers another input had                     |
       | claude-review.yml          | that publishes whatever became of its sessions                   |
