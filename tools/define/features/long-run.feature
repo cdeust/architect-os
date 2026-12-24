@@ -93,16 +93,20 @@ Feature: A planning run is as long as its document, and a limit of the account s
     When 3 requests are made one after the other
     Then never more than 1 session ran at once, and the 3 requests are answered in the order made
 
-  Scenario Outline: A machine with <free> MiB free holds <sessions> sessions
-    Then a machine with <free> MiB free holds <sessions> sessions
+  Scenario Outline: A <platform> machine of <total> MiB, <free> of them free, the kernel's limit at <limit>, holds <sessions> sessions
+    Then a "<platform>" machine of <total> MiB, <free> of them free, the kernel's limit at <limit>, holds <sessions> sessions
 
     Examples:
-      | free  | sessions |
-      | 0     | 1        |
-      | 242   | 1        |
-      | 485   | 1        |
-      | 486   | 2        |
-      | 14580 | 60       |
+      | platform | total | free  | limit | sessions |
+      | linux    | 16384 | 0     | 0     | 1        |
+      | linux    | 16384 | 242   | 0     | 1        |
+      | linux    | 16384 | 485   | 0     | 1        |
+      | linux    | 16384 | 486   | 0     | 2        |
+      | linux    | 16384 | 14580 | 0     | 60       |
+      | linux    | 16384 | 14580 | 485   | 1        |
+      | linux    | 16384 | 14580 | 486   | 2        |
+      | darwin   | 486   | 0     | 0     | 2        |
+      | darwin   | 14580 | 100   | 0     | 60       |
 
   Scenario Outline: A session has the time the machine has left, and what it cuts waits: <left> s left
     Given a Claude session that lasts <lasts> seconds, on a machine that is taken back after <left>

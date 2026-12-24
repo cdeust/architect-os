@@ -315,9 +315,14 @@ Then(
     );
   },
 );
-Then('a machine with {int} MiB free holds {int} sessions', function (free: number, sessions: number) {
-  assert.equal(sessionPlaces(free * 1024 * 1024), sessions);
-});
+Then(
+  "a {string} machine of {int} MiB, {int} of them free, the kernel's limit at {int}, holds {int} sessions",
+  function (platform: string, total: number, free: number, limit: number, sessions: number) {
+    const bytes = 1024 * 1024;
+    const memory = { platform, total: total * bytes, free: free * bytes, limit: limit * bytes };
+    assert.equal(sessionPlaces(memory), sessions);
+  },
+);
 
 Given(
   /^a Claude session that ends as the client does when the API answers (.*)$/,

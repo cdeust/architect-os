@@ -1,3 +1,4 @@
+import { freemem, totalmem } from 'node:os';
 import { SandboxError } from '@architect-os/sandbox/port';
 import { measureSession } from '@architect-os/sandbox/measure';
 import { SESSION_ARGUMENTS, type StepSession } from '@architect-os/sandbox/step-tool';
@@ -46,13 +47,37 @@ function observed(stream: string) {
   return { models: [...models], sessions: [...sessions], waits };
 }
 
+/** What a machine says of its memory, in bytes; `limit` is the one the kernel sets to the process, 0 when it sets none. */
+export interface Memory {
+  readonly platform: string;
+  readonly free: number;
+  readonly total: number;
+  readonly limit: number;
+}
+
 /**
- * How many sessions this machine holds at once: what they take of the memory that is free. A run has as many sessions as
+ * How many sessions this machine holds at once: what they take of the memory it can give. A run has as many sessions as
  * its sections and claims need, and the others of a batch wait for a place.
+ *
+ * Linux says what it can give, the files it keeps in memory included. macOS counts those as taken, and gives them up when
+ * it is asked: the whole memory counts there. `process.availableMemory()` is neither: in a container it takes those files
+ * for taken, and on macOS it is what no one has touched yet.
+ * source: deps/uv/src/unix/linux.c and darwin.c of Node 26.11.1, `uv_get_available_memory` and `uv_get_free_memory`.
  * source: measured on 23 December 2026 (journal 426): the Claude Code of the lockfile, given a prompt of 400,000
  * characters and answering 128,000 tokens, held 243 MiB at most in three runs.
  */
-export const sessionPlaces = (free: number): number => Math.max(1, Math.floor(free / (243 * 1024 * 1024)));
+export function sessionPlaces({ platform, free, total, limit }: Memory): number {
+  const given = platform === 'linux' ? free : total;
+  return Math.max(1, Math.floor(Math.min(given, limit || Infinity) / (243 * 1024 * 1024)));
+}
+
+/** What this machine says now. */
+const memory = (): Memory => ({
+  platform: process.platform,
+  free: freemem(),
+  total: totalmem(),
+  limit: process.constrainedMemory(),
+});
 
 /** What runs the sessions. */
 export interface Machine {
@@ -95,7 +120,7 @@ export const claudeSessions =
   (
     session: StepSession,
     billing: SpecBilling,
-    { places = sessionPlaces(process.availableMemory()), endsAt = Infinity, now = Date.now }: Machine = {},
+    { places = sessionPlaces(memory()), endsAt = Infinity, now = Date.now }: Machine = {},
   ) =>
   (limitSeconds: number): ClaudeModelDispatcher => {
     const inTurn = queue(places);
