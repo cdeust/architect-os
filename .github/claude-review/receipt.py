@@ -14,9 +14,9 @@ The Codex reviews of the head are counted, never read: a review of the pull requ
 type and id, observed on 1 December 2026, docs/infrastructure.md "The Codex verdict") whose `commit_id` is the head.
 A read that fails is `unread`, never a failure: the count informs, and decides nothing.
 
-  receipt.py fields    reads REVIEW, VERDICT, INPUT_COMPLETE, INPUT_CUT, PR, HEAD_SHA, GH_TOKEN, GITHUB_REPOSITORY;
-                       writes `blockers`, `notes` and `codex` to $GITHUB_OUTPUT; exit 0, or 2 when refused (nothing
-                       written)
+  receipt.py fields    reads PARTS, ANSWERS, SESSIONS, INPUT_COMPLETE, INPUT_CUT and INPUT_REFUSED as publish.py does,
+                       VERDICT, PR, HEAD_SHA, GH_TOKEN, GITHUB_REPOSITORY; writes `blockers`, `notes` and `codex` to
+                       $GITHUB_OUTPUT; exit 0, or 2 when refused (nothing written)
 
 Only the standard library: the job installs nothing.
 """
@@ -88,7 +88,9 @@ def read_codex(env) -> str:
                     "GH_PROMPT_DISABLED": "1",
                 },
                 capture_output=True,
-                text=True,
+                # A byte that is no text, of a warning or of a review, must not hide the count.
+                encoding="utf-8",
+                errors="replace",
                 timeout=GH_TIMEOUT_SECONDS,
                 check=False,
             )
@@ -104,7 +106,7 @@ def fields(review: dict[str, Any], env) -> dict[str, str]:
     """The verdict of the publisher and the tally by severity of the answer it checked."""
     return {
         "verdict": publish.verdict_of(review, env),
-        "blockers": str(len(review["blockers"])),
+        "blockers": str(len(review["blockers"] + review["before"])),
         "notes": str(len(review["notes"])),
     }
 
@@ -114,7 +116,7 @@ def main(argv: list[str], env=os.environ) -> int:
         sys.stderr.write("usage: receipt.py fields\n")
         return 2
     try:
-        review = publish.parse(env.get("REVIEW", ""))
+        review = publish.review_of(env)
     except publish.Refused as error:
         sys.stderr.write(f"refused: {error}\n")
         return 2

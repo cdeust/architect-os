@@ -4,12 +4,14 @@ Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: launch_account/src/main.rt
 Refused: proof_record/src/main.rt
+Refused: pull_review/src/main.rt
+Refused: review_request/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
 
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -53,3 +53,3 @@
+@@ -61,3 +61,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
@@ -34,6 +36,20 @@ Refused: scan_rhythm/src/main.rt
  {
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
 +    if it.this_kind && it.this_signer && it.this_run && it.these_commits { Receipt::Kept } else { Receipt::PassedOver }
+ }
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -215,3 +215,3 @@
+     }
+-    if !it.has_parts || it.some_unanswered {
++    if !it.has_parts {
+         return Verdict::Silent;
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -61,3 +61,3 @@
+ {
+-    if !it.dependabot && (it.trusted || it.its_app) { Author::Admitted } else { Author::Stranger }
++    if it.trusted || it.its_app { Author::Admitted } else { Author::Stranger }
  }
 --- a/scan_report/src/main.rt
 +++ b/scan_report/src/main.rt

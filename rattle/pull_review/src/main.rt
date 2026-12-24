@@ -1,0 +1,734 @@
+//! What the Claude review of a pull request says, decided for every combination of what its input and the sessions say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any number
+//! of parts: a pull request is approved only when it was given whole and each part of it was answered for and approved,
+//! and a file that nobody reads is always said. `main` is proved to write `specs.table` and nothing else.
+//! `rattle/tables/pull_review.tsv` is that output, and the scripts of the two reviews read each decision from there
+//! (docs/design/journal/429.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the sessions are given of a file that git takes for binary.
+#[derive(Clone, Copy)]
+pub enum Display {
+    /// Its lines are in the diff.
+    Shown,
+    /// It is said to them that its lines are not in the diff.
+    Named,
+    /// Nobody reads it: the input is not the whole pull request.
+    Unread,
+}
+
+/// What the sessions are given of the pull request.
+#[derive(Clone, Copy)]
+pub enum Given {
+    Whole,
+    /// Something of it is missing.
+    Short,
+    /// No session runs.
+    Nothing,
+}
+
+/// What becomes of the output of a session.
+#[derive(Clone, Copy)]
+pub enum Handed {
+    /// It is handed over, and the session is a success.
+    Taken,
+    /// It is handed over, for the publisher to say what is wrong with it, and the session fails.
+    Malformed,
+    /// Nothing of it is handed over, and the session fails.
+    Withheld,
+    /// There is none, and the session fails.
+    Missing,
+}
+
+/// What the answer about one part amounts to.
+#[derive(Clone, Copy)]
+pub enum Said {
+    Approves,
+    Blocks,
+    NoAnswer,
+}
+
+/// What the review says of the pull request.
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Approve,
+    Block,
+    /// The merge waits for another review.
+    Silent,
+}
+
+/// What the security review, which gives no verdict, says of the pull request.
+#[derive(Clone, Copy)]
+pub enum Comment {
+    /// What was found, and each part without an answer.
+    Findings,
+    /// That no answer can be published.
+    Refused,
+    /// That no session handed anything over.
+    Absent,
+}
+
+/// How the session about a part ended, the last time it was started.
+#[derive(Clone, Copy)]
+pub enum Session {
+    Answered,
+    /// The limit of the account stopped it.
+    Limited,
+    /// Anything else did.
+    Failed,
+}
+
+/// What is done of the last review of a head.
+#[derive(Clone, Copy)]
+pub enum Retry {
+    /// Its failed sessions are started again, and the limit had stopped each of them.
+    Again,
+    /// None is started, and the pull request says that the limit held to the last attempt.
+    Spent,
+    /// None is started, and the pull request says which parts a person has to look at.
+    Held,
+    /// The pull request says that the review it waited for ran.
+    Clear,
+    Leave,
+}
+
+/// Whether a run was a review of its head.
+#[derive(Clone, Copy)]
+pub enum Count {
+    /// The head is not reviewed again.
+    Made,
+    Unmade,
+}
+
+/// What is known of a file that git takes for binary.
+#[derive(Clone, Copy)]
+pub struct Bytes {
+    /// Each of its versions is an image or a font, by its first bytes and by its name.
+    known_type: bool,
+    /// Its lines, shown as text, start no terminal control.
+    readable: bool,
+    /// The default branch, where the sessions work, has its content.
+    removed: bool,
+}
+
+#[total]
+pub fn display(it: Bytes) -> Display
+    ensures { result ≡ specs.display it }
+{
+    if it.known_type {
+        return Display::Named;
+    }
+    if it.readable {
+        return Display::Shown;
+    }
+    if it.removed { Display::Named } else { Display::Unread }
+}
+
+/// What is known of the input that was written.
+#[derive(Clone, Copy)]
+pub struct Input {
+    /// The diff and the list of GitHub name the same files.
+    lists_agree: bool,
+    /// A file of it is `Unread`.
+    some_unread: bool,
+    /// A line, a name or a file of it starts a terminal control.
+    has_controls: bool,
+}
+
+#[total]
+pub fn given(it: Input) -> Given
+    ensures { result ≡ specs.given it }
+{
+    if it.has_controls {
+        return Given::Nothing;
+    }
+    if it.lists_agree && !it.some_unread { Given::Whole } else { Given::Short }
+}
+
+/// What is known of the output of a session.
+#[derive(Clone, Copy)]
+pub struct Output {
+    given: bool,
+    /// It holds the shape of a credential.
+    has_credential: bool,
+    /// The publisher takes it: it has the shape that was asked for.
+    valid: bool,
+}
+
+#[total]
+pub fn handed(it: Output) -> Handed
+    ensures { result ≡ specs.handed it }
+{
+    if !it.given {
+        return Handed::Missing;
+    }
+    if it.has_credential {
+        return Handed::Withheld;
+    }
+    if it.valid { Handed::Taken } else { Handed::Malformed }
+}
+
+/// What a session handed over about its part.
+#[derive(Clone, Copy)]
+pub struct Answer {
+    /// There is an answer, and it has the shape that was asked for.
+    valid: bool,
+    approves: bool,
+    names_a_blocker: bool,
+}
+
+#[total]
+pub fn said(it: Answer) -> Said
+    ensures { result ≡ specs.said it }
+{
+    if !it.valid {
+        return Said::NoAnswer;
+    }
+    if it.approves && !it.names_a_blocker { Said::Approves } else { Said::Blocks }
+}
+
+/// What is known of the review of a pull request.
+#[derive(Clone, Copy)]
+pub struct Review {
+    /// The input is `Nothing`: no session ran.
+    refused: bool,
+    /// The input is `Whole`.
+    input_whole: bool,
+    /// It has one part or more.
+    has_parts: bool,
+    /// A part has no answer.
+    some_unanswered: bool,
+    /// The answer about a part blocks.
+    some_block: bool,
+}
+
+#[total]
+pub fn verdict(it: Review) -> Verdict
+    ensures { result ≡ specs.verdict it }
+{
+    if it.refused {
+        return Verdict::Block;
+    }
+    if !it.has_parts || it.some_unanswered {
+        return Verdict::Silent;
+    }
+    if it.some_block || !it.input_whole { Verdict::Block } else { Verdict::Approve }
+}
+
+/// What the sessions of the security review handed over, about every part and in every attempt.
+#[derive(Clone, Copy)]
+pub struct Heard {
+    /// One of them handed something over.
+    some_given: bool,
+    /// The last answer about a part has the shape that was asked for.
+    some_answered: bool,
+    /// An answer of that shape, the last one or not, names a flaw.
+    some_found: bool,
+}
+
+#[total]
+pub fn reported(it: Heard) -> Comment
+    ensures { result ≡ specs.reported it }
+{
+    if it.some_found || it.some_answered {
+        return Comment::Findings;
+    }
+    if it.some_given { Comment::Refused } else { Comment::Absent }
+}
+
+/// What GitHub says of the sessions of a run, over its attempts.
+#[derive(Clone, Copy)]
+pub struct Sessions {
+    /// It has a job for one part or more.
+    has_parts: bool,
+    /// A part has no session that ran the model and ended well, in any attempt.
+    some_never_ran: bool,
+}
+
+#[total]
+pub fn counted(it: Sessions) -> Count
+    ensures { result ≡ specs.counted it }
+{
+    if it.has_parts && !it.some_never_ran { Count::Made } else { Count::Unmade }
+}
+
+/// What GitHub says of the job of a session, where it ran.
+#[derive(Clone, Copy)]
+pub struct Job {
+    succeeded: bool,
+    /// An annotation of it names the limit of the account.
+    names_the_limit: bool,
+}
+
+#[total]
+pub fn session(it: Job) -> Session
+    ensures { result ≡ specs.session it }
+{
+    if it.succeeded {
+        return Session::Answered;
+    }
+    if it.names_the_limit { Session::Limited } else { Session::Failed }
+}
+
+/// What GitHub says of the last review of a head.
+#[derive(Clone, Copy)]
+pub struct Ended {
+    completed: bool,
+    succeeded: bool,
+    /// The head says that its review waits, or was given up.
+    waited: bool,
+    /// The session about a part is `Limited`.
+    some_limited: bool,
+    /// The session about a part is `Failed`.
+    some_failed: bool,
+    attempts_left: bool,
+}
+
+#[total]
+pub fn retry(it: Ended) -> Retry
+    ensures { result ≡ specs.retry it }
+{
+    if !it.completed {
+        return Retry::Leave;
+    }
+    if it.succeeded {
+        return if it.waited { Retry::Clear } else { Retry::Leave };
+    }
+    if !it.some_limited {
+        return if it.waited { Retry::Held } else { Retry::Leave };
+    }
+    if it.some_failed {
+        return Retry::Held;
+    }
+    if it.attempts_left { Retry::Again } else { Retry::Spent }
+}
+
+#[total]
+fn display_name(it: Display) -> &'static str
+    ensures { result.now ≡ specs.display_name it }
+{
+    match it {
+        Display::Shown => "shown",
+        Display::Named => "named",
+        Display::Unread => "unread",
+    }
+}
+
+#[total]
+fn given_name(it: Given) -> &'static str
+    ensures { result.now ≡ specs.given_name it }
+{
+    match it {
+        Given::Whole => "whole",
+        Given::Short => "cut",
+        Given::Nothing => "refused",
+    }
+}
+
+#[total]
+fn handed_name(it: Handed) -> &'static str
+    ensures { result.now ≡ specs.handed_name it }
+{
+    match it {
+        Handed::Taken => "taken",
+        Handed::Malformed => "malformed",
+        Handed::Withheld => "withheld",
+        Handed::Missing => "missing",
+    }
+}
+
+#[total]
+fn said_name(it: Said) -> &'static str
+    ensures { result.now ≡ specs.said_name it }
+{
+    match it {
+        Said::Approves => "approves",
+        Said::Blocks => "blocks",
+        Said::NoAnswer => "none",
+    }
+}
+
+#[total]
+fn verdict_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.verdict_name it }
+{
+    match it {
+        Verdict::Approve => "approve",
+        Verdict::Block => "block",
+        Verdict::Silent => "none",
+    }
+}
+
+#[total]
+fn comment_name(it: Comment) -> &'static str
+    ensures { result.now ≡ specs.comment_name it }
+{
+    match it {
+        Comment::Findings => "findings",
+        Comment::Refused => "refused",
+        Comment::Absent => "absent",
+    }
+}
+
+#[total]
+fn session_name(it: Session) -> &'static str
+    ensures { result.now ≡ specs.session_name it }
+{
+    match it {
+        Session::Answered => "answered",
+        Session::Limited => "limited",
+        Session::Failed => "failed",
+    }
+}
+
+#[total]
+fn retry_name(it: Retry) -> &'static str
+    ensures { result.now ≡ specs.retry_name it }
+{
+    match it {
+        Retry::Again => "again",
+        Retry::Spent => "spent",
+        Retry::Held => "held",
+        Retry::Clear => "clear",
+        Retry::Leave => "leave",
+    }
+}
+
+#[total]
+fn count_name(it: Count) -> &'static str
+    ensures { result.now ≡ specs.count_name it }
+{
+    match it {
+        Count::Made => "made",
+        Count::Unmade => "unmade",
+    }
+}
+
+struct DisplayTable;
+
+impl Decision for DisplayTable {
+    ghost name = { specs.display_section.name };
+    ghost title = { specs.display_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.display_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "display\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known_type\treadable\tremoved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        display_name(display(Bytes {
+            known_type: cells[0],
+            readable: cells[1],
+            removed: cells[2],
+        }))
+    }
+}
+
+struct GivenTable;
+
+impl Decision for GivenTable {
+    ghost name = { specs.given_section.name };
+    ghost title = { specs.given_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.given_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "given\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "lists_agree\tsome_unread\thas_controls\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        given_name(given(Input {
+            lists_agree: cells[0],
+            some_unread: cells[1],
+            has_controls: cells[2],
+        }))
+    }
+}
+
+struct HandedTable;
+
+impl Decision for HandedTable {
+    ghost name = { specs.handed_section.name };
+    ghost title = { specs.handed_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.handed_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "handed\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "given\thas_credential\tvalid\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        handed_name(handed(Output {
+            given: cells[0],
+            has_credential: cells[1],
+            valid: cells[2],
+        }))
+    }
+}
+
+struct SaidTable;
+
+impl Decision for SaidTable {
+    ghost name = { specs.said_section.name };
+    ghost title = { specs.said_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.said_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "said\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "valid\tapproves\tnames_a_blocker\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        said_name(said(Answer {
+            valid: cells[0],
+            approves: cells[1],
+            names_a_blocker: cells[2],
+        }))
+    }
+}
+
+struct VerdictTable;
+
+impl Decision for VerdictTable {
+    ghost name = { specs.verdict_section.name };
+    ghost title = { specs.verdict_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.verdict_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdict\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "refused\tinput_whole\thas_parts\tsome_unanswered\tsome_block\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(verdict(Review {
+            refused: cells[0],
+            input_whole: cells[1],
+            has_parts: cells[2],
+            some_unanswered: cells[3],
+            some_block: cells[4],
+        }))
+    }
+}
+
+struct ReportedTable;
+
+impl Decision for ReportedTable {
+    ghost name = { specs.reported_section.name };
+    ghost title = { specs.reported_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.reported_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "reported\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_given\tsome_answered\tsome_found\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        comment_name(reported(Heard {
+            some_given: cells[0],
+            some_answered: cells[1],
+            some_found: cells[2],
+        }))
+    }
+}
+
+struct CountedTable;
+
+impl Decision for CountedTable {
+    ghost name = { specs.counted_section.name };
+    ghost title = { specs.counted_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.counted_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "counted\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "has_parts\tsome_never_ran\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        count_name(counted(Sessions {
+            has_parts: cells[0],
+            some_never_ran: cells[1],
+        }))
+    }
+}
+
+struct SessionTable;
+
+impl Decision for SessionTable {
+    ghost name = { specs.session_section.name };
+    ghost title = { specs.session_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.session_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "session\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "succeeded\tnames_the_limit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        session_name(session(Job {
+            succeeded: cells[0],
+            names_the_limit: cells[1],
+        }))
+    }
+}
+
+struct RetryTable;
+
+impl Decision for RetryTable {
+    ghost name = { specs.retry_section.name };
+    ghost title = { specs.retry_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.retry_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "retry\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "completed\tsucceeded\twaited\tsome_limited\tsome_failed\tattempts_left\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        retry_name(retry(Ended {
+            completed: cells[0],
+            succeeded: cells[1],
+            waited: cells[2],
+            some_limited: cells[3],
+            some_failed: cells[4],
+            attempts_left: cells[5],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<DisplayTable>(&mut text);
+    push_table::<GivenTable>(&mut text);
+    push_table::<HandedTable>(&mut text);
+    push_table::<SaidTable>(&mut text);
+    push_table::<VerdictTable>(&mut text);
+    push_table::<ReportedTable>(&mut text);
+    push_table::<CountedTable>(&mut text);
+    push_table::<SessionTable>(&mut text);
+    push_table::<RetryTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

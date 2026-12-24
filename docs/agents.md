@@ -32,7 +32,7 @@ An agent is declared, not coded: the worker is the same for every agent.
 
 ## Review subagents (`.claude/agents/`)
 
-Format per the Claude Code subagent documentation: Markdown with YAML frontmatter (`name`, `description`, `tools`, `model`) and the system prompt as body. They are read-only reviewers used by the interactive `/review-pr`. The Claude review workflow does not use them: it is one session that applies the three passes of `REVIEW.md` itself (journal §223).
+Format per the Claude Code subagent documentation: Markdown with YAML frontmatter (`name`, `description`, `tools`, `model`) and the system prompt as body. They are read-only reviewers used by the interactive `/review-pr`. The Claude review workflow does not use them: each of its sessions, one for each part of the diff (journal §429), applies the three passes of `REVIEW.md` itself (journal §223).
 
 | Subagent                | Checks                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------- |

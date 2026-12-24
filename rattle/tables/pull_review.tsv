@@ -1,0 +1,153 @@
+display	known_type	readable	removed	answer
+display	0	0	0	unread
+display	0	0	1	named
+display	0	1	0	shown
+display	0	1	1	shown
+display	1	0	0	named
+display	1	0	1	named
+display	1	1	0	named
+display	1	1	1	named
+given	lists_agree	some_unread	has_controls	answer
+given	0	0	0	cut
+given	0	0	1	refused
+given	0	1	0	cut
+given	0	1	1	refused
+given	1	0	0	whole
+given	1	0	1	refused
+given	1	1	0	cut
+given	1	1	1	refused
+handed	given	has_credential	valid	answer
+handed	0	0	0	missing
+handed	0	0	1	missing
+handed	0	1	0	missing
+handed	0	1	1	missing
+handed	1	0	0	malformed
+handed	1	0	1	taken
+handed	1	1	0	withheld
+handed	1	1	1	withheld
+said	valid	approves	names_a_blocker	answer
+said	0	0	0	none
+said	0	0	1	none
+said	0	1	0	none
+said	0	1	1	none
+said	1	0	0	blocks
+said	1	0	1	blocks
+said	1	1	0	approves
+said	1	1	1	blocks
+verdict	refused	input_whole	has_parts	some_unanswered	some_block	answer
+verdict	0	0	0	0	0	none
+verdict	0	0	0	0	1	none
+verdict	0	0	0	1	0	none
+verdict	0	0	0	1	1	none
+verdict	0	0	1	0	0	block
+verdict	0	0	1	0	1	block
+verdict	0	0	1	1	0	none
+verdict	0	0	1	1	1	none
+verdict	0	1	0	0	0	none
+verdict	0	1	0	0	1	none
+verdict	0	1	0	1	0	none
+verdict	0	1	0	1	1	none
+verdict	0	1	1	0	0	approve
+verdict	0	1	1	0	1	block
+verdict	0	1	1	1	0	none
+verdict	0	1	1	1	1	none
+verdict	1	0	0	0	0	block
+verdict	1	0	0	0	1	block
+verdict	1	0	0	1	0	block
+verdict	1	0	0	1	1	block
+verdict	1	0	1	0	0	block
+verdict	1	0	1	0	1	block
+verdict	1	0	1	1	0	block
+verdict	1	0	1	1	1	block
+verdict	1	1	0	0	0	block
+verdict	1	1	0	0	1	block
+verdict	1	1	0	1	0	block
+verdict	1	1	0	1	1	block
+verdict	1	1	1	0	0	block
+verdict	1	1	1	0	1	block
+verdict	1	1	1	1	0	block
+verdict	1	1	1	1	1	block
+reported	some_given	some_answered	some_found	answer
+reported	0	0	0	absent
+reported	0	0	1	findings
+reported	0	1	0	findings
+reported	0	1	1	findings
+reported	1	0	0	refused
+reported	1	0	1	findings
+reported	1	1	0	findings
+reported	1	1	1	findings
+counted	has_parts	some_never_ran	answer
+counted	0	0	unmade
+counted	0	1	unmade
+counted	1	0	made
+counted	1	1	unmade
+session	succeeded	names_the_limit	answer
+session	0	0	failed
+session	0	1	limited
+session	1	0	answered
+session	1	1	answered
+retry	completed	succeeded	waited	some_limited	some_failed	attempts_left	answer
+retry	0	0	0	0	0	0	leave
+retry	0	0	0	0	0	1	leave
+retry	0	0	0	0	1	0	leave
+retry	0	0	0	0	1	1	leave
+retry	0	0	0	1	0	0	leave
+retry	0	0	0	1	0	1	leave
+retry	0	0	0	1	1	0	leave
+retry	0	0	0	1	1	1	leave
+retry	0	0	1	0	0	0	leave
+retry	0	0	1	0	0	1	leave
+retry	0	0	1	0	1	0	leave
+retry	0	0	1	0	1	1	leave
+retry	0	0	1	1	0	0	leave
+retry	0	0	1	1	0	1	leave
+retry	0	0	1	1	1	0	leave
+retry	0	0	1	1	1	1	leave
+retry	0	1	0	0	0	0	leave
+retry	0	1	0	0	0	1	leave
+retry	0	1	0	0	1	0	leave
+retry	0	1	0	0	1	1	leave
+retry	0	1	0	1	0	0	leave
+retry	0	1	0	1	0	1	leave
+retry	0	1	0	1	1	0	leave
+retry	0	1	0	1	1	1	leave
+retry	0	1	1	0	0	0	leave
+retry	0	1	1	0	0	1	leave
+retry	0	1	1	0	1	0	leave
+retry	0	1	1	0	1	1	leave
+retry	0	1	1	1	0	0	leave
+retry	0	1	1	1	0	1	leave
+retry	0	1	1	1	1	0	leave
+retry	0	1	1	1	1	1	leave
+retry	1	0	0	0	0	0	leave
+retry	1	0	0	0	0	1	leave
+retry	1	0	0	0	1	0	leave
+retry	1	0	0	0	1	1	leave
+retry	1	0	0	1	0	0	spent
+retry	1	0	0	1	0	1	again
+retry	1	0	0	1	1	0	held
+retry	1	0	0	1	1	1	held
+retry	1	0	1	0	0	0	held
+retry	1	0	1	0	0	1	held
+retry	1	0	1	0	1	0	held
+retry	1	0	1	0	1	1	held
+retry	1	0	1	1	0	0	spent
+retry	1	0	1	1	0	1	again
+retry	1	0	1	1	1	0	held
+retry	1	0	1	1	1	1	held
+retry	1	1	0	0	0	0	leave
+retry	1	1	0	0	0	1	leave
+retry	1	1	0	0	1	0	leave
+retry	1	1	0	0	1	1	leave
+retry	1	1	0	1	0	0	leave
+retry	1	1	0	1	0	1	leave
+retry	1	1	0	1	1	0	leave
+retry	1	1	0	1	1	1	leave
+retry	1	1	1	0	0	0	clear
+retry	1	1	1	0	0	1	clear
+retry	1	1	1	0	1	0	clear
+retry	1	1	1	0	1	1	clear
+retry	1	1	1	1	0	0	clear
+retry	1	1	1	1	0	1	clear
+retry	1	1	1	1	1	0	clear
+retry	1	1	1	1	1	1	clear

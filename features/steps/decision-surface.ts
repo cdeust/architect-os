@@ -120,5 +120,5 @@ Then(/^what decides is (the same|another)$/, function (is: string) {
   assert.equal(before === after, is === 'the same');
 });
 Then('rattle\\/surface.json leaves out {string}', function (files: string) {
-  assert.deepEqual(stored<string[]>(this, 'left out'), files === 'nothing' ? [] : [files]);
+  assert.deepEqual(stored<string[]>(this, 'left out'), files === 'nothing' ? [] : files.split(', '));
 });

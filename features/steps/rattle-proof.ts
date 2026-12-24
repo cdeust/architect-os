@@ -569,8 +569,11 @@ Then(
       readdirSync(join(RATTLE, 'tables')).sort(),
     );
     assert.ok(programs.length > 0);
+    // Each weakens what the program decides, what its table says and what it prints. One more can weaken a decision that
+    // another of its decisions hides in these.
     for (const name of programs)
-      assert.deepEqual(weakened(name).sort(), ['meaning.patch', 'printing.patch', 'rule.patch'], name);
+      for (const set of ['meaning.patch', 'printing.patch', 'rule.patch'])
+        assert.ok(weakened(name).includes(set), `${set} weakens nothing of ${name}`);
   },
 );
 Then('each crate that the programs share is in two weakened sets of its own', () => {

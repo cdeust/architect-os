@@ -285,7 +285,8 @@ def verified(manifest: Path, repository: str) -> list[Any]:
     options = [word for pair in asked.items() for word in pair]
     command = ["gh", "attestation", "verify", str(manifest), "--deny-self-hosted-runners", *options]
     ended = subprocess.run(command, stdout=subprocess.PIPE, check=False)
-    return json.loads(ended.stdout) if ended.returncode == 0 else []
+    # A byte that is no text hides no other.
+    return json.loads(ended.stdout.decode("utf-8", "replace")) if ended.returncode == 0 else []
 
 
 def at(value: Any, *path: str) -> Any:

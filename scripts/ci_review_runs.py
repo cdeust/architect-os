@@ -14,16 +14,28 @@ pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is 
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
+
+# Python runs the readers of this file with -I, which leaves no directory where `import` looks: the reader of the proved
+# decisions is loaded by its path.
+_spec = importlib.util.spec_from_file_location(
+    "decisions", Path(__file__).resolve().parents[1] / ".github" / "claude" / "decisions.py"
+)
+assert _spec is not None and _spec.loader is not None
+decisions = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(decisions)
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -32,7 +44,7 @@ Gh = Callable[[list[str]], str]
 MAIN = "main"
 EVENT = "workflow_run"
 # What each review writes, by the name of its workflow file: the first words of its title, the job and the step
-# that run the model, and what one model call is spent on (`once`). The scenario pins each against the workflow.
+# that run the model, and what is reviewed once (`once`). The scenario pins each against the workflow.
 # `once` of claude-review.yml, `head`: one review of each head commit, so the head the resolver merges is always one
 # that was reviewed, whatever the number of pushes before it. The owner's decision that lifts the cap of three reviews
 # per pull request of ADR-1119: docs/design/journal/232.md.
@@ -58,7 +70,7 @@ REVIEWS: dict[str, Record] = {
 # granted by the owner. Every other value (CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, or a
 # value GitHub adds later) starts no review: a maintainer opens the pull request from his own branch instead.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
-# source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+# source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # The delivery App of this repository, to whose pull requests GitHub gives the association NONE. Its key sits in the
 # environment `delivery`, which jobs of the default branch alone enter: the App opens a pull request into main for the
@@ -66,12 +78,15 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # the author, so that neither an account nor another App under this name is taken for it (docs/design/journal/404.md).
 # source: https://api.github.com/users/aos-livraison-cdeust%5Bbot%5D
 DELIVERY_APP = {"login": "aos-livraison-cdeust[bot]", "id": 366754102, "type": "Bot"}
+DEPENDABOT = "dependabot[bot]"
 # The job of claude-review.yml that publishes, and the step of it that GitHub marks in success for each verdict.
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
 SHA = re.compile(r"[0-9a-f]{40}")
-# A branch name holds no space (git check-ref-format), so the two values of a title are read back without doubt.
-BOUND = re.compile(r"(?P<branch>\S+) (?P<head>[0-9a-f]{40})")
+# A branch name holds no space, U+0020, so the two values of a title are read back without doubt. It may hold what Unicode
+# calls a space (U+0085, U+00A0, U+FEFF), of which `\S` of Python and `\S` of the resolver, in TypeScript, make two lists.
+# source: git-scm.com/docs/git-check-ref-format, rule 4.
+BOUND = re.compile(r"(?P<branch>[^ ]+) (?P<head>[0-9a-f]{40})")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
 # source: operational bound on one `gh api` call, far above its usual second.
@@ -86,7 +101,9 @@ def gh_api(args: list[str]) -> str:
     done = subprocess.run(
         ["gh", "api", *args],
         capture_output=True,
-        text=True,
+        # A byte that is no text must not hide what the others say, nor how gh ended.
+        encoding="utf-8",
+        errors="replace",
         check=True,
         timeout=GH_TIMEOUT_SECONDS,
     )
@@ -94,7 +111,9 @@ def gh_api(args: list[str]) -> str:
 
 
 def rows(text: str) -> list[Record]:
-    found = [json.loads(line) for line in text.splitlines() if line.strip()]
+    """What `gh --jq` writes: one JSON on each line. A title or a path may hold U+0085, U+2028 or U+2029, which JSON does
+    not escape and where `splitlines` cuts: only the line feed ends a line here."""
+    found = [json.loads(line) for line in text.split("\n") if line]
     if any(not isinstance(row, dict) for row in found):
         raise RunsError("protocol")
     return found
@@ -152,19 +171,36 @@ def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
     return found
 
 
-def trusted(pull: Record) -> bool:
-    """True for an author the repository trusts: an association it granted, or its delivery App."""
+def is_candidate(pull: Record, repo: str, head: str) -> bool:
+    """Whether a review can be asked for this pull request (`candidate` of rattle/review_request), by what GitHub says of
+    it and of its author. One that is no candidate is as if it were not there."""
     author = {"login": pull.get("author"), "id": pull.get("author_id"), "type": pull.get("author_type")}
-    return pull.get("association") in TRUSTED or author == DELIVERY_APP
+    opener = decisions.decide(
+        "review_request",
+        "author",
+        trusted=pull.get("association") in TRUSTED,
+        its_app=author == DELIVERY_APP,
+        dependabot=author["login"] == DEPENDABOT,
+    )
+    answer = decisions.decide(
+        "review_request",
+        "candidate",
+        is_open=pull.get("state") == "open",
+        this_head=pull.get("head") == head,
+        from_here=pull.get("repo") == repo,
+        into_default=pull.get("base") == MAIN,
+        into_here=pull.get("base_repo") == repo,
+        admitted=opener == "admitted",
+    )
+    return bool(answer == "candidate")
 
 
-def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
-    """The open pull request of this repository into the default branch whose head is this commit, or None.
+def pull_of(gh: Gh, repo: str, branch: str, head: str) -> Record | None:
+    """The pull request that a request for a review of this commit is of, or None (`found` of rattle/review_request).
 
-    The trust rule of the reviews, in one place: a head in this repository, never a fork; an author the repository
-    trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
-    head is not counted, so it can neither get a review nor take one from a trusted pull request. None too when two
-    trusted pull requests share the head: the review would not know which one it speaks of.
+    GitHub is asked for those of the branch that the event names: another branch can be put on the same commit, and its
+    pull request is no second candidate. A branch has one open pull request into main at most. That of a stranger is
+    none, so it can neither get a review nor take one from another pull request.
     """
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
@@ -173,22 +209,13 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
         "author: .user.login, author_id: .user.id, author_type: .user.type, association: .author_association}"
     )
-    text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    pulls = [
-        pull
-        for pull in rows(text)
-        if pull.get("state") == "open"
-        and pull.get("head") == head
-        and pull.get("repo") == repo
-        and pull.get("base") == MAIN
-        and pull.get("base_repo") == repo
-        and trusted(pull)
-    ]
-    if len(pulls) != 1:
+    where = f"state=open&base={MAIN}&head={repo.split('/')[0]}:{quote(branch, safe='')}"
+    text = gh([f"repos/{repo}/pulls?{where}&per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    pulls = [pull for pull in rows(text) if is_candidate(pull, repo, head)]
+    ready = any(pull.get("draft") is False for pull in pulls)
+    if decisions.decide("review_request", "found", some=bool(pulls), several=len(pulls) > 1, ready=ready) != "one":
         return None
     pull = pulls[0]
-    if pull.get("draft") is not False or pull.get("author") == "dependabot[bot]":
-        return None
     if type(pull.get("number")) is not int or not isinstance(pull.get("created_at"), str):
         raise RunsError("protocol")
     if not isinstance(pull.get("branch"), str):
@@ -196,21 +223,33 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     return pull
 
 
+def of_job(file: str) -> str:
+    """The condition, for jq, on a job that runs the model of this review: one for each part of the pull request, whose
+    name says which part of how many ("Claude review (2 of 5)"); the job of a run before journal §429 says none.
+
+    A run whose input could not be written starts no session: GitHub gives one job in their place, skipped, under the name
+    of the matrix as the file writes it (read on 24 December 2026). It is about no part."""
+    job = REVIEWS[file]["job"]
+    return f'(.name == "{job}" or (.name | startswith("{job} ("))) and .conclusion != "skipped"'
+
+
 def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
-    """True when the job of this review ran its model step in success, in any attempt of the run.
+    """True when, for each part of the pull request, a session ran its model step in success and ended well.
 
     `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
     attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review.
+    Nor did a session that failed after it: its answer may never have been handed over, and the last job gives no
+    verdict for a session that failed. A part without its review leaves the pull request without one: the decision `counted` of rattle/pull_review.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
     """
-    names = REVIEWS[file]
-    # One id per line, whatever the number of pages.
-    jq = (
-        f'.jobs[] | select(.name == "{names["job"]}") '
-        f'| select(any(.steps[]?; .name == "{names["step"]}" and .conclusion == "success")) | .id'
-    )
+    # One job per line, whatever the number of pages.
+    done = f'any(.steps[]?; .name == "{REVIEWS[file]["step"]}" and .conclusion == "success")'
+    ran = f'(.conclusion == "success" and {done})'
+    jq = f".jobs[] | select({of_job(file)}) | {{name, ran: {ran}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    jobs = [json.loads(line) for line in text.splitlines() if line.strip()]
-    if any(type(job) is not int for job in jobs):
+    jobs = rows(text)
+    if any(not isinstance(job.get("name"), str) or type(job.get("ran")) is not bool for job in jobs):
         raise RunsError("protocol")
-    return bool(jobs)
+    parts, ran_for = {job["name"] for job in jobs}, {job["name"] for job in jobs if job["ran"]}
+    facts = {"has_parts": bool(parts), "some_never_ran": parts != ran_for}
+    return bool(decisions.decide("pull_review", "counted", **facts) == "made")
