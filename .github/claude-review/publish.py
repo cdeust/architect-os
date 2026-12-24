@@ -36,7 +36,8 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
 A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
 theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md). A
 session started again has the input it had, and is not told of what the attempt before found: a blocker of that one stays
-open, and the part blocks.
+open, and the part blocks. When the last attempt gives no answer there is no verdict, and the comment says the blockers
+that the attempts before it found.
 
 What an answer amounts to and what the review says are the decisions `said` and `verdict` of the program
 rattle/pull_review, proved for any number of parts and read from the table it printed (.github/claude/decisions.py).
@@ -52,7 +53,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 
@@ -119,38 +120,56 @@ def parse(raw: str) -> dict[str, Any]:
     return data
 
 
-def found_before(review: dict[str, Any], attempts: list[str]) -> list[dict[str, Any]]:
-    """The blockers of the answers that attempts before gave about a part, and that its last one does not name. An
-    answer that is refused has none: the attempt that gave it has said so, and has approved nothing."""
-    found: list[dict[str, Any]] = []
+class Part(NamedTuple):
+    """What was answered about one part: the answer of the last attempt, None when it is not there or is refused, and
+    the blockers of the attempts before that it does not name."""
+
+    last: dict[str, Any] | None
+    before: list[dict[str, Any]]
+
+
+def part_of(attempts: list[str]) -> tuple[Part, str]:
+    """What the attempts at one part answered, and why the last answer is refused, empty when it is not. An answer
+    before it that is refused names no blocker: the attempt that gave it has said so, and has approved nothing."""
+    read: list[dict[str, Any] | None] = []
+    refused = ""
     for raw in attempts:
         try:
-            named = parse(raw)["blockers"]
-        except Refused:
-            continue
-        found.extend(blocker for blocker in named if blocker not in (*review["blockers"], *found))
-    return found
+            read.append(parse(raw))
+            refused = ""
+        except Refused as error:
+            read.append(None)
+            refused = str(error)
+    *earlier, last = read
+    before: list[dict[str, Any]] = []
+    for review in filter(None, earlier):
+        before.extend(one for one in review["blockers"] if one not in (*blockers_of(last), *before))
+    return Part(last, before), refused
 
 
-def said(review: dict[str, Any] | None) -> str:
+def blockers_of(review: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [] if review is None else review["blockers"]
+
+
+def said(part: Part) -> str:
     """What the answers about one part amount to: `approves`, `blocks`, or `none` when the last one is not there."""
     return decisions.decide(
         "pull_review",
         "said",
-        valid=review is not None,
-        approves=review is not None and review["verdict"] == "approve",
-        names_a_blocker=review is not None and bool(review["blockers"] or review["before"]),
+        valid=part.last is not None,
+        approves=part.last is not None and part.last["verdict"] == "approve",
+        names_a_blocker=bool(blockers_of(part.last) or part.before),
     )
 
 
-def merged(answered: list[dict[str, Any] | None]) -> dict[str, Any]:
-    """The review of the whole pull request, from those of its parts; None is a part without one."""
-    reviews = [review for review in answered if review is not None]
+def merged(parts: list[Part]) -> dict[str, Any]:
+    """The review of the whole pull request, from what was answered about each of its parts."""
+    reviews = [part.last for part in parts if part.last is not None]
     return {
-        "said": [said(review) for review in answered],
+        "said": [said(part) for part in parts],
         "summaries": [review["summary"] for review in reviews],
         "blockers": [blocker for review in reviews for blocker in review["blockers"]],
-        "before": [blocker for review in reviews for blocker in review["before"]],
+        "before": [blocker for part in parts for blocker in part.before],
         "notes": [note for review in reviews for note in review["notes"]],
     }
 
@@ -161,16 +180,14 @@ def review_of(env) -> dict[str, Any]:
     nothing over: what it answered before says what it found then, and approves nothing in its place."""
     if env.get("INPUT_REFUSED") == "true":
         return merged([])
-    answered: list[dict[str, Any] | None] = [] if env.get("SESSIONS") == "success" else [None]
+    parts = [] if env.get("SESSIONS") == "success" else [Part(None, [])]
     missing: dict[str, str] = {}
     for where, attempts in shared.answers(env):
-        try:
-            review = parse(attempts[-1])
-            answered.append({**review, "before": found_before(review, attempts[:-1])})
-        except Refused as error:
-            answered.append(None)
-            missing[where] = str(error)
-    review = merged(answered)
+        part, refused = part_of(attempts)
+        parts.append(part)
+        if part.last is None:
+            missing[where] = refused
+    review = merged(parts)
     if verdict_of(review, env) == "none":
         raise Unanswered(missing, review)
     return review
@@ -200,6 +217,12 @@ def listed(title: str, blockers: list[dict[str, Any]], start: int) -> str:
     return f"\n**{title}**\n{''.join(lines)}" if blockers else ""
 
 
+def all_listed(title: str, review: dict[str, Any]) -> str:
+    """The blockers of the last answers under this title, then those that an attempt before found."""
+    before = "Blockers that an attempt before this one found, still open"
+    return listed(title, review["blockers"], 1) + listed(before, review["before"], len(review["blockers"]) + 1)
+
+
 def render(review: dict[str, Any], env) -> tuple[str, str]:
     """The text of the review, and its last lines, which no comment may cut: the link of the run and the verdict."""
     link = guard.run_link()
@@ -208,17 +231,14 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     head = env.get("HEAD_SHA", "")
     if not SHA.fullmatch(head):
         raise Refused("the head of the review is not what the workflow writes")
-    blockers, before, notes = review["blockers"], review["before"], review["notes"]
+    notes = review["notes"]
     parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n"]
     summaries = [span(summary) for summary in review["summaries"]]
     if len(summaries) == 1:
         parts.append(f"{summaries[0]}\n")
     else:
         parts.extend(f"- Part {part} of {len(summaries)}: {said}\n" for part, said in enumerate(summaries, start=1))
-    if not blockers and not before:
-        parts.append("\nNo blocker.\n")
-    parts.append(listed("Blockers", blockers, 1))
-    parts.append(listed("Blockers that an attempt before this one found, still open", before, len(blockers) + 1))
+    parts.append(all_listed("Blockers", review) or "\nNo blocker.\n")
     if notes:
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
     parts.append(shared.not_whole(shared.incomplete(env)))
@@ -234,11 +254,11 @@ def guarded(text: str, last: str) -> tuple[str, str]:
 
 
 def refusal(error: Exception) -> tuple[str, str]:
-    """What is said of a review that gives no verdict: why, the blockers that the answers name, and the run its sessions
-    can be started again from. Nothing of an answer when the guard refuses that."""
+    """What is said of a review that gives no verdict: why, the blockers that the answers of every attempt name, and the
+    run its sessions can be started again from. Nothing of an answer when the guard refuses that."""
     if not isinstance(error, Unanswered):
         return REFUSED, ""
-    found = listed("Blockers that the answers name", error.review["blockers"] + error.review["before"], 1)
+    found = all_listed("Blockers that the answers name", error.review)
     try:
         return guarded(TITLE + error.why + found, again())
     except Refused:
@@ -281,7 +301,7 @@ def main(argv: list[str]) -> int:
     env = os.environ
     if argv == ["render"]:
         try:
-            sys.stdout.write("".join(render(merged([{**parse(sys.stdin.read()), "before": []}]), env)))
+            sys.stdout.write("".join(render(merged([Part(parse(sys.stdin.read()), [])]), env)))
         except (Refused, OSError, re.error) as error:
             sys.stderr.write(f"refused: {error}\n")
             return 2

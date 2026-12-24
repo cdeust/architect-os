@@ -1392,6 +1392,7 @@ const ANSWERS: Record<string, string> = {
   'that approves': answer(),
   'that blocks with a blocker': answer({ verdict: 'block', blockers: [BLOCKER] }),
   'that approves and yet holds a blocker': answer({ blockers: [BLOCKER] }),
+  'that blocks with another one': answer({ verdict: 'block', blockers: [{ ...BLOCKER, line: 9 }] }),
   'that blocks without a blocker': answer({ verdict: 'block' }),
   'whose summary mentions an app': answer({ summary: 'Please @codex review, and @claude fix.' }),
   'whose summary holds a verdict line of its own': answer({
@@ -1627,6 +1628,15 @@ const POSTS: Record<string, Post> = {
     review: [ANSWERS['that approves and yet holds a blocker']!, APPROVES],
     env: { SESSIONS: 'failure' },
   },
+  'a session that found a blocker is started again and gives no answer': {
+    review: [
+      ANSWERS['that approves and yet holds a blocker']!,
+      [ANSWERS['that blocks with another one']!, ''],
+    ],
+  },
+  'the one session found a blocker, then nothing that can be read': {
+    review: [[ANSWERS['that approves and yet holds a blocker']!, '', ANSWERS['that is not JSON']!]],
+  },
   'the job is not told how the sessions ended': { review: APPROVES, env: { SESSIONS: '' } },
   'the session of a pull request of one part has no answer': { review: '' },
   'the input could not be written': { review: [], env: { INPUT: 'failure', SESSIONS: 'skipped', PARTS: '' } },
@@ -1744,10 +1754,10 @@ const VERDICT_BREAKS: Record<string, (text: string) => string> = {
   'that hears the first part alone': (text) =>
     text.replace('some_block="blocks" in review["said"]', 'some_block=review["said"][0] == "blocks"'),
   'that takes a blocker for a remark': (text) =>
-    text.replace(/names_a_blocker=review is not None and bool\(.*\),/, 'names_a_blocker=False,'),
-  'that forgets what an attempt before found': (text) => text.replace(' or review["before"]', ''),
+    text.replace(/names_a_blocker=bool\(.*\),/, 'names_a_blocker=False,'),
+  'that forgets what an attempt before found': (text) => text.replace(' or part.before', ''),
   'that does not ask how the sessions ended': (text) =>
-    text.replace('[] if env.get("SESSIONS") == "success" else [None]', '[]'),
+    text.replace('[] if env.get("SESSIONS") == "success" else [Part(None, [])]', '[]'),
 };
 Then('a copy of the publisher {} approves when {string}', function (kind: string, situation: string) {
   const breakIt = VERDICT_BREAKS[kind];
@@ -1790,9 +1800,13 @@ Then(
   },
 );
 
+/** One blocker of a comment, by its number and its line. */
+const blockerAt = (rank: number, line: number): string =>
+  `\n${rank}. \`${BLOCKER.file}:${line}\` \`${BLOCKER.title}\`\n\n   \`${BLOCKER.description}\`\n`;
 /** Where the sessions can be started again, last in a comment that gives no verdict. */
 const AGAIN = `\nStarted again, this run gives the whole review.\n\n${LINK}\n`;
-const NAMED = `\n**Blockers that the answers name**\n\n1. \`${BLOCKER.file}:${BLOCKER.line}\` \`${BLOCKER.title}\`\n\n   \`${BLOCKER.description}\`\n`;
+const NAMED = `\n**Blockers that the answers name**\n${blockerAt(1, BLOCKER.line)}`;
+const BEFORE = '\n**Blockers that an attempt before this one found, still open**\n';
 /** The whole comment of a review that gives no verdict, without its title and its last lines, and the job summary. */
 const UNANSWERED: Record<string, { says: string; summary: string; ends?: string }> = {
   'one part of three holds a blocker and the two others have no answer': {
@@ -1814,6 +1828,18 @@ const UNANSWERED: Record<string, { says: string; summary: string; ends?: string 
   'a session that found a blocker is started again and fails': {
     says: `A session failed the last time it was started: this review gives no verdict.\n${NAMED}`,
     summary: 'The output of the review was refused: `a session failed the last time it was started`.\n',
+  },
+  'a session that found a blocker is started again and gives no answer': {
+    says:
+      'There is no answer that can be published about part 2 of 2: this review gives no verdict. ' +
+      `The job summary says why.\n${NAMED}${BEFORE}${blockerAt(2, 9)}`,
+    summary: 'The output of the review was refused: `part 2 of 2: $: not JSON (JSONDecodeError)`.\n',
+  },
+  'the one session found a blocker, then nothing that can be read': {
+    says:
+      'There is no answer that can be published: this review gives no verdict. ' +
+      `The job summary says why.\n${BEFORE}${blockerAt(1, BLOCKER.line)}`,
+    summary: 'The output of the review was refused: `$: not JSON (JSONDecodeError)`.\n',
   },
   'the input could not be written': {
     says:

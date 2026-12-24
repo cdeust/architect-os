@@ -475,6 +475,8 @@ Feature: the Claude reviews run from the files of the default branch
       | one part of two has an answer that is refused |       | 0    |
       | a part has no answer on an input whose diff was cut | | 0    |
       | a session that approved is started again and gives no answer | | 0 |
+      | a session that found a blocker is started again and gives no answer | | 0 |
+      | the one session found a blocker, then nothing that can be read | | 0 |
       | a session that approved is started again and its machine is lost | | 0 |
       | a session that found a blocker is started again and fails | | 0 |
       | the job is not told how the sessions ended | | 0 |
@@ -508,6 +510,8 @@ Feature: the Claude reviews run from the files of the default branch
       | the session of a pull request of one part has no answer             |
       | a session that approved is started again and its machine is lost    |
       | a session that found a blocker is started again and fails           |
+      | a session that found a blocker is started again and gives no answer |
+      | the one session found a blocker, then nothing that can be read      |
       | the input could not be written                                      |
       | the job of the input got no machine                                 |
 
