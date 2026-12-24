@@ -67,19 +67,16 @@ function python(
   };
 }
 
-When(
-  'the budget of a review asks a gh that fails with a byte that is no text in its message',
-  function () {
-    const gh = { err: Buffer.concat([Buffer.from('HTTP 502 '), NO_TEXT]), code: 4 };
-    // What review-budget.ts reads of a budget that stopped.
-    this.state['failed-budget'] = python(this, gh, ['-I', join(ROOT, 'scripts/ci_review_budget.py')], {
-      REVIEW_FILE: 'claude-review.yml',
-      GH_REPO: 'o/r',
-      HEAD_SHA: HEAD,
-      RUN_ID: '99',
-    });
-  },
-);
+When('the budget of a review asks a gh that fails with a byte that is no text in its message', function () {
+  const gh = { err: Buffer.concat([Buffer.from('HTTP 502 '), NO_TEXT]), code: 4 };
+  // What review-budget.ts reads of a budget that stopped.
+  this.state['failed-budget'] = python(this, gh, ['-I', join(ROOT, 'scripts/ci_review_budget.py')], {
+    REVIEW_FILE: 'claude-review.yml',
+    GH_REPO: 'o/r',
+    HEAD_SHA: HEAD,
+    RUN_ID: '99',
+  });
+});
 
 /** The one call of `gh` that the budget and the retry of the reviews share, its answer written as JSON. */
 const READER = [
@@ -112,10 +109,13 @@ When(
     });
   },
 );
-Then('the publisher ends with {int}, and the job summary says {string}', function (end: number, said: string) {
-  const { code, err, summary } = stored<Ran>(this, 'bytes of gh');
-  assert.deepEqual({ code, err, summary }, { code: end, err: '', summary: said === '' ? '' : `${said}\n` });
-});
+Then(
+  'the publisher ends with {int}, and the job summary says {string}',
+  function (end: number, said: string) {
+    const { code, err, summary } = stored<Ran>(this, 'bytes of gh');
+    assert.deepEqual({ code, err, summary }, { code: end, err: '', summary: said === '' ? '' : `${said}\n` });
+  },
+);
 
 const CODEX = { login: 'chatgpt-codex-connector[bot]', type: 'Bot', id: 199175422 };
 When(
