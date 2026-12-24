@@ -958,5 +958,7 @@ Then('{string} gives each part to one session and publishes when they all answer
 Then('a copy of {string} {} is refused by the rule of the parts', function (file: string, kind: string) {
   const text = workflow(file);
   assertParts(file, text);
-  assert.throws(() => assertParts(file, breakParts(file, text, kind)), assert.AssertionError);
+  // Made before the rule is asked: a copy that cannot be made is a failure of this scenario, not a refusal.
+  const broken = breakParts(file, text, kind);
+  assert.throws(() => assertParts(file, broken), assert.AssertionError);
 });
