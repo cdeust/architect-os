@@ -474,6 +474,11 @@ Feature: the Claude reviews run from the files of the default branch
       | one part of two has an answer that is refused |       | 0    |
       | a part has no answer on an input whose diff was cut | | 0    |
       | a session that approved is started again and gives no answer | | 0 |
+      | a session that approved is started again and its machine is lost | | 0 |
+      | a session that found a blocker is started again and fails | | 0 |
+      | the job is not told how the sessions ended | | 0 |
+      | the input could not be written              |         | 0    |
+      | the job of the input got no machine         |         | 0    |
       | a session started again gives the answer it had not given | approve | 0 |
       | the last of ten attempts of a session approves | approve | 0 |
       | a session started again does not name the blocker of its first attempt | block | 0 |
@@ -488,6 +493,22 @@ Feature: the Claude reviews run from the files of the default branch
       | that hears the first part alone       | the last part of three alone blocks         |
       | that takes a blocker for a remark     | the first part of two alone holds a blocker |
       | that forgets what an attempt before found | a session started again does not name the blocker of its first attempt |
+      | that does not ask how the sessions ended | a session that approved is started again and its machine is lost |
+
+  Scenario Outline: a review without a verdict says why when <situation>
+    A session started again that fails hands nothing over: the answer of its attempt before is still there, and is no
+    word of the session that failed.
+    When the publisher of the review posts an answer when "<situation>"
+    Then the comment posted when "<situation>" says what is missing, what was found and where to start again
+
+    Examples:
+      | situation                                                           |
+      | one part of three holds a blocker and the two others have no answer |
+      | the session of a pull request of one part has no answer             |
+      | a session that approved is started again and its machine is lost    |
+      | a session that found a blocker is started again and fails           |
+      | the input could not be written                                      |
+      | the job of the input got no machine                                 |
 
   Scenario: a blocker that a session found stays open when the session is started again and does not name it
     A session started again has the input it had, and nobody tells it what its first attempt found: its silence says

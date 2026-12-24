@@ -1610,6 +1610,24 @@ const POSTS: Record<string, Post> = {
   'one part of two has an answer that is refused': {
     review: [ANSWERS['that holds the shape of a credential']!, APPROVES],
   },
+  'one part of three holds a blocker and the two others have no answer': {
+    review: [ANSWERS['that approves and yet holds a blocker']!, '', null],
+  },
+  'a session that approved is started again and its machine is lost': {
+    review: [APPROVES, APPROVES],
+    env: { SESSIONS: 'cancelled' },
+  },
+  'a session that found a blocker is started again and fails': {
+    review: [ANSWERS['that approves and yet holds a blocker']!, APPROVES],
+    env: { SESSIONS: 'failure' },
+  },
+  'the job is not told how the sessions ended': { review: APPROVES, env: { SESSIONS: '' } },
+  'the session of a pull request of one part has no answer': { review: '' },
+  'the input could not be written': { review: [], env: { INPUT: 'failure', SESSIONS: 'skipped', PARTS: '' } },
+  'the job of the input got no machine': {
+    review: [],
+    env: { INPUT: 'cancelled', SESSIONS: 'skipped', PARTS: '' },
+  },
   'a part has no answer on an input whose diff was cut': {
     review: [APPROVES, null],
     env: { INPUT_COMPLETE: 'false', INPUT_CUT: DIFF_CUT },
@@ -1643,6 +1661,7 @@ const POSTS: Record<string, Post> = {
       INPUT_COMPLETE: 'false',
       INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
       INPUT_REFUSED: 'true',
+      SESSIONS: 'skipped',
     },
   },
   'the answer approves an input whose diff was cut': {
@@ -1721,6 +1740,8 @@ const VERDICT_BREAKS: Record<string, (text: string) => string> = {
   'that takes a blocker for a remark': (text) =>
     text.replace(/names_a_blocker=review is not None and bool\(.*\),/, 'names_a_blocker=False,'),
   'that forgets what an attempt before found': (text) => text.replace(' or review["before"]', ''),
+  'that does not ask how the sessions ended': (text) =>
+    text.replace('[] if env.get("SESSIONS") == "success" else [None]', '[]'),
 };
 Then('a copy of the publisher {} approves when {string}', function (kind: string, situation: string) {
   const breakIt = VERDICT_BREAKS[kind];
@@ -1760,6 +1781,53 @@ Then(
       body,
     );
     assert.doesNotMatch(body, /\*\*Blockers\*\*|No blocker/);
+  },
+);
+
+/** Where the sessions can be started again, last in a comment that gives no verdict. */
+const AGAIN = `\nStarted again, this run gives the whole review.\n\n${LINK}\n`;
+const NAMED = `\n**Blockers that the answers name**\n\n1. \`${BLOCKER.file}:${BLOCKER.line}\` \`${BLOCKER.title}\`\n\n   \`${BLOCKER.description}\`\n`;
+/** The whole comment of a review that gives no verdict, without its title and its last lines, and the job summary. */
+const UNANSWERED: Record<string, { says: string; summary: string }> = {
+  'one part of three holds a blocker and the two others have no answer': {
+    says:
+      'There is no answer that can be published about part 2 of 3, part 3 of 3: this review gives no verdict. ' +
+      `The job summary says why.\n${NAMED}`,
+    summary:
+      'The output of the review was refused: `part 2 of 3: $: not JSON (JSONDecodeError); ' +
+      'part 3 of 3: $: not JSON (JSONDecodeError)`.\n',
+  },
+  'the session of a pull request of one part has no answer': {
+    says: 'There is no answer that can be published: this review gives no verdict. The job summary says why.\n',
+    summary: 'The output of the review was refused: `$: not JSON (JSONDecodeError)`.\n',
+  },
+  'a session that approved is started again and its machine is lost': {
+    says: 'A session failed the last time it was started: this review gives no verdict.\n',
+    summary: 'The output of the review was refused: `a session failed the last time it was started`.\n',
+  },
+  'a session that found a blocker is started again and fails': {
+    says: `A session failed the last time it was started: this review gives no verdict.\n${NAMED}`,
+    summary: 'The output of the review was refused: `a session failed the last time it was started`.\n',
+  },
+  'the input could not be written': {
+    says: 'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+    summary:
+      'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+  },
+  'the job of the input got no machine': {
+    says: 'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+    summary:
+      'What the sessions were to read could not be written: no session read anything, and there is no review.\n',
+  },
+};
+Then(
+  'the comment posted when {string} says what is missing, what was found and where to start again',
+  function (situation: string) {
+    const expected = UNANSWERED[situation];
+    assert.ok(expected !== undefined, `no comment written for "${situation}"`);
+    const posted = stored<Posted>(this, 'posted');
+    assert.deepEqual(posted.bodies, [`### Claude review\n\n${expected.says}${AGAIN}`]);
+    assert.equal(posted.summary, expected.summary);
   },
 );
 

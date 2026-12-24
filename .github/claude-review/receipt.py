@@ -14,8 +14,8 @@ The Codex reviews of the head are counted, never read: a review of the pull requ
 type and id, observed on 1 December 2026, docs/infrastructure.md "The Codex verdict") whose `commit_id` is the head.
 A read that fails is `unread`, never a failure: the count informs, and decides nothing.
 
-  receipt.py fields    reads PARTS and ANSWERS as publish.py does, VERDICT, INPUT_COMPLETE, INPUT_CUT, PR, HEAD_SHA,
-                       GH_TOKEN, GITHUB_REPOSITORY; writes `blockers`, `notes` and `codex` to $GITHUB_OUTPUT; exit 0,
+  receipt.py fields    reads PARTS, ANSWERS and SESSIONS as publish.py does, VERDICT, INPUT_COMPLETE, INPUT_CUT, PR,
+                       HEAD_SHA, GH_TOKEN, GITHUB_REPOSITORY; writes `blockers`, `notes` and `codex` to $GITHUB_OUTPUT; exit 0,
                        or 2 when refused (nothing written)
 
 Only the standard library: the job installs nothing.

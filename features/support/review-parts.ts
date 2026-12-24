@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 /**
  * How a workflow of a Claude review gives a pull request of any size to its sessions (docs/design/journal/429.md): the
  * job `input` writes it once, without a model and without a secret; one session answers for each part; the publisher
- * waits for all of them. Closed forms: a key more or less is another workflow.
+ * runs whatever became of them, and is told. Closed forms: a key more or less is another workflow.
  */
 interface Shape {
   /** The name of the job of the sessions, and the one its check runs start with. */
@@ -16,8 +16,10 @@ interface Shape {
   env: Record<string, string>;
   /** What the writer says of the input that this review tells its publisher, beside the parts and `refused`. */
   said: string[];
-  /** When the publisher has what it publishes: every session answered, or there was nothing to answer. */
+  /** When there is something to say of a pull request that was to be reviewed. */
   published: string;
+  /** What the publisher is told beside: how the jobs before it ended the last time they were started. */
+  ended: Record<string, string>;
 }
 export const REVIEWS: Record<string, Shape> = {
   'claude-review.yml': {
@@ -26,7 +28,9 @@ export const REVIEWS: Record<string, Shape> = {
     files: 'claude-review',
     env: { HEAD_FILES: '1', REVIEW_POLICY: '1' },
     said: ['complete', 'cut'],
-    published: "needs.review.result == 'success'",
+    // A session that failed, or got no machine, takes nothing from what the others found.
+    published: "!cancelled() && needs.input.result != 'skipped'",
+    ended: { INPUT: '${{ needs.input.result }}', SESSIONS: '${{ needs.review.result }}' },
   },
   'claude-security-review.yml': {
     job: 'security-review',
@@ -35,7 +39,10 @@ export const REVIEWS: Record<string, Shape> = {
     env: {},
     said: [],
     // Advisory: without the token of the subscription its sessions review nothing, and succeed.
-    published: "needs.security-review.outputs.present == 'true'",
+    published:
+      "!cancelled() && needs.input.result != 'skipped' && (needs.input.result != 'success' || " +
+      "needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')",
+    ended: { INPUT: '${{ needs.input.result }}' },
   },
 };
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
@@ -130,7 +137,7 @@ const handsOver = ({ files }: Shape): object => ({
 });
 const collects = ({ files }: Shape): object => ({
   name: 'Take the answers of the sessions',
-  if: "needs.input.outputs.refused == 'false'",
+  if: "needs.input.result == 'success'",
   uses: DOWNLOAD,
   with: {
     pattern: `${files}-answer-\${{ needs.input.outputs.artifact }}-*`,
@@ -181,7 +188,7 @@ export function assertParts(file: string, text: string): void {
   assert.deepEqual(publish?.needs, ['budget', 'input', shape.job], 'the jobs the publisher waits for');
   assert.equal(
     publish?.if?.replaceAll(/\s+/g, ' ').trim(),
-    `!cancelled() && needs.input.result == 'success' && (${shape.published} || needs.input.outputs.refused == 'true')`,
+    shape.published,
     'the condition of the publisher',
   );
   assertSteps(publish, [collects(shape)], 'what brings the answers together');
@@ -189,6 +196,7 @@ export function assertParts(file: string, text: string): void {
   assert.equal(publishers.length, 1, 'the one step that publishes');
   const given = publishers[0]?.['env'] as Record<string, string>;
   for (const [variable, value] of Object.entries({
+    ...shape.ended,
     PARTS: '${{ needs.input.outputs.parts }}',
     ANSWERS,
     INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
@@ -238,7 +246,24 @@ const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
     `          pattern: ${files}-answer-\${{ needs.input.outputs.artifact }}-*\n`,
     `          pattern: ${files}-answer-*\n`,
   ],
-  'that publishes whatever became of its sessions': ({ published }) => [published, 'always()'],
+  // Without a status function, GitHub starts a job only when every job it needs succeeded.
+  'whose publisher waits for every session to succeed': () => ['      !cancelled()\n      && ', '      '],
+  'that says nothing of an input that could not be written': () => [
+    "needs.input.result != 'skipped'",
+    "needs.input.result == 'success'",
+  ],
+  'that does not tell its publisher how the input ended': () => [
+    '          INPUT: ${{ needs.input.result }}\n',
+    '',
+  ],
+  'that does not tell its publisher how the sessions ended': () => [
+    '          SESSIONS: ${{ needs.review.result }}\n          PARTS: ${{ needs.input.outputs.parts }}\n          ANSWERS: ${{ runner.temp }}/model-answer\n          # From',
+    '          PARTS: ${{ needs.input.outputs.parts }}\n          ANSWERS: ${{ runner.temp }}/model-answer\n          # From',
+  ],
+  'that posts a review its sessions had no token for': () => [
+    "needs.security-review.outputs.present == 'true'",
+    'always()',
+  ],
   'that tells its publisher of one part': () => [
     '          PARTS: ${{ needs.input.outputs.parts }}\n',
     "          PARTS: '[1]'\n",

@@ -90,6 +90,8 @@ const INPUT_OUTPUTS = ['artifact', 'parts', 'complete', 'cut', 'refused'];
  * without a model: without them, or with a value written here, a review of a cut pull request could approve it.
  */
 const PUBLISH_ENV = {
+  INPUT: '${{ needs.input.result }}',
+  SESSIONS: '${{ needs.review.result }}',
   PARTS: '${{ needs.input.outputs.parts }}',
   ANSWERS: '${{ runner.temp }}/model-answer',
   INPUT_COMPLETE: '${{ needs.input.outputs.complete }}',

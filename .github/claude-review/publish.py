@@ -25,10 +25,13 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
   publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the text of the comments;
                        exit 0, or 2 when refused
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py), then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
-                       GITHUB_REPOSITORY; posts the comments with gh and writes `verdict`; an answer refused, or a part
-                       without one, posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and no verdict; exit
-                       0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+                       (.github/claude/answer.py), then INPUT and SESSIONS, how the job that writes the input and the
+                       sessions ended the last time they were started, PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT,
+                       INPUT_REFUSED, GITHUB_REPOSITORY; posts the comments with gh and writes `verdict`. An input that
+                       was not written, a session that failed, an answer refused and a part without one give no verdict:
+                       the comment says which, with the blockers of the others, and the reason goes to
+                       GITHUB_STEP_SUMMARY. Exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no
+                       verdict)
 
 A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
 theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md). A
@@ -74,11 +77,28 @@ REFUSED = (
     "### Claude review\n\nThe review returned an output that failed validation; "
     "nothing of it is published and it gives no verdict. The job summary says why.\n"
 )
+# Why a review gives no verdict, by what is missing. The words are the program's own: nothing of an answer is here.
+TITLE = "### Claude review\n\n"
+NO_ANSWER = "There is no answer that can be published{}: this review gives no verdict. The job summary says why.\n"
+FAILED = "A session failed the last time it was started: this review gives no verdict.\n"
+NO_INPUT = "What the sessions were to read could not be written: no session read anything, and there is no review.\n"
 SHA = re.compile(r"[0-9a-f]{40}")
 # What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
 # request. A value outside this alphabet is not the writer's, and is not published.
 CUT = re.compile(r"[a-z0-9 .;]{1,200}")
 UNSAID = "the writer of the input did not say that it is complete"
+
+
+class Unanswered(Refused):
+    """The session of a part failed the last time it was started, or the last answer about these parts is missing or
+    refused, each for its reason: the review gives no verdict, and says what the others found."""
+
+    def __init__(self, missing: dict[str, str], review: dict[str, Any]) -> None:
+        said = "; ".join(f"{where}: {why}" if where else why for where, why in missing.items())
+        super().__init__(said or "a session failed the last time it was started")
+        parts = ", ".join(missing)  # empty for the whole one, which has no place
+        self.why = NO_ANSWER.format(f" about {parts}" if parts else "") if missing else FAILED
+        self.review = review
 
 
 def span(text: str) -> str:
@@ -136,21 +156,23 @@ def merged(answered: list[dict[str, Any] | None]) -> dict[str, Any]:
 
 
 def review_of(env) -> dict[str, Any]:
-    """The review the sessions handed over, whole: one that gives no verdict is refused, with the reason of the first
-    part without an answer. An input that was refused has no part."""
+    """The review the sessions handed over, whole: one that gives no verdict is refused, with the reason of each part
+    without an answer. An input that was refused has no part. A session that failed the last time it was started handed
+    nothing over: what it answered before says what it found then, and approves nothing in its place."""
     if env.get("INPUT_REFUSED") == "true":
         return merged([])
-    answered, reasons = [], []
+    answered: list[dict[str, Any] | None] = [] if env.get("SESSIONS") == "success" else [None]
+    missing: dict[str, str] = {}
     for where, attempts in shared.answers(env):
         try:
             review = parse(attempts[-1])
             answered.append({**review, "before": found_before(review, attempts[:-1])})
         except Refused as error:
             answered.append(None)
-            reasons.append(f"{where}: {error}" if where else str(error))
+            missing[where] = str(error)
     review = merged(answered)
     if verdict_of(review, env) == "none":
-        raise Refused(reasons[0])
+        raise Unanswered(missing, review)
     return review
 
 
@@ -212,11 +234,33 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     cut = incomplete(env)
     if cut is not None:
         parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
-    text, last = "".join(parts), f"\n{link}\nVerdict: {verdict_of(review, env)}\n"
-    # The whole text, so that no cut between two comments hides a credential from the guard.
+    return guarded("".join(parts), f"\n{link}\nVerdict: {verdict_of(review, env)}\n")
+
+
+def guarded(text: str, last: str) -> tuple[str, str]:
+    """A comment and its last lines, once the guard has read the whole of it, so that no cut between two comments hides
+    a credential from it."""
     if guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": text + last}}) is not None:
         raise Refused("the guard of the comments refused the comment")
     return text, last
+
+
+def refusal(error: Exception) -> tuple[str, str]:
+    """What is said of a review that gives no verdict: why, the blockers that the answers name, and the run its sessions
+    can be started again from. Nothing of an answer when the guard refuses that."""
+    if not isinstance(error, Unanswered):
+        return REFUSED, ""
+    found = listed("Blockers that the answers name", error.review["blockers"] + error.review["before"], 1)
+    try:
+        return guarded(TITLE + error.why + found, again())
+    except Refused:
+        return REFUSED, ""
+
+
+def again() -> str:
+    """The last lines of a review that gives no verdict: where to start it again."""
+    link = guard.run_link()
+    return "" if link is None else f"\nStarted again, this run gives the whole review.\n\n{link}\n"
 
 
 # The comment of a pull request the writer of the input refused (terminal control characters, journal §232): no model
@@ -232,10 +276,7 @@ def refused_input(env) -> str:
     link = guard.run_link()
     if link is None:
         raise Refused("no run to link the verdict to")
-    body = f"{REFUSED_INPUT}\n{link}\nVerdict: {verdict_of(review_of(env), env)}\n"
-    if guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}}) is not None:
-        raise Refused("the guard of the comments refused the comment")
-    return body
+    return "".join(guarded(REFUSED_INPUT, f"\n{link}\nVerdict: {verdict_of(review_of(env), env)}\n"))
 
 
 def write_verdict(verdict: str) -> None:
@@ -256,6 +297,9 @@ def main(argv: list[str]) -> int:
         if not env.get("PR", "").isdigit():
             shared.summary("The review was not posted: PR is not a number.")
             return 2
+        if env.get("INPUT") != "success":
+            shared.summary(NO_INPUT.rstrip())
+            return shared.post(TITLE + NO_INPUT + again())
         if env.get("INPUT_REFUSED") == "true":
             try:
                 body = refused_input(env)
@@ -273,7 +317,7 @@ def main(argv: list[str]) -> int:
         except (Refused, OSError, re.error) as error:
             reason = str(error) if isinstance(error, Refused) else type(error).__name__
             shared.summary(f"The output of the review was refused: `{reason}`.")
-            return shared.post(REFUSED)
+            return shared.post(*shared.comments(*refusal(error)))
         cut = incomplete(env)
         if cut is not None:
             shared.summary(f"review input incomplete: {cut}")

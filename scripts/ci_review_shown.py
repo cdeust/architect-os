@@ -15,6 +15,8 @@ The diff says it of each such file, under the line that opens it: no line of a f
 this script writes one. An archive or a program is no image: a session sees its bytes, or a person has to look at it. An
 image is named and its content is not read, whatever it carries; the line that would use it is in the diff. A NUL byte
 is written ␀ (U+2400), wherever it is: ripgrep, which the sessions search with, shows no line of a file that holds one.
+A terminal control character that the pull request takes out is written by its number, <U+001B>: its author can do
+nothing more about it, and one that it adds or keeps refuses the pull request (ci_review_input.py).
 
 Only the standard library.
 
@@ -70,6 +72,7 @@ IMAGE = "NOT SHOWN: an image or a font, by its first bytes and by its name; its 
 REMOVED = "NOT SHOWN: the pull request removes this file, and the default branch has it"
 UNREAD = "NOT READ: a file of no known type, with terminal control characters among its bytes; the review blocks for it"
 WITH_NUL = "each NUL byte of this file is written ␀ here"
+WITH_CONTROL = "each terminal control character taken out of this file is written by its number here, as <U+001B>"
 AS_TEXT = "the bytes of this file are shown as text"
 
 
@@ -84,6 +87,20 @@ class Compared(NamedTuple):
 def controls(text: str) -> bool:
     """True when a text holds a character that starts a terminal control."""
     return not CONTROL.isdisjoint(text)
+
+
+def without_removed(section: bytes) -> bytes:
+    """The diff of a file with each terminal control that the pull request takes out written by its number: of the lines
+    it removes, of the old name, and of the line of the version before with which git ends the head of a hunk. A line
+    that it adds or keeps is left as it is."""
+    text = git_module.text_of(section)
+    if not controls(text):
+        return section
+    lines = [
+        line if line[:1] in ("+", " ") else "".join(f"<U+{ord(one):04X}>" if one in CONTROL else one for one in line)
+        for line in text.split("\n")
+    ]
+    return "\n".join(lines).encode("utf-8", errors="surrogateescape")
 
 
 def known(path: str, content: bytes) -> bool:
@@ -130,7 +147,8 @@ def compared(git: Any, base: str, head: str) -> Compared:
             "pull_review",
             "display",
             known_type=image,
-            readable=not controls(git_module.text_of(text)),
+            # Of a file that is removed whole, the question is asked of every line it had: they are named, not shown.
+            readable=not controls(git_module.text_of(text if change.status == "D" else without_removed(text))),
             removed=change.status == "D",
         )
         if answer == "shown":
@@ -142,5 +160,8 @@ def compared(git: Any, base: str, head: str) -> Compared:
 
 
 def seen(section: bytes) -> bytes:
-    """The diff of a file without a NUL byte, whether git looked as far as that byte or not."""
-    return noted(section, WITH_NUL).replace(NUL, SEEN_NUL) if NUL in section else section
+    """The diff of a file without a NUL byte, whether git looked as far as that byte or not, and without a terminal
+    control that the pull request takes out."""
+    shown = without_removed(section)
+    shown = noted(shown, WITH_CONTROL) if shown != section else shown
+    return noted(shown, WITH_NUL).replace(NUL, SEEN_NUL) if NUL in shown else shown

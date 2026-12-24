@@ -267,8 +267,9 @@ def write_pull(gh: Gh, git: Git, env, out: Path) -> Written:
     base = merge_base(gh, repo, pull_of(gh, repo, pr)[1], head)
     git.fetch(env["GITHUB_SERVER_URL"], repo, env["GH_TOKEN"], [base, head])
     changes, sections, unread = shown_module.compared(git, base, head)
-    # A name is looked at as it is: the diff shows a control byte of a name as an escape of printable characters.
-    names = [name for change in changes for name in (change.path, change.was)]
+    # The names that the pull request leaves, as they are: the diff shows a control byte of a name as an escape of
+    # printable characters. One that it takes away is on one line of the list, as JSON writes it.
+    names = [change.path for change in changes if change.status != "D"]
     if any(controls(text) for text in [*names, *map(text_of, sections)]):
         raise Refused()
     parts = write_diff(changes, sections, out)

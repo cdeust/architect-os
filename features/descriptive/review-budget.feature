@@ -114,6 +114,19 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
   Scenario: two requests of one head are admitted one after the other, in a group a fork cannot join
     Then the reviews of one head branch wait for each other, and none is cancelled
 
+  Scenario Outline: a copy of <file> that <kind> is refused
+    GitHub keeps one waiting run of a group, and cancels it for the next one, unless the group asks for all of them.
+    Then a copy of <file> that <kind> is refused
+
+    Examples:
+      | file                       | kind                                      |
+      | claude-review.yml          | cancels a review that waits               |
+      | claude-security-review.yml | cancels a review that waits               |
+      | claude-review.yml          | cancels the review that runs              |
+      | claude-security-review.yml | cancels the review that runs              |
+      | claude-review.yml          | lets a fork wait in the group of a branch |
+      | claude-security-review.yml | lets a fork wait in the group of a branch |
+
   Scenario Outline: the budget meets a gh that <how>, and says so by name
     When the budget meets a gh that "<how>"
     Then the budget stops with the one line "<line>", and no traceback

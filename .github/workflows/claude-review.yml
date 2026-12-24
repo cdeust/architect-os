@@ -27,15 +27,18 @@ permissions: {}
 
 # One review admission at a time per head branch of a repository: the budget
 # looks for an earlier review of the head, so two requests of one head whose
-# runs overlap would each call the model. A run in progress is never cancelled;
-# of the runs waiting behind it, GitHub keeps the newest, which is the head that
-# matters. The key holds the repository of the head, which a fork cannot choose:
+# runs overlap would each call the model. A run in progress is never cancelled,
+# and neither is one that waits: without `queue: max` GitHub would keep the newest
+# alone, which is that of an older head when its request ended last, and the head
+# that matters would have no review. A run whose head the branch has left finds no
+# pull request, and asks no model. The key holds the repository of the head, which a fork cannot choose:
 # a fork's branch of the same name waits in a group of its own, and cannot push
 # a waiting review of this repository out of the queue (journal §232).
 # source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
 concurrency:
   group: claude-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   budget:
@@ -368,11 +371,11 @@ jobs:
   publish:
     name: Claude review verdict
     needs: [budget, input, review]
-    # Every part has its session, or the writer of the input refused the pull request and there is nothing to read.
+    # Whatever became of the jobs before it: when a session failed, or got no machine, what the others found is said,
+    # without a verdict. When the input was refused, or could not be written, there was no session and that is said.
     if: >-
       !cancelled()
-      && needs.input.result == 'success'
-      && (needs.review.result == 'success' || needs.input.outputs.refused == 'true')
+      && needs.input.result != 'skipped'
     runs-on: ubuntu-24.04
     # Finds a hang: a review of one part takes 12 seconds. The longest takes a second for each comment it needs.
     timeout-minutes: 30
@@ -400,7 +403,7 @@ jobs:
             rattle/tables
           sparse-checkout-cone-mode: false
       - name: Take the answers of the sessions
-        if: needs.input.outputs.refused == 'false'
+        if: needs.input.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: claude-review-answer-${{ needs.input.outputs.artifact }}-*
@@ -410,6 +413,10 @@ jobs:
       - name: Publish the review
         id: publish
         env:
+          # How the jobs before ended the last time they were started. A session started again that fails hands nothing
+          # over, and its approval of the attempt before is no word of it.
+          INPUT: ${{ needs.input.result }}
+          SESSIONS: ${{ needs.review.result }}
           PARTS: ${{ needs.input.outputs.parts }}
           ANSWERS: ${{ runner.temp }}/model-answer
           # From the writer of the input, not from the reviewer: anything but a whole input is `block`.
@@ -435,6 +442,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
+          SESSIONS: ${{ needs.review.result }}
           PARTS: ${{ needs.input.outputs.parts }}
           ANSWERS: ${{ runner.temp }}/model-answer
           VERDICT: ${{ steps.publish.outputs.verdict }}

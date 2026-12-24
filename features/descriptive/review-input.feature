@@ -27,7 +27,6 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | adds an image with the name of a script                  | 1 file of no known type not displayed                | 1     |
       | adds an image that can be run                            | 1 file of no known type not displayed                | 1     |
       | puts an image in the place of a script                   | 1 file of no known type not displayed                | 1     |
-      | puts a script in the place of an image                   | 1 file of no known type not displayed                | 1     |
       | adds two such programs, and a file GitHub does not list  | the diff and the list of github differ in 1 file; 2 files of no known type not displayed | 1 |
       | renames a file and changes a line of it                  | complete                                             | 1     |
       | makes a link of a file                                   | complete                                             | 1     |
@@ -157,6 +156,9 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | that lets an image be run                             | adds an image that can be run                  |
       | that says nothing of what it leaves out               | adds an image whose bytes hold 0x1B and 0x9B   |
       | that leaves a NUL byte in the diff                    | adds a script with a NUL byte                  |
+      | that refuses a control byte whichever way it goes     | takes a terminal control byte out of a line    |
+      | that gives a control byte that is kept as if it were taken out | keeps a terminal control byte beside a line it changes |
+      | that refuses a name the pull request takes away       | renames a file whose name held a terminal control byte |
 
   Scenario: the writer of the input fails when the job gives it no file for its outputs
     When the input of a review is written for a pull request that "is written where the job reads no output"
@@ -225,7 +227,23 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | carries the C1 control CSI, U+009B, in its diff                     |
       | carries terminal control bytes in a line it leaves of a file it changes |
       | names a file with a terminal control byte                           |
-      | renames a file whose name held a terminal control byte              |
+      | keeps a terminal control byte beside a line it changes              |
+
+  Scenario Outline: a pull request that <situation> is reviewed
+    Its author can do nothing more about a byte that the default branch holds and that the pull request takes away.
+    Refused for it, nothing could ever clean the default branch.
+    When the input of a review is written for a pull request that "<situation>"
+    Then the writer says to the job that the input is "complete", in 1 part
+    And no file of the input holds a terminal control byte, and the diff holds "<text>"
+
+    Examples:
+      | situation                                                                        | text                             |
+      | takes a terminal control byte out of a line                                      | -x<U+001B>[2Jy<U+009B>z          |
+      | changes a line far under one that holds a terminal control byte, and takes it out | -x<U+001B>[2Jy                   |
+      | takes the NUL and the terminal control bytes out of a script                     | -␀<U+001B>[0m                    |
+      | removes a script with a terminal control byte                                    | -run <U+001B>[8mevil             |
+      | puts a script in the place of an image                                           | +run                             |
+      | renames a file whose name held a terminal control byte                           | rename to a.ts                   |
 
   Scenario Outline: the writer stops with a named line when <program> fails
     When the input of a review is written for a pull request that "<situation>"
@@ -279,7 +297,13 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | claude-security-review.yml | whose session started again takes the place of the one before    |
       | claude-review.yml          | that publishes the answers another input had                     |
       | claude-security-review.yml | that publishes the answers another input had                     |
-      | claude-review.yml          | that publishes whatever became of its sessions                   |
-      | claude-security-review.yml | that publishes whatever became of its sessions                   |
+      | claude-review.yml          | whose publisher waits for every session to succeed               |
+      | claude-security-review.yml | whose publisher waits for every session to succeed               |
+      | claude-review.yml          | that says nothing of an input that could not be written          |
+      | claude-security-review.yml | that says nothing of an input that could not be written          |
+      | claude-review.yml          | that does not tell its publisher how the input ended             |
+      | claude-security-review.yml | that does not tell its publisher how the input ended             |
+      | claude-review.yml          | that does not tell its publisher how the sessions ended          |
+      | claude-security-review.yml | that posts a review its sessions had no token for                |
       | claude-review.yml          | that tells its publisher of one part                             |
       | claude-security-review.yml | that tells its publisher of one part                             |

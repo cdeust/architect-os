@@ -68,6 +68,9 @@ Feature: an answer of Claude travels whole from its session to the job that publ
       | without a code span |
       | of backticks alone  |
 
+  Scenario: a line of code spans is cut into whole spans, in rooms so small that every place of it is cut at
+    Then every line of up to four code spans and words is cut into pieces that hold whole spans, and loses nothing
+
   Scenario: the comments of a review end with one verdict, after the link of its run
     When the review posts 20 blockers of 4000 characters
     Then every comment holds at most 65536 characters

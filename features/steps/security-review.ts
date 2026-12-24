@@ -97,6 +97,7 @@ const ReviewSchema = z.strictObject({
     group: z.literal(
       'claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
     ),
+    queue: z.literal('max'),
     'cancel-in-progress': z.literal(false),
   }),
   jobs: z.strictObject({
@@ -286,6 +287,7 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
   assert.equal(post?.if, undefined);
   assert.equal(post?.run, `python3 -I ${CONFIG_PATH}/${PUBLISHER} post`);
   assert.deepEqual(post?.env, {
+    INPUT: '${{ needs.input.result }}',
     PARTS: '${{ needs.input.outputs.parts }}',
     ANSWERS: '${{ runner.temp }}/model-answer',
     GH_TOKEN: '${{ github.token }}',
@@ -887,6 +889,7 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_STEP_SUMMARY: summary,
         RUN_URL: 'https://github.com/owner/repo/actions/runs/42',
+        INPUT: 'success',
         PARTS: '[1]',
         ANSWERS: join(dir, 'answers'),
         ...env,
@@ -905,6 +908,14 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/** What the publisher is told when no session read anything. */
+const NOTHING_READ: Record<string, Record<string, string>> = {
+  'the session ended without an answer': {},
+  // GitHub gives a job that failed, or that got no machine, no output that this one could read.
+  'the input could not be written': { INPUT: 'failure', PARTS: '' },
+  'the job of the input got no machine': { INPUT: 'cancelled', PARTS: '' },
+};
 
 Then('the publisher posts one comment with the findings, and gives gh nothing but its token', function () {
   const posted = publishPost({ PR: '141', FINDINGS: JSON.stringify({ findings: [FINDING] }) });
@@ -950,6 +961,20 @@ Then(
     assert.match(posted.summary, /^review input refused: /);
   },
 );
+
+Then('the publisher posts that there is no security review when {string}', function (situation: string) {
+  const env = NOTHING_READ[situation];
+  assert.ok(env !== undefined, `no situation named "${situation}"`);
+  const posted = publishPost({ PR: '141', FINDINGS: '', ...env });
+  assert.equal(posted.status, 0);
+  assert.equal(posted.calls.length, 1);
+  assert.equal(
+    posted.body,
+    '### Claude security review\n\nNo answer of the review reached this job, so this pull request has no security ' +
+      'review.\n\n[Run](https://github.com/owner/repo/actions/runs/42)\n',
+  );
+  assert.equal(posted.summary, 'No answer of the review reached this job.\n');
+});
 
 Then('the publisher posts nothing for a pull request number that is not a number', function () {
   const posted = publishPost({ PR: '141 --repo other/repo', FINDINGS: JSON.stringify({ findings: [] }) });

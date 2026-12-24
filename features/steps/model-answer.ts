@@ -24,19 +24,25 @@ const folder = (world: ArchitectWorld): string => {
 };
 
 /**
- * What the publisher of a review is given: the parts of the pull request, and the folder with the answer about each,
- * null for none, or the answer of each attempt.
+ * What the publisher of a review is given: how the jobs before it ended, the parts of the pull request, and the folder
+ * with the answer about each, or that of each attempt. null is a session that failed: one that ends without an answer
+ * hands an empty file over (.github/claude/answer.py).
  */
 export const answersOf = (
   world: ArchitectWorld,
   ...answers: (string | null | readonly string[])[]
-): { PARTS: string; ANSWERS: string } => {
+): { INPUT: string; SESSIONS: string; PARTS: string; ANSWERS: string } => {
   const root = folder(world);
   answers.forEach((given, index) => {
     const attempts = typeof given === 'string' ? [given] : (given ?? []);
     attempts.forEach((text, attempt) => writeFileSync(join(root, `${index + 1}-${attempt + 1}.json`), text));
   });
-  return { PARTS: JSON.stringify(answers.map((_, index) => index + 1)), ANSWERS: root };
+  return {
+    INPUT: 'success',
+    SESSIONS: answers.includes(null) ? 'failure' : 'success',
+    PARTS: JSON.stringify(answers.map((_, index) => index + 1)),
+    ANSWERS: root,
+  };
 };
 
 const finding = (rank: number, description = `Finding number ${rank}. `.repeat(8).trim()) => ({
@@ -314,6 +320,32 @@ When(
       outputs: '',
     };
     this.state['line'] = text;
+  },
+);
+/** What a reader sees of a text: each character, and whether it is in a code span. */
+const CUT_LINES = `
+import runpy, sys
+from itertools import product
+cut = runpy.run_path(sys.argv[1])["pieces"]
+def shown(text):
+    return [(char, rank % 2) for rank, span in enumerate(text.split("\`")) for char in span]
+some = ("\`a\`", "\`bcd\`", "\`efghij\`", "x", " yz ", "uvwxyz")
+cuts = 0
+for line in ("".join(parts) for count in range(1, 5) for parts in product(some, repeat=count)):
+    for room in range(3, 10) if "\`\`" not in line else ():
+        pieces = list(cut(line, room))
+        whole = all(one.count("\`") % 2 == 0 and "\`\`" not in one and 0 < len(one) <= room for one in pieces)
+        if not whole or [one for piece in pieces for one in shown(piece)] != shown(line):
+            sys.exit(f"{line} in {room}: {pieces}")
+        cuts += len(pieces) > 1
+print(cuts)
+`;
+Then(
+  'every line of up to four code spans and words is cut into pieces that hold whole spans, and loses nothing',
+  function () {
+    const ran = spawnSync('python3', ['-I', '-c', CUT_LINES, join(ROOT, SECURITY)], { encoding: 'utf8' });
+    assert.equal(ran.stderr, '');
+    assert.ok(Number(ran.stdout) > 1_000, `${ran.stdout} lines were cut`);
   },
 );
 Then('the comments hold the line, whole', function () {

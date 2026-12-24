@@ -206,10 +206,31 @@ const PULLS: Record<string, PullCase> = {
     env: HEAD_FILES,
   },
   'names a file with a terminal control byte': { base: {}, head: { 'a\u001b[1m.ts': 'x\n' } },
+  'keeps a terminal control byte beside a line it changes': {
+    base: { 'a.ts': `x\u001b[2Jy\n${lines(2, 'a line')}` },
+    head: { 'a.ts': `x\u001b[2Jy\n${lines(2, 'another line')}` },
+  },
+  'takes a terminal control byte out of a line': {
+    base: { 'a.ts': `x\u001b[2Jy\u009bz\n${lines(40, 'a line')}` },
+    head: { 'a.ts': `xyz\n${lines(40, 'a line')}` },
+    env: HEAD_FILES,
+  },
+  'changes a line far under one that holds a terminal control byte, and takes it out': {
+    base: { 'a.ts': `x\u001b[2Jy\n${lines(40, '  a line')}one\n` },
+    head: { 'a.ts': `xy\n${lines(40, '  a line')}two\n` },
+    env: HEAD_FILES,
+  },
+  'takes the NUL and the terminal control bytes out of a script': {
+    base: { 'a.sh': '\0\u001b[0m\n' },
+    head: { 'a.sh': 'run evil\n' },
+    env: HEAD_FILES,
+  },
+  'removes a script with a terminal control byte': { base: { 'a.sh': 'run \u001b[8mevil\n' }, head: {} },
   'renames a file whose name held a terminal control byte': {
     base: { 'a\u001b[1m.ts': lines(40, 'a line') },
     head: { 'a.ts': lines(40, 'a line') },
     renamed: { 'a.ts': 'a\u001b[1m.ts' },
+    env: HEAD_FILES,
   },
   'has files GitHub fails to list': { base: ONE, head: TWO, ghFails: true },
   'has a head its repository has lost': { base: ONE, head: TWO, headGone: true },
@@ -559,6 +580,16 @@ Then(
     assertNoted(written(this), path, note, line);
   },
 );
+Then(
+  'no file of the input holds a terminal control byte, and the diff holds {string}',
+  function (text: string) {
+    const input = written(this);
+    for (const file of everyFile(input))
+      // eslint-disable-next-line no-control-regex -- the bytes that act on a terminal are what is looked for
+      assert.doesNotMatch(read(input, file), /[\u0000\u001b\u0080-\u009f]/, file);
+    assert.ok(read(input, 'pr.diff').includes(text), read(input, 'pr.diff'));
+  },
+);
 Then('git is called as many times for it as for the pull request that {string}', function (other: string) {
   const calls = (input: Written): number => gitCalls(input.server).length;
   assert.equal(calls(written(this)), calls(writeInput(this, other)));
@@ -673,6 +704,22 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
       'found[rank] = (lambda same, _: same)(found[rank], ',
     ],
     check: (input) => assertNoted(input, 'a.png', IMAGE, BINARY('a.png')),
+  },
+  'that refuses a control byte whichever way it goes': {
+    change: [SHOWN, 'if line[:1] in ("+", " ") else', 'if True else'],
+    check: (input) => assertSaid(input, 'complete', 1),
+  },
+  'that gives a control byte that is kept as if it were taken out': {
+    change: [SHOWN, 'if line[:1] in ("+", " ") else', 'if False else'],
+    check: (input) => assertSaid(input, ESCAPES, 0),
+  },
+  'that refuses a name the pull request takes away': {
+    change: [
+      INPUT,
+      '[change.path for change in changes if change.status != "D"]',
+      '[name for change in changes for name in (change.path, change.was)]',
+    ],
+    check: (input) => assertSaid(input, 'complete', 1),
   },
   'that leaves a NUL byte in the diff': {
     change: [SHOWN, '.replace(NUL, SEEN_NUL)', ''],

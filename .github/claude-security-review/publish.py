@@ -11,10 +11,11 @@ needs for the whole answer (docs/design/journal/429.md).
 
   publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
   publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
-                       (.github/claude/answer.py), then PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
-                       comments with gh. A part whose JSON is refused, or that has none, is named, and the findings of
-                       the others are posted; when every one is refused, a fixed notice is. The reason goes to
-                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
+                       (.github/claude/answer.py), then PR, INPUT, how the job that writes the input ended,
+                       INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose JSON is
+                       refused, or that has none, is named, and the findings of the others are posted; when every one is
+                       refused, or none was given, a fixed notice is. The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2
+                       when PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -45,6 +46,12 @@ HEADER = "### Claude security review\n\nAdvisory: these findings block no merge 
 REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
+)
+# Every session failed, or was skipped, or the input could not be written: the job `publish` still runs, with nothing
+# to validate.
+NO_ANSWER = (
+    "### Claude security review\n\nNo answer of the review reached this job, "
+    "so this pull request has no security review.\n"
 )
 # The comment of a pull request the writer of the input refused (terminal control characters, docs/design/journal/
 # 232.md): no model ran and nothing of the pull request is quoted.
@@ -143,11 +150,18 @@ def parse(raw: str) -> list[dict[str, Any]]:
     return data["findings"]
 
 
+class NoAnswer(Exception):
+    """No session handed an answer over, or there was nothing for them to read."""
+
+
 def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
     """The findings about the parts of the pull request, in order, and the places of the parts without an answer. What
     an attempt before found stays: the session of this one was not told of it."""
     found, unread = [], []
-    for where, attempts in answers(env):
+    given = answers(env)
+    if not any(raw.strip() for _, attempts in given for raw in attempts):
+        raise NoAnswer()
+    for where, attempts in given:
         refused = None
         for raw in attempts:
             try:
@@ -158,7 +172,7 @@ def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
         if refused is not None:
             summary(f"The output of the review was refused{where and f' for {where}'}: `{refused}`.")
             unread.append(where)
-    if len(unread) == len(answers(env)):
+    if len(unread) == len(given):
         raise Refused("no part of the pull request has an answer")
     return found, unread
 
@@ -187,16 +201,13 @@ def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[s
 
 
 def pieces(line: str, room: int) -> Iterator[str]:
-    """A line, in pieces of at most `room` characters. A code span is closed where it is cut and opened again after, and
-    no cut leaves two backticks side by side, which Markdown reads as another span. Outside a span, the cut comes after
-    the last one, or at `room` where there is none."""
+    """A line, in pieces of at most `room` characters, three or more. A code span is closed where it is cut and opened
+    again after, and no cut leaves two backticks side by side, which Markdown reads as another span."""
     while len(line) > room:
-        at = room - 1
-        while "`" in line[at - 1 : at + 1]:
-            at -= 1
-        inside = "`" if line.count("`", 0, at) % 2 else ""
-        if not inside:
-            at = line.rfind("`", 0, at) + 1 or room
+        for at in range(room, 0, -1):
+            inside = "`" if line.count("`", 0, at) % 2 else ""
+            if not inside or (at < room and "`" not in line[at - 1 : at + 1]):
+                break
         yield line[:at] + inside
         line = inside + line[at:]
     yield line
@@ -304,9 +315,15 @@ def main(argv: list[str]) -> int:
         if os.environ.get("INPUT_REFUSED") == "true":
             summary("review input refused: the pull request carries terminal control bytes")
             return post(REFUSED_INPUT)
+        run_url = os.environ.get("RUN_URL", "")
         try:
+            if os.environ.get("INPUT") != "success":
+                raise NoAnswer()
             found, unread = findings_of(os.environ)
-            text = render(found, os.environ.get("RUN_URL", ""), unread)
+            text = render(found, run_url, unread)
+        except NoAnswer:
+            summary("No answer of the review reached this job.")
+            return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))
         except Refused as error:
             summary(f"The review was not published: `{error}`.")
             return post(REFUSED)

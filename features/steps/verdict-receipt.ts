@@ -506,6 +506,7 @@ function assertFieldsStep(yaml: string): void {
     if: "steps.publish.outputs.verdict != ''",
     'timeout-minutes': 2,
     env: {
+      SESSIONS: '${{ needs.review.result }}',
       PARTS: '${{ needs.input.outputs.parts }}',
       ANSWERS: '${{ runner.temp }}/model-answer',
       VERDICT: '${{ steps.publish.outputs.verdict }}',
@@ -615,8 +616,8 @@ const FIELDS_BREAKS: Record<string, (yaml: string) => string> = {
     `${FIELDS_STEP}        id: fields\n        if: always()\n`,
   ),
   'runs without a time limit': swap(
-    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          PARTS:',
-    '        continue-on-error: true\n        env:\n          PARTS:',
+    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          SESSIONS:',
+    '        continue-on-error: true\n        env:\n          SESSIONS:',
   ),
 };
 

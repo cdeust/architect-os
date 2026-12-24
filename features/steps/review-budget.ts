@@ -428,26 +428,48 @@ Then('no workflow, script or review file names the label claude-rereview', funct
 
 /**
  * One review admission at a time per head branch of a repository, never cancelled: two requests of one head whose runs
- * would overlap are run one after the other, so the second finds the review of the first and calls no model. The key
+ * would overlap are run one after the other, so the second finds the review of the first and calls no model. `queue: max`
+ * keeps all that wait: without it GitHub keeps the last one alone, and cancels a review that no other replaces. The key
  * holds the repository of the head, which a fork cannot choose: a fork's branch of the same name waits in its own group
  * and cannot push a waiting review of this repository out of the queue (journal §232).
  */
+function assertQueue(file: string, text: string): void {
+  const head = 'github.event.workflow_run.head_';
+  assert.deepEqual(
+    (parse(text) as { concurrency: unknown }).concurrency,
+    {
+      group: `${file.replace('.yml', '')}-\${{ ${head}repository.full_name }}-\${{ ${head}branch }}`,
+      queue: 'max',
+      'cancel-in-progress': false,
+    },
+    file,
+  );
+}
+const reviewText = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
 Then('the reviews of one head branch wait for each other, and none is cancelled', function () {
-  for (const [file, group] of [
-    [
-      REVIEW,
-      'claude-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
-    ],
-    [
-      SECURITY,
-      'claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
-    ],
-  ] as const) {
-    const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
-      concurrency: unknown;
-    };
-    assert.deepEqual(doc.concurrency, { group, 'cancel-in-progress': false }, file);
-  }
+  for (const file of [REVIEW, SECURITY]) assertQueue(file, reviewText(file));
+});
+const QUEUE_BREAKS: Record<string, [from: string, to: string]> = {
+  'cancels a review that waits': ['  queue: max\n', ''],
+  'cancels the review that runs': ['  cancel-in-progress: false\n', '  cancel-in-progress: true\n'],
+  'lets a fork wait in the group of a branch': [
+    '-${{ github.event.workflow_run.head_repository.full_name }}-',
+    '-',
+  ],
+};
+Then('a copy of {word} that {} is refused', function (file: string, kind: string) {
+  const change = QUEUE_BREAKS[kind];
+  assert.ok(change !== undefined, `no copy named "${kind}"`);
+  const text = reviewText(file);
+  assert.ok(text.includes(change[0]), `${file} no longer has: ${change[0]}`);
+  assert.throws(
+    () =>
+      assertQueue(
+        file,
+        text.replace(change[0], () => change[1]),
+      ),
+    assert.AssertionError,
+  );
 });
 
 /**

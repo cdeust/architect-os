@@ -145,6 +145,15 @@ Feature: The Claude security review
   Scenario: the publisher of the security review says that an input was refused, and posts no finding
     Then the publisher posts the fixed refusal of an input that carries terminal control bytes, and no finding
 
+  Scenario Outline: the publisher says that there is no security review when <situation>
+    Then the publisher posts that there is no security review when "<situation>"
+
+    Examples:
+      | situation                           |
+      | the session ended without an answer |
+      | the input could not be written      |
+      | the job of the input got no machine |
+
   Scenario: the publisher posts nothing for a pull request number that is not a number
     Then the publisher posts nothing for a pull request number that is not a number
 
