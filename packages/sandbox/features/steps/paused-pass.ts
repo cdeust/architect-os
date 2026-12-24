@@ -501,6 +501,14 @@ Given(
 Then('it replayed {string} {int} time', function (name: string, times: number) {
   assert.equal(paused(this).started.filter((one) => one === name).length, times);
 });
+When('what the invented inputs gave is lost, and the next session invents others', function () {
+  const p = paused(this);
+  const { machine, gives } = p;
+  const { inputs, open } = answerOf(p, 'fresh', '') as { inputs: { input: { title: string } }[]; open: [] };
+  const other = inputs.map((one) => ({ ...one, input: { ...one.input, title: `other ${one.input.title}` } }));
+  gives.set('fresh', { inputs: other, open });
+  rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.fresh.json'));
+});
 When('what the build gave is lost', function () {
   const { machine } = paused(this);
   rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.build.json'));
@@ -658,6 +666,22 @@ Then('the worktree keeps no work of a paused pass', function () {
   assert.equal(heldWork(paused(this).machine), '');
 });
 
+Then('its summary says what each part cost, and that nothing was cut', function () {
+  const { ended, machine, launches } = paused(this);
+  const { cut, costUsd, scouts, freshInputs } = JSON.parse(ended!.stdout) as {
+    cut?: number;
+    costUsd: number;
+    scouts: Record<string, { costUsd: number; costByModel: unknown }>;
+    freshInputs: { costUsd: number; costByModel: unknown };
+  };
+  assert.deepEqual([cut, costUsd], [undefined, 1.5]);
+  const cost = (part?: { costUsd: number; costByModel: unknown }) => [part?.costUsd, part?.costByModel];
+  assert.deepEqual(cost(scouts['map']), [0.25, { 'claude-haiku-5-5': 0.25 }]);
+  assert.deepEqual(cost(freshInputs), [0.25, { 'claude-opus-5-5': 0.25 }]);
+  const kept = join(statesOf(machine), `r${launches}`, PASS, 'fresh.inputs.json');
+  assert.deepEqual((JSON.parse(readFileSync(kept, 'utf8')) as { open: unknown }).open, []);
+});
+
 Then(
   'its summary counts {int} cut session, and {float} dollars more than its other sessions',
   function (count: number, more: number) {
@@ -727,6 +751,8 @@ Then(
 interface Asked {
   answers: PromiseSettledResult<unknown>[];
   given: number[];
+  /** What the caller of a session heard of its stream. */
+  heard?: string;
 }
 const asks = (world: SandboxWorld) => stored<Asked>(world, 'pausedAsks');
 const sayings = ({ answers }: Asked): (string | undefined)[] =>
@@ -815,7 +841,9 @@ async function askOne(
   );
   asked.answers = await Promise.allSettled([
     kind === 'session'
-      ? played.session('review.json', [], '', limit, () => undefined)
+      ? played.session('review.json', [], '', limit, (chunk) => {
+          asked.heard = `${asked.heard ?? ''}${Buffer.from(chunk).toString()}`;
+        })
       : played.check(['unit'], limit),
   ]);
 }
@@ -882,6 +910,15 @@ Then(/^it failed with (?:the refusal of its sandbox|that fault)$/, function () {
 Then('it had {int} seconds', function (seconds: number) {
   const asked = asks(this);
   assert.deepEqual([asked.given, sayings(asked)], [[seconds], [undefined]]);
+});
+
+Then('its caller heard its whole stream as it came', function () {
+  assert.equal(asks(this).heard, stream('claude-opus-5-5', answered, 0.25));
+});
+
+Then('it had {int} seconds, and paused with STEP_TIME_SPENT', function (seconds: number) {
+  const asked = asks(this);
+  assert.deepEqual([asked.given, sayings(asked)], [[seconds], ['STEP_TIME_SPENT']]);
 });
 
 Then('it paused with STEP_TIME_SPENT', function () {

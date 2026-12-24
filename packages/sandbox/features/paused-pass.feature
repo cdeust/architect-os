@@ -83,6 +83,11 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
       And the pass is launched again
       Then its summary counts 1 cut session, and 0.75 dollars more than its other sessions
 
+    Scenario: the summary of a pass that never waited says what each part cost, and counts no cut session
+      When the pass is launched
+      Then it exits 0, published and committed
+      And its summary says what each part cost, and that nothing was cut
+
     Scenario: the time a scout spent before the pause is taken from its limit
       Given the scout "map" answers by pages, and its second session meets the limit of the account
       When the pass is launched
@@ -171,6 +176,23 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
       And the pass is launched again
       Then it exits 2 with "PASS_WORK_CHANGED", and nothing is published or committed
       And it started nothing
+
+    Scenario: an input that another session invents is played, though one of its number was before the pause
+      Given the provider answers the session "review.security" with the limit of the account
+      When the pass is launched
+      And what the invented inputs gave is lost, and the next session invents others
+      And the pass is launched again
+      Then it exits 0, published and committed
+      And it started "fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
+
+    Scenario: a scenario that a review cites again is replayed on a work that changed
+      Given one review at a time, and "review.quality" cites "features/cited.feature:3", which fails when it is replayed
+      And the provider answers the session "review.security" with the limit of the account
+      When the pass is launched
+      And someone changes "src/done.ts" in the work set aside, and in what the state of the step says of it
+      And the pass is launched again
+      Then it exits 1, published and committed
+      And it started "check.unit check.lint fresh valid-1 fresh-1 valid-2 fresh-2 review.quality cited.feature:3 review.security"
 
     Scenario: a build that runs again has its work judged again, were it the same to the byte
       Given the provider answers the session "review.quality" with the limit of the account
@@ -295,6 +317,19 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
         | check   | 60    | 61.5  | it had 60 seconds               |
         | check   | 60    | 59.9  | it had 59 seconds               |
         | check   | 60    | 0.9   | it paused with STEP_TIME_SPENT  |
+
+    Scenario Outline: a <kind> that the end of the machine stopped before its own limit is a pause
+      When a <kind> asks for 60 seconds on a machine taken back in 30 seconds, and is stopped at its limit
+      Then it had 30 seconds, and paused with STEP_TIME_SPENT
+
+      Examples:
+        | kind    |
+        | session |
+        | check   |
+
+    Scenario: what a session says reaches its caller as it says it
+      When a session asks for 60 seconds on a machine taken back in 60 seconds, and is stopped at its limit
+      Then its caller heard its whole stream as it came
 
     Scenario Outline: a <kind> stopped at its own limit is not a pause
       When a <kind> asks for 60 seconds on a machine taken back in 60 seconds, and is stopped at its limit

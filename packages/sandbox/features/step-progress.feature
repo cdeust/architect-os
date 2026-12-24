@@ -138,6 +138,21 @@ Feature: A Step says what it plays while it runs
         review quality passed, 0 s
         """
 
+    Scenario: a review whose answer is kept says that it started, for the scenario it cites is replayed now
+      Given one review at a time, and "review.quality" cites "features/cited.feature:3", which fails when it is replayed
+      And the machine is taken back during "cited.feature:3"
+      When the pass is launched
+      And the pass is launched again
+      Then it exits 1, published and committed
+      And its last lines are:
+        """
+        fresh input fresh-2 kept from before the pause
+        review quality started
+        review quality refused, 0 s
+        review security started
+        review security passed, 0 s
+        """
+
   Rule: a part is said once, whatever it does
 
     Scenario: a part that starts twice has one line of start, and its time to the nearest second

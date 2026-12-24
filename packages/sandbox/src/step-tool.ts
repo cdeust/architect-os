@@ -551,8 +551,8 @@ async function playCheck(
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   fresh?: { readonly folder: string; readonly command: readonly string[]; readonly text: string },
 ): Promise<CheckReport> {
-  const asked = fresh === undefined ? [config.command] : [fresh.command, fresh.text];
-  const given = [outputs.judged(), ...asked];
+  // La commande d'un contrôle est celle du fichier d'étape, que l'identité de la passe tient : elle ne change pas ici.
+  const given = [outputs.judged(), fresh?.command, fresh?.text];
   const report = await once(outputs.journal, `${kind}.${config.name}`, given, checkReportSchema, () => {
     start();
     return runCheck(deps.check, deps.now, config, fresh?.folder);
