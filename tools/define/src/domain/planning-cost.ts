@@ -2,7 +2,7 @@ import { usageModelId, type ApiPricing } from '@architect-os/contracts';
 
 /** The estimate of what the answers of a planning would cost at the public API price: never an invoice. */
 export interface PlanningCost {
-  /** USD with every cache write priced as a 5-minute write, then as a 1-hour write: the record does not say which. */
+  /** USD; they differ where an answer does not say how long the cache holds a write: 5 minutes, then an hour. */
   readonly low: number;
   readonly high: number;
   /** The lines read: one per answer of the API. */
@@ -18,6 +18,8 @@ const TOKENS = [
   'output_tokens',
   'cache_read_input_tokens',
   'cache_creation_input_tokens',
+  'ephemeral_5m_input_tokens',
+  'ephemeral_1h_input_tokens',
 ] as const;
 
 /** A count of tokens of a line, or 0 when the line holds none, or no finite count: an error answer spends none. */
@@ -38,8 +40,9 @@ function parsed(text: string): Record<string, unknown> | undefined {
 }
 
 /**
- * Prices each answer on its own, from its model's columns: input, output, cache reads, and cache writes at the
- * 5-minute and at the 1-hour price. An answer that spent no token costs nothing whatever its model.
+ * Prices each answer on its own, from its model's columns: input, output, cache reads, and each cache write at the price
+ * of its duration. What an answer wrote without its duration is priced at both. An answer that spent no token costs
+ * nothing whatever its model.
  */
 export function planningCost(lines: readonly string[], pricing: ApiPricing): PlanningCost {
   let low = 0;
@@ -62,13 +65,17 @@ export function planningCost(lines: readonly string[], pricing: ApiPricing): Pla
       unpriced.set(model, (unpriced.get(model) ?? 0) + 1);
       continue;
     }
+    const minutes = count(line, 'ephemeral_5m_input_tokens');
+    const hour = count(line, 'ephemeral_1h_input_tokens');
     const fixed =
       count(line, 'input_tokens') * price.input +
       count(line, 'output_tokens') * price.output +
-      count(line, 'cache_read_input_tokens') * price.cache_read;
-    const written = count(line, 'cache_creation_input_tokens');
-    low += (fixed + written * price.cache_write_5m) / 1e6;
-    high += (fixed + written * price.cache_write_1h) / 1e6;
+      count(line, 'cache_read_input_tokens') * price.cache_read +
+      minutes * price.cache_write_5m +
+      hour * price.cache_write_1h;
+    const unsaid = Math.max(0, count(line, 'cache_creation_input_tokens') - minutes - hour);
+    low += (fixed + unsaid * price.cache_write_5m) / 1e6;
+    high += (fixed + unsaid * price.cache_write_1h) / 1e6;
   }
   return { low, high, answers: lines.length, unpriced: Object.fromEntries(unpriced), unreadable };
 }

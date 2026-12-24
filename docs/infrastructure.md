@@ -16,6 +16,7 @@ Rule: no secret ever enters a worker. The worker is given `ANTHROPIC_BASE_URL` p
   - `0003_runs_immutable.sql`: a trigger refuses any update of a completed run (SQLSTATE 55000, reported as `INVALID_OPERATION`).
   - `0011_steps_artifact_size.sql`: a Step artifact is as large as a file GitHub accepts, 100 MiB.
   - `0012_paged_reads.sql`: `CREATE EXTENSION pg_trgm`, and the indexes of the reads by pages.
+  - `0013_usage_cache_durations.sql`: in `usage_records`, the two parts of a cache write, for five minutes and for an hour, which have two prices ([§444](design/journal/444.md)). A record made before holds neither.
 - Never edit an applied migration: add a new numbered file.
 - Operations: `data/sql/<op>.sql`, listed in `data/sql/operations.json` with their parameters (the SQL of each writes exactly the tables its operation declares in `DATA_OPS.writes`, and reads exactly those of `DATA_OPS.reads`), the SQLSTATEs that mean a named failure (23503, an unknown run or Step: `NOT_FOUND`; 23505, a row already there, such as a Step reserved twice or an artifact recorded twice: `INVALID_OPERATION`; 55000, a change refused by a trigger: `INVALID_OPERATION`) and the shape of the answer. The data image ships `sql/` and `migrations/` (the root Dockerfile copies `data/`).
 - Without `DATABASE_URL`, `data` starts with the in-memory store (non-persistent, development only).

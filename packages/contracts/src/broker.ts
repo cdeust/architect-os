@@ -42,5 +42,7 @@ export const UsageRecordSchema = z.strictObject({
   output_tokens: Tokens.optional(),
   cache_read_input_tokens: Tokens.optional(),
   cache_creation_input_tokens: Tokens.optional(),
+  ephemeral_5m_input_tokens: Tokens.optional(),
+  ephemeral_1h_input_tokens: Tokens.optional(),
 });
 export type BrokerUsageRecord = z.infer<typeof UsageRecordSchema>;

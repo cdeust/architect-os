@@ -18,17 +18,14 @@ import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
-import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { hostBilling, startAuthProxy, type AuthProxy, type AuthProxyOptions } from '@architect-os/sandbox';
 import { unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
 import type { CostLedger } from '../../src/domain/cost-ledger.js';
-import type { UsageMeter } from '../../src/domain/usage-meter.js';
-import { journalUsageMeter } from '../../src/infrastructure/journal-usage-meter.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
@@ -52,7 +49,7 @@ const COST =
 
 /** The line of a run whose cost the host could not read: named, after the outcome, which it does not change. */
 const UNAVAILABLE =
-  'architect-os plan:spec: estimated cost unavailable (PLAN_COST_UNAVAILABLE): the usage or cost journal could not be read\n';
+  'architect-os plan:spec: estimated cost unavailable (PLAN_COST_UNAVAILABLE): the cost journal could not be read\n';
 
 /** The standard error before the cost line, which a run Spec started must end with. */
 function costOff(stderr: string): string {
@@ -61,11 +58,10 @@ function costOff(stderr: string): string {
   return stderr.slice(0, line.index);
 }
 
-/** A line of the usage journal whose model would write to the terminal: an escape, a bell, a forged outcome line. */
+/** A usage line whose model would write to the terminal: an escape, a bell, a forged outcome line. */
 const HOSTILE = '{"model":"\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake","input_tokens":1}';
 
-/** Lines of the proxy's usage journal: one before the run, two the run's answers append (one of an unpriced model). */
-const BEFORE = '{"status":200,"model":"claude-opus-5-5","input_tokens":1000000,"output_tokens":0}';
+/** The lines of two answers of a run, one of an unpriced model. */
 const DURING = [
   '{"status":200,"model":"claude-fable-5-2","input_tokens":4,"output_tokens":256,"cache_read_input_tokens":1874,"cache_creation_input_tokens":464}',
   '{"status":200,"model":"claude-haiku-5-5","input_tokens":10,"output_tokens":10}',
@@ -110,21 +106,25 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const err: string[] = [];
   const limits: number[] = [];
   const recorded = recordedAnswers([], 'subscription');
-  const usage = recordedUsage([BEFORE]);
+  const given: string[] = [];
   // One ledger per scenario: the commands of one planning add to it, as its start and resumes do.
   const ledger = (world.state['cost ledger'] ??= recordedCosts()) as CostLedger;
   // The ledger the entry gives: a journal in the private folder of the session, under the runtime root.
-  const ledgerOf = (session: string): CostLedger =>
-    world.state['cost in the runtime'] === true
+  const ledgerOf = (session: string): CostLedger => {
+    if (world.state['ledger fails'] === true) throw Error('the cost journal is not private');
+    return world.state['cost in the runtime'] === true
       ? journalCostLedger(new StateJournal(ctx.root, `\${state}/spec-planning/${session}/cost.jsonl`))
       : ledger;
-  // The answers of a run append to the usage journal while it runs: the stand-in asks for an account first.
+  };
+  // The answers of a run are given while it runs: the stand-in asks for an account first.
   const answers = Object.assign(Object.create(recorded) as typeof recorded, {
     async authorize(...args: Parameters<typeof recorded.authorize>) {
-      if (world.state['usage during run']) for (const line of DURING) usage.append(line);
-      if (world.state['usage during run'] === 'hostile') usage.append(HOSTILE);
-      for (const line of (world.state['refused lines'] as string[] | undefined) ?? []) usage.append(line);
-      await (world.state['during run'] as (() => Promise<void>) | undefined)?.();
+      if (world.state['usage during run']) given.push(...DURING);
+      if (world.state['usage during run'] === 'hostile') given.push(HOSTILE);
+      given.push(...((world.state['refused lines'] as string[] | undefined) ?? []));
+      await (world.state['during run'] as ((take: (line: string) => void) => Promise<void>) | undefined)?.(
+        (line) => given.push(line),
+      );
       return recorded.authorize(...args);
     },
   });
@@ -145,13 +145,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
         return answers;
       },
-      world.state['meter fails'] === true
-        ? {
-            begin() {
-              throw Error('the usage journal is not private');
-            },
-          }
-        : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
+      given,
       loadPricing(),
       ledgerOf,
     );
@@ -468,7 +462,7 @@ async function intentRun(world: World, variant: string) {
         stderr,
       },
       () => answers,
-      recordedUsage(),
+      [],
       loadPricing(),
       () => recordedCosts(),
     );
@@ -535,12 +529,12 @@ Then(
   },
 );
 
-Given('the answers of the run append to the usage journal while it runs', function (this: World) {
+Given('the run is given two answers, one of a model without a price', function (this: World) {
   this.state['usage during run'] = true;
 });
 
-Given('the usage journal cannot be read', function (this: World) {
-  this.state['meter fails'] = true;
+Given('the cost journal cannot be kept', function (this: World) {
+  this.state['ledger fails'] = true;
 });
 
 Then(
@@ -635,7 +629,7 @@ const CREDIT_REFUSAL =
   '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011CSHoEeqs5C35K2UUqR7Fy"}';
 
 Given(
-  'the account refuses for credit every answer of the run, behind a real auth proxy whose usage journal plan:spec reads',
+  'the account refuses for credit every answer, of the run and of another command on the same runtime root, behind the real auth proxy of each',
   async function (this: World) {
     const ctx = this.state['runtime fixture'] as { root: string };
     mkdirSync(join(ctx.root, 'state'), { recursive: true, mode: 0o700 });
@@ -650,9 +644,10 @@ Given(
       });
     });
     await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
-    // The journal the entry reads (`usageJournal` of spec.json), under the runtime root of the run.
+    // The one journal of the runtime root, which the proxy of every session on it appends to.
     const journal = new StateJournal(ctx.root, '${state}/usage.jsonl');
-    const proxy = await startAuthProxy({
+    let take: ((line: string) => void) | undefined;
+    const options: AuthProxyOptions = {
       upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
       routes: ['^/v1/messages$'],
       betas: [],
@@ -661,13 +656,16 @@ Given(
       sessionToken: 'session-token',
       credential: async () => ({ accessToken: 'host-key' }),
       usageLog: journal,
-    });
+    };
+    const own = await startAuthProxy({ ...options, onAnswer: (line) => take!(line) });
+    const other = await startAuthProxy(options);
     this.cleanups.push(() => {
-      void proxy.close();
+      void own.close();
+      void other.close();
       upstream.close();
     });
-    // One answer of a session of the run: a request of 4 tokens, as the client of the session sends it.
-    this.state['during run'] = () =>
+    // One answer of a session: a request of 4 tokens, as its client sends it.
+    const ask = (proxy: AuthProxy) =>
       new Promise<void>((done, fail) => {
         const sent = request(
           {
@@ -687,7 +685,11 @@ Given(
           '{"model":"claude-opus-5-5","max_tokens":4,"messages":[{"role":"user","content":"SECRET-PROMPT"}]}',
         );
       });
-    this.state['meter'] = journalUsageMeter(journal);
+    this.state['during run'] = async (given: (line: string) => void) => {
+      take = given;
+      await ask(other);
+      await ask(own);
+    };
     this.state['usage journal'] = journal;
   },
 );
@@ -705,8 +707,12 @@ Then('the standard error names no refused answer', function (this: World) {
   assert.ok(!ran(this).stderr.includes('refused; the last:'), ran(this).stderr);
 });
 
-Then('the usage journal of the run holds neither the prompt nor a key', function (this: World) {
-  const text = String((this.state['usage journal'] as StateJournal).read());
-  for (const secret of ['SECRET-PROMPT', 'host-key', 'session-token'])
-    assert.ok(!text.includes(secret), secret);
-});
+Then(
+  'the usage journal of the root holds both answers, and neither the prompt nor a key',
+  function (this: World) {
+    const text = String((this.state['usage journal'] as StateJournal).read());
+    assert.equal(text.split('\n').length, 3, text);
+    for (const secret of ['SECRET-PROMPT', 'host-key', 'session-token'])
+      assert.ok(!text.includes(secret), secret);
+  },
+);

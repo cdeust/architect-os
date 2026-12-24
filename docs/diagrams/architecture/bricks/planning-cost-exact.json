@@ -2,11 +2,15 @@
   "anchor": "reflect",
   "slot": 10,
   "title": "The exact cost of a planning",
-  "status": "next",
-  "text": "Since \u00a7283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.",
+  "status": "ready",
+  "text": "Each cache write at the price of its duration, and only the answers of the command's own sessions: one figure, whatever else runs beside it.",
   "practice": {
     "name": "Closing the loop",
     "pages": "p. 48-50"
   },
-  "roadmap": ["The exact cost of a planning"]
+  "evidence": [
+    "tools/define/features/planning-cost.feature",
+    "tools/define/features/plan-spec.feature",
+    "packages/sandbox/features/usage-reader.feature"
+  ]
 }

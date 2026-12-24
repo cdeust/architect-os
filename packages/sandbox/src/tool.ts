@@ -50,16 +50,6 @@ export const ToolSchema = z.strictObject({
 export type Tool = z.infer<typeof ToolSchema>;
 
 export const parseTool = (raw: unknown): Tool => ToolSchema.parse(raw);
-/**
- * The journal the authentication proxy of a tool file appends a line to for each answer, at the path its tool file
- * names, the one source of that path (docs/design/journal/283.md).
- */
-export const usageJournal = (tool: ToolFile, runtimeRoot: string | undefined): StateJournal =>
-  new StateJournal(
-    runtimeRoot,
-    // The package root, whether this module runs from its source or from its build.
-    loadTool(join(PKG, tool)).authProxy.usageLog,
-  );
 
 export const loadTool = (file: string): Tool =>
   // Stryker disable next-line StringLiteral: équivalent: sans encodage, JSON.parse lit le Buffer comme sa chaîne UTF-8.

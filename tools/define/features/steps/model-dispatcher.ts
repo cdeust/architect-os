@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
 import { loadTool, startAuthProxy } from '@architect-os/sandbox';
-import { codeToolSession, type StepSession } from '@architect-os/sandbox/step-tool';
+import { codeToolSession, metered, type StepSession } from '@architect-os/sandbox/step-tool';
 import type { ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
 import { claudeSessions } from '../../src/infrastructure/claude-sessions.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
@@ -362,9 +362,11 @@ Given(
         },
       }),
     });
-    const make = claudeSessions(codeToolSession(dependencies), 'api-key');
+    const told: string[] = [];
+    const sessions = codeToolSession(metered(dependencies, (line) => told.push(line)));
+    const make = claudeSessions(sessions, 'api-key');
     this.state['dispatcher'] = { make, dispatcher: make(600), calls: [] } satisfies Fixture;
-    this.state['real session'] = { keys, statuses, stderr: () => stderr, root };
+    this.state['real session'] = { keys, statuses, stderr: () => stderr, root, told };
   },
 );
 
@@ -394,4 +396,9 @@ Then('the usage journal of its session holds neither the prompt nor a key', func
   for (const secret of ['host-credential', 'session-token-of-the-dispatcher', 'Write the plan as JSON.'])
     assert.ok(!text.includes(secret), 'the usage journal holds a secret or the prompt');
   assert.equal(text.trim().split('\n').length, 1);
+});
+
+Then('the caller of the session is told the line of the journal', function (this: World) {
+  const { root, told } = this.state['real session'] as { root: string; told: string[] };
+  assert.equal(`${told.join('\n')}\n`, readFileSync(join(root, 'state', 'usage.jsonl'), 'utf8'));
 });

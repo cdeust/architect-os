@@ -32,14 +32,20 @@ const REWRITES: Record<string, (source: string) => string> = {
   'add the unknown field cache': editTable((t) => void (t.statements[0]!['cache'] = true)),
   'point the first statement at nope.sql': editTable((t) => void (t.statements[0]!['file'] = 'nope.sql')),
   'replace the content by an opening brace': () => '{',
+  ...Object.fromEntries(
+    ['5m_tokens', 'tokens:text', 'input-tokens'].map((name) => [
+      `name the first parameter ${name}`,
+      editTable((t) => void ((t.statements[0]!['params'] as string[])[0] = name)),
+    ]),
+  ),
   'append a delete of the runs': (source) => `${source};\nDELETE FROM runs WHERE false`,
   'insert into runs instead': (source) => source.replace('INSERT INTO usage_records', 'INSERT INTO runs'),
   'read the runs and the tasks by a comma': (source) =>
     source.replace('FROM runs WHERE', 'FROM runs, tasks WHERE'),
   'select from the tasks too': (source) => `${source};\nSELECT 1 FROM tasks`,
   'return nothing': (source) => source.replace(/RETURNING[\s\S]*/, ''),
-  'select the 12 parameters instead': () =>
-    `SELECT ${Array.from({ length: 12 }, (_, i) => `$${i + 1}`).join(', ')} AS id`,
+  'select the 14 parameters instead': () =>
+    `SELECT ${Array.from({ length: 14 }, (_, i) => `$${i + 1}`).join(', ')} AS id`,
 };
 
 const RUN_ROW = {

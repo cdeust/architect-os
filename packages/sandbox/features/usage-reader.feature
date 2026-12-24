@@ -51,6 +51,8 @@ Feature: the usage of an answer, read as it comes (issue 333)
       | two values without a comma   | {"model":"m" "n"}                            | {}                               |
       | the names in an array        | ["model","m",{"model":"m"}]                  | {}                               |
       | a usage in an array          | {"usage":[{"input_tokens":1}]}               | {}                               |
+      | parts of no cache write      | {"usage":{"cache_creation":null}}            | {}                               |
+      | a part where a count is      | {"usage":{"ephemeral_5m_input_tokens":1}}    | {}                               |
       | an array of a name and more  | ["usage",{"input_tokens":1}]                 | {}                               |
       | an empty name first          | {"":1,"model":"m"}                           | {"model":"m"}                    |
       | two values and no container  | 1,2                                          | {}                               |
@@ -108,12 +110,12 @@ Feature: the usage of an answer, read as it comes (issue 333)
 
     Examples:
       | answer          | usage                                                                                                                                              |
-      | a JSON answer   | {"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4}                         |
-      | a stream        | {"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4}                         |
+      | a JSON answer   | {"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4,"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":3}                         |
+      | a stream        | {"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4,"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":3}                         |
 
   # expected because: « Pin it with a scenario that uses a body over the bound, generated without allocating it in full » (issue 333)
   Scenario Outline: <answer> whose text is longer than the longest string of Node gives its usage
-    Then <answer> with more text than a string of Node can hold gives '{"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4}'
+    Then <answer> with more text than a string of Node can hold gives '{"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7,"cache_read_input_tokens":5,"cache_creation_input_tokens":4,"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":3}'
 
     Examples:
       | answer        |

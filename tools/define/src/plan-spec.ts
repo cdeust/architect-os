@@ -5,7 +5,6 @@ import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
 import type { ApiPricing } from '@architect-os/contracts';
 import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { costLine, planningCost } from './domain/planning-cost.js';
-import type { UsageMeter } from './domain/usage-meter.js';
 import type { CostLedger } from './domain/cost-ledger.js';
 import { admittedSession, planningDirectory, runSpecPlanning } from './planning.js';
 import type { IntentTerminal } from './infrastructure/intent-decision.js';
@@ -26,15 +25,16 @@ const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <
  * prints an outcome that is not reviewed (a question to answer on `resume`, a plan that needs attention, a failed
  * run); exit 2 refuses by name; exit 3 is a transport or producer failure. Once the host has accepted the request and
  * its billing, whatever the outcome, the standard error ends with the cost of the answers this command was given and of
- * the planning so far, estimated at the public API price of `pricing` from the lines `meter` read and the costs `ledger`
- * keeps for the session, never an invoice; a cost the host cannot read is named, and changes no exit code
+ * the planning so far, estimated at the public API price of `pricing` from the lines of `answers` and the costs `ledger`
+ * keeps for the session, never an invoice; a total the host cannot keep is named, and changes no exit code
  * (docs/design/journal/283.md). Before it, when answers of this command were refused, a line says how many and why the
  * last was: its status, type, quoted message and request id, as the proxy recorded them (journal 284).
  */
 export async function runPlanSpec(
   proc: PlanSpecProcess,
   dispatcher: (limitSeconds: number) => ClaudeModelDispatcher,
-  meter: UsageMeter,
+  /** The usage line of each answer the sessions of this command are given, there once it is given (journal 444). */
+  answers: readonly string[],
   pricing: ApiPricing,
   ledger: (session: string) => CostLedger,
 ): Promise<number> {
@@ -78,14 +78,6 @@ export async function runPlanSpec(
     ...(request.panel_reviewer ? [request.panel_reviewer] : []),
   ];
   if (accounts.some((account) => account.billing !== host.billing)) return refuse('SPEC_BILLING_MISMATCH', 2);
-  let answered: () => readonly string[];
-  try {
-    answered = meter.begin();
-  } catch {
-    answered = () => {
-      throw Error('PLAN_COST_UNAVAILABLE');
-    };
-  }
   try {
     const outcome = await runSpecPlanning(
       proc.execPath,
@@ -115,17 +107,15 @@ export async function runPlanSpec(
     if (message.startsWith('SPEC_') || message === 'RUNTIME_ENTRY_REQUIRED') return refuse(message, 2);
     return refuse('SPEC_PLANNING_FAILED', 3);
   } finally {
+    // Why the account refused, read from the lines the proxy wrote: the session's own refusal hides it (journal 284).
+    const refused = refusalsSentence(refusalsOf(answers), 'of this command');
+    if (refused !== undefined) proc.stderr.write(`architect-os plan:spec: ${refused}\n`);
     let line: string;
     try {
-      const lines = answered();
-      // Why the account refused, read from the lines the proxy wrote: the session's own refusal hides it (journal 284).
-      const refused = refusalsSentence(refusalsOf(lines), 'of this command');
-      if (refused !== undefined) proc.stderr.write(`architect-os plan:spec: ${refused}\n`);
-      const command = planningCost(lines, pricing);
+      const command = planningCost(answers, pricing);
       line = costLine(command, ledger(name).add(command), pricing, host.billing);
     } catch {
-      line =
-        'estimated cost unavailable (PLAN_COST_UNAVAILABLE): the usage or cost journal could not be read';
+      line = 'estimated cost unavailable (PLAN_COST_UNAVAILABLE): the cost journal could not be read';
     }
     proc.stderr.write(`architect-os plan:spec: ${line}\n`);
   }

@@ -351,8 +351,8 @@ label = 19 mono
 <text x="122" y="4182" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">3 required steps after an entry point</text>
 <g transform="translate(0 4206)">
 <!-- practice closing-the-loop -->
-<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 9 ready · 3 next, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready">
-<title>Closing the loop, p. 48-51: partial, 5 of 9 ready · 3 next, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready</title>
+<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 6 of 9 ready · 2 next, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · ready; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready">
+<title>Closing the loop, p. 48-51: partial, 6 of 9 ready · 2 next, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · ready; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready</title>
 <rect x="125" y="7" width="574" height="356" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="356" rx="22" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#845b00" stroke-width="3.5"/>
@@ -372,11 +372,11 @@ label = 19 mono
 <rect x="205" y="226" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="234" y="226" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="263" y="226" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
-<rect x="292" y="226" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<rect x="321" y="226" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<rect x="292" y="226" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<rect x="321" y="226" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
 <rect x="350" y="226" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="379" y="226" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-<text x="146" y="273" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">5 of 9 ready · 3 next</text>
+<text x="146" y="273" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">6 of 9 ready · 2 next</text>
 <rect x="146" y="294" width="526" height="44" rx="10" fill="#ffffff"/>
 <text x="162" y="323" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
 <text x="256.2" y="323" data-type-role="brick-text" font-size="20" fill="#4b4038">A red scheduled run becomes an intent</text>

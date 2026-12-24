@@ -9,9 +9,6 @@ import { costLine, planningCost, type PlanningCost } from '../../src/domain/plan
 import type { CostLedger } from '../../src/domain/cost-ledger.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import type { UsageMeter } from '../../src/domain/usage-meter.js';
-import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
-import { journalUsageMeter } from '../../src/infrastructure/journal-usage-meter.js';
 import { defaultPricingPath, loadPricing } from '../../src/infrastructure/pricing.js';
 
 interface Costing {
@@ -19,10 +16,7 @@ interface Costing {
   copy?: string | Buffer;
   refused?: unknown;
   cost?: PlanningCost;
-  meter?: UsageMeter;
-  append?: (line: string) => void;
   journal?: StateJournal;
-  read?: () => readonly string[];
   root?: string;
   ledger?: CostLedger;
   totals?: PlanningCost[];
@@ -136,92 +130,6 @@ Then(
 );
 
 /** A runtime root of its own, private as the journal requires, removed after the scenario. */
-function journalIn(world: World): StateJournal {
-  const state = costing(world);
-  state.root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-usage-')));
-  mkdirSync(join(state.root, 'state'), { mode: 0o700 });
-  state.journal = new StateJournal(state.root, '${state}/usage.jsonl');
-  return state.journal;
-}
-
-Given(
-  'a {word} usage meter holding the line {string}',
-  function (this: World, adapter: string, line: string) {
-    const state = costing(this);
-    if (adapter === 'memory') {
-      const memory = recordedUsage([line]);
-      state.meter = memory;
-      state.append = (text) => memory.append(text);
-      return;
-    }
-    const journal = journalIn(this);
-    journal.appendLine(line);
-    state.meter = journalUsageMeter(journal);
-    state.append = (text) => journal.appendLine(text);
-  },
-);
-
-Given('a usage journal that does not exist yet', function (this: World) {
-  const journal = journalIn(this);
-  costing(this).meter = journalUsageMeter(journal);
-  costing(this).append = (text) => journal.appendLine(text);
-});
-
-When(
-  'the mark is taken, then the lines {string} and {string} are appended',
-  function (this: World, first: string, second: string) {
-    const state = costing(this);
-    state.read = state.meter!.begin();
-    state.append!(first);
-    state.append!(second);
-  },
-);
-
-When('the mark is taken and nothing is appended', function (this: World) {
-  const state = costing(this);
-  state.read = state.meter!.begin();
-});
-
-Then(
-  'the meter reads {string} and {string} from the mark, and nothing before it',
-  function (this: World, first: string, second: string) {
-    assert.deepEqual(costing(this).read!(), [first, second]);
-  },
-);
-
-Then('the meter reads no line', function (this: World) {
-  assert.deepEqual(costing(this).read!(), []);
-});
-
-Given(
-  'a usage journal whose last line a write left incomplete when the mark is taken',
-  function (this: World) {
-    const journal = journalIn(this);
-    journal.appendLine('{"a":1}');
-    journal.append('{"b"');
-    costing(this).read = journalUsageMeter(journal).begin();
-  },
-);
-
-When(
-  'the proxy appends a whole line, then the start of another, as it writes, by an append that cuts nothing',
-  function (this: World) {
-    const journal = costing(this).journal!;
-    // As the proxy writes its usage (auth-proxy.ts, onUsage): `append`, which cuts no byte a write left incomplete.
-    journal.append('{"c":3}\n');
-    journal.append('{"d"');
-  },
-);
-
-Then(
-  'the meter reads the incomplete line joined to the whole one, which the estimate counts unreadable',
-  function (this: World) {
-    const lines = costing(this).read!();
-    assert.deepEqual(lines, ['{"b"{"c":3}']);
-    assert.equal(planningCost(lines, loadPricing()).unreadable, 1);
-  },
-);
-
 Given('an empty {word} cost ledger', function (this: World, adapter: string) {
   const state = costing(this);
   state.totals = [];
