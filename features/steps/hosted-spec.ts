@@ -16,6 +16,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseStepPolicy } from '@architect-os/sandbox';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { ROOT, Then } from './helpers.js';
 
@@ -136,6 +137,47 @@ Then(
   },
 );
 
+interface Launcher {
+  settings: Record<'drafter' | 'reviewer' | 'panel_reviewer', { account: string; quota: number }> & {
+    session_limit_seconds: number;
+    verdict_cap: number;
+  };
+  policy: Buffer;
+}
+
+async function launcherSettings(): Promise<Launcher> {
+  const { settingsForLauncher } = (await import(
+    pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href
+  )) as { settingsForLauncher(): Launcher };
+  return settingsForLauncher();
+}
+
+Then(
+  'the planning roles of the launcher share one account, and a job of {int} hours has no time to reach its turns or its verdicts',
+  async (hours: number) => {
+    const { settings } = await launcherSettings();
+    const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
+    assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
+    // A turn starts a process and calls a model: it lasts more than a second.
+    for (const count of [settings.drafter.quota, settings.verdict_cap]) assert.ok(count >= hours * 3600);
+  },
+);
+
+Then(
+  'every session of the launcher may last {int} seconds, and a Step admits no longer one',
+  async (seconds: number) => {
+    const { settings, policy } = await launcherSettings();
+    const { step } = JSON.parse(policy.toString()) as {
+      step: Pick<ReturnType<typeof parseStepPolicy>, 'build' | 'reviews'>;
+    };
+    const limits = [settings.session_limit_seconds, step.build.limitSeconds];
+    limits.push(...step.reviews.map(({ limitSeconds }) => limitSeconds));
+    assert.deepEqual(new Set(limits), new Set([seconds]));
+    const longer = { ...step, build: { ...step.build, limitSeconds: seconds + 1 } };
+    assert.throws(() => parseStepPolicy(longer));
+  },
+);
+
 Then(
   'the hosted Define outcome {string} emits only {string} and {string}',
   (trial: string, code: string, categories: string) => {
@@ -151,7 +193,13 @@ Then(
     if (code.startsWith('SPEC_DEFINE_'))
       lines.push(
         JSON.stringify({
-          activity: { last_batch: 'judge', reserved: 4, received: 3, account_refused: 2, receipt_refused: 1 },
+          activity: {
+            last_batch: 'judge',
+            reserved: 4,
+            received: 3,
+            account_refused: trial === 'route' ? 0 : 2,
+            receipt_refused: 1,
+          },
           categories: categories === 'none' ? [] : categories.split(','),
           define_refusal_v1:
             trial === 'blocked claims'

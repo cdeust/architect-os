@@ -32,7 +32,7 @@ export function assertSpecJob(job: Job, decision: Job) {
     if: "${{ !cancelled() && needs.decide.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
     'runs-on': 'ubuntu-24.04',
     environment: 'claude-bot',
-    'timeout-minutes': 45,
+    'timeout-minutes': 360,
     permissions: { contents: 'read' },
     outputs: {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
