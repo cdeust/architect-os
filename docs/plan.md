@@ -98,7 +98,9 @@ In a supervised Plan, the operator can add `acceptanceChecks` to the host policy
 
 Supply one entry per approved criterion in proposal order. A check may cover several criteria. Every named check must appear in `step.checks`. The external target's `requires.step.checks` must specify the same ordered commands, arguments and time limits. Choose a trusted checker with an independent expectation. The host can verify which command ran and its result. It cannot establish that the assertions are adequate.
 
-Review the bindings in the Plan summary. Changing the map requires a new approval. All checks remain mandatory. A failed prerequisite stops the sequence. A successful mapped check alone cannot authorize delivery. The host records the candidate tree in `record.json` and refuses a different tree at a check boundary or before commit, except for its own verified Step files. See [the scope and limitations](design/journal/399.md). Omit the field for the existing behavior.
+A check can judge the change itself with the launcher's own program: `["node", "${launcher}/change-check.mjs", "compile"]`, or `scenarios`, or `witness` ([what each one plays and refuses](infrastructure.md#the-checks-of-a-change)). `${launcher}` is the copy the admission froze. A command that names it for anything else is refused. These checks play the suite of a repository laid out as this one, so an external target declares its own.
+
+Review the bindings in the Plan summary. It also says what a review session can do. A criterion that only a person, the network or another machine can show is met by no review, and the Step is refused for it: change such a criterion before you approve. Changing the map requires a new approval. All checks remain mandatory. A failed prerequisite stops the sequence. A successful mapped check alone cannot authorize delivery. The host records the candidate tree in `record.json` and refuses a different tree at a check boundary or before commit, except for its own verified Step files. See [the scope and limitations](design/journal/399.md). Omit the field for the existing behavior.
 
 ### Check the files of a Plan against the code graph
 
