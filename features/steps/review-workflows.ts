@@ -216,7 +216,7 @@ const reviewOf = (id: number, head = HEAD, changed: Record<string, unknown> = {}
 /** The jobs of a review run whose publisher ended the named steps in success. */
 const verdictJobs = (steps: string[], job = 'Claude review verdict') => ({
   jobs: [
-    { name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] },
+    { name: 'Claude review', conclusion: 'success', steps: [{ name: 'PR Review', conclusion: 'success' }] },
     {
       name: job,
       steps: [

@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
-"""Publish the findings of the Claude security review as one pull request comment.
+"""Publish the findings of the Claude security review on its pull request.
 
 Runs in the job `publish` of .github/workflows/claude-security-review.yml, after the review, with no model and no
 secret but the job's token. The reviewer posts nothing itself: it returns JSON (`--json-schema`), which is untrusted,
 since a prompt injected by the diff can shape it. This script checks it against findings.schema.json (beside this
 file), neutralises what a reader could act on (an @mention, which an app such as Codex obeys whoever writes it; a
 line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span on one line
-after a prefix), refuses an answer that holds the shape of a credential, and writes one comment.
+after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many as GitHub
+needs for the whole answer (docs/design/journal/429.md).
 
-  publish.py render    reads the JSON on stdin, prints the comment; exit 0, or 2 when the JSON is refused
-  publish.py post      reads FINDINGS, PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comment with gh; a refused JSON
-                       posts a fixed notice instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when
-                       PR is not a number (nothing posted), or 3 when gh fails
+  publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
+  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (.github/claude/answer.py), then PR, INPUT and SESSIONS, how GitHub says that the job which
+                       writes the input and the sessions ended, INPUT_COMPLETE, INPUT_CUT and INPUT_REFUSED, what the
+                       writer said of its input, GITHUB_REPOSITORY, RUN_URL; posts the comments with gh. A part whose
+                       JSON is refused, or that has none, is named, and so are a session that failed and what was cut of
+                       the input; the findings of the others are posted, and so is what an attempt found before one that
+                       gave no answer. When there is neither a finding nor an answer, a fixed notice is (`reported` of
+                       rattle/pull_review). The reason goes to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number
+                       (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -21,21 +28,44 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
-import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Iterator
 
-SCHEMA = Path(__file__).with_name("findings.schema.json")
-# source: GitHub refuses an issue comment body above 65,536 characters; the margin keeps the header and the cut line.
-MAX_BODY = 60_000
+HERE = Path(__file__).resolve().parent
+SCHEMA = HERE / "findings.schema.json"
+# How a text reads, and the shapes of a credential that no comment may carry, whatever the reviewer was made to return:
+# both are written once, for the guard of the comments of the Claude review and for the host. A file of shapes that its
+# rules refuse stops this script before it posts anything.
+guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
+visible = guard["visible"]
+CREDENTIALS = guard["credential_shapes"]()
+decide = runpy.run_path(str(HERE.parent / "claude" / "decisions.py"))["decide"]
+# source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
+COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
 REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
     "nothing of it is published. The job summary says why.\n"
 )
+# Every session failed, or was skipped, or the input could not be written: the job `publish` still runs, with nothing
+# to validate.
+NO_ANSWER = (
+    "### Claude security review\n\nNo answer of the review reached this job, "
+    "so this pull request has no security review.\n"
+)
+FAILED = (
+    "\nA session failed the last time it was started, so this review is not whole: the log of its job says why.\n"
+)
+# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
+# request. A value outside this alphabet is not the writer's, and is not published.
+CUT = re.compile(r"[a-z0-9 .;]+")
+UNSAID = "the writer of the input did not say that it is complete"
+NOTHING = "\nNo security finding passed the filter.\n"
+NOTHING_IN_IT = "\nNo security finding passed the filter in the answers that there are.\n"
 # The comment of a pull request the writer of the input refused (terminal control characters, docs/design/journal/
 # 232.md): no model ran and nothing of the pull request is quoted.
 REFUSED_INPUT = (
@@ -103,41 +133,6 @@ def check(value: Any, schema: dict[str, Any], where: str = "$") -> None:
         raise Refused(f"{where}: schema type not supported: {kind}")
 
 
-# What renders as nothing, written once in packages/contracts/src/text.ts (`unseenCharacters`, journal §285): the
-# general categories below, then the default-ignorable code points outside them and the blank Braille pattern. Python's
-# unicodedata has no Default_Ignorable_Code_Point property: those ranges are written out as Unicode 17 lists them, and
-# features/descriptive/unseen-guards.feature compares them with the class of the contract. A Python older than the Node
-# of the repository reads more code points as unassigned (Cn), so it removes more, never less.
-UNSEEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
-UNSEEN_RANGES = (
-    (0x034F, 0x034F),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180B, 0x180D),
-    (0x180F, 0x180F),
-    (0x2800, 0x2800),
-    (0x3164, 0x3164),
-    (0xFE00, 0xFE0F),
-    (0xFFA0, 0xFFA0),
-    (0xE0100, 0xE01EF),
-)
-# The line endings of Markdown, as GitHub reads them: CR LF, then a CR alone.
-LINE_ENDING = re.compile(r"\r\n?")
-
-
-def unseen(char: str) -> bool:
-    """Whether a character is of the class: it renders as nothing a reader can tell apart."""
-    code = ord(char)
-    return unicodedata.category(char) in UNSEEN_CATEGORIES or any(low <= code <= high for low, high in UNSEEN_RANGES)
-
-
-def visible(text: str) -> str:
-    """The text as it reads: each line ending of Markdown one line feed, every other character of the class removed (a
-    character that renders as nothing does not cut a key or a word), compatibility forms folded (NFKC)."""
-    text = LINE_ENDING.sub("\n", text)
-    return unicodedata.normalize("NFKC", "".join(c for c in text if c == "\n" or not unseen(c)))
-
-
 def span(text: str) -> str:
     """Text a reader cannot act on, as one code span on one line.
 
@@ -151,10 +146,6 @@ def span(text: str) -> str:
     return "`" + flat.replace("`", "'").replace("@", "\uff20") + "`"
 
 
-# What the comment must never carry, whatever the reviewer was made to return: a credential of Anthropic or of GitHub.
-# source: the prefixes of the keys and OAuth tokens of the Claude Console (sk-ant-) and of GitHub tokens
-# (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
-CREDENTIAL = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
 RUN_URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+")
 
 
@@ -172,31 +163,166 @@ def parse(raw: str) -> list[dict[str, Any]]:
     return data["findings"]
 
 
-def render(findings: list[dict[str, Any]], run_url: str = "") -> str:
+class NoAnswer(Exception):
+    """No session handed an answer over, or there was nothing for them to read."""
+
+
+def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """The findings about the parts of the pull request, in order, and the places of the parts without an answer. What
+    an attempt found stays, whatever the ones after it answered: their session was not told of it."""
+    found: list[dict[str, Any]] = []
+    given, unread = answers(env), {}
+    for where, attempts in given:
+        refused = None
+        for raw in attempts:
+            try:
+                found.extend(finding for finding in parse(raw) if finding not in found)
+                refused = None
+            except Refused as error:
+                refused = error
+        if refused is not None:
+            unread[where] = refused
+    reported = decide(
+        "pull_review",
+        "reported",
+        some_given=any(raw.strip() for _, attempts in given for raw in attempts),
+        some_answered=len(unread) < len(given),
+        some_found=bool(found),
+    )
+    if reported == "absent":
+        raise NoAnswer()
+    for where, refused in unread.items():
+        summary(f"The output of the review was refused{where and f' for {where}'}: `{refused}`.")
+    if reported == "refused":
+        raise Refused("no part of the pull request has an answer")
+    return found, list(unread)
+
+
+def incomplete(env: Any) -> str | None:
+    """What was cut of the input of a review, in the words of its writer; None for an input said to be whole."""
+    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
+    if complete == "true" and cut == "":
+        return None
+    if complete == "false" and CUT.fullmatch(cut):
+        return cut
+    return UNSAID
+
+
+def not_whole(cut: str | None) -> str:
+    """What the comment of a review says of a cut; nothing for an input that is whole."""
+    if cut is None:
+        return ""
+    return f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n"
+
+
+def missing_of(unread: Iterable[str], env: Any) -> str:
+    """What this review lacks, for its reader: the parts without an answer, a session that failed the last time it was
+    started, and what no session was given. The one that failed handed nothing over: what it answered before says what
+    it found then, and no more."""
+    named = [
+        f"\nNo answer could be published for {where or 'the whole'} of the pull request: its files are not reviewed.\n"
+        for where in unread
+    ]
+    failed = "" if env.get("SESSIONS") == "success" else FAILED
+    return "".join([*named, failed, not_whole(incomplete(env))])
+
+
+def nothing_of(unread: list[str], env: Any) -> str:
+    """What a review without a finding says: that there is none in the pull request when the decision `verdict` of
+    rattle/pull_review, that of the other review, approves; else that there is none in what was answered."""
+    verdict = decide(
+        "pull_review",
+        "verdict",
+        refused=env.get("INPUT_REFUSED") == "true",
+        input_whole=incomplete(env) is None,
+        has_parts=True,
+        some_unanswered=bool(unread) or env.get("SESSIONS") != "success",
+        some_block=False,
+    )
+    return NOTHING if verdict == "approve" else NOTHING_IN_IT
+
+
+def render(findings: list[dict[str, Any]], run_url: str = "", missing: str = "", nothing: str = NOTHING) -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
+    parts.append(missing)
     if not findings:
-        parts.append("\nNo security finding passed the filter.\n")
-    size = sum(len(part) for part in parts)
+        parts.append(nothing)
     for index, finding in enumerate(findings, start=1):
-        part = (
+        parts.append(
             f"\n**{index}. {finding['severity']}** {span(finding['category'])} "
             f"{span(finding['file'] + ':' + str(finding['line']))} (confidence {finding['confidence']:.2f})\n\n"
             f"- Description: {span(finding['description'])}\n"
             f"- Exploit scenario: {span(finding['exploit_scenario'])}\n"
             f"- Recommendation: {span(finding['recommendation'])}\n"
         )
-        if size + len(part) > MAX_BODY:
-            parts.append(f"\n(cut: {len(findings) - index + 1} more findings did not fit in one comment)\n")
-            break
-        parts.append(part)
-        size += len(part)
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
-    if CREDENTIAL.search(body):
+    if any(shape.search(body) for shape in CREDENTIALS):
         raise Refused("the answer holds the shape of a credential")
     return body
+
+
+def pieces(line: str, room: int) -> Iterator[str]:
+    """A line, in pieces of at most `room` characters, three or more. A code span is closed where it is cut and opened
+    again after, and no cut leaves two backticks side by side, which Markdown reads as another span."""
+    while len(line) > room:
+        for at in range(room, 0, -1):
+            inside = "`" if line.count("`", 0, at) % 2 else ""
+            if not inside or (at < room and "`" not in line[at - 1 : at + 1]):
+                break
+        yield line[:at] + inside
+        line = inside + line[at:]
+    yield line
+
+
+def comments(text: str, last: str = "", each: str = "") -> list[str]:
+    """The text in as many comments as GitHub needs, cut between two lines. `last` ends the last one, unbroken, and
+    `each` ends every one. More than one says its place among them."""
+    room = COMMENT_MAX - len(each) - len(place(len(text), len(text)))
+    held = [""]
+    for line in [*(piece for line in re.findall(r".*\n|.+$", text) for piece in pieces(line, room)), last]:
+        if len(held[-1]) + len(line) > room:
+            held.append("")
+        held[-1] += line
+    return [(place(rank, len(held)) if len(held) > 1 else "") + part + each for rank, part in enumerate(held, start=1)]
+
+
+def place(rank: int, count: int) -> str:
+    return f"Part {rank} of {count}.\n\n"
+
+
+def answer(env: Any, name: str = "ANSWER") -> str:
+    """The answer the job of the model handed over, or what another job did, as the file the variable names; empty when
+    there is none, which no schema takes."""
+    file = Path(env.get(name, ""))
+    return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+def answers(env: Any) -> list[tuple[str, list[str]]]:
+    """What the sessions answered about each part of the pull request, in order, with the place of the part, empty when
+    it is the whole one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an
+    answer is here, with an empty one. A session can be started again on the input it had: its answers come by attempt,
+    and the last one is that of the last attempt (.github/claude/answer.py)."""
+    try:
+        parts = json.loads(env.get("PARTS", ""))
+    except ValueError:
+        parts = None
+    if not isinstance(parts, list) or parts != list(range(1, len(parts) + 1)) or not parts:
+        raise Refused("the writer of the input did not say its parts")
+    held: dict[int, dict[int, Path]] = {part: {} for part in parts}
+    for file in Path(env.get("ANSWERS", "")).glob("*-*.json"):
+        part, _, attempt = file.stem.partition("-")
+        if part.isdecimal() and attempt.isdecimal() and int(part) in held:
+            held[int(part)][int(attempt)] = file
+    return [
+        (
+            f"part {part} of {len(parts)}" if len(parts) > 1 else "",
+            [answer({"ANSWER": str(attempts[number])}) for number in sorted(attempts)] or [""],
+        )
+        for part, attempts in held.items()
+    ]
 
 
 def summary(line: str) -> None:
@@ -206,7 +332,12 @@ def summary(line: str) -> None:
             handle.write(line + "\n")
 
 
-def post(body: str) -> int:
+def post(*bodies: str) -> int:
+    """Posts each comment, in order. The first one GitHub refuses ends it."""
+    return next((code for code in map(post_one, bodies) if code != 0), 0)
+
+
+def post_one(body: str) -> int:
     pr = os.environ["PR"]
     with tempfile.TemporaryDirectory() as scratch:
         file = Path(scratch) / "body.md"
@@ -218,16 +349,18 @@ def post(body: str) -> int:
             "GH_CONFIG_DIR": scratch,
             "GH_PROMPT_DISABLED": "1",
         }
-        done = subprocess.run(
-            ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)],
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=GH_TIMEOUT_SECONDS,
-            check=False,
-        )
-    if done.returncode != 0:
-        summary("The findings could not be posted (gh exited with %d)." % done.returncode)
+        command = ["gh", "pr", "comment", pr, "--repo", os.environ["GITHUB_REPOSITORY"], "--body-file", str(file)]
+        try:
+            # What gh writes is read by nobody, so not decoded: it may hold a byte that is no text.
+            done = subprocess.run(command, env=env, capture_output=True, timeout=GH_TIMEOUT_SECONDS, check=False)
+            failure = f"gh exited with {done.returncode}" if done.returncode != 0 else ""
+        except subprocess.TimeoutExpired:
+            # GitHub may have taken the comment all the same: only its answer is missing.
+            failure = f"gh gave no answer in {GH_TIMEOUT_SECONDS} seconds"
+        except OSError:
+            failure = "gh could not be started"
+    if failure:
+        summary(f"The findings could not be posted ({failure}).")
         return 3
     return 0
 
@@ -248,12 +381,19 @@ def main(argv: list[str]) -> int:
         if os.environ.get("INPUT_REFUSED") == "true":
             summary("review input refused: the pull request carries terminal control bytes")
             return post(REFUSED_INPUT)
+        run_url = os.environ.get("RUN_URL", "")
         try:
-            body = render(parse(os.environ.get("FINDINGS", "")), os.environ.get("RUN_URL", ""))
+            if os.environ.get("INPUT") != "success":
+                raise NoAnswer()
+            found, unread = findings_of(os.environ)
+            text = render(found, run_url, missing_of(unread, os.environ), nothing_of(unread, os.environ))
+        except NoAnswer:
+            summary("No answer of the review reached this job.")
+            return post(NO_ANSWER + (f"\n[Run]({run_url})\n" if RUN_URL.fullmatch(run_url) else ""))
         except Refused as error:
-            summary(f"The output of the review was refused: `{error}`.")
+            summary(f"The review was not published: `{error}`.")
             return post(REFUSED)
-        return post(body)
+        return post(*comments(text))
     sys.stderr.write("usage: publish.py render | post\n")
     return 2
 

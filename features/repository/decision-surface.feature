@@ -24,10 +24,13 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude-security-review/findings.schema.json |
       | .github/claude-security-review/publish.py           |
       | .github/claude/admit.py                             |
+      | .github/claude/answer.py                            |
+      | .github/claude/bot-guard.py                         |
       | .github/claude/decisions.py                         |
       | .github/claude/model.py                             |
       | .github/claude/models.json                          |
       | .github/workflows/claude-review.yml                 |
+      | .github/workflows/claude-security-review.yml        |
       | .github/workflows/codebase-scan-part.yml            |
       | .github/workflows/codebase-scan-publish.yml         |
       | .github/workflows/codebase-scan-report.yml          |
@@ -43,8 +46,12 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | aos                                                 |
       | rattle                                              |
       | scripts/ci_review_budget.py                         |
+      | scripts/ci_review_git.py                            |
       | scripts/ci_review_input.py                          |
+      | scripts/ci_review_parts.py                          |
+      | scripts/ci_review_retry.py                          |
       | scripts/ci_review_runs.py                           |
+      | scripts/ci_review_shown.py                          |
       | tools/runtime/account.sh                            |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
@@ -64,16 +71,16 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
 
     Examples: a program of the list takes it as evidence, or a workflow of the list starts it
-      | file                                               | line                                                       | left out                                           |
-      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                 | .github/workflows/watch.yml                        |
-      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/bot-guard.py                | .github/claude/bot-guard.py                        |
-      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/bot-guard.py  | .github/claude/bot-guard.py                        |
-      | scripts/ci_review_budget.py                        | RETRY = Path(__file__).with_name('ci_review_retry.py')     | scripts/ci_review_retry.py                         |
-      | scripts/ci_review_budget.py                        | import ci_review_retry                                     | scripts/ci_review_retry.py                         |
-      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py' | .github/claude-bands/run-view-guard.py             |
-      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                 | CONTRIBUTING.md                                    |
-      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                   | scripts/__pycache__/ci_review_runs.cpython-312.pyc |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml               | .github/workflows/build-delivery.yml               |
+      | file                                               | line                                                                 | left out                                                       |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                           | .github/workflows/watch.yml                                    |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude-bands/run-view-guard.py               | .github/claude-bands/run-view-guard.py                         |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude-bands/run-view-guard.py | .github/claude-bands/run-view-guard.py                         |
+      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')           | scripts/test-files-plugin.mjs                                  |
+      | .github/claude/admit.py                            | import mention                                                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py                         |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                                |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml                         | .github/workflows/build-delivery.yml                           |
 
     Examples: it has none
       | file                           | line                                              | left out |

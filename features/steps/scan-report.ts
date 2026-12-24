@@ -1073,7 +1073,7 @@ const TABLES_CHANGED: Record<string, (table: string) => string | undefined> = {
 };
 Then(/^with (.+) the script exits 3 and says only "(.+)"$/, function (what: string, said: string) {
   const scene = newScene(this, '');
-  for (const folder of ['claude', 'claude-scan', 'claude-security-review']) {
+  for (const folder of ['claude', 'claude-scan', 'claude-security-review', 'claude-review']) {
     cpSync(join(ROOT, '.github', folder), join(scene.root, '.github', folder), { recursive: true });
   }
   const committed = readFileSync(join(ROOT, RHYTHM), 'utf8');

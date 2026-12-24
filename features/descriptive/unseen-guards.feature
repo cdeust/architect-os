@@ -5,14 +5,24 @@ Feature: every guard reads a text as it reads: what renders as nothing is remove
   (.github/claude/bot-guard.py) and the publisher of the security review (.github/claude-security-review/publish.py).
   Each reads the text as GitHub renders it (`visible`): a line ending of Markdown (CR LF, CR) is one line feed, every
   other character of the class of the contract (`unseenCharacters`, packages/contracts/src/text.ts) is removed, then
-  the compatibility forms are folded (NFKC). A character that renders as nothing cuts neither a key nor a word; a line
+  the compatibility forms are folded (NFKC). The publisher reads with the guard of the comments, and all of them know
+  the shapes of a credential from the one file .github/claude-review/credential-shapes.json. A character that renders as nothing cuts neither a key nor a word; a line
   break, which a reader sees, cuts both. The key of each row is fictitious, composed at run time, and no file holds it.
 
-  Scenario: the three Python readers write out the code points of the class that no general category gives
-    Then the ranges of each Python reader are the default-ignorable code points and the blank Braille pattern outside the categories of the class
+  Scenario: the two Python guards write out the code points of the class that no general category gives
+    Then the ranges of each guard are the default-ignorable code points and the blank Braille pattern outside the categories of the class
 
   Scenario: the four readers read each of the 65 pinned texts of the class alike
     Then each reader reads every text of the fixture "unseen-characters.json" as the TypeScript reader does
+
+  Scenario Outline: the publisher of the security review knows the shapes of the one file, here <kind>
+    Then the publisher of the security review reads the shapes "<kind>": a key only the added shape names is <outcome>
+
+    Examples:
+      | kind                | outcome |
+      | as committed        | written |
+      | with one more shape | refused |
+      | without any shape   | refused |
 
   Scenario Outline: the character <character>, <code point>, in a key or in a verdict
     Then a key cut by <code point> is "<key>" by the four readers of a credential

@@ -1,0 +1,38 @@
+What GitHub says of a pull request a second time, in `specs` as well: a merge is confirmed by another head than the one
+decided on, and the diff of a pull request that was sent to another branch is read. The other sets weaken what each of the
+two programs decides first: none of their refusals stands for these.
+
+Refused: gate_admission/proofs/Properties.antt
+Refused: review_request/proofs/Properties.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -42,3 +42,3 @@
+       (cond it.this_commit
+-        (cond it.this_head (cond it.into_main Confirmed Unconfirmed) Unconfirmed)
++        (cond it.into_main Confirmed Unconfirmed)
+         Unconfirmed)
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -125,3 +125,3 @@
+ {
+-    if it.is_merged && it.this_commit && it.this_head && it.into_main {
++    if it.is_merged && it.this_commit && it.into_main {
+         Confirmation::Confirmed
+--- a/review_request/specs/Lib.antt
++++ b/review_request/specs/Lib.antt
+@@ -32,3 +32,3 @@
+ abbrev pub still : Now → Still
+-still it = cond it.of_this_head (cond it.to_default Same Elsewhere) Moved
++still it = cond it.of_this_head Same Moved
+ 
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -124,6 +124,4 @@
+         Still::Moved
+-    } else if it.to_default {
+-        Still::Same
+     } else {
+-        Still::Elsewhere
++        Still::Same
+     }

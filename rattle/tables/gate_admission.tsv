@@ -57,3 +57,20 @@ merge	1	0	0	stale
 merge	1	0	1	proved
 merge	1	1	0	proved
 merge	1	1	1	proved
+confirmation	is_merged	this_commit	this_head	into_main	answer
+confirmation	0	0	0	0	unconfirmed
+confirmation	0	0	0	1	unconfirmed
+confirmation	0	0	1	0	unconfirmed
+confirmation	0	0	1	1	unconfirmed
+confirmation	0	1	0	0	unconfirmed
+confirmation	0	1	0	1	unconfirmed
+confirmation	0	1	1	0	unconfirmed
+confirmation	0	1	1	1	unconfirmed
+confirmation	1	0	0	0	unconfirmed
+confirmation	1	0	0	1	unconfirmed
+confirmation	1	0	1	0	unconfirmed
+confirmation	1	0	1	1	unconfirmed
+confirmation	1	1	0	0	unconfirmed
+confirmation	1	1	0	1	unconfirmed
+confirmation	1	1	1	0	unconfirmed
+confirmation	1	1	1	1	confirmed

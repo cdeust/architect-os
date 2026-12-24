@@ -1,0 +1,196 @@
+-- What a review guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.pull_review.specs use
+    Attempts, Ran, answered_or_limited, counted, display, ended_of, ended_with, given, handed, has_failed, has_found,
+    heard_of, input_with, is_approving, is_blocking, is_failed, is_limited, is_said, is_some, is_unanswered, is_unread,
+    is_valid, reported, retry, review_with, said, session, taken_or_limited, verdict, was_answered, was_given
+from Rattle.pull_review.types use
+    Absent, Again, Answer, Approve, Approves, Block, Bytes, Ended, Findings, Heard, Input, Job, Leave, Limited, Made,
+    Nothing, Output, Refused, Review, Sessions, Shown, Silent, Taken, Whole, Withheld
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none, found_somewhere, left_everywhere, somewhere_is_found
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- A byte that makes git take a script for a binary hides none of its lines.
+pub script_is_shown : (it : Bytes) → it.known_type ≡ false → it.readable ≡ true → display it ≡ Shown
+script_is_shown it unknown readable = grind_qf
+
+said_if_not_unread : (it : Bytes) → is_unread it ≡ false → is_unread it ≡ false → is_said it ≡ true
+said_if_not_unread it is _ = grind_qf
+
+-- Over any number of files: the input is whole only when the sessions are shown each of them, or told of it.
+pub whole_says_every_file : (lists_agree has_controls : Bool) (files : List Bytes)
+    → given (input_with lists_agree has_controls files) ≡ Whole
+    → Everywhere is_said files × (lists_agree ≡ true) × (has_controls ≡ false)
+whole_says_every_file lists_agree has_controls files is =
+    let facts : (is_over 0 (each is_unread files) ≡ false) × (lists_agree ≡ true) × (has_controls ≡ false) =
+      grind_qf in
+    (left_everywhere is_unread is_unread is_said files said_if_not_unread facts.0 facts.0, facts.1, facts.2)
+
+pub unread_is_never_whole : (lists_agree has_controls : Bool) (files : List Bytes)
+    → Somewhere is_unread files
+    → given (input_with lists_agree has_controls files) ≡ Whole
+    → ⊥
+unread_is_never_whole lists_agree has_controls files somewhere is =
+    grind_qf (somewhere_is_found is_unread files somewhere)
+
+pub controls_are_refused : (it : Input) → it.has_controls ≡ true → given it ≡ Nothing
+controls_are_refused it controls = grind_qf
+
+-- A session is a success only with an output that its publisher takes.
+pub taken_is_an_answer : (it : Output)
+    → handed it ≡ Taken
+    → (it.given ≡ true) × (it.has_credential ≡ false) × (it.valid ≡ true)
+taken_is_an_answer it is = grind_qf
+
+-- What holds the shape of a credential is never handed over.
+pub credential_is_withheld : (it : Output)
+    → it.given ≡ true
+    → it.has_credential ≡ true
+    → handed it ≡ Withheld
+credential_is_withheld it given holds = grind_qf
+
+-- A Blocker is a Blocker, whatever else the answer says.
+pub blocker_never_approves : (it : Answer) → said it ≡ Approves → it.names_a_blocker ≡ false
+blocker_never_approves it is = grind_qf
+
+approving_if_neither : (it : Answer)
+    → is_unanswered it ≡ false
+    → is_blocking it ≡ false
+    → is_approving it ≡ true
+approving_if_neither it answered stands = grind_qf
+
+-- Over any number of parts: an approval says that the input was whole, that there was a part to read, and that each
+-- was answered for and approved.
+pub approve_is_of_every_part : (refused input_whole : Bool) (answers : List Answer)
+    → verdict (review_with refused input_whole answers) ≡ Approve
+    → Everywhere is_approving answers × (is_some answers ≡ true) × (input_whole ≡ true) × (refused ≡ false)
+approve_is_of_every_part refused input_whole answers is =
+    let facts : (is_over 0 (each is_unanswered answers) ≡ false) × (is_over 0 (each is_blocking answers) ≡ false)
+        × (is_some answers ≡ true) × (input_whole ≡ true) × (refused ≡ false) =
+      grind_qf in
+    (left_everywhere is_unanswered is_blocking is_approving answers approving_if_neither facts.0 facts.1,
+     facts.2, facts.3, facts.4)
+
+-- One part that blocks is enough, wherever it is.
+pub one_block_never_approves : (refused input_whole : Bool) (answers : List Answer)
+    → Somewhere is_blocking answers
+    → verdict (review_with refused input_whole answers) ≡ Approve
+    → ⊥
+one_block_never_approves refused input_whole answers somewhere is =
+    grind_qf (somewhere_is_found is_blocking answers somewhere)
+
+-- What was not given whole is never approved, whatever the sessions said.
+pub cut_never_approves : (refused : Bool) (answers : List Answer)
+    → verdict (review_with refused false answers) ≡ Approve
+    → ⊥
+cut_never_approves refused answers is = grind_qf
+
+pub refused_is_blocked : (it : Review) → it.refused ≡ true → verdict it ≡ Block
+refused_is_blocked it refused = grind_qf
+
+-- A part without an answer leaves the pull request without a verdict, and never with an approval.
+pub unanswered_is_silent : (input_whole : Bool) (answers : List Answer)
+    → Somewhere is_unanswered answers
+    → verdict (review_with false input_whole answers) ≡ Silent
+unanswered_is_silent input_whole answers somewhere =
+    grind_qf (somewhere_is_found is_unanswered answers somewhere)
+
+answered_if_valid : (it : Answer) → is_valid it ≡ true → is_unanswered it ≡ false
+answered_if_valid it valid = grind_qf
+
+-- When each part has an answer that the publisher takes, there is a verdict.
+pub every_answer_gives_a_verdict : (refused input_whole : Bool) (answers : List Answer)
+    → is_some answers ≡ true
+    → Everywhere is_valid answers
+    → verdict (review_with refused input_whole answers) ≡ Silent
+    → ⊥
+every_answer_gives_a_verdict refused input_whole answers some valid is =
+    grind_qf (everywhere_leaves_none is_valid is_unanswered answers answered_if_valid valid)
+
+-- Over any number of parts: a flaw that an attempt found is published, wherever it is and whatever came after it.
+pub found_is_published : (parts : List Attempts)
+    → Somewhere has_found parts
+    → reported (heard_of parts) ≡ Findings
+found_is_published parts somewhere = grind_qf (somewhere_is_found has_found parts somewhere)
+
+-- So is the answer about one part, when nothing can be published of the others.
+pub answered_is_published : (parts : List Attempts)
+    → Somewhere was_answered parts
+    → reported (heard_of parts) ≡ Findings
+answered_is_published parts somewhere = grind_qf (somewhere_is_found was_answered parts somewhere)
+
+-- What was handed over and can't be published is said to be refused, and never to be absent.
+pub given_is_not_absent : (parts : List Attempts)
+    → Somewhere was_given parts
+    → reported (heard_of parts) ≡ Absent
+    → ⊥
+given_is_not_absent parts somewhere is = grind_qf (somewhere_is_found was_given parts somewhere)
+
+pub refused_has_neither : (it : Heard)
+    → reported it ≡ Refused
+    → (it.some_given ≡ true) × (it.some_answered ≡ false) × (it.some_found ≡ false)
+refused_has_neither it is = grind_qf
+
+-- A head is held to be reviewed only when each part of it was.
+pub made_ran_every_part : (it : Sessions)
+    → counted it ≡ Made
+    → (it.has_parts ≡ true) × (it.some_never_ran ≡ false)
+made_ran_every_part it is = grind_qf
+
+-- A part is held to be on the limit only when its job says so, and it gave no answer.
+pub limited_says_so : (it : Job) → session it ≡ Limited → (it.succeeded ≡ false) × (it.names_the_limit ≡ true)
+limited_says_so it is = grind_qf
+
+startable_if_not_failed : (it : Job)
+    → is_failed it ≡ false
+    → is_failed it ≡ false
+    → answered_or_limited it ≡ true
+startable_if_not_failed it is _ = grind_qf
+
+-- Over any number of parts: GitHub starts every failed session of a run at once, so sessions are started again only
+-- when the limit stopped each one that gave no answer, and there is one.
+pub again_was_limited : (completed succeeded waited attempts_left : Bool) (jobs : List Job)
+    → retry (ended_with completed succeeded waited attempts_left jobs) ≡ Again
+    → Everywhere answered_or_limited jobs × Somewhere is_limited jobs
+      × (completed ≡ true) × (succeeded ≡ false) × (attempts_left ≡ true)
+again_was_limited completed succeeded waited attempts_left jobs is =
+    let facts : (is_over 0 (each is_failed jobs) ≡ false) × (is_over 0 (each is_limited jobs) ≡ true)
+        × (completed ≡ true) × (succeeded ≡ false) × (attempts_left ≡ true) =
+      grind_qf in
+    (left_everywhere is_failed is_failed answered_or_limited jobs startable_if_not_failed facts.0 facts.0,
+     found_somewhere is_limited jobs facts.1, facts.2, facts.3, facts.4)
+
+taken_if_not_failed : (it : Ran) → has_failed it ≡ false → has_failed it ≡ false → taken_or_limited it ≡ true
+taken_if_not_failed it is _ = grind_qf
+
+-- So no part is left without an answer by a review that is started again: each has one that the publisher takes, or its
+-- session was stopped by the limit, and is started again with the others.
+pub again_lacks_no_answer : (completed succeeded waited attempts_left : Bool) (parts : List Ran)
+    → retry (ended_of completed succeeded waited attempts_left parts) ≡ Again
+    → Everywhere taken_or_limited parts
+again_lacks_no_answer completed succeeded waited attempts_left parts is =
+    let none : is_over 0 (each has_failed parts) ≡ false = grind_qf in
+    left_everywhere has_failed has_failed taken_or_limited parts taken_if_not_failed none none
+
+-- One part that failed for another reason is enough: nothing is started, wherever it is.
+pub failed_is_not_started : (completed succeeded waited attempts_left : Bool) (jobs : List Job)
+    → Somewhere is_failed jobs
+    → retry (ended_with completed succeeded waited attempts_left jobs) ≡ Again
+    → ⊥
+failed_is_not_started completed succeeded waited attempts_left jobs somewhere is =
+    grind_qf (somewhere_is_found is_failed jobs somewhere)
+
+-- A part that the limit stopped, wherever it is, is started again or named to a person: it is never left in silence.
+pub limited_is_not_left : (waited attempts_left : Bool) (jobs : List Job)
+    → Somewhere is_limited jobs
+    → retry (ended_with true false waited attempts_left jobs) ≡ Leave
+    → ⊥
+limited_is_not_left waited attempts_left jobs somewhere is =
+    grind_qf (somewhere_is_found is_limited jobs somewhere)
+
+-- What a head says of a wait doesn't outlive the run that ended.
+pub wait_is_not_left : (it : Ended) → it.completed ≡ true → it.waited ≡ true → retry it ≡ Leave → ⊥
+wait_is_not_left it completed waited is = grind_qf

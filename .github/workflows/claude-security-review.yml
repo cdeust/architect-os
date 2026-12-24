@@ -3,17 +3,17 @@ name: Claude security review
 # Advisory security review of a pull request by Claude, run from the files of the default branch
 # (docs/infrastructure.md, "The Claude security review"; docs/design/journal/201.md). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
 # ruleset of main names it. The reviewer publishes nothing: it returns JSON, and the job `publish`, without a
-# model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts one comment as
-# github-actions[bot], whose comments the resolver never reads (features/descriptive/security-review.feature).
+# model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts it as github-actions[bot],
+# in as many comments as it needs; the resolver never reads them (features/descriptive/security-review.feature).
 # The guards hold whatever engine runs in the step `engine`: the trust rule of the other review, the default
 # branch as Claude's working directory, the credential looked for before the engine, Claude Code restricted to
 # reading. The audit and its filter are adapted from anthropics/claude-code-security-review (provenance at the
 # head of each file in .github/claude-security-review/).
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the review files and the scripts all come from that one commit. Nothing of the request
-# (claude-review-request.yml, a file of the pull request) is believed but the head commit of the event. The model
-# is paid by the owner's Claude subscription, whose token the environment `claude-bot` gives to a job of the default
-# branch alone (journal 420).
+# (claude-review-request.yml, a file of the pull request) is believed but the head branch and the head commit of the
+# event. The model is paid by the owner's Claude subscription, whose token the environment `claude-bot` gives to a job
+# of the default branch alone (journal 420).
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
@@ -30,6 +30,7 @@ permissions: {}
 concurrency:
   group: claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   budget:
@@ -63,31 +64,76 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVIEW_FILE: claude-security-review.yml
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.run_id }}
         run: python3 -I scripts/ci_review_budget.py
 
-  security-review:
-    name: Claude security review
+  # The diff the reviewer reads, written once, before any model, with the job's read token: without Bash, Claude cannot
+  # run gh. It is the PR diff as GitHub presents it (CLAUDE.md, Conventions), whole, in as many parts as its size asks
+  # for: one session answers for each (scripts/ci_review_input.py, scripts/ci_review_parts.py, docs/design/journal/429.md).
+  input:
+    name: Claude security review input
     needs: budget
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-24.04
-    # source: operational cap on one review; a review of claude-review.yml takes minutes.
-    timeout-minutes: 30
+    timeout-minutes: 30 # finds a hang: a pull request of 60 files takes 5 seconds (journal §429).
+    permissions:
+      contents: read # the checkout, and the two commits compared
+      pull-requests: read
+    outputs:
+      artifact: ${{ steps.input.outputs.artifact-id }}
+      parts: ${{ steps.diff.outputs.parts }}
+      complete: ${{ steps.diff.outputs.complete }}
+      cut: ${{ steps.diff.outputs.cut }}
+      # `true` when the writer refused the pull request (terminal control characters): no model runs (journal §232).
+      refused: ${{ steps.diff.outputs.refused }}
+    steps:
+      - name: Checkout the default branch's commit of this run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Write the diff of the pull request
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.budget.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I scripts/ci_review_input.py
+      - name: Hand the input to the sessions
+        id: input
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: claude-security-review-input-${{ github.run_id }}-${{ github.run_attempt }}
+          path: review-input/
+          if-no-files-found: error
+          retention-days: 30 # as long as GitHub lets a session of this run be started again
+
+  security-review:
+    name: Claude security review (${{ matrix.part }} of ${{ strategy.job-total }})
+    needs: [budget, input]
+    if: needs.input.outputs.refused == 'false'
+    # One session for each part, side by side. A part that fails does not end the others: it alone is run again.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.input.outputs.parts) }}
+    runs-on: ubuntu-24.04
     environment: claude-bot
     permissions:
       contents: read # the two checkouts
       pull-requests: read # the diff; the reviewer posts nothing
+    # The same for every part.
     outputs:
       present: ${{ steps.credential.outputs.present }}
-      findings: ${{ steps.engine.outputs.structured_output }}
-      # `true` when the writer refused the pull request (terminal control characters): no model ran (journal §232).
-      refused: ${{ steps.diff.outputs.refused }}
     steps:
       # Claude's working directory is the default branch, never the head of the PR: Claude Code loads the
       # settings, CLAUDE.md and .mcp.json of its working directory, and a PR's .claude/settings.json could
-      # set its env (ANTHROPIC_BASE_URL) or a hook. The PR reaches Claude as a diff (step `diff`).
+      # set its env (ANTHROPIC_BASE_URL) or a hook. The PR reaches Claude as a diff (job `input`).
       - name: Checkout trusted default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,20 +184,18 @@ jobs:
         id: model
         if: steps.credential.outputs.present == 'true'
         run: echo "name=$(python3 -I .github/claude/model.py security-review)" >> "$GITHUB_OUTPUT"
-      # The diff the reviewer reads, written by this trusted step with the job's read token, no model and no
-      # other secret: without Bash, Claude cannot run gh. It is the PR diff as GitHub presents it (CLAUDE.md,
-      # Conventions), read by the API from the head commit of the event (scripts/ci_review_input.py). Above its
-      # bound the file keeps its first bytes behind a line that says so, and the job summary says it too; a diff
-      # GitHub refuses to produce (too large) fails this step.
-      - name: Write the diff of the pull request
-        id: diff
-        if: steps.credential.outputs.present == 'true'
+      # The diff the reviewer reads, from the job `input`.
+      - name: Take the input of the review
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.input.outputs.artifact }}
+          path: review-input
+          digest-mismatch: error
+      - name: Take the part this session answers for
+        id: part
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ needs.budget.outputs.pr }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: python3 -I scripts/ci_review_input.py
+          PART: ${{ matrix.part }}
+        run: python3 -I scripts/ci_review_parts.py take "$PART"
       # The shape of the reviewer's answer, from the commit of the run (findings.schema.json), on one line.
       - name: Read the shape of the findings
         id: schema
@@ -180,7 +224,7 @@ jobs:
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
       - name: Security review
         id: engine
-        if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.diff.outputs.refused == 'false'
+        if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
@@ -204,6 +248,28 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
+      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py). This
+      # step fails when there is no answer that the publisher takes: "Re-run failed jobs" starts a session again only
+      # when it is one that failed, and the budget counts a session that succeeded as a part that was reviewed.
+      - name: Keep the answer of the session
+        id: kept
+        if: steps.engine.outcome == 'success'
+        env:
+          EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
+          PUBLISHER: .github/claude-security-review/publish.py
+          PART: ${{ matrix.part }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: python3 -I .github/claude/answer.py
+      # Named by the input it answers for: the answers of another input are never taken. A session that is run again
+      # gives one more, beside that of the attempt before: the last one counts, and what the first one found stays. That
+      # of a session without an answer goes too, empty or as it was refused, so none before it stands in its place.
+      - name: Hand the answer over
+        if: "!cancelled() && steps.kept.outputs.file != ''"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: claude-security-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ steps.kept.outputs.file }}
+          if-no-files-found: error
       - name: Report the review
         if: always() && steps.engine.outcome != 'skipped'
         env:
@@ -212,20 +278,23 @@ jobs:
           {
             echo '### Claude security review'
             echo
-            echo "Engine: ${OUTCOME}. The job publish posts the findings in one comment. Advisory: it blocks no merge."
+            echo "Engine: ${OUTCOME}. The job publish posts the findings, in as many comments as they need. Advisory: it blocks no merge."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The only job that writes to the pull request: no model, no secret but its own token, and a script from the
   # commit of the run that trusts nothing of the reviewer's JSON.
   publish:
     name: Publish the security review
-    needs: [budget, security-review]
-    if: always() && needs.security-review.outputs.present == 'true'
+    needs: [budget, input, security-review]
+    # Whatever the end of a session: what the others found is published, and the part without an answer is named. When
+    # the input was refused, or could not be written, that is said. Skipped with the input, and when a session says that
+    # the credential is not set. One that lost its machine before that says nothing: it failed.
+    if: "!cancelled() && needs.input.result != 'skipped' && needs.security-review.outputs.present != 'false'"
     runs-on: ubuntu-24.04
-    # source: operational cap; one validation and one comment.
-    timeout-minutes: 5
+    # Finds a hang: a review of one part takes 12 seconds. The longest takes a second for each comment it needs.
+    timeout-minutes: 30
     permissions:
-      pull-requests: write # the one comment of the findings
+      pull-requests: write # the comments of the findings
     steps:
       - name: Checkout the review files of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,13 +303,32 @@ jobs:
           path: review-config
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: .github/claude-security-review
+          sparse-checkout: |
+            /.github/claude-security-review/
+            /.github/claude-review/comment-guard.py
+            /.github/claude-review/credential-shapes.json
+            /.github/claude/decisions.py
+            /rattle/tables/
           sparse-checkout-cone-mode: false
+      - name: Take the answers of the sessions
+        if: needs.input.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: claude-security-review-answer-${{ needs.input.outputs.artifact }}-*
+          path: ${{ runner.temp }}/model-answer
+          merge-multiple: true
+          digest-mismatch: error
       - name: Post the findings
         env:
-          FINDINGS: ${{ needs.security-review.outputs.findings }}
+          INPUT: ${{ needs.input.result }}
+          SESSIONS: ${{ needs.security-review.result }}
+          PARTS: ${{ needs.input.outputs.parts }}
+          ANSWERS: ${{ runner.temp }}/model-answer
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
-          INPUT_REFUSED: ${{ needs.security-review.outputs.refused }}
+          # From the writer of the input, not from the reviewer: the comment says what no session was given.
+          INPUT_COMPLETE: ${{ needs.input.outputs.complete }}
+          INPUT_CUT: ${{ needs.input.outputs.cut }}
+          INPUT_REFUSED: ${{ needs.input.outputs.refused }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 -I review-config/.github/claude-security-review/publish.py post

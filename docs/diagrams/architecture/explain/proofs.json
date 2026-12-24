@@ -46,7 +46,7 @@
           "rows": [
             {
               "program": "gate_admission",
-              "to": "what the gate and the merge ask of the proof"
+              "to": "what the gate and the merge ask of the proof, and which merge counts as done"
             },
             {
               "program": "proof_record",
@@ -59,6 +59,14 @@
             {
               "program": "launch_account",
               "to": "whether aos may start for this account of the machine"
+            },
+            {
+              "program": "review_request",
+              "to": "which pull request a review is of, and who may ask for one"
+            },
+            {
+              "program": "pull_review",
+              "to": "what the answers about its parts amount to: approve, block, or no verdict"
             },
             {
               "program": "scan_rhythm",

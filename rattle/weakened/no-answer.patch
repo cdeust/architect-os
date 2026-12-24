@@ -1,0 +1,20 @@
+A session that gives no output is a success, in `specs` as well: what a session came to is read from the end of its job,
+so a part without an answer would be held to have one. The other sets weaken what follows from that end, and not the end:
+none of their refusals stands for this.
+
+Refused: pull_review/proofs/Properties.antt
+
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -22,3 +22,3 @@
+ abbrev pub handed : Output → Handed
+-handed it = cond it.given (cond it.has_credential Withheld (cond it.valid Taken Malformed)) Missing
++handed it = cond it.given (cond it.has_credential Withheld (cond it.valid Taken Malformed)) Taken
+ 
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -166,3 +166,3 @@
+     if !it.given {
+-        return Handed::Missing;
++        return Handed::Taken;
+     }

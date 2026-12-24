@@ -1,8 +1,10 @@
 -- What the gate and a merge rest on. The build fails if an edit of `specs` breaks one of these.
 
-from Rattle.gate_admission.specs use admission, has_receipt, is_accepted, merge, receipt
+from Rattle.gate_admission.specs use
+    admission, confirmation, has_receipt, is_accepted, merge, receipt
 from Rattle.gate_admission.types use
-    Accepted, Admitted, Answer, Outdated, PassedOver, Producers, Proved, Refused, Result, Stale
+    Accepted, Admitted, Answer, Confirmed, Outdated, PassedOver, Producers, Proved, Refused, Reread,
+    Result, Stale, Unconfirmed
 from Rattle.row_rules.specs use Somewhere
 from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
 from std.Bool use false, true
@@ -101,3 +103,23 @@ pub neither_is_stale : (it : Result)
     → it.is_mains ≡ false
     → merge it ≡ Stale
 neither_is_stale it current judged mains = grind_qf
+
+-- The commit that is passed on to its test is that of the head that was decided on, merged into main.
+pub confirmed_has_all : (it : Reread)
+    → confirmation it ≡ Confirmed
+    → (it.is_merged ≡ true) × (it.this_commit ≡ true) × (it.this_head ≡ true) × (it.into_main ≡ true)
+confirmed_has_all it is = grind_qf
+
+pub all_is_confirmed : (it : Reread)
+    → it.is_merged ≡ true
+    → it.this_commit ≡ true
+    → it.this_head ≡ true
+    → it.into_main ≡ true
+    → confirmation it ≡ Confirmed
+all_is_confirmed it merged commit head main = grind_qf
+
+-- Another head confirms nothing, whatever else is right: before a merge it is a wait, and after one it is not.
+pub another_head_is_unconfirmed : (it : Reread)
+    → it.this_head ≡ false
+    → confirmation it ≡ Unconfirmed
+another_head_is_unconfirmed it other = grind_qf

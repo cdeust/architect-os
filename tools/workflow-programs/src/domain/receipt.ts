@@ -159,7 +159,7 @@ export interface ReviewReceipt {
   readonly codex: number | null;
 }
 
-const count = (value: unknown, top: number): boolean => isInteger(value) && value >= 0 && value <= top;
+const count = (value: unknown): boolean => isInteger(value) && value >= 0;
 
 /** Whether an object has exactly these keys, given sorted. */
 const keysAre = (value: Fields, sorted: readonly string[]): boolean =>
@@ -192,11 +192,10 @@ function receiptOf(
     (verdict === 'approve' || verdict === 'block') &&
     isRecord(severity) &&
     keysAre(severity, ['blocker', 'note']) &&
-    // source: the shape of the answer, .github/claude-review/review.schema.json.
-    count(severity['blocker'], 20) &&
-    count(severity['note'], 3) &&
+    count(severity['blocker']) &&
+    count(severity['note']) &&
     (verdict === 'block' || severity['blocker'] === 0) &&
-    (codex === null || count(codex, 999))
+    (codex === null || count(codex))
   )) {
     return undefined;
   }
