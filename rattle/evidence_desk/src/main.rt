@@ -3,7 +3,7 @@
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for an answer that
 //! cites any number of sources: it is verified only when the registry answered for each, and each is known, not
 //! retracted, and held by its own text. `main` is proved to write `specs.table` and nothing else.
-//! `rattle/tables/evidence_desk.tsv` is that output, and `tools/evidence/src/infrastructure/decisions.ts` reads each
+//! `rattle/tables/evidence_desk.tsv` is that output, and `tools/evidence/src/domain/decide.ts` reads each
 //! decision from there (docs/design/journal/427.md).
 
 #![targets("x86_64-linux")]

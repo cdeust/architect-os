@@ -1,4 +1,4 @@
--- `tools/evidence/src/infrastructure/decisions.ts` gets each decision itself from the printed table.
+-- `tools/evidence/src/domain/decide.ts` gets each decision itself from the printed table.
 
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back

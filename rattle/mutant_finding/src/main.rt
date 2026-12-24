@@ -4,7 +4,7 @@
 //! scenarios are divided among any number of jobs: it is detected only by scenarios that pass on the original, it passes
 //! only when each part does, and what could not be proved is never told as either. `main` is proved to write
 //! `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output, and
-//! `tools/test-gate/src/infrastructure/decisions.ts` reads each decision from there (docs/design/journal/427.md).
+//! `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/427.md).
 
 #![targets("x86_64-linux")]
 

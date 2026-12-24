@@ -3,7 +3,7 @@
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a trial that is
 //! on the forge is not pushed twice, and a delivery stops when the default branch lost the commit of its launcher, and
 //! for no merge of others. `main` is proved to write `specs.table` and nothing else. `rattle/tables/delivery.tsv` is
-//! that output, and `tools/deliver/src/infrastructure/decisions.ts` reads each decision from there
+//! that output, and `tools/deliver/src/domain/trial.ts` reads each decision from there
 //! (docs/design/journal/427.md).
 
 #![targets("x86_64-linux")]
