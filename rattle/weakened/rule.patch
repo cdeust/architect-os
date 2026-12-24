@@ -52,7 +52,7 @@ Refused: specimen_replay/src/main.rt
      }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -168,5 +168,2 @@
+@@ -175,5 +175,2 @@
      }
 -    if !it.of_main {
 -        return Cause::NoCause;

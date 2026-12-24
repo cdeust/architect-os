@@ -61,7 +61,7 @@ Refused: specimen_replay/proofs/Lib.antt
 +}
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -543,3 +543,4 @@
+@@ -339,3 +339,4 @@
  {
 -    print(&table())
 -}

@@ -126,7 +126,7 @@ interface Run {
   id: number;
   path: string;
   event: string;
-  head_repository: string;
+  head_repository: string | null;
   head_branch: string;
   conclusion: string;
   run_attempt: number;
@@ -201,6 +201,8 @@ const ENDED: Hub['ended'] = {
   },
   'at the end of its checkout': { steps: ['Post Checkout'] },
   'before its first step': { steps: ['Set up job'] },
+  'at the image of an action': { steps: ['Pull ghcr.io/ossf/scorecard-action:v2.6.0'] },
+  'at a step named like the one of an image': { steps: ['Pull the images'] },
   'at its checkout, then at a step': { steps: ['Checkout', 'Work'] },
   'at a step, then at its upload': { steps: ['Work', 'Upload reports'] },
   'at a step named like one': { steps: ['Checkout of another kind'] },
@@ -381,6 +383,13 @@ function losses(): Record<string, (hub: Hub) => void> {
     };
   };
   const pulled = { event: 'pull_request', head_branch: 'feature' };
+  /** A run of the files of a fork, whose pull request is open on this head; null when that fork is gone. */
+  const forked = (change: (hub: Hub) => void, run: Partial<Run> = {}) => {
+    return (hub: Hub) => {
+      of({ ...pulled, head_repository: 'fork/r', head_branch: 'main', ...run }, change)(hub);
+      hub.pulls[HEAD] = [pullOf({ repo: 'fork/r', association: 'NONE' })];
+    };
+  };
   return {
     'a job lost its machine': jobs(lost),
     'a job lost its machine and another failed': jobs([FAILURE, 'AUTH'], lost),
@@ -398,10 +407,32 @@ function losses(): Record<string, (hub: Hub) => void> {
     'a job failed before its first step': at('before its first step'),
     'a job failed at its checkout and at what came after': at('at its checkout, then at a step'),
     'a job of a pull request lost its machine': of(pulled),
-    'a job of a pull request from the main branch of a fork lost its machine': (hub) => {
-      of({ ...pulled, head_repository: 'fork/r', head_branch: 'main' })(hub);
-      hub.pulls[HEAD] = [pullOf({ repo: 'fork/r', association: 'NONE' })];
-    },
+    'a job failed at the image of an action': at('at the image of an action'),
+    'a job failed at a step named almost like the one of an image': at(
+      'at a step named like the one of an image',
+    ),
+    'a job of a pull request failed at its checkout': of(pulled, at('at its checkout')),
+    'a job of a pull request failed at the image of an action': of(pulled, at('at the image of an action')),
+    'a job of a pull request failed before its first step': of(pulled, at('before its first step')),
+    'a job of a pull request from the main branch of a fork lost its machine': forked(jobs(lost)),
+    'a job of the approval of a pull request from a fork lost its machine': forked(jobs(lost), {
+      event: 'pull_request_review',
+    }),
+    'a job of a pull request from a fork failed at its checkout': forked(at('at its checkout')),
+    'a job of a pull request from a fork failed at the image of an action': forked(
+      at('at the image of an action'),
+    ),
+    'a job of a pull request from a fork failed before its first step': forked(at('before its first step')),
+    'a job of a pull request from a fork failed at its checkout and wrote that it lost its machine': forked(
+      at('at its checkout', LOST),
+    ),
+    'a job of the approval of a pull request from a fork failed at its checkout': forked(
+      at('at its checkout'),
+      { event: 'pull_request_review' },
+    ),
+    'a job of a pull request from a fork that is gone failed at its checkout': forked(at('at its checkout'), {
+      head_repository: null,
+    }),
     'a job of the approval of a pull request lost its machine': of({
       ...pulled,
       event: 'pull_request_review',
@@ -636,18 +667,19 @@ Then(
     const isAsking = ({ uses }: { uses?: string }) => uses?.startsWith('actions/') === true;
     const names = (kept: typeof steps) =>
       [...new Set(kept.map(({ name, uses }) => name ?? `Run ${uses}`))].sort();
-    const driver =
-      'import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_retry; print(json.dumps(sorted(ci_job_retry.asking_steps())))';
-    const run = spawnSync('python3', ['-B', '-c', driver, join(ROOT, 'scripts')], { encoding: 'utf8' });
+    const others = names(steps.filter((step) => !isAsking(step)));
+    // Of the names of the other steps, those that the retry would take for one that asks, or for one that GitHub adds.
+    const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_retry as retry
+taken = [name for name in json.loads(sys.argv[2]) if retry.asks(name)]
+print(json.dumps({"known": sorted(retry.asking_steps()), "taken": taken}))`;
+    const operands = [join(ROOT, 'scripts'), JSON.stringify(others)];
+    const run = spawnSync('python3', ['-B', '-c', driver, ...operands], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
-    const known = JSON.parse(run.stdout) as string[];
+    const { known, taken } = JSON.parse(run.stdout) as { known: string[]; taken: string[] };
     assert.ok(known.length > 0);
     assert.deepEqual(known.sort(), names(steps.filter(isAsking)));
-    const others = new Set(names(steps.filter((step) => !isAsking(step))));
-    assert.deepEqual(
-      known.filter((name) => others.has(name)),
-      [],
-    );
+    assert.ok(others.length > 0);
+    assert.deepEqual(taken, []);
   },
 );
 

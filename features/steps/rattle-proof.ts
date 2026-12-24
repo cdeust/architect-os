@@ -560,8 +560,10 @@ const weakened = (crate: string): string[] =>
   readdirSync(join(RATTLE, 'weakened')).filter((file) =>
     readFileSync(join(RATTLE, 'weakened', file), 'utf8').includes(`\nRefused: ${crate}/`),
   );
+/** The second rule of trust of a program has a set of its own: the refusal of one rule would hide that of the other. */
+const APART: Record<string, string[]> = { job_retry: ['fork.patch'] };
 Then(
-  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets',
+  'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets, the retry in one more',
   () => {
     const programs = folders('src/main.rt');
     assert.deepEqual(
@@ -570,7 +572,11 @@ Then(
     );
     assert.ok(programs.length > 0);
     for (const name of programs)
-      assert.deepEqual(weakened(name).sort(), ['meaning.patch', 'printing.patch', 'rule.patch'], name);
+      assert.deepEqual(
+        weakened(name).sort(),
+        [...(APART[name] ?? []), 'meaning.patch', 'printing.patch', 'rule.patch'],
+        name,
+      );
   },
 );
 Then('each crate that the programs share is in two weakened sets of its own', () => {

@@ -190,7 +190,7 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | .github/workflows/gate-proof.yml of the judge |
 
   Scenario: the committed folder holds a program for each table, and weakened sets that name every program
-    Then each program of rattle/ has its table, each table its program, and each program is in three weakened sets
+    Then each program of rattle/ has its table, each table its program, and each program is in three weakened sets, the retry in one more
     And each crate that the programs share is in two weakened sets of its own
     And the proof knows every file of the committed folder, its toolchain, its build files and its claims
 

@@ -27,15 +27,18 @@ one: so the jobs that start again start together when each other one passed, or 
 next.
 
 A job can start and be lost: GitHub loses the machine in the middle of a step, and says it in an annotation (LOST); or
-the first step that fails is one that only asks GitHub for something, a checkout, an artifact, a signature
-(asking_steps). Of the 478 runs of this repository that failed from 24 November to 24 December 2026, four were lost so,
-and each waited for a person. Such a job starts again at once the first time. In a run that was started again already it
-waits as the model does: a service that is down is not asked without an end, and a step of this kind that fails for the
-commit after all costs a few attempts, each twice as far from the last.
+the first step that fails is one that only asks GitHub for something, a checkout, an artifact, a signature, the image of
+an action (asks). Of the 478 runs of this repository that failed from 24 November to 24 December 2026, four were lost
+so, and each waited for a person. Such a job starts again at once the first time. In a run that was started again
+already it waits as the model does: a service that is down is not asked without an end, and a step of this kind that
+fails for the commit after all costs a few attempts, each twice as far from the last.
 
 Both hold for every run that somebody still waits for: of the default branch, of a pull request that is open on that
 head, a fork's too, and of a push to a branch that is still there. What the jobs of another branch than the default one
-write starts nothing.
+write starts nothing. The name of a step is the word of its author too: it says that a job was lost only in a run of
+this repository's own files, whose author may start the run again without this program. A person agrees to the runs of a
+stranger, one by one, and GitHub asks for no other agreement when a run starts again: there, only what GitHub itself
+says of the machine counts.
 
 The merge chain starts a new run of itself when one of its jobs lost an answer of GitHub (pipeline-after-merge.yml,
 docs/design/journal/445.md). So of a run of that file this program reads the job that does so and no other
@@ -106,6 +109,9 @@ NO_MACHINE = "The job was not acquired by Runner"
 LOST = "The hosted runner "
 # The step GitHub adds to a job before the others: it takes the actions from their repositories.
 SET_UP = "Set up job"
+# And the one it adds for an action that runs in a container, read on the run 45462430211 of ai-architect-mcp-codebase:
+# "Pull ghcr.io/ossf/scorecard-action:v2.6.0".
+PULL = re.compile(r"Pull \S+")
 # The jobs that repeat what others came to, and the step with which each is red for them. Failed there and nowhere else,
 # it failed for the others and not for the commit. job-retry.feature holds this table to the workflows.
 AGGREGATES = {
@@ -196,14 +202,18 @@ def ended_runs(gh: Gh, repo: str, asked: Asked, since: datetime, until: datetime
     return [run for run in found if run.get("conclusion") == asked.conclusion]
 
 
+def of_this(repo: str, run: Record) -> bool:
+    """True for a run of files that someone who may write in this repository wrote, and not of a fork's."""
+    return run["head_repository"] == repo
+
+
 def of_main(repo: str, run: Record) -> bool:
     """True for a run of the files of the default branch.
 
     The branch of a run is a name: a pull request from the `main` of a fork has it too, and runs the files of its
     author. So may one from the default branch itself, whose run is one of the pull request.
     """
-    of_default = run["head_repository"] == repo and run["head_branch"] == runs_module.MAIN
-    return of_default and run["event"] not in PULLS
+    return of_this(repo, run) and run["head_branch"] == runs_module.MAIN and run["event"] not in PULLS
 
 
 @cache
@@ -223,8 +233,8 @@ def asking_steps() -> frozenset[str]:
 
 
 def asks(step: str) -> bool:
-    """True for a step that only asks, for the end of one, which GitHub adds, and for the set-up of the job."""
-    return step == SET_UP or step.removeprefix("Post ") in asking_steps()
+    """True for a step that only asks, for the end of one, and for what GitHub adds before the steps of a job."""
+    return step == SET_UP or PULL.fullmatch(step) is not None or step.removeprefix("Post ") in asking_steps()
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
@@ -284,6 +294,7 @@ def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
                 "job_retry",
                 "fault",
                 has_failed_step=bool(failed),
+                of_this_repository=of_this(repo, run),
                 first_asked=bool(failed) and asks(failed[0]),
                 machine_lost=lambda: wrote(LOST),
             )

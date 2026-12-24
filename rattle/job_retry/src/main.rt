@@ -8,7 +8,11 @@
 
 #![targets("x86_64-linux")]
 
-use decision_table::{Decision, print, push_table};
+use decision_table::{print, push_table};
+
+mod tables;
+
+use tables::{CauseTable, FaultTable, JobTable, NoteTable, RequestTable, TurnTable};
 
 /// What a job of the last attempt of a run came to.
 #[derive(Clone, Copy)]
@@ -82,6 +86,9 @@ pub enum Fault {
 #[derive(Clone, Copy)]
 pub struct Stop {
     has_failed_step: bool,
+    /// The run is one of this repository's files: who writes there names the steps, and may start the run again without
+    /// this program. In a fork's, the names are those of a stranger.
+    of_this_repository: bool,
     /// The first of them only asks a service for something and says nothing of the commit: what fails after it may fail
     /// for it.
     first_asked: bool,
@@ -93,7 +100,7 @@ pub struct Stop {
 pub fn fault(it: Stop) -> Fault
     ensures { result ≡ specs.fault it }
 {
-    let theirs = if it.has_failed_step { it.first_asked } else { it.machine_lost };
+    let theirs = if it.has_failed_step { it.of_this_repository && it.first_asked } else { it.machine_lost };
     if theirs { Fault::Theirs } else { Fault::OfJob }
 }
 
@@ -308,217 +315,6 @@ fn note_name(it: Note) -> &'static str
     match it {
         Note::Clear => "clear",
         Note::Keep => "keep",
-    }
-}
-
-struct FaultTable;
-
-impl Decision for FaultTable {
-    ghost name = { specs.fault_section.name };
-    ghost title = { specs.fault_section.title };
-    ghost columns = { 3 };
-    ghost answer = { specs.fault_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "fault\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "has_failed_step\tfirst_asked\tmachine_lost\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        3
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        fault_name(fault(Stop {
-            has_failed_step: cells[0],
-            first_asked: cells[1],
-            machine_lost: cells[2],
-        }))
-    }
-}
-
-struct JobTable;
-
-impl Decision for JobTable {
-    ghost name = { specs.job_section.name };
-    ghost title = { specs.job_section.title };
-    ghost columns = { 10 };
-    ghost answer = { specs.job_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "job\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_time\tsays_unreached\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        10
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        kind_name(job(Job {
-            passed: cells[0],
-            failed: cells[1],
-            only_waited: cells[2],
-            cancelled: cells[3],
-            has_no_runner: cells[4],
-            has_no_step: cells[5],
-            no_machine: cells[6],
-            was_lost: cells[7],
-            says_time: cells[8],
-            says_unreached: cells[9],
-        }))
-    }
-}
-
-struct CauseTable;
-
-impl Decision for CauseTable {
-    ghost name = { specs.cause_section.name };
-    ghost title = { specs.cause_section.title };
-    ghost columns = { 6 };
-    ghost answer = { specs.cause_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "cause\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "of_main\tran_again\tsome_queued\tsome_lost\tsome_spent\tsome_unanswered\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        6
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        cause_name(cause(Stopped {
-            of_main: cells[0],
-            ran_again: cells[1],
-            some_queued: cells[2],
-            some_lost: cells[3],
-            some_spent: cells[4],
-            some_unanswered: cells[5],
-        }))
-    }
-}
-
-struct TurnTable;
-
-impl Decision for TurnTable {
-    ghost name = { specs.turn_section.name };
-    ghost title = { specs.turn_section.title };
-    ghost columns = { 7 };
-    ghost answer = { specs.turn_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "turn\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "ended_since\twait_ended_since\thas_cause\twaits\tawaited\twait_over\tclosed\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        7
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        turn_name(turn(Moment {
-            ended_since: cells[0],
-            wait_ended_since: cells[1],
-            has_cause: cells[2],
-            waits: cells[3],
-            awaited: cells[4],
-            wait_over: cells[5],
-            closed: cells[6],
-        }))
-    }
-}
-
-struct RequestTable;
-
-impl Decision for RequestTable {
-    ghost name = { specs.request_section.name };
-    ghost title = { specs.request_section.title };
-    ghost columns = { 2 };
-    ghost answer = { specs.request_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "request\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "several\tsome_other\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        2
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        request_name(request(Failed {
-            several: cells[0],
-            some_other: cells[1],
-        }))
-    }
-}
-
-struct NoteTable;
-
-impl Decision for NoteTable {
-    ghost name = { specs.note_section.name };
-    ghost title = { specs.note_section.title };
-    ghost columns = { 3 };
-    ghost answer = { specs.note_answer };
-
-    #[total]
-    fn name() -> &'static str {
-        "note\t"
-    }
-
-    #[total]
-    fn title() -> &'static str {
-        "ran_again\tended_since\tsaid_to_wait\tanswer"
-    }
-
-    #[total]
-    fn columns() -> usize {
-        3
-    }
-
-    #[total]
-    fn answer(cells: &[bool]) -> &'static str {
-        note_name(note(Passed {
-            ran_again: cells[0],
-            ended_since: cells[1],
-            said_to_wait: cells[2],
-        }))
     }
 }
 

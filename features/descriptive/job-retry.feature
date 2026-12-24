@@ -102,10 +102,15 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job failed at an action without a name                                | job 410 |
       | a job failed at the end of its checkout                                 | job 410 |
       | a job failed before its first step                                      | job 410 |
+      | a job failed at the image of an action                                  | job 410 |
+      | a job of a pull request failed at its checkout                          | job 410 |
+      | a job of a pull request failed at the image of an action                | job 410 |
+      | a job of a pull request failed before its first step                    | job 410 |
       | a job failed at its checkout and at what came after                     | job 410 |
       | a job of a pull request lost its machine                                | job 410 |
       | a job of a pull request from the main branch of a fork lost its machine | job 410 |
       | a job of the approval of a pull request lost its machine                | job 410 |
+      | a job of the approval of a pull request from a fork lost its machine    | job 410 |
       | a job of a push to a branch lost its machine                            | job 410 |
 
     Examples: a job that failed for what it judges, or whose result nobody waits for any more
@@ -117,6 +122,16 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of a closed pull request lost its machine                      |       |
       | a job of a push to a branch lost its machine, under a newer head     |       |
       | a job of a push to a branch lost its machine, and the branch is gone |       |
+      | a job failed at a step named almost like the one of an image         |       |
+
+    Examples: a run of a fork, whose author names its steps: no name says that GitHub lost a job
+      | change                                                                                        | again |
+      | a job of a pull request from a fork failed at its checkout                                    |       |
+      | a job of a pull request from a fork failed at the image of an action                          |       |
+      | a job of a pull request from a fork failed before its first step                              |       |
+      | a job of a pull request from a fork failed at its checkout and wrote that it lost its machine |       |
+      | a job of the approval of a pull request from a fork failed at its checkout                    |       |
+      | a job of a pull request from a fork that is gone failed at its checkout                       |       |
 
   Scenario Outline: what a job writes starts nothing outside the files of the default branch: <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
