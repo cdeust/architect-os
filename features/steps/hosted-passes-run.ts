@@ -15,6 +15,8 @@ export interface Ended {
   readonly status?: number;
   readonly refusal?: string;
   readonly started: string[];
+  /** The brief of each builder. */
+  readonly briefs: string[];
   readonly commands: string[];
   readonly said: string[];
   /** The line Step prints for each pass on the other stream of the job. */

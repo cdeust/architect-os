@@ -1,7 +1,8 @@
 Feature: A refused pass of a hosted Build goes back to the builder in the same job
   The launcher, the Step, step:next, the issuer, Git and Deliver are those of production. Each job is a new process on a
   new machine: only the artifacts of the run pass from one to the next. Stand-ins answer for the model sessions, for the
-  commands npm runs and for GitHub.
+  commands npm runs and for GitHub. The checks are those the target of this repository asks of a Step: their program plays
+  the change of one scenario below, and a test of the repository stands for them in the others.
 
   Background:
     Given a hosted Build of the approved Plan
@@ -27,21 +28,32 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
 
     Examples:
       | judge  | sessions             | refusal                                                                                 |
-      | check  | scout, build         | change refused: unit failed                                                             |
+      | check  | scout, build         | change refused: compile failed                                                          |
       | review | scout, build, review | change refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted |
+
+  Scenario: A scenario of the change that fails refuses the pass before its review, and the next builder reads why
+    When its job plays "refused by its scenario, a credential"
+    Then the job ends with "2" after the sessions "scout, build, scout, build, review"
+    And its log holds "change refused: scenarios failed; PASS_CREDENTIAL"
+    And the job leaves as evidence of "PASS_CREDENTIAL" the passes "change"
+    And that evidence holds the output of the check "scenarios" of the pass "change", which the builder of "change-p2" reads:
+      """
+      Refused: what the change adds or edits is not shown to pass.
+      Scenarios the change adds or edits: 0 pass, 1 do not, 0 not played.
+      """
 
   Scenario: A pass takes the next number when another Step already has its name
     Given main already holds the Step "change-p2"
     When its job plays "refused by the check, accepted"
     Then the job ends with "0" after the sessions "scout, build, scout, build, review"
-    And its log holds "change refused: unit failed; change-p3 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And its log holds "change refused: compile failed; change-p3 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
     And the publisher opens the pull request of the passes "change refused, change-p3 passed"
     And that pull request says that 1 refused pass comes before the accepted one
 
   Scenario: The Build ends refused when step:next writes no other pass, and a person reads why
     When its job plays "refused by the review, refused by the check, refused by the review"
     Then the job ends with "STEP_NEXT_PASSES_EXHAUSTED" after the sessions "scout, build, review, scout, build, scout, build, review"
-    And its log holds "change refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted; change-p2 refused: unit failed; change-p3 refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted"
+    And its log holds "change refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted; change-p2 refused: compile failed; change-p3 refused: quality request_changes 0 2 1 0 AC-1 met AC-2 unmet CL-1 refuted"
     And no candidate leaves the job
     And the job leaves as evidence of "STEP_NEXT_PASSES_EXHAUSTED" the passes "change, change-p2, change-p3"
 
@@ -55,7 +67,7 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
   Scenario: A later pass that stops on an error ends the job, and the refused pass before it stays readable
     When its job plays "refused by the check, a credential"
     Then the job ends with "2" after the sessions "scout, build, scout, build, review"
-    And its log holds "change refused: unit failed; PASS_CREDENTIAL"
+    And its log holds "change refused: compile failed; PASS_CREDENTIAL"
     And no candidate leaves the job
     And the job leaves as evidence of "PASS_CREDENTIAL" the passes "change"
 
@@ -68,7 +80,7 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
   Scenario: The reason of a stop comes from Step alone, never from what a session writes on its errors
     When its job plays "refused by the check, refused by the check that prints a key"
     Then the job ends with "2" after the sessions "scout, build, scout, build"
-    And its log holds "change refused: unit failed"
+    And its log holds "change refused: compile failed"
     And the job leaves as evidence of "BUILD_STEP_FAILED" the passes "change"
 
   Scenario: A key that a check printed is kept nowhere: the pass stops without a commit

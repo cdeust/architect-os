@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
@@ -17,6 +17,8 @@ import * as steps from '@architect-os/sandbox/step-tool';
 import { issueFirstPass } from '../../packages/sandbox/features/steps/first-pass.ts';
 import * as trees from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.ts';
+import { playCheck } from '../../packages/sandbox/src/change-check.ts';
+import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.ts';
 import { productionIssuers } from '../../tools/plan/dist/src/infrastructure/admission.js';
 
 const [, , mode, job, script] = process.argv;
@@ -47,7 +49,8 @@ const session = (role) => ({ model: MODELS[role][0], effort: MODELS[role][1], li
 const POLICY = {
   scouts: [{ name: 'history', ...session('scout') }],
   build: session('build'),
-  checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
+  // Those the target of this repository asks of every Step.
+  checks: requiredStepChecks(JSON.parse(readFileSync('tools/deliver/targets/architect-os.json', 'utf8'))),
   reviews: [{ name: 'quality', ...session('review') }],
   acceptance: ['AC-1', 'AC-2'],
 };
@@ -98,11 +101,18 @@ const ALTERATIONS = { 'an altered text': 'Nothing to say.', 'a key in its text':
 /** What a session writes on its errors, in the shape of a refusal Step names. */
 const FORGED = 'architect-os step: STEP_REVIEW_ACCEPTED_BY_A_SESSION\n';
 const started = [];
+/** The brief of each builder. */
+const briefs = [];
+/** What the pass in progress meets. */
+let current;
 const [said, summaries] = [[], []];
 /** The stream the session tool writes the errors of a session to (code-tool.ts). */
 let sessionErrors;
 /** The departure from the brief each builder declares: the host asks the review for its status. */
 const CLAIM = { brief_item: 'One file.', instead: 'One other file.', evidence: [{ file: FILE, line: 1 }] };
+
+/** A scenario the project of the repository plays, and fails: its answer is 41. */
+const SCENARIO = 'Feature: the change\n  Scenario: the answer\n    Then the answer is 42\n';
 
 /** What the builder of a pass writes in the worktree, then says. */
 function build(play, alteration) {
@@ -111,6 +121,8 @@ function build(play, alteration) {
     'whole';
   writeFileSync(join(worktree, FILE), `export const change = '${state} ${started.length}';\n`);
   if (play === 'a credential') writeFileSync(join(worktree, 'src', 'key.ts'), `'${KEY}'\n`);
+  if (play === 'refused by its scenario')
+    writeFileSync(join(worktree, 'features', 'answer.feature'), SCENARIO);
   if (alteration) {
     // No session can reach this file: the sandbox gives it the worktree alone. The host has to notice it all the same.
     const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = process.env;
@@ -157,6 +169,7 @@ const PLAYS = [
   'accepted',
   'refused by the check',
   'refused by the check that prints a key',
+  'refused by its scenario',
   'refused by the review',
   'a credential',
   'the end of its time',
@@ -174,13 +187,15 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
     [model, effort, LIMIT],
   );
   started.push(role);
+  if (role === 'build') briefs.push(brief);
   sessionErrors.write(FORGED);
   const [planned = ''] = plays;
   const [play, alteration] = planned.split(' after ');
   assert.ok(PLAYS.includes(play), 'a pass the scenario does not name: ' + planned);
+  current = play;
   assert.ok(alteration === undefined || alteration in ALTERATIONS, planned);
   // A pass ends with its review, with the check that refuses it, or with the session that stops it.
-  const last = /^refused by the check|^no model at build$/.test(play) ? 'build' : 'review';
+  const last = /^refused by (the check|its scenario)|^no model at build$/.test(play) ? 'build' : 'review';
   if (role === last) plays.shift();
   if (play === 'no model at ' + role) {
     onOutput(stream(model, { refused: 429 }));
@@ -188,16 +203,31 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   }
   if (play === 'the end of its time' && role === 'build') {
     // GitHub stops the step: the launcher and its session end where they are, and nothing of the job runs after them.
-    writeSync(1, JSON.stringify({ started, commands, said, summaries }));
+    writeSync(1, JSON.stringify({ started, briefs, commands, said, summaries }));
     process.kill(process.pid, 'SIGKILL');
   }
   onOutput(stream(model, ANSWERS[role](play, alteration)));
   return { exitCode: 0, stopped: false };
 }
 
-/** The sandbox of a check: the declared command runs in the worktree, on the files of the pass. */
-async function check(command, limitSeconds) {
-  assert.deepEqual([command, limitSeconds], [['npm', 'test'], 60]);
+/**
+ * The sandbox of a check, on the files of the pass. The program of the target plays the change that a scenario refuses;
+ * the test of the repository, which takes no time, stands for it in the other passes.
+ */
+async function check(command, limitSeconds, inputs, change) {
+  const asked = POLICY.checks.find((one) => one.command.join() === command.join());
+  assert.deepEqual([limitSeconds, inputs], [asked?.limitSeconds, undefined], command.join(' '));
+  assert.deepEqual(change, trees.readChange(worktree, git(worktree, 'rev-parse', 'HEAD')));
+  if (current === 'refused by its scenario') {
+    const facts = {
+      ...change,
+      deadline: Date.now() + limitSeconds * 1000,
+      modules: resolve('node_modules'),
+      outputBytes: 4000,
+    };
+    const { code, output } = playCheck(command.at(-1), JSON.stringify(facts), worktree);
+    return { exitCode: code, stopped: false, output, cut: false };
+  }
   const { status, stdout, stderr } = spawnSync('npm', ['test'], {
     cwd: worktree,
     encoding: 'utf8',
@@ -337,4 +367,4 @@ try {
   ended = { refusal: error.message };
 }
 if (mode === 'build' && ended.status === 0) assert.deepEqual(plays, [], 'a pass was not played');
-process.stdout.write(JSON.stringify({ ...ended, started, commands, said, summaries }));
+process.stdout.write(JSON.stringify({ ...ended, started, briefs, commands, said, summaries }));

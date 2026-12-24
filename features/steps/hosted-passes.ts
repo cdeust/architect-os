@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.js';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When } from './helpers.js';
@@ -22,7 +23,7 @@ import { hosted, JOB, play, STEP, TARGET, uploaded, type HostedBuild } from './h
 function commitOf(origin: string, files: Readonly<Record<string, string>>, subject: string): string {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(origin, path)), { recursive: true });
-    writeFileSync(join(origin, path), text);
+    writeFileSync(join(origin, path), text, { mode: path === 'aos' ? 0o755 : 0o644 });
   }
   commitAllInFixture(origin, subject);
   return gitInFixture(origin, ['rev-parse', 'HEAD']).trim();
@@ -47,7 +48,12 @@ Given('a hosted Build of the approved Plan', function () {
   const errorBase = { version: 1, reflected: [], provenance: [], entries: [] };
   this.state['hosted build'] = startOf(lab, {
     'src/kept.ts': 'export const kept = 1;\n',
-    'package.json': JSON.stringify({ private: true, scripts: { test: 'node check.mjs' } }) + '\n',
+    ...CHANGE_PROJECT,
+    'package.json':
+      JSON.stringify({
+        ...JSON.parse(CHANGE_PROJECT['package.json']!),
+        scripts: { test: 'node check.mjs' },
+      }) + '\n',
     'check.mjs':
       "import { readFileSync } from 'node:fs';\n" +
       "const change = readFileSync('src/change.ts', 'utf8');\n" +
@@ -228,5 +234,21 @@ Then(
       reason,
       passes: passes.split(', ').map((name) => lines.find(({ build_pass }) => build_pass === name)),
     });
+  },
+);
+
+/** What the check `scenarios` of a pass printed, as the evidence of the job keeps it. */
+Then(
+  'that evidence holds the output of the check {string} of the pass {string}, which the builder of {string} reads:',
+  function (this: ArchitectWorld, check: string, pass: string, next: string, text: string) {
+    const build = hosted(this);
+    const evidence = uploaded(build, 'refused-build');
+    const [file] = filesUnder(evidence).filter((path) => path.endsWith(`/${pass}/check.${check}.json`));
+    const { output } = JSON.parse(readFileSync(join(evidence, file!), 'utf8')) as { output: string };
+    assert.ok(output.includes(text), output);
+    assert.equal(next, STEP + '-p2');
+    assert.equal(build.ended!.briefs.length, 2);
+    // A brief quotes an output as one JSON string.
+    assert.ok(build.ended!.briefs[1]!.includes(JSON.stringify(output)), build.ended!.briefs[1]!);
   },
 );
