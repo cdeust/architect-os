@@ -56,7 +56,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
   Scenario: the sandbox adapter launches the pinned binary under its profile, its graph outside the repository
     Given the "sandbox" code graph over a repository holding "a.js"
     When the host reads the code graph of that repository
-    Then the binary was launched once, under profile "codebase", from the repository, given only its graph folder
+    Then the binary was launched once, under profile "codebase", from the repository, to write in its graph folder alone
     And the analysis read the real path of the repository and wrote its graph in that folder, outside the repository
     And the graph folder is removed and the sandbox stopped
 

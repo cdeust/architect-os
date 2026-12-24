@@ -33,6 +33,13 @@ export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
  */
 export const STDERR_TAIL_BYTES = 4096;
 
+/**
+ * What makes Codebase itself refuse a write in the repository, or anywhere outside the folder that follows, the private
+ * one of the launch (Codebase `src/runtime_policy.rs`, since release 0.16.0). The profile of the sandbox refuses both
+ * too: neither has to hold for the other to.
+ */
+const WRITES_ONLY_IN = ['--read-only-repo', '--state-dir'] as const;
+
 /** The MCP protocol version the host asks for (MCP specification, revision 2025-06-18). */
 const PROTOCOL_VERSION = '2025-06-18';
 
@@ -361,7 +368,7 @@ async function failureOf(error: unknown): Promise<CodeGraphResult<never>> {
  * reading, its MCP server on stdio. Before the launch the host compares the SHA-256 of the binary with the pin; at
  * `initialize`, the version the server reports. The graph is written in a private folder the host makes outside the
  * repository; after every reading the host stops the sandbox and removes that folder. The repository is read, never
- * written (the profile does not allow it).
+ * written: neither the profile nor Codebase, by the flags of its launch, allows it.
  */
 export class SandboxCodeGraph implements CodeGraph {
   constructor(private readonly options: SandboxCodeGraphOptions) {}
@@ -428,9 +435,11 @@ export class SandboxCodeGraph implements CodeGraph {
     let sandbox: Sandbox | undefined;
     let read: { readonly graph: T } | { readonly error: unknown };
     try {
-      sandbox = await this.options
-        .runner({ graph })
-        .start({ profile: CODEBASE_PROFILE, cwd: repo, command: [binary] });
+      sandbox = await this.options.runner({ graph }).start({
+        profile: CODEBASE_PROFILE,
+        cwd: repo,
+        command: [binary, ...WRITES_ONLY_IN, graph],
+      });
       const producer = { version: pin.version, binary_sha256: digest };
       read = { graph: await this.read(sandbox, realpathSync(repo), graph, producer, interruption, project) };
     } catch (error) {
