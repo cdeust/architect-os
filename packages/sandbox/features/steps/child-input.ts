@@ -74,7 +74,7 @@ function inputNamed(name: string): string | Buffer | undefined {
 }
 
 /** The temporary directory of this process, the scenario's own until it ends. */
-function ownTemporaryDirectory(world: SandboxWorld): string {
+export function ownTemporaryDirectory(world: SandboxWorld): string {
   const known = world.state['temporary directory of the input'];
   if (known !== undefined) return known as string;
   const before = process.env['TMPDIR'];

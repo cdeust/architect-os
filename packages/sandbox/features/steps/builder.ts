@@ -12,6 +12,7 @@ import { After } from '@cucumber/cucumber';
 import { Given, Then, type SandboxWorld } from './helpers.js';
 import { fixtureVm } from './builder-vm.js';
 import {
+  buildOutcomeSchema,
   ClaudeBuilder,
   InMemoryBuilder,
   type BuildRequest,
@@ -244,6 +245,27 @@ Then('the Builder port returns the native outcome and usage', async function () 
   assert.deepEqual(await builder.build(request), expected);
   assert.deepEqual(Buffer.concat(output), stream);
   (this.state['verifyRun'] as (() => void) | undefined)?.();
+});
+/** The outcome of the builder as the journal of a pass keeps it, with a measure that knows the tokens of its models. */
+const written = async (world: SandboxWorld): Promise<Record<string, unknown>> => {
+  const { builder, request } = world.state['builderContract'] as Contract;
+  const recorded = readFileSync(join(PKG, 'fixtures', 'cache-hit-two-models.jsonl'), 'utf8');
+  const outcome = { ...(await builder.build(request)), measure: measureSession(recorded) };
+  return JSON.parse(JSON.stringify(outcome)) as Record<string, unknown>;
+};
+Then('the outcome of the builder, written as JSON, is read again whole', async function () {
+  const outcome = await written(this);
+  assert.deepEqual(buildOutcomeSchema().parse(outcome), outcome);
+  const { tokensByModel } = outcome['measure'] as { tokensByModel: Record<string, unknown> };
+  assert.equal(Object.values(tokensByModel).filter((one) => one !== null).length, 2);
+});
+Then('an outcome with one more field, or of another provider, is not read', async function () {
+  const outcome = await written(this);
+  for (const other of [
+    { ...outcome, more: 1 },
+    { ...outcome, provider: '' },
+  ])
+    assert.equal(buildOutcomeSchema().safeParse(other).success, false);
 });
 After(function () {
   const root = this.state['builderFixture'];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -7,6 +7,7 @@ import type { PassRepository } from '../../src/pass-commit.js';
 import { gitPassRepository } from '../../src/pass-repository.js';
 import { writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
+import { ownTemporaryDirectory } from './child-input.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 /**
@@ -390,6 +391,14 @@ Then(
     assert.deepEqual([repository.pausedWork(pass), repository.pausedWork(other)], [c.first, undefined]);
   },
 );
+
+Given('the temporary files of the pass repository have a folder of their own', function () {
+  ownTemporaryDirectory(this);
+});
+
+Then('the pass repository left nothing among the temporary files', function () {
+  assert.deepEqual(readdirSync(ownTemporaryDirectory(this)), []);
+});
 
 Then('the branch {string} of the pass repository is at the first commit', function (branch: string) {
   const c = contract(this);

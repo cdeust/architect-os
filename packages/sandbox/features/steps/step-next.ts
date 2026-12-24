@@ -182,6 +182,7 @@ const RETAINED: Record<string, (n: Next, world: SandboxWorld) => void> = {
     mkdirSync(verdict, { mode: 0o700 });
   },
   'a verdict removed': (n) => rmSync(join(n.places.retained, 'review.quality.verdict.json')),
+  'claims readable by the group': (n) => chmodSync(join(n.places.retained, 'build.claims.json'), 0o640),
   'a check output readable by the group': (n) => chmodSync(join(n.places.retained, 'check.lint.json'), 0o640),
 };
 

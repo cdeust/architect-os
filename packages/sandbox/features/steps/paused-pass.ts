@@ -174,6 +174,7 @@ function stream(
   error?: string,
 ): string {
   const events = [
+    { type: 'system', subtype: 'init', model },
     // The client names the error of the API on the message it writes itself.
     { type: 'assistant', message: { id: 'msg_1', model: model ?? '<synthetic>', usage: {} }, error },
     {
@@ -509,6 +510,14 @@ When('what the invented inputs gave is lost, and the next session invents others
   gives.set('fresh', { inputs: other, open });
   rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.fresh.json'));
 });
+When(
+  'what the scout {string} gave is lost, and its next session gives another fact',
+  function (name: string) {
+    const { machine, gives } = paused(this);
+    gives.set(`scout.${name}`, { facts: lines(7, 7), open: [] });
+    rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', `effect.scout.${name}.json`));
+  },
+);
 When('what the build gave is lost', function () {
   const { machine } = paused(this);
   rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.build.json'));

@@ -561,6 +561,8 @@ Feature: the step leaves its brief and its record in the worktree
       Then the schema of the record accepts it
       When its field "reviews.0" becomes {"name":"r","verdict":"invalid","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0}
       Then the schema of the record refuses it
+      When its field "reviews.0" becomes {"name":"r","verdict":"invalid","findings":1,"unplayed":1}
+      Then the schema of the record refuses it
 
     Scenario Outline: refused: <field> becomes <value>
       Given a record of a step that the schema accepts

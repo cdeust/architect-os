@@ -14,6 +14,16 @@ Feature: The Step builder
       | Codex   | completed |
       | Codex   | stopped   |
 
+  Scenario Outline: What a <adapter> builder left before a pause is read again as it was, and nothing else is
+    Given the "<adapter>" builder receives a "completed" native session
+    Then the outcome of the builder, written as JSON, is read again whole
+    And an outcome with one more field, or of another provider, is not read
+
+    Examples:
+      | adapter |
+      | Claude  |
+      | Codex   |
+
   Scenario: A request for the other provider never enters SRT
     Then a Claude Builder rejects a Codex session before launch
 

@@ -223,6 +223,16 @@ Given('the fresh sessions invent {string} inputs on {string}', function (counts:
 });
 
 Given(
+  'the fresh sessions invent {string} inputs on {string}, and the session {int} is cut',
+  function (counts: string, target: string, last: number) {
+    answerSessions(this, 'fresh.json', (n) => ({
+      output: { inputs: inputsOf(target, (n - 1) * 16 + 1, Number(counts.split(' ')[n - 1])), open: [] },
+      cut: n === last,
+    }));
+  },
+);
+
+Given(
   'each fresh session invents the same {int} inputs on {string}',
   function (count: number, target: string) {
     answerSessions(this, 'fresh.json', () => ({ output: { inputs: inputsOf(target, 1, count), open: [] } }));
@@ -270,6 +280,19 @@ Then('the host played no fresh input', function () {
     'inputs: Too big: expected array to have <=16 items',
   );
 });
+
+Then('the inputs of the fresh sessions are refused: {string}', function (why: string) {
+  assert.equal(keptJson(this, 'fresh.inputs.json')['invalid'], why);
+  assert.deepEqual(recordOf(this)['freshInputs']['inputs'], []);
+});
+
+Then(
+  /^the step summary says that the fresh sessions (completed|did not complete), the last with the exit code (\d+)$/,
+  function (ended: string, code: string) {
+    const { completed, exitCode } = stepSummary(this)['freshInputs'] as Json;
+    assert.deepEqual({ completed, exitCode }, { completed: ended === 'completed', exitCode: Number(code) });
+  },
+);
 
 Then('the published record has {int} fresh sessions', function (count: number) {
   assert.equal(recorded(this, 'fresh').length, count);

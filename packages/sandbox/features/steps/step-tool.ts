@@ -75,8 +75,8 @@ interface Behaviour {
   fixture?: string;
   /** A stream written by the scenario itself, in place of a fixture. */
   text?: string;
-  /** What the nth session of the tool writes, and how long it lasts on the clock of the step, in seconds. */
-  answer?: (n: number) => { output: unknown; seconds?: number };
+  /** What the nth session of the tool writes, how long it lasts on the clock of the step, in seconds, and whether it is cut: no result, exit code 1. */
+  answer?: (n: number) => { output: unknown; seconds?: number; cut?: boolean };
   stopped?: boolean;
   nativeExit?: number;
   failure?: Error;
@@ -865,11 +865,11 @@ const start = (s: Step, args: string): Promise<void> => {
         const text =
           answer === undefined
             ? (own.text ?? (own.fixture === undefined ? '' : fixture(own.fixture)))
-            : freshStream(answer.output);
+            : freshStream(answer.output, answer.cut);
         // In two chunks, as a stream arrives.
         onOutput(Buffer.from(text.slice(0, 10)));
         onOutput(Buffer.from(text.slice(10)));
-        return { exitCode: own.nativeExit ?? 0, stopped: own.stopped ?? false };
+        return { exitCode: answer?.cut ? 1 : (own.nativeExit ?? 0), stopped: own.stopped ?? false };
       } finally {
         if (phase !== undefined) phase.running--;
       }
@@ -2049,7 +2049,7 @@ Given(
 );
 
 /** The stream of a session that ends with `structured_output`. */
-const freshStream = (output: unknown): string =>
+const freshStream = (output: unknown, cut = false): string =>
   [
     {
       type: 'assistant',
@@ -2074,6 +2074,7 @@ const freshStream = (output: unknown): string =>
       structured_output: output,
     },
   ]
+    .slice(0, cut ? 1 : 2)
     .map((event) => JSON.stringify(event))
     .join('\n')
     .concat('\n');

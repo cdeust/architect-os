@@ -6,7 +6,7 @@
 // admise avant qu'elle entre dans un argv.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from './git-closed.js';
 import {
   PASS_IDENTITY,
@@ -187,7 +187,8 @@ export function gitPassRepository(root: () => string, timeoutMs = NO_TIME_LIMIT)
     moveWork(from, to) {
       // Un index privé : celui du worktree reste à `HEAD`. Il prend `from`, puis la date de chaque fichier qui en a le
       // contenu, sans quoi `read-tree -m -u` les croirait tous changés ; il vérifie tout avant d'écrire un fichier.
-      const folder = mkdtempSync(join(tmpdir(), 'aos-work-'));
+      // Le séparateur final place le dossier sous celui des fichiers temporaires (`fs.mkdtemp`).
+      const folder = mkdtempSync(join(tmpdir(), sep));
       try {
         const own = { GIT_INDEX_FILE: join(folder, 'index') };
         git(['read-tree', from], own);

@@ -254,6 +254,12 @@ Feature: the next pass of a refused step is written by the host, from what it re
       When the host renders the next pass "demo-2" of the refused pass
       Then the next brief starts with "Build the parser.\n\n\n## Pass 1 was refused"
 
+    Scenario: a pass whose scout ended and whose build did not is at the first stage
+      Given the refused pass ran a scout session before the build
+      And the build of the refused pass did not complete, with the exit code 1
+      When the host renders the next pass "demo-2" of the refused pass
+      Then the next step.json says that the pass before it reached the stage 0 with 1 open refusal(s) and cost 0.51
+
     Scenario: the scout questions are carried as they were, and step.json is the last file
       Given the refused pass declares the scout "map" asking "Where is the parser?\n"
       And the build of the refused pass did not complete, with the exit code 1

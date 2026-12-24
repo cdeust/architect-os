@@ -272,6 +272,7 @@ Feature: the repository of a pass, one contract for its two adapters
 
   Scenario Outline: the worktree moves to a commit and back, its index and its ignored files left as they are (<adapter>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the temporary files of the pass repository have a folder of their own
     And the rule file ".git/info/exclude" of the pass repository ignores "left.log" with "*.log"
     And the file "a.txt" of the pass repository holds "changed\n"
     And the file "b.txt" of the pass repository is removed
@@ -285,6 +286,7 @@ Feature: the repository of a pass, one contract for its two adapters
     When the pass repository moves its work from the first commit to the written commit
     Then the worktree of the pass repository is the snapshot, with "left.log" still there
     And the index of the pass repository is still the first commit
+    And the pass repository left nothing among the temporary files
 
     Examples:
       | adapter   |
@@ -293,12 +295,14 @@ Feature: the repository of a pass, one contract for its two adapters
 
   Scenario Outline: a worktree whose file is not the one of the commit it moves from is left as it is (<adapter>, <since>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the temporary files of the pass repository have a folder of their own
     And the file "a.txt" of the pass repository holds "changed\n"
     And the file "b.txt" of the pass repository is removed
     When I take the snapshot of the pass repository
     And I write the commit of the snapshot on the first commit with the subject "Work", the body "kept" and the date 1794994200
     And the file "a.txt" of the pass repository <since>
     Then the pass repository refuses to move its work from the written commit to the first commit, and changes nothing
+    And the pass repository left nothing among the temporary files
 
     Examples:
       | adapter   | since                               |

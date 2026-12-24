@@ -101,6 +101,7 @@ Feature: work larger than one session is split into as many sessions as it needs
       And the host played <count> fresh inputs, named "fresh-1" to "fresh-<count>"
       And the published record has <sessions> fresh sessions
       And the step file "fresh.brief.md" is the brief of the first fresh session
+      And the step summary says that the fresh sessions completed, the last with the exit code 0
 
       Examples:
         | count | sessions | asked                                                                                                     |
@@ -141,4 +142,16 @@ Feature: work larger than one session is split into as many sessions as it needs
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the host played no fresh input
+      And the published record has 2 fresh sessions
+
+    Scenario: a later session that does not complete blocks the step, and no input is played
+      Given a step folder
+      And the step folder holds a step.json with a build, the checks "types", 40 fresh inputs on and the reviews "a=claude-opus-5-5"
+      And the worktree of the step holds the files "src/a.ts"
+      And the fresh sessions invent "16 16" inputs on "src/a.ts", and the session 2 is cut
+      And the build session writes the fixture "session.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the inputs of the fresh sessions are refused: "la session n’a pas abouti"
+      And the step summary says that the fresh sessions did not complete, the last with the exit code 1
       And the published record has 2 fresh sessions

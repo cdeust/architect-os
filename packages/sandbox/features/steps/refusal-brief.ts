@@ -696,9 +696,10 @@ Then(
 );
 
 Then(
-  'the next step.json says that the pass before it reached the stage {int} with {int} open refusal\\(s)',
-  function (stage: number, open: number) {
-    assert.deepEqual(passOf(this).refused.at(-1), { step: refused(this).name, stage, open, cost_usd: 0.5 });
+  /^the next step\.json says that the pass before it reached the stage (\d+) with (\d+) open refusal\(s\)(?: and cost (\S+))?$/,
+  function (stage: string, open: string, cost: string | null) {
+    const last = { stage: Number(stage), open: Number(open), cost_usd: dollars(cost ?? '0.5') };
+    assert.deepEqual(passOf(this).refused.at(-1), { step: refused(this).name, ...last });
   },
 );
 

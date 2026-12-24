@@ -20,15 +20,15 @@ const waitingSchema = () => z.strictObject({ identity: z.string(), pause: pauseS
 
 /** Le JSON d'un fichier privé, `undefined` s'il manque ou si `schema` le refuse : il n'est alors pas repris. */
 function readKept<Value>(path: string, schema: z.ZodType<Value>): Value | undefined {
+  let raw: unknown;
   try {
     // Stryker disable next-line StringLiteral: équivalent: le code va dans l'erreur que cette fonction jette
-    const raw: unknown = JSON.parse(readPrivateText(path, process.getuid!(), 'PASS_JOURNAL_FILE'));
-    // Le schéma juge sans remplacer : zod écarterait une clé `__proto__` venue du flux d'une session.
-    return schema.safeParse(raw).success ? (raw as Value) : undefined;
-    // Stryker disable next-line BlockStatement: équivalent: sans retour, une fonction rend `undefined`
+    raw = JSON.parse(readPrivateText(path, process.getuid!(), 'PASS_JOURNAL_FILE'));
   } catch {
-    return undefined;
+    // Absent, illisible ou coupé : rien n'est lu, et aucun schéma de ce fichier n'accepte `undefined`.
   }
+  // Le schéma juge sans remplacer : zod écarterait une clé `__proto__` venue du flux d'une session.
+  return schema.safeParse(raw).success ? (raw as Value) : undefined;
 }
 
 /** Écrit un fichier privé en entier ou pas du tout : le nom ne désigne le texte qu'une fois écrit. */

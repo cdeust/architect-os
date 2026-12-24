@@ -1312,7 +1312,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const journal = deps.journal(name, passIdentity({ step: name, start: tree, inputs, launcher }), held);
     const { earlier } = journal;
     // Le travail gardé pour une passe qui n'est plus celle-ci : ses entrées ou son départ ont changé, rien ne le reprendra.
-    if (earlier === undefined && held !== undefined) deps.repository.keepPausedWork(name, undefined);
+    if (earlier === undefined) deps.repository.keepPausedWork(name, undefined);
     const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
     const seconds = Math.floor(startedAt.getTime() / 1000);
     const cut = [...(earlier?.cut ?? [])];
@@ -1659,7 +1659,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       },
     });
     journal.close();
-    if (earlier?.work !== undefined) deps.repository.keepPausedWork(name, undefined);
+    deps.repository.keepPausedWork(name, undefined);
     const summary = {
       outcome: record.outcome,
       scouts,

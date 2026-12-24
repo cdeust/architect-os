@@ -965,6 +965,7 @@ Then('building the Step record snapshots the response list and preserves missing
   const record = buildRecord(parts);
   // An unbound Step carries no checked tree, even before JSON drops undefined properties.
   assert.equal(Object.hasOwn(record, 'checked_tree'), false);
+  assert.equal(Object.hasOwn(record, 'work'), false);
   // An OpenAI build keeps its tokens in `usage`: the measure of its stream gives none to record.
   assert.equal(Object.hasOwn(record.sessions[0]!, 'tokensByModel'), false);
   assert.equal(Object.hasOwn(record.sessions[0]!, 'cacheReadShare'), false);

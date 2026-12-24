@@ -98,6 +98,25 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
     And I run step:next with "<published> <retained> <intake>/demo-2"
     Then step:next refuses with "STEP_NEXT_RETAINED_REFUSED"
 
+  Scenario: the claims of a build that the host did not keep private are refused
+    Given a step folder
+    And the step folder holds a step.json with a build and "a review"
+    And the build session reports:
+      """
+      ```claims
+      {"claims":[{"brief_item":"Keep the list in one file","instead":"Two files","evidence":[{"command":"npm test"}]}]}
+      ```
+      """
+    And the review session gives the structured verdict:
+      """
+      {"verdict":"accept","findings":[],"not_checked":[],"criteria":[],"claims":[{"id":"CL-1","status":"not_checked","evidence":[],"reason":"the command cannot run here"}]}
+      """
+    When I run the step with the arguments "<folder>"
+    And the host keeps what the step "demo" left, under the admitted root
+    And the retained folder is changed to claims readable by the group
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Then step:next refuses with "STEP_NEXT_RETAINED_REFUSED"
+
   Scenario: the entry of step:next only hands it the process
     Then the entry of step:next, run without arguments, refuses with its usage
     And the entry of step:next, run without arguments, refuses with its usage

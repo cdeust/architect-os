@@ -185,6 +185,14 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
       Then it exits 0, published and committed
       And it started "fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
 
+    Scenario: a build whose brief another scout session changed is played again
+      Given the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And what the scout "map" gave is lost, and its next session gives another fact
+      And the pass is launched again
+      Then it exits 0, published and committed
+      And it started "scout.map build check.unit check.lint fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
+
     Scenario: a scenario that a review cites again is replayed on a work that changed
       Given one review at a time, and "review.quality" cites "features/cited.feature:3", which fails when it is replayed
       And the provider answers the session "review.security" with the limit of the account
