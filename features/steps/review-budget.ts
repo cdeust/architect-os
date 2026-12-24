@@ -544,6 +544,7 @@ const FAILURES: Record<string, { gh: string; seconds?: string; event?: Record<st
   'gets no answer': { gh: 'echo "gh: Bad Gateway (HTTP 502)" >&2; exit 4' },
   'is past the limit of the hour': { gh: 'echo "gh: API rate limit exceeded (HTTP 403)" >&2; exit 4' },
   'times out': { gh: 'exec sleep 60', seconds: '0.2' },
+  'lists no pull request': { gh: ':' },
   'gives an answer of another shape': { gh: 'echo "not json"' },
 };
 
@@ -580,6 +581,14 @@ When('the budget meets a gh that {string}', function (how: string) {
   };
 });
 
+Then('the budget says {string}, and that nothing is to be reviewed', function (line: string) {
+  assert.deepEqual(this.state['failed-budget'], {
+    code: 0,
+    out: `::notice title=Claude review not run::${line}\n`,
+    err: '',
+    output: 'pr=\nskip=true\nfiled=\n',
+  });
+});
 Then(
   'the budget stops with the line {string}, {string}, and no traceback',
   function (line: string, then: string) {

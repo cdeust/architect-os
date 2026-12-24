@@ -145,6 +145,10 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | would refuse, for an event that names no branch | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
       | would refuse, for an event that names no commit | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape | and nothing else |
 
+  Scenario: a branch without a pull request to review is said to the reader of the job
+    When the budget meets a gh that "lists no pull request"
+    Then the budget says "this branch has no open pull request into main, by an author this repository trusts, with this head", and that nothing is to be reviewed
+
   Scenario Outline: the budget job of <file> takes nothing of the request but its head branch and its head commit
     Then the budget job of "<file>" takes the head branch and the head commit of the event alone, with read permissions
 
