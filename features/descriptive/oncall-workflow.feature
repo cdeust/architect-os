@@ -52,5 +52,16 @@ Feature: the workflows on call and their script agree
       | nothing in the place of the last issue and no error |
       | the last issue without its labels and no error      |
 
+  Scenario Outline: <answer> on the issues that a pull request repairs is the same for a new run
+    GitHub says that the job may not read them. The job is red, a person reads it, and no run asks again (journal 445).
+    When GitHub answers the job that closes the issues with <answer>
+    Then the job fails, closes no issue, and its chain starts nothing
+
+    Examples:
+      | answer                          |
+      | a refusal and no data           |
+      | a refusal beside the whole data |
+      | a refusal on the second page    |
+
   Scenario: the chain reads what the job that closes the issues says of itself
-    Then a copy of that job that says it is settled leaves the issues open, and its chain starts nothing
+    Then a copy of the chain whose job close-issues hides that it is settled starts a new run

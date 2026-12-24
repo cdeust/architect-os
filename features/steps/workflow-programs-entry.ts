@@ -320,7 +320,7 @@ Then('each workflow file {} names is a file of {}', function (sources: string, w
 });
 
 Then(
-  'no source of {} names a comment or a verdict line, and one alone reads the reviews people give',
+  'no source of {} names a verdict line, one alone reads the reviews people give, and the program of the issues alone their comments',
   function (sources: string) {
     const naming = (words: RegExp): string[] =>
       filesOf(sources)
@@ -328,7 +328,8 @@ Then(
         .map(([file]) => file);
     // The reviews people give are read in one place, for the approval of the owner (journal, §404).
     assert.deepEqual(naming(/\/reviews`/), ['application/reading.ts']);
-    assert.deepEqual(naming(/\/comments\b/), [], 'the resolver reads comments');
+    assert.deepEqual(naming(/\/comments\b/), ['application/close-issues.ts'], 'the resolver reads comments');
+    assert.deepEqual(naming(/\/close-issues\.js/), ['main.ts'], 'another program has what the issues hold');
     assert.deepEqual(naming(/Verdict:/), [], 'the resolver reads a verdict line');
   },
 );

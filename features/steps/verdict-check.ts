@@ -162,6 +162,42 @@ const SHAPES: Record<string, Job> = {
       },
     ],
   },
+  test: {
+    needs: ['resolve', 'merge'],
+    'timeout-minutes': 5,
+    permissions: { contents: 'read', actions: 'write' },
+    outputs: written('test', ['settled']),
+    steps: [
+      ...programs(),
+      {
+        name: 'Dispatch the gate on the merge commit',
+        id: 'test',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          TESTED_SHAS: `${resolved('untested_shas')} \${{ needs.merge.outputs.tested_sha }}`,
+        },
+        run: start('test'),
+      },
+    ],
+  },
+  'close-issues': {
+    needs: ['resolve', 'merge'],
+    'timeout-minutes': 5,
+    permissions: { contents: 'read', issues: 'write', 'pull-requests': 'read' },
+    outputs: written('close', ['settled']),
+    steps: [
+      ...programs(),
+      {
+        name: 'Close the issues the merged PR closes',
+        id: 'close',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          PR_NUMBERS: `${resolved('merged_numbers')} \${{ needs.merge.outputs.pr_number }}`,
+        },
+        run: start('close'),
+      },
+    ],
+  },
   'decide-again': {
     needs: ['resolve', 'verdict', 'merge', 'test', 'close-issues'],
     'timeout-minutes': 150,
@@ -179,18 +215,19 @@ const SHAPES: Record<string, Job> = {
 
 function assertShapes(workflow: string): void {
   const jobs = jobsOf(workflow);
+  assert.deepEqual(Object.keys(jobs), Object.keys(SHAPES));
   for (const [name, shape] of Object.entries(SHAPES)) {
     const { if: _condition, 'runs-on': _runner, ...job } = jobs[name] as Job & Record<string, unknown>;
     assert.deepEqual(job, shape, `the job ${name} is not as journal 407 decided it`);
   }
 }
 
-Then('its jobs resolve, verdict, merge and decide-again are as journal 407 decided them', function () {
+Then('each of its jobs is as journal 407 decided it', function () {
   assertShapes(text(this));
 });
 
-/** Where each job comes among those that check out: the nth occurrence of a text the four share. */
-const ORDER: Record<string, number> = { resolve: 1, verdict: 2, merge: 3, 'decide-again': 4 };
+/** Where each job comes: the nth occurrence of a text that all of them share. */
+const ORDER = Object.fromEntries(Object.keys(SHAPES).map((job, rank) => [job, rank + 1]));
 const shared = (find: string, replace: string) => (yaml: string, job: string) =>
   copyWith(yaml, find, replace, ORDER[job]);
 const once = (find: string, replace: string) => (yaml: string) => copyWith(yaml, find, replace);
@@ -201,7 +238,13 @@ const VERDICT_RIGHTS =
   '      contents: read # the checkout\n      actions: read # the review runs of the head and their jobs\n';
 
 /** The step of each job that says how the job ended. */
-const STEP_OF: Record<string, string> = { resolve: 'resolve', verdict: 'post', merge: 'merge' };
+const STEP_OF: Record<string, string> = {
+  resolve: 'resolve',
+  verdict: 'post',
+  merge: 'merge',
+  test: 'test',
+  'close-issues': 'close',
+};
 
 const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   'checks out the head of the run that woke it': shared(
@@ -220,7 +263,7 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   ),
   'checks out the whole repository': (yaml, job) => {
     const [head = '', ...rest] = yaml.split(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/);
-    assert.equal(rest.length, 4, 'the four jobs no longer check out a part of the repository each');
+    assert.equal(rest.length, 6, 'a job no longer checks out a part of the repository');
     const lists = [...yaml.matchAll(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/g)].map(([list]) => list);
     const joined = (kept: string[]): string => rest.reduce((text, part, at) => text + kept[at] + part, head);
     return joined(lists.map((list, at) => (at + 1 === ORDER[job] ? '' : list)));
@@ -328,6 +371,16 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     copyWith(yaml, `settled: \${{ steps.${STEP_OF[job]}.outputs.settled }}`, "settled: 'true'"),
   'is not told what the jobs came to': once('          NEEDS: ${{ toJSON(needs) }}\n', ''),
   'is told of one job alone': once('toJSON(needs)', 'toJSON(needs.merge)'),
+  'reads the runs of the gate alone': once(
+    'actions: write # the runs of the gate',
+    'actions: read # the runs',
+  ),
+  'may write the pull request': once('pull-requests: read # who merged', 'pull-requests: write # who merged'),
+  'cannot close an issue': once('issues: write # the issues', 'issues: read # the issues'),
+  'leaves what a lost run left': (yaml, job) =>
+    job === 'test'
+      ? copyWith(yaml, `TESTED_SHAS: ${resolved('untested_shas')} `, 'TESTED_SHAS: ')
+      : copyWith(yaml, `PR_NUMBERS: ${resolved('merged_numbers')} `, 'PR_NUMBERS: '),
   'starts nothing': once(
     'actions: write # the start of the new run',
     'actions: read # the start of the new run',
@@ -584,7 +637,7 @@ When(
 
 /** The last word of the last program that decided: its error, or the last line of its log. */
 const lastWord = ({ programs }: Played): string => {
-  const { 'decide-again': _after, ...deciding } = programs;
+  const { test: _test, 'close-issues': _closes, 'decide-again': _after, ...deciding } = programs;
   const last = Object.values(deciding).at(-1);
   return last?.stderr.at(-1) ?? last?.stdout.at(-1) ?? '';
 };

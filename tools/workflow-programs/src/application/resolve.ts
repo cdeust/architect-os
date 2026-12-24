@@ -12,7 +12,6 @@ import {
   isFullSha,
   numberOf,
   placeOfGate,
-  pushCoversCommit,
 } from '#workflow-programs/domain/gate-run.js';
 import {
   type Fields,
@@ -40,7 +39,8 @@ import {
 } from '#workflow-programs/domain/review.js';
 import { type Reader, gateOf, gatesOf, idOf, targetOf } from '#workflow-programs/application/gates.js';
 import { pullRequestsOf } from '#workflow-programs/application/pull-requests.js';
-import { UNSETTLED, admitMerge, latestReview, records } from '#workflow-programs/application/reading.js';
+import { hasPushRun } from '#workflow-programs/application/push-gate.js';
+import { UNSETTLED, admitMerge, latestReview } from '#workflow-programs/application/reading.js';
 
 /** What the resolver reads with. */
 export interface Resolver extends Reader {
@@ -221,14 +221,6 @@ async function judge(
     gated ||= rests;
   }
   return { gated, asked, held };
-}
-
-/** Whether a run of the push entry of the gate judged, or is judging, the commit. */
-async function hasPushRun(sha: string, context: Resolver): Promise<boolean> {
-  const path = `/repos/${context.repository}/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${sha}`;
-  for await (const push of records(context.forge, path, 'workflow_runs'))
-    if (pushCoversCommit(push, sha)) return true;
-  return false;
 }
 
 /**

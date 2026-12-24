@@ -18,9 +18,9 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     disk, and starts its program with plain Node: no install, and never a file of a pull request. The job of the key
     mints its token once the program is in place, for the write of checks alone, and hands it to the next step alone.
 
-    Scenario: the four jobs that run a program are as decided, to the letter
+    Scenario: the six jobs are as decided, to the letter
       Given the committed workflow "pipeline-after-merge.yml"
-      Then its jobs resolve, verdict, merge and decide-again are as journal 407 decided them
+      Then each of its jobs is as journal 407 decided it
 
     Scenario Outline: a copy whose job <job> <kind> is refused
       Given the committed workflow "pipeline-after-merge.yml"
@@ -97,6 +97,21 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | decide-again | may merge too                                            |
         | decide-again | has no time limit                                        |
         | merge        | reads no review                                          |
+        | test         | checks out the head of the run that woke it              |
+        | test         | keeps the credentials of the checkout                    |
+        | test         | has no time limit                                        |
+        | test         | does not say that it refuses                             |
+        | test         | says that it refuses whatever stopped it                 |
+        | test         | leaves what a lost run left                              |
+        | close-issues | checks out the head of the run that woke it              |
+        | close-issues | keeps the credentials of the checkout                    |
+        | close-issues | has no time limit                                        |
+        | close-issues | does not say that it refuses                             |
+        | close-issues | says that it refuses whatever stopped it                 |
+        | close-issues | leaves what a lost run left                              |
+        | test         | reads the runs of the gate alone                         |
+        | close-issues | may write the pull request                               |
+        | close-issues | cannot close an issue                                    |
 
   Rule: the jobs after the resolver run on what it decided, and only a first attempt posts or merges
 
@@ -298,7 +313,12 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | a gate receipt that did not come       | nothing | none  | resolve decide-again               | post-merge: the words of the network                                                                                                             |
         | a check run whose post is not answered | success | none  | resolve verdict decide-again       | verdict: GitHub POST /repos/o/r/check-runs: HTTP 502                                                                                             |
         | a merge whose answer is lost           | success | #7    | resolve verdict merge decide-again | merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                             |
-        | a merge that GitHub refuses            | success | #7    | resolve verdict merge decide-again | merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                             |
+        | a merge that GitHub refuses for now    | success | #7    | resolve verdict merge decide-again | merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                             |
+
+    Scenario: a merge that GitHub refuses is red, and no new run asks for it
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "a merge that GitHub refuses"
+      Then it posts "success", merges "#7", runs the jobs "resolve verdict merge decide-again", starts "none" and ends saying 'merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405'
 
     Scenario: a merge that was made though its answer was lost is tested by the new run
       Given the committed workflow "pipeline-after-merge.yml"

@@ -1,10 +1,11 @@
 // The ports of the programs of the merge chain. Each has an adapter in memory and a real one (src/infrastructure).
 
-export type Method = 'GET' | 'POST' | 'PUT';
+export type Method = 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 /**
- * The REST API of GitHub, with the token of one job: the parsed JSON of a 2xx answer, null for one that has no content, or
- * a PostMergeError. It is a LostAnswer when GitHub did not answer: the call can be made again.
+ * The API of GitHub, with the token of one job: the parsed JSON of a 2xx answer, null for one that has no content, or a
+ * PostMergeError, as for an answer of GraphQL (`POST /graphql`) that holds errors. It is a LostAnswer when GitHub did not
+ * answer, or refused for now: the call can be made again.
  */
 export interface Forge {
   request(method: Method, path: string, body?: unknown): Promise<unknown>;

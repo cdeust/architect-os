@@ -1,5 +1,5 @@
 Feature: The entry of the programs of the merge chain (composition root and entry point)
-  A step of pipeline-after-merge.yml runs `node tools/workflow-programs/src/cli.ts resolve|verdict|merge|again` with the Node
+  A step of pipeline-after-merge.yml runs `node tools/workflow-programs/src/cli.ts` and the name of a program, with the Node
   of the pin, from the checkout of the trusted commit, before any install. The entry takes exactly one operand, the
   name of a program; any other list is refused with 2 before anything is read. The real dependencies are Node's fetch,
   gh, the files of the runner and the two streams. features/arch/workflow-programs-entry.feature starts the entry as
@@ -7,7 +7,7 @@ Feature: The entry of the programs of the merge chain (composition root and entr
 
   Scenario Outline: the entry refuses the operands <operands> before anything is read
     When the programs are started in process with the operands "<operands>"
-    Then the programs end with 2, printing "(none)" and "workflow-programs: USAGE resolve | verdict | merge | again\n"
+    Then the programs end with 2, printing "(none)" and "workflow-programs: USAGE resolve | verdict | merge | test | close | again\n"
 
     Examples:
       | operands        |
@@ -25,6 +25,8 @@ Feature: The entry of the programs of the merge chain (composition root and entr
       | resolve | post-merge: the step sets no GITHUB_EVENT_PATH   |
       | verdict | verdict: GH_TOKEN is required                    |
       | merge   | merge: GH_TOKEN is required                      |
+      | test    | test: GH_TOKEN is required                       |
+      | close   | close-issues: GH_TOKEN is required               |
       | again   | decide-again: the step sets no GITHUB_EVENT_PATH |
 
   Scenario: the real dependencies read and append to the files of the runner, print on its streams, and call GitHub and gh

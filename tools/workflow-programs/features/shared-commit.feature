@@ -346,6 +346,10 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
       When the program "merge" runs on "both of two are held"
       Then the program fails with "merge: #8: PR label holds merge" and says that it refuses
 
-    Scenario: a merge that GitHub refused has a new run, whatever the other waits for
+    Scenario: a merge that GitHub refused is red, whatever the other waits for
       When the program "merge" runs on "GitHub refuses the first of two, and the second waits"
-      Then the program is lost with "merge: #7: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405" and writes no output
+      Then the program fails with "merge: #7: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405" and says that it refuses
+
+    Scenario: a merge that GitHub refuses for now has a new run, which looks at both with what main has then
+      When the program "merge" runs on "GitHub refuses the first of two for now"
+      Then the program is lost with "merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405" and writes no output

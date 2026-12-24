@@ -103,6 +103,9 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a merge that GitHub refuses': (s) => {
     s.answers['PUT /repos/o/r/pulls/7/merge'] = { '(http status)': 405 };
   },
+  'a merge that GitHub refuses for now': (s) => {
+    s.answers['PUT /repos/o/r/pulls/7/merge'] = { '(http status)': 405, '(for now)': true };
+  },
   'a check run whose post is not answered': (s) => {
     s.answers['POST /repos/o/r/check-runs'] = { '(http status)': 502 };
   },

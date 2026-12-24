@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { parse } from 'yaml';
+import { runAfterMerge } from '../../tools/workflow-programs/features/steps/after-merge.js';
+import { IssuesGitHub } from '../../tools/workflow-programs/features/steps/issues-github.js';
 import {
   HEAD,
   type Json,
@@ -80,21 +78,36 @@ Then('its jobs after the merge run on what the merge wrote, and on nothing else'
   assertAfterMerge(text(this));
 });
 
-/** The job test of pipeline-after-merge.yml, as GitHub would run it: a dispatch of gate-push.yml on main for each commit. */
+/** The job test of pipeline-after-merge.yml from its permissions on: the program `test` of `github.sha`, on each commit. */
 const TEST_JOB = [
   '    permissions:',
-  '      actions: write',
+  '      contents: read # the checkout',
+  '      actions: write # the runs of the gate, and the start of one',
+  '    outputs:',
+  '      settled: ${{ steps.test.outputs.settled }}',
   '    steps:',
+  '      - name: Checkout the programs of the merge chain',
+  '        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+  '        with:',
+  '          ref: ${{ github.sha }}',
+  '          fetch-depth: 1',
+  '          persist-credentials: false',
+  '          sparse-checkout: |',
+  '            /.nvmrc',
+  '            /rattle/tables/',
+  '            /tools/workflow-programs/',
+  '          sparse-checkout-cone-mode: false',
+  '      - name: Setup Node.js',
+  '        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0',
+  '        with:',
+  '          node-version-file: .nvmrc',
+  '          package-manager-cache: false',
   '      - name: Dispatch the gate on the merge commit',
+  '        id: test',
   '        env:',
   '          GH_TOKEN: ${{ github.token }}',
   '          TESTED_SHAS: ${{ needs.resolve.outputs.untested_shas }} ${{ needs.merge.outputs.tested_sha }}',
-  '        run: |',
-  '          set -euo pipefail',
-  '          for sha in $TESTED_SHAS; do',
-  '            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]',
-  '            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$sha"',
-  '          done',
+  '        run: node tools/workflow-programs/src/cli.ts test',
   '',
 ].join('\n');
 
@@ -114,43 +127,29 @@ Then(
   },
 );
 
-/** The step of the job test run by bash as GitHub runs it, with a `gh` that prints what it is asked. */
-When('its job test is given the commits {string}', function (commits: string) {
-  const { steps } = jobsOf(text(this))['test'] as Job;
-  const directory = mkdtempSync(join(tmpdir(), 'merge-test-'));
-  try {
-    writeFileSync(join(directory, 'gh'), '#!/bin/bash\necho "$@"\n', { mode: 0o755 });
-    const { status, stdout } = spawnSync('bash', ['-e', '-c', steps?.[0]?.run as string], {
-      encoding: 'utf8',
-      env: {
-        PATH: `${directory}:${process.env['PATH'] ?? ''}`,
-        GITHUB_REPOSITORY: 'o/r',
-        TESTED_SHAS: commits,
-      },
-    });
-    this.state['dispatched'] = {
-      status,
-      commits: stdout
-        .split('\n')
-        .filter(Boolean)
-        .map((asked) => /^api --method POST (.*) -f ref=main -f inputs\[sha\]=(.*)$/.exec(asked)?.slice(1)),
-    };
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+/** The program of the job test, on commits that the gate did not judge. */
+When('its job test is given the commits {string}', async function (commits: string) {
+  const gitHub = new IssuesGitHub();
+  const { code } = await runAfterMerge('test', gitHub, { TESTED_SHAS: commits });
+  this.state['dispatched'] = { status: code, writes: gitHub.writes };
 });
 
 Then('it ends with {int} and dispatched the gate on {string}', function (code: number, commits: string) {
-  const path = 'repos/o/r/actions/workflows/gate-push.yml/dispatches';
+  const path = '/repos/o/r/actions/workflows/gate-push.yml/dispatches';
   assert.deepEqual(stored(this, 'dispatched'), {
     status: code,
-    commits: commits
+    writes: commits
       .split(' ')
       .filter(Boolean)
-      .map((commit) => [path, commit]),
+      .map((sha) => `POST ${path} ${JSON.stringify({ ref: 'main', inputs: { sha } })}`),
   });
 });
 
+/** A copy with the first such text of the job test replaced. */
+const ofTest = (yaml: string, find: string, replace: string): string => {
+  const at = yaml.indexOf(find, yaml.indexOf('\n  test:\n'));
+  return yaml.slice(0, at) + replace + yaml.slice(at + find.length);
+};
 const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
   'without the job test': (yaml) =>
     yaml.replace(/\n {2}test:\n[\s\S]*?(?=\n {2}# GitHub does not close)/, '\n'),
@@ -163,17 +162,13 @@ const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
     yaml.replace('TESTED_SHAS: ${{ needs.resolve.outputs.untested_shas }} ', () => 'TESTED_SHAS: '),
   'whose test and issues follow the merge alone': (yaml) =>
     yaml.replaceAll('    needs: [resolve, merge]\n', '    needs: merge\n'),
-  'whose test dispatches the pull-request entry': (yaml) =>
-    yaml.replace('actions/workflows/gate-push.yml/dispatches', 'actions/workflows/gate.yml/dispatches'),
-  'whose test dispatches another branch': (yaml) =>
-    yaml.replace('-f ref=main -f "inputs[sha]', '-f "ref=$GITHUB_HEAD_REF" -f "inputs[sha]'),
+  'whose test runs another program': (yaml) => yaml.replace('src/cli.ts test\n', 'src/cli.ts again\n'),
+  'whose test runs the programs of the pull request': (yaml) =>
+    ofTest(yaml, 'ref: ${{ github.sha }}', 'ref: ${{ github.event.workflow_run.head_sha }}'),
   'whose test can write the contents': (yaml) =>
-    yaml.replace(
-      '    permissions:\n      actions: write\n    steps:\n      - name: Dispatch the gate',
-      '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Dispatch the gate',
-    ),
-  'whose test takes the commit unchecked': (yaml) =>
-    yaml.replace('            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]\n', ''),
+    ofTest(yaml, '      contents: read # the checkout\n', '      contents: write\n'),
+  'whose test does not say that it is settled': (yaml) =>
+    ofTest(yaml, '    outputs:\n      settled: ${{ steps.test.outputs.settled }}\n', ''),
 };
 
 Then('a copy of pipeline-after-merge.yml {} is rejected', function (kind: string) {

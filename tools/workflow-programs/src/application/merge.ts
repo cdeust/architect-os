@@ -126,9 +126,9 @@ const HELD = { was_merged: false, let_in: false, answered: false, merged: false 
 const LET_IN = { ...HELD, let_in: true };
 
 /**
- * The merge, asked for once. From there on nothing is settled until the pull request says that it is merged: a refusal can
- * be that of a main that just moved, and an answer that is lost, or that GitHub does not confirm yet, can hide a merge. A
- * new run reads which. After a clear refusal the next pull request has its turn.
+ * The merge, asked for once. A refusal is settled, and the next pull request has its turn. That of a main that just moved,
+ * or of a check that has not ended, is a refusal for now: like an answer that is lost, or that GitHub does not confirm yet,
+ * which can hide a merge, it is read again by a new run.
  */
 async function mergeOnce(path: string, { forge, repository, head }: Given): Promise<Came> {
   let result: unknown;
@@ -137,8 +137,7 @@ async function mergeOnce(path: string, { forge, repository, head }: Given): Prom
     // --match-head-commit).
     result = await forge.request('PUT', `${path}/merge`, { sha: head, merge_method: 'squash' });
   } catch (error) {
-    const answered = !(error instanceof LostAnswer);
-    return { facts: { ...LET_IN, answered }, error: new LostAnswer(said(error)) };
+    return { facts: { ...LET_IN, answered: !(error instanceof LostAnswer) }, error };
   }
   try {
     demand(isRecord(result) && get(result, 'merged') === true, 'GitHub did not confirm a completed merge');

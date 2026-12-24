@@ -1,5 +1,6 @@
 // The Forge in memory: answers keyed by `METHOD path`, each call recorded as `[method, path, body]`. An answer
-// `{ "(http status)": n }` is the refusal the REST adapter gives for that status, a lost answer from 500 on;
+// `{ "(http status)": n }` is the refusal the REST adapter gives for that status, a lost answer from 500 on, or when it
+// has `"(for now)": true`;
 // `{ "(in turn)": [a, b] }` answers a at the first call of its key, b at the next and every later one;
 // `{ "(until)": [call, a, b] }` answers a until that call is made, b after it; a call it does not answer fails.
 import { isRecord } from '#workflow-programs/domain/json.js';
@@ -26,7 +27,8 @@ export class MemoryForge implements Forge {
     if (isRecord(answer) && Object.hasOwn(answer, '(http status)')) {
       const status = answer['(http status)'] as number;
       const said = `GitHub ${method} ${path}: HTTP ${status}`;
-      return Promise.reject(status >= 500 ? new LostAnswer(said) : new PostMergeError(said));
+      const isLost = status >= 500 || answer['(for now)'] === true;
+      return Promise.reject(isLost ? new LostAnswer(said) : new PostMergeError(said));
     }
     return Promise.resolve(structuredClone(answer));
   }

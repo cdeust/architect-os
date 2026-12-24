@@ -7,11 +7,15 @@ import { setTimeout } from 'node:timers/promises';
 import {
   type Environment,
   isRerun,
+  mergedOf,
   needed,
   repositoryOf,
+  testedOf,
 } from '#workflow-programs/application/environment.js';
 import { again } from '#workflow-programs/application/again.js';
+import { closeIssues } from '#workflow-programs/application/close-issues.js';
 import { MERGE_WAITING, merge } from '#workflow-programs/application/merge.js';
+import { type AfterMerge, testMerges } from '#workflow-programs/application/push-gate.js';
 import { RESOLVE_WAITING, resolve } from '#workflow-programs/application/resolve.js';
 import { VERDICT_WAITING, post } from '#workflow-programs/application/verdict.js';
 import { get, isRecord, show } from '#workflow-programs/domain/json.js';
@@ -173,6 +177,29 @@ export function runMerge(dependencies: ProgramDependencies): Promise<number> {
   });
 }
 
+/** A job after the merge, which writes no output but that it refuses. */
+const afterMerge = (
+  dependencies: ProgramDependencies,
+  prefix: string,
+  act: (environment: Environment, context: AfterMerge) => Promise<void>,
+): Promise<number> =>
+  program(dependencies, prefix, undefined, async () => {
+    const { environment, stdout: log } = dependencies;
+    const forge = client(dependencies, 'GH_TOKEN');
+    await act(environment, { forge, repository: repositoryOf(environment), log });
+    return 0;
+  });
+
+/** The job `test`: the gate of a push on each commit that the chain merged. */
+export const runTest = (dependencies: ProgramDependencies): Promise<number> =>
+  afterMerge(dependencies, 'test', (environment, context) => testMerges(testedOf(environment), context));
+
+/** The job `close-issues`: the issues of each pull request that the chain merged. */
+export const runClose = (dependencies: ProgramDependencies): Promise<number> =>
+  afterMerge(dependencies, 'close-issues', (environment, context) =>
+    closeIssues(mergedOf(environment), context),
+  );
+
 /** The job `decide-again`: a new run of the chain when this one lost an answer, or asks for one. */
 export function runAgain(dependencies: ProgramDependencies): Promise<number> {
   return program(dependencies, 'decide-again', undefined, async () => {
@@ -195,6 +222,8 @@ const PROGRAMS: ReadonlyMap<unknown, (dependencies: ProgramDependencies) => Prom
   ['resolve', runResolve],
   ['verdict', runVerdict],
   ['merge', runMerge],
+  ['test', runTest],
+  ['close', runClose],
   ['again', runAgain],
 ]);
 
@@ -208,7 +237,7 @@ export function runProgram(dependencies: EntryDependencies): Promise<number> {
   const [name, ...others] = dependencies.operands;
   const run = others.length === 0 ? PROGRAMS.get(name) : undefined;
   if (run === undefined) {
-    dependencies.stderr('workflow-programs: USAGE resolve | verdict | merge | again');
+    dependencies.stderr('workflow-programs: USAGE resolve | verdict | merge | test | close | again');
     return Promise.resolve(2);
   }
   return run(dependencies);

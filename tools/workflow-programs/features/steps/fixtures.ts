@@ -19,6 +19,8 @@ export type Json = Record<string, unknown>;
 
 export const HEAD = '1'.repeat(40);
 export const MERGED = '3'.repeat(40);
+/** The commit of the merge of the other pull request on the same head. */
+export const OTHER_MERGED = 'e'.repeat(40);
 /** The merge commit of the pull request that gate run 50 judged, and proved. */
 const TESTED = '4'.repeat(40);
 /** What decides at a commit whose folder rattle/ is this one: the paths of rattle/surface.json, as git names them. */

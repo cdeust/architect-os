@@ -33,6 +33,21 @@ export const repositoryOf = (environment: Environment): string =>
 export const pullRequestsOf = (environment: Environment): string =>
   checked(environment, 'PR_NUMBERS', NUMBERS, 'invalid PR numbers');
 
+/** The words that two jobs hand on, each in an output that can be empty; one of them holds some. */
+function words(environment: Environment, name: string, form: RegExp, refusal: string): readonly string[] {
+  const given = needed(environment, name).split(' ').filter(Boolean);
+  demand(given.length > 0 && given.every((word) => form.test(word)), refusal);
+  return given;
+}
+
+/** The pull requests that were merged: by a run before this one, and by this one. */
+export const mergedOf = (environment: Environment): readonly number[] =>
+  words(environment, 'PR_NUMBERS', NUMBER, 'invalid PR numbers').map(Number);
+
+/** The merge commits of main that are left to test: of a run before this one, and of this one. */
+export const testedOf = (environment: Environment): readonly string[] =>
+  words(environment, 'TESTED_SHAS', SHA, 'invalid merge commits');
+
 /** The newest gate run that the resolver was given. */
 export const newestGateOf = (environment: Environment): number =>
   Number(checked(environment, 'GATE', NUMBER, 'invalid gate run'));

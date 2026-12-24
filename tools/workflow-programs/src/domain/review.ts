@@ -16,7 +16,11 @@ import { demand } from '#workflow-programs/domain/refusal.js';
 export const REVIEW_PATH = '.github/workflows/claude-review.yml';
 export const REVIEW_EVENT = 'workflow_run';
 export const REVIEW_BRANCH = 'main';
-const REVIEW_TITLE = /^PR Review (\S+) ([0-9a-f]{40})$/;
+/**
+ * The name of a branch holds no space and no control character of ASCII, and any other: U+0085 and U+2028 too.
+ * source: git-scm.com/docs/git-check-ref-format, rule 4
+ */
+const REVIEW_TITLE = /^PR Review ([^\x00-\x20\x7f]+) ([0-9a-f]{40})$/;
 export const VERDICT_JOB = 'Claude review verdict';
 const VERDICT_STEPS: ReadonlyMap<unknown, Verdict> = new Map([
   ['Verdict approve', 'approve'],

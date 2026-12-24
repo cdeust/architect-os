@@ -23,6 +23,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | the base                                                      |
         | an approval woken by its review                               |
         | the approval of the owner                                     |
+        | an approval of a branch with a line separator in its name     |
         | decisions changed here alone                                  |
         | decisions changed on main alone                               |
         | decisions changed here and on main                            |
@@ -121,6 +122,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | a notice that has not completed                                     | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
         | a notice that was skipped                                           | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
         | no review run                                                       | merge held: no Claude review ran on this head                                                                                         |
+        | a review run whose title names two branches                         | merge held: no Claude review ran on this head                                                                                         |
         | a review run without a verdict                                      | merge held: Claude has given no verdict on this head                                                                                  |
         | an approval of a run that failed                                    | merge held: Claude has given no verdict on this head                                                                                  |
         | a newer review running                                              | merge held: a newer review of this head is running, or ran again without a verdict                                                    |
@@ -360,17 +362,17 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program fails with "verdict: <error>" and says that it refuses
 
       Examples:
-        | case                                  | error                                     |
-        | a success whose review is not named   | the decision names no review              |
-        | no token                              | GH_TOKEN is required                      |
-        | no token of the App                   | CHECKS_TOKEN is required                  |
-        | a check run answered as a list        | GitHub returned no check run              |
-        | no run id                             | the step sets no GITHUB_RUN_ID            |
-        | no server                             | the step sets no GITHUB_SERVER_URL        |
-        | no head                               | the step sets no HEAD_SHA                 |
-        | a head that is not a commit           | invalid head SHA                          |
-        | no decision                           | the decision is neither approve nor block |
-        | a repository that is not a name       | invalid repository                        |
+        | case                                | error                                     |
+        | a success whose review is not named | the decision names no review              |
+        | no token                            | GH_TOKEN is required                      |
+        | no token of the App                 | CHECKS_TOKEN is required                  |
+        | a check run answered as a list      | GitHub returned no check run              |
+        | no run id                           | the step sets no GITHUB_RUN_ID            |
+        | no server                           | the step sets no GITHUB_SERVER_URL        |
+        | no head                             | the step sets no HEAD_SHA                 |
+        | a head that is not a commit         | invalid head SHA                          |
+        | no decision                         | the decision is neither approve nor block |
+        | a repository that is not a name     | invalid repository                        |
 
     Scenario Outline: the job verdict loses its answer on <case>
       When the program "verdict" runs on "<case>"
@@ -515,7 +517,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | a newer review running                                  | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
 
     Scenario Outline: the job merge loses its answer on <case>
-      Once the merge is asked for, nothing is settled until the pull request says that it is merged: a new run reads which.
+      Once the merge is asked for, a refusal alone is settled. That of a main that just moved, or of a check that has not
+      ended, holds for now: a new run reads whether the pull request is merged, and asks again.
       When the program "merge" runs on "<case>"
       Then the program is lost with "merge: <error>" and writes no output
 
@@ -535,7 +538,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | a merge read again on a moved head                             | PR head advanced after testing                                                                                                       |
         | a list of gates without the newest that the resolver was given | GitHub lists the gate runs of this head without the newest one that it gave before                                                   |
         | a merge whose answer is lost                                   | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502                                                                                        |
-        | a merge that GitHub refuses                                    | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                        |
+        | a merge that GitHub refuses for now                            | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                        |
 
     Scenario Outline: the job merge fails before it asks GitHub anything on <case>
       When the program "merge" runs on "<case>"
@@ -564,6 +567,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | case                                   | error                                                                                                                                                                          |
         | a pull request that is not an object   | GitHub returned no pull request                                                                                                                                                |
         | a pull request refused                 | GitHub GET /repos/o/r/pulls/7: HTTP 403                                                                                                                                        |
+        | a merge that GitHub refuses            | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                                                                  |
         | a head of a fork                       | PR head repository differs                                                                                                                                                     |
         | a base of another branch               | PR base is not this main                                                                                                                                                       |
         | a base of another repository           | PR base is not this main                                                                                                                                                       |

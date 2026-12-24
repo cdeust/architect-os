@@ -6,8 +6,9 @@
 export class PostMergeError extends Error {}
 
 /**
- * GitHub did not answer: it was not reached, it failed, or a limit of its API ended the call. Nothing was refused, so the
- * decision is taken again by a new run. Every other error is settled: a new run would come to the same
+ * GitHub did not answer, or refused for now (domain/answer.ts): it was not reached, it failed, a limit of its API ended
+ * the call, main moved under a merge. The decision is taken again by a new run. Every other error is settled: a new run
+ * would come to the same
  * (docs/design/journal/445.md).
  */
 export class LostAnswer extends PostMergeError {}

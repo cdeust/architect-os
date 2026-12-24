@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { withInput } from '@architect-os/sandbox/child-input';
+import { type AfterMerge, runAfterMerge } from '../../tools/workflow-programs/features/steps/after-merge.js';
+import {
+  type Built,
+  IssuesGitHub,
+  issueOf,
+} from '../../tools/workflow-programs/features/steps/issues-github.js';
 import { baseScenario } from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { copyWith, play, startedBy } from '../support/merge-chain.js';
 import { ROOT, Then, When, stored } from './helpers.js';
@@ -129,202 +132,158 @@ Then('a workflow on call with {} is refused', function (change: string) {
   assert.throws(() => assertAgrees(changed), assert.AssertionError);
 });
 
-/**
- * `urlopen` of the program of close-issues, on merged pull requests and the issues that each names, by its number; it
- * prints each change it is asked for. BYTE is one that is no text.
- */
-const GITHUB = `
-import io, json, re, urllib.request
-NAMED = json.loads(os.environ["NAMED"])
-ISSUES = [issue for issues in NAMED.values() for issue in issues]
-def page(entries, first, start):
-    """A page of GraphQL: the cursor of an entry is its rank, and an empty page has none."""
-    end, nodes = start + first, entries[start:start + first]
-    return {"pageInfo": {"hasNextPage": end < len(entries), "endCursor": str(end) if nodes else None}, "nodes": nodes}
-def named(issue, first):
-    return {**issue, "labels": page([{"name": name} for name in issue["labels"]], first, 0)}
-def urlopen(request, timeout):
-    if request.full_url.endswith("/graphql"):
-        asked = json.loads(request.data)
-        first, labels = [int(size) for size in re.findall(r"first: ([0-9]+)", asked["query"])]
-        assert max(first, labels) <= 100
-        links = page([named(issue, labels) for issue in NAMED[str(asked["variables"]["number"])]], first, int(asked["variables"]["after"] or 0))
-        pull = {"merged": True, "mergedBy": {"login": "github-actions"}, "closingIssuesReferences": links}
-        answer = {"data": {"repository": {"pullRequest": pull}}}
-        exec(os.environ["FAULT"])
-    elif found := re.search(r"/issues/([0-9]+)/labels[?]per_page=100&page=([0-9]+)$", request.full_url):
-        assert request.method == "GET"
-        held = next(issue["labels"] for issue in ISSUES if issue["number"] == int(found[1]))
-        start = 100 * (int(found[2]) - 1)
-        answer = [{"name": name} for name in sorted(held)[start:start + 100]]
-    else:
-        answer = {}
-        print(request.method, request.full_url.removeprefix("https://api.github.com/repos/cdeust/architect-os"))
-    return io.BytesIO(json.dumps(answer).encode().replace(b"BYTE", b"\\xff"))
-urllib.request.urlopen = urlopen
-`;
 const CHAIN = '.github/workflows/pipeline-after-merge.yml';
-type Issues = readonly { number: number; labels: readonly string[] }[];
+type Issues = readonly { number: number; labels: string[] }[];
 /** The issues that each pull request names. */
 type Named = Readonly<Record<number, Issues>>;
-interface Closing {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-  /** What it wrote in the file of its outputs, which GitHub gives every step. */
-  wrote: string;
-}
-/** Runs the program of close-issues on merged pull requests that name these issues; `fault` spoils what GitHub says. */
-function startClosing(given: Named, fault: string, chain = read(CHAIN)): Closing {
-  const { steps } = (parse(chain) as { jobs: Jobs }).jobs['close-issues']!;
-  const [, program] = /^python3 - <<'CLOSE'\n([\s\S]*)\nCLOSE\n$/.exec(steps![0]!.run!) ?? [];
-  const named = Object.entries(given).map(([number, issues]) => [
-    number,
-    issues.map((issue) => ({
-      ...issue,
-      state: 'OPEN',
-      repository: { nameWithOwner: 'cdeust/architect-os' },
-    })),
-  ]);
-  const folder = mkdtempSync(join(tmpdir(), 'aos-close-issues-'));
-  const output = join(folder, 'output');
-  writeFileSync(output, '');
-  try {
-    const { status, stdout, stderr } = withInput(`import os\n${GITHUB}\n${program!}\n`, (stdin) =>
-      spawnSync('python3', ['-I', '-'], {
-        encoding: 'utf8',
-        stdio: [stdin],
-        env: {
-          PATH: process.env['PATH'],
-          GH_TOKEN: 'a-token-of-nobody',
-          GITHUB_REPOSITORY: 'cdeust/architect-os',
-          GITHUB_OUTPUT: output,
-          PR_NUMBERS: Object.keys(given).join(' '),
-          NAMED: JSON.stringify(Object.fromEntries(named)),
-          FAULT: fault,
-        },
-      }),
+
+/** The GitHub on which the resolver merged these pull requests; `spoil` changes what it answers of the issues they name. */
+function mergedOn(named: Named, spoil: (built: Built) => void = () => undefined): IssuesGitHub {
+  const gitHub = new IssuesGitHub();
+  for (const [number, issues] of Object.entries(named))
+    gitHub.merge(
+      Number(number),
+      issues.map((issue) => issueOf(issue.number, { labels: issue.labels })),
     );
-    return { status, stdout, stderr, wrote: readFileSync(output, 'utf8') };
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
+  gitHub.spoil = spoil;
+  return gitHub;
 }
-/** What the program of close-issues does of the issues that merged pull requests name, a line each. */
-function closeIssuesOf(given: Named): string[] {
-  const { status, stdout, stderr } = startClosing(given, 'pass');
-  assert.deepEqual([status, stderr], [0, '']);
-  return stdout.trimEnd().split('\n');
+const closing = (gitHub: IssuesGitHub): Promise<AfterMerge> =>
+  runAfterMerge('close', gitHub, { PR_NUMBERS: [...gitHub.pulls.keys()].join(' ') });
+
+/** What the job close-issues does of the issues that merged pull requests name: its lines, and the issues it closed. */
+async function closeIssuesOf(named: Named): Promise<{ lines: string[]; closed: number[] }> {
+  const gitHub = mergedOn(named);
+  const { code, stdout, stderr } = await closing(gitHub);
+  assert.deepEqual([code, stderr], [0, []]);
+  const closed = [...gitHub.issues.values()].filter((issue) => issue.state === 'closed');
+  // Each write is one of an issue that is closed, and is asked for once: closed first, then said to be.
+  assert.deepEqual(
+    gitHub.writes.map((write) => write.split(' ', 2).join(' ')),
+    closed.flatMap(({ number }) => [
+      `PATCH /repos/o/r/issues/${number}`,
+      `POST /repos/o/r/issues/${number}/comments`,
+    ]),
+  );
+  return { lines: stdout, closed: closed.map(({ number }) => number) };
 }
-const closeIssues = (issues: Issues): string[] => closeIssuesOf({ 7: issues });
-const closed = (issue: number, by = 7): string[] => [
-  `PATCH /issues/${issue}`,
-  `POST /issues/${issue}/comments`,
-  `#${issue} closed by #${by}`,
-];
+const said = (issue: number, by = 7): string => `#${issue} closed by #${by}`;
 const left = (incident: number): string => `#${incident} is an incident: a person closes it`;
 Then(
   'the merge of a pull request that names them closes {int} and leaves the incident {int}',
-  function (issue: number, incident: number) {
-    const lines = closeIssues([
+  async (issue: number, incident: number) => {
+    const named = [
       { number: issue, labels: [] },
       { number: incident, labels: ['gate', 'incident'] },
-    ]);
-    assert.deepEqual(lines, [...closed(issue), left(incident)]);
+    ];
+    assert.deepEqual(await closeIssuesOf({ 7: named }), {
+      lines: [said(issue), left(incident)],
+      closed: [issue],
+    });
   },
 );
 Then(
   'the merges of two pull requests, by a run that was lost and by this one, close the issues of each, {int} and {int}',
-  function (one: number, other: number) {
-    const lines = closeIssuesOf({
-      7: [{ number: one, labels: [] }],
-      8: [{ number: other, labels: [] }],
+  async (one: number, other: number) => {
+    const named = { 7: [{ number: one, labels: [] }], 8: [{ number: other, labels: [] }] };
+    assert.deepEqual(await closeIssuesOf(named), {
+      lines: [said(one), said(other, 8)],
+      closed: [one, other],
     });
-    assert.deepEqual(lines, [...closed(one), ...closed(other, 8)]);
   },
 );
-Then('the merge of a pull request that names no issue closes none', function () {
-  assert.deepEqual(closeIssues([]), ['PR #7 names no issue to close']);
+Then('the merge of a pull request that names no issue closes none', async () => {
+  assert.deepEqual(await closeIssuesOf({ 7: [] }), { lines: ['PR #7 names no issue to close'], closed: [] });
 });
 Then(
   'the merge of a pull request that names {int} issues closes each, but the last, an incident under {int} other labels',
-  function (issues: number, others: number) {
+  async (issues: number, others: number) => {
     const many = Array.from({ length: others }, (_, rank) => `area-${String(rank).padStart(4, '0')}`);
     const numbers = Array.from({ length: issues }, (_, rank) => rank + 1);
-    const lines = closeIssues(
-      numbers.map((number) => ({
-        number,
-        // An issue of as many labels that is no incident is read to its end, and closed.
-        labels: number === issues ? [...many, 'incident'] : number === 1 ? many : ['gate'],
-      })),
-    );
-    assert.deepEqual(lines, [...numbers.slice(0, -1).flatMap((number) => closed(number)), left(issues)]);
+    const named = numbers.map((number) => ({
+      number,
+      // An issue of as many labels that is no incident is read to its end, and closed.
+      labels: number === issues ? [...many, 'incident'] : number === 1 ? many : ['gate'],
+    }));
+    const closed = numbers.slice(0, -1);
+    assert.deepEqual(await closeIssuesOf({ 7: named }), {
+      lines: [...closed.map((number) => said(number)), left(issues)],
+      closed,
+    });
   },
 );
 
 Then(
   'the merge of a pull request closes the issue {int}, a label of which holds such a byte',
-  function (issue: number) {
-    assert.deepEqual(closeIssues([{ number: issue, labels: ['a BYTE b'] }]), closed(issue));
+  async (issue: number) => {
+    assert.deepEqual(await closeIssuesOf({ 7: [{ number: issue, labels: ['a BYTE b'] }] }), {
+      lines: [said(issue)],
+      closed: [issue],
+    });
   },
 );
 
-/** What GitHub says beside, or in the place of, what close-issues asks for: `answer` and `pull` are changed in place. */
-const FAULTS: Record<string, string> = {
-  'an error and no data': 'answer.update(data=None, errors=[{"type": "INTERNAL"}])',
-  'an error beside the whole data': 'answer["errors"] = [{"type": "INTERNAL"}]',
-  'an error beside a part of the data':
-    'pull["closingIssuesReferences"]["nodes"].pop(); answer["errors"] = [{"type": "INTERNAL"}]',
-  'an error on the second page': 'if asked["variables"]["after"]: answer["errors"] = [{"type": "INTERNAL"}]',
-  'no data and no error': 'answer["data"] = None',
-  'a pull request without its issues and no error': 'pull["closingIssuesReferences"] = None',
-  'a merge without the one who made it and no error': 'pull["mergedBy"] = None',
-  'nothing in the place of the last issue and no error':
-    'if asked["variables"]["after"]: links["nodes"][-1] = None',
-  'the last issue without its labels and no error':
-    'if asked["variables"]["after"]: links["nodes"][-1]["labels"] = None',
+/** The failure of GitHub, in its own words: https://github.com/octokit/plugin-retry.js, src/wrap-request.ts. */
+const BROKEN = [{ message: 'Something went wrong while executing your query on 2026-12-24T10:00:00Z.' }];
+/** What GitHub says when the token may not read what is asked: a new run would come to the same. */
+const FORBIDDEN = [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }];
+const linksOf = ({ pull }: Built) => pull['closingIssuesReferences'] as { nodes: unknown[] };
+const onSecond = (act: (built: Built) => void) => (built: Built) => {
+  if (built.after !== null) act(built);
+};
+/** What GitHub says beside, or in the place of, what close-issues asks for: the answer is changed in place. */
+const FAULTS: Record<string, (built: Built) => void> = {
+  'an error and no data': ({ answer }) => Object.assign(answer, { data: null, errors: BROKEN }),
+  'an error beside the whole data': ({ answer }) => (answer.errors = BROKEN),
+  'an error beside a part of the data': (built) => {
+    linksOf(built).nodes.pop();
+    built.answer.errors = BROKEN;
+  },
+  'an error on the second page': onSecond(({ answer }) => (answer.errors = BROKEN)),
+  'no data and no error': ({ answer }) => (answer.data = null),
+  'a pull request without its issues and no error': ({ pull }) => (pull['closingIssuesReferences'] = null),
+  'a merge without the one who made it and no error': ({ pull }) => (pull['mergedBy'] = null),
+  'nothing in the place of the last issue and no error': onSecond(
+    (built) => (linksOf(built).nodes[linksOf(built).nodes.length - 1] = null),
+  ),
+  'the last issue without its labels and no error': onSecond(
+    (built) => ((linksOf(built).nodes.at(-1) as { labels: unknown }).labels = null),
+  ),
+  'a refusal and no data': ({ answer }) => Object.assign(answer, { data: null, errors: FORBIDDEN }),
+  'a refusal beside the whole data': ({ answer }) => (answer.errors = FORBIDDEN),
+  'a refusal on the second page': onSecond(({ answer }) => (answer.errors = FORBIDDEN)),
 };
 /** One issue more than a page holds: the job reads two. */
 const TWO_PAGES: Named = { 7: Array.from({ length: 101 }, (_, rank) => ({ number: rank + 1, labels: [] })) };
 /** The run that the chain starts after the end of that job, given what the job wrote. */
-const startedAfter = async ({ wrote }: Closing, chain: string): Promise<string> => {
-  const played = await play(chain, baseScenario(), {}, {}, { 'close-issues': { wrote } });
+const startedAfter = async (chain: string, { outputs }: AfterMerge): Promise<string> => {
+  const played = await play(chain, baseScenario(), {}, {}, { 'close-issues': { wrote: outputs } });
   assert.deepEqual(played.ran.slice(-2), ['close-issues', 'decide-again']);
   return startedBy(played);
 };
-When('GitHub answers the job that closes the issues with {}', function (fault: string) {
-  assert.ok(FAULTS[fault] !== undefined, `no fault named "${fault}"`);
-  this.state['closing'] = startClosing(TWO_PAGES, FAULTS[fault]);
+When('GitHub answers the job that closes the issues with {}', async function (fault: string) {
+  const spoil = FAULTS[fault];
+  assert.ok(spoil !== undefined, `no fault named "${fault}"`);
+  const gitHub = mergedOn(TWO_PAGES, spoil);
+  this.state['closing'] = await closing(gitHub);
+  assert.deepEqual(gitHub.writes, []);
 });
 Then('the job fails, closes no issue, and its chain starts a new run', async function () {
-  const closing = stored<Closing>(this, 'closing');
-  assert.deepEqual([closing.status, closing.stdout], [1, '']);
-  assert.equal(await startedAfter(closing, read(CHAIN)), 'run 50 after 1 min');
+  const ended = stored<AfterMerge>(this, 'closing');
+  assert.deepEqual([ended.code, ended.stdout], [1, []]);
+  assert.equal(await startedAfter(read(CHAIN), ended), 'run 50 after 1 min');
 });
-/** The same job, which says that it refuses for what it read before it reads anything. */
-const settling = (): string =>
-  (
-    [
-      [
-        '    permissions:\n      issues: write\n',
-        '    outputs:\n      settled: ${{ steps.close.outputs.settled }}\n',
-      ],
-      [
-        '        env:\n          GH_TOKEN: ${{ github.token }}\n          PR_NUMBERS: ${{ needs.',
-        '        id: close\n',
-      ],
-      [
-        '              for number in os.environ["PR_NUMBERS"].split():\n',
-        '              open(os.environ["GITHUB_OUTPUT"], "a").write("settled=true\\n")\n',
-      ],
-    ] as const
-  ).reduce((chain, [before, added]) => copyWith(chain, before, added + before), read(CHAIN));
-Then(
-  'a copy of that job that says it is settled leaves the issues open, and its chain starts nothing',
-  async () => {
-    const chain = settling();
-    const closing = startClosing(TWO_PAGES, FAULTS['an error and no data']!, chain);
-    assert.deepEqual([closing.status, closing.stdout], [1, '']);
-    assert.equal(await startedAfter(closing, chain), 'none');
-  },
-);
+Then('the job fails, closes no issue, and its chain starts nothing', async function () {
+  const ended = stored<AfterMerge>(this, 'closing');
+  assert.deepEqual([ended.code, ended.stdout], [1, []]);
+  assert.equal(await startedAfter(read(CHAIN), ended), 'none');
+});
+Then('a copy of the chain whose job close-issues hides that it is settled starts a new run', async () => {
+  const refused = await closing(mergedOn(TWO_PAGES, FAULTS['a refusal and no data']));
+  const hidden = copyWith(
+    read(CHAIN),
+    '      settled: ${{ steps.close.outputs.settled }}\n',
+    '      other: none\n',
+  );
+  assert.equal(await startedAfter(hidden, refused), 'run 50 after 1 min');
+});

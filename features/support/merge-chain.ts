@@ -4,8 +4,11 @@ import {
   type Scenario,
   HEAD,
   MERGED,
+  MERGED_AT,
+  OTHER_MERGED,
   decide,
   gitHub,
+  page,
 } from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { type ReceiptPolicy, RECEIPT_POLICY } from '../../tools/workflow-programs/src/domain/receipt.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
@@ -15,10 +18,10 @@ import { runProgram } from '../../tools/workflow-programs/src/main.js';
 
 /**
  * The merge chain of pipeline-after-merge.yml, played on the host (docs/design/journal/407.md): the conditions of its
- * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program a job starts
- * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. The jobs that
- * start no program (`test`, `close-issues`) are played as ending in success. The clock moves only when a program waits.
- * Nothing reaches GitHub.
+ * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program that it starts
+ * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. What the two jobs
+ * after the merge do to each issue and each commit is judged by after-merge.feature there. The clock moves only when a
+ * program waits. Nothing reaches GitHub.
  */
 export interface Step {
   id?: string;
@@ -187,6 +190,26 @@ const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
 const ONE_PULL = /^\/repos\/o\/r\/pulls\/\d+$/;
 
+/** The start of the gate on a commit that the chain merged. */
+const GATE_START = 'POST /repos/o/r/actions/workflows/gate-push.yml/dispatches';
+/** What GitHub answers the jobs after the merge: it links no issue to the pull request, and the gate has not run yet. */
+const AFTER_MERGE = {
+  'POST /graphql': {
+    data: {
+      repository: {
+        pullRequest: {
+          merged: true,
+          mergedAt: MERGED_AT,
+          mergedBy: { login: 'github-actions' },
+          closingIssuesReferences: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+        },
+      },
+    },
+  },
+  [GATE_START]: null,
+  [page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${OTHER_MERGED}`)]: { workflow_runs: [] },
+};
+
 /** Runs the program a job names, in process, with the variables of its step. */
 export async function runNamed(
   program: string,
@@ -205,7 +228,7 @@ export async function runNamed(
     waits: [],
   };
   let now = Date.UTC(2026, 11, 24);
-  const forge = new MemoryForge({ ...gitHub(scenario), ...scenario.answers });
+  const forge = new MemoryForge({ ...AFTER_MERGE, ...gitHub(scenario), ...scenario.answers });
   const attestation = new MemoryAttestation(scenario.receipts);
   // GitHub gives a pull request as merged, by the commit it answered, once it answered its merge.
   let merged = { by: '', sha: MERGED };
@@ -215,7 +238,8 @@ export async function runNamed(
     forge: (token) => ({
       request: async (method, path, body) => {
         ran.calls.push(`${token} ${method} ${path}`);
-        if (method !== 'GET') ran.writes.push({ token, call: `${method} ${path}`, body });
+        if (method !== 'GET' && path !== '/graphql')
+          ran.writes.push({ token, call: `${method} ${path}`, body });
         const answer = await forge.request(method, path, body);
         if (method === 'PUT') merged = { by: path, sha: (answer as { sha: string }).sha };
         if (method === 'POST') return { ...(answer as object), ...pickConclusion(body) };
@@ -268,8 +292,8 @@ function expression(text: string, read: (path: string) => string | undefined): s
 }
 
 /**
- * What a run of the chain did: the jobs that ran, what each program did, how each job ended, and the variables that the
- * step of each job without a program was given.
+ * What a run of the chain did: the jobs that ran, what each program did, how each job ended, and the variables that its
+ * step was given.
  */
 export interface Played {
   ran: string[];
@@ -314,7 +338,8 @@ export async function play(
     before[name]?.(scenario);
     const end = stopped[name];
     if (end === 'cancelled') return { result: end, outputs: {} };
-    const started = (job.steps ?? []).find((step) => end !== undefined || COMMAND.test(step.run ?? ''));
+    const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
+    assert.ok(started !== undefined, `the job ${name} starts no program`);
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
     const inGit = (job.steps ?? []).find((step) => step.run === MERGED_IN_GIT);
     if (inGit !== undefined)
@@ -338,15 +363,11 @@ export async function play(
     };
     const readAll = (texts: Record<string, string> = {}): Record<string, string> =>
       Object.fromEntries(Object.entries(texts).map(([key, value]) => [key, expression(value, read)]));
-    if (started === undefined) {
-      variables[name] = readAll((job.steps ?? []).find((step) => step.env !== undefined)?.env);
-      return { result: 'success', outputs: {} };
-    }
     if (end !== undefined) {
       stepOutputs[started.id ?? ''] = outputsOf(end.wrote);
       return { result: 'failure', outputs: readAll(job.outputs) };
     }
-    const step = readAll(started.env);
+    const step = (variables[name] = readAll(started.env));
     const program = COMMAND.exec(started.run as string)?.[1] as string;
     const did = await runNamed(program, scenario, { ...runner, ...step }, given);
     programs[name] = did;
@@ -362,7 +383,9 @@ export const NEW_RUN = 'POST /repos/o/r/actions/workflows/pipeline-after-merge.y
 /** The conclusions the chain posted on the head, with the token of the App alone, or `nothing`. */
 export function postedBy({ programs }: Played): string {
   const writes = Object.values(programs).flatMap((ran) => ran.writes);
-  const posts = writes.filter(({ call }) => call.startsWith('POST ') && call !== NEW_RUN);
+  const posts = writes.filter(
+    ({ call }) => call.startsWith('POST ') && ![NEW_RUN, GATE_START].includes(call),
+  );
   for (const post of posts) {
     assert.equal(`${post.token} ${post.call}`, 'app-token POST /repos/o/r/check-runs');
     assert.equal((post.body as { head_sha: string }).head_sha, HEAD);

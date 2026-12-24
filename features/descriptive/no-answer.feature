@@ -47,6 +47,9 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
   Scenario: an answer past a limit is a silence by its header alone
     Then an answer past a limit, as its header says, is a silence whatever its message, and a refusal without it
 
+  Scenario: tools/workflow-programs, which asks GitHub itself, tells the same refusals from the same silences
+    Then the merge chain reads the same words and the same statuses as the other programs
+
   Scenario: each word of a tool that no service answered counts by itself
     Then no service answered a tool that writes:
       | Failed to connect to x                                                     |

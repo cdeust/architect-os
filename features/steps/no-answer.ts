@@ -7,6 +7,13 @@ import type { DataTable } from '@cucumber/cucumber';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
+import { decide } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  BROKE,
+  FOR_NOW,
+  type Given as Answer,
+  isSilent,
+} from '../../tools/workflow-programs/src/domain/answer.js';
 
 /**
  * What a program says when GitHub gives it no answer, and what its job, started again, does not do twice
@@ -54,6 +61,28 @@ Then(
     assert.deepEqual(asked(facts), [true, false]);
   },
 );
+Then('the merge chain reads the same words and the same statuses as the other programs', function () {
+  assert.deepEqual(asked('[FOR_NOW.pattern, FOR_NOW.flags & 2, BROKE]'), [FOR_NOW.source, 2, BROKE]);
+  assert.equal(FOR_NOW.flags, 'i');
+  const messages = [
+    'Not Found',
+    'Base branch was modified. Review and try the merge again.',
+    `${BROKE} on 7.`,
+  ];
+  const answers: Answer[] = [undefined, 399, 400, 403, 408, 429, 499, 500].flatMap((status) =>
+    messages.flatMap((message) =>
+      [false, true].map((limited) => ({ ...(status === undefined ? {} : { status }), message, limited })),
+    ),
+  );
+  const ofPython = asked(
+    '[is_silent(one.get("status"), one["message"], said=True, limited=one["limited"]) for one in texts]',
+    answers,
+  );
+  assert.deepEqual(
+    answers.map((answer) => isSilent(answer, decide)),
+    ofPython,
+  );
+});
 Then('the line that starts a job again is the one that the retry reads', function () {
   assert.equal(asked('SILENCE'), SILENCE);
   const retry = join(ROOT, 'scripts/ci_job_retry.py');

@@ -132,6 +132,15 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
     block(s);
     s.pulls = [];
   },
+  'an approval of a branch with a line separator in its name': (s) => {
+    Object.assign(
+      s.answers,
+      filedReviews(reviewRun(12, { display_title: `PR Review a\u0085b\u2028c\u00a0d ${HEAD}` })),
+    );
+  },
+  'a review run whose title names two branches': (s) => {
+    Object.assign(s.answers, filedReviews(reviewRun(12, { display_title: `PR Review a b ${HEAD}` })));
+  },
   'no review run': (s) => {
     Object.assign(
       s.answers,

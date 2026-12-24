@@ -33,6 +33,16 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | table   | no line                    |             | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
       | memory  | no line                    |             | turn     | ended=1 due=0       | failed: no table answers turn: ended due answer     |
 
+  Scenario Outline: the memory forge refuses for good, or for now: <answer>
+    Given the memory forge answers "GET /repos/o/r/pulls/7" in turn with '[<answer>]'
+    When the forge is asked "GET" "/repos/o/r/pulls/7"
+    Then the forge answers '<said>: GitHub GET /repos/o/r/pulls/7: HTTP 405'
+
+    Examples:
+      | answer                                 | said    |
+      | {"(http status)":405}                  | refused |
+      | {"(http status)":405,"(for now)":true} | lost    |
+
   Scenario Outline: the forge <adapter> answers a call of GitHub with its JSON, or refuses it with its status
     Given the forge "<adapter>" answers "GET /repos/o/r/pulls/7" with <status> and '<body>'
     When the forge is asked "GET" "/repos/o/r/pulls/7"
@@ -49,7 +59,7 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
       | memory  | 403    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 403 |
       | rest    | 403    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 403 |
       | rest    | 500    | t0ken in the body | lost: GitHub GET /repos/o/r/pulls/7: HTTP 500    |
-      | rest    | 302    | {}                | refused: GitHub GET /repos/o/r/pulls/7: HTTP 302 |
+      | rest    | 302    | {}                | lost: GitHub GET /repos/o/r/pulls/7: HTTP 302    |
 
   Scenario Outline: the REST forge tells a refusal from an answer that did not come: <status>, <case>
     Given the REST forge answers with <status>, the headers "<headers>" and the body "<body>"
@@ -57,18 +67,44 @@ Feature: The ports of the programs of the merge chain, one contract per adapter 
     Then the forge answers "<answer>: GitHub GET /repos/o/r/pulls/7: HTTP <status>"
 
     Examples:
-      | status | case                                   | headers                  | body                                     | answer  |
-      | 403    | without a permission                   | (none)                   | Resource not accessible by integration   | refused |
-      | 403    | with requests left                     | x-ratelimit-remaining: 1 | Resource not accessible by integration   | refused |
-      | 403    | with none left                         | x-ratelimit-remaining: 0 | API rate limit exceeded                  | lost    |
-      | 403    | with a time to wait                    | retry-after: 60          | (none)                                   | lost    |
-      | 403    | with the name of a limit               | (none)                   | You have exceeded a secondary rate limit | lost    |
-      | 429    | whatever it says                       | (none)                   | (none)                                   | lost    |
-      | 404    | with none left                         | x-ratelimit-remaining: 0 | Not Found                                | refused |
-      | 405    | with a time to wait                    | retry-after: 60          | not mergeable                            | refused |
-      | 422    | with the name of a limit               | (none)                   | a secondary rate limit                   | refused |
-      | 500    | the first one that says that it failed | (none)                   | (none)                                   | lost    |
-      | 502    | without a word                         | (none)                   | (none)                                   | lost    |
+      | status | case                                   | headers                  | body                                                                                          | answer  |
+      | 403    | without a permission                   | (none)                   | Resource not accessible by integration                                                        | refused |
+      | 403    | with requests left                     | x-ratelimit-remaining: 1 | Resource not accessible by integration                                                        | refused |
+      | 403    | with none left                         | x-ratelimit-remaining: 0 | API rate limit exceeded                                                                       | lost    |
+      | 403    | with a time to wait                    | retry-after: 60          | (none)                                                                                        | lost    |
+      | 403    | with the name of a limit               | (none)                   | You have exceeded a secondary rate limit                                                      | lost    |
+      | 429    | whatever it says                       | (none)                   | (none)                                                                                        | lost    |
+      | 404    | with none left                         | x-ratelimit-remaining: 0 | Not Found                                                                                     | refused |
+      | 405    | with a time to wait                    | retry-after: 60          | not mergeable                                                                                 | refused |
+      | 403    | with none left and no word of it       | x-ratelimit-remaining: 0 | Forbidden                                                                                     | lost    |
+      | 403    | with a time to wait and no word of it  | retry-after: 60          | Forbidden                                                                                     | lost    |
+      | 422    | with the name of a limit               | (none)                   | was submitted too quickly                                                                     | lost    |
+      | 405    | since main moved                       | (none)                   | Base branch was modified. Review and try the merge again.                                     | lost    |
+      | 409    | since the head is not there yet        | (none)                   | Head branch was modified. Review and try the merge again.                                     | lost    |
+      | 405    | since a check has not ended            | (none)                   | Required status check \"aos-verdict\" is expected.                                            | lost    |
+      | 405    | since a check failed                   | (none)                   | 2 of 3 required status checks are expected.\nRequired status check \"gate-linux\" is failing. | refused |
+      | 408    | whatever it says                       | (none)                   | (none)                                                                                        | lost    |
+      | 400    | the first one that blames the call     | (none)                   | (none)                                                                                        | refused |
+      | 499    | the last one that blames the call      | (none)                   | (none)                                                                                        | refused |
+      | 399    | the last one before them               | (none)                   | (none)                                                                                        | lost    |
+      | 500    | the first one that says that it failed | (none)                   | (none)                                                                                        | lost    |
+      | 502    | without a word                         | (none)                   | (none)                                                                                        | lost    |
+
+  Scenario Outline: the REST forge reads what GraphQL says beside its answer: <case>
+    Given the forge "rest" answers "POST <path>" with 200 and '<body>'
+    When the forge is asked "POST" "<path>" with the body '{"query":"{ viewer }"}'
+    Then the forge answers '<answer>'
+
+    Examples:
+      | case                           | path     | body                                                                                                            | answer                                                 |
+      | nothing                        | /graphql | {"data":{"a":1}}                                                                                                | {"data":{"a":1}}                                       |
+      | a list of no error             | /graphql | {"data":{"a":1},"errors":[]}                                                                                    | {"data":{"a":1},"errors":[]}                           |
+      | an answer that is no object    | /graphql | null                                                                                                            | null                                                   |
+      | a refusal                      | /graphql | {"data":{"a":1},"errors":[{"type":"FORBIDDEN","message":"t0ken"}]}                                              | refused: GitHub POST /graphql: the answer holds errors |
+      | a failure of GitHub            | /graphql | {"data":null,"errors":[{"message":"Something went wrong while executing your query on 2026-12-24T10:00:00Z."}]} | lost: GitHub POST /graphql: the answer holds errors    |
+      | a limit                        | /graphql | {"errors":[{"type":"RATE_LIMIT","message":"API limit exceeded"}]}                                               | lost: GitHub POST /graphql: the answer holds errors    |
+      | a refusal beside what it gives | /graphql | {"data":{"title":"a rate limit"},"errors":[{"type":"FORBIDDEN"}]}                                               | refused: GitHub POST /graphql: the answer holds errors |
+      | a field of that name in REST   | /x       | {"errors":[{"message":"t0ken"}]}                                                                                | {"errors":[{"message":"t0ken"}]}                       |
 
   Scenario Outline: the REST forge takes an answer it cannot read for one that did not come: <body>
     Given the forge "rest" answers "GET /repos/o/r/pulls/7" with 200 and '<body>'

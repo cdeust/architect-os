@@ -522,7 +522,8 @@ Feature: GitHub workflows
 
   # A merge made with GITHUB_TOKEN starts no push run: the job test dispatches gate-push.yml on main for the commit that the
   # job merge made, and for the one that a run before this one made and lost, unless a run of the push entry, pushed or
-  # dispatched, already judges it (journal §445).
+  # dispatched, already judges it (journal §445). What its program asks of GitHub, on which branch, and which commits it
+  # refuses, is judged by tools/workflow-programs/features/after-merge.feature.
   Scenario Outline: the chain of pipeline-after-merge.yml meets <situation>, and asks for its test: <wanted>
     Given the committed workflow "pipeline-after-merge.yml"
     When its chain meets a pull request where "<situation>"
@@ -559,15 +560,15 @@ Feature: GitHub workflows
     Then a copy of pipeline-after-merge.yml <kind> is rejected
 
     Examples:
-      | kind                                         |
-      | without the job test                         |
-      | whose test runs whatever the resolver wrote  |
-      | whose test leaves the commits of a lost run  |
-      | whose test and issues follow the merge alone |
-      | whose test dispatches the pull-request entry |
-      | whose test dispatches another branch         |
-      | whose test can write the contents            |
-      | whose test takes the commit unchecked        |
+      | kind                                             |
+      | without the job test                             |
+      | whose test runs whatever the resolver wrote      |
+      | whose test leaves the commits of a lost run      |
+      | whose test and issues follow the merge alone     |
+      | whose test runs another program                  |
+      | whose test runs the programs of the pull request |
+      | whose test can write the contents                |
+      | whose test does not say that it is settled       |
 
   Scenario: the reviewer of claude-review.yml returns its verdict, and the job that publishes ends with the steps of the verdict
     Given the committed workflow "claude-review.yml"

@@ -17,6 +17,7 @@ import {
   type Json,
   JOBS_OF_GATE,
   MERGED,
+  OTHER_MERGED,
   PUSH_RUNS,
   REVIEW_PREDICATE,
   type Scenario,
@@ -39,7 +40,6 @@ import {
 const RUNNING = { status: 'in_progress', conclusion: null };
 const FAILED = { conclusion: 'failure' };
 /** Another commit of main, the merge of another pull request. */
-const OTHER_MERGED = 'e'.repeat(40);
 
 /** The run of the push entry of the gate that a run before this one asked for on the commit MERGED. */
 const TESTED_ON_MAIN: Json = {
@@ -301,6 +301,10 @@ export const SHARED_COMMIT_CASES: Readonly<Record<string, (s: Scenario) => void>
   'GitHub does not answer for the first of two': (s) => {
     bothToMerge(s);
     s.answers[PUT_7] = { '(http status)': 502 };
+  },
+  'GitHub refuses the first of two for now': (s) => {
+    bothToMerge(s);
+    s.answers[PUT_7] = { '(http status)': 405, '(for now)': true };
   },
   'the first of two is not read': (s) => {
     bothToMerge(s);
