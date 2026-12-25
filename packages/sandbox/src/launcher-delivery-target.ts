@@ -56,9 +56,12 @@ function ciDeclarationSchema() {
 
 /** A family of jobs the run numbers itself. The suffix of a job whose name ends with its number is the empty text. */
 function plannedFamilySchema() {
+  const suffix = z
+    .string()
+    .regex(/^\P{Cc}{0,64}$/u, 'a suffix is at most 64 characters, none a control character');
   return z.strictObject({
     prefix: labelSchema(),
-    suffixes: z.array(z.string()).min(1).max(4).refine(different, 'the suffixes are all different'),
+    suffixes: z.array(suffix).min(1).max(4).refine(different, 'the suffixes are all different'),
   });
 }
 

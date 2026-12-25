@@ -107,6 +107,21 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]},"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]}} | planned family prefixes must be disjoint from other families and fixed jobs |
         | {"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]},"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]}} | planned family prefixes must be disjoint from other families and fixed jobs |
 
+    Scenario Outline: a suffix of a planned family is a label or nothing: <case>
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}}'
+      And the delivery target field "requires.ci.dependencies.gate-linux.plannedProducers.0.suffixes" is set to <suffixes>
+      When the delivery target is parsed
+      Then the delivery target is <verdict>
+
+      Examples:
+        | case                | suffixes                              | verdict                                                                                     |
+        | nothing             | '[""]'                                | accepted                                                                                    |
+        | 64 characters       | a list of one string of 64 characters | accepted                                                                                    |
+        | 65 characters       | a list of one string of 65 characters | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
+        | a control character | '["a\\nb"]'                           | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
+        | an escape alone     | '["\\u001b"]'                         | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
+
     Scenario Outline: two planned namespaces may share letters but may never own the same job
       Given a delivery target of the base form
       And the Linux and macOS families of the delivery target use "<linux>" and "<macos>" in "<order>" order with a shared preflight
