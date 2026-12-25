@@ -19,22 +19,31 @@ const weakened = (crate: string): string[] =>
   );
 /** The two sets of a decision: one weakens its code, the other its meaning, so that no refusal hides another one. */
 const both = (decision: string): string[] => [`${decision}-meaning.patch`, `${decision}-rule.patch`];
-/** What has sets of its own beside those that name every program, whose refusal would hide that of the rest. */
+/**
+ * What has sets of its own beside those that name every program, whose refusal would hide that of the rest. A set
+ * alone weakens the code and its meaning together: a property refuses it.
+ */
 const APART: Record<string, string[]> = {
   github_wait: both('reply'),
-  job_retry: ['fork.patch', ...['fault', 'job', 'newer', 'note', 'run'].flatMap(both)],
+  gate_admission: ['unread.patch'],
+  job_retry: [
+    'fork.patch',
+    'relost.patch',
+    ...['echo', 'fault', 'job', 'newer', 'note', 'run'].flatMap(both),
+  ],
 };
 /** The program that decides on a merge, whose first decision is the one that the sets of every program weaken. */
 const MERGE = 'gate_admission';
 /** Each decision after it has its own sets. */
 function setsOf(program: string): string[] {
-  if (program !== MERGE) return APART[program] ?? [];
+  const apart = APART[program] ?? [];
+  if (program !== MERGE) return apart;
   const table = readFileSync(join(RATTLE, 'tables', `${program}.tsv`), 'utf8');
   const [first, ...others] = new Set(
     table.split('\n').flatMap((line) => line.split('\t').slice(0, -1).slice(0, 1)),
   );
   assert.ok(first !== undefined && others.length > 0);
-  return others.flatMap(both);
+  return [...apart, ...others.flatMap(both)];
 }
 Then(
   'each program of rattle\\/ has its table, each table its program, and each program is in three weakened sets and in those of its other decisions',

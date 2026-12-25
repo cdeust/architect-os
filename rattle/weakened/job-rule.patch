@@ -5,10 +5,10 @@ Refused: job_retry/src/main.rt
 
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -161,5 +161,5 @@
+@@ -208,5 +208,5 @@
      if !it.failed {
          // GitHub cancels a job itself when its own machine fails.
--        return if it.cancelled && it.was_lost { Kind::Lost } else { Kind::Broken };
-+        return if it.cancelled { Kind::Lost } else { Kind::Broken };
+-        return if it.cancelled && it.was_lost { lost } else { Kind::Broken };
++        return if it.cancelled { lost } else { Kind::Broken };
      }
      if it.only_waited {

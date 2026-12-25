@@ -1,0 +1,26 @@
+A job that repeats what others came to is left to them though each of them succeeded: nothing starts it again.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: job_retry/proofs/Losses.antt
+
+--- a/job_retry/specs/Lib.antt
++++ b/job_retry/specs/Lib.antt
+@@ -19,5 +19,5 @@
+ echo it =
+     cond it.there_alone
+-      (cond it.one_failed OfThem (cond it.some_there (cond it.asks_github Unread ItsOwn) ItsOwn))
++      OfThem
+       ItsOwn
+ 
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -126,8 +126,5 @@
+         return Echo::ItsOwn;
+     }
+-    if it.one_failed {
+-        return Echo::OfThem;
+-    }
+-    if it.some_there && it.asks_github { Echo::Unread } else { Echo::ItsOwn }
++    Echo::OfThem
+ }
+ 

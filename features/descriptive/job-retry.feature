@@ -4,7 +4,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
   job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is chosen here
   (docs/design/journal/426.md). From 21 to 23 December 2026, nine runs of the gate on main were red because GitHub found
   no macOS machine: such a job starts again at once. So does one that GitHub lost, with its machine or for want of an
-  answer to a step that only asks, and it waits when that happens again. The merge chain starts itself again, by its job
+  answer to a step that only asks, and it waits when it was lost before. The merge chain starts itself again, by its job
   decide-again (docs/design/journal/445.md): that job alone is run again here. Nothing starts for what nobody waits for
   any more. All of it runs against a GitHub in memory.
 
@@ -130,6 +130,16 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job of the approval of a pull request from a fork lost its machine    | job 410 |
       | a job of a push to a branch lost its machine                            | job 410 |
 
+    Examples: a job that repeats what others came to starts again with them, and by itself when each of them passed
+      | change                                                                               | again   |
+      | every job passed and the one that repeats the verdict got no answer                  | job 411 |
+      | two producers lost their machine and the two jobs that repeat them waited            | 41      |
+      | two replays lost their machine and the job that adds them waited                     | 41      |
+      | two jobs lost their machine and the job that compares the producers failed by itself | job 411 |
+      | every producer passed and the job that compares them failed                          |         |
+      | the one that repeats a verdict finds no job of that name                             |         |
+      | every job passed and the one that repeats the verdict got no answer, in a fork       |         |
+
     Examples: a job that failed for what it judges, or whose result nobody waits for any more
       | change                                                               | again |
       | a job failed at a step and at its upload                             |       |
@@ -229,7 +239,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | it is of the approval of one from the default branch               |         |
       | it is of the main branch of a fork, by an event of no pull request |         |
 
-  Scenario Outline: a job that GitHub loses again waits as long as its run lasts: attempt <attempt> of <file>, swept at <now>
+  Scenario Outline: a job that GitHub loses again waits as long as its run lasts: <change>, attempt <attempt> of <file>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "AUTH"
     And <change>, for that run
     When the retry sweeps at "2026-12-20T<now>Z", the last sweep having run at "2026-12-20T<last>Z"
@@ -237,12 +247,28 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     And it says "<line>"
 
     Examples:
-      | file              | attempt | change                                   | last     | now      | again   | wait                                                                    | line                                                                   |
-      | gate.yml          | 1       | a job failed at its checkout             | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
-      | gate.yml          | 2       | a job failed at its checkout             | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
-      | gate.yml          | 2       | a job of a pull request lost its machine | 01:17:00 | 02:17:00 | job 410 |                                                                         | run 41: GitHub lost a job again: attempt 3 started                     |
-      | claude-review.yml | 1       | a job lost its machine                   | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
-      | claude-review.yml | 2       | a job lost its machine                   | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+      | file              | attempt | change                                               | last     | now      | again   | wait                                                                    | line                                                                   |
+      | gate.yml          | 1       | a job failed at its checkout                         | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
+      | gate.yml          | 2       | a job failed at its checkout again                   | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+      | gate.yml          | 2       | a job of a pull request lost its machine again       | 01:17:00 | 02:17:00 | job 410 |                                                                         | run 41: GitHub lost a job again: attempt 3 started                     |
+      | claude-review.yml | 1       | a job lost its machine                               | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
+      | claude-review.yml | 2       | a job lost its machine again                         | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+      | gate.yml          | 2       | the one that repeats the verdict got no answer again | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+
+  Scenario Outline: a job that GitHub loses for the first time waits for nothing, whatever the attempt: <change>
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 2 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T01:17:00Z", the last sweep having run at "2026-12-20T00:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+    And it says "<line>"
+
+    Examples:
+      | change                                                                | again   | line                                         |
+      | a job lost its machine, which failed by itself before                 | job 410 | run 41: GitHub lost a job: attempt 3 started |
+      | a job lost its machine, and another had before                        | job 411 | run 41: GitHub lost a job: attempt 3 started |
+      | the second of two lost jobs waits for the end of the first            | job 411 | run 41: GitHub lost a job: attempt 3 started |
+      | a job lost its machine again, and another for the first time          | job 411 | run 41: GitHub lost a job: attempt 3 started |
+      | the one that repeats the verdict waited before and gets no answer now | job 411 | run 41: GitHub lost a job: attempt 3 started |
 
   Scenario Outline: a run of the merge chain where <change>, swept at <now>
     Given a run of "pipeline-after-merge.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -251,14 +277,19 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads ""
 
     Examples: the job that starts the chain again is run again alone, at once without a machine, else after the wait
-      | change                                                | last     | now      | again   |
-      | its job decide-again failed                           | 01:17:00 | 02:17:00 | job 410 |
-      | its job decide-again failed                           | 00:17:00 | 01:17:00 |         |
-      | its jobs resolve and decide-again failed              | 01:17:00 | 02:17:00 | job 411 |
-      | its job decide-again failed, and merge met no machine | 01:17:00 | 02:17:00 | job 411 |
-      | its job decide-again met no machine                   | 00:17:00 | 01:17:00 | job 410 |
-      | its jobs resolve and decide-again met no machine      | 00:17:00 | 01:17:00 | job 411 |
-      | its job decide-again lost its machine                 | 00:17:00 | 01:17:00 | job 410 |
+      | change                                                       | last     | now      | again   |
+      | its job decide-again got no answer                           | 01:17:00 | 02:17:00 | job 410 |
+      | its job decide-again got no answer                           | 00:17:00 | 01:17:00 |         |
+      | its jobs resolve and decide-again got no answer              | 01:17:00 | 02:17:00 | job 411 |
+      | its job decide-again got no answer, and merge met no machine | 01:17:00 | 02:17:00 | job 411 |
+      | its job decide-again met no machine                          | 00:17:00 | 01:17:00 | job 410 |
+      | its jobs resolve and decide-again met no machine             | 00:17:00 | 01:17:00 | job 411 |
+      | its job decide-again lost its machine                        | 00:17:00 | 01:17:00 | job 410 |
+
+    Examples: GitHub refused the new run, or the program the event: a person reads why
+      | change                      | last     | now      | again |
+      | its job decide-again failed | 01:17:00 | 02:17:00 |       |
+      | its job decide-again failed | 00:17:00 | 01:17:00 |       |
 
     Examples: its other jobs are left to it
       | change                                                            | last     | now      | again |
@@ -278,8 +309,31 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
 
     Examples:
       | change                              | line                                                    |
-      | its job decide-again failed         | run 41: a job got no answer: attempt 2 started          |
+      | its job decide-again got no answer  | run 41: a job got no answer: attempt 2 started          |
       | its job decide-again met no machine | run 41: GitHub gave a job no machine: attempt 2 started |
+
+  Scenario Outline: a job that GitHub runs for the owner alone would be skipped here, its run a success with nothing done
+    Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T00:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples: the owner starts it again
+      | file                      | change                                          | again |
+      | pull-request-delivery.yml | its job "publish" lost its machine              |       |
+      | pull-request-delivery.yml | its job "publish" met no machine                |       |
+      | pull-request-delivery.yml | its job "publish" got no answer                 |       |
+      | intent-delivery.yml       | its job "deliver-intent / prepare" got no answer |      |
+      | intent-delivery.yml       | its job "deliver-intent / publish" got no answer |      |
+      | specimens.yml             | its job "Read what the branch owes" lost its machine | |
+
+    Examples: another job of these files, and one of the same name in another file, are for whoever starts them
+      | file          | change                                | again   |
+      | bands.yml     | its job "publish" got no answer       | job 410 |
+      | specimens.yml | its job "Replay one" lost its machine | job 410 |
+
+  Scenario: the jobs that GitHub runs for the owner alone are read in the workflows
+    Then the retry knows each job that GitHub runs for the owner alone, and no other
 
   Scenario Outline: what is said of a run of loop.yml that says <word>, whose attempt <attempt> <change>
     Given a run of "loop.yml" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "<word>"
@@ -288,9 +342,9 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Then it says "<line>"
 
     Examples:
-      | word      | attempt | change                 | line                                               |
-      | UNREACHED | 1       | what it names is there | run 41: a job got no answer: attempt 2 started     |
-      | AUTH      | 2       | a job lost its machine | run 41: GitHub lost a job again: attempt 3 started |
+      | word      | attempt | change                       | line                                               |
+      | UNREACHED | 1       | what it names is there       | run 41: a job got no answer: attempt 2 started     |
+      | AUTH      | 2       | a job lost its machine again | run 41: GitHub lost a job again: attempt 3 started |
 
   Scenario Outline: what is said of a run of loop.yml, swept as it ended, where <word> is written and <change>
     Given a run of "loop.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "<word>"

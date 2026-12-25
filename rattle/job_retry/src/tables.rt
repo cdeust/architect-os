@@ -3,16 +3,51 @@
 use decision_table::Decision;
 
 use super::{
-    Failed, Job, Moment, Newer, Passed, Run, Stop, Stopped, cause, cause_name, fault, fault_name, interest_name, job,
-    kind_name, newer, note, note_name, place_name, request, request_name, run, turn, turn_name,
+    Failed, Job, Moment, Newer, Passed, Repeater, Run, Stop, Stopped, cause, cause_name, echo, echo_name, fault,
+    fault_name, interest_name, job, kind_name, newer, note, note_name, place_name, request, request_name, run, turn,
+    turn_name,
 };
+
+pub struct EchoTable;
+
+impl Decision for EchoTable {
+    ghost name = { specs.echo_section.name };
+    ghost title = { specs.echo_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.echo_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "echo\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "there_alone\tone_failed\tsome_there\tasks_github\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        echo_name(echo(Repeater {
+            there_alone: cells[0],
+            one_failed: cells[1],
+            some_there: cells[2],
+            asks_github: cells[3],
+        }))
+    }
+}
 
 pub struct FaultTable;
 
 impl Decision for FaultTable {
     ghost name = { specs.fault_section.name };
     ghost title = { specs.fault_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 6 };
     ghost answer = { specs.fault_answer };
 
     #[total]
@@ -22,12 +57,12 @@ impl Decision for FaultTable {
 
     #[total]
     fn title() -> &'static str {
-        "has_failed_step\tof_this_repository\tfirst_asked\tservice_silent\tmachine_lost\tanswer"
+        "has_failed_step\tof_this_repository\tunread\tfirst_asked\tservice_silent\tmachine_lost\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        6
     }
 
     #[total]
@@ -35,9 +70,10 @@ impl Decision for FaultTable {
         fault_name(fault(Stop {
             has_failed_step: cells[0],
             of_this_repository: cells[1],
-            first_asked: cells[2],
-            service_silent: cells[3],
-            machine_lost: cells[4],
+            unread: cells[2],
+            first_asked: cells[3],
+            service_silent: cells[4],
+            machine_lost: cells[5],
         }))
     }
 }
@@ -47,7 +83,7 @@ pub struct JobTable;
 impl Decision for JobTable {
     ghost name = { specs.job_section.name };
     ghost title = { specs.job_section.title };
-    ghost columns = { 10 };
+    ghost columns = { 11 };
     ghost answer = { specs.job_answer };
 
     #[total]
@@ -57,12 +93,12 @@ impl Decision for JobTable {
 
     #[total]
     fn title() -> &'static str {
-        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tsays_time\tsays_unreached\tanswer"
+        "passed\tfailed\tonly_waited\tcancelled\thas_no_runner\thas_no_step\tno_machine\twas_lost\tlost_before\tsays_time\tsays_unreached\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        10
+        11
     }
 
     #[total]
@@ -76,8 +112,9 @@ impl Decision for JobTable {
             has_no_step: cells[5],
             no_machine: cells[6],
             was_lost: cells[7],
-            says_time: cells[8],
-            says_unreached: cells[9],
+            lost_before: cells[8],
+            says_time: cells[9],
+            says_unreached: cells[10],
         }))
     }
 }
@@ -97,7 +134,7 @@ impl Decision for CauseTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_main\tran_again\tsome_queued\tsome_lost\tsome_spent\tsome_unanswered\tanswer"
+        "of_main\tsome_queued\tsome_lost\tsome_lost_again\tsome_spent\tsome_unanswered\tanswer"
     }
 
     #[total]
@@ -109,9 +146,9 @@ impl Decision for CauseTable {
     fn answer(cells: &[bool]) -> &'static str {
         cause_name(cause(Stopped {
             of_main: cells[0],
-            ran_again: cells[1],
-            some_queued: cells[2],
-            some_lost: cells[3],
+            some_queued: cells[1],
+            some_lost: cells[2],
+            some_lost_again: cells[3],
             some_spent: cells[4],
             some_unanswered: cells[5],
         }))

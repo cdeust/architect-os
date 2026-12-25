@@ -60,12 +60,13 @@ Refused: specimen_replay/proofs/Lib.antt
  }
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -433,3 +433,4 @@
+@@ -495,3 +495,4 @@
  {
 -    print(&table())
+-}
 +    print(&table());
 +    0
- }
++}
 --- a/merge_again/src/main.rt
 +++ b/merge_again/src/main.rt
 @@ -173,3 +173,4 @@

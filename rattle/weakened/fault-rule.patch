@@ -5,10 +5,10 @@ Refused: job_retry/src/main.rt
 
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -122,5 +122,5 @@
+@@ -165,5 +165,5 @@
  {
      let theirs = if it.has_failed_step {
--        it.of_this_repository && it.first_asked && it.service_silent
-+        it.of_this_repository && it.first_asked
+-        it.of_this_repository && (it.unread || it.first_asked && it.service_silent)
++        it.of_this_repository && (it.unread || it.first_asked)
      } else {
          it.machine_lost

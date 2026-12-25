@@ -1,0 +1,106 @@
+-- What makes a job lost: the answer that it repeats did not come, or one of the attempts before lost it too.
+
+from Rattle.job_retry.crate.proofs.Properties use a_lost_job_was_lost, outage_if
+from Rattle.job_retry.specs use
+    Ended, Repeating, echo, fault, finds, is_for, is_listed, is_lost, is_red, job, repeater_of, stopped_of, why
+from Rattle.job_retry.types use
+    Broken, Echo, Fault, Job, Loss, LostAgain, OfThem, Outage, Repeater, Stop, Theirs, Unread, Waited
+from Rattle.row_rules.specs use Among, Everywhere
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, some_row_is_found
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A job that repeats what others came to
+
+-- It is left to start with another one only if there is another one: one of those that it repeats did not succeed.
+pub what_is_red_for_others_has_one_that_failed : (it : Repeating)
+    → echo (repeater_of it) ≡ OfThem
+    → (one : Bool) × Among one it.succeeded × (one ≡ false)
+what_is_red_for_others_has_one_that_failed it is =
+    let one = found_is_some_row is_red it.succeeded (for_one (repeater_of it) is) in
+    (one.0, one.1, red one.0 one.2) where
+  for_one : (it : Repeater) → echo it ≡ OfThem → it.one_failed ≡ true
+  for_one it is = grind_qf
+  red : (ok : Bool) → is_red ok ≡ true → ok ≡ false
+  red ok is = grind_qf
+
+pub a_waiting_job_is_red_for_others : (it : Job)
+    → job it ≡ Waited
+    → (it.passed ≡ false) × (it.failed ≡ true) × (it.only_waited ≡ true)
+a_waiting_job_is_red_for_others it is = grind_qf
+
+-- When each of them succeeded, what it asked GitHub about them did not come, and whatever is written on it,
+pub what_repeats_only_successes_was_unread : (it : Repeating) (one : Bool)
+    → it.there_alone ≡ true
+    → it.asks_github ≡ true
+    → Among one it.succeeded
+    → Everywhere (λ (ok : Bool). ok) it.succeeded
+    → echo (repeater_of it) ≡ Unread
+what_repeats_only_successes_was_unread it one alone asks among all =
+    let listed : finds is_listed it.succeeded ≡ true =
+      some_row_is_found is_listed it.succeeded one among refl in
+    let quiet : finds is_red it.succeeded ≡ false =
+      everywhere_leaves_none (λ (ok : Bool). ok) is_red it.succeeded (λ (ok : Bool) (is : ok ≡ true). grind_qf) all in
+    unread (repeater_of it) alone asks listed quiet where
+  unread : (it : Repeater)
+      → it.there_alone ≡ true
+      → it.asks_github ≡ true
+      → it.some_there ≡ true
+      → it.one_failed ≡ false
+      → echo it ≡ Unread
+  unread it alone asks listed quiet = grind_qf
+
+-- it is lost in a run of this repository's files: it starts again.
+pub an_unread_answer_is_lost : (it : Stop)
+    → it.of_this_repository ≡ true
+    → it.has_failed_step ≡ true
+    → it.unread ≡ true
+    → fault it ≡ Theirs
+an_unread_answer_is_lost it ours failed unread = grind_qf
+
+pub what_was_lost_starts_again : (it : Job)
+    → it.passed ≡ false
+    → it.failed ≡ true
+    → it.cancelled ≡ false
+    → it.only_waited ≡ false
+    → it.was_lost ≡ true
+    → (is_lost it ≡ true) × (job it ≡ Broken → ⊥)
+what_was_lost_starts_again it unsuccessful failed whole alone lost = (grind_qf, λ is. grind_qf)
+
+-- ---- A job that is lost again
+
+-- `before` are the jobs of its name in the attempts before, without the copies of itself. It waits only for a loss of one
+-- of them.
+pub what_is_lost_again_was_lost_before : (it : Job) (before : List Job)
+    → it.lost_before ≡ finds is_lost before
+    → job it ≡ LostAgain
+    → (one : Job) × Among one before × (is_lost one ≡ true)
+what_is_lost_again_was_lost_before it before by is =
+    found_is_some_row is_lost before (sym by ∙ lost_before it is) where
+  lost_before : (it : Job) → job it ≡ LostAgain → it.lost_before ≡ true
+  lost_before it is = grind_qf
+
+-- And a run waits for what it lost only if each job that it lost was lost before: a first loss waits for nothing, at any
+-- attempt, and whatever became of the other jobs.
+pub a_first_loss_waits_for_nothing : (it : Ended) (one : Job)
+    → Among one it.jobs
+    → is_lost one ≡ true
+    → one.lost_before ≡ false
+    → why it ≡ Outage
+    → ⊥
+a_first_loss_waits_for_nothing it one among lost first is =
+    let found = some_row_is_found (is_for Loss) it.jobs one among (a_first_one one lost first) in
+    absurd (false≢true (sym (outage_if (stopped_of it) is).0 ∙ found)) where
+  a_first_one : (it : Job) → is_lost it ≡ true → it.lost_before ≡ false → is_for Loss it ≡ true
+  a_first_one it lost first = grind_qf
+
+pub what_was_never_lost_waits_for_nothing : (it : Ended)
+    → Everywhere (λ (one : Job). cond one.lost_before false true) it.jobs
+    → why it ≡ Outage
+    → ⊥
+what_was_never_lost_waits_for_nothing it never is =
+    let none = everywhere_leaves_none (λ (one : Job). cond one.lost_before false true) (is_for Outage) it.jobs
+      (λ (one : Job) (is : cond one.lost_before false true ≡ true). grind_qf) never in
+    absurd (false≢true (sym none ∙ (outage_if (stopped_of it) is).1))

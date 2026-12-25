@@ -1,70 +1,19 @@
-import { DAY, FAILURE, HEAD, type Hub, type Run, pullOf } from './retry-github.js';
+import { DAY, FAILURE, HEAD, type Hub, type Run, type Written, pullOf } from './retry-github.js';
+import { ENDED, LOST, NO_MACHINE, OTHER, PULLED, echoes, losers, losses, owned } from './retry-losses.js';
 
 /** What the runs that scripts/ci_job_retry.py reads came to, by the name each has in job-retry.feature. */
-
-/** The annotation GitHub writes on a job it found no machine for (run 51252698831, 23 December 2026). */
-const NO_MACHINE = 'The job was not acquired by Runner of type hosted even after multiple attempts';
-/** The one it writes on a job whose machine it lost (run 51539066578, 24 December 2026). */
-const OTHER = 'b'.repeat(40);
-const LOST =
-  'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, ' +
-  'starves it for CPU/Memory, or blocks its network access can cause this error.';
-/** What git writes when no server answers it, and when what it asks for is not there. */
-const DOWN =
-  "unable to access 'https://github.com/o/r/': Failed to connect to github.com port 443 after 19 ms";
-const ABSENT = "A branch or tag with the name 'claude/fix-error-503' could not be found";
-const NEVER_RAN = { conclusion: 'cancelled', runner_id: 0, steps: [] };
-/** How a job ended, by the title its annotation has here. GitHub gives the first two an empty title. */
-export const ENDED: Hub['ended'] = {
-  'in the queue': { ...NEVER_RAN, completed_at: DAY + '00:50:00Z' },
-  'in the queue too': { ...NEVER_RAN, completed_at: DAY + '00:40:00Z' },
-  'on a machine': { conclusion: 'cancelled' },
-  'with no step': { conclusion: 'cancelled', steps: [] },
-  'in success': { conclusion: 'success' },
-  'for the others': { name: 'gate-macos', steps: ['Repeat the macOS verdict of the called gate'] },
-  'for the others and by itself': {
-    name: 'gate-macos',
-    steps: ['Repeat the macOS verdict of the called gate', 'Work'],
-  },
-  'under the name of one that waits': { name: 'gate-macos' },
-  'without its machine': { steps: [], open: ['Work'], completed_at: DAY + '00:50:00Z' },
-  'without its machine too': { steps: [], open: ['Work'], completed_at: DAY + '00:40:00Z' },
-  'at its checkout': { steps: ['Checkout'] },
-  'at a step without a name': {
-    steps: ['Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'],
-  },
-  'at the end of its checkout': { steps: ['Post Checkout'] },
-  'before its first step': { steps: ['Set up job'] },
-  'at the image of an action': { steps: ['Pull ghcr.io/ossf/scorecard-action:v2.6.0'] },
-  'at a step named like the one of an image': { steps: ['Pull the images'] },
-  'at its checkout, then at a step': { steps: ['Checkout', 'Work'] },
-  'at a step, then at its upload': { steps: ['Work', 'Upload reports'] },
-  'at a step named like one': { steps: ['Checkout of another kind'] },
-  'decide-again': { name: 'decide-again' },
-  'decide-again without its machine': { name: 'decide-again', steps: [], open: ['Work'] },
-  'decide-again in the queue': { ...NEVER_RAN, name: 'decide-again', completed_at: DAY + '00:50:00Z' },
-  'decide-again in success': { name: 'decide-again', conclusion: 'success' },
-  'decide-again on a machine': { name: 'decide-again', conclusion: 'cancelled' },
-};
-
-/** What GitHub says of a run of the gate for the pull request 7, whose title the workflow writes. */
-const PULLED: Partial<Run> = {
-  event: 'pull_request',
-  head_branch: 'feature',
-  display_title: 'gate of #7: a\u2028ti\u0085tle',
-};
 
 /** The runs whose jobs met no machine, or look like it. */
 function machines(): Record<string, (hub: Hub) => void> {
   const jobs =
-    (...words: [string, string][]) =>
+    (...words: Written[]) =>
     (hub: Hub) =>
       void (hub.words['41'] = words);
-  const queued: [string, string] = ['in the queue', NO_MACHINE];
-  const longer: [string, string] = ['in the queue too', NO_MACHINE];
+  const queued: Written = ['in the queue', NO_MACHINE];
+  const longer: Written = ['in the queue too', NO_MACHINE];
   /** The second attempt lists a job it did not run, without what is written on the original. */
   const again =
-    (last: [string, string][], ...before: [string, string][]) =>
+    (last: Written[], ...before: Written[]) =>
     (hub: Hub) => {
       jobs(...last)(hub);
       hub.runs[0]!.run_attempt = 2;
@@ -117,141 +66,23 @@ function machines(): Record<string, (hub: Hub) => void> {
   };
 }
 
-/** The runs that lost a job, or look like it. */
-function losses(): Record<string, (hub: Hub) => void> {
-  const jobs =
-    (...words: [string, string][]) =>
-    (hub: Hub) =>
-      void (hub.words['41'] = words);
-  const lost: [string, string] = ['without its machine', LOST];
-  const at = (title: string, word = DOWN) => jobs([title, word]);
-  const of = (run: Partial<Run>, change = jobs(lost)) => {
-    return (hub: Hub) => {
-      change(hub);
-      Object.assign(hub.runs[0]!, run);
-    };
-  };
-  const pushed = (refs: Record<string, string>, change = jobs(lost)) => {
-    const run = of({ event: 'push', head_branch: 'step/one' }, change);
-    return (hub: Hub) => {
-      run(hub);
-      hub.pulls = [];
-      hub.refs = refs;
-    };
-  };
-  const pulled = PULLED;
-  /** A run of the files of a fork, whose pull request is open on this head; null when that fork is gone. */
-  const forked = (change = jobs(lost), run: Partial<Run> = {}) => {
-    return (hub: Hub) => {
-      of({ ...pulled, head_repository: 'fork/r', head_branch: 'main', ...run }, change)(hub);
-      hub.pulls = [pullOf({ repo: 'fork/r', branch: 'main', association: 'NONE' })];
-    };
-  };
-  /** A run of the pull request that is open from the default branch into a stage. */
-  const fromMain = (event: string) => (hub: Hub) => {
-    of({ event }, () => {})(hub);
-    hub.pulls = [pullOf({ branch: 'main', base: 'step/one' })];
-  };
-  return {
-    'a job lost its machine': jobs(lost),
-    'a job lost its machine and another failed': jobs([FAILURE, 'AUTH'], lost),
-    'two jobs lost their machine': jobs(lost, ['without its machine too', LOST]),
-    'two jobs lost their machine and another failed': jobs(
-      lost,
-      ['without its machine too', LOST],
-      [FAILURE, 'AUTH'],
-    ),
-    'a job lost its machine and another waited for it': jobs(lost, ['for the others', '']),
-    'a job lost its machine and another met none': jobs(lost, ['in the queue', NO_MACHINE]),
-    'a job failed at its checkout': at('at its checkout'),
-    'a job failed at its checkout for want of what it asked for': at('at its checkout', ABSENT),
-    'a job failed at a step for want of a service': at('of another job', DOWN),
-    'a job was cut by GitHub': jobs([
-      'on a machine',
-      'GitHub Actions has encountered an internal error when running your job.',
-    ]),
-    'a job had its machine shut down': at(
-      'without its machine',
-      'The runner has received a shutdown signal. This can happen when the runner service is stopped.',
-    ),
-    'a job failed at an action without a name': at('at a step without a name'),
-    'a job failed at the end of its checkout': at('at the end of its checkout'),
-    'a job failed before its first step': at('before its first step'),
-    'a job failed at its checkout and at what came after': at('at its checkout, then at a step'),
-    'a job of a pull request lost its machine': of(pulled),
-    'a job failed at the image of an action': at('at the image of an action'),
-    'a job failed at a step named almost like the one of an image': at(
-      'at a step named like the one of an image',
-    ),
-    'a job of a pull request failed at its checkout': of(pulled, at('at its checkout')),
-    'a job of a pull request failed at the image of an action': of(pulled, at('at the image of an action')),
-    'a job of a pull request failed before its first step': of(pulled, at('before its first step')),
-    'a job of a pull request from the main branch of a fork lost its machine': forked(),
-    'a job of the approval of a pull request from a fork lost its machine': forked(jobs(lost), {
-      event: 'pull_request_review',
-    }),
-    'a job of a pull request from a fork failed at its checkout': forked(at('at its checkout')),
-    'a job of a pull request from a fork failed at the image of an action': forked(
-      at('at the image of an action'),
-    ),
-    'a job of a pull request from a fork failed before its first step': forked(at('before its first step')),
-    'a job of a pull request from a fork failed at its checkout and wrote that it lost its machine': forked(
-      at('at its checkout', LOST),
-    ),
-    'a job of the approval of a pull request from a fork failed at its checkout': forked(
-      at('at its checkout'),
-      { event: 'pull_request_review' },
-    ),
-    'a job of a pull request from a fork that is gone failed at its checkout': forked(at('at its checkout'), {
-      head_repository: null,
-    }),
-    'a job of the approval of a pull request lost its machine': of({
-      ...pulled,
-      event: 'pull_request_review',
-    }),
-    'a job of a push to a branch lost its machine': pushed({
-      'refs/heads/step/one': HEAD,
-      'refs/heads/step/one/more': OTHER,
-    }),
-    'a job failed at a step and at its upload': at('at a step, then at its upload'),
-    'a job failed at a step named almost like a checkout': at('at a step named like one'),
-    'a job that failed at a step wrote that it lost its machine': at('of another job', LOST),
-    'a job stopped without a step that failed or a word': at('without its machine', 'something else'),
-    'a job of a closed pull request lost its machine': (hub) => {
-      of(pulled)(hub);
-      hub.pulls = [pullOf({ state: 'closed' })];
-    },
-    'a job of a push to a branch lost its machine, under a newer head': pushed({
-      'refs/heads/step/one': OTHER,
-      'refs/heads/step/one/more': HEAD,
-    }),
-    'a job of a push to a branch lost its machine, and the branch is gone': pushed({}),
-    'it was dispatched on the default branch': of({ event: 'workflow_dispatch' }, () => {}),
-    'it was pushed to another branch': pushed({ 'refs/heads/step/one': HEAD }, () => {}),
-    'it is of a pull request': of(pulled, () => {}),
-    'it is of a pull request from the default branch': fromMain('pull_request'),
-    'it is of the approval of one from the default branch': fromMain('pull_request_review'),
-    'it is of the main branch of a fork, by an event of no pull request': of(
-      { event: 'pull_request_target', head_repository: 'fork/r' },
-      () => {},
-    ),
-  };
-}
-
 /** The runs of the merge chain: which of its jobs ended how. */
 function chains(): Record<string, (hub: Hub) => void> {
   const jobs =
-    (...words: [string, string][]) =>
+    (...words: Written[]) =>
     (hub: Hub) =>
       void (hub.words['41'] = words);
-  const failed: [string, string] = ['decide-again', ''];
-  const queued: [string, string] = ['in the queue', NO_MACHINE];
-  const asked: [string, string] = ['decide-again in success', ''];
-  const other: [string, string] = ['of another job', ''];
+  const again = { name: 'decide-again' };
+  const failed: Written = ['', 'merge held: GitHub answered 403.', again];
+  const silent: Written = ['No answer', 'GITHUB', again];
+  const queued: Written = ['in the queue', NO_MACHINE];
+  const asked: Written = ['decide-again in success', ''];
+  const other: Written = ['of another job', ''];
   return {
     'its job decide-again failed': jobs(failed),
-    'its jobs resolve and decide-again failed': jobs(other, failed),
-    'its job decide-again failed, and merge met no machine': jobs(queued, failed),
+    'its job decide-again got no answer': jobs(silent),
+    'its jobs resolve and decide-again got no answer': jobs(['No answer', 'GITHUB'], silent),
+    'its job decide-again got no answer, and merge met no machine': jobs(queued, silent),
     'its job decide-again met no machine': jobs(['decide-again in the queue', NO_MACHINE]),
     'its jobs resolve and decide-again met no machine': jobs(queued, [
       'decide-again in the queue',
@@ -394,7 +225,11 @@ export const CHANGES: Record<string, (hub: Hub) => void> = {
   'two failed jobs say it beside another': ({ words }) =>
     (words['41'] = [['Another note', 'x'], ...words['41']!, [FAILURE, 'PROVIDER']]),
   'two failed jobs say it and another waited for them': ({ words }) =>
-    (words['41'] = [...words['41']!, [FAILURE, 'PROVIDER'], ['for the others', '']]),
+    (words['41'] = [
+      ...words['41']!,
+      [FAILURE, 'PROVIDER', { name: 'gate / gate-macos' }],
+      ['for the others', ''],
+    ]),
   'the note has another title': ({ words }) => (words['41'] = [['Another note', 'RATE_LIMIT']]),
   'another failed job says it': ({ words }) => (words['41'] = [['Another note', 'x'], ...words['41']!]),
   'the run is of the main branch of a fork': ({ runs }) =>
@@ -434,5 +269,8 @@ export const CHANGES: Record<string, (hub: Hub) => void> = {
   ...subjects(),
   ...machines(),
   ...losses(),
+  ...losers(),
+  ...echoes(),
   ...chains(),
+  ...owned(),
 };

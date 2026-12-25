@@ -5,19 +5,19 @@ Refused: job_retry/proofs/Properties.antt
 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -34,5 +34,5 @@
-         (cond it.was_lost Lost (cond it.says_time Spent (cond it.says_unreached Unanswered Broken)))
+@@ -44,5 +44,5 @@
+         (cond it.was_lost (loss it.lost_before) (cond it.says_time Spent (cond it.says_unreached Unanswered Broken)))
    by_machine : Kind
--  by_machine = cond it.was_lost Lost Broken
-+  by_machine = Lost
+-  by_machine = cond it.was_lost (loss it.lost_before) Broken
++  by_machine = loss it.lost_before
  
  abbrev pub cause : Stopped → Cause
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -161,5 +161,5 @@
+@@ -208,5 +208,5 @@
      if !it.failed {
          // GitHub cancels a job itself when its own machine fails.
--        return if it.cancelled && it.was_lost { Kind::Lost } else { Kind::Broken };
-+        return if it.cancelled { Kind::Lost } else { Kind::Broken };
+-        return if it.cancelled && it.was_lost { lost } else { Kind::Broken };
++        return if it.cancelled { lost } else { Kind::Broken };
      }
      if it.only_waited {

@@ -2,7 +2,8 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for a run of any
 //! number of jobs: only a job that no machine ran to its end, or that got no answer from what it asked, starts anything, a
-//! failure of the code never does, and none of the first is forgotten. `main` is proved to write `specs.table` and nothing else.
+//! failure of the code never does, and none of the first is forgotten. `proofs/Losses.antt` says it of a job that repeats
+//! what others came to, and of one that is lost again. `main` is proved to write `specs.table` and nothing else.
 //! `rattle/tables/job_retry.tsv` is that output, and `scripts/ci_job_retry.py` reads each decision from there
 //! (docs/design/journal/426.md).
 
@@ -12,7 +13,7 @@ use decision_table::{print, push_table};
 
 mod tables;
 
-use tables::{CauseTable, FaultTable, JobTable, NewerTable, NoteTable, RequestTable, RunTable, TurnTable};
+use tables::{CauseTable, EchoTable, FaultTable, JobTable, NewerTable, NoteTable, RequestTable, RunTable, TurnTable};
 
 /// What a job of the last attempt of a run came to.
 #[derive(Clone, Copy)]
@@ -24,6 +25,8 @@ pub enum Kind {
     Queued,
     /// GitHub lost its machine, or a service that it asks and that decides nothing did not answer.
     Lost,
+    /// The same, of a job that was lost in an attempt before this one.
+    LostAgain,
     /// A stage longer than the time GitHub gives a job: it goes on from what it kept.
     Spent,
     /// The model did not answer its session, or GitHub its program.
@@ -38,7 +41,7 @@ pub enum Cause {
     Machine,
     /// A job was lost, for the first time.
     Loss,
-    /// One was lost again: the run waits.
+    /// Those that were lost were all lost before: the run waits.
     Outage,
     Time,
     /// A job got no answer: the run waits too.
@@ -90,6 +93,44 @@ pub enum Place {
     Apart,
 }
 
+/// What a job that repeats what others came to is red for.
+#[derive(Clone, Copy)]
+pub enum Echo {
+    /// One of them: it starts again with that one, and nothing of its own failed.
+    OfThem,
+    /// None of them: each succeeded, so what it asked of GitHub about them did not come.
+    Unread,
+    /// Anything else.
+    ItsOwn,
+}
+
+/// A job, seen as one that repeats what others came to.
+#[derive(Clone, Copy)]
+pub struct Repeater {
+    /// The step that repeats them failed, and no other.
+    there_alone: bool,
+    /// One of them did not succeed in this attempt.
+    one_failed: bool,
+    /// GitHub lists one of them at least.
+    some_there: bool,
+    /// The step asks GitHub what they came to. The run itself tells it to the other steps of this kind, which are red
+    /// for what they compare too.
+    asks_github: bool,
+}
+
+#[total]
+pub fn echo(it: Repeater) -> Echo
+    ensures { result ≡ specs.echo it }
+{
+    if !it.there_alone {
+        return Echo::ItsOwn;
+    }
+    if it.one_failed {
+        return Echo::OfThem;
+    }
+    if it.some_there && it.asks_github { Echo::Unread } else { Echo::ItsOwn }
+}
+
 /// Whose failure that of a job is.
 #[derive(Clone, Copy)]
 pub enum Fault {
@@ -106,6 +147,8 @@ pub struct Stop {
     /// The run is one of this repository's files: who writes there names the steps, and may start the run again without
     /// this program. In a fork's, the names are those of a stranger.
     of_this_repository: bool,
+    /// What it came to as a job that repeats others is `Unread`: nothing that is written on it has to say so.
+    unread: bool,
     /// The first of them only asks a service for something and says nothing of the commit: what fails after it may fail
     /// for it.
     first_asked: bool,
@@ -121,7 +164,7 @@ pub fn fault(it: Stop) -> Fault
     ensures { result ≡ specs.fault it }
 {
     let theirs = if it.has_failed_step {
-        it.of_this_repository && it.first_asked && it.service_silent
+        it.of_this_repository && (it.unread || it.first_asked && it.service_silent)
     } else {
         it.machine_lost
     };
@@ -133,7 +176,7 @@ pub fn fault(it: Stop) -> Fault
 pub struct Job {
     passed: bool,
     failed: bool,
-    /// The step that asks for the jobs before it failed, and no other.
+    /// What it came to as a job that repeats others is `OfThem`.
     only_waited: bool,
     cancelled: bool,
     has_no_runner: bool,
@@ -142,6 +185,9 @@ pub struct Job {
     no_machine: bool,
     /// Its failure is `Theirs`.
     was_lost: bool,
+    /// So was that of the job of its name in an attempt before this one. A copy that GitHub lists of a job that did not
+    /// run again is that job, and no other loss.
+    lost_before: bool,
     /// It wrote that the time of its job was over.
     says_time: bool,
     /// It wrote that what it asked did not answer: the model, or GitHub.
@@ -158,15 +204,16 @@ pub fn job(it: Job) -> Kind
     if it.cancelled && it.has_no_runner && it.has_no_step && it.no_machine {
         return Kind::Queued;
     }
+    let lost = if it.lost_before { Kind::LostAgain } else { Kind::Lost };
     if !it.failed {
         // GitHub cancels a job itself when its own machine fails.
-        return if it.cancelled && it.was_lost { Kind::Lost } else { Kind::Broken };
+        return if it.cancelled && it.was_lost { lost } else { Kind::Broken };
     }
     if it.only_waited {
         return Kind::Waited;
     }
     if it.was_lost {
-        return Kind::Lost;
+        return lost;
     }
     if it.says_time {
         return Kind::Spent;
@@ -180,10 +227,9 @@ pub struct Stopped {
     /// It is a run of the default branch: what its jobs write is their own word, not that of the author of a pull
     /// request.
     of_main: bool,
-    /// It was started again already.
-    ran_again: bool,
     some_queued: bool,
     some_lost: bool,
+    some_lost_again: bool,
     some_spent: bool,
     some_unanswered: bool,
 }
@@ -196,7 +242,10 @@ pub fn cause(it: Stopped) -> Cause
         return Cause::Machine;
     }
     if it.some_lost {
-        return if it.ran_again { Cause::Outage } else { Cause::Loss };
+        return Cause::Loss;
+    }
+    if it.some_lost_again {
+        return Cause::Outage;
     }
     if !it.of_main {
         return Cause::NoCause;
@@ -320,6 +369,17 @@ pub fn run(it: Run) -> Interest
 }
 
 #[total]
+fn echo_name(it: Echo) -> &'static str
+    ensures { result.now ≡ specs.echo_name it }
+{
+    match it {
+        Echo::OfThem => "others",
+        Echo::Unread => "unread",
+        Echo::ItsOwn => "own",
+    }
+}
+
+#[total]
 fn fault_name(it: Fault) -> &'static str
     ensures { result.now ≡ specs.fault_name it }
 {
@@ -338,6 +398,7 @@ fn kind_name(it: Kind) -> &'static str
         Kind::Waited => "waited",
         Kind::Queued => "queued",
         Kind::Lost => "lost",
+        Kind::LostAgain => "lost_again",
         Kind::Spent => "spent",
         Kind::Unanswered => "unanswered",
         Kind::Broken => "broken",
@@ -415,6 +476,7 @@ fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
 {
     let mut text = Vec::new();
+    push_table::<EchoTable>(&mut text);
     push_table::<FaultTable>(&mut text);
     push_table::<JobTable>(&mut text);
     push_table::<CauseTable>(&mut text);

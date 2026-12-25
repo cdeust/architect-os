@@ -1,0 +1,17 @@
+A job that repeats what others came to is left to them though each of them succeeded: nothing starts it again.
+The code is no longer what `specs` say.
+
+Refused: job_retry/src/main.rt
+
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -126,8 +126,5 @@
+         return Echo::ItsOwn;
+     }
+-    if it.one_failed {
+-        return Echo::OfThem;
+-    }
+-    if it.some_there && it.asks_github { Echo::Unread } else { Echo::ItsOwn }
++    Echo::OfThem
+ }
+ 

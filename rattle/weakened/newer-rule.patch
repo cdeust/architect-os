@@ -5,7 +5,7 @@ Refused: job_retry/src/main.rt
 
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -292,5 +292,5 @@
+@@ -341,5 +341,5 @@
      ensures { result ≡ specs.newer it }
  {
 -    if it.began_later && it.same_repository && it.same_event && !it.of_another {

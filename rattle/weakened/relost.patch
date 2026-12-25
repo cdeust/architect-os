@@ -1,0 +1,23 @@
+A job that was never lost before is lost again: it waits as long as its run lasts, for nothing.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: job_retry/proofs/Losses.antt
+
+--- a/job_retry/specs/Lib.antt
++++ b/job_retry/specs/Lib.antt
+@@ -31,5 +31,5 @@
+ -- A first loss, or another one.
+ abbrev pub loss : (before : Bool) → Kind
+-loss before = cond before LostAgain Lost
++loss before = LostAgain
+ 
+ abbrev pub job : Job → Kind
+--- a/job_retry/src/main.rt
++++ b/job_retry/src/main.rt
+@@ -205,5 +205,5 @@
+         return Kind::Queued;
+     }
+-    let lost = if it.lost_before { Kind::LostAgain } else { Kind::Lost };
++    let lost = Kind::LostAgain;
+     if !it.failed {
+         // GitHub cancels a job itself when its own machine fails.

@@ -5,19 +5,19 @@ Refused: job_retry/proofs/Properties.antt
 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -19,5 +19,5 @@
- fault it =
-     cond it.has_failed_step
--      (cond it.of_this_repository (cond it.first_asked (cond it.service_silent Theirs OfJob) OfJob)
-+      (cond it.of_this_repository (cond it.first_asked Theirs OfJob)
-         OfJob)
-       (cond it.machine_lost Theirs OfJob)
+@@ -27,5 +27,5 @@
+       (cond it.machine_lost Theirs OfJob) where
+   of_service : Fault
+-  of_service = cond it.first_asked (cond it.service_silent Theirs OfJob) OfJob
++  of_service = cond it.first_asked Theirs OfJob
+ 
+ -- A first loss, or another one.
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -122,5 +122,5 @@
+@@ -165,5 +165,5 @@
  {
      let theirs = if it.has_failed_step {
--        it.of_this_repository && it.first_asked && it.service_silent
-+        it.of_this_repository && it.first_asked
+-        it.of_this_repository && (it.unread || it.first_asked && it.service_silent)
++        it.of_this_repository && (it.unread || it.first_asked)
      } else {
          it.machine_lost

@@ -6,34 +6,82 @@ import { parse } from 'yaml';
 import { jobsOf, runs } from '../support/merge-chain.js';
 import { ROOT, Then } from './helpers.js';
 
-/** What scripts/ci_job_retry.py and the workflows know of each other, and the workflow that runs it, job-retry.yml. */
+/**
+ * What scripts/ci_job_retry.py, with the files it loads, and the workflows know of each other, and the workflow that runs
+ * it, job-retry.yml.
+ */
+
+interface Step {
+  name?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+}
+interface Job {
+  name?: string;
+  if?: string;
+  uses?: string;
+  needs?: string | string[];
+  steps?: Step[];
+}
+const jobsIn = (file: string) =>
+  (parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+
+/** The jobs of a run of a workflow, by the name GitHub gives each: those of a file it calls come under the call. */
+const namedIn = (file: string, prefix = ''): { id: string; name: string; job: Job }[] =>
+  Object.entries(jobsIn(file)).flatMap(([id, job]) => {
+    // The part of a name that a matrix fills in.
+    const name = prefix + (job.name ?? id).replace(/\$\{\{.*?\}\}/g, 'one');
+    const called = job.uses?.replace('./.github/workflows/', '');
+    return called ? namedIn(called, `${name} / `).map((one) => ({ ...one, id })) : [{ id, name, job }];
+  });
+
+/** The jobs that one waits for, and those that they wait for. */
+function awaitedBy(jobs: Record<string, Job>, id: string): string[] {
+  const near = [jobs[id]!.needs ?? []].flat();
+  return [...new Set(near.flatMap((one) => [one, ...awaitedBy(jobs, one)]))];
+}
 
 Then('each job that repeats what others came to is red for them at the step the retry knows', function () {
-  const driver =
-    'import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_retry; print(json.dumps(ci_job_retry.AGGREGATES))';
-  const run = spawnSync('python3', ['-B', '-c', driver, join(ROOT, 'scripts')], { encoding: 'utf8' });
-  assert.equal(run.status, 0, run.stderr);
-  const known = JSON.parse(run.stdout) as Record<string, string>;
-  const jobsIn = (file: string) =>
-    (
-      parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
-        jobs: Record<string, { name?: string; if?: string; steps?: { name?: string }[] }>;
-      }
-    ).jobs;
-  // Those that run whatever the others came to, by the name GitHub gives them in a run of the entry.
-  const waiting = (file: string, prefix: string) =>
-    Object.entries(jobsIn(file))
-      .filter(([, job]) => job.if === '${{ always() }}')
-      .map(([id, { name = id, steps = [] }]) => [prefix + name, steps[0]?.name]);
-  // The admission says `refused` and stays green (gate-run.yml): it is never red for the others.
-  const called = waiting('gate-run.yml', 'gate / ').filter(
-    ([name]) => name !== 'gate / gate-linux-admission',
-  );
-  // Red at its last step for what the replays of its run did not settle, once it has kept what they played.
-  const { name: delivery, steps: delivering = [] } = jobsIn('specimens.yml')['deliver']!;
-  called.push([delivery!, delivering.at(-1)!.name]);
-  for (const entry of ['gate.yml', 'gate-push.yml'])
-    assert.deepEqual(Object.fromEntries([...waiting(entry, ''), ...called]), known, entry);
+  const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_end as end
+kept = lambda one: [name for name in json.loads(sys.argv[2])[one] if end.AGGREGATES[one].jobs.fullmatch(name)]
+print(json.dumps({one: [step, asks, kept(one)] for one, (step, _, asks) in end.AGGREGATES.items()}))`;
+  // The jobs that run whatever the others came to, and what each repeats: of the jobs of its run, those it waits for, or
+  // the one whose end it reads from GitHub.
+  const repeating = (file: string, prefix: string, isOne: (job: Job, id: string) => boolean) => {
+    const jobs = jobsIn(file);
+    const all = namedIn(file, prefix);
+    return Object.entries(jobs)
+      .filter(([id, job]) => isOne(job, id))
+      .map(([id, { name = id, steps = [] }]) => {
+        const awaited = awaitedBy(jobs, id);
+        const { name: step, run = '', env = {} } = file === 'specimens.yml' ? steps.at(-1)! : steps[0]!;
+        const asks = run.includes('gh api');
+        const repeated = all.filter((one) => (asks ? one.name === env['JOB'] : awaited.includes(one.id)));
+        return { name: prefix + name, step, asks, repeated: repeated.map((one) => one.name), all };
+      });
+  };
+  const always = (job: Job, id: string) => job.if === '${{ always() }}' && id !== 'gate-linux-admission';
+  const found = [
+    // The admission says `refused` and stays green (gate-run.yml): it is never red for the others.
+    ...repeating('gate-run.yml', 'gate / ', always),
+    // Red at its last step for what the replays of its run did not settle, once it has kept what they played.
+    ...repeating('specimens.yml', '', (_, id) => id === 'deliver'),
+  ];
+  for (const entry of ['gate.yml', 'gate-push.yml']) {
+    const every = [...found, ...repeating(entry, '', always)];
+    const names = Object.fromEntries(every.map(({ name, all }) => [name, all.map((one) => one.name)]));
+    const run = spawnSync('python3', ['-B', '-c', driver, join(ROOT, 'scripts'), JSON.stringify(names)], {
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, 0, run.stderr);
+    for (const { name, repeated } of every) assert.ok(repeated.length > 0, `${entry} ${name}`);
+    assert.deepEqual(
+      Object.fromEntries(every.map(({ name, step, asks, repeated }) => [name, [step, asks, repeated]])),
+      JSON.parse(run.stdout),
+      entry,
+    );
+  }
 });
 
 Then(
@@ -42,18 +90,19 @@ Then(
     const directory = join(ROOT, '.github/workflows');
     const steps = readdirSync(directory).flatMap((file) => {
       const { jobs } = parse(readFileSync(join(directory, file), 'utf8')) as {
-        jobs: Record<string, { steps?: { name?: string; uses?: string }[] }>;
+        jobs: Record<string, Job>;
       };
       return Object.values(jobs).flatMap(({ steps = [] }) => steps);
     });
-    const isAsking = ({ uses }: { uses?: string }) => uses?.startsWith('actions/') === true;
+    const ofGate = 'sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-';
+    const isAsking = ({ uses = '', run = '' }: Step) => uses.startsWith('actions/') || run.startsWith(ofGate);
     const names = (kept: typeof steps) =>
       [...new Set(kept.map(({ name, uses }) => name ?? `Run ${uses}`))].sort();
     const others = names(steps.filter((step) => !isAsking(step)));
     // Of the names of the other steps, those that the retry would take for one that asks, or for one that GitHub adds.
-    const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_retry as retry
-taken = [name for name in json.loads(sys.argv[2]) if retry.asks(name)]
-print(json.dumps({"known": sorted(retry.asking_steps()), "taken": taken}))`;
+    const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_end as end
+taken = [name for name in json.loads(sys.argv[2]) if end.asks(name)]
+print(json.dumps({"known": sorted(end.asking_steps()), "taken": taken}))`;
     const operands = [join(ROOT, 'scripts'), JSON.stringify(others)];
     const run = spawnSync('python3', ['-B', '-c', driver, ...operands], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
@@ -64,6 +113,38 @@ print(json.dumps({"known": sorted(retry.asking_steps()), "taken": taken}))`;
     assert.deepEqual(taken, []);
   },
 );
+
+Then('the retry knows each job that GitHub runs for the owner alone, and no other', function () {
+  const files = readdirSync(join(ROOT, '.github/workflows'));
+  // The jobs of a run of this file whose condition asks who started the attempt, for this file or for any: a job that a
+  // file calls for has the condition of the call too.
+  const ofOwner = (job: Job, file: string) =>
+    (job.if ?? '').split('||').some((clause) => {
+      const [, named = file] = /\/([a-z-]+\.yml)@/.exec(clause) ?? [];
+      return clause.includes('github.triggering_actor == github.repository_owner') && named === file;
+    });
+  const jobs = Object.fromEntries(
+    files.map((file) => [
+      `.github/workflows/${file}`,
+      namedIn(file).map(({ id, name, job }) => ({
+        name,
+        owned: ofOwner(job, file) || ofOwner(jobsIn(file)[id]!, file),
+      })),
+    ]),
+  );
+  const driver = `import json, sys; sys.path.insert(0, sys.argv[1]); import ci_job_end as end
+runs = json.loads(sys.argv[2])
+print(json.dumps({path: [one["name"] for one in runs[path] if names.fullmatch(one["name"])] for path, names in end.OWNED.items()}))`;
+  const run = spawnSync('python3', ['-B', '-c', driver, join(ROOT, 'scripts'), JSON.stringify(jobs)], {
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const wanted = Object.entries(jobs)
+    .map(([path, all]) => [path, all.filter((one) => one.owned).map((one) => one.name)] as const)
+    // A file that others call alone has no run of its own.
+    .filter(([path, names]) => names.length > 0 && !path.endsWith('/stage-delivery.yml'));
+  assert.deepEqual(JSON.parse(run.stdout), Object.fromEntries(wanted));
+});
 
 /** What the function of scripts/ci_run_awaited.py that this Python calls gives. */
 function awaitedSays(expression: string, given: unknown): unknown {
@@ -114,7 +195,9 @@ Then('the title of a run of each workflow is the one that the retry reads', func
   const named = readdirSync(join(ROOT, '.github/workflows')).filter((file) =>
     /^run-name:/m.test(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')),
   );
-  assert.deepEqual(read.map(([file]) => file).sort(), named.sort());
+  // The title of the push entry is for the resolver (features/descriptive/gate-concurrency.feature): a run of it on main
+  // is for nothing that can go.
+  assert.deepEqual(['gate-push.yml', ...read.map(([file]) => file)].sort(), named.sort());
   assert.deepEqual(
     awaitedSays('[retry.GATE, retry.REQUESTS, retry.STAGES, *retry.runs_module.REVIEWS]', {}),
     [...read.map(([file]) => file)],

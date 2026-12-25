@@ -107,14 +107,17 @@ def gh(args):
         [attempt] = [one["run_attempt"] for one in hub["runs"] if one["id"] == run]
         assert query["filter"] == "latest" or (query["filter"] == "all" and attempt > 1), "no attempt before this one"
         # An earlier attempt is read with filter=all alone, and gives another id to the job of the same name.
-        attempts = [(run * 10, hub["words"][str(run)])] + [(0, hub["before"])] * (query["filter"] == "all")
+        attempts = [(run * 10, attempt, hub["words"][str(run)])]
+        attempts += [(0, attempt - 1, hub["before"])] * (query["filter"] == "all")
         return through(args, {"jobs": [
-            job_as_given({"id": first + place, "name": f"job {place}", **RAN, **hub["ended"].get(title, {})})
-            for first, jobs in attempts for place, (title, _) in enumerate(jobs)]})
+            job_as_given({
+                "id": first + place, "run_attempt": number, "name": f"job {place}",
+                **RAN, **hub["ended"].get(title, {}), **dict(*how)})
+            for first, number, jobs in attempts for place, (title, _, *how) in enumerate(jobs)]})
     elif found := at(r"check-runs/(\\d+)/annotations"):
         assert calls.count(args[0]) == 1, "read already"
         job = int(found[1])
-        title, word = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
+        title, word, *_ = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
         return through(args, [{"title": title, "message": word, "annotation_level": "notice"}] * bool(word))
     elif found := at(r"git/matching-refs/(heads/.+)"):
         begins = "refs/" + unquote(found[1])
@@ -173,7 +176,7 @@ export interface Run {
   head_sha: string;
 }
 /** How a job ended: `steps` names those that ended as it did, after the first one, which passed. */
-interface Ended {
+export interface Ended {
   name?: string;
   conclusion?: string;
   runner_id?: number;
@@ -182,14 +185,16 @@ interface Ended {
   open?: string[];
   completed_at?: string;
 }
+/** The title and the message of the annotation of a job, and how it ended when its title does not say it. */
+export type Written = [title: string, message: string, ended?: Ended];
 export interface Hub {
   now: string;
   last: string;
   runs: Run[];
-  /** By run: the title and the message of the annotation of each job. */
-  words: Record<string, [string, string][]>;
+  /** By run: what is written on each job. */
+  words: Record<string, Written[]>;
   /** The same, for the jobs of the attempt before the last. */
-  before: [string, string][];
+  before: Written[];
   /** By that title: how the job ended, when it is not a failure on a machine. */
   ended: Record<string, Ended>;
   pulls: ReturnType<typeof pullOf>[];

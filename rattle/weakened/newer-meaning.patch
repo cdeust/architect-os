@@ -5,7 +5,7 @@ Refused: job_retry/proofs/Properties.antt
 
 --- a/job_retry/specs/Lib.antt
 +++ b/job_retry/specs/Lib.antt
-@@ -59,5 +59,5 @@
+@@ -70,5 +70,5 @@
  newer it =
      cond it.began_later
 -      (cond it.same_repository (cond it.same_event (cond it.of_another Apart StandsIn) Apart) Apart)
@@ -14,7 +14,7 @@ Refused: job_retry/proofs/Properties.antt
  
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
-@@ -292,5 +292,5 @@
+@@ -341,5 +341,5 @@
      ensures { result ≡ specs.newer it }
  {
 -    if it.began_later && it.same_repository && it.same_event && !it.of_another {

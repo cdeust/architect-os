@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { CHANGES, ENDED } from '../support/retry-changes.js';
+import { CHANGES } from '../support/retry-changes.js';
 import { FAILURE, HEAD, type Hub, type Swept, drive, pullOf, runOf } from '../support/retry-github.js';
+import { ENDED } from '../support/retry-losses.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, Then, When } from './helpers.js';
 
