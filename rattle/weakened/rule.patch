@@ -13,11 +13,11 @@ Refused: scan_rhythm/src/main.rt
 
 --- a/change_check/src/main.rt
 +++ b/change_check/src/main.rt
-@@ -45,3 +45,3 @@
+@@ -65,3 +65,3 @@
+     if it.added {
+-        return if it.fails || it.hangs { Verdict::Refuses } else { Verdict::Unseen };
++        return Verdict::Refuses;
      }
--    if it.added || (it.fails_again && it.passes_at_start) { Verdict::Refuses } else { Verdict::Told }
-+    if it.added || it.fails_again { Verdict::Refuses } else { Verdict::Told }
- }
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
 @@ -61,3 +61,3 @@

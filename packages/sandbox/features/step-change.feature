@@ -57,7 +57,7 @@ Feature: the change of a pass, read once by the host and given to what judges it
     Scenario: the frozen copy of the launcher holds the program, which runs from there
       When the launcher freezes the files of a step with the check '["node","${launcher}/change-check.mjs","witness"]'
       And the frozen program is started on "witness" with the input '{"outputBytes":4000}'
-      Then it exits with 1 and prints "Refused: the check could not be played."
+      Then it exits with 75 and prints "Not established: the check could not be played."
       And it prints "The check witness:"
 
     Scenario Outline: the variables of a check: <case>

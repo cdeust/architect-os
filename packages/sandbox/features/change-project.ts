@@ -7,7 +7,9 @@ export const CHANGE_PROJECT: Readonly<Record<string, string>> = {
   aos: `#!/bin/sh
 root=$ARCHITECT_OS_RUNTIME_ROOT/.architect-os-runtime-root
 [ "$(cat "$root")" = 'architect-os-runtime-root/v2
-environment=hosted-runner' ] || exit 2
+environment=hosted-runner' ] || { echo 'aos: THE_ROOT' >&2; exit 2; }
+[ "$(ls -ld "$ARCHITECT_OS_RUNTIME_ROOT" | cut -c 1-10)" = drwx------ ] || { echo 'aos: THE_MODE' >&2; exit 2; }
+[ "$1" = -- ] || { echo 'aos: USAGE' >&2; exit 2; }
 shift
 exec "$@"
 `,
@@ -25,30 +27,34 @@ export const replay = { import: ['features/steps/**/*.mjs', 'packages/*/features
   "include": ["src"]
 }`,
   'packages/core/src/index.ts': 'export const answer: number = 41;\n',
-  'features/steps/answer.mjs': `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { setTimeout } from 'node:timers/promises';
+  'features/steps/answer.mjs': `import { existsSync, fstatSync, writeFileSync } from 'node:fs';
 import { Given, Then } from '@cucumber/cucumber';
 import { answer } from '@fixture/core';
 const fail = (text) => { const error = new Error(text); error.stack = text; throw error; };
-// What the runner wrote so far, once it has said that this step started: a process that ends loses the rest.
-const said = async () => {
-  const file = process.argv.find((word) => word.startsWith('message:')).slice(8);
-  while (!readFileSync(file, 'utf8').trimEnd().split('\\n').at(-1).includes('"testStepStarted"')) await setTimeout(5);
+const isFirst = () => {
+  const mark = process.env.ARCHITECT_OS_RUNTIME_ROOT + '/played';
+  if (existsSync(mark)) return false;
+  writeFileSync(mark, '');
+  return true;
 };
+const kill = (signal) => process.kill(process.pid, signal);
 Given('nothing', () => {});
 Given('the document', (_text) => {});
 Given('the table', (_table) => {});
 Given('a step that skips itself', () => 'skipped');
 Given('a step that fails with', (text) => fail(text));
 Given('a step that fails in its folder', () => fail('Error in ' + process.cwd() + '/features'));
-Given('a step that fails the first time', () => {
-  const mark = process.env.ARCHITECT_OS_RUNTIME_ROOT + '/played';
-  if (existsSync(mark)) return;
-  writeFileSync(mark, '');
-  fail('the first time');
-});
-Given('a step that ends the runner with {int}', async (code) => { await said(); process.exit(code); });
-Given('a step the limit stops', async () => { await said(); process.kill(process.pid, 'SIGKILL'); });
+Given('a step that fails the first time', () => { if (isFirst()) fail('the first time'); });
+Given('a runner that has nothing to read', () => fstatSync(0).isCharacterDevice() || fail('it has something to read'));
+Then('the runner goes on when the answer is {int}', (wanted) => { if (answer !== wanted) process.exit(4); });
+Given('a step that skips itself when the answer is {int}', (wanted) => (answer === wanted ? 'skipped' : undefined));
+Given('a step that ends the runner with {int}', (code) => process.exit(code));
+Given('a step that has no memory left', () => process.abort());
+// The harness says of this one that the limit ended it (features/steps/change-check.ts).
+Given('a step the limit stops', () => kill('SIGUSR2'));
+Given('a step the machine stops', () => kill('SIGKILL'));
+Given('a step the machine stops the first time', () => { if (isFirst()) kill('SIGKILL'); });
+Given('a step the machine stops when the answer is {int}', (wanted) => { if (answer === wanted) kill('SIGKILL'); });
 Then('the answer is {int}', (wanted) => { if (answer !== wanted) fail('the answer is ' + answer); });
 `,
 };

@@ -3,9 +3,11 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.change_check.specs use
-    scenario, scenario_cells, scenario_name, scenario_of, scenario_section, table
+    check, check_cells, check_name, check_of, check_section, scenario, scenario_cells, scenario_name,
+    scenario_of, scenario_section, table
 from Rattle.change_check.types use
-    Holds, Refuses, Scenario, Told, Verdict
+    Accepted, Check, Holds, NotEstablished, Outcome, Refused, Refuses, Scenario, Told, Unseen,
+    Verdict
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -15,11 +17,22 @@ scenario_name_fits : (it : Verdict) → is_in_line (scenario_name it) ≡ true
 scenario_name_fits Holds = refl
 scenario_name_fits Told = refl
 scenario_name_fits Refuses = refl
+scenario_name_fits Unseen = refl
+
+check_name_fits : (it : Outcome) → is_in_line (check_name it) ≡ true
+check_name_fits Accepted = refl
+check_name_fits Refused = refl
+check_name_fits NotEstablished = refl
 
 scenario_fits : Fits scenario_section
 scenario_fits =
     (refl, refl, refl, λ (cells : List Bool).
       scenario_name_fits (scenario (scenario_of cells)))
+
+check_fits : Fits check_section
+check_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      check_name_fits (check (check_of cells)))
 
 pub reads_scenario : (it : Scenario)
     → read scenario_section.name (scenario_cells it) table
@@ -28,7 +41,19 @@ reads_scenario it =
     reads_back
       []
       scenario_section
-      []
+      [ check_section ]
       (scenario_cells it)
       tt
       scenario_fits refl
+
+pub reads_check : (it : Check)
+    → read check_section.name (check_cells it) table
+      ≡ some (check_name (check it))
+reads_check it =
+    reads_back
+      [ scenario_section ]
+      check_section
+      []
+      (check_cells it)
+      ((refl, scenario_fits), tt)
+      check_fits refl
