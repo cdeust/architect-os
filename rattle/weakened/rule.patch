@@ -33,7 +33,7 @@ Refused: scan_rhythm/src/main.rt
  }
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
-@@ -105,5 +105,2 @@
+@@ -122,5 +122,2 @@
  {
 -    if !it.selected {
 -        return Finding::Unproven;

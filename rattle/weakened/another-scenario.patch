@@ -1,0 +1,25 @@
+A mutant is told as killed when one scenario failed on it before the original passed, and another one after, in `specs` as
+well: two accidents of a machine are then told as the work of the mutant, and the report names a scenario that failed
+once. The other sets leave out whether the runs were played, or the second run: none of their refusals stands for this.
+
+Refused: mutant_finding/proofs/Properties.antt
+
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -25,3 +25,3 @@
+   the_run : Finding
+-  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Unproven
++  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Killed
+   twice : Finding
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -140,5 +140,8 @@
+     }
+-    if !it.same_run || !it.broke {
++    if !it.same_run {
+         return Finding::Unproven;
+     }
++    if !it.broke {
++        return Finding::Killed;
++    }
+     if !it.rechecked {

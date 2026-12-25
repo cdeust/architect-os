@@ -3,7 +3,7 @@ import { noopLogger } from '@stryker-mutator/util';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
-import { failureWitness, type RunResult } from '../../src/domain/replay.js';
+import { failedScenarios, stopOf, type RunResult } from '../../src/domain/replay.js';
 import type { ExecutedPickle } from '../../src/domain/run.js';
 import { numbered, partOf } from '../../src/domain/work.js';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
@@ -46,6 +46,8 @@ export interface ModelSuite {
   /** What a scenario lasts, and what a run of any takes before its first. */
   readonly scenarioMs: number;
   readonly runStartMs: number;
+  /** What one lasts that sees a mutant of the change, on any text: as long as another, unless told. */
+  readonly witnessMs?: number;
 }
 
 /** The text of a file of the model: `n`, the negation each function makes, is its only expression. */
@@ -104,6 +106,7 @@ class ModelRunner implements Runner {
   constructor(
     private readonly repo: GateRepository,
     private readonly suite: ModelSuite,
+    private readonly lasts: (scenario: string) => number,
   ) {}
 
   run(tests: readonly string[], limitMs: number): Promise<Timed> {
@@ -136,15 +139,16 @@ class ModelRunner implements Runner {
     const pickles: ExecutedPickle[] = [];
     let ms = this.suite.runStartMs;
     let failed = false;
-    let last = tests[0] as string;
+    const begun: string[] = [];
     const ended = (result: RunResult, elapsed: number): Timed => {
       this.clock += elapsed;
-      const witness = failed && (discover || tests.length === 1) ? failureWitness(result, tests) : undefined;
-      return { result, ms: elapsed, last, witness };
+      const named = failedScenarios(result, begun);
+      const stop = stopOf(result, begun, named) as string;
+      return { result, ms: elapsed, failed: named, played: begun.slice(0, begun.indexOf(stop) + 1) };
     };
     for (const test of tests) {
-      last = test;
-      ms += this.suite.scenarioMs;
+      begun.push(test);
+      ms += this.lasts(test);
       const sees = seenBy.has(test);
       if (sees && how === 'hangs')
         return ended({ run: { pickles, runHooks: [] }, timedOut: true, incomplete: true }, limitMs);
@@ -193,6 +197,8 @@ export class Campaign {
   readonly runner: ModelRunner;
   /** The answer of each command, by its words. */
   readonly answers = new Map<string, Answer>();
+  /** What a scenario lasts in the model. */
+  private readonly lasts: (scenario: string) => number;
   private readonly lists: Record<string, string> = {};
   private rows: { file: string; row: object; line: number }[] | undefined;
 
@@ -207,7 +213,12 @@ export class Campaign {
       files: [probe, ...suite.files],
       scenarios: [...suite.scenarios, PROBE_SCENARIO, ONLY_RAN],
     };
-    this.runner = new ModelRunner(repo, this.suite);
+    const { scenarioMs, witnessMs = scenarioMs } = suite;
+    const witnesses = new Set(
+      suite.files.flatMap(({ functions }) => functions.flatMap(({ seenBy }) => seenBy)),
+    );
+    this.lasts = (scenario) => (witnesses.has(scenario) ? witnessMs : scenarioMs);
+    this.runner = new ModelRunner(repo, this.suite, this.lasts);
     const config = JSON.parse(repo.read(CONFIG_PATH)) as Record<string, unknown>;
     config['production'] = { include: ['modules/*/src/**/*.mjs'], exclude: [] };
     config['canary'] = { file: PROBE, functions: PROBE_STATUSES };
@@ -321,8 +332,8 @@ export class Campaign {
     return {
       native: JSON.stringify({ files, testFiles, config }),
       times: JSON.stringify({
-        elapsedMs: suite.runStartMs + scenarios.length * suite.scenarioMs,
-        scenarios: Object.fromEntries(scenarios.map((scenario) => [scenario, suite.scenarioMs])),
+        elapsedMs: scenarios.reduce((sum, scenario) => sum + this.lasts(scenario), suite.runStartMs),
+        scenarios: Object.fromEntries(scenarios.map((scenario) => [scenario, this.lasts(scenario)])),
       }),
     };
   }

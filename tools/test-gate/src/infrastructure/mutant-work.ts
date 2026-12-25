@@ -2,7 +2,7 @@ import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { z } from 'zod';
 import { canaryViolations, type Canary } from '../domain/canary.js';
 import { conclude, leftOf, type Finding } from '../domain/finding.js';
-import { look, partOf, recorded, units, type Look, type Remainder, type WorkPolicy } from '../domain/work.js';
+import { look, partOf, units, type Look, type Remainder, type WorkPolicy } from '../domain/work.js';
 import type { Known } from './first-run.js';
 import { activeOf, mutantsOf, type PlannedMutant } from './gate-plan.js';
 import { parseJson } from './json.js';
@@ -73,7 +73,7 @@ export class MutantWork {
       source,
       mutated: mutatedSource(file, source, mutant),
       scenarios,
-      recordedMs: recorded(scenarios, this.known.durations),
+      durations: this.known.durations,
     });
   }
 

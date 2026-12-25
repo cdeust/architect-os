@@ -4,26 +4,30 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.mutant_finding.types use
-    AllAgain, Control, Detected, Everything, Finding, First, Look, Nothing, OneAlone, Others, Pair,
-    Passed, Passes, Played, Reached, Recheck, Repeat, Rest, Second, Speaker, Trial, Unproven, Unread
+    AllAgain, Broken, Control, Everything, Finding, First, Killed, LastAlone, Look, Nothing, OneAlone,
+    Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Rest, Second, Speaker, Trial,
+    Unproven, Unread
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 
 abbrev pub look : Played → Look
-look it = cond it.selected (cond it.passes Passed (cond it.several OneAlone AllAgain)) Unread
+look it =
+    cond it.selected
+      (cond it.passes Passed (cond it.several (cond it.named OneAlone LastAlone) AllAgain))
+      Unread
 
 abbrev pub finding : Trial → Finding
 finding it =
     cond it.selected
       (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
       Unproven where
+  the_run : Finding
+  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Unproven
   twice : Finding
-  twice =
-      cond it.failed Detected
-        (cond it.rechecked (cond it.still_sound Detected Unproven) Recheck)
+  twice = cond it.same_scenario Killed (cond it.same_run the_run Unproven)
   of_mutant : Finding
-  of_mutant = cond it.repeated (cond it.fails_again twice Unproven) Repeat
+  of_mutant = cond it.repeated twice Repeat
 
 abbrev pub rest : Reached → Rest
 rest it = cond it.looked (cond it.passed Others Nothing) Everything
@@ -37,7 +41,8 @@ speaker it =
 abbrev pub is_detected : Finding → Bool
 is_detected it = elim it [
     Passes ↦ false
-  | Detected ↦ true
+  | Killed ↦ true
+  | Broken ↦ true
   | Unproven ↦ false
   | Control ↦ false
   | Repeat ↦ false
@@ -47,7 +52,8 @@ is_detected it = elim it [
 abbrev pub is_passing : Finding → Bool
 is_passing it = elim it [
     Passes ↦ true
-  | Detected ↦ false
+  | Killed ↦ false
+  | Broken ↦ false
   | Unproven ↦ false
   | Control ↦ false
   | Repeat ↦ false
@@ -76,11 +82,13 @@ abbrev pub look_name : Look → List ℕ
 look_name Passed = ascii "passes"
 look_name Unread = ascii "unproven"
 look_name OneAlone = ascii "one"
+look_name LastAlone = ascii "last"
 look_name AllAgain = ascii "all"
 
 abbrev pub finding_name : Finding → List ℕ
 finding_name Passes = ascii "passes"
-finding_name Detected = ascii "detected"
+finding_name Killed = ascii "killed"
+finding_name Broken = ascii "broken"
 finding_name Unproven = ascii "unproven"
 finding_name Control = ascii "control"
 finding_name Repeat = ascii "repeat"
@@ -96,13 +104,14 @@ speaker_name First = ascii "first"
 speaker_name Second = ascii "other"
 
 abbrev pub look_cells : Played → List Bool
-look_cells it = [ it.passes, it.selected, it.several ]
+look_cells it = [ it.passes, it.selected, it.several, it.named ]
 
 abbrev pub look_of : (cells : List Bool) → Played
 look_of cells = record {
   passes = get_or cells 0 false;
   selected = get_or cells 1 false;
   several = get_or cells 2 false;
+  named = get_or cells 3 false;
 }
 
 abbrev pub look_answer : (cells : List Bool) → List ℕ
@@ -111,29 +120,30 @@ look_answer cells = look_name (look (look_of cells))
 abbrev pub look_section : Section
 look_section = record {
   name = ascii "look\t";
-  title = ascii "passes\tselected\tseveral\tanswer";
-  columns = 3;
+  title = ascii "passes\tselected\tseveral\tnamed\tanswer";
+  columns = 4;
   answer = look_answer;
 }
 
 abbrev pub finding_cells : Trial → List Bool
 finding_cells it =
     [
-      it.passes, it.selected, it.failed, it.controlled, it.sound, it.repeated, it.fails_again,
-      it.rechecked, it.still_sound
+      it.passes, it.selected, it.controlled, it.sound, it.repeated, it.same_scenario, it.same_run,
+      it.broke, it.rechecked, it.still_sound
     ]
 
 abbrev pub finding_of : (cells : List Bool) → Trial
 finding_of cells = record {
   passes = get_or cells 0 false;
   selected = get_or cells 1 false;
-  failed = get_or cells 2 false;
-  controlled = get_or cells 3 false;
-  sound = get_or cells 4 false;
-  repeated = get_or cells 5 false;
-  fails_again = get_or cells 6 false;
-  rechecked = get_or cells 7 false;
-  still_sound = get_or cells 8 false;
+  controlled = get_or cells 2 false;
+  sound = get_or cells 3 false;
+  repeated = get_or cells 4 false;
+  same_scenario = get_or cells 5 false;
+  same_run = get_or cells 6 false;
+  broke = get_or cells 7 false;
+  rechecked = get_or cells 8 false;
+  still_sound = get_or cells 9 false;
 }
 
 abbrev pub finding_answer : (cells : List Bool) → List ℕ
@@ -143,8 +153,8 @@ abbrev pub finding_section : Section
 finding_section = record {
   name = ascii "finding\t";
   title =
-    ascii "passes\tselected\tfailed\tcontrolled\tsound\trepeated\tfails_again\trechecked\tstill_sound\tanswer";
-  columns = 9;
+    ascii "passes\tselected\tcontrolled\tsound\trepeated\tsame_scenario\tsame_run\tbroke\trechecked\tstill_sound\tanswer";
+  columns = 10;
   answer = finding_answer;
 }
 

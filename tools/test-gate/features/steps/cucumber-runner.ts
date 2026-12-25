@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { failureWitness, type RunResult } from '../../src/domain/replay.js';
+import { failedScenarios, type RunResult } from '../../src/domain/replay.js';
 import type { ExecutedPickle } from '../../src/domain/run.js';
 import { byFeature, runReplayCucumber } from '../../src/infrastructure/replay-cucumber.js';
 import { CucumberRunner, detectLimit, processBound, type Timed } from '../../src/infrastructure/replay.js';
@@ -209,10 +209,10 @@ When('a scenario that never ends is run within {int} ms', async function (limit:
 Then(
   /^the run (was|was not) stopped(?:(, its selection confirmed)|, and "(.+)")?$/,
   function (was: string, _confirmed: string | null, why: string | null) {
-    const { result, witness } = this.state['timed'] as Timed;
+    const { result, failed } = this.state['timed'] as Timed;
     assert.deepEqual(
-      { stopped: result.timedOut, selection: result.selectionFailure, witness },
-      { stopped: was === 'was', selection: why ?? undefined, witness: undefined },
+      { stopped: result.timedOut, selection: result.selectionFailure, failed },
+      { stopped: was === 'was', selection: why ?? undefined, failed: [] },
       JSON.stringify(result.run),
     );
   },
@@ -288,7 +288,7 @@ When('the replay child returns {string}', async function (variant: string) {
   const repo = repository(this);
   const one = ['specs/green.feature:4'];
   const both = [...one, 'specs/second.feature:3'];
-  const multiple = variant === 'ordinary multiple failures' || variant === 'discovery failure';
+  const multiple = variant === 'one failure among two' || variant === 'discovery failure';
   const unexpected = [
     'unexpected scenario',
     'unexpected failed scenario',
@@ -430,7 +430,7 @@ When('the replay child returns {string}', async function (variant: string) {
 });
 
 Then('the replay of the observed report records:', function (text: string) {
-  const { result, witness } = this.state['timed'] as Timed;
+  const { result, failed } = this.state['timed'] as Timed;
   assert.equal(result.timedOut, false);
   const failure = 'failure' in result.run ? result.run.failure : undefined;
   assert.deepEqual(
@@ -439,7 +439,7 @@ Then('the replay of the observed report records:', function (text: string) {
       ...(result.incomplete === undefined ? {} : { incomplete: result.incomplete }),
       ...(result.badExit === undefined ? {} : { badExit: result.badExit }),
       ...(failure === undefined ? {} : { failure }),
-      ...(witness === undefined ? {} : { witness }),
+      ...(failed.length === 0 ? {} : { failed }),
     },
     JSON.parse(text),
   );
@@ -573,12 +573,29 @@ When('the replay runner is given the following scenario list:', async function (
   this.state['timed'] = await run;
 });
 
-Then('the replay run last began {string}', function (scenario: string) {
-  assert.equal((this.state['timed'] as Timed).last, scenario);
+When(
+  /^the replay runner plays "(.+)" (to their end|up to the first failure)$/,
+  async function (scenarios: string, how: string) {
+    const repo = repository(this);
+    const runner = new CucumberRunner(repo.dir, 'replay', repo.path('reports/replay'));
+    const tests = scenarios.split(', ');
+    this.state['timed'] = await (how === 'to their end'
+      ? runner.run(tests, 600_000)
+      : runner.discover(tests, 600_000));
+  },
+);
+
+Then('the replay run failed in {string} and played {string}', function (failed: string, played: string) {
+  const timed = this.state['timed'] as Timed;
+  assert.deepEqual(
+    { failed: timed.failed.join(', '), played: timed.played.join(', ') },
+    { failed, played },
+    JSON.stringify(timed.result),
+  );
 });
 
 Then('the invalid replay selection creates no run artifacts', function () {
-  const { result, ms } = this.state['timed'] as Timed;
+  const { result, ms, failed } = this.state['timed'] as Timed;
   const diagnostic = 'sélection de scénarios de rejeu invalide';
   assert.deepEqual(result, {
     run: { failure: diagnostic },
@@ -586,6 +603,7 @@ Then('the invalid replay selection creates no run artifacts', function () {
     selectionFailure: diagnostic,
   });
   assert.equal(ms, 0);
+  assert.deepEqual(failed, []);
   assert.equal(repository(this).exists('reports/replay'), false);
 });
 
@@ -594,7 +612,7 @@ Then('the replay refuses its scenario selection with {string}', function (reason
   assert.equal(result.selectionFailure, reason, JSON.stringify(result.run));
 });
 
-Then('the replay witness refuses malformed attempts, failing hooks and invalid selection', function () {
+Then('no scenario failed in malformed attempts, failing hooks and an invalid selection', function () {
   const location = 'specs/runtime.feature:2';
   const name = 'step « runtime flag is read »';
   const attempt = {
@@ -607,7 +625,7 @@ Then('the replay witness refuses malformed attempts, failing hooks and invalid s
   };
   const pickle = { id: 'runtime', pickleSteps: 1, attempts: [attempt] };
   const valid: RunResult = { timedOut: false, run: { pickles: [pickle], runHooks: [] } };
-  assert.equal(failureWitness(valid, [location]), location);
+  assert.deepEqual(failedScenarios(valid, [location]), [location]);
   const withAttempts = (attempts: ExecutedPickle['attempts']): RunResult => ({
     timedOut: false,
     run: { pickles: [{ ...pickle, attempts }], runHooks: [] },
@@ -636,13 +654,12 @@ Then('the replay witness refuses malformed attempts, failing hooks and invalid s
     ]),
   ]) {
     assert.doesNotThrow(() => {
-      assert.equal(failureWitness(invalid, [location]), undefined);
-    }, 'unusable Messages cannot provide or interrupt a replay witness');
+      assert.deepEqual(failedScenarios(invalid, [location]), []);
+    }, 'unusable Messages cannot name a scenario or interrupt a replay');
   }
-  assert.equal(failureWitness(valid, [null]), undefined);
   const previous = { name: 'step « before the failure »', status: 'PASSED' };
   const later = { ...attempt, steps: [previous, ...attempt.steps] };
-  assert.equal(failureWitness(withAttempts([later]), [location]), location);
+  assert.deepEqual(failedScenarios(withAttempts([later]), [location]), [location]);
 });
 
 Then(

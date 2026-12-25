@@ -62,7 +62,7 @@ Then(
   /^the decision (\w+), told only that (.+) (?:holds|hold), is (\w+)$/,
   (name: string, told: string, answer: string) => {
     const known = told.split(' and ').map((fact) => [fact, true]);
-    const facts = { passes: false, selected: false, failed: false, ...Object.fromEntries(known) };
+    const facts = { passes: false, selected: false, ...Object.fromEntries(known) };
     assert.equal(decisionOf(name)(facts), answer);
   },
 );

@@ -7,36 +7,41 @@ Feature: a decision of the host is a whole table of yes and no
     Then the decision <decision>, told only that <told> hold, is <answer>
 
     Examples:
-      | decision    | told                                                                        | answer   |
-      | trialAnswer | failed                                                                      | unproven |
-      | trialAnswer | selected and failed                                                         | control  |
-      | trialAnswer | selected and failed and controlled                                          | unproven |
-      | trialAnswer | selected and controlled and sound                                           | repeat   |
-      | trialAnswer | selected and controlled and sound and repeated                              | unproven |
-      | trialAnswer | selected and controlled and sound and repeated and failsAgain               | recheck  |
-      | trialAnswer | selected and controlled and sound and repeated and failsAgain and rechecked | unproven |
+      | decision    | told                                                                                                | answer   |
+      | trialAnswer | sameScenario                                                                                        | unproven |
+      | trialAnswer | selected                                                                                            | control  |
+      | trialAnswer | selected and controlled                                                                             | unproven |
+      | trialAnswer | selected and controlled and sound                                                                   | repeat   |
+      | trialAnswer | selected and controlled and sound and repeated                                                      | unproven |
+      | trialAnswer | selected and controlled and sound and repeated and broke                                            | unproven |
+      | trialAnswer | selected and controlled and sound and repeated and sameRun                                          | unproven |
+      | trialAnswer | selected and controlled and sound and repeated and sameRun and broke                                | recheck  |
+      | trialAnswer | selected and controlled and sound and repeated and sameRun and broke and rechecked                  | unproven |
+      | trialAnswer | selected and controlled and sound and repeated and sameRun and broke and rechecked and stillSound   | broken   |
 
   Scenario: the first look at a mutant
     Then the decision lookAnswer is, for every yes and no:
-      | passes | selected | several | answer   |
-      | -      | no       | -       | unproven |
-      | yes    | yes      | -       | passes   |
-      | no     | yes      | yes     | one      |
-      | no     | yes      | no      | all      |
+      | passes | selected | several | named | answer   |
+      | -      | no       | -       | -     | unproven |
+      | yes    | yes      | -       | -     | passes   |
+      | no     | yes      | yes     | yes   | one      |
+      | no     | yes      | yes     | no    | last     |
+      | no     | yes      | no      | -     | all      |
 
   Scenario: a mutant is detected only when it fails twice, around the original that passes
     Then the decision trialAnswer is, for every yes and no:
-      | passes | selected | failed | controlled | sound | repeated | failsAgain | rechecked | stillSound | answer   |
-      | -      | no       | -      | -          | -     | -        | -          | -         | -          | unproven |
-      | yes    | yes      | -      | -          | -     | -        | -          | -         | -          | passes   |
-      | no     | yes      | -      | no         | -     | -        | -          | -         | -          | control  |
-      | no     | yes      | -      | yes        | no    | -        | -          | -         | -          | unproven |
-      | no     | yes      | -      | yes        | yes   | no       | -          | -         | -          | repeat   |
-      | no     | yes      | -      | yes        | yes   | yes      | no         | -         | -          | unproven |
-      | no     | yes      | yes    | yes        | yes   | yes      | yes        | -         | -          | detected |
-      | no     | yes      | no     | yes        | yes   | yes      | yes        | no        | -          | recheck  |
-      | no     | yes      | no     | yes        | yes   | yes      | yes        | yes       | yes        | detected |
-      | no     | yes      | no     | yes        | yes   | yes      | yes        | yes       | no         | unproven |
+      | passes | selected | controlled | sound | repeated | sameScenario | sameRun | broke | rechecked | stillSound | answer   |
+      | -      | no       | -          | -     | -        | -            | -       | -     | -         | -          | unproven |
+      | yes    | yes      | -          | -     | -        | -            | -       | -     | -         | -          | passes   |
+      | no     | yes      | no         | -     | -        | -            | -       | -     | -         | -          | control  |
+      | no     | yes      | yes        | no    | -        | -            | -       | -     | -         | -          | unproven |
+      | no     | yes      | yes        | yes   | no       | -            | -       | -     | -         | -          | repeat   |
+      | no     | yes      | yes        | yes   | yes      | yes          | -       | -     | -         | -          | killed   |
+      | no     | yes      | yes        | yes   | yes      | no           | no      | -     | -         | -          | unproven |
+      | no     | yes      | yes        | yes   | yes      | no           | yes     | no    | -         | -          | unproven |
+      | no     | yes      | yes        | yes   | yes      | no           | yes     | yes   | no        | -          | recheck  |
+      | no     | yes      | yes        | yes   | yes      | no           | yes     | yes   | yes       | yes        | broken   |
+      | no     | yes      | yes        | yes   | yes      | no           | yes     | yes   | yes       | no         | unproven |
 
   Scenario: what is left of a mutant after the lanes
     Then the decision leftOf is, for every yes and no:

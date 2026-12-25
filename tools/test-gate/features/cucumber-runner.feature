@@ -34,9 +34,9 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
     Examples:
       | variant                                 | result                                                                                                                                                                                               |
       | completed                               | {}                                                                                                                                                                                                   |
-      | single failure                          | {"badExit":true,"witness":"specs/green.feature:4"} |
-      | ordinary multiple failures              | {"badExit":true} |
-      | discovery failure                       | {"badExit":true,"witness":"specs/green.feature:4"} |
+      | single failure                          | {"badExit":true,"failed":["specs/green.feature:4"]} |
+      | one failure among two                   | {"badExit":true,"failed":["specs/green.feature:4"]} |
+      | discovery failure                       | {"badExit":true,"failed":["specs/green.feature:4"]} |
       | unexpected failed scenario              | {"badExit":true,"selection":"scénario de rejeu inattendu : specs/second.feature:3"} |
       | failed report without completion        | {"badExit":true,"incomplete":true} |
       | failed report with unfinished attempt   | {"badExit":true} |
@@ -70,12 +70,21 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
     And the child process left behind is gone
     And the replay runner left no file descriptor open
 
-  Scenario: a run says the last scenario it began, so that a mutant that stops it is laid to that one
-    When the replay runner is given the following scenario list:
-      """
-      ["specs/green.feature:4", "specs/green.feature:12", "specs/green.feature:13"]
-      """
-    Then the replay run last began "specs/green.feature:13"
+  Scenario Outline: a run says which scenarios failed, and what it played until it stopped: <what>
+    Given the gate repository holds the fixture specs "green.feature, second.feature, failed.feature, retried.feature, hook.feature"
+    When the replay runner plays "<scenarios>" <how>
+    Then the replay run failed in "<failed>" and played "<played>"
+
+    Examples:
+      | what                                    | how                     | scenarios                                                                                      | failed                                          | played                                        |
+      | all pass                                | to their end            | specs/green.feature:4, specs/green.feature:12                                                  |                                                 | specs/green.feature:4, specs/green.feature:12 |
+      | two fail, and both are run              | to their end            | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3, specs/retried.feature:3 | specs/green.feature:4, specs/failed.feature:3 |
+      | the first that fails ends it            | up to the first failure | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3                          | specs/green.feature:4, specs/failed.feature:3 |
+      | a hook breaks it, and names no scenario | up to the first failure | specs/green.feature:4, specs/hook.feature:4, specs/second.feature:3                            |                                                 | specs/green.feature:4, specs/hook.feature:4   |
+
+  Scenario: a run that began no scenario may have stopped at any it was given
+    When the replay child returns "crash without report"
+    Then the replay run failed in "" and played "specs/green.feature:4"
 
   Scenario: a run that writes a megabyte to its standard output is not blocked by it
     Given the gate repository holds a scenario that writes a megabyte to its standard output
@@ -111,8 +120,8 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
       | 2000    | 16000 |
       | 0.5     | 10002 |
 
-  Scenario: only a complete first attempt with a failed Gherkin step can supply a witness
-    Then the replay witness refuses malformed attempts, failing hooks and invalid selection
+  Scenario: only a complete first attempt with a failed Gherkin step names a scenario that failed
+    Then no scenario failed in malformed attempts, failing hooks and an invalid selection
 
   Scenario Outline: the replay refuses an invalid scenario list before launching Cucumber
     When the replay runner is given the following scenario list:
@@ -191,7 +200,7 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
   Scenario: a bound stops what it holds once, at its time, and never once it is lifted
     Then a bound of 1000 ms stops after 1000 ms, and one lifted after 999 ms never does
 
-  Scenario: a non-zero exit with fully successful steps supplies no discovery witness
+  Scenario: a non-zero exit with fully successful steps names no scenario that failed
     When the replay child returns "non-zero exit after completion"
     Then the replay of the observed report records:
       """

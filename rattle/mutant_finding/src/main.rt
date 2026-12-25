@@ -1,11 +1,13 @@
 //! What the gate concludes of a mutant, decided for every combination of what its runs said.
 //!
-//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for a mutant whose
-//! scenarios are divided among any number of jobs: it is detected only by scenarios that failed on it twice and pass on
-//! the original between the two, it passes only when each part does, and what could not be proved is never told as either.
-//! A run that did not play what it was given, one cut before it confirmed its selection among them, says nothing for or
-//! against. `main` is proved to write `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output,
-//! and `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to. A mutant is
+//! killed by a scenario that failed on it, passed on the original after that, then failed on it again. One whose runs
+//! broke names no scenario: the same scenarios did not pass on it in either run, and passed on the original after each.
+//! Two failures of two scenarios prove nothing. When the scenarios of a mutant are divided among any number of jobs, it
+//! is detected only when a part detects it, it passes only when each part does, and what could not be proved is never told
+//! as either. A run that did not play what it was given, one cut before it confirmed its selection among them, says
+//! nothing for or against. `main` is proved to write `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is
+//! that output, and `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
 
 #![targets("x86_64-linux")]
 
@@ -16,8 +18,11 @@ use decision_table::{Decision, print, push_table};
 pub enum Look {
     Passed,
     Unread,
-    /// The scenario that it stopped at.
+    /// The scenario that failed, on the original, then on the mutant again.
     OneAlone,
+    /// The scenario that it was in when it broke. It is no failure of that scenario: it runs alone on the mutant first.
+    LastAlone,
+    /// Every scenario that it played, on the original, then on the mutant again.
     AllAgain,
 }
 
@@ -25,12 +30,15 @@ pub enum Look {
 #[derive(Clone, Copy)]
 pub enum Finding {
     Passes,
-    Detected,
+    /// Detected by a scenario: one that failed on it, passed on the original after that, and failed on it again.
+    Killed,
+    /// Detected by the run of these scenarios, which did not pass on it twice. It names none of them.
+    Broken,
     /// Something failed, and nothing shows that the mutant is the cause.
     Unproven,
     /// The same scenarios, on the original.
     Control,
-    /// The same scenarios on the mutant, a second time.
+    /// The same scenarios on the mutant, after the original.
     Repeat,
     /// The same scenarios on the original, once more.
     Recheck,
@@ -59,8 +67,10 @@ pub struct Played {
     passes: bool,
     /// It ran the scenarios that it was given: it confirmed its selection, and its report holds no other.
     selected: bool,
-    /// There is more than one.
+    /// It played more than one, up to the one that it stopped at.
     several: bool,
+    /// A step of a scenario failed in it, by an assertion or a throw: it says which one.
+    named: bool,
 }
 
 #[total]
@@ -73,27 +83,34 @@ pub fn look(it: Played) -> Look
     if it.passes {
         return Look::Passed;
     }
-    if it.several { Look::OneAlone } else { Look::AllAgain }
+    if !it.several {
+        return Look::AllAgain;
+    }
+    if it.named { Look::OneAlone } else { Look::LastAlone }
 }
 
-/// What is known of some scenarios that ran on a mutant. A run that is not made yet says nothing: it is a no.
+/// What is known of some scenarios that ran on a mutant. A run that is not made yet says nothing: it is a no. Each run is
+/// one of this mutant, made after the one before: nothing that another mutant or an earlier moment told is a fact here.
 #[derive(Clone, Copy)]
 pub struct Trial {
     /// Every one passed on the mutant.
     passes: bool,
     /// The run on the mutant played the scenarios that it was given.
     selected: bool,
-    /// A step failed in each run on the mutant, by an assertion or a throw: none broke, as a broken machine makes one.
-    failed: bool,
-    /// The same scenarios ran on the original.
+    /// The same scenarios ran on the original, after that run.
     controlled: bool,
     /// They passed there.
     sound: bool,
     /// They ran on the mutant a second time, after the original.
     repeated: bool,
-    /// That run played them too, and they did not all pass.
-    fails_again: bool,
-    /// They ran on the original once more, after the mutant.
+    /// A step of one and the same scenario failed in both runs on the mutant.
+    same_scenario: bool,
+    /// Both runs on the mutant played the same scenarios, and neither passed.
+    same_run: bool,
+    /// One of the two at least was stopped or broke, as on a broken machine, and names no scenario that failed. Nothing
+    /// says that the one it was in then passed: both broke, or one broke in the scenario that failed in the other.
+    broke: bool,
+    /// They ran on the original once more, after the second run on the mutant.
     rechecked: bool,
     /// They passed there again.
     still_sound: bool,
@@ -118,16 +135,16 @@ pub fn finding(it: Trial) -> Finding
     if !it.repeated {
         return Finding::Repeat;
     }
-    if !it.fails_again {
-        return Finding::Unproven;
+    if it.same_scenario {
+        return Finding::Killed;
     }
-    if it.failed {
-        return Finding::Detected;
+    if !it.same_run || !it.broke {
+        return Finding::Unproven;
     }
     if !it.rechecked {
         return Finding::Recheck;
     }
-    if it.still_sound { Finding::Detected } else { Finding::Unproven }
+    if it.still_sound { Finding::Broken } else { Finding::Unproven }
 }
 
 /// What the lanes did of a mutant.
@@ -175,6 +192,7 @@ fn look_name(it: Look) -> &'static str
         Look::Passed => "passes",
         Look::Unread => "unproven",
         Look::OneAlone => "one",
+        Look::LastAlone => "last",
         Look::AllAgain => "all",
     }
 }
@@ -185,7 +203,8 @@ fn finding_name(it: Finding) -> &'static str
 {
     match it {
         Finding::Passes => "passes",
-        Finding::Detected => "detected",
+        Finding::Killed => "killed",
+        Finding::Broken => "broken",
         Finding::Unproven => "unproven",
         Finding::Control => "control",
         Finding::Repeat => "repeat",
@@ -219,7 +238,7 @@ struct LookTable;
 impl Decision for LookTable {
     ghost name = { specs.look_section.name };
     ghost title = { specs.look_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.look_answer };
 
     #[total]
@@ -229,12 +248,12 @@ impl Decision for LookTable {
 
     #[total]
     fn title() -> &'static str {
-        "passes\tselected\tseveral\tanswer"
+        "passes\tselected\tseveral\tnamed\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
@@ -243,6 +262,7 @@ impl Decision for LookTable {
             passes: cells[0],
             selected: cells[1],
             several: cells[2],
+            named: cells[3],
         }))
     }
 }
@@ -252,7 +272,7 @@ struct FindingTable;
 impl Decision for FindingTable {
     ghost name = { specs.finding_section.name };
     ghost title = { specs.finding_section.title };
-    ghost columns = { 9 };
+    ghost columns = { 10 };
     ghost answer = { specs.finding_answer };
 
     #[total]
@@ -262,12 +282,12 @@ impl Decision for FindingTable {
 
     #[total]
     fn title() -> &'static str {
-        "passes\tselected\tfailed\tcontrolled\tsound\trepeated\tfails_again\trechecked\tstill_sound\tanswer"
+        "passes\tselected\tcontrolled\tsound\trepeated\tsame_scenario\tsame_run\tbroke\trechecked\tstill_sound\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        9
+        10
     }
 
     #[total]
@@ -275,13 +295,14 @@ impl Decision for FindingTable {
         finding_name(finding(Trial {
             passes: cells[0],
             selected: cells[1],
-            failed: cells[2],
-            controlled: cells[3],
-            sound: cells[4],
-            repeated: cells[5],
-            fails_again: cells[6],
-            rechecked: cells[7],
-            still_sound: cells[8],
+            controlled: cells[2],
+            sound: cells[3],
+            repeated: cells[4],
+            same_scenario: cells[5],
+            same_run: cells[6],
+            broke: cells[7],
+            rechecked: cells[8],
+            still_sound: cells[9],
         }))
     }
 }

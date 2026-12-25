@@ -5,11 +5,11 @@ Feature: The numbers the hosted gate divides its work by are measured, sourced a
   Scenario: the committed file loads, without its prose
     Then the committed work policy is:
       | jobMs  | jobStartMs | scenarioMs | mutantMs | runStartMs | runnerRatio | runners | maxJobs |
-      | 260000 | 90000      | 114        | 6500     | 1940       | 1.995       | 20      | 256     |
+      | 260000 | 90000      | 114        | 34000    | 1940       | 1.995       | 20      | 256     |
 
   Scenario: what the committed file says of each number is the number it holds
-    Then the share of a job is the root of the equation its source gives, to the next ten seconds
-    And the estimate of a mutant is three runs and the mean of its scenarios, to the next hundred milliseconds
+    Then the share of a job is the best one for the run its source gives, to the nearest ten seconds
+    And the estimate of a mutant is the mean of the lanes that were measured, for three runs where they made two, to the next second
     And a lane stops taking mutants after the share of a job on the slowest runner
 
   Scenario Outline: a work policy with <fault> is refused

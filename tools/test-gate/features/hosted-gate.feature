@@ -10,7 +10,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
   Rule: the number of jobs follows the work, and the duration of a run does not
 
     Scenario Outline: <mutants> mutants in a suite of <scenarios> scenarios
-      Given a change of <mutants> mutants in a suite of <scenarios> scenarios
+      Given a change of <mutants> mutants that each cost what the committed policy says, in a suite of <scenarios> scenarios
       When every job of the hosted gate runs
       Then the suite took <suite> job(s), the first run <first>, the looks <lanes> and the rest <rest>
       And the longest job works <longest> s, and the whole run lasts <minutes> minutes with 20 jobs at once
@@ -18,11 +18,11 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples:
         | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
-        | 20      | 1000      | 1     | 1     | 1     | 1    | 129     | 8.8     |
-        | 20      | 16000     | 8     | 8     | 1     | 1    | 231     | 10.7    |
-        | 1000    | 16000     | 8     | 8     | 40    | 1    | 231     | 16.2    |
-        | 1668    | 16000     | 8     | 8     | 60    | 1    | 231     | 21.7    |
-        | 1000    | 40000     | 18    | 18    | 40    | 1    | 256     | 22.3    |
+        | 20      | 1000      | 1     | 1     | 3     | 1    | 255     | 11.0    |
+        | 20      | 16000     | 8     | 8     | 3     | 1    | 255     | 12.8    |
+        | 1000    | 16000     | 8     | 8     | 140   | 1    | 289     | 47.9    |
+        | 1668    | 16000     | 8     | 8     | 220   | 1    | 325     | 79.1    |
+        | 1000    | 40000     | 18    | 18    | 140   | 1    | 289     | 54.0    |
 
     Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
       Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
@@ -36,7 +36,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
       Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
       When every job of the hosted gate runs
       Then every scenario of the suite ran once on that mutant, in 10 jobs, and "features/f200.feature:102" once more alone
-      And the longest job works 261 s, and the whole run lasts 14.9 minutes with 20 jobs at once
+      And the longest job works 263 s, and the whole run lasts 14.9 minutes with 20 jobs at once
       And the mutants of the change are:
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |
@@ -78,10 +78,10 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | of        | mutator        | status       | killed by            |
         | asserted  | BlockStatement | Killed       | features/f.feature:2 |
         | asserted  | BooleanLiteral | Killed       | features/f.feature:2 |
-        | endless   | BlockStatement | Timeout      | features/f.feature:3 |
-        | endless   | BooleanLiteral | Timeout      | features/f.feature:3 |
-        | broken    | BlockStatement | RuntimeError | features/f.feature:4 |
-        | broken    | BooleanLiteral | RuntimeError | features/f.feature:4 |
+        | endless   | BlockStatement | Timeout      |                      |
+        | endless   | BooleanLiteral | Timeout      |                      |
+        | broken    | BlockStatement | RuntimeError |                      |
+        | broken    | BooleanLiteral | RuntimeError |                      |
         | unnoticed | BlockStatement | Survived     |                      |
         | unnoticed | BooleanLiteral | Survived     |                      |
         | unreached | BlockStatement | NoCoverage   |                      |

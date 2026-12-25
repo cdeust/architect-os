@@ -14,7 +14,8 @@ interface Told {
 
 /**
  * The status the report gives a mutant. Pending is a mutant without a verdict, always red (rule 5): nothing proved what
- * failed on it, or it is set aside as equivalent and a scenario sees it.
+ * failed on it, or it is set aside as equivalent and its scenarios do not pass. `killedBy` names the scenario that
+ * failed on it twice, around a pass on the original, and nobody when its runs did not end or broke.
  */
 function told({ key, mutant }: PlannedMutant, seen: boolean, finding: Finding | undefined): Told {
   if (!seen) return { status: 'NoCoverage' };

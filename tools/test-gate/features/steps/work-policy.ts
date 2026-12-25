@@ -27,22 +27,21 @@ Then('the committed work policy is:', function (table: DataTable) {
 /** `value`, up to the next multiple of `step`. */
 const up = (value: number, step: number) => Math.ceil(value / step) * step;
 
-Then('the share of a job is the root of the equation its source gives, to the next ten seconds', function () {
-  const { jobMs, jobStartMs, scenarioMs, mutantMs, runners } = policy();
-  // The run it is computed on: 16,027 and 14,915 scenarios, 1,667 mutants, and 1,000 s of what the looks leave.
-  const work = ((16_027 + 14_915) * scenarioMs + 1_667 * mutantMs) / 1000 + 1_000;
-  const start = jobStartMs / 1000;
-  // Three stages of (start + share) last as long as `runners` jobs at once take over the work and its starts.
-  const [a, b, c] = [3, 3 * start - work / runners, (-work * start) / runners];
-  const share = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-  assert.equal(up(share, 10), jobMs / 1000);
-});
+Then(
+  'the share of a job is the best one for the run its source gives, to the nearest ten seconds',
+  function () {
+    const { jobMs, scenarioMs, mutantMs, runners } = policy();
+    // The run it is computed on: 16,027 and 14,915 scenarios, 330 mutants, and 1,000 s of what the looks leave.
+    const work = ((16_027 + 14_915) * scenarioMs + 330 * mutantMs) / 1000 + 1_000;
+    // A longer share ends such a run later by its three stages, a shorter one by the starts of its jobs.
+    assert.equal(Math.round(work / (3 * runners) / 10) * 10, jobMs / 1000);
+  },
+);
 
 Then(
-  'the estimate of a mutant is three runs and the mean of its scenarios, to the next hundred milliseconds',
+  'the estimate of a mutant is the mean of the lanes that were measured, for three runs where they made two, to the next second',
   function () {
-    const { mutantMs, runStartMs, scenarioMs } = policy();
-    assert.equal(up(3 * runStartMs + 5.86 * scenarioMs, 100), mutantMs);
+    assert.equal(up((22.2 * 3) / 2, 1), policy().mutantMs / 1000);
   },
 );
 

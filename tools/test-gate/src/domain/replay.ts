@@ -3,9 +3,9 @@ import type { ReadFailure } from './violation.js';
 
 // What a run of cucumber-js says of the code it ran on. The mutation tool names the mutants and the scenarios that ran
 // them, and gives no verdict: the gate puts each mutant in the tree itself, runs its scenarios with cucumber-js directly
-// (none of the tool's runner or instrumentation) and concludes (finding.ts). A detection needs a control: the same
-// scenarios pass cleanly on the original, so a broken test command, which fails on the original and the mutant alike,
-// never makes one.
+// (none of the tool's runner or instrumentation) and concludes (finding.ts). A detection needs a control of its own: the
+// same scenarios pass cleanly on the original after they failed on the mutant, so a broken test command, which fails on
+// the original and the mutant alike, never makes one.
 
 /** One run of cucumber-js. */
 export interface RunResult {
@@ -22,10 +22,10 @@ const PASSED = 'PASSED';
 const FAILED = 'FAILED';
 
 /**
- * The scenario a complete, admitted run failed in: one of its steps failed, and no hook did. Undefined when the run does not
- * say so.
+ * The scenarios a complete, admitted run proves to have failed, among those it began, in their order: one of their steps
+ * failed, and no hook did. None when the run does not say so: one that was stopped, or that broke, names no scenario.
  */
-export function failureWitness(result: RunResult, locations: readonly (string | null)[]): string | undefined {
+export function failedScenarios(result: RunResult, begun: readonly string[]): string[] {
   const { run } = result;
   if (
     result.timedOut ||
@@ -34,21 +34,33 @@ export function failureWitness(result: RunResult, locations: readonly (string | 
     'failure' in run ||
     run.runHooks.some(({ status }) => status !== PASSED)
   )
-    return undefined;
+    return [];
+  const found: string[] = [];
   for (const [index, pickle] of run.pickles.entries()) {
     const attempt = pickle.attempts[0];
-    const location = locations[index];
-    if (
-      !location ||
-      pickle.attempts.length !== 1 ||
-      attempt?.attempt !== 0 ||
-      attempt.willBeRetried !== false
-    )
-      continue;
+    if (pickle.attempts.length !== 1 || attempt?.attempt !== 0 || attempt.willBeRetried !== false) continue;
     if (attempt.steps.some(({ name, status }) => name.startsWith('hook ') && status !== PASSED)) continue;
-    if (attempt.steps.find(({ status }) => status !== PASSED)?.status === FAILED) return location;
+    if (attempt.steps.find(({ status }) => status !== PASSED)?.status === FAILED)
+      found.push(begun[index] as string);
   }
-  return undefined;
+  return found;
+}
+
+/**
+ * The scenario a run stopped at, among those it began: the first of `failed`, or else the first that did not pass, or the
+ * last begun when the run has no end or no report that says more. Undefined when it began none.
+ */
+export function stopOf(
+  { run, incomplete }: RunResult,
+  begun: readonly string[],
+  failed: readonly string[],
+): string | undefined {
+  const pickles = incomplete || 'failure' in run ? [] : run.pickles;
+  const at = pickles.findIndex(({ attempts }) =>
+    attempts.flatMap(({ steps }) => steps).some(({ status }) => status !== PASSED),
+  );
+  // -1 is the last one, for `at` as for `findIndex` that found none.
+  return failed[0] ?? begun.at(at);
 }
 
 /**

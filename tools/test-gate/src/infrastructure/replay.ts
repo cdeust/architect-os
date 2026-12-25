@@ -4,7 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import type { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
-import { failureWitness, type RunResult } from '../domain/replay.js';
+import { failedScenarios, stopOf, type RunResult } from '../domain/replay.js';
 import { parseCucumberReport } from './cucumber-report.js';
 
 const CUCUMBER = new URL('./replay-cucumber' + extname(fileURLToPath(import.meta.url)), import.meta.url).href;
@@ -47,10 +47,13 @@ export function processBound(ms: number, stop: () => void): () => void {
 export interface Timed {
   readonly result: RunResult;
   readonly ms: number;
-  /** The scenario it failed in, when the run proves it (`failureWitness`). */
-  readonly witness: string | undefined;
-  /** The last scenario the run started, when it started one: the one it was in when it was stopped. */
-  readonly last: string | undefined;
+  /** The scenarios it proves to have failed (`failedScenarios`): none when it was stopped, or broke. */
+  readonly failed: readonly string[];
+  /**
+   * What it played, in its order: up to the first scenario that failed, or the one it was in when it stopped. Every
+   * scenario it was given when it does not say.
+   */
+  readonly played: readonly string[];
 }
 
 /**
@@ -113,7 +116,7 @@ export class CucumberRunner implements Runner {
     if (expected.size === 0 || expected.size !== tests.length || !tests.every(scenarioLocation)) {
       const failure = 'sélection de scénarios de rejeu invalide';
       const result = { run: { failure }, timedOut: false, selectionFailure: failure };
-      return { result, ms: 0, witness: undefined, last: undefined };
+      return { result, ms: 0, failed: [], played: tests };
     }
     this.runs++;
     const report = join(this.work, `run-${this.runs}.ndjson`);
@@ -218,10 +221,11 @@ export class CucumberRunner implements Runner {
       ...(code === 0 ? {} : { badExit: true }),
       ...(selectionFailure === undefined ? {} : { selectionFailure }),
     };
-    const witness =
-      code === 1 && executionReport?.completed && (discover || tests.length === 1)
-        ? failureWitness(result, executionReport.locations)
-        : undefined;
-    return { result, ms, witness, last: executionReport?.locations.at(-1) ?? undefined };
+    // A location that is null was given by nobody: the selection failed on it, and nothing reads what such a run played.
+    const begun = (executionReport?.locations ?? []) as readonly string[];
+    const failed = code === 1 ? failedScenarios(result, begun) : [];
+    const stop = stopOf(result, begun, failed);
+    const played = stop === undefined ? tests : begun.slice(0, begun.indexOf(stop) + 1);
+    return { result, ms, failed, played };
   }
 }

@@ -1,11 +1,22 @@
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
-import { lookAnswer, trialAnswer, type Finding, type TrialFacts } from '../domain/finding.js';
+import {
+  brokeAlike,
+  failedInEach,
+  lookAnswer,
+  trialAnswer,
+  type Finding,
+  type TrialFacts,
+} from '../domain/finding.js';
 import { defectOf } from '../domain/replay.js';
+import { recorded, type Durations } from '../domain/work.js';
 import { detectLimit, type Runner, type Timed } from './replay.js';
 import type { Workspace } from './workspace.js';
 
-/** What a run was for: a part of the scenarios on the mutant, a control on the original, some of them on the mutant again. */
-export type RunKind = 'look' | 'control' | 'again' | 'recheck';
+/**
+ * What a run was for: a part of the scenarios on the mutant, one of them alone there, a control on the original, some of
+ * them on the mutant again, then on the original once more.
+ */
+export type RunKind = 'look' | 'alone' | 'control' | 'again' | 'recheck';
 
 /** One run of cucumber-js, as the journal of a job records it for whoever measures the gate again. Never judged. */
 export interface JudgeRun {
@@ -23,28 +34,42 @@ export interface Trial {
   readonly source: string;
   readonly mutated: string;
   readonly scenarios: readonly string[];
-  /** What these scenarios lasted together on the original, in the first run of the suite. */
-  readonly recordedMs: number;
+  /** What each scenario lasted on the original, in the first run of the suite. */
+  readonly durations: Durations;
+}
+
+/** A run, and why it is not a clean pass of the scenarios it was given: null when it is one. */
+interface Ran extends Timed {
+  readonly defect: string | null;
 }
 
 const broken = (why: string): Finding => ({ outcome: 'unproven', why });
 
+/** What `scenarios` may take, from what they lasted on the original in the first run of the suite. */
+const limitOf = ({ durations }: Trial, scenarios: readonly string[]) =>
+  detectLimit(recorded(scenarios, durations));
+
 /**
  * Judges mutants in the working tree. The scenarios run on the mutant first, up to the first that fails. When all
- * pass, the part is over: nothing more can be learned from the original. The one it stopped at, or the first when it
- * broke before any, is then run alone, on the original and on the mutant again; when alone it tells nothing, the whole
- * part is, in the same way. A mutant is detected only by scenarios that failed on it twice and passed on the original
- * between the two: what a machine did once is never the work of the mutant. A run that broke, rather than failed a
- * step, is what a broken machine gives too: the original must then pass once more after it. A run that did not play the
- * scenarios it was given, one stopped before it confirmed them for instance, says nothing.
+ * pass, the part is over: nothing more can be learned from the original. The one that failed is then run alone, on the
+ * original and on the mutant again. When alone it tells nothing, the scenarios played up to it are, in the same way, and
+ * to their end: the first that failed gets its second run whatever the ones before it do.
+ *
+ * A mutant is killed by a scenario that failed on it, passed on the original after that, then failed on it again: all
+ * three for this mutant, in this order. Every control is a run of its own, so what the original did before the mutant
+ * failed, for this one or for another, is never evidence. Two scenarios that failed once each prove nothing: what a
+ * machine did once is never the work of the mutant.
+ *
+ * A run that broke, rather than failed a step, is what a broken machine gives too, and names no scenario. The one it was
+ * in is run alone on the mutant, and only what it does there counts for it. The same scenarios must then not pass twice,
+ * and pass on the original after each. A run that did not play the scenarios it was given, one stopped before it
+ * confirmed them for instance, says nothing.
  *
  * The scenarios of every run are bounded by what they lasted on the original (`detectLimit`), so the bound follows the
- * work and a mutant that never ends costs three times its scenarios, whatever the size of the suite. Controls are kept by
- * scenarios: two mutants of one part share theirs. The file is written back after each run, whatever happens; one that
- * differs from its inventory is never mutated.
+ * work and a mutant that never ends costs three times its scenarios, whatever the size of the suite. The file is written
+ * back after each run, whatever happens; one that differs from its inventory is never mutated.
  */
 export class MutantJudge {
-  private readonly controls = new Map<string, Timed>();
   private readonly decide = provedIn('mutant_finding');
 
   constructor(
@@ -56,97 +81,97 @@ export class MutantJudge {
   async judge(trial: Trial): Promise<Finding> {
     if (this.workspace.read(trial.file) !== trial.source)
       return broken('le fichier du dépôt diffère de celui de l’inventaire');
-    const limit = detectLimit(trial.recordedMs);
-    const seen = await this.mutated(trial, 'look', trial.scenarios, limit);
+    const seen = await this.first(trial, 'look', trial.scenarios);
     const next = lookAnswer(this.decide, {
-      passes: defectOf(seen.result, trial.scenarios.length) === null,
+      passes: seen.defect === null,
       selected: seen.result.selectionFailure === undefined,
-      several: trial.scenarios.length > 1,
+      several: seen.played.length > 1,
+      named: seen.failed.length > 0,
     });
-    if (next === 'one') {
-      const stopped = seen.witness ?? seen.last ?? (trial.scenarios[0] as string);
-      const alone = await this.finding(trial, [stopped], limit, seen);
+    if (next === 'one' || next === 'last') {
+      const one = seen.played.slice(-1);
+      const alone = await this.finding(
+        trial,
+        one,
+        next === 'one' ? seen : await this.first(trial, 'alone', one),
+      );
       if (alone.outcome === 'detected') return alone;
     }
-    return this.finding(trial, trial.scenarios, limit, seen);
+    return this.finding(trial, seen.played, seen);
   }
 
-  /** What `scenarios` say of the mutant, once `seen`, the first run on it, did not pass: `trialAnswer` asks for each run. */
-  private async finding(
-    trial: Trial,
-    scenarios: readonly string[],
-    limit: number,
-    seen: Timed,
-  ): Promise<Finding> {
-    let why = seen.result.selectionFailure;
-    let last = seen;
+  /** What `scenarios` say of the mutant, once `first`, a run on it, says something of them: `trialAnswer` asks for each run. */
+  private async finding(trial: Trial, scenarios: readonly string[], first: Ran): Promise<Finding> {
+    const limit = limitOf(trial, trial.scenarios);
+    const runs = [first];
+    let why = first.defect;
     let bound = limit;
     let facts: TrialFacts = {
-      passes: defectOf(seen.result, trial.scenarios.length) === null,
-      selected: why === undefined,
-      failed: seen.witness !== undefined,
+      passes: first.defect === null,
+      selected: first.result.selectionFailure === undefined,
     };
     if (trialAnswer(this.decide, facts) === 'control') {
-      const control = await this.control(trial, scenarios, limit);
-      const refused = defectOf(control.result, scenarios.length);
-      why = `témoin : ${refused?.why}`;
-      facts = { ...facts, controlled: true, sound: refused === null };
+      const control = await this.whole(trial, 'control', scenarios, limit);
+      why = `témoin : ${control.defect}`;
+      facts = { ...facts, controlled: true, sound: control.defect === null };
       bound = Math.min(limit, detectLimit(control.ms));
     }
     if (trialAnswer(this.decide, facts) === 'repeat') {
-      last = await this.mutated(trial, 'again', scenarios, bound);
-      const unread = last.result.selectionFailure;
-      const passes = defectOf(last.result, scenarios.length) === null;
-      why = `second passage sur le mutant : ${unread ?? 'aucun échec'}`;
+      const again = await this.again(trial, scenarios, bound);
+      runs.push(again);
+      const unread = again.result.selectionFailure;
+      const other = again.defect === null ? 'aucun échec' : `autre échec que le premier, ${again.defect}`;
+      why = `second passage sur le mutant : ${unread ?? other}`;
       facts = {
         ...facts,
         repeated: true,
-        failsAgain: unread === undefined && !passes,
-        failed: facts.failed && last.witness !== undefined,
+        sameScenario: failedInEach(runs).length > 0,
+        sameRun: again.defect !== null && unread === undefined && first.played.length === scenarios.length,
+        broke: brokeAlike(first, again),
       };
     }
     if (trialAnswer(this.decide, facts) === 'recheck') {
-      const refused = defectOf(
-        (await this.original(trial, 'recheck', scenarios, limit)).result,
-        scenarios.length,
-      );
-      why = `témoin après coup : ${refused?.why}`;
-      facts = { ...facts, rechecked: true, stillSound: refused === null };
+      const recheck = await this.whole(trial, 'recheck', scenarios, limit);
+      why = `témoin après coup : ${recheck.defect}`;
+      facts = { ...facts, rechecked: true, stillSound: recheck.defect === null };
     }
     const outcome = trialAnswer(this.decide, facts);
     if (outcome === 'passes') return { outcome };
-    if (outcome === 'unproven') return broken(why as string);
-    const failed = last.witness === undefined ? null : [last.witness];
-    const how = last.result.timedOut ? 'Timeout' : failed === null ? 'RuntimeError' : 'Killed';
-    // A run that broke names no scenario; when it held one only, that one is it.
-    return { outcome: 'detected', how, by: failed ?? (scenarios.length === 1 ? scenarios : []) };
+    if (outcome === 'killed') return { outcome: 'detected', how: 'Killed', by: failedInEach(runs) };
+    if (outcome === 'broken')
+      return {
+        outcome: 'detected',
+        how: runs.every(({ result }) => result.timedOut) ? 'Timeout' : 'RuntimeError',
+        by: [],
+      };
+    return broken(why as string);
   }
 
-  private async control(trial: Trial, scenarios: readonly string[], limit: number): Promise<Timed> {
-    const key = JSON.stringify(scenarios);
-    const known = this.controls.get(key) ?? (await this.original(trial, 'control', scenarios, limit));
-    this.controls.set(key, known);
-    return known;
+  /** A first run on the mutant, up to the first scenario that fails: one is enough to go to the original. */
+  private first(trial: Trial, kind: RunKind, scenarios: readonly string[]): Promise<Ran> {
+    return this.mutated(trial, () =>
+      this.timed(trial, kind, scenarios, limitOf(trial, scenarios), (tests, limit) =>
+        this.runner.discover(tests, limit),
+      ),
+    );
   }
 
-  private original(trial: Trial, kind: RunKind, scenarios: readonly string[], limit: number): Promise<Timed> {
+  /** The second one, to its end: a scenario that fails before the one that failed first must not hide it. */
+  private again(trial: Trial, scenarios: readonly string[], limit: number): Promise<Ran> {
+    return this.mutated(trial, () => this.whole(trial, 'again', scenarios, limit));
+  }
+
+  /** The scenarios to their end, on what the tree holds. */
+  private whole(trial: Trial, kind: RunKind, scenarios: readonly string[], limit: number): Promise<Ran> {
     return this.timed(trial, kind, scenarios, limit, (tests, bound) => this.runner.run(tests, bound));
   }
 
-  /** Up to the first scenario that fails: one is enough to say that the mutant is seen. */
-  private async mutated(
-    trial: Trial,
-    kind: RunKind,
-    scenarios: readonly string[],
-    limit: number,
-  ): Promise<Timed> {
+  private async mutated(trial: Trial, run: () => Promise<Ran>): Promise<Ran> {
     const replacement = this.workspace.replacement;
     if (!replacement) throw new Error('GATE_ACTIVE_LEASE_REQUIRED');
     replacement.begin(trial.file, trial.source, trial.mutated);
     try {
-      return await this.timed(trial, kind, scenarios, limit, (tests, bound) =>
-        this.runner.discover(tests, bound),
-      );
+      return await run();
     } finally {
       replacement.restore();
     }
@@ -158,7 +183,7 @@ export class MutantJudge {
     scenarios: readonly string[],
     limitMs: number,
     start: Runner['run'],
-  ): Promise<Timed> {
+  ): Promise<Ran> {
     const ran = await start(scenarios, limitMs);
     this.onRun({
       file: trial.file,
@@ -168,6 +193,6 @@ export class MutantJudge {
       elapsedMs: Math.round(ran.ms),
       timedOut: ran.result.timedOut,
     });
-    return ran;
+    return { ...ran, defect: defectOf(ran.result, scenarios.length)?.why ?? null };
   }
 }

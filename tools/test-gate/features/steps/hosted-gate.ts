@@ -35,13 +35,17 @@ export function campaign(world: GateWorld): Campaign {
 const suiteOf = (count: number): string[] =>
   numbered(count).map((n) => `features/f${Math.ceil(n / 100)}.feature:${((n - 1) % 100) + 3}`);
 
-/** What the numbers of the committed policy were measured at: 114 ms a scenario, 1,940 ms a run. */
+/** The committed numbers a run of the model takes its time from: 114 ms a scenario, 1,940 ms a run. */
 const MEASURED = { scenarioMs: 114, runStartMs: 1940 };
+
+/** The scenarios that run a function of `changeOf`, and what a mutant of it then costs: three runs, six scenarios. */
+const FEW = 6;
+const MODEL_POLICY = { mutantMs: 6_500 };
 
 /** A change of `mutants` mutants, two to a function; six scenarios run each function and the last of them sees it. */
 function changeOf(mutants: number, scenarios: readonly string[]): ModelFile[] {
   const functions = numbered(mutants / 2).map((n): ModelFunction => {
-    const runBy = numbered(6).map((step) => scenarios[(n * 31 + step * 7) % scenarios.length] as string);
+    const runBy = numbered(FEW).map((step) => scenarios[(n * 31 + step * 7) % scenarios.length] as string);
     return { name: `f${n}`, runBy, seenBy: runBy.slice(-1) };
   });
   return numbered(Math.ceil(functions.length / 25)).map((n) => ({
@@ -51,7 +55,7 @@ function changeOf(mutants: number, scenarios: readonly string[]): ModelFile[] {
 }
 
 function open(world: GateWorld, suite: ModelSuite, policy: Record<string, number> = {}): Campaign {
-  const opened = new Campaign(repository(world), suite, policy);
+  const opened = new Campaign(repository(world), suite, { ...MODEL_POLICY, ...policy });
   world.state['campaign'] = opened;
   return opened;
 }
@@ -60,6 +64,17 @@ Given('a change of {int} mutants in a suite of {int} scenarios', function (mutan
   const scenarios = suiteOf(count);
   open(this, { files: changeOf(mutants, scenarios), scenarios, ...MEASURED });
 });
+
+Given(
+  'a change of {int} mutants that each cost what the committed policy says, in a suite of {int} scenarios',
+  function (mutants: number, count: number) {
+    const scenarios = suiteOf(count);
+    const { mutantMs } = JSON.parse(readFileSync(new URL('../../hosted-work.json', import.meta.url), 'utf8'));
+    // Three runs detect it: its scenarios, the last of which sees it, then that one alone, on the original and again.
+    const witnessMs = (mutantMs - 3 * MEASURED.runStartMs - (FEW - 1) * MEASURED.scenarioMs) / 3;
+    open(this, { files: changeOf(mutants, scenarios), scenarios, ...MEASURED, witnessMs }, { mutantMs });
+  },
+);
 
 Given(
   'a change of {int} mutants in a suite of {int} scenarios, with jobs of {int} s',
@@ -548,8 +563,8 @@ When('{string} runs on a machine where {}', LONG, async function (command: strin
   own.runner.run = async (tests): Promise<Timed> => ({
     result: answer(tests),
     ms: 1,
-    witness: undefined,
-    last: undefined,
+    failed: [],
+    played: tests,
   });
   own.runner.discover = own.runner.run;
   this.state['answer'] = await own.hosted(...command.split(' '));

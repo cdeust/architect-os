@@ -2,8 +2,8 @@ import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Detection, Finding } from '../../src/domain/finding.js';
-import { defectOf, type RunResult } from '../../src/domain/replay.js';
+import { brokeAlike, type Detection, type Finding } from '../../src/domain/finding.js';
+import { defectOf, failedScenarios, stopOf, type RunResult } from '../../src/domain/replay.js';
 import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
 import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
 import { concluded } from '../../src/infrastructure/mutant-work.js';
@@ -87,6 +87,30 @@ Then(
   },
 );
 
+/** The names of a list written with commas. */
+const listed = (list: string) => (list === '' ? [] : list.split(', '));
+
+Then(
+  'the run {string} that began {string} failed in {string} and stopped at {string}',
+  function (run: string, begun: string, failed: string, stop: string) {
+    const result = runOf(run);
+    const named = failedScenarios(result, listed(begun));
+    assert.deepEqual(named, listed(failed));
+    assert.equal(stopOf(result, listed(begun), named), stop || undefined);
+  },
+);
+
+Then(
+  'a run that failed in {string} of {string}, then one that failed in {string} of {string}, broke alike: {word}',
+  function (failed: string, played: string, thenFailed: string, thenPlayed: string, alike: string) {
+    const first = { failed: listed(failed), played: listed(played) };
+    assert.equal(
+      brokeAlike(first, { failed: listed(thenFailed), played: listed(thenPlayed) }),
+      alike === 'yes',
+    );
+  },
+);
+
 interface Scene {
   repo: GateRepository;
   judge: MutantJudge;
@@ -104,18 +128,20 @@ function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
     async (tests: readonly string[], limitMs: number): Promise<Timed> => {
       const row = scene.expected.shift();
       assert.ok(row, `a run of ${tests.join(', ')} was not expected`);
-      const { on, scenarios, limit, answers, ms = '1', 'stops at': stops = '', last = '' } = row;
+      const { run, on, scenarios, limit, answers, ms = '1', 'stops at': stops = '', last = '' } = row;
       assert.deepEqual(
         { tests: tests.join(', '), limitMs, text: scene.repo.read(FILE), discover },
         {
           tests: scenarios,
           limitMs: Number(limit),
           text: on === 'mutant' ? MUTATED : ORIGINAL,
-          discover: on === 'mutant',
+          discover: run === 'look' || run === 'alone',
         },
       );
-      const result = runOf(answers as string);
-      return { result, ms: Number(ms), witness: stops || undefined, last: last || undefined };
+      const failed = listed(stops);
+      const at = failed[0] ?? (last || (tests.at(-1) as string));
+      const played = tests.slice(0, tests.indexOf(at) + 1);
+      return { result: runOf(answers as string), ms: Number(ms), failed, played };
     };
   return { run: answer(false), discover: answer(true) };
 }
@@ -134,12 +160,13 @@ function sceneOf(world: GateWorld): Scene {
   return scene;
 }
 
+/** A mutant with `scenarios`, which lasted `recordedMs` together on the original, each as long as the others. */
 const trial = (scenarios: readonly string[], recordedMs: number, source = ORIGINAL) => ({
   file: FILE,
   source,
   mutated: MUTATED,
   scenarios,
-  recordedMs,
+  durations: new Map(scenarios.map((scenario) => [scenario, recordedMs / scenarios.length])),
 });
 
 When(
@@ -306,7 +333,7 @@ When(
       source,
       mutated,
       scenarios: [`${feature}:3`],
-      recordedMs: 20_000,
+      durations: new Map([[`${feature}:3`, 20_000]]),
     });
     assert.ok(told.every(({ elapsedMs }) => elapsedMs > 0));
     assert.equal(repo.read(file), source);

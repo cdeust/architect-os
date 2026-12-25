@@ -491,13 +491,13 @@ const DIVISIONS: Record<string, { variable: string; list: string; called?: Recor
       work: 'lane',
       given: HANDED.slice(0, 2).join(','),
       left: 'lanes/${{ matrix.lane }}',
-      minutes: 35,
+      minutes: 40,
     },
   },
   'gate-linux-unit': {
     variable: 'unit',
     list: output('gate-linux-units', 'units'),
-    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 60 },
+    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 65 },
   },
 };
 /** The limits of the jobs of gate-run.yml, in minutes, whose source is `jobLimits` of tools/test-gate/hosted-work.json. */
@@ -1372,7 +1372,7 @@ const DIVISION_FAULTS: Edit[] = [
     /^the job gate-linux-plan has a condition$/,
   ],
   [
-    '      minutes: 60\n',
+    '      minutes: 65\n',
     '      minutes: 360\n',
     /^the job gate-linux-unit does not give gate-lane.yml its part$/,
   ],

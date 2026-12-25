@@ -6,26 +6,27 @@ Refused: mutant_finding/proofs/Properties.antt
 
 --- a/mutant_finding/specs/Lib.antt
 +++ b/mutant_finding/specs/Lib.antt
-@@ -20,9 +20,7 @@
-       Unproven where
--  twice : Finding
--  twice =
-+  of_mutant : Finding
-+  of_mutant =
-       cond it.failed Detected
-         (cond it.rechecked (cond it.still_sound Detected Unproven) Recheck)
--  of_mutant : Finding
--  of_mutant = cond it.repeated (cond it.fails_again twice Unproven) Repeat
+@@ -29,3 +29,3 @@
+   of_mutant : Finding
+-  of_mutant = cond it.repeated twice Repeat
++  of_mutant = Killed
  
- abbrev pub rest : Reached → Rest
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
-@@ -117,8 +117,2 @@
+@@ -134,15 +134,3 @@
      }
 -    if !it.repeated {
 -        return Finding::Repeat;
 -    }
--    if !it.fails_again {
+-    if it.same_scenario {
+-        return Finding::Killed;
+-    }
+-    if !it.same_run || !it.broke {
 -        return Finding::Unproven;
 -    }
-     if it.failed {
+-    if !it.rechecked {
+-        return Finding::Recheck;
+-    }
+-    if it.still_sound { Finding::Broken } else { Finding::Unproven }
++    Finding::Killed
+ }

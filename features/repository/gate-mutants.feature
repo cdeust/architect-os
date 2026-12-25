@@ -11,7 +11,7 @@ Feature: The mutation gate, with the real mutation tool and the real test runner
       """
       suite fonctionnelle, 4 scénario(s) : 1 job(s), 1 s chacun
       premier run, 4 scénario(s) : 1 job(s), 1 s chacun
-      premier regard, 6 mutant(s) : 1 job(s), 39 s chacun
+      premier regard, 6 mutant(s) : 1 job(s), 204 s chacun
       premier run : lot 1 sur 1
       premier run : 1 lot(s) réunis
       premier regard, lot 1 : 5 mutant(s) sur 6
