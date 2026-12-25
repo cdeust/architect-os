@@ -38,3 +38,6 @@ Feature: The watch reads each decision from the table that its proved program pr
 
   Scenario: a program without a table is refused
     Then the table of the program "none" is refused as "DECISIONS_ABSENT: rattle/tables/none.tsv"
+
+  Scenario: a defect of the code that asks is not called a refusal
+    Then an error that is no refusal goes out of the reader as it is

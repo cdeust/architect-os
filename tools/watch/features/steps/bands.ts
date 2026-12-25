@@ -94,6 +94,19 @@ Given('a gate that has no file of bands', function () {
   rmSync(join(root, BANDS));
 });
 
+const tableOf = (program: string): string => `rattle/tables/${program}.tsv`;
+Given(/^the table "(\w+)" lacks the decision "(\w+)"$/, function (program: string, decision: string) {
+  edit(sceneOf(this), tableOf(program), (text) => text.replace(new RegExp(`^${decision}\t.*\n`, 'gm'), ''));
+});
+Given(
+  /^the table "(\w+)" reads "(\w+)" for "(\w+)" in "(\w+)"$/,
+  function (program: string, other: string, cell: string, decision: string) {
+    edit(sceneOf(this), tableOf(program), (text) =>
+      text.replace(new RegExp(`^(${decision}\t.*\\b)${cell}\\b`, 'm'), `$1${other}`),
+    );
+  },
+);
+
 When(/^"watch ([^"]+)" runs$/, async function (command: string) {
   await run(sceneOf(this), command.split(' '), (_, deps) => runWatch(deps));
 });

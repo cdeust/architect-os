@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import type { DataTable } from '@cucumber/cucumber';
-import { DecisionRefusal } from '@architect-os/contracts/decision-table';
 import { BandsRefusal } from '../../src/domain/bands.js';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
@@ -47,7 +46,20 @@ Then(/^the answer is "(.+)"$/, function (answer: string) {
   assert.equal((this.state['taken'] as () => string)(), answer);
 });
 Then(/^it is refused as "(DECISION_UNKNOWN: .+)"$/, function (message: string) {
-  assert.throws(this.state['taken'] as () => string, { constructor: DecisionRefusal, message });
+  assert.throws(this.state['taken'] as () => string, { constructor: BandsRefusal, message });
+});
+Then('an error that is no refusal goes out of the reader as it is', () => {
+  const decide = decisionsOf(holding('rattle/tables/held.tsv', 'turn\tended\tanswer\n'), 'held');
+  const defect = new Error('a defect');
+  const facts = {
+    get ended(): boolean {
+      throw defect;
+    },
+  };
+  assert.throws(
+    () => decide('turn', facts),
+    (error) => error === defect,
+  );
 });
 Then('the table of the program {string} is refused as {string}', (program: string, message: string) => {
   assert.throws(() => decisionsOf(new InMemoryFiles(), program), { constructor: BandsRefusal, message });
