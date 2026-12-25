@@ -21,10 +21,10 @@ Feature: The target description of this repository, tools/deliver/targets/archit
         | scenarios | node ${launcher}/change-check.mjs scenarios    |
         | witness   | node ${launcher}/change-check.mjs witness      |
 
-    # expected because: a check plays at most what one replay lane of the Gate plays, whose limit gate.json holds
-    Scenario: each check of the committed file has the time limit of a replay lane of the Gate
+    # expected because: the three checks keep the time budget measured at §451; Gate no longer defines replay lanes
+    Scenario: each check of the committed file retains its approved time limit
       When the committed target description is loaded
-      Then each check the accepted target description requires is limited as "replay.limitMs" of "tools/test-gate/gate.json"
+      Then each check the accepted target description requires is limited to 1920 seconds
 
     Scenario Outline: a broken copy of a check of the committed file is refused: <case>
       When the committed target description is loaded
@@ -90,7 +90,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
 
     Scenario: a required leaf job can also be an explicitly named upstream
       Given a target description of the base form
-      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["gate-macos"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}}}'
+      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["gate-macos"],"plannedProducers":[{"prefix":"lane-","suffixes":[":m"]}]}}'
       When the target description is parsed
       Then the target description is accepted
       And the accepted target description judges the names "gate-linux, gate-macos, lane-1:m, custom" with "custom" failing as "green"
@@ -98,7 +98,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
 
     Scenario Outline: numeric lane text must still produce one distinct full name per slot in the actual run
       Given a target description of the base form
-      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"custom2-","suffixes":<suffixes>}}}'
+      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":[{"prefix":"custom2-","suffixes":<suffixes>}]}}'
       When the target description is parsed
       Then the target description is accepted
       And the accepted target description judges <lanes> numbered lanes with "<observations>" as "<state>"
@@ -111,15 +111,15 @@ Feature: The target description of this repository, tools/deliver/targets/archit
         | ["x","1x"]   | 11    | unique names | failed |
         | ["x","-1x"]  | 11    | all jobs     | green  |
 
-    Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete Linux lane prefix
+    Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete prefix of each Linux division
       When the committed target description is loaded
       Then the target description is accepted
-      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
-      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
 
-    Scenario: the committed aggregate binds the Linux producers and the family of its planned lanes to its admission step
+    Scenario: the committed aggregate binds the Linux producers and the families the run plans to its admission step
       When the committed target description is loaded
-      Then the committed Linux gate requires its two cucumber shards, its plan, the proof of the decisions, its admission and the lanes the run planned at "Require all producers"
+      Then the committed Linux gate requires the jobs that plan its work, the proof of the decisions, its admission and the four divisions the run planned at "Require all producers"
 
   Rule: the committed example of a third-party target is a description an operator writes on the host
 

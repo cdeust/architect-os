@@ -71,6 +71,19 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | no token                           | is asked without a token                                     | 2    | architect-os watch: METRIC_UNREAD: GH_TOKEN is not set                                                    |
       | no bands                           | has no file of bands                                         | 2    | architect-os watch: BANDS_FILE_MISSING: tools/watch/bands.yaml                                            |
 
+  Scenario Outline: a decision that the table does not know is refused by its name and its question: <command>, <case>
+    Given the table "scan_rhythm" <fault>
+    When <command> runs
+    Then it exits 2 and warns "architect-os watch: DECISION_UNKNOWN: origin: same_repository same_branch known_event answer"
+    And it outputs nothing
+
+    Examples:
+      | command          | case             | fault                                             |
+      | "watch bands"    | it is absent     | lacks the decision "origin"                       |
+      | "watch bands"    | its facts differ | reads "same_commit" for "same_branch" in "origin" |
+      | the job "detect" | it is absent     | lacks the decision "origin"                       |
+      | the job "detect" | its facts differ | reads "same_commit" for "same_branch" in "origin" |
+
   Scenario Outline: a reading without a distance says what was measured: <case>
     Given a gate that <history>
     When "watch bands" runs

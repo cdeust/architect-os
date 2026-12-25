@@ -3,7 +3,7 @@
   "slot": 11,
   "title": "Decisions proved in Rattle",
   "status": "ready",
-  "text": "{Programs} proved programs print the tables that scripts read: the gate, the merge, the waits on GitHub, the start of aos, the checks of a change, the end of a pass, the scan and the reviews. The gate requires their proof.",
+  "text": "{Programs} proved programs print the tables that scripts read: the gate, the merge, the waits on GitHub, the start of aos, the checks of a change, the end of a pass, the verdict on a mutant, the scan and the reviews. The gate requires their proof.",
   "practice": {
     "name": "none",
     "reason": "the playbook asks for no proof"
@@ -13,6 +13,7 @@
     "features/descriptive/rattle-proof.feature",
     "features/repository/decision-surface.feature",
     "features/descriptive/gate-admission.feature",
+    "tools/test-gate/features/decision-tables.feature",
     "tools/watch/features/decision-table.feature",
     "packages/sandbox/features/change-check.feature",
     "packages/sandbox/features/pass-end.feature",

@@ -7,6 +7,7 @@
 // starting commit and each file that differs in the tree the pass commits. Node reads this file as it is, from a copy
 // that holds git-closed.json and the entry beside it: it imports nothing else at run time.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -53,12 +54,25 @@ export interface Played {
 /**
  * What became of a scenario. `unreached`: its runner ended by itself before it began. `hung` and `late`: the time ended,
  * while it had run for longer than all that was played before it, or otherwise. `killed`: something outside the check
- * ended its runner. `database`: its tag asks for PostgreSQL. `sandbox`: it starts one, and the check is in one.
+ * ended its runner. `run_failed`: a test-run hook failed. `unfinished`: the runner's overall result was not established.
+ * `database`: its tag asks for PostgreSQL. `sandbox`: it starts one, and the check is in one.
  */
 type Status =
-  'passed' | 'failed' | 'skipped' | 'unreached' | 'hung' | 'late' | 'killed' | 'database' | 'sandbox';
+  | 'passed'
+  | 'failed'
+  | 'skipped'
+  | 'unreached'
+  | 'hung'
+  | 'late'
+  | 'killed'
+  | 'run_failed'
+  | 'unfinished'
+  | 'database'
+  | 'sandbox';
 interface Result {
   readonly status: Status;
+  /** A case failed individually, but its runner's overall result remains unknown. */
+  readonly uncertain?: boolean;
   /** Why it did not pass. */
   readonly why: string;
 }
@@ -92,6 +106,9 @@ interface Copy {
   readonly root: string;
   /** What it holds of the change. */
   readonly taken: readonly ChangedFile[];
+  /** The tested inputs and the compiler's output. Held by the check, not by the programs it starts. */
+  readonly files: ReadonlyMap<string, string>;
+  readonly outputDirs: ReadonlySet<string>;
   readonly compiled: Run;
   readonly tookMs: number;
 }
@@ -255,6 +272,82 @@ function linkPackages(root: string, modules: string, taken: readonly ChangedFile
   }
 }
 
+/** File bytes, executable bits and link targets; neither Git metadata nor linked launcher packages are traversed. */
+export function contents(
+  root: string,
+  take: (path: string) => boolean = () => true,
+  enter: (dir: string) => boolean = () => true,
+): Map<string, string> {
+  const found = new Map<string, string>();
+  const visit = (dir: string) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (path === '.git') continue;
+      if (entry.isDirectory()) {
+        if (enter(path)) visit(path);
+      } else if (take(path)) {
+        const name = join(root, path);
+        if (entry.isSymbolicLink()) found.set(path, 'link:' + readlinkSync(name));
+        else if (entry.isFile()) {
+          const digest = createHash('sha256').update(readFileSync(name)).digest('hex');
+          found.set(path, (lstatSync(name).mode & 0o111) + ':' + digest);
+        } else throw Error(`unreadable file of the tested copy: ${JSON.stringify(path)}`);
+      }
+    }
+  };
+  visit('');
+  return found;
+}
+
+/** Nothing green can be assigned to bytes the check did not test. New fixture scratch may live outside emitted code. */
+function unchanged(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): void {
+  for (const [path, value] of before) {
+    if (after.get(path) !== value) throw Error(`the tested copy changed: ${JSON.stringify(path)}`);
+  }
+}
+
+/** Directories that must already exist for the given files. */
+function directories(files: Iterable<string>): Set<string> {
+  const found = new Set(['.']);
+  for (const path of files) {
+    for (let dir = dirname(path); !found.has(dir); dir = dirname(dir)) found.add(dir);
+  }
+  return found;
+}
+
+/** The top of each new output directory; an in-place compiler instead owns the directory where it emitted JS. */
+export function emittedIn(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): Set<string> {
+  const existing = directories(before.keys());
+  const output = new Set<string>();
+  for (const path of after.keys()) {
+    if (before.has(path) || !/\.[cm]?jsx?$/.test(path)) continue;
+    let dir = dirname(path);
+    while (!existing.has(dirname(dir))) dir = dirname(dir);
+    output.add(dir);
+  }
+  return output;
+}
+
+/** Leave unrelated fixture scratch alone, including fresh directories. Extra files under an emitted root are not scratch. */
+export function verifyCopy(copy: Pick<Copy, 'root' | 'files' | 'outputDirs'>): void {
+  const known = directories(copy.files.keys());
+  const inOutput = (path: string): boolean => {
+    for (let dir = dirname(path); dir !== '.'; dir = dirname(dir)) if (copy.outputDirs.has(dir)) return true;
+    return copy.outputDirs.has('.') && /\.[cm]?jsx?$/.test(path);
+  };
+  const actual = contents(
+    copy.root,
+    (path) => copy.files.has(path) || inOutput(path),
+    (dir) => known.has(dir) || inOutput(join(dir, 'module.js')),
+  );
+  unchanged(copy.files, actual);
+  for (const path of actual.keys())
+    if (!copy.files.has(path)) throw Error(`the tested copy gained compiler output: ${JSON.stringify(path)}`);
+}
+
 /** The compiler named an error of the tree: it did not only end. */
 const isDiagnosed = ({ said }: Run) => /\berror TS\d/.test(said);
 const compiledLine = ({ ending }: Run) => `tsc -b: ${ending}.`;
@@ -288,10 +381,14 @@ function copyOf(place: Place, facts: ChangeFacts, taken: readonly ChangedFile[])
     throw Error(`the copy holds the tree ${tree}, and the host read ${facts.tree}`);
   linkPackages(root, facts.modules, taken);
   const command = [process.execPath, 'node_modules/typescript/bin/tsc', '-b', '--pretty', 'false'];
+  const inputs = contents(root);
   const compiled = run(place, root, command, facts.deadline - (place.now() - began));
+  const files = contents(root);
+  unchanged(inputs, files);
+  const outputDirs = emittedIn(inputs, files);
   if (compiled.code !== 0 && !compiled.stopped && !isDiagnosed(compiled))
     throw Error(`${compiledLine(compiled)}\n${compiled.said}`);
-  return { root, taken, compiled, tookMs: place.now() - began };
+  return { root, taken, files, outputDirs, compiled, tookMs: place.now() - began };
 }
 
 interface Step {
@@ -410,16 +507,36 @@ function pairUp(place: Place, facts: ChangeFacts, own: readonly Feature[]) {
 const keyOf = ({ path, line }: { path: string; line: number }) => JSON.stringify([path, line]);
 
 /** What the runner recorded of a run, message by message, up to its end whatever ended it. */
-function readRecord(file: string, root: string) {
+export function readRecord(file: string, root: string) {
   const byPickle = new Map<string, { path: string; line: number }>();
   const byCase = new Map<string, { path: string; line: number }>();
   const results = new Map<string, Result>();
   const unloaded: Fault[] = [];
   let current: { path: string; key: string; startedAt: number; result: Result } | undefined;
+  const starts: (string | undefined)[] = [];
+  const finishes: { testRunStartedId?: string; success: boolean }[] = [];
+  const hookFailures: string[] = [];
   // After the last line there is nothing, or the start of the message that a signal cut.
-  for (const line of told(file, root).split('\n').slice(0, -1)) {
-    const { pickle, testCase, testCaseStarted, testStepFinished, testCaseFinished, missing } =
-      JSON.parse(line);
+  const text = told(file, root);
+  const lines = text.split('\n').slice(0, -1);
+  // Cucumber Messages 32.3.1: testRunStarted.id, testRunFinished.testRunStartedId and success,
+  // testRunHookFinished.result (the pinned Cucumber 12.9.0 worker emits this before throwing on a failed hook).
+  for (const line of lines) {
+    const {
+      pickle,
+      testCase,
+      testCaseStarted,
+      testStepFinished,
+      testCaseFinished,
+      testRunStarted,
+      testRunFinished,
+      testRunHookFinished,
+      missing,
+    } = JSON.parse(line);
+    if (testRunStarted) starts.push(testRunStarted.id);
+    if (testRunFinished) finishes.push(testRunFinished);
+    if (testRunHookFinished?.result.status === 'FAILED')
+      hookFailures.push(testRunHookFinished.result.message ?? 'FAILED');
     if (missing) unloaded.push(missing);
     if (pickle) byPickle.set(pickle.id, { path: pickle.uri, line: pickle.location.line });
     if (testCase) byCase.set(testCase.id, byPickle.get(testCase.pickleId)!);
@@ -443,7 +560,35 @@ function readRecord(file: string, root: string) {
       current = undefined;
     }
   }
-  return { results, unloaded, current };
+  const finish = finishes[0];
+  const finalMessage = lines.at(-1);
+  const success =
+    starts.length === 1 &&
+    typeof starts[0] === 'string' &&
+    starts[0] !== '' &&
+    finishes.length === 1 &&
+    finish !== undefined &&
+    text.endsWith('\n') &&
+    finish.testRunStartedId === starts[0] &&
+    typeof finish.success === 'boolean' &&
+    finalMessage !== undefined &&
+    JSON.parse(finalMessage).testRunFinished !== undefined
+      ? finish.success
+      : undefined;
+  return { results, unloaded, current, success, hookFailures };
+}
+
+/** Whether the overall runner evidence agrees with the case observations. A failed batch need not fail every case. */
+export function consistentRun(
+  { code, stopped, signal }: Pick<Run, 'code' | 'stopped' | 'signal'>,
+  success: boolean | undefined,
+  failedCase: boolean,
+): boolean {
+  return (
+    !stopped &&
+    signal === null &&
+    (success === true ? code === 0 && !failedCase : success === false && code === 1 && failedCase)
+  );
 }
 
 /** The path of a feature file as Cucumber reads it literally: a glob, whose signs are each put in a class. */
@@ -519,11 +664,22 @@ function play(
       '--format',
       `"${pathToFileURL(format).href}":"${folder}/unused"`,
     ];
+    verifyCopy(copy);
     const steps = stepFiles(copy, folder, record, leavesOut);
+    const helpers = contents(folder, (path) => path !== 'messages.ndjson');
+    const recording = lstatSync(record);
     const began = place.now();
     const command = ['./aos', '--', ...runner, ...steps, ...asked, ...left.map(literal)];
-    const { stopped, signal, ending, said } = run(place, copy.root, command, until);
+    const { code, stopped, signal, ending, said } = run(place, copy.root, command, until);
     const lasted = place.now() - began;
+    verifyCopy(copy);
+    unchanged(
+      helpers,
+      contents(folder, (path) => helpers.has(path)),
+    );
+    const written = lstatSync(record);
+    if (!written.isFile() || written.dev !== recording.dev || written.ino !== recording.ino)
+      throw Error('the runner recording was replaced');
     if (/^(?:\.\/)?aos: .*\n$/.test(said) && !copy.taken.some(({ path }) => isEntry(path)))
       throw Error(`the entry of the repository started no runner: ${said}`);
     const { current, ...read } = readRecord(record, copy.root);
@@ -548,9 +704,38 @@ function play(
     // Up to the file of the scenario it ended in, when it ended in one; all of them otherwise.
     const reached = current && !stopped ? left.indexOf(current.path) + 1 : left.length;
     const done = left.slice(0, reached);
-    for (const scenario of unplayed.filter(({ path }) => done.includes(path))) {
+    const played = unplayed.filter(({ path }) => done.includes(path));
+    // A normal mixed batch exits 1 because a case failed. Its other cases can still establish a pass.
+    // In contrast, AfterAll may throw after every case passed, before testRunFinished is emitted.
+    const explained = [...read.results.values()].some(({ status }) => status === 'failed');
+    const complete = consistentRun({ code, stopped, signal }, read.success, explained);
+    // If a case itself was interrupted, preserve earlier observations; the interrupted case already
+    // names the missing result. Do not lose that information in a batch whose runner has no finish.
+    const partial =
+      read.success === undefined &&
+      current !== undefined &&
+      played.some((scenario) => keyOf(scenario) === current.key);
+    for (const scenario of played) {
       const key = keyOf(scenario);
-      results.set(key, read.results.get(key) ?? unended(key));
+      const observed = read.results.get(key);
+      const result = observed ?? unended(key);
+      if (read.hookFailures.length > 0) {
+        const hook = `A test-run hook failed${observed?.status === 'passed' ? ' after this scenario passed' : ''}:\n${read.hookFailures.join('\n')}`;
+        results.set(
+          key,
+          observed && result.status !== 'passed'
+            ? { ...result, why: `${result.why}\n${hook}` }
+            : { status: 'run_failed', why: hook },
+        );
+      } else if (observed && !complete && !partial) {
+        const why = `the runner has no consistent terminal result (${ending}).`;
+        results.set(
+          key,
+          result.status === 'passed'
+            ? { status: 'unfinished', why: `Its steps passed, but ${why}` }
+            : { ...result, uncertain: true, why: `${result.why}\nAlso, ${why}` },
+        );
+      } else results.set(key, result);
     }
     left = left.slice(reached);
   }
@@ -678,12 +863,13 @@ const faults = (what: string, seen: readonly Seen[]): Fault[] =>
   seen.map(({ scenario, result }) => ({ what, place: at(scenario), why: result.why }));
 
 /** The facts of what became of a scenario, of those the table asks for. */
-const factsOf = ({ status }: Result) => ({
+const factsOf = ({ status, uncertain }: Result) => ({
   passes: status === 'passed',
   unplayable: status === 'database' || status === 'sandbox',
-  fails: status === 'failed' || status === 'skipped' || status === 'unreached',
+  fails: status === 'failed' || status === 'skipped' || status === 'unreached' || status === 'run_failed',
   hangs: status === 'hung',
-  killed: status === 'killed',
+  // An inconsistent or missing overall result provides no more evidence than an interrupted runner.
+  killed: status === 'killed' || status === 'unfinished' || uncertain === true,
 });
 
 const unplayed = (why: string, places: readonly string[]): Part => ({
@@ -830,7 +1016,7 @@ function compare(
           place: where,
           why: result.why,
         });
-      else if (second.fails && then.fails) already.push(where);
+      else if (verdict === 'told' && second.fails && then.fails) already.push(where);
       else open.push({ what: 'Not settled:', place: where, why: firstOf(each).why });
     }
   }
@@ -877,7 +1063,11 @@ function scenarios(facts: ChangeFacts, place: Place): Played {
         ...top,
       ],
       [
-        ...together([...unreadable(unread), ...faults('Does not pass:', refused)]),
+        ...together([
+          ...unreadable(unread),
+          ...faults('Does not pass:', refused),
+          ...faults('Run did not establish a pass:', those(seen, 'unfinished')),
+        ]),
         ...notPlayed(seen, []),
         // A builder needs the room of the page for what it has to repair.
         ...(outcome === 'refused' ? [] : [passes]),
@@ -979,14 +1169,20 @@ function witness(facts: ChangeFacts, place: Place): Played {
   const nothing = red(seen).length + green.length === 0;
   const outcome = outcomeOf(
     facts,
-    those([...seen, ...before], 'killed').map(({ result }) => verdictOf(facts, factsOf(result))),
+    [...seen, ...before]
+      .filter(({ result }) => factsOf(result).killed)
+      .map(() => verdictOf(facts, { killed: true })),
   );
   return ends(
     facts,
     outcome,
     {
       accepted: nothing ? `This check establishes nothing of the change: ${why()}.\n${played}` : played,
-      not_established: `Not established: something outside the check ended a runner.\n${played}`,
+      not_established: [...seen, ...before].some(
+        ({ result }) => result.status === 'unfinished' || result.uncertain,
+      )
+        ? `Not established: a runner has no consistent terminal result.\n${played}`
+        : `Not established: something outside the check ended a runner.\n${played}`,
     },
     [
       `Scenarios the change adds or edits: ${colours(seen)}.`,
@@ -1001,6 +1197,7 @@ function witness(facts: ChangeFacts, place: Place): Played {
         ...unloaded,
         ...unreadable(own.filter(({ fault }) => fault !== undefined)),
         ...faults('Not played:', those([...seen, ...before], 'unreached', 'skipped', 'hung')),
+        ...faults('Run did not establish a pass:', those([...seen, ...before], 'run_failed', 'unfinished')),
         ...faults('Red, of the change:', red(seen)),
       ]),
       { what: 'Green, of the change:', places: green.map(({ scenario }) => at(scenario)) },

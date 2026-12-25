@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ciState } from '../../src/domain/ci.js';
-import type { CiRequirement, Target } from '../../src/domain/target.js';
+import type { CiRequirement, PlannedFamily, Target } from '../../src/domain/target.js';
 import { hostTarget } from '../../src/infrastructure/host-target.js';
 import type { LoadedTarget } from '../../src/infrastructure/launcher-target.js';
 import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
@@ -89,7 +89,7 @@ Given(
     const group = (prefix: string, suffix: string) => ({
       admissionStep: 'Check',
       producers: ['preflight'],
-      plannedProducers: { prefix, suffixes: [suffix] },
+      plannedProducers: [{ prefix, suffixes: [suffix] }],
     });
     const linuxGroup = group(linux, ':m');
     const macGroup = group(macos, ':r');
@@ -155,7 +155,7 @@ Then(
     const ci = declaredCi(this);
     const group = ci.dependencies?.['gate-linux'];
     assert.ok(group?.plannedProducers);
-    const { prefix, suffixes } = group.plannedProducers;
+    const [{ prefix, suffixes }] = group.plannedProducers as [PlannedFamily];
     const names = [...ci.jobs, ...group.producers];
     for (let lane = 1; lane <= count; lane++) {
       for (const suffix of suffixes) names.push(prefix + lane + suffix);
@@ -227,15 +227,11 @@ Then(
 );
 
 Then(
-  'each check the accepted target description requires is limited as {string} of {string}',
-  function (path: string, file: string) {
-    const [at, key] = holder(JSON.parse(readFileSync(REPOSITORY + file, 'utf8')), path);
-    const limits = requiredChecks(this).map(({ limitSeconds }) => limitSeconds * 1000);
-    assert.deepEqual(
-      limits,
-      limits.map(() => at[key]),
-    );
-    assert.ok(limits.length > 0);
+  'each check the accepted target description requires is limited to {int} seconds',
+  function (limit: number) {
+    const checks = requiredChecks(this);
+    assert.ok(checks.length > 0);
+    for (const check of checks) assert.equal(check.limitSeconds, limit);
   },
 );
 
@@ -277,20 +273,25 @@ Then('the committed target description names the section of its design', functio
 });
 
 Then(
-  'the committed Linux gate requires its two cucumber shards, its plan, the proof of the decisions, its admission and the lanes the run planned at {string}',
+  'the committed Linux gate requires the jobs that plan its work, the proof of the decisions, its admission and the four divisions the run planned at {string}',
   function (step: string) {
     assert.deepEqual(declaredCi(this).dependencies, {
       // The jobs of the gate are jobs of gate-run.yml, which the job `gate` of the push entry calls: GitHub names
       // each `gate / <job>` (docs/infrastructure.md, "The receipt of the gate").
       'gate / gate-linux': {
         producers: [
-          'gate / gate-linux-cucumber-1',
-          'gate / gate-linux-cucumber-2',
           'gate / gate-linux-plan',
+          'gate / gate-linux-evidence',
+          'gate / gate-linux-units',
           'gate / gate-linux-proof / proof',
           'gate / gate-linux-admission',
         ],
-        plannedProducers: { prefix: 'gate / gate-linux-lane-', suffixes: [' / mutation', ' / replay'] },
+        plannedProducers: [
+          { prefix: 'gate / gate-linux-cucumber-', suffixes: [''] },
+          { prefix: 'gate / gate-linux-first-', suffixes: [' / work'] },
+          { prefix: 'gate / gate-linux-lane-', suffixes: [' / work'] },
+          { prefix: 'gate / gate-linux-unit-', suffixes: [' / work'] },
+        ],
         admissionStep: step,
       },
     });

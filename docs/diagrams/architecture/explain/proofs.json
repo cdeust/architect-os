@@ -77,6 +77,10 @@
               "to": "when a review approves, blocks or gives no verdict, and when it runs again"
             },
             {
+              "program": "mutant_finding",
+              "to": "what the runs of the gate prove of a broken line, and what they do not"
+            },
+            {
               "program": "scan_rhythm",
               "to": "which part of the code is due for a scan"
             },

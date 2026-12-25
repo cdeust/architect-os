@@ -705,6 +705,230 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
       And one line the check of the project prints holds "these steps do not load"
 
+    Scenario Outline: a terminal Cucumber message belongs to exactly one complete run
+      Then the reader sees terminal <terminal> and <hooks> failed hooks in a message record with <record>
+
+      Examples:
+        | record                | terminal | hooks |
+        | complete-pass         | true     | 0     |
+        | complete-fail         | false    | 0     |
+        | no-start              | missing  | 0     |
+        | no-start-id           | missing  | 0     |
+        | empty-id              | missing  | 0     |
+        | two-starts            | missing  | 0     |
+        | no-finish             | missing  | 0     |
+        | no-finish-id          | missing  | 0     |
+        | different-run         | missing  | 0     |
+        | two-finishes          | missing  | 0     |
+        | nonboolean-success    | missing  | 0     |
+        | torn-last-message     | missing  | 0     |
+        | event-after-finish    | missing  | 0     |
+        | successful-hook       | true     | 0     |
+        | failed-hook-no-detail | missing  | 1     |
+
+    Scenario Outline: a runner's terminal observation must agree with the exit and its case records
+      Then an observed run with terminal <terminal>, exit <exit>, signal <signal>, stopped <stopped>, failed case <failed> is <verdict>
+
+      Examples:
+        | terminal | exit | signal  | stopped | failed | verdict      |
+        | true     | 0    | none    | no      | no     | consistent   |
+        | true     | 0    | none    | no      | yes    | inconsistent |
+        | true     | 1    | none    | no      | no     | inconsistent |
+        | false    | 1    | none    | no      | yes    | consistent   |
+        | false    | 1    | none    | no      | no     | inconsistent |
+        | false    | 0    | none    | no      | yes    | inconsistent |
+        | missing  | 0    | none    | no      | no     | inconsistent |
+        | missing  | 1    | none    | no      | yes    | inconsistent |
+        | true     | 0    | SIGKILL | no      | no     | inconsistent |
+        | true     | 0    | none    | yes     | no     | inconsistent |
+
+    Scenario: individually passing scenarios do not establish a pass when AfterAll fails
+      When the step of the project writes "features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        AfterAll(() => { throw new Error('test cleanup did not finish'); });
+        """
+      And the step of the project writes "features/cleanup.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Refused: what the change adds or edits is not shown to pass.
+        Scenarios the change adds or edits: 0 pass, 1 do not, 0 not played.
+        Does not pass: "features/cleanup.feature" line 2 "the case passes"
+            | A test-run hook failed after this scenario passed:
+        """
+      And one line the check of the project prints holds "test cleanup did not finish"
+
+    Scenario: a run hook that fails before its scenarios is named
+      When the step of the project writes "features/steps/cleanup.mjs":
+        """
+        import { BeforeAll } from '@cucumber/cucumber';
+        BeforeAll(() => { throw new Error('test setup did not finish'); });
+        """
+      And the step of the project writes "features/cleanup.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Does not pass: "features/cleanup.feature" line 2 "the case passes"
+            | A test-run hook failed:
+        """
+      And one line the check of the project prints holds "test setup did not finish"
+
+    Scenario: an otherwise green batch whose cleanup is interrupted establishes nothing
+      When the step of the project writes "features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        AfterAll(() => process.kill(process.pid, 'SIGUSR2'));
+        """
+      And the step of the project writes "features/cleanup.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 75 and prints, among its lines and in this order:
+        """
+        Not established: nobody saw whether what the change adds or edits passes.
+        Scenarios the change adds or edits: 0 pass, 0 do not, 1 not played.
+        Run did not establish a pass: "features/cleanup.feature" line 2 "the case passes"
+            | Its steps passed, but the runner has no consistent terminal result (stopped, no time was left).
+        """
+
+    Scenario: a failing cleanup of existing scenarios is compared at the starting commit
+      Given its starting commit holds "packages/core/features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        import { answer } from '@fixture/core';
+        AfterAll(() => { if (answer !== 41) throw new Error('test cleanup did not finish'); });
+        """
+      And its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Refused: the change makes scenarios of the starting commit fail.
+        Scenarios the starting commit already has: 0 pass, 1 fail with the change alone, 0 fail without it too, 0 not settled, 0 not played.
+        Passes on the starting commit, fails with the change: "packages/core/features/index.feature" line 2 "the case passes"
+            | A test-run hook failed after this scenario passed:
+        """
+
+    Scenario: a failing cleanup that also failed on the starting commit is not a regression
+      Given its starting commit holds "packages/core/features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        AfterAll(() => { throw new Error('test cleanup did not finish'); });
+        """
+      And its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Nothing that was played refuses the change.
+        Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 1 fail without it too, 0 not settled, 0 not played.
+        Fail without the change too:
+            "packages/core/features/index.feature" line 2 "the case passes"
+        """
+
+    Scenario: a witness whose steps pass but whose cleanup fails is not a green witness
+      When the step of the project writes "features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        AfterAll(() => { throw new Error('test cleanup did not finish'); });
+        """
+      And the step of the project writes "features/cleanup.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      And the host plays the check "witness" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 0 red, 0 green, 1 not played.
+        Run did not establish a pass: "features/cleanup.feature" line 2 "the case passes"
+            | A test-run hook failed after this scenario passed:
+        """
+
+    Scenario: a runner with a green terminal message but a contradictory exit establishes nothing
+      When the step of the project writes "features/cleanup.feature":
+        """
+        Feature: cleanup
+          Scenario: the case passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project, the runner returning a contradictory exit
+      Then the check of the project exits with 75 and prints, among its lines and in this order:
+        """
+        Not established: nobody saw whether what the change adds or edits passes.
+        Scenarios the change adds or edits: 0 pass, 0 do not, 1 not played.
+        Run did not establish a pass: "features/cleanup.feature" line 2 "the case passes"
+            | Its steps passed, but the runner has no consistent terminal result (exit 1).
+        """
+
+    Scenario: a previously failing case does not settle a missing overall result
+      Given its starting commit holds "packages/core/features/steps/cleanup.mjs":
+        """
+        import { AfterAll } from '@cucumber/cucumber';
+        import { answer } from '@fixture/core';
+        AfterAll(() => { if (answer !== 41) process.kill(process.pid, 'SIGUSR2'); });
+        """
+      And its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: cleanup
+          Scenario: the case fails without the change too
+            Then the answer is 40
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 75 and prints, among its lines and in this order:
+        """
+        Not established: nobody saw what the change makes of a scenario of the starting commit.
+        Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 0 fail without it too, 1 not settled, 0 not played.
+        Not settled: "packages/core/features/index.feature" line 2 "the case fails without the change too"
+            | the answer is 42
+            | Also, the runner has no consistent terminal result (stopped, no time was left).
+        """
+
+    Scenario: an interrupted scenario outside the compared selection leaves its preceding green case unsettled
+      Given its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: one file, two cases
+          Scenario: the case being compared
+            Then the answer is 41
+          Scenario: another case
+            Given a step the machine stops when the answer is 41
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 75 and prints, among its lines and in this order:
+        """
+        Not established: nobody saw what the change makes of a scenario of the starting commit.
+        Scenarios the starting commit already has: 1 pass, 0 fail with the change alone, 0 fail without it too, 1 not settled, 0 not played.
+        Not settled: "packages/core/features/index.feature" line 2 "the case being compared"
+            | the answer is 42
+        """
+
     Scenario: a runner that ends in a scenario fails it and those of its file it left, and the next files are played
       When the step of the project writes "features/a.feature":
         """

@@ -1,6 +1,6 @@
 Feature: Cucumber profiles
-  cucumber.mjs has the default profile, which `npm test` and the gate count, and the `mutation` profile, which only
-  Stryker uses (docs/design/platform-v3-srt.md §7). The mutation profile leaves out features/repository and
+  cucumber.mjs has the default profile, which `npm test` and the gate count, and the `mutation` profile, whose
+  scenarios judge the mutants (docs/design/platform-v3-srt.md §7). The mutation profile leaves out features/repository and
   features/arch and nothing else: this feature checks that no area is forgotten by the profiles. Why those two areas
   are outside is written in cucumber.mjs, at the profile.
 
@@ -17,22 +17,17 @@ Feature: Cucumber profiles
     Then its mutation profile keeps the default runner options and writes its own admitted report
     And its mutation profile covers every feature file of the default profile except those of features/repository and features/arch
 
-  Scenario: component priority only permutes the mutation profile
-    Given the committed cucumber configuration
-    Then prioritizing mutated components preserves every scenario of the independent catalogue
-
   Scenario: a mutation profile that brings features/arch back is rejected
     Given the committed cucumber configuration
     Then a mutation profile that brings features/arch back is rejected
 
-  Scenario: Stryker uses the mutation profile
+  Scenario: a run of Stryker by hand plays the mutation profile, for as long as the suite takes
+    Whoever starts it watches it: its one bound is the longest delay a timer of Node holds. The report it leaves is one
+    that no command of the gate reads. The first run of the gate is in features/repository/gate-mutants.feature.
     Given the committed Stryker configuration
     Then its cucumber runner profile is "mutation"
     And its scratch and JSON reporter belong to the admitted run
-
-  Scenario: Stryker stops its first run at the ceiling of a whole-suite run, which the replay limit guards
-    Given the committed Stryker configuration
-    Then its first run is bounded at the 32 minutes of replay.limitMs of the committed gate.json
+    And its first run is bounded at 35791 minutes, which a timer of Node holds and one more does not
 
   Scenario: a default profile with tags is rejected
     Given the committed cucumber configuration

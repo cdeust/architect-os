@@ -3,8 +3,8 @@ Feature: Test gate configuration and command line
   and the jobs: it is a descriptive file, loaded against its zod schema; a broken copy is rejected. The command
   line is `plan|check [--job <name>]`; anything else is refused with exit code 1.
 
-  Scenario: collecting and replaying a shard accept distinct arguments
-    Then the replay commands keep their explicit argument contracts
+  Scenario: the first run and the judgement of the mutants take no option
+    Then the commands of the mutants take no option
 
   Scenario: a valid native report exposes its parsed source, positions and static status
     Then a valid native mutation report has a parsed source, position and active static flag
@@ -21,12 +21,7 @@ Feature: Test gate configuration and command line
           "file": "tools/test-gate/canary/canary.ts",
           "functions": { "sum": "Killed", "greet": "Killed", "twice": "Survived", "thrice": "NoCoverage" }
         },
-        "replay": {
-          "profile": "replay",
-          "record": "reports/mutation/replay.json",
-          "work": "reports/replay",
-          "limitMs": 1920000
-        }
+        "mutants": { "profile": "replay", "work": "reports/mutants" }
       }
       """
 
@@ -38,7 +33,7 @@ Feature: Test gate configuration and command line
 
   Scenario: rule 7 is optional in a configuration
     Then a copy of the committed gate configuration with "canary" set to 'absent' loads
-    And a copy of the committed gate configuration with "replay" set to 'absent' loads
+    And a copy of the committed gate configuration with "mutants" set to 'absent' loads
 
   Scenario: rule 8 is optional in a configuration, and the committed one seals the journal of the design
     Then a copy of the committed gate configuration with "sealed" set to 'absent' loads
@@ -66,12 +61,10 @@ Feature: Test gate configuration and command line
       | canary.functions.sum  | "Timeout"   | hors schéma : ✖ Invalid option: expected one of "Killed"\|"Survived"\|"NoCoverage"   → at canary.functions.sum |
       | canary.functions      | {"": "Killed"} | hors schéma : ✖ Invalid key in record   → at canary.functions. |
       | canary.extra          | 1           | hors schéma : ✖ Unrecognized key: "extra"   → at canary |
-      | replay.profile        | ""          | hors schéma : ✖ Too small: expected string to have >=1 characters   → at replay.profile |
-      | replay.record         | ""          | hors schéma : ✖ Too small: expected string to have >=1 characters   → at replay.record |
-      | replay.work           | ""          | hors schéma : ✖ Too small: expected string to have >=1 characters   → at replay.work |
-      | replay.limitMs        | 0           | hors schéma : ✖ Too small: expected number to be >0   → at replay.limitMs |
-      | replay.limitMs        | 1.5         | hors schéma : ✖ Invalid input: expected int, received number   → at replay.limitMs |
-      | replay.extra          | 1           | hors schéma : ✖ Unrecognized key: "extra"   → at replay |
+      | mutants.profile       | ""          | hors schéma : ✖ Too small: expected string to have >=1 characters   → at mutants.profile |
+      | mutants.work         | "build/mutants" | hors schéma : ✖ Invalid string: must start with "reports/"   → at mutants.work |
+      | mutants.work          | ""          | hors schéma : ✖ Too small: expected string to have >=1 characters   → at mutants.work |
+      | mutants.extra         | 1           | hors schéma : ✖ Unrecognized key: "extra"   → at mutants |
       | destination           | absent      | hors schéma : ✖ Invalid input: expected string, received undefined   → at destination |
       | destination           | "refs/heads/main" | hors schéma : ✖ Invalid string: must match pattern /^refs\\/remotes\\/[A-Za-z0-9._-]+\\/[A-Za-z0-9._/-]+$/   → at destination |
       | destination           | "xrefs/remotes/origin/main" | hors schéma : ✖ Invalid string: must match pattern /^refs\\/remotes\\/[A-Za-z0-9._-]+\\/[A-Za-z0-9._/-]+$/   → at destination |
@@ -120,14 +113,14 @@ Feature: Test gate configuration and command line
       porte de test : job inconnu : windows
       """
 
-  Scenario Outline: arguments other than plan|check [--job <name>] are refused: "<arguments>"
+  Scenario Outline: arguments the command line does not declare are refused: "<arguments>"
     Given a gate repository
     And the gate head is committed
     When the gate runs with the arguments "<arguments>"
     Then the gate exits with 1
     And the gate output is:
       """
-      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign] | replay
+      porte de test : usage : test-gate plan|check [--job <nom>] | first-run | mutants | debt [realign]
       """
 
     Examples:
@@ -137,16 +130,12 @@ Feature: Test gate configuration and command line
       | check --jobs linux       |
       | check --job              |
       | plan --job linux extra   |
-      | replay --some            |
-      | replay --all             |
-      | replay --shard 1         |
-      | replay-collect           |
-      | replay --other 1         |
-      | inventory --other 1      |
-      | inventory --shard 1     |
-      | inventory-project --shard 1 |
-      | inventory-collect       |
-      | inventory-collect --job linux |
+      | first-run --job linux    |
+      | mutants --all            |
+      | debt all                 |
+      | debt realign now         |
+      | replay                   |
+      | inventory                |
 
   Scenario: reports belong to the admitted run while source files belong to the checkout
     Given a gate repository

@@ -21,7 +21,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
-import { changeChecks, playCheck, type Played } from '../../src/change-check.js';
+import { changeChecks, consistentRun, playCheck, readRecord, type Played } from '../../src/change-check.js';
 import { withInput } from '../../src/child-input.js';
 import { readChange, type TreeChange } from '../../src/tree-fingerprint.js';
 import { CHANGE_PROJECT } from '../change-project.js';
@@ -264,6 +264,78 @@ When(
   'the host plays the check {string} of the project, which starts its programs itself',
   function (check: string) {
     playOn(this, check, { itself: true });
+  },
+);
+
+When(
+  'the host plays the check {string} of the project, the runner returning a contradictory exit',
+  function (check: string) {
+    // The host sees a failing process result even when Cucumber reported a completed successful run.
+    const runner = (_call: number, start: typeof spawnSync) =>
+      ((command: string, args: string[], options: SpawnSyncOptions) => {
+        const ended = start(command, args, options);
+        assert.equal(ended.status, 0);
+        return { ...ended, status: 1 };
+      }) as typeof spawnSync;
+    playOn(this, check, { runner });
+  },
+);
+
+Then(
+  'an observed run with terminal {word}, exit {int}, signal {word}, stopped {word}, failed case {word} is {word}',
+  function (
+    terminal: string,
+    code: number,
+    signal: string,
+    stopped: string,
+    failed: string,
+    verdict: string,
+  ) {
+    assert.equal(
+      consistentRun(
+        { code, stopped: stopped === 'yes', signal: signal === 'none' ? null : signal },
+        terminal === 'missing' ? undefined : terminal === 'true',
+        failed === 'yes',
+      ),
+      verdict === 'consistent',
+    );
+  },
+);
+
+Then(
+  'the reader sees terminal {word} and {int} failed hooks in a message record with {word}',
+  function (terminal: string, hooks: number, kind: string) {
+    // Message shapes from the pinned @cucumber/messages 32.3.1 declarations.
+    const start = { testRunStarted: { id: 'run' } };
+    const finish = { testRunFinished: { testRunStartedId: 'run', success: true } };
+    const stream = (...messages: object[]) =>
+      messages.map((message) => JSON.stringify(message) + '\n').join('');
+    const fixtures: Record<string, string> = {
+      'complete-pass': stream(start, finish),
+      'complete-fail': stream(start, { testRunFinished: { ...finish.testRunFinished, success: false } }),
+      'no-start': stream(finish),
+      'no-start-id': stream({ testRunStarted: {} }, { testRunFinished: { success: true } }),
+      'empty-id': stream(
+        { testRunStarted: { id: '' } },
+        { testRunFinished: { testRunStartedId: '', success: true } },
+      ),
+      'two-starts': stream(start, start, finish),
+      'no-finish': stream(start),
+      'no-finish-id': stream(start, { testRunFinished: { success: true } }),
+      'different-run': stream(start, { testRunFinished: { testRunStartedId: 'other', success: true } }),
+      'two-finishes': stream(start, finish, finish),
+      'nonboolean-success': stream(start, { testRunFinished: { testRunStartedId: 'run', success: 'true' } }),
+      'torn-last-message': stream(start, finish) + '{"meta":',
+      'event-after-finish': stream(start, finish, { meta: {} }),
+      'successful-hook': stream(start, { testRunHookFinished: { result: { status: 'PASSED' } } }, finish),
+      'failed-hook-no-detail': stream(start, { testRunHookFinished: { result: { status: 'FAILED' } } }),
+    };
+    const folder = project(this).scratch;
+    const record = join(folder, 'messages.ndjson');
+    writeFileSync(record, fixtures[kind]!);
+    const read = readRecord(record, folder);
+    assert.equal(read.success, terminal === 'missing' ? undefined : terminal === 'true');
+    assert.deepEqual(read.hookFailures, hooks === 0 ? [] : ['FAILED']);
   },
 );
 

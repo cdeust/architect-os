@@ -19,6 +19,7 @@
     "sourceMap": false,
     "paths": {
       "@architect-os/contracts/forms": ["./packages/contracts/src/forms.ts"],
+      "@architect-os/contracts/decision-table": ["./packages/contracts/src/decision-table.ts"],
       "@architect-os/contracts": ["./packages/contracts/src/index.ts"],
       "@architect-os/sandbox": ["./packages/sandbox/src/index.ts"],
       "@architect-os/sandbox/runtime-context": ["./packages/sandbox/src/runtime-context.ts"],
@@ -37,6 +38,7 @@
       "@architect-os/sandbox/step-admission": ["./packages/sandbox/src/step-admission.ts"],
       "@architect-os/sandbox/step-admission-issuer": ["./packages/sandbox/src/step-admission-issuer.ts"],
       "@architect-os/sandbox/step-tool": ["./packages/sandbox/src/step-tool.ts"],
+      "@architect-os/sandbox/proved-decisions": ["./packages/sandbox/src/proved-decisions.ts"],
       "@architect-os/sandbox/measure": ["./packages/sandbox/src/measure.ts"]
     }
   }

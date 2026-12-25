@@ -3,20 +3,21 @@
   "slot": 1,
   "title": "Sharded hosted CI",
   "status": "ready",
-  "text": "The tests are split over several machines, and the last job works out the split again, so none can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.",
+  "text": "The gate opens as many jobs as the measured work asks for, and the last one works out the split again, so nothing can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
   "paths": [
     ".github/workflows/gate.yml",
+    ".github/workflows/gate-run.yml",
     ".github/workflows/gate-lane.yml",
     ".github/workflows/gate-proof.yml",
     "rattle"
   ],
   "evidence": [
-    "tools/test-gate/features/hosted-plan.feature",
-    "tools/test-gate/features/hosted.feature",
+    "tools/test-gate/features/work.feature",
+    "tools/test-gate/features/hosted-gate.feature",
     "features/descriptive/gate-concurrency.feature",
     "features/descriptive/workflows.feature",
     "features/descriptive/rattle-proof.feature",

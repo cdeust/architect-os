@@ -22,9 +22,10 @@ import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } fr
 import { parseRawDiff } from '../../src/domain/diff.js';
 import { isProduction, mayHoldProduction } from '../../src/domain/layout.js';
 import { CONFIG_PATH, parseGateConfig, type GateConfig } from '../../src/infrastructure/config.js';
-import { changedFiles, runGate } from '../../src/infrastructure/gate.js';
+import { runGate } from '../../src/infrastructure/gate.js';
 import { gitBytesInFixture, gitInFixture } from '../../../../packages/sandbox/features/git-fixture.js';
 import { GitRepository } from '../../src/infrastructure/git.js';
+import { changedFiles } from '../../src/infrastructure/mutation-scope.js';
 
 /** Structural view of the root World (features/support/world.ts); a component cannot import across projects. */
 export interface GateWorld {
@@ -287,12 +288,17 @@ Given('the gate configuration is absent', function () {
   repository(this).remove(CONFIG_PATH);
 });
 
-When('the gate checks the Linux job with Cucumber report count {string}', function (count: string) {
-  return repository(this).run(['check', '--job', 'linux'], { AOS_CUCUMBER_SHARDS: count });
+When('the gate checks the Linux job with the Cucumber lots {string}', function (list: string) {
+  return repository(this).run(['check', '--job', 'linux'], { AOS_CUCUMBER_SHARDS: list });
+});
+
+When('the gate checks the Linux job with the list of {int} Cucumber lots', function (count: number) {
+  const list = `[${Array.from({ length: count }, (_, index) => index + 1).join(',')}]`;
+  return repository(this).run(['check', '--job', 'linux'], { AOS_CUCUMBER_SHARDS: list });
 });
 
 When('the gate checks the Linux job with two Cucumber reports', function () {
-  return repository(this).run(['check', '--job', 'linux'], { AOS_CUCUMBER_SHARDS: '2' });
+  return repository(this).run(['check', '--job', 'linux'], { AOS_CUCUMBER_SHARDS: '[1,2]' });
 });
 
 When('the gate checks the {string} job', function (job: string) {

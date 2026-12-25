@@ -1162,7 +1162,7 @@ Feature: Test gate, rule 6: the mutation debt registry only shrinks
     Then the gate exits with 1
     And the gate output is:
       """
-      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign] | replay
+      porte de test : usage : test-gate plan|check [--job <nom>] | first-run | mutants | debt [realign]
       """
     And the gate repository holds no file "mutation-debt.json"
 

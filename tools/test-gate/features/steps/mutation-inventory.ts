@@ -1,60 +1,82 @@
-import assert from 'node:assert/strict';
+import { PluginKind } from '@stryker-mutator/api/plugin';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { noopLogger } from '@stryker-mutator/util';
-import { PluginKind } from '@stryker-mutator/api/plugin';
-import { readNativeLotIgnorer, strykerPlugins } from '../../src/infrastructure/stryker-lot-plugin.js';
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runGate } from '../../src/infrastructure/gate.js';
-import { mutationCatalog } from '../../src/infrastructure/mutation-catalog.js';
-import { literalStrykerPattern } from '../../src/infrastructure/stryker-pattern.js';
-import { Given, Then, When, repository } from './repository.js';
+import { dirname, join } from 'node:path';
+import { readPartIgnorer, strykerPlugins } from '../../src/infrastructure/first-run-plugin.js';
+import { FIRST_RUN } from '../../src/infrastructure/first-run.js';
+import { GitRepository } from '../../src/infrastructure/git.js';
+import { perimeterIn, settled } from '../../src/infrastructure/hosted-job.js';
+import { catalog } from '../../src/infrastructure/mutation-catalog.js';
+import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
+import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
+import { Given, Then, When, repository, type GateWorld } from './repository.js';
 
+// Steps of features/mutation-inventory.feature: the mutants of the changed lines, discovered by Stryker's instrumenter
+// from the tree, and the plugin that keeps an instrumentation to them. The inventory is what every job of the gate plans
+// from (gate-plan.ts).
+
+/** The ignorer of the inventory the gate repository holds. */
 export function fixtureIgnorer(repo: ReturnType<typeof repository>) {
-  const ignorer = readNativeLotIgnorer(repo.dir, repo.path('reports/mutation-inventory.json'));
-  assert.ok(ignorer, 'the native inventory must produce a working ignorer for the instrumenter');
-  return ignorer;
+  return readPartIgnorer(repo.dir, repo.path(FIRST_RUN));
 }
 
-export type Inventory = {
-  head: string;
-  lots: {
-    file: string;
-    sourceSha256: string;
-    whole: boolean;
-    lines: number[];
-    mutants: {
-      start: { line: number; column: number };
-      end: { line: number; column: number };
-      mutatorName: string;
-      replacement: string;
-      ignored: string | null;
-    }[];
-  }[];
-};
+When('the gate inventories the mutation scope', async function () {
+  const repo = repository(this);
+  const job = settled({ root: repo.dir, out: { write: () => undefined }, workspace: repo.workspace() });
+  const git = new GitRepository(repo.dir);
+  try {
+    const config = repo.layout();
+    const perimeter = perimeterIn({ job, config, repository: git, judged: git.judged(config.destination) });
+    const lots = await mutationLots(repo.dir, perimeter, config.canary?.file, (file) =>
+      job.workspace.readSource(file),
+    );
+    this.state['mutation inventory'] = lots;
+    repo.write(FIRST_RUN, JSON.stringify({ lots }));
+  } catch (error) {
+    this.state['mutation inventory'] = error;
+  }
+});
+
+export function inventoryOf(world: GateWorld): Lot[] {
+  const found = world.state['mutation inventory'];
+  if (found instanceof Error) throw found;
+  assert.ok(Array.isArray(found), 'the mutation scope must be inventoried first');
+  return found as Lot[];
+}
+
+function inventoryRefused(world: GateWorld, message: string): void {
+  const found = world.state['mutation inventory'];
+  assert.ok(found instanceof Error, 'an inventory was made');
+  assert.equal(found.message, message);
+}
+
+Then('the mutation inventory is refused with {string}', function (message: string) {
+  inventoryRefused(this, message);
+});
+
+Then('the mutation inventory is refused with:', function (message: string) {
+  inventoryRefused(this, message);
+});
 
 Then('the registered native plugin reads the inventory from its working directory', function () {
   const repo = repository(this);
-  assert.equal(strykerPlugins.length, 1);
-  const [plugin] = strykerPlugins;
+  const plugin = strykerPlugins.find(({ kind }) => kind === PluginKind.Ignore);
   assert.ok(plugin);
-  assert.equal(plugin.name, 'gate-native-lots');
-  assert.equal(plugin.kind, PluginKind.Ignore);
+  assert.equal(plugin.name, 'gate-lots');
   const cwd = process.cwd();
   const previous = process.env;
   const env = repo.admittedEnvironment();
-  mkdirSync(join(env.ARCHITECT_OS_RUN_DIR!, 'reports'), { recursive: true });
-  writeFileSync(
-    join(env.ARCHITECT_OS_RUN_DIR!, 'reports', 'mutation-inventory.json'),
-    repo.read('reports/mutation-inventory.json'),
-  );
-  repo.remove('reports/mutation-inventory.json');
+  const admitted = join(env.ARCHITECT_OS_RUN_DIR!, FIRST_RUN);
+  mkdirSync(dirname(admitted), { recursive: true });
+  writeFileSync(admitted, repo.read(FIRST_RUN));
+  repo.remove(FIRST_RUN);
   try {
     process.env = { ...previous, ...env };
     process.chdir(repo.dir);
-    const ignorer = plugin.factory();
-    assert.ok(ignorer, 'the registered factory returns an ignorer');
+    const ignorer = (plugin.factory as unknown as () => ReturnType<typeof readPartIgnorer>)();
     const file = repo.path('src/scoped.mjs');
     assert.equal(ignorer.shouldIgnore({ hub: { file: { opts: { filename: file } } }, node: {} }), undefined);
   } finally {
@@ -65,70 +87,55 @@ Then('the registered native plugin reads the inventory from its working director
 
 Then('the native plugin refuses an inventory with invalid UTF-8 bytes or a byte-order mark', function () {
   const repo = repository(this);
-  const path = repo.path('reports/mutation-inventory.json');
+  const path = repo.path(FIRST_RUN);
   const valid = readFileSync(path);
   const malformed = Buffer.from(valid);
   const insideQuotedPath = malformed.indexOf(Buffer.from('src/scoped.mjs'));
   assert(insideQuotedPath >= 0);
   malformed[insideQuotedPath] = 255;
   writeFileSync(path, malformed);
-  assert.throws(() => readNativeLotIgnorer(repo.dir, repo.path('reports/mutation-inventory.json')), {
-    code: 'ERR_ENCODING_INVALID_ENCODED_DATA',
-  });
+  assert.throws(() => fixtureIgnorer(repo), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
   writeFileSync(path, Buffer.concat([Buffer.from('\uFEFF'), valid]));
-  assert.throws(
-    () => readNativeLotIgnorer(repo.dir, repo.path('reports/mutation-inventory.json')),
-    SyntaxError,
-  );
+  assert.throws(() => fixtureIgnorer(repo), SyntaxError);
 });
 
 Given('the gate source {string} begins with a byte-order mark', function (file: string) {
-  const repo = repository(this);
-  repo.write(file, '\uFEFFexport const value = true;\n');
+  repository(this).write(file, '\uFEFFexport const value = true;\n');
 });
 
 Then('the inventory source digest includes every byte of {string}', function (file: string) {
-  const repo = repository(this);
-  const lot = readInventory(this).lots.find((item) => item.file === file);
+  const lot = inventoryOf(this).find((item) => item.file === file);
   assert.ok(lot);
-  const bytes = readFileSync(repo.path(file));
+  const bytes = readFileSync(repository(this).path(file));
   assert.equal(lot.sourceSha256, createHash('sha256').update(bytes).digest('hex'));
 });
 
-When('the gate inventories the mutation scope', function () {
-  return repository(this).run(['inventory', '--job', 'linux']);
-});
-
-export function readInventory(world: Parameters<typeof repository>[0]): Inventory {
-  const repo = repository(world);
-  assert.equal(repo.exitCode, 0);
-  const result = JSON.parse(repo.read('reports/mutation-inventory.json')) as Inventory;
-  assert.match(result.head, /^[a-f0-9]{40}$/);
-  return result;
-}
-
 Then('the inventory files are {string}', function (paths: string) {
   assert.deepEqual(
-    readInventory(this).lots.map(({ file }) => file),
+    inventoryOf(this).map(({ file }) => file),
     paths.split(', '),
   );
 });
 
 Then('the mutation plugin retains an unlocated node of {string}', function (file: string) {
   const repo = repository(this);
-  const plugin = readNativeLotIgnorer(repo.dir, repo.path('reports/mutation-inventory.json'));
   assert.equal(
-    plugin.shouldIgnore({ hub: { file: { opts: { filename: repo.path(file) } } }, node: {} }),
+    fixtureIgnorer(repo).shouldIgnore({
+      hub: { file: { opts: { filename: repo.path(file) } } },
+      node: {},
+    } as never),
     undefined,
   );
 });
 
 Then('the whole-file plugin retains the unmutated identifier of {string}', function (file: string) {
   const repo = repository(this);
-  const plugin = readNativeLotIgnorer(repo.dir, repo.path('reports/mutation-inventory.json'));
   const loc = { start: { line: 1, column: 13 }, end: { line: 1, column: 18 } };
   assert.equal(
-    plugin.shouldIgnore({ hub: { file: { opts: { filename: repo.path(file) } } }, node: { loc } }),
+    fixtureIgnorer(repo).shouldIgnore({
+      hub: { file: { opts: { filename: repo.path(file) } } },
+      node: { loc },
+    } as never),
     undefined,
   );
 });
@@ -147,9 +154,9 @@ Then('native instrumentation refuses the unplanned file {string}', async functio
 });
 
 Then('the mutation inventory retains the scoped multiline nodes', function () {
-  const result = readInventory(this);
-  const [lot] = result.lots;
-  assert.equal(result.lots.length, 1);
+  const lots = inventoryOf(this);
+  const [lot] = lots;
+  assert.equal(lots.length, 1);
   assert.ok(lot);
   assert.equal(lot.file, 'src/scoped.mjs');
   assert.equal(lot.whole, false);
@@ -161,184 +168,67 @@ Then('the mutation inventory retains the scoped multiline nodes', function () {
 });
 
 Then('the inventory marks {string} as whole', function (file: string) {
-  const result = readInventory(this);
-  const lot = result.lots.find((candidate) => candidate.file === file);
+  const lot = inventoryOf(this).find((candidate) => candidate.file === file);
   assert.ok(lot);
   assert.equal(lot.whole, true);
   assert.deepEqual(lot.mutants, []);
 });
 
-/** An output that, on the announcement of the inventory, finds the inventory written, then fails. */
-function interruptedOutput(repo: ReturnType<typeof repository>, inventory: string) {
-  const seen = { output: '', wasWritten: false };
-  const write = (text: string) => {
-    if (!text.startsWith('inventaire ')) return void (seen.output += text);
-    const published = JSON.parse(repo.read(inventory));
-    assert.ok(Array.isArray(published.lots));
-    seen.wasWritten = true;
-    throw new Error('fixture output interrupted');
-  };
-  return { seen, out: { write } };
-}
-
-Then('the inventory announcement failure invalidates the written inventory', async function () {
-  const repo = repository(this);
-  const inventory = 'reports/mutation-inventory.json';
-  const { seen, out } = interruptedOutput(repo, inventory);
-  const code = await runGate(['node', 'test-gate', 'inventory', '--job', 'linux'], {
-    root: repo.dir,
-    env: {},
-    out,
-  });
-  assert.equal(code, 1, seen.output);
-  assert.equal(seen.output, 'porte de test : fixture output interrupted\n');
-  assert.equal(seen.wasWritten, true);
-  assert.equal(repo.exists(inventory), false);
-});
-
-Then('the mutation inventory is refused', function () {
-  const repo = repository(this);
-  assert.equal(repo.exitCode, 1);
-  assert.equal(repo.exists('reports/mutation-inventory.json'), false);
-});
-
 Then('the inventory retains the native ignore reason', function () {
-  const result = readInventory(this);
-  const fixture = result.lots.find(({ file }) => file === 'src/scoped.mjs');
+  const fixture = inventoryOf(this).find(({ file }) => file === 'src/scoped.mjs');
   assert.ok(fixture);
   const mutant = fixture.mutants.find(({ mutatorName }) => mutatorName === 'BooleanLiteral');
   assert.ok(mutant);
   assert.match(mutant.ignored ?? '', /fixture reason/);
 });
 
-When('the native plugin instruments the inventory files', async function () {
-  const repo = repository(this);
-  const { lots } = readInventory(this);
-  const instrumenter = new Instrumenter(noopLogger);
-  const inputs = lots.map(({ file }) => ({ name: repo.path(file), content: repo.read(file), mutate: true }));
-  const result = await instrumenter.instrument(inputs, {
-    plugins: null,
-    excludedMutations: [],
-    ignorers: [fixtureIgnorer(repo)],
-  });
-  const files = Object.fromEntries(
-    lots.map(({ file }) => [
-      file,
-      {
-        source: repo.read(file),
-        mutants: result.mutants
-          .filter(({ fileName }) => fileName === repo.path(file))
-          .map((mutant) => {
-            const point = ({ line, column }: { line: number; column: number }) => ({
-              line: line + 1,
-              column: column + 1,
-            });
-            const { start, end } = mutant.location;
-            return {
-              ...mutant,
-              status: mutant.status ?? 'Pending',
-              location: { start: point(start), end: point(end) },
-            };
-          }),
-      },
-    ]),
-  );
-  // Stryker reports the patterns it was given: the literal pattern of each file (stryker.config.mjs).
-  repo.write(
-    'reports/mutation/native.json',
-    JSON.stringify({
-      files,
-      config: { mutate: lots.map(({ file }) => literalStrykerPattern(repo.dir, file)) },
-    }),
-  );
-});
-
-Then('the native report names {string} as the file it mutated', function (pattern: string) {
-  const { config } = JSON.parse(repository(this).read('reports/mutation/native.json')) as {
-    config: { mutate: string[] };
-  };
-  assert.deepEqual(config.mutate, [pattern]);
-});
-
-When('the gate projects the native report', function () {
-  return repository(this).run(['inventory-project', '--job', 'linux']);
-});
-
-Then('the verified projection contains only the inventory mutants', function () {
-  const repo = repository(this);
-  const { lots } = readInventory(this);
-  const projected = JSON.parse(repo.read('reports/mutation/mutation.json'));
-  assert.deepEqual(
-    projected.gateNativeScope,
-    lots.map(({ file, whole, lines }) => ({ file, whole, lines })),
-  );
-  for (const lot of lots) {
-    const seen = projected.files[lot.file].mutants as unknown[];
-    assert.equal(seen.length, lot.mutants.length);
-  }
-  assert.ok(repo.exists('reports/mutation/native.json'));
-});
-
-Given('the checked mutation projection is compact JSON', function () {
-  const repo = repository(this);
-  const path = 'reports/mutation/mutation.json';
-  const compact = JSON.stringify(JSON.parse(repo.read(path)));
-  repo.write(path, compact);
-  this.state['compact mutation projection'] = compact;
-});
-
-Then('the mutation projection kept its original bytes', function () {
-  assert.equal(
-    repository(this).read('reports/mutation/mutation.json'),
-    this.state['compact mutation projection'],
-  );
-});
-
-When('the gate checks its mutation inventory', function () {
-  return repository(this).run(['inventory-check', '--job', 'linux']);
-});
-
-Then('the mutation inventory check returns {string}', function (expected: string) {
-  const repo = repository(this);
-  assert.equal(repo.exitCode, expected === 'pass' ? 0 : 1, repo.output);
-  assert.ok(repo.output.includes(expected === 'pass' ? 'lots de mutation vérifiés' : expected), repo.output);
-});
-
-Then('the independent mutation catalogue refuses empty and partly invalid sources', async function () {
-  const repo = repository(this);
-  const config = "export default {};\nexport const mutation = { paths: ['specs/*.feature'] };\n";
-  repo.write('cucumber.mjs', config);
-  repo.write('specs/empty.feature', 'Feature: no examples\n');
-  await assert.rejects(mutationCatalog(repo.dir), /profil de mutation incomplet ou illisible/);
-  repo.holdSpecs(['green.feature']);
-  const valid = await mutationCatalog(repo.dir);
-  assert.equal(valid.size, 4);
-  assert.ok(valid.has('specs/green.feature:12'));
-  repo.write('specs/bad.feature', 'Not a Gherkin feature\n');
-  await assert.rejects(mutationCatalog(repo.dir), /profil de mutation incomplet ou illisible/);
-});
-
-When('the local multiline mutation report marks its enclosing and contained mutants killed', function () {
-  const repo = repository(this);
-  const path = 'reports/mutation/mutation.json';
-  const report = JSON.parse(repo.read(path));
-  const { mutants } = report.files['src/scoped.mjs'];
-  assert.ok(mutants.some((m: { location: { start: { line: number } } }) => m.location.start.line < 3));
-  for (const mutant of mutants) mutant.status = 'Killed';
-  repo.write(path, JSON.stringify(report));
-});
-
-When(
-  'the local multiline mutation report drops its enclosing mutant and retains {int} contained mutants',
-  function (contained: number) {
+// An active mutant beyond the inventory, or one missing from it, makes the gate refuse the report of the first run
+// (`verifyMutationLots`): the plugin leaves active exactly those the inventory holds.
+Then(
+  'an instrumentation limited by the plugin holds the active mutants of the inventory, and no other',
+  async function () {
     const repo = repository(this);
-    const path = 'reports/mutation/mutation.json';
-    const report = JSON.parse(repo.read(path));
-    const file = report.files['src/scoped.mjs'];
-    file.mutants = file.mutants.filter(
-      (m: { location: { start: { line: number } } }) => m.location.start.line === 3,
+    const lots = inventoryOf(this);
+    const instrumented = await new Instrumenter(noopLogger).instrument(
+      lots.map(({ file }) => ({ name: repo.path(file), content: repo.read(file), mutate: true })),
+      { plugins: null, excludedMutations: [], ignorers: [fixtureIgnorer(repo)] },
     );
-    assert.equal(file.mutants.length, contained);
-    repo.write(path, JSON.stringify(report));
+    const identity = (file: string, line: number, column: number, name: string, replacement: string) =>
+      [file, line, column, name, replacement].join(' ');
+    const active = instrumented.mutants
+      .filter(({ status }) => status !== 'Ignored')
+      .map(({ fileName, location: { start }, mutatorName, replacement }) =>
+        identity(fileName, start.line + 1, start.column + 1, mutatorName, replacement),
+      );
+    const planned = lots.flatMap(({ file, mutants }) =>
+      mutants
+        .filter(({ ignored }) => ignored === null)
+        .map(({ start, mutatorName, replacement }) =>
+          identity(repo.path(file), start.line, start.column, mutatorName, replacement),
+        ),
+    );
+    assert.deepEqual(active.sort(), planned.sort());
+  },
+);
+
+Then(
+  'the {word} catalogue of the suite is refused when it is empty or partly invalid',
+  async function (profile) {
+    const repo = repository(this);
+    const read = () => catalog(repo.dir, profile as 'default' | 'mutation');
+    repo.write(
+      'cucumber.mjs',
+      `const own = { paths: ['specs/*.feature'] };\nexport default ${profile === 'default' ? 'own' : '{}'};\n` +
+        'export const mutation = own;\n',
+    );
+    repo.write('specs/empty.feature', 'Feature: no examples\n');
+    const refused = { message: `profil Cucumber ${profile} incomplet ou illisible` };
+    await assert.rejects(read(), refused);
+    repo.holdSpecs(['green.feature']);
+    const valid = await read();
+    assert.equal(valid.length, 4);
+    assert.ok(valid.includes('specs/green.feature:12'));
+    repo.write('specs/bad.feature', 'Not a Gherkin feature\n');
+    await assert.rejects(read(), refused);
   },
 );

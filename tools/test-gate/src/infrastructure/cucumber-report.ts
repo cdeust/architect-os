@@ -9,6 +9,7 @@ import {
   type TestCase,
   type TestCaseStarted,
 } from '@cucumber/messages';
+import type { Begun } from '../domain/replay.js';
 import type { Attempt, CucumberRun, StepOutcome } from '../domain/run.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { identitiesOf } from './gherkin.js';
@@ -66,7 +67,7 @@ export function parseCucumberReport(
   text: string,
   inScope: (uri: string) => boolean,
   requireComplete = false,
-  observeExecution?: (locations: readonly (string | null)[], completed: boolean) => void,
+  observeExecution?: (begun: readonly Begun<string | null>[], completed: boolean) => void,
 ): CucumberRun | ReadFailure {
   try {
     const lines = text.split('\n').filter((line) => line.trim() !== '');
@@ -94,11 +95,11 @@ export function parseCucumberReport(
       const finish = envelopes.at(-1)?.testRunFinished;
       if (requireComplete || finishes.length !== 0) {
         if (!id || starts.length !== 1 || finishes.length !== 1 || finish === undefined) {
-          observeExecution?.([null], true);
+          observeExecution?.([{ location: null, passed: null }], true);
           return { failure: 'lot Cucumber sans événement de fin unique' };
         }
         if (id !== finish.testRunStartedId) {
-          observeExecution?.([null], true);
+          observeExecution?.([{ location: null, passed: null }], true);
           return { failure: 'fin Cucumber rattachée à un autre lot' };
         }
         completed = true;
@@ -114,7 +115,7 @@ export function parseCucumberReport(
         identities.set(id, identity);
     }
     const executed = new Map<string, { id: string; pickleSteps: number; attempts: Attempt[] }>();
-    const locations: (string | null)[] = [];
+    const begun: Begun<string | null>[] = [];
     for (const start of started) {
       const testCase = testCases.get(start.testCaseId) as TestCase;
       const pickle = pickles.get(testCase.pickleId) as Pickle;
@@ -137,11 +138,14 @@ export function parseCucumberReport(
       });
       if (inScope(pickle.uri)) {
         const line = pickle.location?.line;
-        locations.push(line === undefined ? null : pickle.uri + ':' + line);
+        begun.push({
+          location: line === undefined ? null : pickle.uri + ':' + line,
+          passed: willBeRetried.has(start.id) ? steps.every(({ status }) => status === 'PASSED') : null,
+        });
         executed.set(pickle.id, entry);
       }
     }
-    observeExecution?.(locations, completed);
+    observeExecution?.(begun, completed);
     if (invalid !== undefined) throw invalid;
     return {
       pickles: [...executed.values()],

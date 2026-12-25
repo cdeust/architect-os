@@ -1,21 +1,18 @@
 import type { ReadFailure } from './violation.js';
 
 export type Command =
-  | {
-      readonly name: 'plan' | 'check' | 'inventory' | 'inventory-check' | 'inventory-project';
-      readonly job: string;
-    }
+  | { readonly name: 'plan' | 'check'; readonly job: string }
   /** Writes the mutation debt registry from the mutation report. */
   | { readonly name: 'debt' }
   /** `debt realign`: puts the entries of the registry back on their text. */
   | { readonly name: 'realign' }
-  /** Replays the verdicts of the mutation report in the perimeter and the canary. */
-  | { readonly name: 'replay' };
+  /** Prepares the first run of the suite, for Stryker; `mutants` then judges those of the change from what it recorded. */
+  | { readonly name: 'first-run' }
+  | { readonly name: 'mutants' };
 
-const USAGE =
-  'usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign] | replay';
+const USAGE = 'usage : test-gate plan|check [--job <nom>] | first-run | mutants | debt [realign]';
 
-/** `plan|check|inventory… [--job <name>]` (the job defaults to linux), `debt [realign]`, or `replay`. */
+/** `plan|check [--job <name>]` (the job defaults to linux), `first-run`, `mutants`, or `debt [realign]`. */
 export function parseArguments(args: readonly string[]): Command | ReadFailure {
   const [name, ...options] = args;
   if (name === 'debt') {
@@ -23,17 +20,8 @@ export function parseArguments(args: readonly string[]): Command | ReadFailure {
     const [action] = options;
     return options.length === 1 && action === 'realign' ? { name: action } : { failure: USAGE };
   }
-  if (name === 'replay') return options.length === 0 ? { name } : { failure: USAGE };
-  switch (name) {
-    case 'inventory':
-    case 'inventory-project':
-    case 'inventory-check':
-    case 'plan':
-    case 'check':
-      break;
-    default:
-      return { failure: USAGE };
-  }
+  if (name === 'first-run' || name === 'mutants') return options.length === 0 ? { name } : { failure: USAGE };
+  if (name !== 'plan' && name !== 'check') return { failure: USAGE };
   if (options.length === 0) return { name, job: 'linux' };
   const [flag, job, ...rest] = options;
   if (flag !== '--job' || job === undefined || rest.length > 0) return { failure: USAGE };

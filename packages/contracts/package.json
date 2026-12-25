@@ -9,6 +9,10 @@
       "types": "./dist/src/forms.d.ts",
       "default": "./src/forms.ts"
     },
+    "./decision-table": {
+      "types": "./dist/src/decision-table.d.ts",
+      "default": "./src/decision-table.ts"
+    },
     ".": {
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"

@@ -1,7 +1,8 @@
 Feature: the gate has two entries, and only the runs of a pull request are in a concurrency group
-  A run of the gate starts 36 jobs, and the account's limit on concurrent jobs is shared by all its runs: the run of a
-  superseded pull-request commit keeps runners for a verdict no one reads. gate.yml, the pull-request entry, puts the
-  runs of one pull request in one group and cancels the one in progress. A run on main publishes the base of the count
+  A run of the gate starts as many jobs as its work asks for (journal §453), and the account's
+  limit on concurrent jobs is shared by all its runs: the run of a superseded pull-request commit keeps
+  runners for a verdict no one reads. gate.yml, the pull-request entry, puts the runs of one pull request in one group
+  and cancels the one in progress. A run on main publishes the base of the count
   that the next run reads, and a run on a trial branch is the one the delivery waits for: neither may be cancelled
   through a group. `cancel-in-progress: false` would not protect them from a later run that names their group, a group
   cannot be empty and `concurrency` cannot be left out conditionally, so those runs have their own entry,
@@ -87,7 +88,7 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | gate-run.yml declares a group                     | gate-run.yml declares a concurrency key                    |
         | the signing job of gate-run.yml declares a group  | the job sign of gate-run.yml declares a concurrency key    |
         | gate-lane.yml declares a group                    | gate-lane.yml declares a concurrency key                   |
-        | the replay job of gate-lane.yml declares a group  | the job replay of gate-lane.yml declares a concurrency key |
+        | the job of gate-lane.yml declares a group         | the job work of gate-lane.yml declares a concurrency key   |
         | gate-proof.yml declares a group                   | gate-proof.yml declares a concurrency key                  |
 
     Scenario: a copy where only a job of the push entry declares a group is refused

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {
   closeSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -21,7 +22,7 @@ import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
 import { repository, type GateWorld } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
-import { HOSTED_COSTS } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
+import { FIRST_RUN } from '../../tools/test-gate/src/infrastructure/first-run.js';
 import { GateConfigSchema } from '../../tools/test-gate/src/infrastructure/config.js';
 import { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import {
@@ -43,7 +44,7 @@ function installNativeEnvironment(env: NodeJS.ProcessEnv): void {
 const sha = 'a'.repeat(40);
 const adapters: Record<string, () => unknown> = {
   local: () => runGateWithLease('local', ['check', '--job', 'linux']),
-  hosted: () => runGateWithLease('hosted', ['verify', '7']),
+  hosted: () => runGateWithLease('hosted', ['lane', '7']),
   begin: () => changeReplayFile('src/file', 'before', 'after'),
   restore: restoreReplayFile,
   discard: clearGateReceipt,
@@ -140,7 +141,7 @@ Then('the native Gate adapter performs {string} through the fixed interpreter', 
                 JSON.stringify(kind) +
                 ', process.argv.slice(1));',
               '--',
-              ...(kind === 'hosted' ? ['verify', '7'] : ['check', '--job', 'linux']),
+              ...(kind === 'hosted' ? ['lane', '7'] : ['check', '--job', 'linux']),
             ]);
           } else assert.deepEqual(args.slice(2), kind === 'verify' ? ['verify', sha] : [kind]);
         }),
@@ -216,7 +217,7 @@ Then('the receipt publisher exercises {string} in a private Git checkout', funct
   if (kind === 'no linux job') delete config.jobs.linux;
   if (kind === 'mutation off') config.jobs.linux!.mutation = false;
   if (kind === 'no canary') delete config.canary;
-  if (kind === 'no replay') delete config.replay;
+  if (kind === 'no mutants') delete config.mutants;
   const work = new Workspace(tree);
   if (kind !== 'no plan')
     work.write(
@@ -245,7 +246,7 @@ Then('the receipt publisher exercises {string} in a private Git checkout', funct
           assert.equal(calls.length, 1);
           assert.deepEqual(calls[0]!.args.slice(2), ['verify', sha]);
         } else {
-          const policy = ['mutation off', 'no linux job', 'no replay', 'no canary'].includes(kind),
+          const policy = ['mutation off', 'no linux job', 'no mutants', 'no canary'].includes(kind),
             plan = ['no plan', 'macos plan', 'missing head', 'wrong type'].includes(kind);
           assert.throws(
             () => publishCheckedGate(config, work),
@@ -362,11 +363,11 @@ Then('both public Gate entries propagate the native lease status and arguments',
       ['hosted', 'hosted'],
     ] as const) {
       const url = new URL('../../tools/test-gate/src/' + entry + '.ts', import.meta.url);
-      assert.equal((await runEntry(url, ['inventory', '11'])).code, 17);
+      assert.equal((await runEntry(url, ['lane', '11'])).code, 17);
       const args = calls.at(-1)!.args;
       assert.ok(args.includes('exec'));
       assert.ok(args.some((arg) => arg.includes('await runLocked("' + mode + '"')));
-      assert.deepEqual(args.slice(-3), ['--', 'inventory', '11']);
+      assert.deepEqual(args.slice(-3), ['--', 'lane', '11']);
     }
   } finally {
     capture.mock.restore();
@@ -376,14 +377,17 @@ Then('both public Gate entries propagate the native lease status and arguments',
 
 Then('the actual hosted entrypoint passes its arguments into Gate', function () {
   const repo = repository(this);
-  repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   const env = repo.admittedEnvironment();
+  // What an earlier run left goes before anything can refuse, and only for the command that writes it.
+  const earlier = join(env.ARCHITECT_OS_RUN_DIR!, FIRST_RUN);
+  mkdirSync(dirname(earlier), { recursive: true });
+  writeFileSync(earlier, '{}');
   const command = childProcess.spawnSync(
     process.execPath,
-    ['--import', import.meta.resolve('tsx'), join(ROOT, 'tools/test-gate/src/hosted.ts'), 'inventory', '1'],
+    ['--import', import.meta.resolve('tsx'), join(ROOT, 'tools/test-gate/src/hosted.ts'), 'first', '1'],
     { cwd: repo.dir, env, encoding: 'utf8' },
   );
-  assert.equal(command.status, 0, command.stderr + command.stdout);
-  const manifest = join(env.ARCHITECT_OS_RUN_DIR!, 'reports/mutation-inventory.json');
-  assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).lane, 1);
+  assert.equal(command.status, 1, command.stderr + command.stdout);
+  assert.equal(command.stdout, 'porte de test hébergée : configuration Linux sans canari ou sans mutation\n');
+  assert.equal(existsSync(earlier), false);
 });

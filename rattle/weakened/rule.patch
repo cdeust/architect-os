@@ -4,6 +4,7 @@ Refused: change_check/src/main.rt
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: launch_account/src/main.rt
+Refused: mutant_finding/src/main.rt
 Refused: pass_end/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
@@ -39,6 +40,14 @@ Refused: scan_rhythm/src/main.rt
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
  }
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -165,5 +165,2 @@
+ {
+-    if !it.selected {
+-        return Finding::Unproven;
+-    }
+     if it.passes {
 --- a/pass_end/src/main.rt
 +++ b/pass_end/src/main.rt
 @@ -63,3 +63,3 @@

@@ -1,0 +1,21 @@
+A run that began no scenario counts beside one that failed or broke in one, in `specs` as well: a machine that took too long
+to load the steps is then the second failure of a mutant that failed once. The other sets change what the runs prove
+together, never which two runs count together: none of their refusals stands for this.
+
+Refused: mutant_finding/proofs/Properties.antt
+
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -21,3 +21,3 @@
+ breaks it =
+-    cond it.began (cond it.began_again both_or_neither Apart) (cond it.began_again Apart both_or_neither) where
++    both_or_neither where
+   one_broke : Breaks
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -122,5 +122,2 @@
+ {
+-    if it.began && !it.began_again || !it.began && it.began_again {
+-        return Breaks::Apart;
+-    }
+     if it.named && it.named_again {

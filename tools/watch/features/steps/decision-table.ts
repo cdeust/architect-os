@@ -12,7 +12,6 @@ const holding = (path: string, text: string): InMemoryFiles => {
   files.write(path, text);
   return files;
 };
-const refusal = (message: string) => ({ constructor: BandsRefusal, message });
 
 Then('each answer of these programs is found from its cells:', (programs: DataTable) => {
   const found = programs.hashes().map(({ program }) => {
@@ -47,8 +46,21 @@ Then(/^the answer is "(.+)"$/, function (answer: string) {
   assert.equal((this.state['taken'] as () => string)(), answer);
 });
 Then(/^it is refused as "(DECISION_UNKNOWN: .+)"$/, function (message: string) {
-  assert.throws(this.state['taken'] as () => string, refusal(message));
+  assert.throws(this.state['taken'] as () => string, { constructor: BandsRefusal, message });
+});
+Then('an error that is no refusal goes out of the reader as it is', () => {
+  const decide = decisionsOf(holding('rattle/tables/held.tsv', 'turn\tended\tanswer\n'), 'held');
+  const defect = new Error('a defect');
+  const facts = {
+    get ended(): boolean {
+      throw defect;
+    },
+  };
+  assert.throws(
+    () => decide('turn', facts),
+    (error) => error === defect,
+  );
 });
 Then('the table of the program {string} is refused as {string}', (program: string, message: string) => {
-  assert.throws(() => decisionsOf(new InMemoryFiles(), program), refusal(message));
+  assert.throws(() => decisionsOf(new InMemoryFiles(), program), { constructor: BandsRefusal, message });
 });

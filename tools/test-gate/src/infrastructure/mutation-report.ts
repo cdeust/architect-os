@@ -32,7 +32,7 @@ const ReportSchema = z.object({
             statusReason: z.string().optional(),
             replacement: z.string(),
             location: z.object({ start: Position, end: Position }),
-            // The legacy parser tolerates absent static metadata. The hosted lot path requires it for active verdicts.
+            // Optional in the schema of the report. The first run is refused without it (`requireStatic`).
             static: z.boolean().optional(),
             killedBy: z.array(z.string()).optional(),
             coveredBy: z.array(z.string()).optional(),
@@ -48,7 +48,7 @@ const ReportSchema = z.object({
         { error: 'un mutant sort du texte de son fichier' },
       ),
   ),
-  // The tests of the run: `test-gate replay` runs them again by `<feature>:<line>`.
+  // The tests of the run, which the gate names `<feature>:<line>`.
   testFiles: z
     .record(
       z.string(),
@@ -117,7 +117,7 @@ export function parseMutationReport(text: string, requireStatic = false): Mutati
   };
 }
 
-/** The hosted producer, projection and aggregate all require native static metadata. */
+/** A report Stryker wrote for the first run: it says of each active mutant whether its code runs at load. */
 export function requireNativeMutationReport(text: string): MutationReport {
   const parsed = parseMutationReport(text, true);
   if ('failure' in parsed) throw new Error(parsed.failure);

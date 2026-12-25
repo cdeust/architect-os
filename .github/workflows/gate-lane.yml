@@ -1,25 +1,42 @@
-# Each native slice and its independent replay use distinct standard GitHub-hosted VMs.
-# The inventory of a lane derives the plan once, and its replay inventories again the files of its own manifest alone
-# (docs/design/journal/272.md).
-name: gate mutation lane
+# One job of a division of the work of the gate, on a machine of its own (docs/design/platform-v3-srt.md §7, « Lots
+# hébergés »). gate-run.yml calls it for each number of three matrices:
+#   first  a part of the first run of the suite, which Stryker plays on the original code
+#   lane   a first look at the mutants of one lane
+#   unit   one unit of what the lanes left
+# It works from the plan it is given and names it in what it leaves. It judges nothing for the gate: gate-linux derives
+# the plan again and refuses the file of a job that worked from another one.
+name: gate work
 on:
   workflow_call:
     inputs:
-      lane:
+      work: # first, lane or unit: the command of tools/test-gate/src/hosted.ts
+        type: string
+        required: true
+      number:
+        type: number
+        required: true
+      given: # the numbers of the artifacts it works from
+        type: string
+        required: true
+      left: # what it leaves, a directory under reports/
+        type: string
+        required: true
+      minutes: # past which it hangs (`jobLimits` of tools/test-gate/hosted-work.json)
         type: number
         required: true
 permissions:
   contents: read
   actions: read
 jobs:
-  mutation:
-    name: mutation
+  work:
+    name: work
     runs-on: ubuntu-24.04
     env:
-      AOS_GATE_JOB: mutation-${{ inputs.lane }}
-    timeout-minutes: 360
+      AOS_GATE_JOB: ${{ inputs.work }}-${{ inputs.number }}
+    timeout-minutes: ${{ inputs.minutes }}
     steps:
       - name: Checkout
+        timeout-minutes: 10
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 2
@@ -38,12 +55,14 @@ jobs:
         run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
 
       - name: Setup Node.js
+        timeout-minutes: 10
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
 
       - name: Host dependencies
+        timeout-minutes: 10
         run: |
           "$GITHUB_WORKSPACE/aos" -- sh "$GITHUB_WORKSPACE/tools/runtime/install-host-packages.sh" gate
           bwrap --version
@@ -64,21 +83,39 @@ jobs:
         run: ./aos -- node tools/runtime/gate-job.mjs capture
 
       - name: Install (lockfile, scripts disabled)
+        timeout-minutes: 10
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
         run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
 
-      - name: Run mutation producer
+      - name: Name the report tree of this job
+        id: tree
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-          AOS_LANE: ${{ inputs.lane }}
+        run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
+
+      - name: Download what this job works from
+        timeout-minutes: 10
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.given }}
+          path: ${{ steps.tree.outputs.reports }}
+          merge-multiple: true
+
+      - name: Do this part of the work
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+          AOS_WORK: ${{ inputs.work }}
+          AOS_NUMBER: ${{ inputs.number }}
+          AOS_LEFT: ${{ inputs.left }}
         run: |
           sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
           /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b
-          node --import tsx tools/test-gate/src/hosted.ts inventory "$AOS_LANE"
-          AOS_NATIVE_MUTATION_LOTS=1 /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- stryker run
-          node --import tsx tools/test-gate/src/hosted.ts verify "$AOS_LANE"
-          git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/mutation/head"
+          node --import tsx tools/test-gate/src/hosted.ts "$AOS_WORK" "$AOS_NUMBER"
+          if [ "$AOS_WORK" = first ]; then
+            /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- stryker run tools/test-gate/first-run.config.mjs
+          fi
+          git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/$AOS_LEFT/head"
           ADMITTED
 
       - name: Verify the report tree for upload
@@ -88,101 +125,10 @@ jobs:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
 
-      - name: Upload the mutation report
+      - name: Upload what this job leaves
+        timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gate-mutation-linux-${{ github.run_attempt }}-${{ inputs.lane }}
-          path: |
-            ${{ steps.exports.outputs.reports }}/mutation/native.json
-            ${{ steps.exports.outputs.reports }}/mutation/head
-            ${{ steps.exports.outputs.reports }}/mutation-inventory.json
-          if-no-files-found: error
-
-  replay:
-    name: replay
-    runs-on: ubuntu-24.04
-    env:
-      AOS_GATE_JOB: replay-${{ inputs.lane }}
-    needs: mutation
-    timeout-minutes: 360
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Provision the job runtime root
-        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
-
-      - name: Point the destination of the gate at the first parent of the commit this event judges
-        # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
-        # tools/test-gate/gate.json. In CI the head is the commit GitHub judges (its merge commit for a pull request,
-        # the pushed commit otherwise), so the destination is that commit's first parent, never a fetch of the live
-        # branch, which may have moved since. The reference comes from env, never written into the command.
-        env:
-          AOS_GATE_DESTINATION: refs/remotes/origin/main
-        run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-
-      - name: Host dependencies
-        run: |
-          "$GITHUB_WORKSPACE/aos" -- sh "$GITHUB_WORKSPACE/tools/runtime/install-host-packages.sh" gate
-          bwrap --version
-
-      - name: Host requirement - allow unprivileged user namespaces with capabilities (E-07, R-13)
-        run: |
-          echo "before: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          echo "after: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
-
-      - name: PostgreSQL 17 (PGDG) with pgvector
-        run: |
-          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
-          /usr/lib/postgresql/17/bin/postgres --version
-
-      - name: Admit the Gate job
-        id: runtime
-        run: ./aos -- node tools/runtime/gate-job.mjs capture
-
-      - name: Install (lockfile, scripts disabled)
-        env:
-          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-        run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
-
-      - name: Fetch the mutation report
-        env:
-          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-          GH_TOKEN: ${{ github.token }}
-          AOS_LANE: ${{ inputs.lane }}
-        run: sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh mutation "$AOS_LANE"
-
-      - name: Build and independently replay this lot
-        env:
-          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-          AOS_LANE: ${{ inputs.lane }}
-        run: |
-          sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
-          /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b
-          node --import tsx tools/test-gate/src/hosted.ts replay "$AOS_LANE"
-          git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/replay-shards/$AOS_LANE/head"
-          ADMITTED
-
-      - name: Verify the report tree for upload
-        id: exports
-        if: always() && steps.runtime.outcome == 'success'
-        env:
-          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-        run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
-
-      - name: Upload the replay lot
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: gate-replay-linux-${{ github.run_attempt }}-${{ inputs.lane }}
-          path: ${{ steps.exports.outputs.reports }}/replay-shards/${{ inputs.lane }}/
+          name: gate-${{ inputs.work }}-linux-${{ github.run_attempt }}-${{ inputs.number }}
+          path: ${{ steps.exports.outputs.reports }}/${{ inputs.left }}/
           if-no-files-found: error

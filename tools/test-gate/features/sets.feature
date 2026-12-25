@@ -168,10 +168,38 @@ Feature: Test gate, rules 1 and 3: unique identities, executed set equal to the 
   Scenario: an empty list of Cucumber lots has no outcome
     Then the Cucumber lot parser refuses an empty list with "aucun lot Cucumber"
 
-  Scenario Outline: a configured Cucumber lot count is validated before looking for reports
+  Scenario Outline: the parts of the suite are the list that the plan announces, and nothing that is not one: "<list>"
     Given a gate repository
     And the gate head is committed
-    When the gate checks the Linux job with Cucumber report count "<count>"
+    When the gate checks the Linux job with the Cucumber lots "<list>"
+    Then the gate verdict is red
+    And the Cucumber lot outcome diagnostic is:
+      """
+      rapport Cucumber illisible : <diagnostic>
+      """
+
+    Examples: the list of a matrix
+      | list    | diagnostic            |
+      | [1]     | lot Cucumber 1 absent |
+      | [1,2,3] | lot Cucumber 1 absent |
+
+    Examples: anything else
+      | list    | diagnostic                        |
+      |         | liste des lots Cucumber invalide  |
+      | 2       | liste des lots Cucumber invalide  |
+      | []      | liste des lots Cucumber invalide  |
+      | [0]     | liste des lots Cucumber invalide  |
+      | [2]     | liste des lots Cucumber invalide  |
+      | [2,1]   | liste des lots Cucumber invalide  |
+      | [1,1]   | liste des lots Cucumber invalide  |
+      | [1, 2]  | liste des lots Cucumber invalide  |
+      | [1,2,]  | liste des lots Cucumber invalide  |
+      | ['1']   | liste des lots Cucumber invalide  |
+
+  Scenario Outline: the Cucumber lots are at most the jobs of a matrix: <count>
+    Given a gate repository
+    And the gate head is committed
+    When the gate checks the Linux job with the list of <count> Cucumber lots
     Then the gate verdict is red
     And the Cucumber lot outcome diagnostic is:
       """
@@ -179,17 +207,9 @@ Feature: Test gate, rules 1 and 3: unique identities, executed set equal to the 
       """
 
     Examples:
-      | count | diagnostic                         |
-      |       | nombre de lots Cucumber invalide   |
-      | 0     | nombre de lots Cucumber invalide   |
-      | 01    | nombre de lots Cucumber invalide   |
-      | -1    | nombre de lots Cucumber invalide   |
-      | 1.5   | nombre de lots Cucumber invalide   |
-      | a1    | nombre de lots Cucumber invalide   |
-      | 1a    | nombre de lots Cucumber invalide   |
-      | 257   | nombre de lots Cucumber invalide   |
-      | 12    | lot Cucumber 1 absent              |
-      | 256   | lot Cucumber 1 absent              |
+      | count | diagnostic                       |
+      | 256   | lot Cucumber 1 absent            |
+      | 257   | liste des lots Cucumber invalide |
 
   Scenario: the same Cucumber report has the correct admission checks for each reader
     Then Cucumber Messages admission distinguishes legacy reads, strict lots and torn replay tails

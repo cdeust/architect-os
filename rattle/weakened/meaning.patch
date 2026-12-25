@@ -1,10 +1,10 @@
 The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
-properties of each program have to guarantee.
 
 Refused: change_check/proofs/Properties.antt
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: launch_account/proofs/Properties.antt
+Refused: mutant_finding/proofs/Properties.antt
 Refused: pass_end/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
@@ -68,6 +68,23 @@ Refused: scan_rhythm/proofs/Properties.antt
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
  }
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -32,5 +32,3 @@
+ finding it =
+-    cond it.selected
+-      (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
+-      Unproven where
++    cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control) where
+   the_run : Finding
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -165,5 +165,2 @@
+ {
+-    if !it.selected {
+-        return Finding::Unproven;
+-    }
+     if it.passes {
 --- a/pass_end/specs/Lib.antt
 +++ b/pass_end/specs/Lib.antt
 @@ -23,3 +23,5 @@

@@ -13,9 +13,10 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   and the run and the attempt that proved. A receipt without them is one from before the proof: it says nothing of it, and
   is refused.
 
-  The entries call the file of the default branch (journal 218), so a pull request cannot change what signs, and the
-  receipt is required (journal 259): a gate run without the receipt of the file of main is never merged on, and a
-  failed attestation leaves the run red where it failed, so that rerunning its failed jobs signs the next attempt.
+  The entries call the file of the default branch (journal 218), so a pull request cannot change what signs, but for the
+  one pull request of journal 453, which calls its own copy. The receipt is required (journal 259): a gate run without the
+  receipt of the file of main is never merged on, that one included, and a failed attestation leaves the run red where it
+  failed, so that rerunning its failed jobs signs the next attempt.
 
   No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario. The one call
   of gh, its arguments and its endings are played by tools/workflow-programs/features/ports.feature. What the real command does was read on real runs, on a workstation (journal 218:
