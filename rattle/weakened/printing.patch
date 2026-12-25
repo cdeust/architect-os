@@ -38,13 +38,12 @@ Refused: scan_rhythm/proofs/Lib.antt
  }
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
-@@ -355,3 +355,4 @@
+@@ -370,3 +370,4 @@
  {
 -    print(&table())
--}
 +    print(&table());
 +    0
-+}
+ }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -314,3 +314,4 @@

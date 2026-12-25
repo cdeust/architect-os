@@ -23,6 +23,9 @@ import { ROOT, Given, Then, When } from './helpers.js';
 
 // Steps of features/repository/gate-mutants.feature: nothing of the mutation gate is played by a model here.
 
+/** The file `stryker run` is given for the first run. */
+const FIRST_RUN_CONFIG = 'tools/test-gate/first-run.config.mjs';
+
 const CHANGE = `export const shown = true;
 export const spare = true;
 export function no(n) {
@@ -86,8 +89,8 @@ Given(
     suiteOf(repo);
     // The configuration of this repository, whose plugin is a path of this repository.
     repo.write(
-      'stryker.config.mjs',
-      `import base from ${JSON.stringify(join(ROOT, 'stryker.config.mjs'))};\n` +
+      FIRST_RUN_CONFIG,
+      `import base from ${JSON.stringify(join(ROOT, FIRST_RUN_CONFIG))};\n` +
         `const placed = (name) => (name.startsWith('.') ? ${JSON.stringify(ROOT + '/')} + name : name);\n` +
         'export default { ...base, plugins: base.plugins.map(placed) };\n',
     );
@@ -129,9 +132,9 @@ When(
 
     await run('plan');
     await run('first', '1');
-    const played = spawnSync(join(ROOT, 'node_modules/.bin/stryker'), ['run'], {
+    const played = spawnSync(join(ROOT, 'node_modules/.bin/stryker'), ['run', FIRST_RUN_CONFIG], {
       cwd: repo.dir,
-      env: { ...env, AOS_FIRST_RUN: '1' },
+      env,
       encoding: 'utf8',
     });
     assert.equal(played.status, 0, played.stdout + played.stderr);

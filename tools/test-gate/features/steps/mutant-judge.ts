@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Detection, Finding } from '../../src/domain/finding.js';
-import { defectOf, mutatedSource, type RunResult } from '../../src/domain/replay.js';
+import { defectOf, type RunResult } from '../../src/domain/replay.js';
 import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
 import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
 import { concluded } from '../../src/infrastructure/mutant-work.js';
+import { mutatedSource } from '../../src/infrastructure/mutated-source.js';
 import { CUT_AT_START, CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from './repository.js';
@@ -103,20 +104,18 @@ function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
     async (tests: readonly string[], limitMs: number): Promise<Timed> => {
       const row = scene.expected.shift();
       assert.ok(row, `a run of ${tests.join(', ')} was not expected`);
-      const { run, on, scenarios, limit, answers, ms = '1', 'stops at': stops = '', last = '' } = row;
+      const { on, scenarios, limit, answers, ms = '1', 'stops at': stops = '', last = '' } = row;
       assert.deepEqual(
         { tests: tests.join(', '), limitMs, text: scene.repo.read(FILE), discover },
         {
           tests: scenarios,
           limitMs: Number(limit),
           text: on === 'mutant' ? MUTATED : ORIGINAL,
-          discover: run === 'look',
+          discover: on === 'mutant',
         },
       );
       const result = runOf(answers as string);
-      // A confirmation runs one scenario: what fails there is that one.
-      const at = run === 'confirmation' && answers === 'FAILED' ? tests[0] : stops;
-      return { result, ms: Number(ms), witness: at || undefined, last: last || undefined };
+      return { result, ms: Number(ms), witness: stops || undefined, last: last || undefined };
     };
   return { run: answer(false), discover: answer(true) };
 }
@@ -241,22 +240,44 @@ Then('the file of the mutant holds its original text', function () {
   assert.equal(sceneOf(this).repo.read(FILE), ORIGINAL);
 });
 
+type Position = readonly [line: number, column: number, endLine: number, endColumn: number];
+
+function mutantText(file: string, position: Position, source: string, replacement: string): string {
+  const [line, column, endLine, endColumn] = position;
+  const mutant = { start: { line, column }, end: { line: endLine, column: endColumn }, replacement };
+  return mutatedSource(file, source, mutant);
+}
+
 Then(
-  '{string} with {int}:{int} to {int}:{int} replaced by {string} as {string} reads {string}',
+  'the mutant of {string} whose {int}:{int} to {int}:{int} in {string} becomes {string} reads {string}',
   function (
-    source: string,
-    startLine: number,
-    startColumn: number,
+    file: string,
+    line: number,
+    column: number,
     endLine: number,
     endColumn: number,
+    source: string,
     replacement: string,
-    mutatorName: string,
     mutated: string,
   ) {
-    const lines = (text: string) => text.replaceAll('\\n', '\n');
-    const start = { line: startLine, column: startColumn };
-    const end = { line: endLine, column: endColumn };
-    assert.equal(mutatedSource(lines(source), { start, end, mutatorName, replacement }), lines(mutated));
+    assert.equal(mutantText(file, [line, column, endLine, endColumn], source, replacement), mutated);
+  },
+);
+
+Then(
+  'the mutant of {string} whose {int}:{int} to {int}:{int} in {string} becomes {string} is refused with {string}',
+  function (
+    file: string,
+    line: number,
+    column: number,
+    endLine: number,
+    endColumn: number,
+    source: string,
+    replacement: string,
+    message: string,
+  ) {
+    const written = () => mutantText(file, [line, column, endLine, endColumn], source, replacement);
+    assert.throws(written, { message });
   },
 );
 

@@ -13,7 +13,7 @@
     "features/descriptive/rattle-proof.feature",
     "features/repository/decision-surface.feature",
     "features/descriptive/gate-admission.feature",
-    "features/repository/decision-tables.feature",
+    "tools/test-gate/features/decision-tables.feature",
     "tools/watch/features/decision-table.feature",
     "features/descriptive/codebase-scan-report.feature",
     "features/descriptive/review-input.feature",

@@ -8,7 +8,7 @@ from Rattle.mutant_finding.specs use
     speaker_cells, speaker_name, speaker_of, speaker_section, table
 from Rattle.mutant_finding.types use
     AllAgain, Control, Detected, Everything, Finding, First, Look, Nothing, OneAlone, Others, Pair,
-    Passed, Passes, Played, Reached, Recheck, Rest, Second, Speaker, Trial, Unproven, Unread
+    Passed, Passes, Played, Reached, Recheck, Repeat, Rest, Second, Speaker, Trial, Unproven, Unread
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -25,6 +25,7 @@ finding_name_fits Passes = refl
 finding_name_fits Detected = refl
 finding_name_fits Unproven = refl
 finding_name_fits Control = refl
+finding_name_fits Repeat = refl
 finding_name_fits Recheck = refl
 
 rest_name_fits : (it : Rest) → is_in_line (rest_name it) ≡ true

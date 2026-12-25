@@ -2,13 +2,13 @@ import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { z } from 'zod';
 import { canaryViolations, type Canary } from '../domain/canary.js';
 import { conclude, leftOf, type Finding } from '../domain/finding.js';
-import { mutatedSource } from '../domain/replay.js';
 import { look, partOf, recorded, units, type Look, type Remainder, type WorkPolicy } from '../domain/work.js';
 import type { Known } from './first-run.js';
 import { activeOf, mutantsOf, type PlannedMutant } from './gate-plan.js';
 import { parseJson } from './json.js';
 import type { MutantJudge } from './mutant-judge.js';
 import { mutantReport } from './mutant-report.js';
+import { mutatedSource } from './mutated-source.js';
 
 // How the mutants of a plan are judged: a first look at each active one, then what the looks leave, cut into units.
 // The same division is derived again wherever it is needed, from the plan, the first run and the findings of the lanes:
@@ -71,7 +71,7 @@ export class MutantWork {
     return this.judge.judge({
       file,
       source,
-      mutated: mutatedSource(source, mutant),
+      mutated: mutatedSource(file, source, mutant),
       scenarios,
       recordedMs: recorded(scenarios, this.known.durations),
     });

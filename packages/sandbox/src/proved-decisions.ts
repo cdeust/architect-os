@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import { decisionsIn, type Decide } from '@architect-os/contracts';
+// By the path of its source: the gate takes proved decisions in jobs that build nothing.
+import { decisionsIn, type Decide } from '@architect-os/contracts/decision-table';
 
 /**
  * The decisions of one program of `rattle/`, from the committed copy of what it prints. A fact keeps its name of

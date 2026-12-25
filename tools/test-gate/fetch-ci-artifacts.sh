@@ -6,7 +6,8 @@
 # It writes their numbers as the output `ids` of the step, for actions/download-artifact, and what each one must hold
 # in reports/downloads.json, for `report-files.mjs place`. Only pages of REST are read here, 100 rows each: a token of
 # a job has 1,000 requests an hour for the whole repository, and a run can hold 256 jobs of each kind.
-# A failed-jobs rerun retains the successful producer jobs and their artifacts from earlier attempts.
+# A failed-jobs rerun retains the successful producer jobs and their artifacts from earlier attempts. A rerun of all of
+# them cuts its units again, from what its own lanes left: an earlier attempt can hold more of them than this one.
 set -eu
 entry=$(CDPATH= cd -P -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 node "$entry/scripts/require-run.mjs" || exit $?
@@ -158,15 +159,20 @@ chosen=$(printf '%s\n%s\n%s\n' "$producers" "$jobs" "$artifacts" | jq -cse --arg
     | ($artifacts | group_by(.name) | map({key: .[0].name, value: .}) | from_entries) as $named
     | (reduce $attempts[].jobs[] as $job ({}; .[$job.name] += [$job])) as $ran
     | ($producers | map({key: .job, value: true}) | from_entries) as $planned
+    # The commit gives every count but that of the units: each attempt cuts them from what its own lanes left.
+    | ($attempts | length) as $current
     # A job GitHub skipped made nothing, and its name keeps the expression of its matrix.
-    | ([$attempts[].jobs[] | select(.conclusion != "skipped") | .name
+    | ([$attempts[].jobs[] | select(.conclusion != "skipped")
+        | select(.run_attempt == $current or (.name | test("^gate / gate-linux-unit-[1-9][0-9]{0,2} / work$") | not))
+        | .name
         | select(. as $name | any($kinds[]; . as $kind | $name | startswith("gate / gate-linux-\($kind)-")))
         | select($planned[.] | not)] | if length > 0 then error("producer outside the plan: " + .[0]) else . end)
     | (reduce $producers[] as $one ({}; .["\($one.kind) \($one.number)"] = true)) as $numbered
     | ([$artifacts[].name | capture("^gate-(?<kind>[a-z]+)-linux-(?<rest>.*)$")
         | select(.kind as $kind | $kinds | index($kind) != null)
-        | . + ((.rest | capture("^[1-9][0-9]*-(?<number>[1-9][0-9]*)$")) // {number: ""})
-        | select($numbered["\(.kind) \(.number)"] | not)]
+        | . + ((.rest | capture("^(?<attempt>[1-9][0-9]*)-(?<number>[1-9][0-9]*)$")) // {attempt: "0", number: ""})
+        | select($numbered["\(.kind) \(.number)"] | not)
+        | select(.kind != "unit" or .number == "" or (.attempt | tonumber) >= $current)]
         | if length > 0 then error("artifact outside the plan: gate-\(.[0].kind)-linux-\(.[0].rest)") else . end)
     | [$producers[] as $one
         | $one.job as $name

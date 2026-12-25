@@ -42,11 +42,11 @@
       "id": "gate",
       "zone": "github",
       "tag": "THE GATE",
-      "title": "Main's rules, on your change",
+      "title": "One set of rules, on your change",
       "parts": [
         {
           "kind": "text",
-          "text": "Every job is main's. These run your change, its gate tools included:",
+          "text": "This once, every job is the copy in your change. These run your change, its gate tools included:",
           "strong": true
         },
         {
@@ -106,7 +106,7 @@
         },
         {
           "kind": "text",
-          "text": "These follow main's scripts, never yours:",
+          "text": "These follow the scripts of the commit that the jobs come from:",
           "strong": true
         },
         {

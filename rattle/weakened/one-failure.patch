@@ -1,0 +1,31 @@
+A mutant is detected on one failure, in `specs` as well: what a machine that was short of memory did once is then told as
+the work of the mutant. The other sets leave out whether the run played what it was given: none of their refusals stands
+for this.
+
+Refused: mutant_finding/proofs/Properties.antt
+
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -20,9 +20,7 @@
+       Unproven where
+-  twice : Finding
+-  twice =
++  of_mutant : Finding
++  of_mutant =
+       cond it.failed Detected
+         (cond it.rechecked (cond it.still_sound Detected Unproven) Recheck)
+-  of_mutant : Finding
+-  of_mutant = cond it.repeated (cond it.fails_again twice Unproven) Repeat
+ 
+ abbrev pub rest : Reached → Rest
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -117,8 +117,2 @@
+     }
+-    if !it.repeated {
+-        return Finding::Repeat;
+-    }
+-    if !it.fails_again {
+-        return Finding::Unproven;
+-    }
+     if it.failed {

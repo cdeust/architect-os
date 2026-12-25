@@ -18,7 +18,7 @@ import { CALLER, download, producer, providerFixture, RUN } from './hosted-downl
 import { ROOT, Then } from './helpers.js';
 import type { ArchitectWorld } from '../support/world.js';
 
-type Row = { name: string };
+type Row = { name: string; run_attempt?: number };
 const upTo = (count: number) => JSON.stringify(Array.from({ length: count }, (_, i) => i + 1));
 /** The job and the artifact of one producer, whatever the attempt that ran it. */
 const of = (kind: string, number: number) => (name: string) =>
@@ -83,6 +83,15 @@ const plan = (jobs: Record<string, unknown>) =>
 const without = (kind: string, number: number) => (rows: Row[]) =>
   rows.filter(({ name }) => !of(kind, number)(name));
 const added = (name: string) => (rows: Row[]) => [...rows, { ...rows[5]!, id: 30000, name }];
+/** A producer of the first attempt, that « Re-run all jobs » left there: the run of the fixture is at its second. */
+const earlier = (kind: string, number: number | string) => (rows: Row[]) => [
+  ...rows,
+  {
+    ...rows.find(({ run_attempt }) => run_attempt === 1)!,
+    id: 30000,
+    name: producer(kind, number),
+  },
+];
 const renamed = (rename: (name: string) => string) => (rows: Row[]) =>
   rows.map((row) => ({ ...row, name: rename(row.name) }));
 const noUnit = (rows: Row[]) => without('unit', 2)(without('unit', 1)(rows));
@@ -119,6 +128,24 @@ const SITUATIONS: Record<string, Situation> = {
   'units announced that skip one': { units: '[2]' },
   'units announced that are no list': { units: '2' },
   'more units announced than a matrix holds': { units: upTo(257) },
+  // The lanes ran again and left less: the unit that this attempt does not have is still a job of the first one.
+  'an earlier attempt that had one unit more, and its artifact': {
+    jobs: earlier('unit', 3),
+    artifacts: added('gate-unit-linux-1-3'),
+    chosen: RUN,
+  },
+  'an earlier attempt that had one unit more, whose artifact is gone': {
+    jobs: earlier('unit', 3),
+    chosen: RUN,
+  },
+  'an earlier attempt that had one lane more': { jobs: earlier('lane', 17) },
+  'an artifact of one lane more, from an earlier attempt': { artifacts: added('gate-lane-linux-1-17') },
+  'an earlier attempt with a unit under a number no plan gives': { jobs: earlier('unit', '03') },
+  'an artifact of one unit more, from this attempt': { artifacts: added('gate-unit-linux-2-3') },
+  'an artifact of one unit more, from an attempt to come': { artifacts: added('gate-unit-linux-3-3') },
+  'an artifact of a unit, from an earlier attempt, under a number no plan gives': {
+    artifacts: added('gate-unit-linux-1-x'),
+  },
   'an artifact of a lane outside the plan, without its job': {
     jobs: without('lane', 16),
     plan: plan({ lanes: 15 }),

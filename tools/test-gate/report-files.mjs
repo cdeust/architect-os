@@ -10,6 +10,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { countedIn } from './src/domain/work.ts';
 import { gateReportPath, gateReportsDirectory } from './src/infrastructure/report-paths.ts';
 const [command, ...args] = process.argv.slice(2);
 if (command === 'path' && args.length === 1) {
@@ -28,17 +29,13 @@ if (command === 'path' && args.length === 1) {
   const paths = names.map((name) => gateReportPath(process.env, 'reports/' + name));
   for (const path of paths) rmSync(path, { recursive: true, force: true });
 } else if (command === 'announce' && args.length === 0) {
-  // What the plan job, and the job that cuts the units, give the matrices of gate-run.yml: the numbers of the jobs that
-  // `hosted-gate plan` and `hosted-gate units` wrote. A hint: the judge derives its own. A list can be empty for the
-  // units alone, when the first looks left nothing.
+  // What the plan job, and the job that cuts the units, give the matrices and the judge of gate-run.yml: the numbers of
+  // the jobs that `hosted-gate plan` and `hosted-gate units` wrote. A hint: the judge derives its own.
   const jobs = JSON.parse(readFileSync(gateReportPath(process.env, 'reports/gate-jobs.json'), 'utf8'));
   const lines = Object.entries(jobs).map(([name, list]) => {
-    const numbers = JSON.parse(list);
-    const known = ['suite', 'first', 'lanes', 'units'].includes(name);
-    if (!known || !Array.isArray(numbers) || numbers.length > 256 || numbers.some((n, i) => n !== i + 1))
+    if (!['suite', 'first', 'lanes', 'units'].includes(name) || countedIn(String(list)) === undefined)
       throw new Error('GATE_JOBS_INVALID');
-    if (numbers.length === 0 && name !== 'units') throw new Error('GATE_JOBS_INVALID');
-    return name + '=' + JSON.stringify(numbers) + '\n';
+    return name + '=' + list + '\n';
   });
   appendFileSync(process.env.GITHUB_OUTPUT, lines.join(''));
 } else if (command === 'place' && args.length === 0) {

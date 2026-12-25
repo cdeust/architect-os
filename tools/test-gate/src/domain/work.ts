@@ -53,6 +53,23 @@ export function numbered(count: number): number[] {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
+/** A matrix of GitHub Actions holds at most 256 jobs. */
+const MATRIX_JOBS = 256;
+
+/**
+ * The jobs of one division as every job of a run gives them to another: the numbers of its matrix, `[1,2,3]`. Nothing
+ * else crosses, a count neither.
+ */
+export function listed(jobs: number): string {
+  return JSON.stringify(numbered(jobs));
+}
+
+/** How many jobs `text` lists; undefined when it is not what `listed` writes for the jobs of a matrix. */
+export function countedIn(text: string): number | undefined {
+  const jobs = text.split(',').length;
+  return jobs <= MATRIX_JOBS && text === listed(jobs) ? jobs : undefined;
+}
+
 /** Part `part` of `items` among `parts`: every item is in one part and one only, and neighbours are in different ones. */
 export function partOf<T>(items: readonly T[], part: number, parts: number): T[] {
   return items.filter((_, index) => index % parts === part - 1);

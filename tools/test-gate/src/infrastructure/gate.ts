@@ -8,6 +8,7 @@ import type { StaticSet } from '../domain/run.js';
 import { sealedViolations } from '../domain/sealed.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { evaluate } from '../domain/verdict.js';
+import { countedIn, numbered } from '../domain/work.js';
 import { CONFIG_PATH, jobOf, parseGateBase, parseGateConfig, type GateConfig } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
 import { generateDebt, realignDebt } from './debt.js';
@@ -110,9 +111,10 @@ async function gate(
   const inScope = (uri: string) => matchesAny(uri, job.features);
   const run = (() => {
     if (shards !== undefined) {
-      if (!/^[1-9]\d*$/.test(shards)) return { failure: 'nombre de lots Cucumber invalide' };
-      const reports = Array.from({ length: Number(shards) }, (_, i) =>
-        workspace.read(`reports/cucumber-shards/${i + 1}/cucumber.ndjson`),
+      const jobs = countedIn(shards);
+      if (jobs === undefined) return { failure: 'liste des lots Cucumber invalide' };
+      const reports = numbered(jobs).map((job) =>
+        workspace.read(`reports/cucumber-shards/${job}/cucumber.ndjson`),
       );
       return parseCucumberShards(reports, inScope);
     }

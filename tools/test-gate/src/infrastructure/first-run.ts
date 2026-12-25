@@ -12,7 +12,7 @@ import { literalStrykerPattern } from './stryker-pattern.js';
 // which scenarios run which mutant. It is divided by scenarios among jobs, each run instruments the same files
 // whole, and the parts are joined here. No mutant is run by Stryker: its answer for each is dropped (first-run-plugin.ts).
 
-/** What stryker.config.mjs and the plugin read of one part. */
+/** What first-run.config.mjs and the plugin read of one part. */
 export const FIRST_RUN = 'reports/first-run/part.json';
 /** What the plugin writes of it: how long it took, and each of its scenarios. */
 export const FIRST_RUN_TIMES = 'reports/first-run/times.json';

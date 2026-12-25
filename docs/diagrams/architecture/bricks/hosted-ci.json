@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "Sharded hosted CI",
   "status": "ready",
-  "text": "The gate opens as many jobs as the measured work asks for, and the last one works out the split again, so nothing can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.",
+  "text": "The gate opens as many jobs as the measured work asks for, and the last one works out the split again, so nothing can go missing. Before the verdict, the script of the gate proves the decisions of rattle/, or finds the signed proof of the very same files.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

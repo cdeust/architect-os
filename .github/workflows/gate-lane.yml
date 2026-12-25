@@ -108,7 +108,7 @@ jobs:
           /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b
           node --import tsx tools/test-gate/src/hosted.ts "$AOS_WORK" "$AOS_NUMBER"
           if [ "$AOS_WORK" = first ]; then
-            AOS_FIRST_RUN=1 /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- stryker run
+            /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- stryker run tools/test-gate/first-run.config.mjs
           fi
           git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/$AOS_LEFT/head"
           ADMITTED

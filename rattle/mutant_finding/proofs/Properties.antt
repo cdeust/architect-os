@@ -4,7 +4,7 @@ from Rattle.mutant_finding.specs use
     both, finding, is_detected, is_passing, look, pair_of, rest, speaker, together
 from Rattle.mutant_finding.types use
     Control, Detected, Everything, Finding, First, Look, Nothing, Others, Pair, Passed, Passes, Played,
-    Reached, Recheck, Second, Trial, Unproven, Unread
+    Reached, Recheck, Repeat, Second, Trial, Unproven, Unread
 from Rattle.row_rules.specs use Everywhere, Somewhere
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
@@ -22,6 +22,23 @@ pub detected_is_controlled : (it : Trial)
     → (it.selected ≡ true) × (it.passes ≡ false) × (it.controlled ≡ true) × (it.sound ≡ true)
 detected_is_controlled it is = grind_qf
 
+-- One failure is not enough: whatever else is known, a mutant that is detected failed its scenarios a second time, after
+-- they passed on the original. What a machine did once is never told as the work of the mutant.
+pub detected_failed_twice : (it : Trial)
+    → finding it ≡ Detected
+    → (it.passes ≡ false) × (it.repeated ≡ true) × (it.fails_again ≡ true)
+detected_failed_twice it is = grind_qf
+
+-- And one whose scenarios passed the second time has no verdict: it does not pass either, since they failed once.
+pub once_is_no_verdict : (it : Trial)
+    → it.selected ≡ true
+    → it.passes ≡ false
+    → it.controlled ≡ true
+    → it.repeated ≡ true
+    → it.fails_again ≡ false
+    → finding it ≡ Unproven
+once_is_no_verdict it selected passes controlled repeated again = grind_qf
+
 -- A run that broke, and did not fail, is one that the original does not break either, before it and after it.
 pub broken_is_rechecked : (it : Trial)
     → finding it ≡ Detected
@@ -33,12 +50,13 @@ broken_is_rechecked it is broke = grind_qf
 pub passing_passed : (it : Trial) → finding it ≡ Passes → (it.selected ≡ true) × (it.passes ≡ true)
 passing_passed it is = grind_qf
 
--- Once the original ran twice there is a verdict: nothing more is asked for.
+-- Once the scenarios ran twice on each text there is a verdict: nothing more is asked for.
 pub ends_after_two : (it : Trial)
     → it.controlled ≡ true
+    → it.repeated ≡ true
     → it.rechecked ≡ true
     → (finding it ≡ Passes) ⊎ ((finding it ≡ Detected) ⊎ (finding it ≡ Unproven))
-ends_after_two it controlled rechecked = grind_qf
+ends_after_two it controlled repeated rechecked = grind_qf
 
 -- The first run on a mutant is held to the same: nothing is run next on the word of one that did not play what it was given.
 pub unselected_proves_nothing : (it : Played) → it.selected ≡ false → look it ≡ Unread

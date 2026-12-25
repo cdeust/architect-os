@@ -1,6 +1,6 @@
 Feature: The mutation gate, with the real mutation tool and the real test runner
   The commands of the jobs of .github/workflows/gate-run.yml on a small repository of its own: Stryker plays the first
-  run from stryker.config.mjs of this repository, and cucumber-js plays every scenario of every mutant.
+  run from the configuration of this repository, and cucumber-js plays every scenario of every mutant.
   tools/test-gate/features/hosted-gate.feature covers the same commands at scale, with a model of a suite.
 
   Scenario: a change is judged from its commit to its report

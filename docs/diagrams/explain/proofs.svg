@@ -163,7 +163,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1946)">
 <desc>.github/workflows/gate-proof.yml#proof rattle/weakened rattle/surface.json</desc>
-<g id="card-gate" role="group" aria-label="4. Main proves your change. proof. proves each program with the script and the tools of main, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when the proof succeeded. merge. merges only on a receipt that names the proof. It also weakens the programs on purpose, and refuses to go on if a weakened one still passes.. Stops if a table is not what its program prints.">
+<g id="card-gate" role="group" aria-label="4. Main proves your change. proof. proves each program with the script and the tools of the gate, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when the proof succeeded. merge. merges only on a receipt that names the proof. It also weakens the programs on purpose, and refuses to go on if a weakened one still passes.. Stops if a table is not what its program prints.">
 <rect x="125" y="7" width="574" height="614" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="614" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -177,9 +177,9 @@ label = 19 mono
 <path d="M415 107L426 116L415 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="438" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">proves each program with</text>
 <text x="438" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">the script and the tools of</text>
-<text x="438" y="173" data-type-role="brick-text" font-size="20" fill="#261d17">main, or finds the signed</text>
-<text x="438" y="198" data-type-role="brick-text" font-size="20" fill="#261d17">proof of the very same</text>
-<text x="438" y="223" data-type-role="brick-text" font-size="20" fill="#261d17">files</text>
+<text x="438" y="173" data-type-role="brick-text" font-size="20" fill="#261d17">the gate, or finds the</text>
+<text x="438" y="198" data-type-role="brick-text" font-size="20" fill="#261d17">signed proof of the very</text>
+<text x="438" y="223" data-type-role="brick-text" font-size="20" fill="#261d17">same files</text>
 <text x="146" y="263" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-record</text>
 <path d="M388 256L424 256" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M415 247L426 256L415 265" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

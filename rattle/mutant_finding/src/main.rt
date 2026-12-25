@@ -1,11 +1,11 @@
 //! What the gate concludes of a mutant, decided for every combination of what its runs said.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for a mutant whose
-//! scenarios are divided among any number of jobs: it is detected only by scenarios that pass on the original, it passes
-//! only when each part does, and what could not be proved is never told as either. A run that did not play what it was
-//! given, one cut before it confirmed its selection among them, says nothing for or against. `main` is proved to write
-//! `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output, and
-//! `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
+//! scenarios are divided among any number of jobs: it is detected only by scenarios that failed on it twice and pass on
+//! the original between the two, it passes only when each part does, and what could not be proved is never told as either.
+//! A run that did not play what it was given, one cut before it confirmed its selection among them, says nothing for or
+//! against. `main` is proved to write `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output,
+//! and `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
 
 #![targets("x86_64-linux")]
 
@@ -30,6 +30,8 @@ pub enum Finding {
     Unproven,
     /// The same scenarios, on the original.
     Control,
+    /// The same scenarios on the mutant, a second time.
+    Repeat,
     /// The same scenarios on the original, once more.
     Recheck,
 }
@@ -81,12 +83,16 @@ pub struct Trial {
     passes: bool,
     /// The run on the mutant played the scenarios that it was given.
     selected: bool,
-    /// A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too.
+    /// A step failed in each run on the mutant, by an assertion or a throw: none broke, as a broken machine makes one.
     failed: bool,
     /// The same scenarios ran on the original.
     controlled: bool,
     /// They passed there.
     sound: bool,
+    /// They ran on the mutant a second time, after the original.
+    repeated: bool,
+    /// That run played them too, and they did not all pass.
+    fails_again: bool,
     /// They ran on the original once more, after the mutant.
     rechecked: bool,
     /// They passed there again.
@@ -107,6 +113,12 @@ pub fn finding(it: Trial) -> Finding
         return Finding::Control;
     }
     if !it.sound {
+        return Finding::Unproven;
+    }
+    if !it.repeated {
+        return Finding::Repeat;
+    }
+    if !it.fails_again {
         return Finding::Unproven;
     }
     if it.failed {
@@ -176,6 +188,7 @@ fn finding_name(it: Finding) -> &'static str
         Finding::Detected => "detected",
         Finding::Unproven => "unproven",
         Finding::Control => "control",
+        Finding::Repeat => "repeat",
         Finding::Recheck => "recheck",
     }
 }
@@ -239,7 +252,7 @@ struct FindingTable;
 impl Decision for FindingTable {
     ghost name = { specs.finding_section.name };
     ghost title = { specs.finding_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 9 };
     ghost answer = { specs.finding_answer };
 
     #[total]
@@ -249,12 +262,12 @@ impl Decision for FindingTable {
 
     #[total]
     fn title() -> &'static str {
-        "passes\tselected\tfailed\tcontrolled\tsound\trechecked\tstill_sound\tanswer"
+        "passes\tselected\tfailed\tcontrolled\tsound\trepeated\tfails_again\trechecked\tstill_sound\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        7
+        9
     }
 
     #[total]
@@ -265,8 +278,10 @@ impl Decision for FindingTable {
             failed: cells[2],
             controlled: cells[3],
             sound: cells[4],
-            rechecked: cells[5],
-            still_sound: cells[6],
+            repeated: cells[5],
+            fails_again: cells[6],
+            rechecked: cells[7],
+            still_sound: cells[8],
         }))
     }
 }

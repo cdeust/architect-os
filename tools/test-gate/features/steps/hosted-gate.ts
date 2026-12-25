@@ -228,14 +228,20 @@ Then('the mutants of the change are:', function (table: DataTable) {
   );
 });
 
-Then('every scenario of the suite ran exactly once on that mutant, in {int} jobs', function (jobs: number) {
-  const own = campaign(this);
-  const parts = own.runner.runs.filter(
-    ({ discover, mutated }) => discover && mutated?.path === 'modules/m/src/m.mjs',
-  );
-  assert.equal(parts.length, jobs);
-  assert.deepEqual(parts.flatMap(({ tests }) => tests).sort(), [...own.plan().scenarios].sort());
-});
+Then(
+  'every scenario of the suite ran once on that mutant, in {int} jobs, and {string} once more alone',
+  function (jobs: number, again: string) {
+    const own = campaign(this);
+    const runs = own.runner.runs.filter(({ mutated }) => mutated?.path === 'modules/m/src/m.mjs');
+    const parts = runs.filter(({ tests }) => tests.length > 1);
+    assert.equal(parts.length, jobs);
+    assert.deepEqual(parts.flatMap(({ tests }) => tests).sort(), [...own.plan().scenarios].sort());
+    assert.deepEqual(
+      runs.filter((run) => !parts.includes(run)).map(({ tests }) => tests),
+      [[again]],
+    );
+  },
+);
 
 Then('the lanes left {int} of the {int} mutants to the rest', function (left: number, all: number) {
   const own = campaign(this);

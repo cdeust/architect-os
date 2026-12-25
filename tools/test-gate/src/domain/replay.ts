@@ -7,30 +7,6 @@ import type { ReadFailure } from './violation.js';
 // scenarios pass cleanly on the original, so a broken test command, which fails on the original and the mutant alike,
 // never makes one.
 
-/** A mutant as its inventory gives it: what it replaces in the source, positions from one, the end exclusive. */
-export interface Replacement {
-  readonly start: { readonly line: number; readonly column: number };
-  readonly end: { readonly line: number; readonly column: number };
-  readonly mutatorName: string;
-  readonly replacement: string;
-}
-
-/** Offset in `source` of a position (line and column from one). */
-function offsetOf(source: string, { line, column }: Replacement['start']): number {
-  const lines = source.split('\n');
-  return lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0) + column - 1;
-}
-
-/** The file with the mutant applied: the text between start and end (exclusive) replaced. */
-export function mutatedSource(source: string, mutant: Replacement): string {
-  // Stryker replaces a logical-expression AST node. Preserve its grouping when the gate replaces text.
-  const replacement =
-    mutant.mutatorName === 'LogicalOperator' ? '(' + mutant.replacement + ')' : mutant.replacement;
-  return (
-    source.slice(0, offsetOf(source, mutant.start)) + replacement + source.slice(offsetOf(source, mutant.end))
-  );
-}
-
 /** One run of cucumber-js. */
 export interface RunResult {
   readonly run: CucumberRun | ReadFailure;

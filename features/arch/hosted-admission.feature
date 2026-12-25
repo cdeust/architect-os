@@ -81,6 +81,14 @@ Feature: Hosted runtime admission
       | units announced that skip one                                     |
       | units announced that are no list                                  |
       | more units announced than a matrix holds                          |
+      | an earlier attempt that had one unit more, and its artifact       |
+      | an earlier attempt that had one unit more, whose artifact is gone |
+      | an earlier attempt that had one lane more                         |
+      | an artifact of one lane more, from an earlier attempt             |
+      | an earlier attempt with a unit under a number no plan gives       |
+      | an artifact of one unit more, from this attempt                   |
+      | an artifact of one unit more, from an attempt to come             |
+      | an artifact of a unit, from an earlier attempt, under a number no plan gives |
       | an artifact of a lane outside the plan, without its job           |
       | a job of a lane outside the plan, without its artifact            |
       | a job under a number no plan gives                                |
@@ -144,7 +152,7 @@ Feature: Hosted runtime admission
       | jobs                                | given                               |
       | suite=[1,2], first=[1], lanes=[1,2] | suite=[1,2], first=[1], lanes=[1,2] |
       | units=[1,2,3]                       | units=[1,2,3]                       |
-      | units=[]                            | units=[]                            |
+      | units=[]                            | nothing                             |
       | lanes=[]                            | nothing                             |
       | lanes=[0]                           | nothing                             |
       | lanes=[01]                          | nothing                             |
@@ -153,6 +161,7 @@ Feature: Hosted runtime admission
       | lanes=1                             | nothing                             |
       | lanes=[a]                           | nothing                             |
       | lanes=[1]]                          | nothing                             |
+      | lanes=[1, 2]                        | nothing                             |
       | other=[1]                           | nothing                             |
       |                                     | nothing                             |
 

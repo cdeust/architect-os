@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { provedIn } from '../../packages/sandbox/src/proved-decisions.js';
-import { joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../tools/test-gate/src/domain/finding.js';
-import { Then } from './helpers.js';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import { joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../src/domain/finding.js';
+import { Then } from './repository.js';
 
 type Facts = Readonly<Record<string, boolean>>;
 type Decide = (facts: Facts) => unknown;

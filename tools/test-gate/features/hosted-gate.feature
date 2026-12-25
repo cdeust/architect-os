@@ -18,11 +18,11 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples:
         | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
-        | 20      | 1000      | 1     | 1     | 1     | 1    | 125     | 8.7     |
-        | 20      | 16000     | 8     | 8     | 1     | 1    | 231     | 10.6    |
-        | 1000    | 16000     | 8     | 8     | 40    | 1    | 231     | 16.0    |
-        | 1668    | 16000     | 8     | 8     | 60    | 1    | 231     | 21.4    |
-        | 1000    | 40000     | 18    | 18    | 40    | 1    | 256     | 22.1    |
+        | 20      | 1000      | 1     | 1     | 1     | 1    | 129     | 8.8     |
+        | 20      | 16000     | 8     | 8     | 1     | 1    | 231     | 10.7    |
+        | 1000    | 16000     | 8     | 8     | 40    | 1    | 231     | 16.2    |
+        | 1668    | 16000     | 8     | 8     | 60    | 1    | 231     | 21.7    |
+        | 1000    | 40000     | 18    | 18    | 40    | 1    | 256     | 22.3    |
 
     Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
       Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
@@ -35,8 +35,8 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
     Scenario: a mutant at load that the last of 20,000 scenarios alone sees
       Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
       When every job of the hosted gate runs
-      Then every scenario of the suite ran exactly once on that mutant, in 10 jobs
-      And the longest job works 257 s, and the whole run lasts 14.7 minutes with 20 jobs at once
+      Then every scenario of the suite ran once on that mutant, in 10 jobs, and "features/f200.feature:102" once more alone
+      And the longest job works 261 s, and the whole run lasts 14.9 minutes with 20 jobs at once
       And the mutants of the change are:
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |

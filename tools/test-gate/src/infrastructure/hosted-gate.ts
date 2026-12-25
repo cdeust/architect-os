@@ -1,5 +1,5 @@
 import type { Finding } from '../domain/finding.js';
-import { numbered } from '../domain/work.js';
+import { listed, numbered } from '../domain/work.js';
 import { evidenceText, FIRST_RUN, firstRunText, joinFirstRun, knownFrom, type Known } from './first-run.js';
 import { planText, type NamedPlan } from './gate-plan.js';
 import {
@@ -37,8 +37,6 @@ export const ANNOUNCEMENT = 'reports/gate-jobs.json';
 const firstOf = (part: number) => `reports/first-runs/${part}`;
 const laneOf = (lane: number) => `reports/lanes/${lane}`;
 const unitOf = (unit: number) => `reports/units/${unit}`;
-
-const listed = (jobs: number) => JSON.stringify(numbered(jobs));
 
 /** The commands that take the number of a job, and the ones that take none. */
 const NUMBERED: readonly (string | undefined)[] = ['first', 'lane', 'unit'];
@@ -114,7 +112,7 @@ async function planCommand(checkout: Checkout): Promise<number> {
   return 0;
 }
 
-/** The part `part` of the first run, for stryker.config.mjs. */
+/** The part `part` of the first run, for first-run.config.mjs. */
 function firstCommand({ job, policy }: Checkout, { plan }: NamedPlan, part: number): number {
   if (part > plan.jobs.first) throw new Error(`premier run : lot ${part} sur ${plan.jobs.first}`);
   job.workspace.write(FIRST_RUN, firstRunText(plan, part, policy));

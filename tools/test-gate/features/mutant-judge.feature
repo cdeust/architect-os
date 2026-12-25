@@ -1,4 +1,4 @@
-Feature: How the gate judges one mutant: its scenarios on its text, then on the original
+Feature: How the gate judges one mutant: its scenarios on its text, on the original, then on its text again
   tools/test-gate/src/infrastructure/mutant-judge.ts and src/domain/replay.ts. A run is written `timeout`, `unreadable`,
   `hook <STATUS>`, `selection`, or its scenarios separated by ` | `, each one the statuses of its steps, prefixed by
   `2 attempts: ` when it ran twice; `then badExit` and `then no end` say how the run itself ended.
@@ -41,7 +41,9 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
         | PASSED, then no end   | 1 | broken : rapport Cucumber sans fin de run        |
         | PASSED, then badExit  | 1 | broken : Cucumber a échoué sans step en échec    |
 
-  Rule: a mutant is judged by the fewest runs that prove it, each bounded by what its scenarios last on the original
+  Rule: a mutant is detected by scenarios that failed on it twice, and that pass on the original between the two
+
+    Each run is bounded by what its scenarios last on the original.
 
     Scenario: every scenario passes on the mutant, and the original has nothing to add
       When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
@@ -51,26 +53,50 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
 
     Scenario: the scenario the look stopped at is run alone, on the original then on the mutant
       When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
-        | run          | on       | scenarios  | limit | answers          | ms   | stops at |
-        | look         | mutant   | s1, s2, s3 | 10900 | PASSED \| FAILED | 50   | s2       |
-        | control      | original | s2         | 10900 | PASSED           | 40.1 |          |
-        | confirmation | mutant   | s2         | 10121 | FAILED           | 30   |          |
+        | run     | on       | scenarios  | limit | answers          | ms   | stops at |
+        | look    | mutant   | s1, s2, s3 | 10900 | PASSED \| FAILED | 50   | s2       |
+        | control | original | s2         | 10900 | PASSED           | 40.1 |          |
+        | again   | mutant   | s2         | 10121 | FAILED           | 30   | s2       |
       Then its finding is "Killed by s2"
 
-    Scenario: a mutant with one scenario has already been run on it alone
+    Scenario: a mutant with one scenario is run on it twice as well
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
         | run     | on       | scenarios | limit | answers | ms | stops at |
         | look    | mutant   | s1        | 10300 | FAILED  | 50 | s1       |
         | control | original | s1        | 10300 | PASSED  | 40 |          |
+        | again   | mutant   | s1        | 10120 | FAILED  | 30 | s1       |
       Then its finding is "Killed by s1"
+
+    Scenario: a second run is never given more time than the first
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers | ms   | stops at |
+        | look    | mutant   | s1        | 10300 | FAILED  | 50   | s1       |
+        | control | original | s1        | 10300 | PASSED  | 9000 |          |
+        | again   | mutant   | s1        | 10300 | FAILED  | 30   | s1       |
+      Then its finding is "Killed by s1"
+
+    Scenario Outline: a mutant whose one scenario "<once>" once, and passed the next time, has no verdict
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers | ms | stops at |
+        | look    | mutant   | s1        | 10300 | <once>  | 50 | <at>     |
+        | control | original | s1        | 10300 | PASSED  | 40 |          |
+        | again   | mutant   | s1        | 10120 | PASSED  | 30 |          |
+      Then its finding is "unproven : second passage sur le mutant : aucun échec"
+
+      Examples:
+        | once       | at |
+        | FAILED     | s1 |
+        | timeout    |    |
+        | unreadable |    |
 
     Scenario: a scenario that fails only after those before it needs the whole part on the original
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers          | ms | stops at |
-        | look         | mutant   | s1, s2    | 10600 | PASSED \| FAILED | 50 | s2       |
-        | control      | original | s2        | 10600 | PASSED           | 40 |          |
-        | confirmation | mutant   | s2        | 10120 | PASSED           | 40 |          |
-        | control      | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |          |
+        | run     | on       | scenarios | limit | answers          | ms | stops at |
+        | look    | mutant   | s1, s2    | 10600 | PASSED \| FAILED | 50 | s2       |
+        | control | original | s2        | 10600 | PASSED           | 40 |          |
+        | again   | mutant   | s2        | 10120 | PASSED           | 40 |          |
+        | control | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |          |
+        | again   | mutant   | s1, s2    | 10180 | PASSED \| FAILED | 50 | s2       |
       Then its finding is "Killed by s2"
 
     Scenario: a scenario that cannot pass alone needs the whole part on the original
@@ -79,7 +105,18 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
         | look    | mutant   | s1, s2    | 10600 | PASSED \| FAILED | 50 | s2       |
         | control | original | s2        | 10600 | FAILED           | 40 |          |
         | control | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |          |
-      Then its finding is "Killed by s2"
+        | again   | mutant   | s1, s2    | 10180 | FAILED           | 50 | s1       |
+      Then its finding is "Killed by s1"
+
+    Scenario: a whole part that failed once, and passed the next time, has no verdict
+      When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
+        | run     | on       | scenarios  | limit | answers                    | ms | stops at |
+        | look    | mutant   | s1, s2, s3 | 10900 | PASSED \| FAILED           | 50 | s2       |
+        | control | original | s2         | 10900 | PASSED                     | 40 |          |
+        | again   | mutant   | s2         | 10120 | PASSED                     | 40 |          |
+        | control | original | s1, s2, s3 | 10900 | PASSED \| PASSED \| PASSED | 90 |          |
+        | again   | mutant   | s1, s2, s3 | 10270 | PASSED \| PASSED \| PASSED | 90 |          |
+      Then its finding is "unproven : second passage sur le mutant : aucun échec"
 
     Scenario: scenarios that fail on the original too prove nothing of the mutant
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
@@ -89,44 +126,50 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
         | control | original | s1, s2    | 10600 | PASSED \| FAILED | 60 |          |
       Then its finding is "unproven : témoin : p2 : FAILED"
 
-    Scenario: a look that stopped before its end, whose scenario alone shows nothing, is held against two whole controls
-      When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
-        | run          | on       | scenarios  | limit | answers                    | ms | stops at |
-        | look         | mutant   | s1, s2, s3 | 10900 | PASSED \| FAILED           | 50 | s2       |
-        | control      | original | s2         | 10900 | PASSED                     | 40 |          |
-        | confirmation | mutant   | s2         | 10120 | PASSED                     | 40 |          |
-        | control      | original | s1, s2, s3 | 10900 | PASSED \| PASSED \| PASSED | 90 |          |
-        | recheck      | original | s1, s2, s3 | 10900 | PASSED \| PASSED \| PASSED | 90 |          |
-      Then its finding is "Killed by s2"
-
-  Rule: a run that broke detects a mutant only when the original passes before it and after it
+  Rule: a run that broke detects a mutant only when the original passes once more after it
 
     Scenario: a mutant that never ends is stopped, and the scenario it was in says so alone
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers | ms    | last |
-        | look         | mutant   | s1, s2    | 10600 | timeout | 10600 | s2   |
-        | control      | original | s2        | 10600 | PASSED  | 40    |      |
-        | confirmation | mutant   | s2        | 10120 | timeout | 10120 | s2   |
-        | recheck      | original | s2        | 10600 | PASSED  | 40    |      |
+        | run     | on       | scenarios | limit | answers | ms    | last |
+        | look    | mutant   | s1, s2    | 10600 | timeout | 10600 | s2   |
+        | control | original | s2        | 10600 | PASSED  | 40    |      |
+        | again   | mutant   | s2        | 10120 | timeout | 10120 | s2   |
+        | recheck | original | s2        | 10600 | PASSED  | 40    |      |
       Then its finding is "Timeout by s2"
 
     Scenario: a run that broke before any scenario is tried on the first
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers    | ms |
-        | look         | mutant   | s1, s2    | 10600 | unreadable | 50 |
-        | control      | original | s1        | 10600 | PASSED     | 40 |
-        | confirmation | mutant   | s1        | 10120 | unreadable | 50 |
-        | recheck      | original | s1        | 10600 | PASSED     | 40 |
+        | run     | on       | scenarios | limit | answers    | ms |
+        | look    | mutant   | s1, s2    | 10600 | unreadable | 50 |
+        | control | original | s1        | 10600 | PASSED     | 40 |
+        | again   | mutant   | s1        | 10120 | unreadable | 50 |
+        | recheck | original | s1        | 10600 | PASSED     | 40 |
       Then its finding is "RuntimeError by s1"
+
+    Scenario Outline: one run that broke is enough to ask for the original once more: <first>, then <second>
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers  | ms | stops at    |
+        | look    | mutant   | s1        | 10300 | <first>  | 50 | <first at>  |
+        | control | original | s1        | 10300 | PASSED   | 40 |             |
+        | again   | mutant   | s1        | 10120 | <second> | 30 | <second at> |
+        | recheck | original | s1        | 10300 | PASSED   | 40 |             |
+      Then its finding is "<finding>"
+
+      Examples:
+        | first      | first at | second     | second at | finding            |
+        | FAILED     | s1       | unreadable |           | RuntimeError by s1 |
+        | unreadable |          | FAILED     | s1        | Killed by s1       |
+        | FAILED     | s1       | timeout    |           | Timeout by s1      |
 
     Scenario: a run that breaks with all the scenarios and with none alone names no scenario
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers          | ms |
-        | look         | mutant   | s1, s2    | 10600 | hook FAILED      | 50 |
-        | control      | original | s1        | 10600 | PASSED           | 40 |
-        | confirmation | mutant   | s1        | 10120 | PASSED           | 40 |
-        | control      | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |
-        | recheck      | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |
+        | run     | on       | scenarios | limit | answers          | ms |
+        | look    | mutant   | s1, s2    | 10600 | hook FAILED      | 50 |
+        | control | original | s1        | 10600 | PASSED           | 40 |
+        | again   | mutant   | s1        | 10120 | PASSED           | 40 |
+        | control | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |
+        | again   | mutant   | s1, s2    | 10180 | hook FAILED      | 50 |
+        | recheck | original | s1, s2    | 10600 | PASSED \| PASSED | 60 |
       Then its finding is "RuntimeError"
 
     Scenario: a machine that broke meanwhile proves nothing of the mutant
@@ -134,22 +177,30 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
         | run     | on       | scenarios | limit | answers    | ms |
         | look    | mutant   | s1        | 10300 | unreadable | 50 |
         | control | original | s1        | 10300 | PASSED     | 40 |
+        | again   | mutant   | s1        | 10120 | unreadable | 50 |
         | recheck | original | s1        | 10300 | unreadable | 40 |
       Then its finding is "unproven : témoin après coup : illisible"
 
     Scenario: a run cut before it confirmed its selection says nothing of the mutant, whichever run it is
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers          | ms    | last |
-        | look         | mutant   | s1, s2    | 10600 | timeout          | 10600 | s2   |
-        | control      | original | s2        | 10600 | PASSED           | 40    |      |
-        | confirmation | mutant   | s2        | 10120 | cut at its start | 50    |      |
-        | control      | original | s1, s2    | 10600 | PASSED \| PASSED | 60    |      |
-        | recheck      | original | s1, s2    | 10600 | PASSED \| PASSED | 60    |      |
+        | run     | on       | scenarios | limit | answers          | ms    | last |
+        | look    | mutant   | s1, s2    | 10600 | timeout          | 10600 | s2   |
+        | control | original | s2        | 10600 | PASSED           | 40    |      |
+        | again   | mutant   | s2        | 10120 | cut at its start | 50    |      |
+        | control | original | s1, s2    | 10600 | PASSED \| PASSED | 60    |      |
+        | again   | mutant   | s1, s2    | 10180 | timeout          | 10180 | s2   |
+        | recheck | original | s1, s2    | 10600 | PASSED \| PASSED | 60    |      |
       Then its finding is "Timeout"
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
         | run  | on     | scenarios | limit | answers          | ms |
         | look | mutant | s1        | 10300 | cut at its start | 50 |
       Then its finding is "unproven : run coupé avant d’avoir confirmé sa sélection : il ne dit rien du mutant"
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers          | ms | stops at |
+        | look    | mutant   | s1        | 10300 | FAILED           | 50 | s1       |
+        | control | original | s1        | 10300 | PASSED           | 40 |          |
+        | again   | mutant   | s1        | 10120 | cut at its start | 50 |          |
+      Then its finding is "unproven : second passage sur le mutant : run coupé avant d’avoir confirmé sa sélection : il ne dit rien du mutant"
 
     Scenario: an original cut before it confirmed its selection shows nothing against the mutant
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
@@ -192,15 +243,15 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
 
     Scenario: the second mutant asks nothing of the original again
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers | ms | stops at |
-        | look         | mutant   | s1, s2    | 10600 | FAILED  | 50 | s1       |
-        | control      | original | s1        | 10600 | PASSED  | 40 |          |
-        | confirmation | mutant   | s1        | 10120 | FAILED  | 30 |          |
+        | run     | on       | scenarios | limit | answers | ms | stops at |
+        | look    | mutant   | s1, s2    | 10600 | FAILED  | 50 | s1       |
+        | control | original | s1        | 10600 | PASSED  | 40 |          |
+        | again   | mutant   | s1        | 10120 | FAILED  | 30 | s1       |
       Then its finding is "Killed by s1"
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
-        | run          | on       | scenarios | limit | answers | ms | stops at |
-        | look         | mutant   | s1, s2    | 10600 | FAILED  | 50 | s1       |
-        | confirmation | mutant   | s1        | 10120 | FAILED  | 30 |          |
+        | run   | on     | scenarios | limit | answers | ms | stops at |
+        | look  | mutant | s1, s2    | 10600 | FAILED  | 50 | s1       |
+        | again | mutant | s1        | 10120 | FAILED  | 30 | s1       |
       Then its finding is "Killed by s1"
 
   Rule: the tree holds a mutant for the time of its run and no longer
@@ -218,17 +269,44 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
       Then the judge throws "GATE_ACTIVE_LEASE_REQUIRED"
       And the file of the mutant holds its original text
 
-  Rule: the text of a mutant is the one its inventory gives, in the place of the expression it replaces
+  Rule: the text of a mutant is the program that has its new node in the place of the old one
 
-    Scenario Outline: <replaced> of `<source>`
-      Then "<source>" with <replaced> replaced by "<replacement>" as "<mutator>" reads "<mutated>"
+    Scenario Outline: the new node keeps its place as it is printed: <replaced> of `<source>`
+      Then the mutant of "<file>" whose <replaced> in "<source>" becomes "<replacement>" reads "<mutated>"
 
       Examples:
-        | source                  | replaced     | replacement    | mutator         | mutated                     |
-        | left && middle && right | 1:1 to 1:15  | left \|\| middle | LogicalOperator | (left \|\| middle) && right |
-        | a + b                   | 1:1 to 1:6   | a - b          | ArithmeticOperator | a - b                    |
-        | one\ntwo(1)\nthree      | 2:5 to 2:6   | 2              | NumericLiteral  | one\ntwo(2)\nthree          |
-        | if (a) {\n  b();\n}\n   | 1:8 to 3:2   | {}             | BlockStatement  | if (a) {}\n                 |
+        | file  | source                                    | replaced     | replacement | mutated                                     |
+        | a.ts  | export const s: number = a + b;           | 1:26 to 1:31 | a - b       | export const s: number = a - b;             |
+        | a.ts  | one;\ntwo(1);\nthree;                     | 2:5 to 2:6   | 2           | one;\ntwo(2);\nthree;                       |
+        | a.ts  | if (a) {\n  b();\n}\n                     | 1:8 to 3:2   | {}          | if (a) {}\n                                 |
+        | a.ts  | for (;;) {\n  b();\n}                     | 1:1 to 3:2   | for (; false;) {\n  b();\n} | for (; false;) {\n  b();\n} |
+        | a.ts  | switch (a) {\n  case 1:\n    b();\n}     | 2:3 to 3:9   | case 1:     | switch (a) {\n  case 1:\n}                  |
+        | a.ts  | a?.b.trim().c;                            | 1:1 to 1:12  | a?.b        | a?.b.c;                                     |
+        | a.mjs | a<b>(c);                                  | 1:1 to 1:4   | a<d         | a<d>(c);                                    |
+
+    Scenario Outline: what stands around it would take a part of it, or refuse it: <replaced> of `<source>`
+      Then the mutant of "<file>" whose <replaced> in "<source>" becomes "<replacement>" reads "<mutated>"
+
+      Examples:
+        | file | source                                            | replaced     | replacement      | mutated                                  |
+        | a.ts | left && middle && right;                          | 1:1 to 1:15  | left \|\| middle | (left \|\| middle) && right;             |
+        | a.ts | (given ?? '').trim() \|\| '5432';                 | 1:1 to 1:21  | given ?? ''      | (given ?? '') \|\| '5432';               |
+        | a.ts | (await list()).filter(Boolean).sort();            | 1:1 to 1:31  | await list()     | (await list()).sort();                   |
+        | a.ts | !(a \|\| b) && c;                                 | 1:1 to 1:10  | a \|\| b         | (a \|\| b) && c;                         |
+        | a.ts | (a - b).valueOf() * c;                            | 1:1 to 1:18  | a - b            | (a - b) * c;                             |
+
+    Scenario Outline: a comment printed with the new node is no part of it: `<replacement>`
+      Then the mutant of "a.ts" whose <replaced> in "<source>" becomes "<replacement>" reads "<mutated>"
+
+      Examples:
+        | source                         | replaced    | replacement       | mutated                          |
+        | if (\n  // why\n  a === b) c(); | 3:3 to 3:10 | // why\na !== b   | if (\n  // why\n  // why\na !== b) c(); |
+        | (/* why */a).b().c;            | 1:1 to 1:17 | /* why */a        | /* why */a.c;                    |
+        | a // why\n  .b()\n  .c;        | 1:1 to 2:7  | a // why          | a // why\n  .c;                  |
+        | a // why\n  .b().c;            | 1:1 to 2:7  | a // why          | (a // why\n).c;                  |
+
+    Scenario: a new node that stands nowhere has no text
+      Then the mutant of "a.ts" whose 1:1 to 1:6 in "a + b;" becomes "case 1:" is refused with "mutant sans texte : a.ts:1:1 case 1:"
 
   Rule: a mutant is judged on the real suite of a repository, by cucumber-js
 

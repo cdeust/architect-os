@@ -491,13 +491,13 @@ const DIVISIONS: Record<string, { variable: string; list: string; called?: Recor
       work: 'lane',
       given: HANDED.slice(0, 2).join(','),
       left: 'lanes/${{ matrix.lane }}',
-      minutes: 30,
+      minutes: 35,
     },
   },
   'gate-linux-unit': {
     variable: 'unit',
     list: output('gate-linux-units', 'units'),
-    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 45 },
+    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 60 },
   },
 };
 /** The limits of the jobs of gate-run.yml, in minutes, whose source is `jobLimits` of tools/test-gate/hosted-work.json. */
@@ -947,7 +947,7 @@ export function assertGateLane(text: string): void {
         `${guarded} candidate npm exec --no -- tsc -b`,
         'node --import tsx tools/test-gate/src/hosted.ts "$AOS_WORK" "$AOS_NUMBER"',
         'if [ "$AOS_WORK" = first ]; then',
-        `  AOS_FIRST_RUN=1 ${guarded} candidate npm exec --no -- stryker run`,
+        `  ${guarded} candidate npm exec --no -- stryker run tools/test-gate/first-run.config.mjs`,
         'fi',
         'git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/$AOS_LEFT/head"',
         'ADMITTED',
@@ -1372,7 +1372,7 @@ const DIVISION_FAULTS: Edit[] = [
     /^the job gate-linux-plan has a condition$/,
   ],
   [
-    '      minutes: 45\n',
+    '      minutes: 60\n',
     '      minutes: 360\n',
     /^the job gate-linux-unit does not give gate-lane.yml its part$/,
   ],
@@ -2053,8 +2053,7 @@ function assertHostedAdmission(source: string, file: string): void {
         );
       const lock = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec ';
       const invocation = cmd.slice(entry.length);
-      const candidate =
-        isGate && (invocation.includes('bash -e -o pipefail') || invocation.endsWith('npx stryker run'));
+      const candidate = isGate && invocation.includes('bash -e -o pipefail');
       if (candidate) assert.ok(invocation.startsWith(lock), cmd);
       const guard = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate ';
       let payload = candidate ? invocation.slice(lock.length) : invocation;
@@ -2139,7 +2138,7 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
   assert.throws(() => assertHostedAdmission(stringify(doc), path.split('/').at(-1) ?? ''));
 });
 
-// Stryker loads helpers from the build (stryker.config.mjs): a job that runs it builds first.
+// Stryker loads helpers from the build (tools/test-gate/first-run.config.mjs): a job that runs it builds first.
 function assertBuildBeforeStryker(source: string): void {
   let runs = 0;
   for (const [id, job] of Object.entries(workflow(source).jobs)) {

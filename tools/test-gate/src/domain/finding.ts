@@ -10,9 +10,9 @@ export type Detection = 'Killed' | 'Timeout' | 'RuntimeError';
 export type Finding =
   /** Every scenario of the part passed on the mutant. */
   | { readonly outcome: 'passes' }
-  /** The scenarios `by` pass on the original and not on the mutant. */
+  /** The scenarios `by` pass on the original, and failed on the mutant before that and after it. */
   | { readonly outcome: 'detected'; readonly how: Detection; readonly by: readonly string[] }
-  /** Something failed, and nothing shows that the mutant is the cause; or its run never played its scenarios. */
+  /** Something failed, and nothing shows that the mutant is the cause; or a run never played its scenarios. */
   | { readonly outcome: 'unproven'; readonly why: string };
 
 /** What the first run of some scenarios on a mutant tells: they pass, or what is run next to know why not. */
@@ -40,12 +40,16 @@ export interface TrialFacts {
   readonly passes: boolean;
   /** cucumber-js ran the scenarios it was given on the mutant. */
   readonly selected: boolean;
-  /** A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too. */
+  /** A step failed in each run on the mutant, by an assertion or a throw: none broke, as a broken machine makes one. */
   readonly failed: boolean;
   /** The same scenarios ran on the original. */
   readonly controlled?: boolean;
   /** They passed there. */
   readonly sound?: boolean;
+  /** They ran on the mutant a second time, after the original. */
+  readonly repeated?: boolean;
+  /** cucumber-js ran the scenarios it was given there too, and they did not all pass. */
+  readonly failsAgain?: boolean;
   /** They ran on the original once more, after the mutant. */
   readonly rechecked?: boolean;
   /** They passed there again. */
@@ -61,12 +65,24 @@ export function trialAnswer(
     failed,
     controlled = false,
     sound = false,
+    repeated = false,
+    failsAgain = false,
     rechecked = false,
     stillSound = false,
   }: TrialFacts,
 ) {
-  const facts = { passes, selected, failed, controlled, sound, rechecked, stillSound };
-  return decide('finding', facts) as Finding['outcome'] | 'control' | 'recheck';
+  const facts = {
+    passes,
+    selected,
+    failed,
+    controlled,
+    sound,
+    repeated,
+    failsAgain,
+    rechecked,
+    stillSound,
+  };
+  return decide('finding', facts) as Finding['outcome'] | 'control' | 'repeat' | 'recheck';
 }
 
 /**

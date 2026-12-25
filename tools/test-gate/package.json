@@ -14,6 +14,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@babel/parser": "8.0.10",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/instrumenter": "10.1.1"
   }

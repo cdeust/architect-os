@@ -45,7 +45,7 @@ fi
 if [ "$job" = linux ] && node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.env.ARCHITECT_OS_RUN_DIR + "/reports/gate-plan.json","utf8")).mutate.length > 0 ? 0 : 1)'; then
   started=$(date +%s)
   $gate first-run || exit 1
-  AOS_FIRST_RUN=1 candidate stryker run || exit $?
+  candidate stryker run tools/test-gate/first-run.config.mjs || exit $?
   echo "first run: $(($(date +%s) - started)) s"
   started=$(date +%s)
   $gate mutants || exit 1

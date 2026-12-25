@@ -354,7 +354,7 @@ jobs:
       number: ${{ matrix.lane }}
       given: ${{ needs.gate-linux-plan.outputs.artifact }},${{ needs.gate-linux-evidence.outputs.artifact }}
       left: lanes/${{ matrix.lane }}
-      minutes: 30
+      minutes: 35
 
   # What the looks left is cut into units of a bounded duration, one mutant being divided between jobs when its scenarios
   # fill more than one.
@@ -484,7 +484,7 @@ jobs:
       number: ${{ matrix.unit }}
       given: ${{ needs.gate-linux-plan.outputs.artifact }},${{ needs.gate-linux-evidence.outputs.artifact }},${{ needs.gate-linux-units.outputs.artifact }}
       left: units/${{ matrix.unit }}
-      minutes: 45
+      minutes: 60
 
   # The programs of rattle/ are proved beside the suite, and their tables compared with the committed ones that the hosts
   # read (docs/design/journal/430.md).
