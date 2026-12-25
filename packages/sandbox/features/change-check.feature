@@ -8,7 +8,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
   nothing for a reason that is not the change's: a builder repairs what is refused, and nobody but a person the rest.
 
   Git, the compiler and Cucumber are the installed ones. The sandbox and the entry of this repository are played by
-  features/integration/change-check.feature.
+  features/sandbox/change-check.feature.
 
   Background:
     Given a project of one package, whose answer is 41
@@ -91,6 +91,20 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
         Passes:
             "features/answer.feature" line 2 "it is the one of the copy"
+        """
+
+    # expected because: a check of this repository plays the scenarios of this program too, in a copy a check made
+    Scenario: the launcher is itself a copy a check made, where each package is a link
+      Given the packages of the launcher are links, as in a copy a check made
+      And its starting commit holds "packages/core/package.json":
+        """
+        { "name": "@architect-os/contracts", "type": "module", "exports": "./dist/index.js" }
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "compile" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        The change compiles.
         """
 
     Scenario: the git of a check is the one its PATH names first
@@ -178,6 +192,31 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         | facts that are not those of one | compile | no facts | is not valid JSON    |
         | those of a check nobody wrote   | another | {}       | is not a function    |
 
+    Scenario: the entry of the checks, a program of its own, gives the page and the code
+      When the step of the project sets the answer to 42
+      And the host starts the entry of the checks from a launcher that is whole
+      Then the entry exits with 0 and prints first:
+        """
+        The change compiles.
+        tsc -b: exit 0.
+        """
+
+    # expected because: Node ends with 1 a program that throws, and 1 says that the change is refused
+    Scenario Outline: an entry that cannot start the check, since <what>, refuses nothing
+      When the step of the project sets the answer to 42
+      And the host starts the entry of the checks from a launcher <damaged>
+      Then the entry exits with 75 and prints first:
+        """
+        Not established: the check could not be played.
+        """
+      And the entry says "<said>"
+
+      Examples:
+        | what                                   | damaged                                   | said                |
+        | its program is not there               | whose program is not there                | Cannot find module  |
+        | its program is cut                     | whose program is cut                      | SyntaxError         |
+        | the facts of the host are not readable | that is whole, on an input it cannot read | EISDIR              |
+
     Scenario: a package the change names, and that is not there, is a fault of the change
       When the step of the project writes "package.json":
         """
@@ -190,7 +229,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         1 files differ between the starting commit <start> and the tree <tree>, which this pass commits.
         The packages are those the launcher installed.
         What is wrong:
-            | ENOENT: no such file or directory, open 'packages/other/package.json'
+            | ENOENT: no such file or directory, open '<copy>/packages/other/package.json'
         """
 
     Scenario: a package.json the change does not touch, and that cannot be read, is no fault of the change
@@ -1167,6 +1206,23 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             "packages/core/features/index.feature" line 4 "it always did"
         """
 
+    # expected because: what fails without the change says nothing of it, whatever it does a second time with it
+    Scenario: only what passes on the starting commit is played a second time with the change
+      Given its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: near the file
+          Scenario: it is 40
+            Then the answer is 40
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Fail without the change too:
+            "packages/core/features/index.feature" line 2 "it is 40"
+        """
+      And the check of the project started the runner 2 times
+
     Scenario: steps the change breaks refuse it, though it adds no scenario
       When the step of the project writes "packages/core/features/steps/more.mjs":
         """
@@ -1351,9 +1407,9 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             "packages/core/features/index.feature" line 2 "it depends"
         """
 
-    Scenario Outline: when the time goes <when>, a failure is said and not settled
+    Scenario: when the time goes before the starting commit is played, a failure is said and not settled
       When the step of the project sets the answer to 42
-      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the <call>. time
+      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the 2. time
       Then the check of the project exits with 0 and prints, among its lines and in this order:
         """
         Nothing that was played refuses the change.
@@ -1364,17 +1420,25 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             "packages/core/features/index.feature" line 4 "it is 40"
         """
 
-      Examples:
-        | when                                       | call |
-        | before the file is played again            | 2    |
-        | before it is played on the starting commit | 3    |
+    Scenario: when the time goes before the file is played again, only what fails without the change too is settled
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the 3. time
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Nothing that was played refuses the change.
+        Scenarios the starting commit already has: 2 pass, 0 fail with the change alone, 1 fail without it too, 1 not settled, 0 not played.
+        Not settled: "packages/core/features/index.feature" line 2 "it is 41"
+            | the answer is 42
+        Fail without the change too:
+            "packages/core/features/index.feature" line 4 "it is 40"
+        """
 
     Scenario: steps that do not load, and no time to play the starting commit
       When the step of the project writes "packages/core/features/steps/more.mjs":
         """
         throw Object.assign(new Error('no'), { stack: 'these steps do not load' });
         """
-      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the 3. time
+      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the 2. time
       Then the check of the project exits with 0 and prints, among its lines and in this order:
         """
         Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 0 fail without it too, 4 not settled, 0 not played.
@@ -2006,5 +2070,58 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
       Then the check of the project exits with 1 and prints, among its lines and in this order:
         """
         Does not pass: "features/bad.feature" line 2 "it fails"
-            | Error in features
+            | Error in <copy>/features
+        """
+
+    # expected because: a value that is the folder of the copy has to be read as it is, next to the one it was compared to
+    Scenario: the folder of the copy is said by a mark, where a value is that folder alone
+      When the step of the project writes "features/bad.feature":
+        """
+        Feature: bad
+          Scenario: it fails
+            Given a step that fails with its folder alone
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Does not pass: "features/bad.feature" line 2 "it fails"
+            | the folder is <copy>
+        """
+
+    # expected because: the reviews look for the scenario of the change, and the old failures say nothing of it
+    Scenario: the scenario the change adds is named, however many fail without the change too
+      Given its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: near the file
+          Scenario Outline: the case <case> fails without the change
+            Then the answer is <case>
+            Examples:
+              | case |
+              | 11   |
+              | 12   |
+              | 13   |
+              | 14   |
+              | 15   |
+              | 16   |
+              | 17   |
+              | 18   |
+              | 19   |
+        """
+      When the step of the project sets the answer to 42
+      And the step of the project writes "features/good.feature":
+        """
+        Feature: good
+          Scenario: it is 42
+            Then the answer is 42
+        """
+      And the host keeps 1200 bytes of the output of the check
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 1 pass, 0 do not, 0 not played.
+        Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 9 fail without it too, 0 not settled, 0 not played.
+        Fail without the change too:
+            and 4 more, not named here
+        Passes:
+            "features/good.feature" line 2 "it is 42"
         """

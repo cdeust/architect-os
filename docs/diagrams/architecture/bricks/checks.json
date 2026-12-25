@@ -12,7 +12,7 @@
     "packages/sandbox/features/step-checks.feature",
     "packages/sandbox/features/pass-end.feature",
     "packages/sandbox/features/change-check.feature",
-    "features/integration/change-check.feature",
+    "features/sandbox/change-check.feature",
     "features/sandbox/checker.feature"
   ],
   "beyond": {

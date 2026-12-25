@@ -52,7 +52,7 @@ export function renderChange({ start, files, pass, checked }: ReviewedChange): s
         ]),
     'What this session can do: it reads the worktree and cannot write in it. The folder `$TMPDIR` is its own and is removed with it: the worktree can be copied there with the packages installed in it, and the copy changed, compiled and run. Changing that copy edits nothing of the change, and nothing of it is delivered.',
     '',
-    'What it cannot do: its commands reach no network, and the host gives them none of its own settings. A script of the repository that asks for one can fail for that reason: call the tool it starts. A program that listens on a port, opens a Unix socket, or starts a sandbox or a database can fail here for that reason alone: its failure says nothing of the change.',
+    'What it cannot do: its commands reach no network, and the host gives them none of its own settings. A script of the repository that asks for one can fail for that reason: the tool it starts, called directly, establishes what the script would. A program that listens on a port, opens a Unix socket, or starts a sandbox or a database can fail here for that reason alone: its failure says nothing of the change.',
     '',
   ].join('\n');
 }

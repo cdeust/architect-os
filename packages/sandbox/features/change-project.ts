@@ -44,6 +44,7 @@ Given('the table', (_table) => {});
 Given('a step that skips itself', () => 'skipped');
 Given('a step that fails with', (text) => fail(text));
 Given('a step that fails in its folder', () => fail('Error in ' + process.cwd() + '/features'));
+Given('a step that fails with its folder alone', () => fail('the folder is ' + process.cwd()));
 Given('a step that fails the first time', () => { if (isFirst()) fail('the first time'); });
 Given('a runner that has nothing to read', () => fstatSync(0).isCharacterDevice() || fail('it has something to read'));
 Then('the runner goes on when the answer is {int}', (wanted) => { if (answer !== wanted) process.exit(4); });

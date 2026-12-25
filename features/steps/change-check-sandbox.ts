@@ -1,4 +1,4 @@
-// The checks of a change as a Step starts them (features/integration/change-check.feature): the frozen copy of the
+// The checks of a change as a Step starts them (features/sandbox/change-check.feature): the frozen copy of the
 // launcher, the profile `checker`, the real srt, and the entry `aos` of this repository in a project of one package.
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.j
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import { srtOptions } from '../../packages/sandbox/src/code-tool.js';
 import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.js';
+import { checkOutcome } from '../../packages/sandbox/src/pass-end.js';
 import { SrtSandboxRunner } from '../../packages/sandbox/src/srt-runner.js';
 import { freezeStepLauncher } from '../../packages/sandbox/src/step-admission.js';
 import type { CheckOutcome } from '../../packages/sandbox/src/step-checks.js';
@@ -20,7 +21,7 @@ interface Checked {
   readonly worktree: string;
   readonly start: string;
   change?: TreeChange;
-  readonly played: Map<string, CheckOutcome>;
+  readonly played: Map<string, CheckOutcome & { readonly command: readonly string[] }>;
 }
 const KEY = 'the checked project';
 
@@ -94,17 +95,20 @@ When(
       const { name, command, limitSeconds } = check;
       const runner = new SrtSandboxRunner(srtOptions(proc, checkVariables(undefined, dir), dir));
       const input = checkInput(command, limitSeconds, checked.change, Date.now());
-      played.set(name, await sandboxCheck(runner, worktree, undefined, input)(command, limitSeconds));
+      const outcome = await sandboxCheck(runner, worktree, undefined, input)(command, limitSeconds);
+      played.set(name, { ...outcome, command });
     }
   },
 );
 
 Then(
-  'the check {string} exits with {int} and its output holds:',
-  function (name: string, code: number, text: string) {
-    const outcome = stored<Checked>(this, KEY).played.get(name);
+  'the check {string} exits with {int}, says of the change {string}, and its output holds:',
+  function (name: string, code: number, said: string, text: string) {
+    const { played, change } = stored<Checked>(this, KEY);
+    const outcome = played.get(name);
     assert.ok(outcome, name);
     assert.deepEqual([outcome.exitCode, outcome.stopped, outcome.cut], [code, false, false], outcome.output);
+    assert.equal(checkOutcome(outcome, change!.tree), said, outcome.output);
     assert.ok(outcome.output.includes(text), outcome.output);
   },
 );

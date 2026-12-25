@@ -1,18 +1,21 @@
 // Steps of the checks of a change (features/change-check.feature): Git, the compiler and Cucumber are the installed
 // ones, on a project of one package that the scenario writes. Its entry `aos` stands for the one of this repository,
-// which features/integration/change-check.feature plays.
+// which features/sandbox/change-check.feature plays.
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
 import {
   chmodSync,
+  closeSync,
   globSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,8 +42,11 @@ interface Project {
   bin?: string;
   /** How many files the process of the check holds open once it is played, more than before. */
   opened?: number;
-  /** How many trees the check compiled. */
+  /** How many trees the check compiled, and how many times it started the runner of the scenarios. */
   compiled?: number;
+  runs?: number;
+  /** What the entry of the checks gave, when the scenario starts it. */
+  entry?: SpawnSyncReturns<string>;
 }
 const project = (world: SandboxWorld): Project => {
   const known = world.state['changedProject'] as Project | undefined;
@@ -110,6 +116,25 @@ Given(
 
 Given('the table of the launcher answers "accepted" for a check where something refuses', function () {
   editTable(this, (table) => table.replace(/^(check\t1\t.*)\trefused$/gm, '$1\taccepted'));
+});
+
+Given('the packages of the launcher are links, as in a copy a check made', function () {
+  const launcher = temporary(this);
+  const packages = join(ROOT, 'node_modules');
+  const link = (folder: string) => {
+    mkdirSync(join(launcher, 'node_modules', folder));
+    for (const { name } of readdirSync(join(packages, folder), { withFileTypes: true }))
+      if (folder === '' && name.startsWith('@')) link(name);
+      else symlinkSync(join(packages, folder, name), join(launcher, 'node_modules', folder, name));
+  };
+  link('');
+  // The workspace of the copy, which is not one of its packages.
+  rmSync(join(launcher, 'node_modules/@architect-os/contracts'));
+  mkdirSync(join(launcher, 'packages/contracts'), { recursive: true });
+  symlinkSync(join(launcher, 'packages/contracts'), join(launcher, 'node_modules/@architect-os/contracts'));
+  const table = 'rattle/tables/change_check.tsv';
+  write(launcher, table, readFileSync(join(ROOT, table), 'utf8'));
+  project(this).launcher = launcher;
 });
 
 Given('the table of the launcher has another title', function () {
@@ -196,14 +221,14 @@ function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
     outputBytes: p.outputBytes,
     ...given.facts,
   };
-  let runs = 0;
+  p.runs = 0;
   p.compiled = 0;
   const start = ((command: string, args: string[], options: { cwd: string }) => {
     assert.ok(options.cwd.startsWith(p.scratch + '/'), options.cwd);
     const real = spawnSync as unknown as (...call: unknown[]) => ReturnType<typeof spawnSync>;
     if (command === './aos') {
-      runs += 1;
-      const runner = (given.runner?.(runs, spawnSync) ?? spawnSync) as unknown as typeof real;
+      p.runs! += 1;
+      const runner = (given.runner?.(p.runs!, spawnSync) ?? spawnSync) as unknown as typeof real;
       const ended = runner(command, args, options);
       if (ended.signal !== 'SIGUSR2') return ended;
       return { ...ended, signal: 'SIGKILL', error: Object.assign(Error('stopped'), { code: 'ETIMEDOUT' }) };
@@ -387,6 +412,56 @@ Then('the check of the project left the worktree and the temporary folder as the
 
 Then('the check of the project compiled {int} tree(s)', function (trees: number) {
   assert.equal(project(this).compiled, trees);
+});
+
+Then('the check of the project started the runner {int} time(s)', function (times: number) {
+  assert.equal(project(this).runs, times);
+});
+
+/** What the admission freezes of the program of the checks, and what a scenario makes of it before it starts. */
+const FROZEN = ['change-check.mjs', 'src/change-check.ts', 'git-closed.json'];
+const DAMAGED: Readonly<Record<string, (launcher: string) => void>> = {
+  'that is whole': () => {},
+  'that is whole, on an input it cannot read': () => {},
+  'whose program is not there': (launcher) => rmSync(join(launcher, 'src/change-check.ts')),
+  'whose program is cut': (launcher) => truncateSync(join(launcher, 'src/change-check.ts'), 4000),
+};
+
+When(/^the host starts the entry of the checks from a launcher (.*)$/, function (damaged: string) {
+  const p = project(this);
+  const launcher = temporary(this);
+  for (const file of FROZEN)
+    write(launcher, file, readFileSync(join(ROOT, 'packages/sandbox', file), 'utf8'));
+  DAMAGED[damaged]!(launcher);
+  p.change = readChange(p.directory, gitInFixture(p.directory, ['rev-parse', 'HEAD']).trim());
+  const facts = {
+    ...p.change,
+    deadline: Date.now() + 3_600_000,
+    modules: join(ROOT, 'node_modules'),
+    outputBytes: p.outputBytes,
+  };
+  const folder = openSync(launcher, 'r');
+  p.entry = spawnSync(process.execPath, [join(launcher, 'change-check.mjs'), 'compile'], {
+    cwd: p.directory,
+    encoding: 'utf8',
+    ...(damaged.endsWith('it cannot read')
+      ? { stdio: [folder, 'pipe', 'pipe'] }
+      : { input: JSON.stringify(facts) }),
+  });
+  closeSync(folder);
+});
+
+Then('the entry exits with {int} and prints first:', function (code: number, text: string) {
+  const { status, stdout, stderr } = project(this).entry!;
+  assert.deepEqual(
+    [status, stderr, stdout.slice(0, text.length + 1)],
+    [code, '', text + '\n'],
+    stdout + stderr,
+  );
+});
+
+Then('the entry says {string}', function (text: string) {
+  assert.ok(project(this).entry!.stdout.includes(text), project(this).entry!.stdout);
 });
 
 Then('the checks of a change are', function (table: DataTable) {

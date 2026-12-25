@@ -160,8 +160,10 @@ const isEntry = (path: string) =>
     path.startsWith(read),
   );
 
-/** What a program left in `file`, the paths of the copy it ran in written from its root. */
-const told = (file: string, root: string) => readFileSync(file, 'utf8').replaceAll(root + '/', '');
+/** A text without the folder of the copy, which no reader has: a mark stands for it, as a value can be that folder. */
+const marked = (text: string, root: string) => text.replaceAll(root, '<copy>');
+/** What a program that ran in a copy left in `file`. */
+const told = (file: string, root: string) => marked(readFileSync(file, 'utf8'), root);
 
 /** A program in `cwd`, stopped at `until`; what it prints goes to a file, which no process it leaves can hold open. */
 function run(place: Place, cwd: string, command: readonly string[], until: number): Run {
@@ -224,8 +226,9 @@ function linkPackages(root: string, modules: string, taken: readonly ChangedFile
   const link = (folder: string) => {
     for (const entry of readdirSync(join(modules, folder), { withFileTypes: true })) {
       const name = join(folder, entry.name);
-      // The workspaces of the launcher.
-      if (entry.isSymbolicLink()) continue;
+      // The workspaces of the launcher are links to its own folders. In a launcher that is itself a copy, each package is
+      // a link too, to a folder of packages.
+      if (entry.isSymbolicLink() && !readlinkSync(join(modules, name)).includes('/node_modules/')) continue;
       // A scope, whose packages have no `@` of their own.
       if (entry.name.startsWith('@')) {
         mkdirSync(join(packages, name));
@@ -243,7 +246,7 @@ function linkPackages(root: string, modules: string, taken: readonly ChangedFile
   try {
     workspaces = read('').workspaces.map((folder) => [folder, join(packages, read(folder).name)] as const);
   } catch (error) {
-    const why = (error as Error).message.replaceAll(root + '/', '');
+    const why = marked((error as Error).message, root);
     throw taken.some(({ path }) => basename(path) === 'package.json') ? new Unlinked(why) : Error(why);
   }
   for (const [folder, place] of workspaces) {
@@ -782,9 +785,10 @@ interface Compared {
 }
 
 /**
- * Each file where a scenario of the starting commit was not seen to pass is played once more, alone, then in a copy of
- * the starting commit: the check has no database, no network and no socket, and a scenario can fail for want of them.
- * Only one that fails with the change and passes without it, in the same conditions, is a fault of the change.
+ * Each file where a scenario of the starting commit was not seen to pass is played alone in a copy of the starting
+ * commit: the check has no database, no network and no socket, and a scenario can fail for want of them. What fails there
+ * too says nothing of the change. The files of what passes there, or was killed before, are played once more with the
+ * change: only one that fails twice with it, and passes without it, in the same conditions, is a fault of the change.
  */
 function compare(
   facts: ChangeFacts,
@@ -801,19 +805,21 @@ function compare(
   const passed = kept.filter((each) => factsOf(firstOf(each)).passes).length;
   let held = 0;
   if (asked.length > 0) {
-    const nowIn = asked.map(({ now }) => now);
     const thenIn = asked.map(({ then }) => then);
-    const again = play(place, copy, nowIn, until).results;
     const start = play(place, copyOf(place, facts, []), thenIn, until).results;
+    const thenOf = ({ then }: Kept) => factsOf(start.get(keyOf(then))!);
+    const unsettled = asked.filter((each) => thenOf(each).passes || factsOf(firstOf(each)).killed);
+    const nowIn = unsettled.map(({ now }) => now);
+    const again = play(place, copy, nowIn, until).results;
     for (const each of asked) {
-      const result = again.get(keyOf(each.now))!;
-      const [before, second, then] = [firstOf(each), result, start.get(keyOf(each.then))!].map(factsOf);
+      const result = again.get(keyOf(each.now)) ?? firstOf(each);
+      const [before, second, then] = [factsOf(firstOf(each)), factsOf(result), thenOf(each)];
       const verdict = verdictOf(facts, {
         ...second,
         // One that failed once is told, though it passes the next time.
-        passes: before!.killed && second!.passes,
-        killed: second!.killed || then!.killed,
-        passes_at_start: then!.passes,
+        passes: before.killed && second.passes,
+        killed: second.killed || then.killed,
+        passes_at_start: then.passes,
       });
       verdicts.push(verdict);
       const where = at(each.now);
@@ -824,7 +830,7 @@ function compare(
           place: where,
           why: result.why,
         });
-      else if (second!.fails && then!.fails) already.push(where);
+      else if (second.fails && then.fails) already.push(where);
       else open.push({ what: 'Not settled:', place: where, why: firstOf(each).why });
     }
   }
