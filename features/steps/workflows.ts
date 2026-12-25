@@ -482,7 +482,7 @@ const DIVISIONS: Record<string, { variable: string; list: string; called?: Recor
   'gate-linux-first': {
     variable: 'part',
     list: output('gate-linux-plan', 'first'),
-    called: { work: 'first', given: HANDED[0], left: 'first-run', minutes: 20 },
+    called: { work: 'first', given: HANDED[0], left: 'first-run', minutes: 40 },
   },
   'gate-linux-lane': {
     variable: 'lane',
@@ -491,20 +491,20 @@ const DIVISIONS: Record<string, { variable: string; list: string; called?: Recor
       work: 'lane',
       given: HANDED.slice(0, 2).join(','),
       left: 'lanes/${{ matrix.lane }}',
-      minutes: 40,
+      minutes: 50,
     },
   },
   'gate-linux-unit': {
     variable: 'unit',
     list: output('gate-linux-units', 'units'),
-    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 65 },
+    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 135 },
   },
 };
 /** The limits of the jobs of gate-run.yml, in minutes, whose source is `jobLimits` of tools/test-gate/hosted-work.json. */
 const LIMITS: Record<string, number> = {
   'gate-linux': 15,
   'gate-linux-admission': 5,
-  'gate-linux-cucumber': 20,
+  'gate-linux-cucumber': 35,
   'gate-linux-evidence': 15,
   'gate-linux-plan': 10,
   'gate-linux-units': 15,
@@ -1372,11 +1372,11 @@ const DIVISION_FAULTS: Edit[] = [
     /^the job gate-linux-plan has a condition$/,
   ],
   [
-    '      minutes: 65\n',
+    '      minutes: 135\n',
     '      minutes: 360\n',
     /^the job gate-linux-unit does not give gate-lane.yml its part$/,
   ],
-  ['    timeout-minutes: 20\n', '', /^the job gate-linux-cucumber has another time limit$/],
+  ['    timeout-minutes: 35\n', '', /^the job gate-linux-cucumber has another time limit$/],
 ];
 
 Then('a gate workflow that starts or judges lanes outside the plan it derives is rejected', function () {

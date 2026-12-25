@@ -5,12 +5,22 @@ Feature: The numbers the hosted gate divides its work by are measured, sourced a
   Scenario: the committed file loads, without its prose
     Then the committed work policy is:
       | jobMs  | jobStartMs | scenarioMs | mutantMs | runStartMs | runnerRatio | runners | maxJobs |
-      | 260000 | 90000      | 114        | 34000    | 1940       | 1.995       | 20      | 256     |
+      | 600000 | 90000      | 91         | 27000    | 1940       | 1.995       | 20      | 256     |
 
   Scenario: what the committed file says of each number is the number it holds
-    Then the share of a job is the best one for the run its source gives, to the nearest ten seconds
-    And the estimate of a mutant is the mean of the lanes that were measured, for three runs where they made two, to the next second
-    And a lane stops taking mutants after the share of a job on the slowest runner
+    Then the cost of a scenario is the mean of the Cucumber lots that were measured, to the next millisecond
+    And the cost of a mutant is the mean of the lanes that were measured and one control more, to the next second
+    And the start of a job is between that of a job of the suite and that of one that judges mutants
+    And the most a job is given is one part in fifty at most from the best share of the largest stage that was measured
+
+  Scenario: the limits of the jobs in the workflows are those its numbers give, to the next five minutes
+    Then the workflows limit the jobs that share the work to:
+      | job                 | minutes |
+      | gate-linux-cucumber | 35      |
+      | gate-linux-first    | 40      |
+      | gate-linux-lane     | 50      |
+      | gate-linux-unit     | 135     |
+    And each of them is the worst job of its kind on the slowest runner
 
   Scenario Outline: a work policy with <fault> is refused
     Then the work policy with <fault> is refused with "<refusal>"

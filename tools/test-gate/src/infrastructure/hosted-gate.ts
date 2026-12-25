@@ -137,8 +137,8 @@ function evidenceCommand(checkout: Checkout, plan: NamedPlan): number {
 }
 
 /**
- * `lane <n>`: the first look at each mutant of the lane, until the lane has held what the slowest runner makes of its
- * share.
+ * `lane <n>`: the first look at each mutant of the lane, until the lane has held what the slowest runner makes of the
+ * longest share, whatever its own. A mutant it leaves would cost more in the next stage, which starts from no look.
  */
 async function laneCommand(checkout: Checkout, known: Known, lane: number): Promise<number> {
   const { lanes } = known.plan.jobs;

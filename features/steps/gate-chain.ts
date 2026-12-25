@@ -85,15 +85,10 @@ function commitIn(place: string): Commit {
       cpSync(join(ROOT, path), join(source, path), { verbatimSymlinks: true });
   const built = ['packages/contracts', 'packages/sandbox', 'tools/test-gate'];
   write('tsconfig.json', JSON.stringify({ files: [], references: built.map((path) => ({ path })) }));
-  // The numbers of the gate, but a scenario that fills half a job and a first look of one scenario: the suite and its
-  // first run are divided, and the looks leave something to the units.
-  const policy = JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-work.json'), 'utf8')) as {
-    jobMs: number;
-  };
-  write(
-    'tools/test-gate/hosted-work.json',
-    JSON.stringify({ ...policy, scenarioMs: policy.jobMs / 2, mutantMs: 1, jobStartMs: 1 }),
-  );
+  // The numbers of the gate, but two jobs at most a stage and a first look of one scenario: the suite and its first run
+  // are divided, and the looks leave something to the units.
+  const policy = JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-work.json'), 'utf8')) as object;
+  write('tools/test-gate/hosted-work.json', JSON.stringify({ ...policy, maxJobs: 2, jobStartMs: 1 }));
   const debt = { survivors: [] };
   write('tools/test-gate/mutation-debt.json', JSON.stringify(debt));
   write('tools/test-gate/features/steps/repository.ts', WORLD);

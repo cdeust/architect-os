@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { componentOf, jobsFor, type WorkPolicy } from '../domain/work.js';
+import { componentOf, jobsFor, type Division, type WorkPolicy } from '../domain/work.js';
 import type { Judged } from './gate-context.js';
 import { jsonText, parseJson } from './json.js';
 import type { Lot } from './mutation-lot-proof.js';
@@ -59,6 +59,20 @@ function scenariosFor(plan: Pick<GatePlan, 'lots' | 'canary'>, suite: readonly s
   return suite.filter((scenario) => scenario.startsWith(component));
 }
 
+/** What the jobs of a plan have to do: the suite and its first run start together, and the looks wait for them. */
+export function workOf(
+  { suite, scenarios, ...inventory }: Omit<GatePlan, keyof Judged | 'jobs'>,
+  { scenarioMs, mutantMs }: WorkPolicy,
+): Record<keyof GatePlan['jobs'], Division> {
+  const stageMs = (suite + scenarios.length) * scenarioMs;
+  const looks = activeOf(inventory).length * mutantMs;
+  return {
+    suite: { workMs: suite * scenarioMs, stageMs },
+    first: { workMs: scenarios.length * scenarioMs, stageMs },
+    lanes: { workMs: looks, stageMs: looks },
+  };
+}
+
 /** The plan of `lots`: `suite` counts the scenarios of the functional suite, `scenarios` lists those of the mutants. */
 export function planOf(
   judged: Judged,
@@ -67,18 +81,17 @@ export function planOf(
   scenarios: readonly string[],
   policy: WorkPolicy,
 ): GatePlan {
-  const first = scenariosFor(inventory, scenarios);
+  const asked = { ...inventory, suite, scenarios: scenariosFor(inventory, scenarios) };
+  const work = workOf(asked, policy);
   return {
     head: judged.head,
     firstParent: judged.firstParent,
     destination: judged.destination,
-    ...inventory,
-    suite,
-    scenarios: first,
+    ...asked,
     jobs: {
-      suite: jobsFor(suite * policy.scenarioMs, policy),
-      first: jobsFor(first.length * policy.scenarioMs, policy),
-      lanes: jobsFor(activeOf(inventory).length * policy.mutantMs, policy),
+      suite: jobsFor(work.suite, policy),
+      first: jobsFor(work.first, policy),
+      lanes: jobsFor(work.lanes, policy),
     },
   };
 }

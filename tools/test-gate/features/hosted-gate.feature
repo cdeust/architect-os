@@ -1,4 +1,4 @@
-Feature: The hosted gate judges every mutant of a change in jobs of about the same duration, whatever the size of the suite
+Feature: The hosted gate judges every mutant of a change in jobs of a bounded duration, whatever the size of the suite
   The commands of the jobs of .github/workflows/gate-run.yml (tools/test-gate/src/infrastructure/hosted-gate.ts), run one
   after the other in a real repository, on the mutants of Stryker's instrumenter. The scenarios are played by a model on a
   clock of its own (features/steps/campaign.ts): it says from the text in the tree which scenario fails on it, and
@@ -7,7 +7,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
   Background:
     Given a gate repository
 
-  Rule: the number of jobs follows the work, and the duration of a run does not
+  Rule: the number of jobs follows the work, and so does what each one holds, up to a bound
 
     Scenario Outline: <mutants> mutants in a suite of <scenarios> scenarios
       Given a change of <mutants> mutants that each cost what the committed policy says, in a suite of <scenarios> scenarios
@@ -18,16 +18,16 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples:
         | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
-        | 20      | 1000      | 1     | 1     | 3     | 1    | 255     | 11.0    |
-        | 20      | 16000     | 8     | 8     | 3     | 1    | 255     | 12.8    |
-        | 1000    | 16000     | 8     | 8     | 140   | 1    | 289     | 47.9    |
-        | 1668    | 16000     | 8     | 8     | 220   | 1    | 325     | 79.1    |
-        | 1000    | 40000     | 18    | 18    | 140   | 1    | 289     | 54.0    |
+        | 20      | 1000      | 1     | 1     | 6     | 1    | 125     | 8.4     |
+        | 20      | 16000     | 10    | 10    | 6     | 1    | 148     | 9.3     |
+        | 1000    | 16000     | 10    | 10    | 60    | 1    | 476     | 33.5    |
+        | 1668    | 16000     | 10    | 10    | 80    | 1    | 645     | 54.3    |
+        | 1000    | 40000     | 10    | 10    | 60    | 1    | 476     | 37.2    |
 
     Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
       Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
       When every job of the hosted gate runs
-      Then the plan said "premier regard, 1200 mutant(s) : 256 job(s), 31 s chacun ; le travail en demandait 390, une matrice en tient 256"
+      Then the plan said "premier regard, 1200 mutant(s) : 256 job(s), 30 s chacun ; le travail en demandait 382, une matrice en tient 256"
       And every mutant of the change is Killed, by one scenario that sees it
 
   Rule: a mutant that any scenario may see has its whole suite divided among jobs, so no suite is too long for one
@@ -35,8 +35,8 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
     Scenario: a mutant at load that the last of 20,000 scenarios alone sees
       Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
       When every job of the hosted gate runs
-      Then every scenario of the suite ran once on that mutant, in 10 jobs, and "features/f200.feature:102" once more alone
-      And the longest job works 263 s, and the whole run lasts 14.9 minutes with 20 jobs at once
+      Then every scenario of the suite ran once on that mutant, in 21 jobs, and "features/f200.feature:102" once more alone
+      And the longest job works 185 s, and the whole run lasts 11.1 minutes with 20 jobs at once
       And the mutants of the change are:
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |
@@ -98,13 +98,13 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples:
         | seconds | lanes |
-        | 260     | 1     |
+        | 600     | 3     |
         | 13      | 20    |
 
   Rule: a job judges from the plan it is given, and refuses anything made from another
 
     Background:
-      Given a change of 4 mutants in a suite of 200 scenarios, with jobs of 13 s and a first look of one scenario
+      Given a change of 4 mutants in a suite of 200 scenarios, with 2 jobs at most in a matrix and a first look of one scenario
 
     Scenario: the judge reads the files of every job again, and derives the rest itself
       When every job of the hosted gate runs
@@ -113,9 +113,9 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
     Scenario: every job says what it holds
       When every job of the hosted gate runs
-      Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 12 s chacun"
-      And the plan said "premier run, 202 scénario(s) : 2 job(s), 12 s chacun"
-      And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun"
+      Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 301, une matrice en tient 2"
+      And the plan said "premier run, 202 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 299, une matrice en tient 2"
+      And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun ; le travail en demandait 500, une matrice en tient 2"
       And the plan said nothing else
       And the jobs of the hosted gate said:
         | command  | said                                     |
@@ -255,7 +255,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
     Scenario: a runner far slower than its estimate leaves mutants, and none is lost
       Given a change of 100 mutants in a suite of 200 scenarios, on a runner where a run takes 60 s before its first scenario
       When every job of the hosted gate runs
-      Then the lanes left 91 of the 100 mutants to the rest
+      Then the lanes left 51 of the 100 mutants to the rest
       And every mutant of the change is Killed, by one scenario that sees it
 
     Scenario: a lane whose time is just up begins no other mutant
@@ -270,7 +270,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
       Then a job given no runner runs cucumber-js in the checkout it judges
 
     Scenario Outline: a machine where <fault> judges nothing: <command>
-      Given a change of 4 mutants in a suite of 200 scenarios, with jobs of 13 s and a first look of one scenario
+      Given a change of 4 mutants in a suite of 200 scenarios, with 2 jobs at most in a matrix and a first look of one scenario
       When the jobs of the hosted gate run up to the units
       And "<command>" runs on a machine where <fault>
       Then the hosted gate refuses it: "canari refusé : <why>"

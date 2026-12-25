@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stopOf, type RunResult } from '../../src/domain/replay.js';
-import { numbered } from '../../src/domain/work.js';
+import { numbered, type WorkPolicy } from '../../src/domain/work.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { settled } from '../../src/infrastructure/hosted-job.js';
@@ -35,12 +35,17 @@ export function campaign(world: GateWorld): Campaign {
 const suiteOf = (count: number): string[] =>
   numbered(count).map((n) => `features/f${Math.ceil(n / 100)}.feature:${((n - 1) % 100) + 3}`);
 
-/** The committed numbers a run of the model takes its time from: 114 ms a scenario, 1,940 ms a run. */
-const MEASURED = { scenarioMs: 114, runStartMs: 1940 };
+/** The committed numbers. */
+const COMMITTED = JSON.parse(
+  readFileSync(new URL('../../hosted-work.json', import.meta.url), 'utf8'),
+) as WorkPolicy;
+
+/** Those a run of the model takes its time from. */
+const MEASURED = { scenarioMs: COMMITTED.scenarioMs, runStartMs: COMMITTED.runStartMs };
 
 /** The scenarios that run a function of `changeOf`, and what a mutant of it then costs: three runs, six scenarios. */
 const FEW = 6;
-const MODEL_POLICY = { mutantMs: 6_500 };
+const MODEL_POLICY = { mutantMs: 3 * MEASURED.runStartMs + FEW * MEASURED.scenarioMs };
 
 /** A change of `mutants` mutants, two to a function; six scenarios run each function and the last of them sees it. */
 function changeOf(mutants: number, scenarios: readonly string[]): ModelFile[] {
@@ -69,7 +74,7 @@ Given(
   'a change of {int} mutants that each cost what the committed policy says, in a suite of {int} scenarios',
   function (mutants: number, count: number) {
     const scenarios = suiteOf(count);
-    const { mutantMs } = JSON.parse(readFileSync(new URL('../../hosted-work.json', import.meta.url), 'utf8'));
+    const { mutantMs } = COMMITTED;
     // Three runs detect it: its scenarios, the last of which sees it, then that one alone, on the original and again.
     const witnessMs = (mutantMs - 3 * MEASURED.runStartMs - (FEW - 1) * MEASURED.scenarioMs) / 3;
     open(this, { files: changeOf(mutants, scenarios), scenarios, ...MEASURED, witnessMs }, { mutantMs });
@@ -174,7 +179,7 @@ Then(
 
 /** The milliseconds of each job of a stage, its start included. */
 function stage(own: Campaign, stageName: 'suite' | 'first' | 'lane' | 'unit', jobs: number): number[] {
-  const { jobStartMs, runStartMs, scenarioMs } = POLICY;
+  const { jobStartMs, runStartMs, scenarioMs } = COMMITTED;
   const { suite, scenarios } = own.plan();
   // The jobs of the suite and of the first run play their scenarios once: they are no command of the model.
   if (stageName === 'suite' || stageName === 'first') {
@@ -184,12 +189,9 @@ function stage(own: Campaign, stageName: 'suite' | 'first' | 'lane' | 'unit', jo
   return numbered(jobs).map((job) => jobStartMs + (own.answers.get(`${stageName} ${job}`) as Answer).ms);
 }
 
-/** What the committed policy says a job costs before it works, and the model of a run (MEASURED). */
-const POLICY = { jobStartMs: 90_000, runners: 20, ...MEASURED };
-
 /** How long the runners take over jobs that wait for one of them, in order. */
 function elapsed(jobs: readonly number[]): number {
-  const free = numbered(POLICY.runners).map(() => 0);
+  const free = numbered(COMMITTED.runners).map(() => 0);
   for (const job of jobs) free[free.indexOf(Math.min(...free))]! += job;
   return Math.max(...free);
 }
@@ -205,7 +207,7 @@ Then(
       stage(own, 'lane', lanes),
       stage(own, 'unit', this.state['units'] as number),
     ];
-    const longest = Math.max(...stages.flat()) - POLICY.jobStartMs;
+    const longest = Math.max(...stages.flat()) - COMMITTED.jobStartMs;
     const whole = stages.reduce((sum, jobs) => sum + elapsed(jobs), 0) / 60_000;
     assert.deepEqual([Math.ceil(longest / 1000), whole.toFixed(1)], [seconds, minutes.toFixed(1)]);
   },
@@ -284,11 +286,11 @@ Then('the change was inventoried {int} times', function (times: number) {
 });
 
 Given(
-  'a change of {int} mutants in a suite of {int} scenarios, with jobs of {int} s and a first look of one scenario',
-  function (mutants: number, count: number, seconds: number) {
+  'a change of {int} mutants in a suite of {int} scenarios, with {int} jobs at most in a matrix and a first look of one scenario',
+  function (mutants: number, count: number, maxJobs: number) {
     const scenarios = suiteOf(count);
     const files = changeOf(mutants, scenarios);
-    open(this, { files, scenarios, ...MEASURED }, { jobMs: seconds * 1000, jobStartMs: 1 });
+    open(this, { files, scenarios, ...MEASURED }, { maxJobs, jobStartMs: 1 });
   },
 );
 

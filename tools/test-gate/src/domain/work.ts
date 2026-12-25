@@ -1,15 +1,14 @@
-// How the hosted gate divides its work (docs/design/platform-v3-srt.md §7, « Lots hébergés »): the work of a change is
-// cut by its measured size into jobs that each hold about the same duration, so the wall time of a run does not follow
-// the size of the suite or of the change. A division decides where a scenario or a mutant runs, never whether it is
-// judged.
+// How the hosted gate divides its work (docs/design/platform-v3-srt.md §7, « Lots hébergés »): each stage of a run is
+// cut by its measured size, which gives both how many jobs hold it and how long each one lasts. A division decides where
+// a scenario or a mutant runs, never whether it is judged.
 
 /** The numbers of tools/test-gate/hosted-work.json, in milliseconds but the ratio and the count. */
 export interface WorkPolicy {
-  /** What a job is given to do. */
+  /** The most a job is given to do: the limits of the workflows hold it. */
   readonly jobMs: number;
   /** What a job costs before it does anything: its checkout, its packages, its installation. */
   readonly jobStartMs: number;
-  /** What a scenario of the whole suite was measured to cost on the slowest runner. */
+  /** What a scenario of the whole suite was measured to cost, on the average runner. */
   readonly scenarioMs: number;
   /** What the first look at a mutant is estimated to cost. */
   readonly mutantMs: number;
@@ -23,29 +22,41 @@ export interface WorkPolicy {
   readonly maxJobs: number;
 }
 
+/** What one division of a run holds, and all that its stage does: divisions that start together share the machines. */
+export interface Division {
+  readonly workMs: number;
+  readonly stageMs: number;
+}
+
 /**
- * How many jobs hold `workMs`: as many as it fills, one at least, and never more than a matrix holds. Past the jobs
- * that run at once, the count goes up to a whole number of rounds of them: a last round of two jobs would last as long
- * as a full one, while the same work shared by all of them ends every round sooner.
+ * How many jobs a division asks for. A stage of work W on R machines, in n rounds of R jobs that each cost h to open,
+ * lasts n h + W / R, then half a share, W / (2 n R), until the slowest of them end: the least of it is at
+ * n = √(W / (2 h R)). So a small stage has one round of short jobs, and a large one longer jobs in more rounds. The share
+ * is never under what opening a job costs, the count is the nearest to it, and no job is given more than `jobMs`.
  */
-export function jobsFor(workMs: number, { jobMs, runners, maxJobs }: WorkPolicy): number {
-  const filled = Math.ceil(workMs / jobMs);
-  const rounds = Math.ceil(filled / runners);
-  const asked = rounds > 1 ? rounds * runners : filled;
-  return Math.max(1, Math.min(maxJobs, asked));
+function asked(
+  { workMs, stageMs }: Division,
+  { jobMs, jobStartMs, runners }: Omit<WorkPolicy, 'maxJobs'>,
+): number {
+  const rounds = Math.max(1, Math.round(Math.sqrt(stageMs / (2 * jobStartMs * runners))));
+  const share = Math.max(jobStartMs, stageMs / (rounds * runners));
+  return Math.max(1, Math.round(workMs / share), Math.ceil(workMs / jobMs));
+}
+
+/** How many jobs hold a division: those it asks for, and never more than a matrix holds. */
+export function jobsFor(division: Division, policy: WorkPolicy): number {
+  return Math.min(policy.maxJobs, asked(division, policy));
 }
 
 /**
  * What the plan says of a division, with the work each job holds: past the jobs of a matrix each one holds more than
- * it was meant to, and the sentence says how many the work asked for.
+ * `jobMs`, and the sentence says how many the work asked for.
  */
-export function divisionText(name: string, workMs: number, policy: WorkPolicy): string {
-  const jobs = jobsFor(workMs, policy);
-  const each = `${Math.ceil(workMs / jobs / 1000)} s chacun`;
-  const asked = Math.ceil(workMs / policy.jobMs);
-  return asked > policy.maxJobs
-    ? `${name} : ${jobs} job(s), ${each} ; le travail en demandait ${asked}, une matrice en tient ${policy.maxJobs}`
-    : `${name} : ${jobs} job(s), ${each}`;
+export function divisionText(name: string, division: Division, policy: WorkPolicy): string {
+  const jobs = jobsFor(division, policy);
+  const said = `${name} : ${jobs} job(s), ${Math.ceil(division.workMs / jobs / 1000)} s chacun`;
+  const all = asked(division, policy);
+  return all > jobs ? `${said} ; le travail en demandait ${all}, une matrice en tient ${jobs}` : said;
 }
 
 /** The numbers of `count` jobs, from one, as a matrix names them. */
@@ -168,7 +179,7 @@ export function units<Mutant>(
   const starts = 3 * policy.runStartMs;
   const left = remainders.filter(({ scenarios }) => scenarios.length > 0);
   const work = left.reduce((sum, { scenarios }) => sum + starts + recorded(scenarios, durations), 0);
-  const share = work / jobsFor(work, policy);
+  const share = work / jobsFor({ workMs: work, stageMs: work }, policy);
   const jobs: Remainder<Mutant>[][] = [[]];
   let held = 0;
   for (const { mutant, scenarios } of left) {

@@ -49,19 +49,61 @@ function division(world: GateWorld): Division {
 const listed = (list: string) => (list === '' ? [] : list.split(', '));
 
 Given(
-  'jobs of {int} s, {int} at once, {int} at most in a matrix',
-  function (seconds: number, runners: number, maxJobs: number) {
+  'jobs of {int} s at most that cost {int} s to open, {int} at once, {int} at most in a matrix',
+  function (most: number, start: number, runners: number, maxJobs: number) {
     const scene = division(this);
-    scene.policy = { ...scene.policy, jobMs: seconds * 1000, runners, maxJobs };
+    scene.policy = { ...scene.policy, jobMs: most * 1000, jobStartMs: start * 1000, runners, maxJobs };
   },
 );
 
+/** A stage of `seconds` of work, in one division. */
+const stageOf = (seconds: number) => ({ workMs: seconds * 1000, stageMs: seconds * 1000 });
+
 Then('{int} s of work open {int} jobs', function (seconds: number, jobs: number) {
-  assert.equal(jobsFor(seconds * 1000, division(this).policy), jobs);
+  assert.equal(jobsFor(stageOf(seconds), division(this).policy), jobs);
 });
 
+Then('{int} s of a stage of {int} s open {int} jobs', function (work: number, stage: number, jobs: number) {
+  assert.equal(jobsFor({ workMs: work * 1000, stageMs: stage * 1000 }, division(this).policy), jobs);
+});
+
+/**
+ * How long the same first run took on each machine, in seconds: the sixteen lanes of run 51032414070, which played the
+ * whole suite, and the seven parts of run 51757184557.
+ */
+const MACHINES = [
+  [1515, 1503, 1184, 1448, 1306, 1523, 849, 911, 1694, 1481, 950, 1517, 1316, 898, 1555, 1590],
+  [133, 127, 178, 219, 223, 254, 177],
+].flatMap((run) => {
+  const mean = run.reduce((sum, seconds) => sum + seconds, 0) / run.length;
+  return run.map((seconds) => seconds / mean);
+});
+
+/** How long `count` jobs of `workMs` in all last when `runners` machines take them in order, each as slow as the next of MACHINES. */
+function lasting(count: number, workMs: number, { jobStartMs, runners }: WorkPolicy): number {
+  const each = MACHINES.map((_, turn) => {
+    const free = numbered(runners).map(() => 0);
+    for (const job of numbered(count)) {
+      const slowness = MACHINES[(job * 7 + turn) % MACHINES.length] as number;
+      free[free.indexOf(Math.min(...free))]! += slowness * (jobStartMs + workMs / count);
+    }
+    return Math.max(...free);
+  });
+  return each.reduce((sum, ms) => sum + ms, 0) / each.length;
+}
+
+Then(
+  'a stage of {int} s lasts at most {int} % longer than with the best number of jobs',
+  function (seconds: number, more: number) {
+    const { policy } = division(this);
+    const chosen = lasting(jobsFor(stageOf(seconds), policy), seconds * 1000, policy);
+    const best = Math.min(...numbered(policy.maxJobs).map((count) => lasting(count, seconds * 1000, policy)));
+    assert.ok(chosen <= best * (1 + more / 100), `${(100 * (chosen / best - 1)).toFixed(1)} %`);
+  },
+);
+
 Then('the division of {int} s reads {string}', function (seconds: number, said: string) {
-  assert.equal(divisionText('suite', seconds * 1000, division(this).policy), said);
+  assert.equal(divisionText('suite', stageOf(seconds), division(this).policy), said);
 });
 
 Then(
@@ -238,9 +280,10 @@ Then(
     const cost = (pieces: readonly Remainder<string>[]) =>
       pieces.reduce((sum, { scenarios }) => sum + starts + recorded(scenarios, durations), 0);
     const work = cost((left as Remainder<string>[]).filter(({ scenarios }) => scenarios.length > 0));
-    const share = work / jobsFor(work, policy);
+    const jobs = jobsFor({ workMs: work, stageMs: work }, policy);
+    const share = work / jobs;
     const longest = Math.max(0, ...durations.values());
-    assert.ok(own.length <= jobsFor(work, policy), String(own.length));
+    assert.ok(own.length <= jobs, String(own.length));
     for (const pieces of own) {
       assert.ok(pieces.length > 0 || (own.length === 1 && work === 0));
       assert.ok(cost(pieces) <= share + longest + starts, `${cost(pieces)} for a share of ${share}`);

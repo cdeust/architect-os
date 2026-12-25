@@ -81,9 +81,9 @@ Given(
     config['canary'] = { file: 'src/sum.mjs', functions: { sum: 'Killed' } };
     config['mutants'] = { profile: 'replay', work: 'reports/mutants' };
     repo.write(CONFIG_PATH, JSON.stringify(config));
-    // The numbers of this repository, but a first look of one scenario, so that something is left to the units.
+    // The numbers of this repository, but one job a stage, and a first look of one scenario: something is left to the units.
     const policy = JSON.parse(readFileSync(join(ROOT, HOSTED_WORK), 'utf8')) as object;
-    repo.write(HOSTED_WORK, JSON.stringify({ ...policy, jobStartMs: 1 }));
+    repo.write(HOSTED_WORK, JSON.stringify({ ...policy, maxJobs: 1, jobStartMs: 1 }));
     repo.write('.gitignore', 'reports/\nnode_modules\n');
     repo.write('src/sum.mjs', 'export function sum(a, b) {\n  return a + b;\n}\n');
     suiteOf(repo);

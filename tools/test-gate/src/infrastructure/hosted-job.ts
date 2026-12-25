@@ -2,7 +2,7 @@ import type { Perimeter } from '../domain/mutation.js';
 import { divisionText, type WorkPolicy } from '../domain/work.js';
 import { CONFIG_PATH, jobOf, parseGateConfig, type GateConfig } from './config.js';
 import type { Judged, Output } from './gate-context.js';
-import { activeOf, named, planOf, type GatePlan, type NamedPlan } from './gate-plan.js';
+import { activeOf, named, planOf, workOf, type GatePlan, type NamedPlan } from './gate-plan.js';
 import { GitRepository } from './git.js';
 import { catalog } from './mutation-catalog.js';
 import { mutationLots } from './mutation-inventory.js';
@@ -107,16 +107,12 @@ export async function derivePlan(checkout: Checkout): Promise<GatePlan> {
 }
 
 /** What a plan says of itself: the work of each division, and how many jobs it asked for when a matrix has too few. */
-export function describePlan({ suite, scenarios, ...inventory }: GatePlan, policy: WorkPolicy): string {
-  const looked = activeOf(inventory).length;
+export function describePlan(plan: GatePlan, policy: WorkPolicy): string {
+  const work = workOf(plan, policy);
   return [
-    divisionText(`suite fonctionnelle, ${suite} scénario(s)`, suite * policy.scenarioMs, policy),
-    divisionText(
-      `premier run, ${scenarios.length} scénario(s)`,
-      scenarios.length * policy.scenarioMs,
-      policy,
-    ),
-    divisionText(`premier regard, ${looked} mutant(s)`, looked * policy.mutantMs, policy),
+    divisionText(`suite fonctionnelle, ${plan.suite} scénario(s)`, work.suite, policy),
+    divisionText(`premier run, ${plan.scenarios.length} scénario(s)`, work.first, policy),
+    divisionText(`premier regard, ${activeOf(plan).length} mutant(s)`, work.lanes, policy),
     '',
   ].join('\n');
 }

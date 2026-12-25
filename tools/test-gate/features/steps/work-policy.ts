@@ -1,6 +1,8 @@
 import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { detectLimit } from '../../src/infrastructure/replay.js';
 import { parseWorkPolicy } from '../../src/infrastructure/work-policy.js';
 import type { WorkPolicy } from '../../src/domain/work.js';
 import { Then } from './repository.js';
@@ -27,28 +29,74 @@ Then('the committed work policy is:', function (table: DataTable) {
 /** `value`, up to the next multiple of `step`. */
 const up = (value: number, step: number) => Math.ceil(value / step) * step;
 
+// The figures below are those of the provenance of the file: run 51757184557, but the two of `runnerRatio`.
+
 Then(
-  'the share of a job is the best one for the run its source gives, to the nearest ten seconds',
+  'the cost of a scenario is the mean of the Cucumber lots that were measured, to the next millisecond',
   function () {
-    const { jobMs, scenarioMs, mutantMs, runners } = policy();
-    // The run it is computed on: 16,027 and 14,915 scenarios, 330 mutants, and 1,000 s of what the looks leave.
-    const work = ((16_027 + 14_915) * scenarioMs + 330 * mutantMs) / 1000 + 1_000;
-    // A longer share ends such a run later by its three stages, a shorter one by the starts of its jobs.
-    assert.equal(Math.round(work / (3 * runners) / 10) * 10, jobMs / 1000);
+    assert.equal(up((1_578 * 1000) / 17_478, 1), policy().scenarioMs);
   },
 );
 
 Then(
-  'the estimate of a mutant is the mean of the lanes that were measured, for three runs where they made two, to the next second',
+  'the cost of a mutant is the mean of the lanes that were measured and one control more, to the next second',
   function () {
-    assert.equal(up((22.2 * 3) / 2, 1), policy().mutantMs / 1000);
+    assert.equal(up(22.1 + 2.6 + 2, 1) * 1000, policy().mutantMs);
   },
 );
 
-Then('a lane stops taking mutants after the share of a job on the slowest runner', function () {
-  const { jobMs, runnerRatio } = policy();
-  // The 519 s the limit of gate-lane.yml counts for the looks of a lane (`jobLimits`).
-  assert.equal(Math.ceil((jobMs * runnerRatio) / 1000), 519);
+Then(
+  'the start of a job is between that of a job of the suite and that of one that judges mutants',
+  function () {
+    const { jobStartMs } = policy();
+    assert.ok((48 + 24) * 1000 < jobStartMs && jobStartMs < (48 + 48) * 1000);
+  },
+);
+
+Then(
+  'the most a job is given is one part in fifty at most from the best share of the largest stage that was measured',
+  function () {
+    const { jobMs, jobStartMs, mutantMs, runners } = policy();
+    const work = 1_848 * mutantMs;
+    // How long the stage lasts with jobs of `share` (`jobsFor` of domain/work.ts).
+    const lasts = (share: number) => (work + (work * jobStartMs) / share) / runners + share / 2;
+    assert.ok(lasts(jobMs) <= 1.02 * lasts(Math.sqrt((2 * work * jobStartMs) / runners)));
+  },
+);
+
+/** The limit of each job that shares the work, in minutes, as gate-run.yml gives it or hands it to gate-lane.yml. */
+function limitsOfJobs(): Record<string, unknown> {
+  const file = new URL('../../../../.github/workflows/gate-run.yml', import.meta.url);
+  const { jobs } = parse(readFileSync(file, 'utf8')) as {
+    jobs: Record<string, { 'timeout-minutes'?: number; with?: { minutes: number } }>;
+  };
+  return Object.fromEntries(
+    ['gate-linux-cucumber', 'gate-linux-first', 'gate-linux-lane', 'gate-linux-unit'].map((id) => [
+      id,
+      jobs[id]?.['timeout-minutes'] ?? jobs[id]?.with?.minutes,
+    ]),
+  );
+}
+
+Then('the workflows limit the jobs that share the work to:', function (table: DataTable) {
+  const expected = table.hashes().map(({ job, minutes }) => [job, Number(minutes)]);
+  assert.deepEqual(limitsOfJobs(), Object.fromEntries(expected));
+});
+
+Then('each of them is the worst job of its kind on the slowest runner', function () {
+  const { jobMs, jobStartMs, runnerRatio } = policy();
+  const [start, bound] = [2 * jobStartMs, detectLimit(jobMs)];
+  // What the `jobLimits` of the file adds: the first run instruments and joins; a job that judges plays the canary, and
+  // ends at worst by a mutant that never ends, whose scenario is tried alone and whose part is played four times.
+  const [instrumented, canary, alone, starts] = [188_000, 73_000, 305_000, 42_000];
+  const endless = (limit: number) => 4 * limit + alone + starts;
+  const minutes = (ms: number) => up(ms / 60_000, 5);
+  assert.deepEqual(limitsOfJobs(), {
+    'gate-linux-cucumber': minutes(start + 3 * jobMs),
+    'gate-linux-first': minutes(start + instrumented + bound),
+    'gate-linux-lane': minutes(start + canary + jobMs * runnerRatio + endless(detectLimit(jobStartMs))),
+    'gate-linux-unit': minutes(start + canary + endless(bound)),
+  });
 });
 
 type Fields = Record<string, unknown> & { provenance: Record<string, unknown> };
