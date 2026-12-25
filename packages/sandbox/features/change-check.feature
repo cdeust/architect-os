@@ -49,6 +49,56 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
       And the check of the project left the worktree and the temporary folder as they were
 
+    Scenario: a check that starts its programs itself, as its entry leaves it to
+      When the step of the project sets the answer to 42
+      And the host plays the check "compile" of the project, which starts its programs itself
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        The change compiles.
+        """
+
+    Scenario: the compiler is stopped with as much time left as the copy took, which the page may need
+      When the step of the project sets the answer to 42
+      And the host plays the check "compile" of the project, a copy taking 2 of the 3 minutes it has
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        tsc -b: stopped, no time was left.
+        """
+
+    Scenario: a workspace of the copy takes the place of the one the launcher has under its name
+      Given its starting commit holds "packages/core/package.json":
+        """
+        { "name": "@architect-os/contracts", "type": "module", "exports": "./dist/index.js" }
+        """
+      And its starting commit holds "features/steps/answer.mjs":
+        """
+        import { Then } from '@cucumber/cucumber';
+        import { answer } from '@architect-os/contracts';
+        Then('the answer of the workspace is {int}', (wanted) => { if (answer !== wanted) throw new Error(answer); });
+        """
+      When the step of the project sets the answer to 42
+      And the step of the project writes "features/answer.feature":
+        """
+        Feature: the answer
+          Scenario: it is the one of the copy
+            Then the answer of the workspace is 42
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Passes: "features/answer.feature" line 2 "it is the one of the copy"
+        """
+
+    Scenario: the git of a check is the one its PATH names first
+      Given the first git the host finds only says "a git of the scenario"
+      When the host plays the check "compile" of the project
+      Then the check of the project exits with 1 and prints exactly:
+        """
+        Refused: the check could not be played.
+        The check compile:
+            | git rev-parse --path-format=absolute --git-path objects: a git of the scenario
+        """
+
     Scenario: the compiler is stopped when no time is left, and the change is refused
       When the step of the project sets the answer to 42
       And the host plays the check "compile" of the project once no time is left
@@ -104,12 +154,13 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
         {}
         """
+      And the step of the project sets the answer to 42
       And the host plays the check "compile" of the project
       Then the check of the project exits with 0 and prints exactly:
         """
         The change compiles.
         tsc -b: exit 0.
-        1 files differ between the starting commit <start> and the tree <tree>, which this pass commits.
+        2 files differ between the starting commit <start> and the tree <tree>, which this pass commits.
         The packages are those the launcher installed. The change edits package-lock.json: the Gate alone installs what it names.
         """
 
@@ -172,6 +223,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Passes: "features/answer.feature" line 2 "it is known"
         Passes: "features/answer.feature" line 6 "it is new"
         """
+      And the check of the project compiled 1 tree
       And the check of the project left the worktree and the temporary folder as they were
 
     Scenario: a scenario is the one of the starting commit when its title, its steps, their table and their document are
@@ -251,6 +303,65 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Not played, wholly or in part, since they skip themselves: "features/bad.feature"
         """
 
+    Scenario: what failed first in a scenario is the reason, and a hook can fail one
+      When the step of the project writes "features/steps/hook.mjs":
+        """
+        import { After } from '@cucumber/cucumber';
+        After(() => { throw Object.assign(new Error('the hook'), { stack: 'the hook' }); });
+        """
+      And the step of the project writes "features/bad.feature":
+        """
+        Feature: bad
+          Scenario: its step fails
+            Then the answer is 42
+          Scenario: its steps pass
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Does not pass: "features/bad.feature" line 2 "its step fails"
+            | the answer is 41
+        Does not pass: "features/bad.feature" line 4 "its steps pass"
+            | the hook
+        """
+
+    Scenario: a feature file the starting commit has, and that did not parse there, is one the change adds
+      Given its starting commit holds "features/repaired.feature":
+        """
+        Feature: repaired
+          Scenario: one
+            Given nothing
+          This is not a step
+        """
+      When the step of the project writes "features/repaired.feature":
+        """
+        Feature: repaired
+          Scenario: one
+            Given a runner that has nothing to read
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 1 pass, 0 do not, 0 not played.
+        """
+
+    Scenario: a change that removes the entry of the repository is refused
+      When the step of the project removes "aos"
+      And the step of the project writes "features/good.feature":
+        """
+        Feature: good
+          Scenario: it passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints exactly:
+        """
+        Refused: the check could not be played.
+        The check scenarios:
+            | spawnSync ./aos ENOENT
+        """
+
     Scenario: a change that does not compile is refused before a scenario is played
       When the step of the project writes "packages/core/src/index.ts":
         """
@@ -280,6 +391,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Scenarios the change adds or edits: 1 pass, 0 do not, 0 not played.
         Feature files of the change that could not be played: 1.
         Not played: "features/empty.feature"
+            | the runner finds no scenario in it: the runner ended with 0
         """
 
     Scenario: a feature file that does not parse refuses the change
@@ -336,18 +448,26 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
       And the step of the project writes "features/c.feature":
         """
         Feature: c
-          Scenario: c passes
+          Scenario: c ends the runner
+            Given a step that ends the runner with 5
+        """
+      And the step of the project writes "features/d.feature":
+        """
+        Feature: d
+          Scenario: d passes
             Given nothing
         """
       And the host plays the check "scenarios" of the project
       Then the check of the project exits with 1 and prints, among its lines and in this order:
         """
-        Scenarios the change adds or edits: 3 pass, 2 do not, 0 not played.
+        Scenarios the change adds or edits: 3 pass, 3 do not, 0 not played.
         Feature files of the change that could not be played: 0.
         Does not pass: "features/b.feature" line 4 "b ends the runner"
             | the runner ended with 3
         Does not pass: "features/b.feature" line 6 "b is left"
             | the runner ended with 3
+        Does not pass: "features/c.feature" line 2 "c ends the runner"
+            | the runner ended with 5
         """
 
     Scenario: a scenario the limit stops, and one it does not reach, refuse the change
@@ -369,6 +489,20 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Does not pass: "features/slow.feature" line 4 "it is slow"
             | no time was left
         Does not pass: "features/slow.feature" line 6 "it is not reached"
+            | no time was left
+        """
+
+    Scenario: the scenarios are stopped with as much time left as the copy took
+      When the step of the project writes "features/late.feature":
+        """
+        Feature: late
+          Scenario: it passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project, the compiler taking 2 of the 3 minutes it has
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Not played: "features/late.feature"
             | no time was left
         """
 
@@ -401,6 +535,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
           @postgres
           Scenario: it reads one
             Then the answer is 42
+          @other
           Scenario: it reads none
             Given nothing
         """
@@ -410,7 +545,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Scenarios the change adds or edits: 1 pass, 0 do not, 1 not played.
         Not played, wholly or in part, since they start sandboxes, and this check is one: "features/sandbox/escape.feature"
         Not played, wholly or in part, since their tag @postgres asks for a database this check does not have: "features/data.feature"
-        Passes: "features/data.feature" line 5 "it reads none"
+        Passes: "features/data.feature" line 6 "it reads none"
         """
 
     Scenario Outline: a feature file whose name holds <what> is played, and its name is data
@@ -508,7 +643,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
         A document.
         """
-      And the step of the project writes "scripts/tool.mjs":
+      And the step of the project writes "scripts/data/tool.mjs":
         """
         export const tool = 1;
         """
@@ -532,6 +667,40 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Scenarios the starting commit already has: 0 pass, 2 fail with the change alone, 2 fail without it too, 0 failures not settled, 0 not played.
         Passes on the starting commit, fails with the change: "packages/core/features/index.feature" line 2 "it is 41"
         Passes on the starting commit, fails with the change: "packages/core/features/index.feature" line 8 "it passes"
+        """
+
+    Scenario: a scenario that ends the runner with the change alone refuses it
+      Given its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: near the file
+          Scenario: it goes on
+            Then the runner goes on when the answer is 41
+        """
+      When the step of the project sets the answer to 42
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Scenarios the starting commit already has: 0 pass, 1 fail with the change alone, 0 fail without it too, 0 failures not settled, 0 not played.
+        Passes on the starting commit, fails with the change: "packages/core/features/index.feature" line 2 "it goes on"
+            | the runner ended with 4
+        """
+
+    Scenario: the files played beside the change are stopped while a copy of the starting commit can still be made and played
+      When the step of the project writes "packages/core/src/other.ts":
+        """
+        export const other = 1;
+        """
+      And the step of the project writes "features/good.feature":
+        """
+        Feature: good
+          Scenario: it passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project, the compiler taking 1 of the 3 minutes it has
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 1 pass, 0 do not, 0 not played.
+        Not played, wholly or in part, since no time was left: "packages/core/features/index.feature"
         """
 
     Scenario: a failure that does not come back is said, and refuses nothing
@@ -585,10 +754,22 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
 
     Scenario: the files named after a changed file are played first, and those no time was left for are named
-      Given its starting commit holds "packages/core/features/a.feature":
+      Given its starting commit holds "packages/core/features/idle.feature":
         """
-        Feature: a
-          Scenario: it stops
+        Feature: named otherwise
+          Scenario: it is left
+            Given nothing
+        """
+      And its starting commit holds "packages/core/features/folder/last.feature":
+        """
+        Feature: named otherwise, in a folder
+          Scenario: it is left
+            Given nothing
+        """
+      And its starting commit holds "packages/core/features/index-first.feature":
+        """
+        Feature: near the file, and played
+          Scenario: it passes
             Given nothing
         """
       And its starting commit holds "packages/core/features/index-more.feature":
@@ -604,11 +785,16 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             Given nothing
         """
       When the step of the project sets the answer to 42
+      And the step of the project writes "data/other.mjs":
+        """
+        export const other = 1;
+        """
       And the host plays the check "scenarios" of the project
       Then the check of the project exits with 0 and prints, among its lines and in this order:
         """
-        Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 0 fail without it too, 0 failures not settled, 3 not played.
-        Not played, wholly or in part, since no time was left: "packages/core/features/index-more.feature", "packages/core/features/index.feature", "packages/core/features/a.feature"
+        Feature files played beside them: those of data, packages/core. The Gate alone plays the others.
+        Scenarios the starting commit already has: 1 pass, 0 fail with the change alone, 0 fail without it too, 0 failures not settled, 4 not played.
+        Not played, wholly or in part, since no time was left: "packages/core/features/index-more.feature", "packages/core/features/index.feature", "packages/core/features/folder/last.feature", "packages/core/features/idle.feature"
         """
 
   Rule: witness plays the scenarios of the change on the code of the starting commit, and refuses nothing
@@ -628,6 +814,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             Given nothing
           Scenario: it is 42
             Then the answer is 42
+            And nothing
           Scenario: it is a number
             Given a step the change writes
         """
@@ -649,7 +836,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         The packages are those the launcher installed.
         Red: "features/answer.feature" line 4 "it is 42"
             | the answer is 41
-        Green: "features/answer.feature" line 6 "it is a number"
+        Green: "features/answer.feature" line 7 "it is a number"
         """
       And the check of the project left the worktree and the temporary folder as they were
 
@@ -702,7 +889,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
           Scenario: it passes
             Given nothing
         """
-      And the host plays the check "witness" of the project, the time gone when the runner starts for the 1. time
+      And the host plays the check "witness" of the project, the compiler taking 2 of the 3 minutes it has
       Then the check of the project exits with 0 and prints, among its lines and in this order:
         """
         Scenarios the change adds or edits: 0 red, 0 green, 0 not played.
@@ -750,33 +937,61 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
 
   Rule: a page holds in what the host keeps of an output
 
+    Scenario: a page as long as what the host keeps is whole
+      When the step of the project sets the answer to 42
+      And the host plays the check "compile" of the project
+      And the host keeps as many bytes of the output of the check as it printed
+      And the host plays the check "compile" of the project
+      Then the check of the project exits with 0 and prints exactly:
+        """
+        The change compiles.
+        tsc -b: exit 0.
+        1 files differ between the starting commit <start> and the tree <tree>, which this pass commits.
+        The packages are those the launcher installed.
+        """
+
     Scenario: the summary is whole, each failure keeps its place, and the text of the failures shares the rest
       When the step of the project writes "features/bad.feature":
         """
         Feature: bad
+          Scenario: a long text
+            Given a step that fails with
+              ```
+              one
+              éééééééééééééééééééééééééééééééééééééééé
+              ```
           Scenario: a short text
             Given a step that fails with
               ```
               short
               ```
-          Scenario: a long text
+          Scenario: another long text
             Given a step that fails with
               ```
-              éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
-              second line
+              éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
+              the end
               ```
         """
-      And the host keeps 740 bytes of the output of the check
+      And the host keeps 785 bytes of the output of the check
       And the host plays the check "scenarios" of the project
-      Then the check of the project exits with 1 and prints, among its lines and in this order:
+      Then the check of the project exits with 1 and prints exactly:
         """
         Refused: what the change adds or edits is not shown to pass.
+        Scenarios the change adds or edits: 0 pass, 3 do not, 0 not played.
+        Feature files of the change that could not be played: 0.
+        The scenarios the starting commit already has were not judged.
+        tsc -b: exit 0.
+        1 files differ between the starting commit <start> and the tree <tree>, which this pass commits.
         The packages are those the launcher installed.
-        Does not pass: "features/bad.feature" line 2 "a short text"
+        Does not pass: "features/bad.feature" line 2 "a long text"
+            | one
+            | éééééééééé…
+        Does not pass: "features/bad.feature" line 8 "a short text"
             | short
-        Does not pass: "features/bad.feature" line 7 "a long text"
+        Does not pass: "features/bad.feature" line 13 "another long text"
+            | ééééééééééééééééééééééééééééééé…
         """
-      And what the check of the project prints holds 740 bytes
+      And what the check of the project prints holds 785 bytes
 
     Scenario: a failure says its files from the root of the repository
       When the step of the project writes "features/bad.feature":
