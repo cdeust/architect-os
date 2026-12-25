@@ -95,7 +95,8 @@ import {
   readsChange,
   type StepFile,
 } from './step-file.js';
-import { renderChange, type ChangeFacts } from './step-change.js';
+import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
+import { stepOrigin } from './step-origin.js';
 import {
   observedTokens,
   buildRecord,
@@ -408,7 +409,7 @@ export function reviewBrief(
   fresh?: Parameters<typeof renderFreshOutcomes>[0],
   errors?: string,
   policy?: ReviewPolicy,
-  change?: TreeChange,
+  change?: ReviewedChange,
 ): string {
   return withBlocks(brief, [
     errors,
@@ -1091,6 +1092,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const reporting = reportInputs(deps);
     if (typeof reporting === 'string') throw new Refusal(reporting);
     const startingTree = readStartingTree(deps, tree.commit);
+    // Le commit d'où est partie la première passe : lu avant toute session, lui aussi.
+    const origin = stepOrigin(tree.commit, step.pass, startingTree);
+    if (origin === undefined) throw new Refusal('STEP_ORIGIN_UNREADABLE');
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1159,8 +1163,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Les contrôles, l'un après l'autre ; le premier qui ne passe pas met fin à la phase.
     const played: CheckReport[] = [];
     // Until publication, take observations in a throwaway object store.
-    // Le changement que les contrôles jugent et que les revues reçoivent : la passe ne commite que cet arbre-là.
-    const change = built ? deps.change(tree.commit) : undefined;
+    // Le changement que les contrôles jugent et que les revues reçoivent, depuis la première passe : ce qu'une passe
+    // refusée a laissé est livré avec celle-ci. La passe ne commite que cet arbre-là.
+    const change = built ? deps.change(origin) : undefined;
     // Un contrôle et une revue reçoivent ces chemins.
     for (const { path } of change?.files ?? []) refuseNamedCredential(path);
     const checkedTree = step.acceptanceChecks ? change?.tree : undefined;
@@ -1197,7 +1202,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
-      change,
+      change && { ...change, pass: step.pass?.number },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {

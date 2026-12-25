@@ -214,7 +214,7 @@ At the end of each pass, once the last review is over, the host lays out `report
 
 ### Issue the receipt of a `step:next` relaunch pass
 
-After a refused Step, `npm run step:next` writes the next pass folder (pass 2 or 3) outside any checkout with the host-built refusal brief appended to `brief.md` and `pass` advanced in `step.json`. Issue its admission receipt from the trusted launcher checkout:
+After a refused Step, `npm run step:next` writes the next pass folder (pass 2 or 3) outside any checkout with the host-built refusal brief appended to `brief.md` and `pass` advanced in `step.json`. Step judges that pass on what all the passes of the Step change ([the checks of a change](infrastructure.md#the-checks-of-a-change)). Issue its admission receipt from the trusted launcher checkout:
 
 ```sh
 ./aos -- npm run --silent admit -- next "$PREVIOUS_RECEIPT" "$WORKTREE/steps/$PREV_STEP" "$ARCHITECT_OS_RUNTIME_ROOT/state/steps/$RUN_ID/$PREV_STEP" "$INTAKE/$NEXT_STEP" "$WORKTREE"

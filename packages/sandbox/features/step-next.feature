@@ -45,6 +45,58 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
       """
     And the published step.json of "demo-2" names the pass 2 after "demo" and the hash of its record
 
+  Scenario: each relaunched pass is judged on what all the passes of its step change
+    Given a step folder
+    And the step folder holds a step.json with a build, the checks "types" and the reviews "quality=claude-opus-5-5"
+    And the build session writes the fixture "session.jsonl"
+    And the review session writes the fixture "review-request-changes.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 1
+    When the host keeps what the step "demo" left, under the admitted root
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Given the step folder is now "<intake>/demo-2"
+    And the build session writes the fixture "session.jsonl"
+    And the review session writes the fixture "review-request-changes.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 1
+    And the change was read once, from the commit "a", and the pass started from "2"
+    And each of the 1 checks was given that change
+    And the lines of the session 2 that hold "This is pass" are:
+      """
+      This is pass 2 of the step. The list and the checks cover what all its passes change, which is what is delivered: `git diff HEAD` shows this pass alone. What the list holds under `steps/` was written by the host. A line the change removed is quoted from `HEAD`, the commit this pass started from: the host looks for it there, and at no older commit.
+      """
+    When the host keeps what the step "demo-2" left, under the admitted root
+    And I run step:next with "<published> <retained> <intake>/demo-3"
+    Given the step folder is now "<intake>/demo-3"
+    And the build session writes the fixture "session.jsonl"
+    And the review session writes the fixture "structured.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 0
+    And the change was read once, from the commit "a", and the pass started from "3"
+
+  Scenario Outline: a relaunched pass is refused before any session when its commit holds <text> for <file> of the pass it follows
+    Given a step folder
+    And the step folder holds a step.json with a build and "a review"
+    And the build session writes the fixture "session.jsonl"
+    And the review session writes the fixture "review-request-changes.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 1
+    When the host keeps what the step "demo" left, under the admitted root
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Given the step folder is now "<intake>/demo-2"
+    And the commit the pass starts from holds "<text>" for "steps/demo/<file>"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 2
+    And the step is refused with "STEP_ORIGIN_UNREADABLE" before its folder is prepared
+    And no session was started
+
+    Examples:
+      | file        | text          |
+      | record.json | nothing       |
+      | record.json | one more line |
+      | step.json   | nothing       |
+      | step.json   | one more line |
+
   Scenario: a step refused by a check goes back with the tail of its output
     Given a step folder
     And the step folder holds a step.json with a build and the checks "lint"

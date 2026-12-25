@@ -24,7 +24,14 @@ import { publishStepIntake } from '../../src/step-intake.js';
 import { runStepNext, stepNextDependencies } from '../../src/step-next-tool.js';
 import { sha256 } from '../../src/step-record.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
-import { adoptStepFolder, playedStep } from './step-tool.js';
+import {
+  adoptStepFolder,
+  playedStep,
+  startingCommit,
+  stepChange,
+  stepsPrepared,
+  stepStderr,
+} from './step-tool.js';
 
 interface Next {
   /** The folders the placeholders name. */
@@ -126,8 +133,41 @@ Then('the next brief in {string} starts with a byte order mark', function (path:
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
 });
 
+/** The next pass starts from the commit of the pass before it, which holds what each pass published. */
 Given('the step folder is now {string}', function (path: string) {
-  adoptStepFolder(this, here(next(this), path), fresh(this, 'aos-next-pass-'));
+  const committed = new Map(startingCommit(this).files);
+  for (const [name, files] of playedStep(this).published)
+    for (const [file, text] of Object.entries(files)) committed.set(`steps/${name}/${file}`, text);
+  const folder = here(next(this), path);
+  const { pass } = JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')) as {
+    pass: { number: number };
+  };
+  const commit = String(pass.number).repeat(40);
+  adoptStepFolder(this, folder, fresh(this, 'aos-next-pass-'), commit, committed);
+});
+
+Given('the commit the pass starts from holds {string} for {string}', function (text: string, path: string) {
+  const { files } = startingCommit(this);
+  const before = files.get(path);
+  assert.ok(before !== undefined, path);
+  if (text === 'nothing') files.delete(path);
+  else files.set(path, before + (text === 'one more line' ? '\n' : assert.fail(text)));
+});
+
+Then(
+  'the change was read once, from the commit {string}, and the pass started from {string}',
+  function (first: string, its: string) {
+    assert.deepEqual(
+      stepChange(this).change.reads.map(({ change }) => change.start),
+      [first.repeat(40)],
+    );
+    assert.equal(startingCommit(this).fingerprint, its.repeat(40));
+  },
+);
+
+Then('the step is refused with {string} before its folder is prepared', function (code: string) {
+  assert.equal(stepStderr(this), `architect-os step: ${code}\n`);
+  assert.equal(stepsPrepared(this), false);
 });
 
 Then(

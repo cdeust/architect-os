@@ -42,6 +42,11 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
       Scenarios the change adds or edits: 0 pass, 1 do not, 0 not played.
       """
 
+  Scenario: A scenario that a refused pass left failing refuses the next pass too, though this one leaves it as it is
+    When its job plays "refused by its scenario, left as it was, left as it was"
+    Then the job ends with "STEP_NEXT_PASSES_EXHAUSTED" after the sessions "scout, build, scout, build, scout, build"
+    And its log holds "change refused: scenarios failed; change-p2 refused: scenarios failed; change-p3 refused: scenarios failed"
+
   Scenario: A pass takes the next number when another Step already has its name
     Given main already holds the Step "change-p2"
     When its job plays "refused by the check, accepted"

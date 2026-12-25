@@ -281,9 +281,15 @@ const noBehaviours = (): Step['behaviours'] => ({
 
 /**
  * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
- * under `parent`, which the caller cleans up.
+ * under `parent`, which the caller cleans up. It starts from `commit`, which holds the files `committed`.
  */
-export function adoptStepFolder(world: SandboxWorld, folder: string, parent: string): void {
+export function adoptStepFolder(
+  world: SandboxWorld,
+  folder: string,
+  parent: string,
+  commit = 'a'.repeat(40),
+  committed = new Map<string, string>(),
+): void {
   world.state['step'] = {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
@@ -316,19 +322,15 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     published: new Map(),
     taken: new Set(),
     prepared: [],
-    fingerprint: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), clean: true },
+    fingerprint: { commit, tree: 'b'.repeat(40), clean: true },
     fingerprints: 0,
-    repository: new InMemoryPassRepository({
-      branch: 'step/demo',
-      commit: 'a'.repeat(40),
-      tree: 'b'.repeat(40),
-    }),
+    repository: new InMemoryPassRepository({ branch: 'step/demo', commit, tree: 'b'.repeat(40) }),
     date: new Date('2026-11-18T09:30:00.000Z'),
     rewrites: [],
     missing: new Set(),
     replaced: new Map(),
     unlocated: new Set(),
-    committed: new Map(),
+    committed,
     committedAt: [],
     finished: false,
     stdout: '',

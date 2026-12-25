@@ -16,12 +16,18 @@ export interface ChangeFacts extends TreeChange {
 
 const NATURE = { A: 'added', M: 'modified', D: 'deleted', T: 'type changed' } as const;
 
+/** Ce que les revues reçoivent : le changement, et le numéro de la passe quand l'étape en compte une autre avant elle. */
+export interface ReviewedChange extends TreeChange {
+  readonly pass?: number | undefined;
+}
+
 /**
  * Le bloc du changement dans le brief des revues : le commit de départ et la liste des fichiers, lus par l'hôte dans
- * l'arbre que la passe commite, puis ce qu'une session de revue peut faire. Un chemin est écrit par la construction : il
- * passe par `quoted`, comme la sortie d'un contrôle.
+ * l'arbre que la passe commite, puis ce qu'une session de revue peut faire, sous Linux comme sous macOS
+ * (`features/sandbox/session-shell.feature` le joue). Un chemin est écrit par la construction : il passe par `quoted`,
+ * comme la sortie d'un contrôle.
  */
-export function renderChange({ start, files }: TreeChange): string {
+export function renderChange({ start, files, pass }: ReviewedChange): string {
   return [
     '## The change, read by the host',
     '',
@@ -31,9 +37,17 @@ export function renderChange({ start, files }: TreeChange): string {
     `- Files that differ from it: ${files.length}.`,
     ...files.map(({ status, path }) => `  - ${NATURE[status]}: ${quoted(path)}`),
     '',
-    'A file that is not in this list is not part of the change, whatever `git status` shows: the sandbox of a session puts an empty file at each path it closes.',
+    'A file that is not in this list is not part of the change.',
     '',
-    'What this session can do: it reads the worktree and cannot write in it. The folder `$TMPDIR` is its own and is removed with it: the worktree can be copied there, and the copy changed, compiled and run. Nothing of that copy is delivered. Its commands reach no network.',
+    ...(pass === undefined
+      ? []
+      : [
+          `This is pass ${pass} of the step. The list and the checks cover what all its passes change, which is what is delivered: \`git diff HEAD\` shows this pass alone. What the list holds under \`steps/\` was written by the host. A line the change removed is quoted from \`HEAD\`, the commit this pass started from: the host looks for it there, and at no older commit.`,
+          '',
+        ]),
+    'What this session can do: it reads the worktree and cannot write in it. The folder `$TMPDIR` is its own and is removed with it: the worktree can be copied there with the packages installed in it, and the copy changed, compiled and run. Changing that copy edits nothing of the change, and nothing of it is delivered.',
+    '',
+    'What it cannot do: its commands reach no network, and the host gives them no runtime root, which `./aos` asks for: call the tool itself, such as `npx cucumber-js --profile replay <file>`. A program that listens on a port, opens a Unix socket, or starts a sandbox or a database can fail here for that reason alone: its failure says nothing of the change.',
     '',
   ].join('\n');
 }

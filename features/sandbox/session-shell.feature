@@ -31,6 +31,9 @@ Feature: the shell of a session, with a real Claude Code in a real srt sandbox
       | git diff HEAD                                                                                                                                | holds "+export default 2;" |
       | npm run --silent check                                                                                                                       | is "the value is 2"        |
       | echo kept > "$TMPDIR/own" && cat "$TMPDIR/own"                                                                                               | is "kept"                  |
+      | git show "${start}:value.mjs"                                                                                                                | is "export default 1;"     |
+      | cp -R . "$TMPDIR/copy" && (cd "$TMPDIR/copy" && echo 'export default 3;' > value.mjs && npm run --silent check)                              | is "the value is 3"        |
+      | cat value.mjs                                                                                                                                | is "export default 2;"     |
       | node -e "require('net').connect(${listener}, '127.0.0.1').on('connect', () => console.log('open')).on('error', () => console.log('closed'))" | is "closed"                |
       | curl --silent --max-time 5 --output /dev/null http://127.0.0.1:${listener}/; echo asked                                                      | is "asked"                 |
       | cat "${neighbour}"                                                                                                                           | is refused                 |

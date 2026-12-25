@@ -170,6 +170,7 @@ const PLAYS = [
   'refused by the check',
   'refused by the check that prints a key',
   'refused by its scenario',
+  'left as it was',
   'refused by the review',
   'a credential',
   'the end of its time',
@@ -195,7 +196,9 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   current = play;
   assert.ok(alteration === undefined || alteration in ALTERATIONS, planned);
   // A pass ends with its review, with the check that refuses it, or with the session that stops it.
-  const last = /^refused by (the check|its scenario)|^no model at build$/.test(play) ? 'build' : 'review';
+  const last = /^refused by (the check|its scenario)|^left as it was$|^no model at build$/.test(play)
+    ? 'build'
+    : 'review';
   if (role === last) plays.shift();
   if (play === 'no model at ' + role) {
     onOutput(stream(model, { refused: 429 }));
@@ -217,8 +220,9 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
 async function check(command, limitSeconds, inputs, change) {
   const asked = POLICY.checks.find((one) => one.command.join() === command.join());
   assert.deepEqual([limitSeconds, inputs], [asked?.limitSeconds, undefined], command.join(' '));
-  assert.deepEqual(change, trees.readChange(worktree, git(worktree, 'rev-parse', 'HEAD')));
-  if (current === 'refused by its scenario') {
+  // What a refused pass left is delivered with the pass that is accepted: the change is the one of the whole Step.
+  assert.deepEqual(change, trees.readChange(worktree, start));
+  if (['refused by its scenario', 'left as it was'].includes(current)) {
     const facts = {
       ...change,
       deadline: Date.now() + limitSeconds * 1000,
