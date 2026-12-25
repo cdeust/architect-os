@@ -250,6 +250,11 @@ Then(
   },
 );
 
+Then('the brief of the session {int} holds, once, this text:', function (n: number, text: string) {
+  const { brief } = stepChange(this).calls[n - 1]!;
+  assert.equal(brief.split(`\n${text}`).length, 2, brief);
+});
+
 Then(
   'the lines of the session {int} that hold {string} are:',
   function (n: number, text: string, lines: string) {

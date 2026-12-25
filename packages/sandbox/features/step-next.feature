@@ -61,9 +61,13 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
     Then the step exits with 1
     And the change was read once, from the commit "a", and the pass started from "2"
     And each of the 1 checks was given that change
-    And the lines of the session 2 that hold "This is pass" are:
+    And the brief of the session 2 holds, once, this text:
       """
+      A file that is not in this list is not part of the change.
+
       This is pass 2 of the step. The list and the checks cover what all its passes change, which is what is delivered: `git diff HEAD` shows this pass alone. What the list holds under `steps/` was written by the host. A line the change removed is quoted from `HEAD`, the commit this pass started from: the host looks for it there, and at no older commit.
+
+      What this session can do:
       """
     When the host keeps what the step "demo-2" left, under the admitted root
     And I run step:next with "<published> <retained> <intake>/demo-3"

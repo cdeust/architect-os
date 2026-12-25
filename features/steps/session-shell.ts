@@ -32,6 +32,11 @@ Given(
       `import v from './${name}'; console.log('the value is ' + v);\n`,
     );
     writeFileSync(join(worktree, 'package.json'), '{"scripts":{"check":"node check.mjs"}}\n');
+    // An installed tool, as npx finds it.
+    mkdirSync(join(worktree, 'node_modules/.bin'), { recursive: true });
+    writeFileSync(join(worktree, 'node_modules/.bin/tell'), '#!/bin/sh\nexec node check.mjs\n', {
+      mode: 0o755,
+    });
     commitAllInFixture(worktree, 'the value');
     this.state['start'] = gitInFixture(worktree, ['rev-parse', 'HEAD']).trim();
     writeFileSync(join(worktree, name), 'export default 2;\n');
