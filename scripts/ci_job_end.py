@@ -167,9 +167,8 @@ class Attempts:
         return [one for one in self.every() if one["name"] == job["name"] and not self.is_copy(one, job)]
 
     def notes(self, job: Record) -> list[Record]:
-        return self.read(job["id"]) or [
-            note for one in self.every() if self.is_copy(one, job) for note in self.read(one["id"])
-        ]
+        """What is written on the job, or on the original when it is a copy."""
+        return [note for one in self.every() if self.is_copy(one, job) for note in self.read(one["id"])]
 
 
 class Job:
