@@ -64,19 +64,42 @@ Then(
   },
 );
 
-/** The limit of each job that shares the work, in minutes, as gate-run.yml gives it or hands it to gate-lane.yml. */
-function limitsOfJobs(): Record<string, unknown> {
-  const file = new URL('../../../../.github/workflows/gate-run.yml', import.meta.url);
-  const { jobs } = parse(readFileSync(file, 'utf8')) as {
-    jobs: Record<string, { 'timeout-minutes'?: number; with?: { minutes: number } }>;
-  };
-  return Object.fromEntries(
-    ['gate-linux-cucumber', 'gate-linux-first', 'gate-linux-lane', 'gate-linux-unit'].map((id) => [
-      id,
-      jobs[id]?.['timeout-minutes'] ?? jobs[id]?.with?.minutes,
+interface Job {
+  name: string;
+  uses?: string;
+  with?: { minutes?: number };
+  'timeout-minutes'?: number | string;
+}
+
+const root = new URL('../../../../', import.meta.url);
+const text = (file: string) => readFileSync(new URL(file, root), 'utf8');
+const jobsOf = (workflow: string) => (parse(text(workflow)) as { jobs: Record<string, Job> }).jobs;
+
+/** The limit of `job`, in minutes: its own, or that of the one job of the file it calls, which can be given it. */
+function limitOf({ uses, with: given, 'timeout-minutes': own }: Job): number {
+  if (uses === undefined) return Number(own);
+  const [called, ...more] = Object.values(jobsOf(uses));
+  assert.ok(called !== undefined && more.length === 0, `${uses} has not one job`);
+  const limit = called['timeout-minutes'];
+  return Number(limit === '${{ inputs.minutes }}' ? given?.minutes : limit);
+}
+
+/** The limit of each job of gate-run.yml, by the name that a run gives it: `<n>` stands for its number in a matrix. */
+const limits = (): Map<string, number> =>
+  new Map(
+    Object.values(jobsOf('.github/workflows/gate-run.yml')).map((job) => [
+      job.name.replace(/\$\{\{ matrix\.\w+ \}\}/, '<n>'),
+      limitOf(job),
     ]),
   );
-}
+
+/** The limits of the jobs that share the work: those of a matrix, by their names without a number. */
+const limitsOfJobs = (): Record<string, number> =>
+  Object.fromEntries(
+    [...limits()].flatMap(([name, minutes]) =>
+      name.endsWith('-<n>') ? [[name.slice(0, -'-<n>'.length), minutes]] : [],
+    ),
+  );
 
 Then('the workflows limit the jobs that share the work to:', function (table: DataTable) {
   const expected = table.hashes().map(({ job, minutes }) => [job, Number(minutes)]);
@@ -98,6 +121,71 @@ Then('each of them is the worst job of its kind on the slowest runner', function
     'gate-linux-unit': minutes(start + canary + endless(bound)),
   });
 });
+
+/** The rows of the one table of jobs of `document`: a job, what it does and its limit. */
+function rowsOfJobs(document: string): string[] {
+  const [, table, ...more] = document.split(/^\| Job +\| What it does +\| Limit +\|\n\|[ |-]+\|\n/m);
+  assert.ok(table !== undefined && more.length === 0, 'the document has not one table of the jobs');
+  return table
+    .slice(0, table.search(/^(?!\|)/m))
+    .trimEnd()
+    .split('\n');
+}
+
+/** Throws unless `document` gives each job of gate-run.yml in one row, with its limit, and no other job. */
+function assertRowsOfJobs(document: string): void {
+  const rows = rowsOfJobs(document).map(
+    (row) => /^\| `([^`]+)` +\|.*\| (\d+) min +\|$/.exec(row) ?? [row, row],
+  );
+  for (const [name, minutes] of limits()) {
+    const said = rows.filter(([, job]) => job === name).map(([, , limit]) => Number(limit));
+    assert.deepEqual(said, [minutes], `${name}: ${minutes} min in the workflows, [${said}] in the document`);
+  }
+  for (const [, job] of rows) assert.ok(limits().has(String(job)), `${job}: no job of gate-run.yml`);
+}
+
+Then(
+  'the table of the jobs in {string} has one row for each job of gate-run.yml, with its limit',
+  function (document: string) {
+    assertRowsOfJobs(text(document));
+  },
+);
+
+Then(
+  'a copy of {string} with another limit for one job, without its row or with its row twice is refused by the name of that job',
+  function (file: string) {
+    const document = text(file);
+    const rows = rowsOfJobs(document);
+    assert.equal(rows.length, limits().size);
+    for (const row of rows) {
+      const [, name] = row.split('`');
+      const another = row.replace(/(\d+) min/, (_, minutes) => `${Number(minutes) + 1} min`);
+      for (const copy of [`${another}\n`, '', `${row}\n${row}\n`])
+        assert.throws(
+          () => assertRowsOfJobs(document.replace(`${row}\n`, () => copy)),
+          ({ message }: Error) => message.startsWith(`${name}: `),
+        );
+    }
+  },
+);
+
+/** A number that a document repeats: a limit in minutes, by its job, or a number of the policy, in the unit it is said in. */
+function repeated(name: string): string {
+  const [field, unit] = name.split(' ');
+  const value = limits().get(name) ?? policy()[field as keyof WorkPolicy];
+  assert.ok(value !== undefined, name);
+  return String(value / (unit === 's' ? 1000 : unit === 'min' ? 60_000 : 1));
+}
+
+Then(
+  'these documents say, with the numbers of the work policy and the limits of the workflows:',
+  function (table: DataTable) {
+    for (const { document = '', sentence = '' } of table.hashes()) {
+      const said = sentence.replace(/\{([^}]+)\}/g, (_, name: string) => repeated(name));
+      assert.ok(text(document).includes(said), `${document} does not say: ${said}`);
+    }
+  },
+);
 
 type Fields = Record<string, unknown> & { provenance: Record<string, unknown> };
 
