@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "Bind the committed intent to the Plan",
+  "title": "Each stage commits what the next one reads",
   "status": "gap",
-  "text": "§372. The Build decision binds the intent, base and Plan merge. Owed: a completed Step on the hosted path.",
+  "text": "On GitHub a Build starts only from the approved intent, its base commit and the merge of its Plan. Owed: one build completed there. See journal §372.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

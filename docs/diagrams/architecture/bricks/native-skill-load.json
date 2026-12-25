@@ -3,7 +3,7 @@
   "slot": 10,
   "title": "No native skill load in a build session",
   "status": "next",
-  "text": "Under --bare skills still resolve and the builder does not deny the Skill tool: a skill the build wrote could load. To close by its own escape scenario.",
+  "text": "The Skill tool is not denied to a build session, so it could load a skill that the build itself wrote. Left: deny it, with a scenario that tries.",
   "practice": {
     "name": "Skills",
     "pages": "p. 25-26"

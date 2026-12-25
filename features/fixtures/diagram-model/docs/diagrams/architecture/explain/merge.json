@@ -27,7 +27,7 @@
           ]
         }
       ],
-      "paths": ["tools/fx-ship/src/ship.ts"]
+      "paths": ["tools/fx-ship/src/ship.ts#ship"]
     },
     {
       "id": "answer",
@@ -58,7 +58,7 @@
         }
       ],
       "stop": "a check is red",
-      "paths": ["ci/fx-gate.yml"]
+      "paths": ["ci/fx-gate.yml#gate-linux"]
     },
     {
       "id": "review",
@@ -71,7 +71,7 @@
           "text": "The review runs."
         }
       ],
-      "paths": ["ci/fx-gate.yml"]
+      "paths": ["ci/fx-gate.yml#gate-macos"]
     },
     {
       "id": "land",
@@ -106,7 +106,7 @@
           ]
         }
       ],
-      "paths": ["ci/fx-ruleset.json"]
+      "paths": ["ci/fx-ruleset.json#required_status_checks"]
     }
   ],
   "footer": "Drawn from explain/merge.json of the synthetic model."

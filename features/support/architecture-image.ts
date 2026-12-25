@@ -26,7 +26,6 @@ export {
   REGENERATE,
   ROADMAP_FILE,
   loadSources,
-  roadmapRows,
   type RoadmapRow,
   type Sources,
 } from './architecture-files.js';

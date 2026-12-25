@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { letter } from './architecture-copy.js';
 import { type Sources } from './architecture-image.js';
 import { ArchitectureRefused } from './architecture-files.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
 import { playbookView } from './playbook-image.js';
+import { renamedRows } from './roadmap-rows.js';
 import type { ArchitectWorld } from './world.js';
 import { stored } from './stored.js';
 
@@ -97,6 +99,12 @@ export function turn(c: PlaybookCopy, id: string, mark: string): void {
   if (status === 'ready') b['evidence'] = [MODEL_EVIDENCE];
   else if (status === 'n/a') b['reason'] = 'nothing of the model applies.';
   else b['gap'] = gaps;
+  nameRows(c);
+}
+
+/** Every gap row of the copy says the title of a brick that holds it. */
+export function nameRows(c: PlaybookCopy): void {
+  c.sources.roadmap = renamedRows(c.sources.roadmap, [...c.sources.bricks.values()]);
 }
 
 /** Ready bricks more for `practice`, in the free slots of two cards of four rows. */
@@ -114,7 +122,7 @@ export function addReady(c: PlaybookCopy, count: number, practice: { name: strin
   free.slice(0, count).forEach((place, i) =>
     bricks.set(`fx-more-${i}.json`, {
       ...place,
-      title: `One more brick ${i}`,
+      title: `Another brick, ${letter(i)}`,
       status: 'ready',
       text: 'A ready brick.',
       practice,

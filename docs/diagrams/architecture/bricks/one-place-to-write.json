@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "One place to write, a list to read",
   "status": "next",
-  "text": "What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository's .git; today it reads all but 16 paths.",
+  "text": "What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository's .git; today it reads all but a closed list of paths.",
   "practice": {
     "name": "Hooks",
     "pages": "p. 40-43"

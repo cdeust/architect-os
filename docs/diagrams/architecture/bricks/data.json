@@ -3,7 +3,7 @@
   "slot": 3,
   "title": "Data",
   "status": "ready",
-  "text": "The only holder of pg; typed operations whose reads and writes are checked against DATA_OPS.",
+  "text": "The only code that opens the database: named operations, each checked against the tables it declares it reads and writes.",
   "practice": {
     "name": "none",
     "reason": "not a stage of the playbook"

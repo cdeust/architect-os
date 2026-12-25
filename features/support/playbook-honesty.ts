@@ -4,6 +4,7 @@ import { brickSquare } from './brick-square.js';
 import { PLAYBOOK_IMAGE } from './playbook-image.js';
 import {
   COVERAGE_LOOK,
+  coverageTag,
   LINK_WORD,
   NOTHING,
   brickWords,
@@ -70,7 +71,7 @@ function linkDefects(texts: readonly Said[], playbook: Playbook, p: PlaybookPrac
 }
 
 function coverageDefects(block: string, texts: readonly Said[], c: PracticeCoverage): string[] {
-  const { word, wash } = COVERAGE_LOOK[c.coverage];
+  const { wash } = COVERAGE_LOOK[c.coverage];
   const make = `and its bricks make it ${c.coverage}`;
   const declared = /: (covered|partial|not applicable), /.exec(labelDrawn(block))?.[1];
   // The sheet is the second rect of the width of a card: the first is its shadow.
@@ -81,7 +82,7 @@ function coverageDefects(block: string, texts: readonly Said[], c: PracticeCover
   return [
     ...(declared === c.coverage ? [] : [`is drawn ${declared}, ${make}`]),
     ...(washed === wash ? [] : [`is washed ${washed}, ${make}`]),
-    ...(said === word ? [] : [`says ${said}, ${make}`]),
+    ...(said === coverageTag(c) ? [] : [`says ${said}, and its bricks give ${coverageTag(c)}`]),
   ];
 }
 

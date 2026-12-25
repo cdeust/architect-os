@@ -3,7 +3,7 @@
   "slot": 10,
   "title": "The exact cost of a planning",
   "status": "next",
-  "text": "Since \u00a7283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.",
+  "text": "A planning shows its cost as a range (journal §283). Left: record which session gave each answer, and how long the provider keeps its cache.",
   "practice": {
     "name": "Closing the loop",
     "pages": "p. 48-50"

@@ -14,7 +14,8 @@ Nothing an image holds can name another resource: no href, no url() but a marker
 Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--unmarked VIEW.svg ...] [--feature E1.svg]
 The role of a file comes from the flag that names it, never from its title: --unmarked, once
 per view, names one that holds no mark of a brick, and adds the check of the dashed notes;
---feature the obligation of the explanation of one feature to show that the host verifies each paged Spec write.
+--feature the obligation of the explanation of one feature to show that the host verifies each file Spec
+writes, whole and by its digest.
 """
 import re
 import sys
@@ -252,6 +253,9 @@ def check_motion(root):
         check_motion_node(node, inside)
 
 
+# What the explanation of one feature must say of the host, in these words.
+WHOLE_WRITES = "checks, by its digest, that each file Spec writes arrived complete"
+
 MARKS = {"ready": "ready", "next": "next", "na": "n/a"}
 
 
@@ -306,7 +310,7 @@ for view in views:
 if roles["--feature"] is not None:
     feature = read_static_diagram(Path(roles["--feature"]))
     labels = " ".join(group.get("aria-label", "") for group in feature.iter(f"{{{ns['s']}}}g"))
-    assert "verifies each paged Spec write" in labels, "the feature explanation must show that the host verifies each paged Spec write"
+    assert WHOLE_WRITES in labels, f"the feature explanation must show that the host {WHOLE_WRITES}"
 for view in unmarked:
     marked = [group.get("id") for group in read_static_diagram(Path(view)).iter() if "data-status" in group.attrib]
     assert marked == [], f"{view} holds the mark of a brick, which the catalogue and the overview alone show: {marked}"

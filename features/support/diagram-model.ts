@@ -12,7 +12,7 @@ import { loadPlaybook, readPlaybook } from './playbook-file.js';
 import { STATUSES } from './svg-kit.js';
 
 // The synthetic model of the views of docs/diagrams/ (journal §227): a few bricks of each status on the stations of a
-// frame of its own, an overview, two explanations, the figure of the playbook and a roadmap, under
+// frame of its own, an overview, three explanations, the figure of the playbook and a roadmap, under
 // features/fixtures/diagram-model/, in the layout the real files have. The scenarios that break a copy of the files, or
 // change a brick and read what the views draw, start from it, never from the bricks of architect-os: a gap that closes
 // or a brick that moves on main changes no scenario. What stays on the real files is the equality of each committed

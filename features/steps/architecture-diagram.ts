@@ -36,7 +36,9 @@ import {
   architectureImages,
   loadSources,
   writeArchitectureImages,
+  type Sources,
 } from '../support/architecture-image.js';
+import { loadTogether, togetherView } from '../support/three-repositories-image.js';
 import { loadSyntheticModel } from '../support/diagram-model.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -155,24 +157,25 @@ Given('a temporary copy of the files of the views of the architecture', function
     for (const path of [...(b.paths ?? []), ...(b.evidence ?? []), ...(b.components ?? [])])
       placeholder(path);
   }
-  for (const value of sources.explanations.values())
-    for (const s of (value as { cards: { paths: string[] }[] }).cards)
-      for (const path of s.paths) placeholder(path);
   for (const a of (sources.frame as { anchors: { owners: string[] }[] }).anchors)
     for (const path of a.owners) placeholder(path);
+  // What the views read, list or name: the files of these keep their text, the folders are made.
   const read = new Set<string>();
-  architectureImages({
+  const kept = (path: string) => (read.add(path), path);
+  const recorded: Sources = {
     ...sources,
-    readText: (path) => {
-      read.add(path);
-      return sources.readText(path);
-    },
-  });
+    readText: (path) => sources.readText(kept(path)),
+    listFiles: (path) => sources.listFiles(path).map(kept),
+    kindOf: (path) => sources.kindOf(kept(path)),
+  };
+  architectureImages(recorded);
+  const { file, example } = loadTogether(ROOT);
+  togetherView(recorded, file, example);
   for (const path of read)
     if (sources.kindOf(path) === 'file') {
       mkdirSync(join(root, dirname(path)), { recursive: true });
       copyFileSync(join(ROOT, path), join(root, path));
-    }
+    } else if (sources.kindOf(path) === 'directory') mkdirSync(join(root, path), { recursive: true });
   this.state['scriptRoot'] = root;
   this.state['scriptSnapshots'] = [snapshot(root)];
 });

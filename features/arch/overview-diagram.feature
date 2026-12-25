@@ -1,6 +1,6 @@
 Feature: the overview says where each station of the loop stands, and every mark on it comes from a brick
   docs/diagrams/overview.svg is where architect-os stands (journals §205 and §414), one card under the other, 720 units
-  wide: the seven stations of our loop, then what every station runs inside, then the MCP platform. The ledger of the
+  wide: the seven stations of our loop, then what the host and its sessions run inside, then the MCP platform. The ledger of the
   catalogue has no card. A card says where its station runs and what happens there, draws one square per brick, and names
   each gap with the title of its brick. What the three repositories do together is three-repositories.svg; what one
   station does step by step is an explanation.

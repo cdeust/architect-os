@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "The verdict as an attested receipt",
   "status": "next",
-  "text": "First time done: main's review workflow signs the verdict and its tally, and the resolver reports what it verified; requiring it is next.",
+  "text": "main's review workflow signs its verdict. The merge job verified the receipt of an approval and of a block, and only reports it. Left: to require it.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

@@ -3,7 +3,7 @@ Feature: the synthetic model the scenarios of the views break and change
   views draw, start from a synthetic model, never from the bricks of architect-os (journal §227): before it, each gap
   that closed or brick that moved on main turned a scenario red that named it, and every open pull request had to
   integrate the change of id. features/fixtures/diagram-model/ holds, in the layout of docs/diagrams/architecture/, a
-  frame of its own, a few bricks of each status, an overview, two explanations, the figure of the playbook and a
+  frame of its own, a few bricks of each status, an overview, three explanations, the figure of the playbook and a
   roadmap; tree.json gives the text of each file of its tree that a literal check reads or a brick or a step names.
   One helper, features/support/diagram-model.ts, loads it with the readers of the real files, and the generators of
   the views draw it as they draw ours.

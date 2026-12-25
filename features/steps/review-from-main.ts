@@ -247,8 +247,11 @@ interface Card {
   }[];
   paths: string[];
 }
-const COUNTS = ['six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-/** The card of the subscription draws the jobs of MODEL_JOBS, counts them and names their files, and no other. */
+const FACTS = 'docs/diagrams/architecture/facts.json';
+/**
+ * The card of the subscription draws the jobs of MODEL_JOBS and no other, writes their count from the workflows, never
+ * by hand, and names the job it draws in each of their files.
+ */
 function assertDrawn(text: string): void {
   const { cards } = JSON.parse(text) as { cards: Card[] };
   const card = cards.find(({ id }) => id === 'subscription');
@@ -257,14 +260,19 @@ function assertDrawn(text: string): void {
     jobs.map((name) => `${WORKFLOWS}/${file} ${name}`),
   );
   assert.deepEqual(drawn.map((job) => `${job?.workflow} ${job?.name}`).sort(), held.sort());
+  const facts = JSON.parse(readFileSync(join(ROOT, FACTS), 'utf8')) as Record<string, unknown>;
+  assert.deepEqual(facts['model-jobs'], { read: 'jobs', secret: SUBSCRIPTION, as: 'word' });
   const holder = (card?.parts ?? []).flatMap(({ nodes }) => nodes ?? []).find(({ name }) => name === 'Job');
-  assert.equal(holder?.lines[0], `${COUNTS[held.length - 6]} jobs`);
+  assert.equal(holder?.lines[0], '{model-jobs} jobs');
+  const named = (card?.paths ?? []).map((path) => path.split('#')).filter(([f]) => f?.startsWith(WORKFLOWS));
   assert.deepEqual(
-    [...(card?.paths ?? [])].sort(),
+    named.map(([file]) => file).sort(),
     Object.keys(MODEL_JOBS)
       .map((f) => `${WORKFLOWS}/${f}`)
       .sort(),
   );
+  for (const [file, job] of named)
+    assert.ok(held.includes(`${file} ${job}`), `${file} gives the subscription to no job ${job}`);
 }
 Then(
   'the drawing of the credentials names each job that holds the subscription, and counts them',
@@ -274,8 +282,9 @@ Then(
 );
 const DRAWN: Record<string, [string, string]> = {
   'one job fewer': ['"name": "scan"', '"name": "select"'],
-  'the count of before': ['"eight jobs"', '"six jobs"'],
-  'a file it does not name': ['"paths": [\n        ".github/workflows/claude-review.yml",', '"paths": ['],
+  'a count typed by hand': ['"{model-jobs} jobs"', '"six jobs"'],
+  'a file it does not name': ['".github/workflows/claude-review.yml#review",', ''],
+  'a job that holds no subscription': ['loop-stage.yml#build"', 'loop-stage.yml#decide"'],
 };
 Then('a drawing of the credentials with {} is refused', function (change: string) {
   const [find, replace] = DRAWN[change] ?? [];

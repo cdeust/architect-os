@@ -13,6 +13,8 @@ import {
   UNMARKED,
   loopArguments,
 } from '../support/drawn-views.js';
+import { loadSources } from '../support/architecture-files.js';
+import { readmeWordDefects } from '../support/readme-words.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -20,7 +22,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // and links, at what size a link opens a view, and where the technical reference puts what is proven.
 
 Then(
-  'the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue',
+  'the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
@@ -206,6 +208,16 @@ When('the copy of the document {string} ends with {string}', function (document:
 Then('the legibility of the views finds nothing to refuse in the copy', function () {
   const { documents, views } = stored<Legibility>(this, 'legibility');
   assert.deepEqual(legibilityDefects(documents, views), []);
+});
+
+Then('the words of the README beside the pictures are those of the code', function () {
+  const { documents } = stored<Legibility>(this, 'legibility');
+  assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), []);
+});
+
+Then(/^the words of the README are refused, because "(.+)"$/, function (reason: string) {
+  const { documents } = stored<Legibility>(this, 'legibility');
+  assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), [reason]);
 });
 
 Then('the legibility of the views is refused, because {string}', function (reason: string) {

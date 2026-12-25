@@ -1,3 +1,5 @@
+import { boxOf, enters, pathRuns, touch, type Box, type Point } from './figure-geometry.js';
+import { motionDefects } from './motion-check.js';
 import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.js';
 
 // What a reader sees go wrong in a figure, read from the geometry the SVG holds and the measure of its fonts, with no
@@ -8,8 +10,9 @@ import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.j
 // It reads the elements and the attributes that READ names, their numbers written plainly, and the paths in absolute M,
 // L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Three parts are left out, once each and where they
 // stand: the defs and the one style sheet, held by features/scripts/architecture-loop.py, and the group of class motion,
-// which comes and goes: a text in it is refused. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
-// its height takes the capital and the descender of those fonts. A round corner is read as a square one.
+// which motion-check.ts reads: a text in it is refused, and so is a mark that passes over a text. The width of a text is
+// the widest of the fonts of its stack, so what holds here holds in each of them; its height takes the capital and the
+// descender of those fonts. A round corner is read as a square one.
 
 /** The screen of the phone the founder reads the README on, in px, and the smallest text it must show. */
 export const PHONE = { width: 390, floor: 10 };
@@ -18,13 +21,6 @@ const DESCENT = 0.22;
 /** The least distance between two texts, an edge and a text, and a text and the side of the image, in units. */
 const GAP = 3;
 
-interface Box {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-type Point = readonly [number, number];
 interface Text extends Box {
   said: string;
   at: number;
@@ -67,79 +63,6 @@ const TOKEN = new RegExp(
 /** The one way a group may be placed: down the image, whole. */
 const DOWN = /^translate\(0 (\d+(?:\.\d+)?)\)$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
-
-const touch = (a: Box, b: Box, gap: number) =>
-  a.x1 < b.x2 + gap && b.x1 < a.x2 + gap && a.y1 < b.y2 + gap && b.y1 < a.y2 + gap;
-
-const boxOf = (points: readonly Point[]): Box => ({
-  x1: Math.min(...points.map((p) => p[0])),
-  y1: Math.min(...points.map((p) => p[1])),
-  x2: Math.max(...points.map((p) => p[0])),
-  y2: Math.max(...points.map((p) => p[1])),
-});
-
-/** Whether the segment from `a` to `b` enters `box` (Liang-Barsky). */
-function enters(a: Point, b: Point, box: Box): boolean {
-  let from = 0;
-  let to = 1;
-  const sides = [
-    [a[0] - b[0], a[0] - box.x1],
-    [b[0] - a[0], box.x2 - a[0]],
-    [a[1] - b[1], a[1] - box.y1],
-    [b[1] - a[1], box.y2 - a[1]],
-  ] as const;
-  for (const [step, room] of sides) {
-    if (step === 0) {
-      if (room < 0) return false;
-      continue;
-    }
-    if (step < 0) from = Math.max(from, room / step);
-    else to = Math.min(to, room / step);
-  }
-  return from <= to;
-}
-
-const CURVE_STEPS = 16;
-const PATH = /([MLHVQCZ])([^MLHVQCZ]*)/g;
-const ARITY: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, Z: 0 };
-
-/** The strokes of a path, each a run of points; undefined when it holds a command this file does not read. */
-function pathRuns(d: string): Point[][] | undefined {
-  if (!/^M[-\d. MLHVQCZ]*$/.test(d)) return undefined;
-  const runs: Point[][] = [];
-  let run: Point[] = [];
-  for (const [, command, written] of d.matchAll(PATH)) {
-    const n = written!
-      .split(/\s+/)
-      .filter((w) => w !== '')
-      .map(Number);
-    const arity = ARITY[command!]!;
-    if (n.some(Number.isNaN) || n.length !== arity) return undefined;
-    const last = run.at(-1) ?? ([0, 0] as const);
-    if (command === 'M') runs.push((run = [[n[0]!, n[1]!]]));
-    else if (command === 'L') run.push([n[0]!, n[1]!]);
-    else if (command === 'H') run.push([n[0]!, last[1]]);
-    else if (command === 'V') run.push([last[0], n[0]!]);
-    else if (command === 'Z') run.push(run[0]!);
-    else {
-      const points: Point[] = [last];
-      for (let i = 0; i < n.length; i += 2) points.push([n[i]!, n[i + 1]!]);
-      for (let i = 1; i <= CURVE_STEPS; i += 1) run.push(onCurve(points, i / CURVE_STEPS));
-    }
-  }
-  return runs;
-}
-
-/** The point of a Bézier curve of any degree at `u` (de Casteljau). */
-function onCurve(points: readonly Point[], u: number): Point {
-  if (points.length === 1) return points[0]!;
-  return onCurve(
-    points
-      .slice(1)
-      .map((p, i) => [points[i]![0] * (1 - u) + p[0] * u, points[i]![1] * (1 - u) + p[1] * u] as const),
-    u,
-  );
-}
 
 const unescape = (text: string) =>
   text.replace(/&(lt|gt|quot|apos|#39|amp);/g, (_, name: string) => {
@@ -204,6 +127,8 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   if (seen < PHONE.floor)
     defects.push(`the smallest text is ${seen.toFixed(1)} px on a phone, ${PHONE.floor} px at least`);
   texts.forEach((t, i) => defects.push(...textDefects(t, texts.slice(i + 1), shapes, image)));
+  const motions = asides.filter((aside) => aside.startsWith('<g '));
+  defects.push(...motions.flatMap((motion) => motionDefects(motion, texts, GAP)));
   return defects;
 }
 

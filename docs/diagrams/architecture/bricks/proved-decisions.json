@@ -1,22 +1,20 @@
 {
   "anchor": "reflect",
   "slot": 11,
-  "title": "Decisions of scan and review, proved",
+  "title": "Decisions proved in Rattle",
   "status": "ready",
-  "text": "Five programs proved in Rattle print the tables the scan and the reviews read their decisions from. The gate requires their proof.",
+  "text": "{Programs} proved programs print the tables that scripts read: the gate, the merge, the waits on GitHub, the start of aos, the checks of a change, the scan and the reviews. The gate requires their proof.",
   "practice": {
     "name": "none",
     "reason": "the playbook asks for no proof"
   },
-  "paths": [
-    "rattle/scan_rhythm",
-    "rattle/scan_report",
-    "rattle/github_wait",
-    "rattle/pull_review",
-    "rattle/review_request"
-  ],
+  "paths": ["rattle/prove.sh", "rattle/tables", "rattle/weakened"],
   "evidence": [
+    "features/descriptive/rattle-proof.feature",
+    "features/repository/decision-surface.feature",
+    "features/descriptive/gate-admission.feature",
     "tools/watch/features/decision-table.feature",
+    "packages/sandbox/features/change-check.feature",
     "features/descriptive/codebase-scan-report.feature",
     "features/descriptive/review-input.feature",
     "features/descriptive/review-budget.feature"

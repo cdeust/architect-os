@@ -1,6 +1,6 @@
 {
   "number": 1,
-  "title": ["One feature,", "nine commands"],
+  "title": ["One feature,", "{commands} commands"],
   "question": "How does a feature reach GitHub?",
   "commandsFrom": "plugins/architect-os/lib/deliver.mjs",
   "cards": [
@@ -36,7 +36,7 @@
             },
             {
               "name": "Host",
-              "lines": ["writes files,", "keeps the key"]
+              "lines": ["writes files,", "calls Claude"]
             }
           ],
           "go": "pages",
@@ -44,12 +44,15 @@
         },
         {
           "kind": "text",
-          "text": "The host verifies each paged Spec write, whole, by its digest.",
+          "text": "The host checks, by its digest, that each file Spec writes arrived complete.",
           "strong": true
         }
       ],
       "stop": "the target or a skill changed meanwhile",
-      "paths": ["plugins/architect-os/lib/deliver.mjs"]
+      "paths": [
+        "plugins/architect-os/lib/deliver.mjs#handleRequest",
+        "plugins/architect-os/lib/deliver.mjs#handlePlanSpec"
+      ]
     },
     {
       "id": "read",
@@ -80,7 +83,10 @@
         }
       ],
       "stop": "one byte differs from what you read",
-      "paths": ["tools/plan/src"]
+      "paths": [
+        "tools/plan/src/application/summary.ts#renderPlanSummary",
+        "tools/plan/src/application/summary.ts#planApprovalOf"
+      ]
     },
     {
       "id": "admit",
@@ -116,7 +122,7 @@
         }
       ],
       "stop": "plan.md is not the approved page",
-      "paths": ["tools/plan/src/admit-cli.ts"]
+      "paths": ["tools/plan/src/main.ts#runAdmit", "packages/sandbox/src/step-admission-issuer.ts#seal"]
     },
     {
       "id": "build",
@@ -129,7 +135,7 @@
           "rows": [
             {
               "command": "run-step",
-              "to": "starts the three rooms, three times at most"
+              "to": "starts these rooms, {passes} at most"
             }
           ]
         },
@@ -158,10 +164,10 @@
           "text": "The host replays each scenario a review cites, then commits the pass."
         }
       ],
-      "stop": "the third pass is refused too",
+      "stop": "the last pass is refused too",
       "paths": [
-        "packages/sandbox/src/step-tool.ts",
-        "packages/sandbox/src/pass-commit.ts",
+        "packages/sandbox/src/refusal-brief.ts#LAST_PASS",
+        "packages/sandbox/src/pass-commit.ts#commitPass",
         "packages/sandbox/profiles"
       ]
     },
@@ -212,7 +218,10 @@
         }
       ],
       "stop": "the pass, the gate or the CI refuses",
-      "paths": ["tools/deliver/src"]
+      "paths": [
+        "tools/deliver/src/application/deliver.ts#deliver",
+        "tools/deliver/src/application/deliver.ts#openPullRequest"
+      ]
     }
   ],
   "footer": "Each command is a case of the plugin's deliver.mjs, in this order."

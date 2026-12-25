@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
 import {
   AXIS,
-  CARD,
   IN,
   IN_W,
   LEFT,
@@ -26,15 +25,11 @@ import {
 import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
 import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
+import { dot, downTheCards, loop } from './motion-kit.js';
 import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
-import {
-  MODELS_FILE,
-  TOGETHER_FILE,
-  readTogether,
-  type Station,
-  type Together,
-} from './three-repositories-file.js';
+import { EXAMPLE_FILE } from './example-run.js';
+import { TOGETHER_FILE, readTogether, type Station, type Together } from './three-repositories-file.js';
 
 // docs/diagrams/three-repositories.svg: one request, from a sentence to main, through architect-os, Spec and Codebase
 // (journal §409). It is the one picture the three repositories share: Spec and Codebase each hold this file byte for
@@ -54,6 +49,7 @@ const MESH = { link: '#bdbba9', dot: '#9c9f86' };
 
 const card = (y: number, number: number, id: string, s: Station, b: Body): string[] => [
   `<g id="${id}" role="img" aria-label="${escapeXml(`${number}. ${s.title}. Stops if ${s.stop}.`)}">`,
+  `<desc>${escapeXml(s.paths.join(' '))}</desc>`,
   ...cardLines(y, number, s, b),
   '</g>',
 ];
@@ -150,7 +146,7 @@ const codebaseBody = (s: Together['codebase']): Body => ({
 });
 
 const specBody = (s: Together['spec']): Body => ({
-  height: 552,
+  height: 578,
   ink: PAPER.provider,
   sheet: PAPER.sheet,
   answers: true,
@@ -185,7 +181,7 @@ const specBody = (s: Together['spec']): Body => ({
         pen(text(x + 38, page + 64 + 31 * k, 'brick-text', l, PAPER.text));
       });
     });
-    pen(text(IN, y + 471, 'brick-text', s.note, PAPER.quiet));
+    s.notes.forEach((l, i) => pen(text(IN, y + 471 + 26 * i, 'brick-text', l, PAPER.quiet)));
   },
 });
 
@@ -280,22 +276,14 @@ const githubBody = (s: Together['github']): Body => ({
   },
 });
 
-/** The request that goes down the axis and into each station, and the two names found, that ring one after the other. */
+/** The request that goes down the stations and into each, and the two names found, that ring one after the other. */
 function motion(tops: readonly number[]): string[] {
-  const way = `M${AXIS} ${tops[0]}${tops.map((y) => `V${y + 44}H${CARD}H${AXIS}`).join('')}`;
-  const loop = (attributes: string, dur: number) =>
-    `<animate ${attributes} calcMode="linear" dur="${dur}s" repeatCount="indefinite"/>`;
   const rings = foundAt(tops[1]!).map(([x, y], i) => {
     const times = i === 0 ? '0;0.5;1' : '0;0.4;0.9;1';
     const [r, o] = i === 0 ? ['12;28;28', '1;0;0'] : ['12;12;28;28', '0;1;0;0'];
     return `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="${PAPER.accent}" stroke-width="3" opacity="0">${loop(`attributeName="r" values="${r}" keyTimes="${times}"`, 3)}${loop(`attributeName="opacity" values="${o}" keyTimes="${times}"`, 3)}</circle>`;
   });
-  return [
-    '<g class="motion">',
-    ...rings,
-    `<g><circle cx="0" cy="0" r="9" fill="${PAPER.accent}" stroke="${PAPER.sheet}" stroke-width="3" opacity="0">${loop('attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1"', 20)}</circle><animateMotion path="${way}" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>`,
-    '</g>',
-  ];
+  return ['<g class="motion">', ...rings, dot(9, downTheCards(tops[0]!, tops), 20, 0.03), '</g>'];
 }
 
 /** The view, from its words. */
@@ -325,7 +313,7 @@ export function togetherImage(t: Together): string {
     );
   // The rail stops under the number of the last station, whose disc hides its end.
   const end = tops.at(-1)! + 30;
-  const height = foot + 92;
+  const height = foot + 64 + 28 * t.example.length;
   return [
     ...paperHead(WIDTH, height, t.title.join(' '), t.desc, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),
@@ -347,9 +335,9 @@ export function togetherImage(t: Together): string {
 }
 
 /** The view from the sources of the views and the two files, parsed; refused, with every reason, when one is broken. */
-export function togetherView(sources: Sources, file: unknown, models: unknown): string {
+export function togetherView(sources: Sources, file: unknown, example: unknown): string {
   const reasons: string[] = [];
-  const together = readTogether(file, models, sources, reasons);
+  const together = readTogether(file, example, sources, reasons);
   const svg = reasons.length > 0 ? '' : togetherImage(together);
   if (svg !== '') reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${TOGETHER_IMAGE}: ${d}`));
   const shapes = credentialShapes(sources, reasons);
@@ -374,12 +362,12 @@ function loadJson(root: string, path: string): unknown {
 
 export const loadTogether = (root: string) => ({
   file: loadJson(root, TOGETHER_FILE),
-  models: loadJson(root, MODELS_FILE),
+  example: loadJson(root, EXAMPLE_FILE),
 });
 
 /** What `npm run diagram:architecture` does for this view, under `root`: writes it only if it differs, and says so. */
 export function writeTogetherImage(root: string): string[] {
-  const { file, models } = loadTogether(root);
-  const next = togetherView(loadSources(root), file, models);
+  const { file, example } = loadTogether(root);
+  const next = togetherView(loadSources(root), file, example);
   return writeIfChanged(root, TOGETHER_IMAGE, next) ? [TOGETHER_IMAGE] : [];
 }

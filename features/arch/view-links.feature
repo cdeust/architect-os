@@ -8,11 +8,33 @@ Feature: the README shows the views, and every document opens a view at a size w
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
+  Rule: what the README says beside a picture is what the code and the example of the picture say
+
+    The picture follows a real request, and its models and its free space come from the code (journal §447). The README
+    said another request, two model names and two sizes by hand. Not shown by a scenario: that each other sentence of
+    the README is true, which a reviewer reads.
+
+    Scenario: the README names the request the picture follows, the free space the installer needs, and types no model
+      Given a copy of the documents of the tree and of the committed views
+      Then the words of the README beside the pictures are those of the code
+
+    Scenario Outline: a README that says <defect> is refused
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the document "README.md" is changed with '<said>' replaced by '<edited>'
+      Then the words of the README are refused, because "<reason>"
+
+      Examples:
+        | defect                        | said                                     | edited                                       | reason                                                                                      |
+        | the request of another run    | picture come from Intent 412             | picture come from Intent 384                 | the README does not say "The names in the picture come from Intent 412,"                     |
+        | less free space for the runs  | **32 GiB free**                          | **16 GiB free**                              | the README does not say "more than **32 GiB free** on the runtime volume"                    |
+        | less free space at home       | **2 GiB free**                           | **1 GiB free**                               | the README does not say "**2 GiB free** on your home volume"                                 |
+        | the name of a model           | as the picture of the three repositories does | where Opus 5.5 reviews | the README types the model Opus 5.5: name tools/plan/models.json, which decides it           |
+
   Rule: the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 
     Scenario: the README shows the view the three repositories share, the overview, each explanation under its question and the view of the playbook
       Given the text of the committed file "README.md"
-      Then the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue
+      Then the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of

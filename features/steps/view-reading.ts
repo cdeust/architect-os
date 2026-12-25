@@ -88,8 +88,12 @@ Then(
     refuseBrokenOverview(
       this,
       FEATURE,
-      'the feature explanation must show that the host verifies each paged Spec write',
-      (original) => original.replaceAll('verifies each paged Spec write', 'tracks each write'),
+      'the feature explanation must show that the host checks, by its digest, that each file Spec writes arrived complete',
+      (original) =>
+        original.replaceAll(
+          'checks, by its digest, that each file Spec writes arrived complete',
+          'tracks each write',
+        ),
     );
   },
 );

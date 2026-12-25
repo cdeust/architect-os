@@ -47,6 +47,14 @@ export const COVERAGE_LOOK: Record<Coverage, { word: string; wash: string; ink: 
   },
 };
 
+/** The words over a card: a covered practice whose bricks are not all built says at once how many are. */
+export function coverageTag(c: PracticeCoverage): string {
+  const { word } = COVERAGE_LOOK[c.coverage];
+  return c.coverage === 'covered' && c.ready < c.counted
+    ? `${word} · ${c.ready} OF ${c.counted} READY`
+    : word;
+}
+
 /** The count line of a card: how many of its counted bricks are ready, then its next ones and its n/a ones. */
 export function countWords(c: PracticeCoverage): string {
   return [

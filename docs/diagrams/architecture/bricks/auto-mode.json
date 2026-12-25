@@ -1,9 +1,9 @@
 {
   "anchor": "build",
   "slot": 4,
-  "title": "Auto mode, inside srt",
+  "title": "Auto mode, inside the sandbox",
   "status": "ready",
-  "text": "The operator approves the Plan; the Step then applies each change with no prompt, inside srt.",
+  "text": "The operator approves the Plan; the Step then applies each change with no prompt, inside the sandbox.",
   "practice": {
     "name": "Auto mode",
     "pages": "p. 21"

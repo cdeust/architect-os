@@ -3,7 +3,7 @@
   "slot": 4,
   "title": "REVIEW.md, read at the destination",
   "status": "ready",
-  "text": "Three passes, what blocks and the cap on nits; the CI review gets the copy of main, a Step the one of its destination commit, never the tree under review.",
+  "text": "What each pass of a review looks for, what blocks and how many minor remarks it may make; the CI review gets the copy of main, a Step the one of its destination commit, never the tree under review.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
