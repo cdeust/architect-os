@@ -281,7 +281,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | a block whose required receipt is refused               | failure | none   | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                                                                                                                                     |
         | a review receipt required and refused                   | nothing | none   | resolve decide-again                    | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head                                                                                                        |
         | a gate run without a receipt                            | nothing | none   | resolve decide-again                    | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names its pull request: gh attestation verify refused the receipt                                                                                                       |
-        | a gate receipt from before the pull requests were named | nothing | none   | resolve                                 | ::notice title=Merge not made::merge held: the receipt of the gate run 50 attempt 1 is of the kind that names no pull request: run all its jobs again                                                                                                                                            |
+        | a gate receipt from before the pull requests were named | nothing | none   | resolve                                 | ::notice title=Merge not made::merge held: the receipt of the gate run 50 attempt 1 is of the kind that names no pull request; merge main into its branch: the gate of that new head names it, and with its review and its approval it merges                                                                                                                                            |
         | no review run                                           | nothing | none   | resolve                                 | ::notice title=Merge not made::merge held: no Claude review ran on this head                                                                                                                                                                                                                     |
         | a newer review running                                  | nothing | none   | resolve                                 | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
         | a gate run that failed                                  | nothing | none   | resolve                                 | ::notice title=Merge not made::merge held: the gate run 50 attempt 1 ended in failure, and an older success does not stand in for it: run it again, or push a commit                                                                                                                             |
@@ -328,6 +328,15 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       Then it posts "nothing", merges "none", runs the jobs "resolve test close-issues", starts "none" and ends saying 'PR #7: merged by a run before this one, left to test: 3333333333333333333333333333333333333333'
       And the job test is given "3333333333333333333333333333333333333333" and the job close-issues "7"
 
+    Scenario: a merge that is not in GitHub's answers yet when the new run begins is tested, and its issues are closed
+      The answer to the merge of the first run is lost, and GitHub makes that merge once the new run looked for it.
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "a merge whose answer is lost"
+      Then it posts "success", merges "#7", runs the jobs "resolve verdict merge decide-again", starts "run 50 after 1 min" and ends saying 'merge: GitHub PUT /repos/o/r/pulls/7/merge: HTTP 502'
+      When the chain runs on "the number of the gate run", and "a merge made meanwhile" comes before its job merge
+      Then it posts "success", merges "none", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #7: PR merged since the decision; SHA 3333333333333333333333333333333333333333'
+      And the job test is given "3333333333333333333333333333333333333333" and the job close-issues "7"
+
     Scenario Outline: a job without a machine, or pushed out of the queue of the merges, starts a new run: <job>
       GitHub keeps a hundred merges in the queue and cancels the next one (docs/design/journal/430.md).
       Given the committed workflow "pipeline-after-merge.yml"
@@ -345,7 +354,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
     Scenario Outline: a merge that waited while what decides changed is decided again by a new run, whatever woke the first: <wake>
       Given the committed workflow "pipeline-after-merge.yml"
       When the chain runs on "another merge changed what decides, and this one was judged with it + <wake>"
-      Then it posts "success", merges "none", runs the jobs "resolve verdict merge decide-again", starts "run <number> at once" and ends saying '::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now'
+      Then it posts "success", merges "none", runs the jobs "resolve verdict merge decide-again", starts "run <number> at once" and ends saying '::notice title=Merge not made::merge held: main moved since this run began; a new run decides with what main has now'
       When the chain runs on "<case>"
       Then it posts "success", merges "#7", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333'
 
@@ -406,6 +415,17 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
       Then it posts "success", merges "#8", runs the jobs "resolve verdict merge test close-issues", starts "none" and ends saying 'PR #8: Test the confirmed protected merge commit; SHA eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
       And the job test is given "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" and the job close-issues "7 8"
 
+    Scenario Outline: a pull request that got no answer in the job merge has its turn in a new run, <case>
+      Given the committed workflow "pipeline-after-merge.yml"
+      When the chain runs on "two open pull requests", and "<meanwhile>" comes before its job merge
+      Then it posts "success", merges "<merges>", runs the jobs "resolve verdict merge test close-issues decide-again", starts "run 50 at once" and ends saying 'PR #8: <reason>; SHA eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+      And the job test is given "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" and the job close-issues "8"
+
+      Examples:
+        | case                              | meanwhile                                                         | merges | reason                                    |
+        | and the next one is merged        | an answer about #7 that is lost                                   | #8     | Test the confirmed protected merge commit |
+        | and somebody merged the next one  | an answer about #7 that is lost, and #8 that somebody merged      | none   | PR merged since the decision              |
+
   Rule: a run acts on its decision only while the review it judged is the latest verdict of the head
 
     The decision names the run and the attempt of the review it judged, and the jobs verdict and merge read the reviews
@@ -430,7 +450,6 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | the base  | a draft                         | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::merge held: PR is a draft                                                                                                                                  |
         | the base  | a label that holds the merge    | merge   | success | resolve verdict merge decide-again | none               | merge: PR label holds merge                                                                                                                                                               |
         | the base  | a head that moved               | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::PR head advanced after testing                                                                                                                             |
-        | the base  | a merge made meanwhile          | merge   | success | resolve verdict merge              | none               | ::notice title=Merge not made::PR merged since the decision                                                                                                                               |
         | a block   | a newer approval over the block | verdict | nothing | resolve verdict                    | none               | ::notice title=Check not posted::merge held: a newer review of this head decides                                                                                                          |
         | a block   | a review list refused           | verdict | failure | resolve verdict decide-again       | run 50 after 1 min | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
         | a block   | a review run without a verdict  | verdict | failure | resolve verdict                    | none               | posted check run 900 by app 6125816: failure                                                                                                                                              |

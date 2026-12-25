@@ -1,0 +1,47 @@
+-- Which commits of main get a gate, with any number of runs that GitHub lists for them.
+
+from Rattle.gate_admission.specs use covers, has_its_gate, is_covered
+from Rattle.gate_admission.types use Covered, Owed, Test
+from Rattle.row_rules.specs use Among, Everywhere
+from Rattle.row_rules.specs.Lemmas.Members use some_row_is_found
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- A gate that judged the commit covers it whatever it said: a failure is its answer, and another run gives the same.
+pub a_judgement_covers_it : (it : Test)
+    → it.is_gate ≡ true
+    → it.names_it ≡ true
+    → it.concluded ≡ true
+    → covers it ≡ Covered
+a_judgement_covers_it it gate names concluded = grind_qf
+
+-- One that was asked for another commit says nothing of this one, though GitHub lists it there, running or ended.
+abbrev pub is_of_another : Test → Bool
+is_of_another it = cond it.was_pushed false (cond it.names_it false true)
+
+pub one_of_another_covers_nothing : (it : Test) → is_of_another it ≡ true → covers it ≡ Owed
+one_of_another_covers_nothing it is = grind_qf
+
+pub what_covers_it_is_its_gate : (it : Test)
+    → covers it ≡ Covered
+    → (it.is_gate ≡ true) × (is_of_another it ≡ false)
+what_covers_it_is_its_gate it is = grind_qf
+
+-- So the commit gets no second gate once one judged it, however many there are of other commits,
+pub one_gate_is_all_it_gets : (runs : List Test) (one : Test)
+    → Among one runs
+    → covers one ≡ Covered
+    → has_its_gate runs ≡ true
+one_gate_is_all_it_gets runs one among is = some_row_is_found is_covered runs one among (counts one is) where
+  counts : (it : Test) → covers it ≡ Covered → is_covered it ≡ true
+  counts it is = grind_qf
+
+-- and it gets one while all of them are of other commits.
+pub the_gates_of_others_leave_it_owed : (runs : List Test)
+    → Everywhere is_of_another runs
+    → has_its_gate runs ≡ false
+the_gates_of_others_leave_it_owed runs all =
+    everywhere_leaves_none is_of_another is_covered runs
+      (λ (it : Test) (is : is_of_another it ≡ true). grind_qf) all

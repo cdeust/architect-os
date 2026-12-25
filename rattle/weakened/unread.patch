@@ -1,0 +1,23 @@
+The last one that is taken ends the run, though GitHub did not answer about one before it.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Requests.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -117,5 +117,5 @@
+ -- before it that GitHub did not answer about.
+ abbrev pub taken : Tried → Comes
+-taken it = cond it.is_last (cond it.some_unread Repeats Takes) Repeats
++taken it = cond it.is_last Takes Repeats
+ 
+ abbrev pub tried : Tried → Comes
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -306,5 +306,5 @@
+         return Comes::Stops;
+     }
+-    if it.is_last && !it.some_unread { Comes::Takes } else { Comes::Repeats }
++    if it.is_last { Comes::Takes } else { Comes::Repeats }
+ }
+ 

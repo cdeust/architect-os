@@ -310,8 +310,19 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
         | the first of two has a newer gate that runs                    | merge held: the gate run 65 attempt 1 has not ended, and its end wakes the resolver                                                                                                                                                                               |
         | the first of two was proved with other decisions than main has | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
         | the reviews of the first of two are refused                    | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                                                                                                                               |
-        | the first of two is not read                                   | GitHub GET /repos/o/r/pulls/7: HTTP 502                                                                                                                                                                                                                           |
         | GitHub refuses the first of two                                | GitHub PUT /repos/o/r/pulls/7/merge: HTTP 405                                                                                                                                                                                                                     |
+
+    Scenario Outline: <case>: whether it is held is not known, and a new run looks at it
+      What waits, or was refused, has an event that wakes the resolver again. An answer that is lost has none.
+      When the program "merge" runs on "<case>"
+      Then the program ends with 0, its last line "PR #<merged>: <reason>; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=<merged>\nagain=true\nreason=<reason>\n"
+      And the program said "::notice title=Pull request #7 held::GitHub GET /repos/o/r/pulls/7: HTTP 502"
+
+      Examples:
+        | case                                                                                  | merged | reason                                    |
+        | the first of two is not read                                                          | 8      | Test the confirmed protected merge commit |
+        | the first of two is not read, and somebody merges the second meanwhile                | 8      | PR merged since the decision              |
+        | the first of three is not read, the second waits, and somebody merges the third       | 9      | PR merged since the decision              |
 
     Scenario: the request to merge the first is not answered: main may have it, and the second is not asked for
       When the program "merge" runs on "GitHub does not answer for the first of two"
@@ -331,12 +342,12 @@ Feature: The merge chain on a commit that several gate runs judged, or that seve
 
     Scenario: somebody merged the first meanwhile: main has another commit, and a new run looks at the second
       When the program "merge" runs on "the first of two is merged meanwhile"
-      Then the program ends with 0, its last line "::notice title=Merge not made::PR merged since the decision", its error "(none)" and its outputs "again=true\nreason=PR merged since the decision\n"
+      Then the program ends with 0, its last line "PR #7: PR merged since the decision; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=7\nagain=true\nreason=PR merged since the decision\n"
       And the forge was asked 1 times
 
     Scenario: somebody merged the last one meanwhile: nothing is left
       When the program "merge" runs on "the second of two is merged meanwhile"
-      Then the program ends with 0, its last line "::notice title=Merge not made::PR merged since the decision", its error "(none)" and its outputs "(none)"
+      Then the program ends with 0, its last line "PR #8: PR merged since the decision; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=8\nreason=PR merged since the decision\n"
 
     Scenario: both wait
       When the program "merge" runs on "both of two wait"

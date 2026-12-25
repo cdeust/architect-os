@@ -4,16 +4,16 @@ from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.gate_admission.specs use
     admission, admission_cells, admission_name, admission_of, admission_section, check, check_cells,
-    check_name, check_of, check_section, comes_name, judged, judged_cells, judged_of, judged_section,
+    check_name, check_of, check_section, comes_name, covers, covers_cells, covers_name, covers_of, covers_section, judged, judged_cells, judged_of, judged_section,
     merge, merge_cells, merge_name, merge_of, merge_section, receipt, receipt_cells, receipt_name,
     receipt_of, receipt_section, rests_name, table, tried, tried_cells, tried_of, tried_section, turn,
     turn_cells, turn_name, turn_of, turn_section, whose, whose_cells, whose_name, whose_of,
     whose_section
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Another, Answer, Candidate, Check, Comes, Commit, Failure,
+    Accepted, Admission, Admitted, Another, Answer, Candidate, Check, Comes, Commit, Covered, Covers, Failure,
     First, GoesOn, HandedOn, Last, Later, LeftOut, Merge, Newer, OnFailed, OnNone, OnOld, OnRefused, OnRunning,
-    OnThis, OnUnnamed, Outdated, PassedOver, Producers, Proved, Read, Receipt, Refused, Repeats, Rests, Result,
-    Run, Silent, Stale, Stops, Success, Takes, This, Tried, Turn, Unnamed, Whose
+    OnThis, OnUnnamed, Outdated, Owed, PassedOver, Producers, Proved, Read, Receipt, Refused, Repeats, Rests, Result,
+    Run, Silent, Stale, Stops, Success, Takes, Test, This, Tried, Turn, Unnamed, Whose
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -65,6 +65,10 @@ check_name_fits Failure = refl
 check_name_fits Success = refl
 check_name_fits Silent = refl
 
+covers_name_fits : (it : Covers) → is_in_line (covers_name it) ≡ true
+covers_name_fits Covered = refl
+covers_name_fits Owed = refl
+
 admission_fits : Fits admission_section
 admission_fits = (refl, refl, refl, λ (cells : List Bool). admission_name_fits (admission (admission_of cells)))
 
@@ -89,13 +93,17 @@ tried_fits = (refl, refl, refl, λ (cells : List Bool). comes_name_fits (tried (
 check_fits : Fits check_section
 check_fits = (refl, refl, refl, λ (cells : List Bool). check_name_fits (check (check_of cells)))
 
+covers_fits : Fits covers_section
+covers_fits = (refl, refl, refl, λ (cells : List Bool). covers_name_fits (covers (covers_of cells)))
+
 pub reads_admission : (it : Producers)
     → read admission_section.name (admission_cells it) table ≡ some (admission_name (admission it))
 reads_admission it =
     reads_back
       []
       admission_section
-      [ receipt_section, merge_section, whose_section, judged_section, turn_section, tried_section, check_section ]
+      [ receipt_section, merge_section, whose_section, judged_section, turn_section, tried_section, check_section,
+        covers_section ]
       (admission_cells it)
       tt
       admission_fits refl
@@ -106,7 +114,7 @@ reads_receipt it =
     reads_back
       [ admission_section ]
       receipt_section
-      [ merge_section, whose_section, judged_section, turn_section, tried_section, check_section ]
+      [ merge_section, whose_section, judged_section, turn_section, tried_section, check_section, covers_section ]
       (receipt_cells it)
       ((refl, admission_fits), tt)
       receipt_fits refl
@@ -117,7 +125,7 @@ reads_merge it =
     reads_back
       [ admission_section, receipt_section ]
       merge_section
-      [ whose_section, judged_section, turn_section, tried_section, check_section ]
+      [ whose_section, judged_section, turn_section, tried_section, check_section, covers_section ]
       (merge_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), tt))
       merge_fits refl
@@ -128,7 +136,7 @@ reads_whose it =
     reads_back
       [ admission_section, receipt_section, merge_section ]
       whose_section
-      [ judged_section, turn_section, tried_section, check_section ]
+      [ judged_section, turn_section, tried_section, check_section, covers_section ]
       (whose_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), tt)))
       whose_fits refl
@@ -139,7 +147,7 @@ reads_judged it =
     reads_back
       [ admission_section, receipt_section, merge_section, whose_section ]
       judged_section
-      [ turn_section, tried_section, check_section ]
+      [ turn_section, tried_section, check_section, covers_section ]
       (judged_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), ((refl, whose_fits), tt))))
       judged_fits refl
@@ -150,7 +158,7 @@ reads_turn it =
     reads_back
       [ admission_section, receipt_section, merge_section, whose_section, judged_section ]
       turn_section
-      [ tried_section, check_section ]
+      [ tried_section, check_section, covers_section ]
       (turn_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), ((refl, whose_fits),
        ((refl, judged_fits), tt)))))
@@ -162,7 +170,7 @@ reads_tried it =
     reads_back
       [ admission_section, receipt_section, merge_section, whose_section, judged_section, turn_section ]
       tried_section
-      [ check_section ]
+      [ check_section, covers_section ]
       (tried_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), ((refl, whose_fits),
        ((refl, judged_fits), ((refl, turn_fits), tt))))))
@@ -174,8 +182,21 @@ reads_check it =
     reads_back
       [ admission_section, receipt_section, merge_section, whose_section, judged_section, turn_section, tried_section ]
       check_section
-      []
+      [ covers_section ]
       (check_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), ((refl, whose_fits),
        ((refl, judged_fits), ((refl, turn_fits), ((refl, tried_fits), tt)))))))
       check_fits refl
+
+pub reads_covers : (it : Test)
+    → read covers_section.name (covers_cells it) table ≡ some (covers_name (covers it))
+reads_covers it =
+    reads_back
+      [ admission_section, receipt_section, merge_section, whose_section, judged_section, turn_section, tried_section,
+        check_section ]
+      covers_section
+      []
+      (covers_cells it)
+      ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), ((refl, whose_fits),
+       ((refl, judged_fits), ((refl, turn_fits), ((refl, tried_fits), ((refl, check_fits), tt))))))))
+      covers_fits refl

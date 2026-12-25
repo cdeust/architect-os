@@ -210,6 +210,8 @@ Then(
 /** The commits of a scenario, each by its letter: `<a>` is forty of them. */
 const shas = (text: string): string =>
   text.replaceAll(/<([a-f])>/g, (_, letter: string) => letter.repeat(40));
+/** The title of a gate that was asked for a commit of main that is in no scenario. */
+const OF_ANOTHER = `gate of ${'9'.repeat(40)}`;
 Given(
   'the push entry of the gate {string} on the commit {string}',
   function (this: ProgramsWorld, how: string, commit: string) {
@@ -221,7 +223,13 @@ Given(
         ...Array.from({ length: 100 }, () => ({ event: 'schedule' })),
         { status: 'completed', conclusion: 'success' },
       ],
-      'refused another commit': [{ status: 'completed', conclusion: 'failure' }],
+      failed: [{ status: 'completed', conclusion: 'failure' }],
+      'was asked for another commit, and refused it': [
+        { status: 'completed', conclusion: 'failure', display_title: OF_ANOTHER },
+      ],
+      'was asked for another commit, and runs': [
+        { status: 'in_progress', conclusion: null, display_title: OF_ANOTHER },
+      ],
       'succeeded on another branch': [{ status: 'completed', conclusion: 'success', head_branch: 'x' }],
     };
     const runs = RUNS[how];
@@ -229,6 +237,7 @@ Given(
     for (const run of runs)
       gitHub.runs.push({
         event: 'workflow_dispatch',
+        display_title: `gate of ${shas(commit)}`,
         path: '.github/workflows/gate-push.yml',
         head_branch: 'main',
         head_sha: shas(commit),

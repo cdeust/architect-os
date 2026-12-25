@@ -3,8 +3,8 @@
 use decision_table::Decision;
 
 use super::{
-    Admission, Answer, Candidate, Check, Comes, Commit, Last, Merge, Producers, Receipt, Rests, Result, Run, Tried,
-    Turn, Whose, admission, check, judged, merge, receipt, tried, turn, whose,
+    Admission, Answer, Candidate, Check, Comes, Commit, Covers, Last, Merge, Producers, Receipt, Rests, Result, Run,
+    Test, Tried, Turn, Whose, admission, check, covers, judged, merge, receipt, tried, turn, whose,
 };
 
 #[total]
@@ -98,6 +98,16 @@ fn check_name(it: Check) -> &'static str
         Check::Failure => "failure",
         Check::Success => "success",
         Check::Silent => "silent",
+    }
+}
+
+#[total]
+fn covers_name(it: Covers) -> &'static str
+    ensures { result.now ≡ specs.covers_name it }
+{
+    match it {
+        Covers::Covered => "covered",
+        Covers::Owed => "owed",
     }
 }
 
@@ -316,7 +326,7 @@ pub struct TriedTable;
 impl Decision for TriedTable {
     ghost name = { specs.tried_section.name };
     ghost title = { specs.tried_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 6 };
     ghost answer = { specs.tried_answer };
 
     #[total]
@@ -326,12 +336,12 @@ impl Decision for TriedTable {
 
     #[total]
     fn title() -> &'static str {
-        "was_merged\tlet_in\tanswered\tmerged\tis_last\tanswer"
+        "was_merged\tlet_in\tanswered\tmerged\tis_last\tsome_unread\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        6
     }
 
     #[total]
@@ -342,6 +352,7 @@ impl Decision for TriedTable {
             answered: cells[2],
             merged: cells[3],
             is_last: cells[4],
+            some_unread: cells[5],
         }))
     }
 }
@@ -375,6 +386,41 @@ impl Decision for CheckTable {
             blocks: cells[0],
             unsettled: cells[1],
             gated: cells[2],
+        }))
+    }
+}
+
+pub struct CoversTable;
+
+impl Decision for CoversTable {
+    ghost name = { specs.covers_section.name };
+    ghost title = { specs.covers_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.covers_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "covers\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_gate\twas_pushed\tnames_it\tis_running\tconcluded\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        covers_name(covers(Test {
+            is_gate: cells[0],
+            was_pushed: cells[1],
+            names_it: cells[2],
+            is_running: cells[3],
+            concluded: cells[4],
         }))
     }
 }

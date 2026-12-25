@@ -11,6 +11,9 @@
 # No concurrency key, here or on a job: a run on main publishes the base of the count that the next run reads, and a
 # run on a trial branch is the one the delivery waits for. A run in no group cannot be cancelled through a group.
 name: gate-push
+# Which commit a dispatched run was asked for: GitHub lists it on the commit that main has when it begins, and says the
+# other nowhere (coversCommit, tools/workflow-programs/src/domain/gate-run.ts). A push keeps the title of its commit.
+run-name: ${{ inputs.sha && format('gate of {0}', inputs.sha) }}
 
 on:
   push:

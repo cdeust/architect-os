@@ -11,10 +11,10 @@ Refused: gate_admission/proofs/Requests.antt
 -turn it = cond it.merged_here HandedOn (cond it.is_open (cond it.is_own First Later) LeftOut)
 +turn it = cond it.is_open (cond it.is_own First Later) LeftOut
  
- -- Main has its commit. Those that are left are looked at by a new run, with what main has then.
+ -- Main has its commit. Those that are left are looked at by a new run, with what main has then: the ones after it, and any
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -248,7 +248,4 @@
+@@ -249,7 +249,4 @@
      ensures { result ≡ specs.turn it }
  {
 -    if it.merged_here {

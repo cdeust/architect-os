@@ -3,8 +3,8 @@
 // again when one of its answers was lost (docs/design/journal/445.md).
 // Sources: https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event,
 // https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-import { pushCoversCommit } from '#workflow-programs/domain/gate-run.js';
-import type { Forge, Log } from '#workflow-programs/domain/ports.js';
+import { coversCommit } from '#workflow-programs/domain/gate-run.js';
+import type { Decide, Forge, Log } from '#workflow-programs/domain/ports.js';
 import { records } from '#workflow-programs/application/reading.js';
 
 /** What a job after the merge acts with. */
@@ -12,6 +12,8 @@ export interface AfterMerge {
   readonly forge: Forge;
   readonly repository: string;
   readonly log: Log;
+  /** The decisions that `rattle/gate_admission` proves. */
+  readonly decide: Decide;
 }
 
 const workflow = (repository: string): string => `/repos/${repository}/actions/workflows/gate-push.yml`;
@@ -19,11 +21,11 @@ const workflow = (repository: string): string => `/repos/${repository}/actions/w
 /** Whether a run of the push entry of the gate judged, or is judging, the commit. */
 export async function hasPushRun(
   sha: string,
-  { forge, repository }: Pick<AfterMerge, 'forge' | 'repository'>,
+  { forge, repository, decide }: Pick<AfterMerge, 'forge' | 'repository' | 'decide'>,
 ): Promise<boolean> {
   const path = `${workflow(repository)}/runs?branch=main&head_sha=${sha}`;
   for await (const push of records(forge, path, 'workflow_runs'))
-    if (pushCoversCommit(push, sha)) return true;
+    if (coversCommit(push, sha, decide)) return true;
   return false;
 }
 

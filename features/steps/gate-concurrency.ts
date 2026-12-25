@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { gateRun } from '../../tools/workflow-programs/features/steps/fixtures.js';
-import { placeOfGate } from '../../tools/workflow-programs/src/domain/gate-run.js';
+import { gateOfCommit, placeOfGate } from '../../tools/workflow-programs/src/domain/gate-run.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
 import { pushEntry, writePushEntry } from '../support/gate-push-entry.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
@@ -40,6 +40,13 @@ const PULL_REQUEST_GROUP = { group: GROUP, 'cancel-in-progress': true };
 /** What tells the runs of two pull requests of one branch (scripts/ci_run_awaited.py). */
 const PULL_REQUEST_TITLE =
   'gate of #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}';
+
+/**
+ * What tells the runs that are asked for two commits of main, as the resolver reads it. A push has no input: its title is
+ * blank here, and GitHub then gives the run that of its commit.
+ * source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#run-name
+ */
+const PUSH_TITLE = `\${{ inputs.sha && format('${gateOfCommit('{0}')}', inputs.sha) }}`;
 
 /** Where both verdict jobs ask for the base of the count: the green run of the push entry on main for one commit. */
 const BASE_STEP = 'Base of the count (artifact of the last green main run)';
@@ -154,8 +161,12 @@ function assertGateEntries(gate: Gate): void {
     `${PULL_REQUEST_ENTRY} does not title its runs with the number of their pull request`,
   );
   assert.ok(
-    isDeepStrictEqual(Object.keys(pushDoc), ['name', 'on', 'permissions', 'jobs']),
-    `${PUSH_ENTRY} holds other keys than name, on, permissions and jobs`,
+    isDeepStrictEqual(Object.keys(pushDoc), ['name', 'run-name', 'on', 'permissions', 'jobs']),
+    `${PUSH_ENTRY} holds other keys than name, run-name, on, permissions and jobs`,
+  );
+  assert.ok(
+    pushDoc['run-name'] === PUSH_TITLE,
+    `${PUSH_ENTRY} does not title a run that it is asked for with its commit`,
   );
   assert.ok(
     isDeepStrictEqual(pushDoc['permissions'], entry['permissions']),
@@ -282,6 +293,10 @@ const FAULTS: Record<string, (root: string) => void> = {
   'gate.yml gains an environment above its jobs': edits(
     PULL_REQUEST_ENTRY,
     swap('\njobs:\n', '\nenv:\n  X: "1"\n\njobs:\n'),
+  ),
+  'gate-push.yml titles its runs with nothing': edits(
+    PUSH_ENTRY,
+    swap(`run-name: ${PUSH_TITLE}\n`, "run-name: ''\n"),
   ),
   'gate-push.yml gains an environment above its jobs': edits(
     PUSH_ENTRY,
@@ -572,6 +587,7 @@ Then(
       assert.ok(!head.includes('concurrency:'));
       assert.deepEqual(parse(head), {
         name: 'gate-push',
+        'run-name': PUSH_TITLE,
         on: {
           push: { branches: ['main', 'sentinel/gate-1a-*'] },
           workflow_dispatch: {

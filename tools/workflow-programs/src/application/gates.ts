@@ -133,7 +133,10 @@ function unfit(rests: string, { run, refusal }: Read): PostMergeError {
     failed:
       `merge held: ${the} ended in ${String(get(run, 'conclusion'))}, and an older success does not stand in for it: ` +
       'run it again, or push a commit',
-    old: `merge held: the receipt of ${the} is of the kind that names no pull request: run all its jobs again`,
+    // Started again, that gate plays the jobs of main, with the commands of main, on the files of its first attempt.
+    old:
+      `merge held: the receipt of ${the} is of the kind that names no pull request; merge main into its branch: ` +
+      'the gate of that new head names it, and with its review and its approval it merges',
     refused:
       `the receipt of ${the} does not say that both verdict jobs passed on a merge into main, with the proof of its ` +
       'decisions: close the pull request and open it again, or push a commit',

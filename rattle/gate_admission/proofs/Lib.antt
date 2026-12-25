@@ -6,6 +6,7 @@ mod Properties
 mod Reading
 mod Requests
 mod Runs
+mod Tests
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.std.specs.Lemmas.Claims use only_own

@@ -191,24 +191,23 @@ function lower(value: unknown): string {
 /** The push entry of the gate, which judges a commit of main. */
 export const GATE_PUSH = '.github/workflows/gate-push.yml';
 
+/** The title that this entry gives to a run that is asked for a commit (`run-name`); a push has that of its commit. */
+export const gateOfCommit = (sha: string): string => `gate of ${sha}`;
+
 /**
- * Whether a run of the push entry judged, or is judging, this commit of main. A push run judged it whatever it
- * concluded; a dispatched run that failed may have been refused for another commit, so it covers nothing.
+ * Whether a run of that entry judged this commit of main, or is judging it (`covers`, rattle/gate_admission). GitHub lists
+ * a dispatched run on the commit that main has when it begins, which may not be the one it is asked for: it then judges
+ * neither. So its title says which one it judges, whatever it came to.
  */
-export function pushCoversCommit(push: unknown, sha: string): boolean {
-  const event = get(push, 'event');
-  if (!(
-    (event === 'push' || event === 'workflow_dispatch') &&
-    get(push, 'head_sha') === sha &&
-    get(push, 'path') === GATE_PUSH &&
-    get(push, 'head_branch') === 'main'
-  )) {
-    return false;
-  }
-  const judged = event === 'push' ? ['success', 'failure'] : ['success'];
-  const status = get(push, 'status');
-  return (
-    ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(status as string) ||
-    (status === 'completed' && judged.includes(get(push, 'conclusion') as string))
-  );
-}
+export const coversCommit = (run: unknown, sha: string, decide: Decide): boolean =>
+  decide('covers', {
+    is_gate:
+      get(run, 'path') === GATE_PUSH && get(run, 'head_branch') === 'main' && get(run, 'head_sha') === sha,
+    was_pushed: get(run, 'event') === 'push',
+    names_it: get(run, 'event') === 'workflow_dispatch' && get(run, 'display_title') === gateOfCommit(sha),
+    is_running: ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(
+      get(run, 'status') as string,
+    ),
+    concluded:
+      get(run, 'status') === 'completed' && ['success', 'failure'].includes(get(run, 'conclusion') as string),
+  }) === 'covered';

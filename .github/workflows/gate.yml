@@ -3,7 +3,7 @@
 # calls the gate adds the identity token of the run and the right to record an attestation, which the called file gives
 # to its job `sign` alone (docs/infrastructure.md, "The receipt of the gate").
 # The pull-request entry, and the source of the push entry: gate-push.yml is written whole from this file by
-# `npm run workflow:gate-push` (its own name and trigger, no concurrency key, then the jobs below unchanged), and
+# `npm run workflow:gate-push` (its own name, title and trigger, no concurrency key, then the jobs below unchanged), and
 # features/descriptive/gate-concurrency.feature requires it equal.
 # The jobs of the gate are in gate-run.yml, which the job `gate` calls as the default branch holds it: a pull request
 # cannot change what the gate runs by editing its copy of that file. A job of a called workflow reports as

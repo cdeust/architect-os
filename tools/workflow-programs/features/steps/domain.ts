@@ -10,10 +10,10 @@ import {
 } from '../../src/application/environment.js';
 import {
   EffectiveJobs,
+  coversCommit,
   isIntoMain,
   numberOf,
   placeOfGate,
-  pushCoversCommit,
   whose,
 } from '../../src/domain/gate-run.js';
 import { type Fields, canonical, get, isEmpty, isRecord, same, show } from '../../src/domain/json.js';
@@ -45,7 +45,7 @@ const RUN_12 = { id: 12, run_attempt: 1 };
 const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   'the reviewed head and branch of': (run: unknown) => reviewed(run),
   'the verdict of the jobs': (jobs: unknown[]) => onlyVerdict(jobs.flatMap(stepVerdicts)),
-  'whether this push run covers the head': (push: unknown) => pushCoversCommit(push, HEAD),
+  'whether this run covers the head': (run: unknown) => coversCommit(run, HEAD, decide),
   'the effective jobs of attempt 2 of run 50': (rows: unknown[]) => {
     const jobs = new EffectiveJobs({ id: 50, run_attempt: 2, head_sha: HEAD });
     for (const row of rows) jobs.add(row);

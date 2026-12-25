@@ -42,6 +42,17 @@ its_own_comes_first it here is_open own = grind_qf
 
 -- ---- What the resolver does after each
 
+-- A pull request in its turn: whether GitHub answered all that was asked about it, and what came of it.
+pub record Looked : Type 0 where
+  pub was_read : Bool
+  pub came : Tried
+
+repeats_is_no_end : Repeats ≡ Takes → ⊥
+repeats_is_no_end is = grind_qf
+
+stops_is_no_end : Stops ≡ Takes → ⊥
+stops_is_no_end is = grind_qf
+
 -- One that was not merged before goes on to the next when it is held,
 pub held_goes_on : (it : Tried) → it.was_merged ≡ false → it.let_in ≡ false → tried it ≡ GoesOn
 held_goes_on it was held = grind_qf
@@ -82,10 +93,12 @@ ends_with : (before : List Tried) (one : Tried) (later : List Tried)
     → comes_to (before ++ (one ∷ later)) ≡ or_later (tried one) (comes_to later)
 ends_with before one later none = goes_past before (one ∷ later) none
 
-taken_ends : (is_last : Bool) (later : Comes)
-    → or_later (cond is_last Takes Repeats) later ≡ cond is_last Takes Repeats
-taken_ends true _ = refl
-taken_ends false _ = refl
+taken_ends : (is_last some_unread : Bool) (later : Comes)
+    → or_later (cond is_last (cond some_unread Repeats Takes) Repeats) later
+      ≡ cond is_last (cond some_unread Repeats Takes) Repeats
+taken_ends true true _ = refl
+taken_ends true false _ = refl
+taken_ends false _ _ = refl
 
 -- So however many are held before it, one that is ready is merged,
 pub ready_is_taken_after_any_held : (before : List Tried) (one : Tried) (later : List Tried)
@@ -97,22 +110,79 @@ pub ready_is_taken_after_any_held : (before : List Tried) (one : Tried) (later :
 ready_is_taken_after_any_held before one later none let_in answered merged =
     ends_with before one later none
       ∙ ap (λ its. or_later its (comes_to later)) (ready_is_taken one let_in answered merged)
-      ∙ taken_ends one.is_last (comes_to later)
+      ∙ taken_ends one.is_last one.some_unread (comes_to later)
 
-is_last_when_it_ends : (it : Tried) → tried it ≡ Takes → it.is_last ≡ true
-is_last_when_it_ends it is = grind_qf
+is_all_when_it_ends : (it : Tried) → tried it ≡ Takes → (it.is_last ≡ true) × (it.some_unread ≡ false)
+is_all_when_it_ends it is = grind_qf
 
-abbrev pub is_none : List Tried → Bool
+abbrev pub is_none : List Looked → Bool
 is_none [] = true
 is_none (_ ∷ _) = false
 
--- and nothing ends with it while another is left, which no other event may wake.
-pub none_is_left_when_it_ends : (one : Tried) (later : List Tried)
-    → one.is_last ≡ is_none later
-    → tried one ≡ Takes
-    → later ≡ []
-none_is_left_when_it_ends one [] _ _ = refl
-none_is_left_when_it_ends one (_ ∷ _) says is = absurd (false≢true (sym says ∙ is_last_when_it_ends one is))
+-- What each is told of its place: whether one is left after it, and whether one before it got no answer.
+abbrev pub InPlace : (unread : Bool) → List Looked → Type 0
+InPlace _ [] = Unit {0}
+InPlace unread (one ∷ later) =
+    (one.came.is_last ≡ is_none later) × (one.came.some_unread ≡ unread)
+      × InPlace (cond one.was_read unread true) later
+
+abbrev pub cames : List Looked → List Tried
+cames [] = []
+cames (one ∷ later) = one.came ∷ cames later
+
+-- Each of these got its answers.
+abbrev pub AllRead : List Looked → Type 0
+AllRead [] = Unit {0}
+AllRead (one ∷ later) = (one.was_read ≡ true) × AllRead later
+
+none_after : (later : List Looked) → is_none later ≡ true → later ≡ []
+none_after [] _ = refl
+none_after (_ ∷ _) is = absurd (false≢true is)
+
+was_read_if : (was_read unread : Bool)
+    → cond was_read unread true ≡ false
+    → (was_read ≡ true) × (unread ≡ false)
+was_read_if was_read unread is = grind_qf
+
+-- and nothing ends with it while another is left, which no other event may wake: when the run ends so, GitHub answered
+-- about each one before it, and none is after it.
+pub none_is_left_when_it_ends : (unread : Bool) (all : List Looked)
+    → InPlace unread all
+    → comes_to (cames all) ≡ Takes
+    → (unread ≡ false)
+      × (before : List Looked) × (one : Looked) × (all ≡ before ++ [ one ]) × AllRead before × (tried one.came ≡ Takes)
+none_is_left_when_it_ends unread [] _ is = absurd grind_qf
+none_is_left_when_it_ends unread (one ∷ later) (last, some, rest) is =
+    by_its (tried one.came) refl is (none_is_left_when_it_ends (cond one.was_read unread true) later rest) where
+  by_its : (this : Comes)
+      → tried one.came ≡ this
+      → or_later (tried one.came) (comes_to (cames later)) ≡ Takes
+      → (comes_to (cames later) ≡ Takes
+        → (cond one.was_read unread true ≡ false)
+          × (before : List Looked) × (it : Looked) × (later ≡ before ++ [ it ]) × AllRead before × (tried it.came ≡ Takes))
+      → (unread ≡ false)
+        × (before : List Looked) × (it : Looked) × (one ∷ later ≡ before ++ [ it ]) × AllRead before
+          × (tried it.came ≡ Takes)
+  by_its GoesOn this ends found =
+      let (read, before, it, here, all_read, takes) =
+        found (ap (λ its. or_later its (comes_to (cames later))) (sym this) ∙ ends) in
+      let (was_read, none) = was_read_if one.was_read unread read in
+      (none, one ∷ before, it, ap (λ rows. one ∷ rows) here, (was_read, all_read), takes)
+  by_its Takes this _ _ =
+      let (is_last, none) = is_all_when_it_ends one.came this in
+      (sym some ∙ none, [], one, ap (λ rows. one ∷ rows) (none_after later (sym last ∙ is_last)), tt, this)
+  by_its Repeats this ends _ = absurd (repeats_is_no_end (ap (λ its. or_later its (comes_to (cames later))) (sym this) ∙ ends))
+  by_its Stops this ends _ = absurd (stops_is_no_end (ap (λ its. or_later its (comes_to (cames later))) (sym this) ∙ ends))
+
+-- When none is, no new run is asked for: one that is ready is the end.
+pub with_none_left_it_ends : (it : Tried)
+    → it.let_in ≡ true
+    → it.answered ≡ true
+    → it.merged ≡ true
+    → it.is_last ≡ true
+    → it.some_unread ≡ false
+    → tried it ≡ Takes
+with_none_left_it_ends it let_in answered merged last read = grind_qf
 
 -- After a request without an answer the run ends, whatever is left to judge.
 pub without_an_answer_it_stops : (before : List Tried) (one : Tried) (later : List Tried)

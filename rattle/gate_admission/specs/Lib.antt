@@ -4,10 +4,10 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Another, Answer, Candidate, Check, Comes, Commit, Failure, First, GoesOn, HandedOn, Last,
-    Later, LeftOut, Merge, Newer, OnFailed, OnNone, OnOld, OnRefused, OnRunning, OnThis, OnUnnamed, Outdated, PassedOver,
-    Producers, Proved, Read, Receipt, Refused, Repeats, Rests, Result, Run, Silent, Stale, Stops, Success, Takes, This, Tried,
-    Turn, Unnamed, Whose
+    Accepted, Admission, Admitted, Another, Answer, Candidate, Check, Comes, Commit, Covered, Covers, Failure, First, GoesOn,
+    HandedOn, Last, Later, LeftOut, Merge, Newer, OnFailed, OnNone, OnOld, OnRefused, OnRunning, OnThis, OnUnnamed, Outdated,
+    Owed, PassedOver, Producers, Proved, Read, Receipt, Refused, Repeats, Rests, Result, Run, Silent, Stale, Stops, Success,
+    Takes, Test, This, Tried, Turn, Unnamed, Whose
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -113,9 +113,10 @@ last_of (one ∷ older) = cond (is_another one) (last_of older) (said_by one)
 abbrev pub turn : Candidate → Turn
 turn it = cond it.merged_here HandedOn (cond it.is_open (cond it.is_own First Later) LeftOut)
 
--- Main has its commit. Those that are left are looked at by a new run, with what main has then.
+-- Main has its commit. Those that are left are looked at by a new run, with what main has then: the ones after it, and any
+-- before it that GitHub did not answer about.
 abbrev pub taken : Tried → Comes
-taken it = cond it.is_last Takes Repeats
+taken it = cond it.is_last (cond it.some_unread Repeats Takes) Repeats
 
 abbrev pub tried : Tried → Comes
 tried it =
@@ -151,6 +152,20 @@ is_on_this it =
 -- One of the pull requests that share the commit is enough, whatever the gates of the others came to.
 abbrev pub is_gated : (rests : List Rests) → Bool
 is_gated rests = is_over 0 (each is_on_this rests)
+
+-- ---- The gate of a commit of main
+
+abbrev pub covers : Test → Covers
+covers it = cond it.is_gate (cond is_of_it (cond it.is_running Covered (cond it.concluded Covered Owed)) Owed) Owed where
+  is_of_it : Bool
+  is_of_it = cond it.was_pushed true it.names_it
+
+abbrev pub is_covered : Test → Bool
+is_covered it = elim (covers it) [ | Covered ↦ true | Owed ↦ false ]
+
+-- One run is enough, whatever the others are.
+abbrev pub has_its_gate : (runs : List Test) → Bool
+has_its_gate runs = is_over 0 (each is_covered runs)
 
 -- ---- The table
 
@@ -199,6 +214,10 @@ abbrev pub check_name : Check → List ℕ
 check_name Failure = ascii "failure"
 check_name Success = ascii "success"
 check_name Silent = ascii "silent"
+
+abbrev pub covers_name : Covers → List ℕ
+covers_name Covered = ascii "covered"
+covers_name Owed = ascii "owed"
 
 abbrev pub admission_cells : Producers → List Bool
 admission_cells it = [ it.suite, it.plan, it.lanes, it.proof, it.same_commit ]
@@ -339,7 +358,7 @@ turn_section = record {
 }
 
 abbrev pub tried_cells : Tried → List Bool
-tried_cells it = [ it.was_merged, it.let_in, it.answered, it.merged, it.is_last ]
+tried_cells it = [ it.was_merged, it.let_in, it.answered, it.merged, it.is_last, it.some_unread ]
 
 abbrev pub tried_of : (cells : List Bool) → Tried
 tried_of cells = record {
@@ -348,6 +367,7 @@ tried_of cells = record {
   answered = get_or cells 2 false;
   merged = get_or cells 3 false;
   is_last = get_or cells 4 false;
+  some_unread = get_or cells 5 false;
 }
 
 abbrev pub tried_answer : (cells : List Bool) → List ℕ
@@ -356,8 +376,8 @@ tried_answer cells = comes_name (tried (tried_of cells))
 abbrev pub tried_section : Section
 tried_section = record {
   name = ascii "tried\t";
-  title = ascii "was_merged\tlet_in\tanswered\tmerged\tis_last\tanswer";
-  columns = 5;
+  title = ascii "was_merged\tlet_in\tanswered\tmerged\tis_last\tsome_unread\tanswer";
+  columns = 6;
   answer = tried_answer;
 }
 
@@ -382,8 +402,31 @@ check_section = record {
   answer = check_answer;
 }
 
+abbrev pub covers_cells : Test → List Bool
+covers_cells it = [ it.is_gate, it.was_pushed, it.names_it, it.is_running, it.concluded ]
+
+abbrev pub covers_of : (cells : List Bool) → Test
+covers_of cells = record {
+  is_gate = get_or cells 0 false;
+  was_pushed = get_or cells 1 false;
+  names_it = get_or cells 2 false;
+  is_running = get_or cells 3 false;
+  concluded = get_or cells 4 false;
+}
+
+abbrev pub covers_answer : (cells : List Bool) → List ℕ
+covers_answer cells = covers_name (covers (covers_of cells))
+
+abbrev pub covers_section : Section
+covers_section = record {
+  name = ascii "covers\t";
+  title = ascii "is_gate\twas_pushed\tnames_it\tis_running\tconcluded\tanswer";
+  columns = 5;
+  answer = covers_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
       [ admission_section, receipt_section, merge_section, whose_section
-      , judged_section, turn_section, tried_section, check_section ]
+      , judged_section, turn_section, tried_section, check_section, covers_section ]

@@ -1,0 +1,14 @@
+A gate that was asked for another commit covers this one.
+The code is no longer what `specs` say.
+
+Refused: gate_admission/src/main.rt
+
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -365,5 +365,5 @@
+     ensures { result ≡ specs.covers it }
+ {
+-    if it.is_gate && (it.was_pushed || it.names_it) && (it.is_running || it.concluded) {
++    if it.is_gate && (it.is_running || it.concluded) {
+         Covers::Covered
+     } else {

@@ -239,6 +239,7 @@ async function handOn(merged: readonly unknown[], context: Resolver): Promise<vo
       // Stryker disable next-line BooleanLiteral: équivalent: of what was merged already the table answers the same whatever a request came to
       merged: false,
       is_last: true,
+      some_unread: false,
     });
     if (comes !== 'take')
       throw new LostAnswer(`GitHub does not say yet by which commit it merged #${numberOf(pr)}`);

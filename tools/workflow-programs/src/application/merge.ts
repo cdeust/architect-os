@@ -45,10 +45,12 @@ export const CONFLICT = 'merge held: this head conflicts with main as it is now;
 /** A gate of its own that began meanwhile takes the place of the one it was admitted by, and its end wakes the resolver. */
 export const NEWER = 'merge held: a newer gate of this pull request began; its end wakes the resolver';
 
-/** A merge whose turn came after another one changed what decides: nothing that this run decided is taken. */
+/**
+ * Another merge came first. Main can have other files that decide than this run has, or another commit than the one that
+ * the head was just merged into: nothing that this run decided is taken.
+ */
 export const OUTDATED =
-  'merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what ' +
-  'main has now';
+  'merge held: main moved since this run began; a new run decides with what main has now';
 
 /**
  * A re-run replays the file of its first attempt, and keeps what the jobs it does not run decided then. It posts no check
@@ -58,10 +60,10 @@ export const REPLAYED =
   'a re-run posts no check and merges nothing; a new run decides with what main has now';
 
 /**
- * What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a
- * merge made meanwhile; another run brings what is missing.
+ * What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head;
+ * another run brings what is missing.
  */
-export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
+export const MERGE_WAITING = ['merge held:', ADVANCED] as const;
 
 type Outputs = Readonly<Record<string, string>>;
 
@@ -118,7 +120,7 @@ interface Came {
     readonly answered: boolean;
     readonly merged: boolean;
   };
-  /** The commit that main has by the request of this run. */
+  /** The commit of main that has it, once GitHub says which. */
   readonly sha?: string;
   readonly error?: unknown;
 }
@@ -165,9 +167,10 @@ async function tryOne(number: string, given: Given): Promise<Came | 'again'> {
     const pr = await forge.request('GET', path);
     demand(isRecord(pr), 'GitHub returned no pull request');
     if (get(pr, 'merged') === true) {
-      const let_in = isFullSha(get(pr, 'merge_commit_sha'));
-      const error = new PostMergeError(MERGED_MEANWHILE);
-      return { facts: { ...HELD, was_merged: true, let_in }, error };
+      const sha = get(pr, 'merge_commit_sha');
+      const facts = { ...HELD, was_merged: true };
+      if (isFullSha(sha)) return { facts: { ...facts, let_in: true }, sha };
+      return { facts, error: new PostMergeError(MERGED_MEANWHILE) };
     }
     prIdentity(pr, repository, head);
     await admitMerge(pr, head, forge, repository);
@@ -199,23 +202,25 @@ export async function merge(environment: Environment, context: Reader): Promise<
   };
   const numbers = pullRequestsOf(environment).split(' ');
   const held = new Held(MERGE_WAITING);
+  let some_unread = false;
   for (const [index, number] of numbers.entries()) {
     const came = await tryOne(number, given);
     if (came === 'again') return { again: 'true', reason: OUTDATED };
     const { facts, sha, error } = came;
-    const comes = context.decide('tried', { ...facts, is_last: index === numbers.length - 1 });
+    const comes = context.decide('tried', { ...facts, is_last: index === numbers.length - 1, some_unread });
     if (comes === 'stop') throw new LostAnswer(said(error));
     if (comes === 'go_on') {
       held.add(Number(number), error);
+      some_unread ||= error instanceof LostAnswer;
       if (numbers.length > 1) context.log(`::notice title=Pull request #${number} held::${said(error)}`);
       continue;
     }
-    // Main has another commit now: a new run looks at the pull requests that are left.
+    // Main has another commit now: a new run looks at the pull requests that are left, or that got no answer.
     const left: Outputs = comes === 'take_then_again' ? { again: 'true' } : {};
-    if (sha !== undefined) return { tested_sha: sha, pr_number: number, ...left, reason: MERGED };
-    // Somebody merged it meanwhile, a person or another run, which hands it on: nothing of it is left to this one.
-    if ('again' in left) return { ...left, reason: MERGED_MEANWHILE };
-    throw error;
+    // What somebody merged meanwhile is handed on as well: the run that did it can be the lost one that this one follows,
+    // and the two jobs after this one leave what is done already.
+    const reason = facts.was_merged ? MERGED_MEANWHILE : MERGED;
+    return { tested_sha: sha as string, pr_number: number, ...left, reason };
   }
   throw held.end();
 }

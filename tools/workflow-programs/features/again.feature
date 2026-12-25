@@ -52,11 +52,11 @@ Feature: A run of the merge chain that lost an answer starts a new one (applicat
         | 7 min  | 7 min     | run=50 since=999999580000  | a new run decides again on run 50                                                                        |
         | 59 min | 59 min    | run=50 since=999996460000  | a new run decides again on run 50                                                                        |
 
-    Scenario Outline: a run lost <ago> after the first one is red, for job-retry.yml to run it again
+    Scenario Outline: a run lost <ago> after the first one is red, and says that no answer came: job-retry.yml runs it again
       Given a run of the merge chain woken by the run 50, whose jobs ended so: "resolve: failure"
       And it was started again for a trouble that began <ago> ago
       When the program again runs
-      Then it is lost, saying "decide-again: a job is still without its answer after an hour"
+      Then it is lost, saying "::notice title=No answer::GITHUB" and "decide-again: a job is still without its answer after an hour"
       And it waited "none" and started "none"
 
       Examples:
@@ -95,11 +95,11 @@ Feature: A run of the merge chain that lost an answer starts a new one (applicat
         | merge: success again | 1     | 1 min                                     |
         | merge: success again | 6     | 1 min, 1 min, 2 min, 4 min, 8 min, 16 min |
 
-    Scenario Outline: after an hour without an answer it is red, and writes nothing: <jobs>
+    Scenario Outline: after an hour without an answer it is red, and says so: <jobs>
       Given a run of the merge chain woken by the run 50, whose jobs ended so: "<jobs>"
       And GitHub does not answer the start of a run 100 times
       When the program again runs
-      Then it is lost, saying "decide-again: GitHub POST /repos/o/r/actions/workflows/pipeline-after-merge.yml/dispatches: HTTP 502"
+      Then it is lost, saying "::notice title=No answer::GITHUB" and "decide-again: GitHub POST /repos/o/r/actions/workflows/pipeline-after-merge.yml/dispatches: HTTP 502"
       And it waited "1 min, 1 min, 2 min, 4 min, 8 min, 16 min, 32 min" and started "none"
 
       Examples:
@@ -107,7 +107,7 @@ Feature: A run of the merge chain that lost an answer starts a new one (applicat
         | resolve: failure     |
         | merge: success again |
 
-    Scenario: a start that GitHub refuses is not asked again
+    Scenario: a start that GitHub refuses is not asked again, and nothing of it says that no answer came
       Given a run of the merge chain woken by the run 50, whose jobs ended so: "resolve: failure"
       And GitHub refuses the start of a run
       When the program again runs

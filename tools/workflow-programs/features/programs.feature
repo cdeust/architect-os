@@ -116,7 +116,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | a gate run read again of another file                               | merge held: no gate of this pull request ran on this head                                                                             |
         | a gate run read again of a push                                     | merge held: no gate of this pull request ran on this head                                                                             |
         | a gate run read again of another branch                             | merge held: no gate of this pull request ran on this head                                                                             |
-        | a gate receipt from before the pull requests were named             | merge held: the receipt of the gate run 50 attempt 1 is of the kind that names no pull request: run all its jobs again                |
+        | a gate receipt from before the pull requests were named             | merge held: the receipt of the gate run 50 attempt 1 is of the kind that names no pull request; merge main into its branch: the gate of that new head names it, and with its review and its approval it merges                |
         | a notice of another file                                            | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
         | a notice of another event                                           | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
         | a notice that has not completed                                     | merge held: the run that woke the resolver is not a completed notice of an approval                                                   |
@@ -438,7 +438,7 @@ Feature: The programs of the merge chain (application and composition root, over
 
     Scenario Outline: nothing that this run decided is taken once <case>
       When the program "merge" runs on "<case>"
-      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now\n"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: main moved since this run began; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: main moved since this run began; a new run decides with what main has now\n"
       And the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/pulls/7                             |
         | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1 |
@@ -451,7 +451,7 @@ Feature: The programs of the merge chain (application and composition root, over
 
     Scenario: nothing that this run decided is taken once main moved after git made the merge, and the merge is not asked for
       When the program "merge" runs on "a main that moved after git made the merge"
-      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now\n"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: main moved since this run began; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: main moved since this run began; a new run decides with what main has now\n"
       And the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/pulls/7                                                                                                                  |
         | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                      |
@@ -493,6 +493,13 @@ Feature: The programs of the merge chain (application and composition root, over
         | job-token | GET | /repos/o/r/pulls/7                             |
         | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1 |
 
+    Scenario: what somebody merged meanwhile is handed to the test of its commit and to its issues
+      The run that merged it can be the one that this run follows, lost before its next job.
+      When the program "merge" runs on "a merge made meanwhile"
+      Then the program ends with 0, its last line "PR #7: PR merged since the decision; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\npr_number=7\nreason=PR merged since the decision\n"
+      And the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/pulls/7 |
+
     Scenario Outline: the job merge waits on <case>
       When the program "merge" runs on "<case>"
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
@@ -501,7 +508,6 @@ Feature: The programs of the merge chain (application and composition root, over
         | case                                                    | wait                                                                                                                                                                                                                                                              |
         | decisions changed here and on main                      | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
         | a head that conflicts with main                         | merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
-        | a merge made meanwhile                                  | PR merged since the decision                                                                                                                                                                                                                                      |
         | a draft                                                 | merge held: PR is a draft                                                                                                                                                                                                                                         |
         | a draft with a label that holds the merge               | merge held: PR is a draft                                                                                                                                                                                                                                         |
         | a head that moved                                       | PR head advanced after testing                                                                                                                                                                                                                                    |

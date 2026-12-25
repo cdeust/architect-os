@@ -165,8 +165,8 @@ Then('it ends with 0, saying {string}', function (this: ProgramsWorld, said: str
   ended(this, 0, [said], [], '');
 });
 
-Then('it is lost, saying {string}', function (this: ProgramsWorld, said: string) {
-  ended(this, 1, [], [said], '');
+Then('it is lost, saying {string} and {string}', function (this: ProgramsWorld, word: string, said: string) {
+  ended(this, 1, [word], [said], '');
 });
 
 Then('it refuses, saying {string}', function (this: ProgramsWorld, said: string) {

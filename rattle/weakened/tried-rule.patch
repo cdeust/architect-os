@@ -5,7 +5,7 @@ Refused: gate_admission/src/main.rt
 
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -297,5 +297,5 @@
+@@ -300,5 +300,5 @@
          }
          if !it.answered {
 -            return Comes::Stops;

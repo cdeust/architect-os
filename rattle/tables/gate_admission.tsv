@@ -252,39 +252,71 @@ turn	1	0	0	handed_on
 turn	1	0	1	handed_on
 turn	1	1	0	handed_on
 turn	1	1	1	handed_on
-tried	was_merged	let_in	answered	merged	is_last	answer
-tried	0	0	0	0	0	go_on
-tried	0	0	0	0	1	go_on
-tried	0	0	0	1	0	go_on
-tried	0	0	0	1	1	go_on
-tried	0	0	1	0	0	go_on
-tried	0	0	1	0	1	go_on
-tried	0	0	1	1	0	go_on
-tried	0	0	1	1	1	go_on
-tried	0	1	0	0	0	stop
-tried	0	1	0	0	1	stop
-tried	0	1	0	1	0	stop
-tried	0	1	0	1	1	stop
-tried	0	1	1	0	0	go_on
-tried	0	1	1	0	1	go_on
-tried	0	1	1	1	0	take_then_again
-tried	0	1	1	1	1	take
-tried	1	0	0	0	0	stop
-tried	1	0	0	0	1	stop
-tried	1	0	0	1	0	stop
-tried	1	0	0	1	1	stop
-tried	1	0	1	0	0	stop
-tried	1	0	1	0	1	stop
-tried	1	0	1	1	0	stop
-tried	1	0	1	1	1	stop
-tried	1	1	0	0	0	take_then_again
-tried	1	1	0	0	1	take
-tried	1	1	0	1	0	take_then_again
-tried	1	1	0	1	1	take
-tried	1	1	1	0	0	take_then_again
-tried	1	1	1	0	1	take
-tried	1	1	1	1	0	take_then_again
-tried	1	1	1	1	1	take
+tried	was_merged	let_in	answered	merged	is_last	some_unread	answer
+tried	0	0	0	0	0	0	go_on
+tried	0	0	0	0	0	1	go_on
+tried	0	0	0	0	1	0	go_on
+tried	0	0	0	0	1	1	go_on
+tried	0	0	0	1	0	0	go_on
+tried	0	0	0	1	0	1	go_on
+tried	0	0	0	1	1	0	go_on
+tried	0	0	0	1	1	1	go_on
+tried	0	0	1	0	0	0	go_on
+tried	0	0	1	0	0	1	go_on
+tried	0	0	1	0	1	0	go_on
+tried	0	0	1	0	1	1	go_on
+tried	0	0	1	1	0	0	go_on
+tried	0	0	1	1	0	1	go_on
+tried	0	0	1	1	1	0	go_on
+tried	0	0	1	1	1	1	go_on
+tried	0	1	0	0	0	0	stop
+tried	0	1	0	0	0	1	stop
+tried	0	1	0	0	1	0	stop
+tried	0	1	0	0	1	1	stop
+tried	0	1	0	1	0	0	stop
+tried	0	1	0	1	0	1	stop
+tried	0	1	0	1	1	0	stop
+tried	0	1	0	1	1	1	stop
+tried	0	1	1	0	0	0	go_on
+tried	0	1	1	0	0	1	go_on
+tried	0	1	1	0	1	0	go_on
+tried	0	1	1	0	1	1	go_on
+tried	0	1	1	1	0	0	take_then_again
+tried	0	1	1	1	0	1	take_then_again
+tried	0	1	1	1	1	0	take
+tried	0	1	1	1	1	1	take_then_again
+tried	1	0	0	0	0	0	stop
+tried	1	0	0	0	0	1	stop
+tried	1	0	0	0	1	0	stop
+tried	1	0	0	0	1	1	stop
+tried	1	0	0	1	0	0	stop
+tried	1	0	0	1	0	1	stop
+tried	1	0	0	1	1	0	stop
+tried	1	0	0	1	1	1	stop
+tried	1	0	1	0	0	0	stop
+tried	1	0	1	0	0	1	stop
+tried	1	0	1	0	1	0	stop
+tried	1	0	1	0	1	1	stop
+tried	1	0	1	1	0	0	stop
+tried	1	0	1	1	0	1	stop
+tried	1	0	1	1	1	0	stop
+tried	1	0	1	1	1	1	stop
+tried	1	1	0	0	0	0	take_then_again
+tried	1	1	0	0	0	1	take_then_again
+tried	1	1	0	0	1	0	take
+tried	1	1	0	0	1	1	take_then_again
+tried	1	1	0	1	0	0	take_then_again
+tried	1	1	0	1	0	1	take_then_again
+tried	1	1	0	1	1	0	take
+tried	1	1	0	1	1	1	take_then_again
+tried	1	1	1	0	0	0	take_then_again
+tried	1	1	1	0	0	1	take_then_again
+tried	1	1	1	0	1	0	take
+tried	1	1	1	0	1	1	take_then_again
+tried	1	1	1	1	0	0	take_then_again
+tried	1	1	1	1	0	1	take_then_again
+tried	1	1	1	1	1	0	take
+tried	1	1	1	1	1	1	take_then_again
 check	blocks	unsettled	gated	answer
 check	0	0	0	silent
 check	0	0	1	success
@@ -294,3 +326,36 @@ check	1	0	0	failure
 check	1	0	1	failure
 check	1	1	0	failure
 check	1	1	1	failure
+covers	is_gate	was_pushed	names_it	is_running	concluded	answer
+covers	0	0	0	0	0	owed
+covers	0	0	0	0	1	owed
+covers	0	0	0	1	0	owed
+covers	0	0	0	1	1	owed
+covers	0	0	1	0	0	owed
+covers	0	0	1	0	1	owed
+covers	0	0	1	1	0	owed
+covers	0	0	1	1	1	owed
+covers	0	1	0	0	0	owed
+covers	0	1	0	0	1	owed
+covers	0	1	0	1	0	owed
+covers	0	1	0	1	1	owed
+covers	0	1	1	0	0	owed
+covers	0	1	1	0	1	owed
+covers	0	1	1	1	0	owed
+covers	0	1	1	1	1	owed
+covers	1	0	0	0	0	owed
+covers	1	0	0	0	1	owed
+covers	1	0	0	1	0	owed
+covers	1	0	0	1	1	owed
+covers	1	0	1	0	0	owed
+covers	1	0	1	0	1	covered
+covers	1	0	1	1	0	covered
+covers	1	0	1	1	1	covered
+covers	1	1	0	0	0	owed
+covers	1	1	0	0	1	covered
+covers	1	1	0	1	0	covered
+covers	1	1	0	1	1	covered
+covers	1	1	1	0	0	owed
+covers	1	1	1	0	1	covered
+covers	1	1	1	1	0	covered
+covers	1	1	1	1	1	covered

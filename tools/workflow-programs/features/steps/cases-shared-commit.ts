@@ -46,6 +46,7 @@ const TESTED_ON_MAIN: Json = {
   workflow_runs: [
     {
       event: 'workflow_dispatch',
+      display_title: `gate of ${MERGED}`,
       head_sha: MERGED,
       path: '.github/workflows/gate-push.yml',
       head_branch: 'main',
@@ -309,6 +310,24 @@ export const SHARED_COMMIT_CASES: Readonly<Record<string, (s: Scenario) => void>
   'the first of two is not read': (s) => {
     bothToMerge(s);
     s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 502 };
+  },
+  'the first of two is not read, and somebody merges the second meanwhile': (s) => {
+    both(s, {}, merged(second()));
+    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 502 };
+  },
+  'the first of three is not read, the second waits, and somebody merges the third': (s) => {
+    both(s, {}, { draft: true });
+    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 502 };
+    s.pulls.push({ ...merged(second()), number: 9 });
+    s.environment['PR_NUMBERS'] = '7 8 9';
+  },
+  // What comes before the job merge of a run that had the two.
+  'an answer about #7 that is lost': (s) => {
+    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 502 };
+  },
+  'an answer about #7 that is lost, and #8 that somebody merged': (s) => {
+    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 502 };
+    s.answers['GET /repos/o/r/pulls/8'] = { ...merged(second()), merge_commit_sha: OTHER_MERGED };
   },
   'the first of two is merged meanwhile': (s) => bothToMerge(s, merged()),
   'the second of two is merged meanwhile': (s) => both(s, { draft: true }, merged(second())),

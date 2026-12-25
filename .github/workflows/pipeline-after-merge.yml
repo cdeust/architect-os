@@ -34,7 +34,8 @@ name: Pipeline after merge
 # A merge waits for its turn, and the one before it can change what decides. The files of this run are then no longer
 # those of main, and nothing that it decided is taken: `decide-again` starts a new run of this file, which GitHub takes
 # from main as it is now, with the number of the run that woke this one. It decides, posts its check and merges as any
-# other. A merge that only changed something else starts none.
+# other. A merge that changed anything else starts one only when it came between the two last steps of a job `merge`: what
+# git tried is then no longer what GitHub would merge.
 #
 # It starts one too when GitHub did not answer a job, or gave it no machine: a 502 on one read left an approved head
 # without its merge (docs/design/journal/445.md). A program that refuses for what it read says so, in the output `settled`:

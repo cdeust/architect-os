@@ -15,8 +15,10 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
   from the line `jobs:` to the end.
 
   The scenarios compare the parsed files with literal values and check that keys are absent; they evaluate no
-  expression. What they cannot see is a group that another workflow computes at run time: it could only cancel a run of
-  a pull request, since no other run of the gate is in a group, and a cancelled run gives no green check.
+  expression. GitHub lists a dispatched run on the commit that main has when it begins, and gives no input of a run: the
+  title of the push entry says which commit a run was asked for, as the resolver reads it (journal §445). What they
+  cannot see is a group that another workflow computes at run time: it could only cancel a run of a pull request, since no
+  other run of the gate is in a group, and a cancelled run gives no green check.
 
   Scenario: the committed entries keep the rule of the concurrency groups of the gate
     Given the committed workflows of the gate and the readers of its runs
@@ -71,7 +73,8 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | fault                                                | refusal                                                                              |
         | gate.yml gains an environment above its jobs         | gate.yml holds other keys than name, run-name, on, concurrency, permissions and jobs |
         | gate.yml titles its runs with the pull request alone | gate.yml does not title its runs with the number of their pull request               |
-        | gate-push.yml gains an environment above its jobs    | gate-push.yml holds other keys than name, on, permissions and jobs                   |
+        | gate-push.yml gains an environment above its jobs    | gate-push.yml holds other keys than name, run-name, on, permissions and jobs         |
+        | gate-push.yml titles its runs with nothing           | gate-push.yml does not title a run that it is asked for with its commit              |
         | gate.yml widens its permissions                      | the permissions of gate-push.yml are not those of gate.yml                           |
 
   Rule: the push entry, the jobs of the gate and the lane workflow declare no concurrency key, at workflow level nor on a job

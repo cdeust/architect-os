@@ -6,9 +6,10 @@
 //! A commit can be the head of several pull requests, and GitHub keeps every gate run with the commit. `whose` says of
 //! which pull request a run is the gate, and `judged` what a merge rests on: the last one that is not another's. `turn` says
 //! which pull requests of the commit are looked at, and when, `tried` what is done after each, and `check` what the one
-//! check of the commit says for all of them. `proofs/Runs.antt` and `proofs/Requests.antt` say what they amount to over
-//! any number of runs and of pull requests: one is merged only on the last gate that ran for it, and one that is held
-//! keeps no other from its merge.
+//! check of the commit says for all of them. `covers` says whether a commit that main got so has its gate already.
+//! `proofs/Runs.antt`, `proofs/Requests.antt` and `proofs/Tests.antt` say what they amount to over any number of runs and
+//! of pull requests: one is merged only on the last gate that ran for it, one that is held keeps no other from its merge,
+//! and none that GitHub did not answer about is left behind.
 //!
 //! `main` is proved to write `specs.table` and nothing else. `rattle/tables/gate_admission.tsv` is that output, and
 //! `.github/claude/admit.py` and `tools/workflow-programs` read each decision from there
@@ -20,7 +21,7 @@ mod tables;
 
 use decision_table::{print, push_table};
 use tables::{
-    AdmissionTable, CheckTable, JudgedTable, MergeTable, ReceiptTable, TriedTable, TurnTable, WhoseTable,
+    AdmissionTable, CheckTable, CoversTable, JudgedTable, MergeTable, ReceiptTable, TriedTable, TurnTable, WhoseTable,
 };
 
 /// Whether gate-linux judges what its producers made.
@@ -105,7 +106,7 @@ pub fn receipt(it: Answer) -> Receipt
 /// main as it is now and of what git gives when it merges the head into it.
 #[derive(Clone, Copy)]
 pub struct Result {
-    /// The files by which this merge was admitted are those of main.
+    /// Main is at the commit that these answers were read of, and has the files by which this merge was admitted.
     is_current: bool,
     /// No gate that can be its own began since.
     is_last: bool,
@@ -269,6 +270,8 @@ pub struct Tried {
     merged: bool,
     /// None of the commit is left to look at after it.
     is_last: bool,
+    /// GitHub did not answer about one of those before it: whether that one is held is not known.
+    some_unread: bool,
 }
 
 /// What the run does then.
@@ -276,9 +279,9 @@ pub struct Tried {
 pub enum Comes {
     /// No merge was made, so it looks at the next one.
     GoesOn,
-    /// Main has the commit, and no other pull request is left.
+    /// Main has the commit, and each of the others was held.
     Takes,
-    /// Main has the commit, and it is another main for those that are left: a new run looks at them.
+    /// Main has the commit, and it is another main for those that are left, after it or unread: a new run looks at them.
     Repeats,
     /// A merge was made, or may have been, and its commit is not known: it ends, to be started again.
     Stops,
@@ -302,7 +305,7 @@ pub fn tried(it: Tried) -> Comes
     if !it.let_in {
         return Comes::Stops;
     }
-    if it.is_last { Comes::Takes } else { Comes::Repeats }
+    if it.is_last && !it.some_unread { Comes::Takes } else { Comes::Repeats }
 }
 
 /// What was read of a commit that has a verdict of the review, for all its pull requests together.
@@ -335,6 +338,39 @@ pub fn check(it: Commit) -> Check
     if !it.unsettled && it.gated { Check::Success } else { Check::Silent }
 }
 
+/// A run that GitHub lists for a commit of main.
+#[derive(Clone, Copy)]
+pub struct Test {
+    /// Its file is the gate of main, and it began when main was at this commit.
+    is_gate: bool,
+    /// A push started it: it judges the commit it began at.
+    was_pushed: bool,
+    /// It was asked for this very commit. One that was asked for another judges nothing: it stops when it sees main.
+    names_it: bool,
+    is_running: bool,
+    /// It succeeded or failed.
+    concluded: bool,
+}
+
+/// Whether the commit has its gate.
+#[derive(Clone, Copy)]
+pub enum Covers {
+    Covered,
+    /// This run says nothing of it.
+    Owed,
+}
+
+#[total]
+pub fn covers(it: Test) -> Covers
+    ensures { result ≡ specs.covers it }
+{
+    if it.is_gate && (it.was_pushed || it.names_it) && (it.is_running || it.concluded) {
+        Covers::Covered
+    } else {
+        Covers::Owed
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -348,6 +384,7 @@ fn table() -> Vec<u8>
     push_table::<TurnTable>(&mut text);
     push_table::<TriedTable>(&mut text);
     push_table::<CheckTable>(&mut text);
+    push_table::<CoversTable>(&mut text);
     text
 }
 

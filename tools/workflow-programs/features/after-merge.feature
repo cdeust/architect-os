@@ -187,17 +187,20 @@ Feature: The two jobs that follow a merge run again without doing anything twice
 
     Scenario: the gate is started on each commit that has no run of it
       Given the push entry of the gate "has no run" on the commit "<a>"
-      And the push entry of the gate "refused another commit" on the commit "<b>"
+      And the push entry of the gate "was asked for another commit, and refused it" on the commit "<b>"
       And the push entry of the gate "succeeded on another branch" on the commit "<c>"
-      When the job that tests the merges runs for "<a> <b> <c>"
+      And the push entry of the gate "was asked for another commit, and runs" on the commit "<d>"
+      When the job that tests the merges runs for "<a> <b> <c> <d>"
       Then the job ends well, saying:
         | <a>: its gate is started |
         | <b>: its gate is started |
         | <c>: its gate is started |
+        | <d>: its gate is started |
       And GitHub was asked to write, in this order:
         | POST /repos/o/r/actions/workflows/gate-push.yml/dispatches {"ref":"main","inputs":{"sha":"<a>"}} |
         | POST /repos/o/r/actions/workflows/gate-push.yml/dispatches {"ref":"main","inputs":{"sha":"<b>"}} |
         | POST /repos/o/r/actions/workflows/gate-push.yml/dispatches {"ref":"main","inputs":{"sha":"<c>"}} |
+        | POST /repos/o/r/actions/workflows/gate-push.yml/dispatches {"ref":"main","inputs":{"sha":"<d>"}} |
 
     Scenario Outline: a commit whose gate <how> is left, and the next one is not
       Given the push entry of the gate "<how>" on the commit "<a>"
@@ -212,6 +215,7 @@ Feature: The two jobs that follow a merge run again without doing anything twice
         | how                                        |
         | runs                                       |
         | succeeded, under a hundred runs of nothing |
+        | failed                                     |
 
     Scenario Outline: GitHub that answers the start of a gate with <status> <came>
       Given the push entry of the gate "has no run" on the commit "<a>"

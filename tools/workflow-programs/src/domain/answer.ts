@@ -4,6 +4,9 @@
 // files equal.
 import type { Decide } from '#workflow-programs/domain/ports.js';
 
+/** What a job writes when it ends for want of an answer: scripts/ci_job_retry.py runs it again for this line alone. */
+export const SILENCE = '::notice title=No answer::GITHUB';
+
 /** What GitHub writes when it refuses for now: past a limit, too soon, on a main that moved, before a check has ended. */
 export const FOR_NOW =
   /rate limit|rate_limit|submitted too quickly|(?:Base|Head) branch was modified|Required status checks? (?![\s\S]*\bfailing\b).*\b(?:expected|pending)\b/i;

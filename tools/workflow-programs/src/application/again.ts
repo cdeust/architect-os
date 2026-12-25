@@ -22,7 +22,8 @@ export interface Restart {
 }
 
 /**
- * How long the chain asks again since its first loss; past it, job-retry.yml runs this job again. The longest limit of the API whose end is known is that of the hour.
+ * How long the chain asks again since its first loss; past it, this job says so and job-retry.yml runs it again. The
+ * longest limit of the API whose end is known is that of the hour.
  * source: docs.github.com, "Rate limits for the REST API", "Primary rate limit for GITHUB_TOKEN in GitHub Actions".
  */
 const HOUR_MS = 3_600_000;
@@ -77,7 +78,7 @@ export async function again(event: unknown, needs: unknown, context: Restart): P
     const lasts = clock() - since;
     const answer = decide('again', { asked, lost, spent: lasts >= HOUR_MS });
     if (answer === 'never') {
-      // Red, so that job-retry.yml runs this job again: its hour begins then.
+      // Without an answer still: job-retry.yml runs this job again, and its hour begins then.
       if (lost) throw unanswered;
       return 'no new run: each job of this one said what it came to';
     }

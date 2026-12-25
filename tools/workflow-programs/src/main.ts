@@ -18,6 +18,7 @@ import { MERGE_WAITING, merge } from '#workflow-programs/application/merge.js';
 import { type AfterMerge, testMerges } from '#workflow-programs/application/push-gate.js';
 import { RESOLVE_WAITING, resolve } from '#workflow-programs/application/resolve.js';
 import { VERDICT_WAITING, post } from '#workflow-programs/application/verdict.js';
+import { SILENCE } from '#workflow-programs/domain/answer.js';
 import { get, isRecord, show } from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier, Decide, Forge } from '#workflow-programs/domain/ports.js';
 import { RECEIPT_POLICY, type ReceiptPolicy } from '#workflow-programs/domain/receipt.js';
@@ -184,9 +185,9 @@ const afterMerge = (
   act: (environment: Environment, context: AfterMerge) => Promise<void>,
 ): Promise<number> =>
   program(dependencies, prefix, undefined, async () => {
-    const { environment, stdout: log } = dependencies;
+    const { environment, stdout: log, decide } = dependencies;
     const forge = client(dependencies, 'GH_TOKEN');
-    await act(environment, { forge, repository: repositoryOf(environment), log });
+    await act(environment, { forge, repository: repositoryOf(environment), log, decide });
     return 0;
   });
 
@@ -205,13 +206,18 @@ export function runAgain(dependencies: ProgramDependencies): Promise<number> {
   return program(dependencies, 'decide-again', undefined, async () => {
     const { environment, clock, wait, decide } = dependencies;
     const event = parsed(dependencies.read(needed(environment, 'GITHUB_EVENT_PATH')));
-    const said = await again(event, parsed(needed(environment, 'NEEDS')), {
+    const started = again(event, parsed(needed(environment, 'NEEDS')), {
       forge: client(dependencies, 'GH_TOKEN'),
       repository: repositoryOf(environment),
       rerun: isRerun(environment),
       clock,
       wait,
       decide,
+    });
+    const said = await started.catch((error: unknown) => {
+      // The word for which job-retry.yml runs this job again: of a refusal, a person reads why.
+      if (error instanceof LostAnswer) dependencies.stdout(SILENCE);
+      throw error;
     });
     dependencies.stdout(`::notice title=Decide again::${said}`);
     return 0;

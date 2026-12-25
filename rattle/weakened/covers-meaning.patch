@@ -1,0 +1,25 @@
+A gate that was asked for another commit covers this one.
+The code is what `specs` say, and they are no longer what the properties have to guarantee.
+
+Refused: gate_admission/proofs/Tests.antt
+
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -157,7 +157,5 @@
+ 
+ abbrev pub covers : Test → Covers
+-covers it = cond it.is_gate (cond is_of_it (cond it.is_running Covered (cond it.concluded Covered Owed)) Owed) Owed where
+-  is_of_it : Bool
+-  is_of_it = cond it.was_pushed true it.names_it
++covers it = cond it.is_gate (cond it.is_running Covered (cond it.concluded Covered Owed)) Owed
+ 
+ abbrev pub is_covered : Test → Bool
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -365,5 +365,5 @@
+     ensures { result ≡ specs.covers it }
+ {
+-    if it.is_gate && (it.was_pushed || it.names_it) && (it.is_running || it.concluded) {
++    if it.is_gate && (it.is_running || it.concluded) {
+         Covers::Covered
+     } else {
