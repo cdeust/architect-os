@@ -60,7 +60,8 @@ export function actionsOf(doc: RawWorkflow): { id: string; job: RawJob; steps: R
   });
 }
 
-const workflowTexts = (): { file: string; text: string }[] => {
+/** Every workflow file, found in its directory. */
+export const workflowTexts = (): { file: string; text: string }[] => {
   const dir = join(ROOT, '.github/workflows');
   return readdirSync(dir)
     .sort()
@@ -707,6 +708,8 @@ const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 /** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]';
+/** The one account GitHub gives the scheduled runs: the merge robot, which last changed their cron (journal §454). */
+export const SCHEDULE_ACTOR = 'github-actions[bot]';
 /** What the rule holds of the action of one file. */
 interface ActionShape {
   directory: string;
@@ -733,6 +736,7 @@ const scanSession = (id: string, name: string, waits = WAITS): ActionShape => ({
   inputs: {
     ...SUBSCRIPTION,
     github_token: '${{ github.token }}',
+    allowed_bots: SCHEDULE_ACTOR,
     claude_args: lines(
       '--strict-mcp-config',
       '--permission-mode default',
@@ -772,6 +776,7 @@ export const ACTIONS: Record<string, ActionShape> = {
     inputs: {
       ...SUBSCRIPTION,
       github_token: '${{ github.token }}',
+      allowed_bots: SCHEDULE_ACTOR,
       claude_args: lines(
         '--strict-mcp-config',
         '--permission-mode default',
