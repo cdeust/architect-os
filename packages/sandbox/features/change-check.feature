@@ -319,8 +319,9 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         """
         Not established: the check could not be played.
         The check compile:
-            | git checkout -q --detach dddddddddddddddddddddddddddddddddddddddd: fatal: reference is not a tree: dddddddddddddddddddddddddddddddddddddddd
         """
+      # The words after "fatal: " are those of the version of Git, which are not the same everywhere.
+      And one line the check of the project prints holds "    | git checkout -q --detach dddddddddddddddddddddddddddddddddddddddd: fatal: "
 
   Rule: scenarios refuses a change whose own scenarios are not shown to pass
 
