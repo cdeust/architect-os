@@ -208,7 +208,15 @@ def replay(label):
     forge = Forge(not label.startswith("issue "))
     if label == "issue assignment":
         forge.event["action"] = "assigned"
-    if label in ("file that GitHub does not list", "terminal control characters"):
+    if label == "run without a commit":
+        # GitHub agrees with the name, so that its form alone refuses it.
+        forge.env["GITHUB_SHA"] = forge.routes["/branches/main"]["commit"]["sha"] = "main"
+    if label == "default branch with a slash":
+        forge.event["repository"] = forge.routes[""] = {**REPO, "default_branch": "release/main"}
+        forge.env["GITHUB_REF"] = "refs/heads/release/main"
+        forge.routes["/pulls/17"]["base"]["ref"] = "release/main"
+        forge.routes["/branches/release%2Fmain"] = forge.routes.pop("/branches/main")
+    if label in ("file that GitHub does not list", "terminal control characters", "run without a commit"):
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 forge.start()
@@ -304,7 +312,7 @@ def replay(label):
         data["answer"] = "Verdict: approve"
     elif label == "empty answer":
         data["answer"] = " "
-    elif label not in ("duplicate key", "missing result", "file that nobody reads"):
+    elif label not in ("duplicate key", "missing result", "file that nobody reads", "default branch with a slash"):
         raise ValueError(label)
     # A session that gave no answer hands no file over.
     forge.env["ANSWER"] = "answer.json"

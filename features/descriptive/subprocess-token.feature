@@ -111,6 +111,8 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | two replacements                | published as expected  |
       | issue creation                  | published as expected  |
       | file that nobody reads          | published as expected  |
+      | default branch with a slash     | published as expected  |
+      | run without a commit            | refused before asking  |
       | file that GitHub does not list  | refused before asking  |
       | terminal control characters     | refused before asking  |
       | closed request                  | refused before writing |
