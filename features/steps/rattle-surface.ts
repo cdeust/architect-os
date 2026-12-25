@@ -9,6 +9,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -68,6 +69,11 @@ const DONE: Record<string, readonly Edit[]> = {
       put(folder, 'another.py', LINES);
       lists(['another.py', 'rattle', 'reader.py'])(folder);
     },
+  ],
+  // git keeps the bytes of a name, and these are no text in UTF-8.
+  'adds a file whose name is no text': [
+    (folder) =>
+      writeFileSync(Buffer.concat([Buffer.from(join(folder, 'docs/')), Buffer.from([0xe9])]), LINES),
   ],
   'takes the document away': [(folder) => rmSync(join(folder, 'docs/guide.md'))],
   'adds the document to the list': [lists(['docs/guide.md', 'rattle', 'reader.py'])],
@@ -263,6 +269,12 @@ Then(/^the merge is (made|decided again|held: .+)$/, async function (expected: s
   assert.equal(surfaces.outputs['main_surface'], surfaces.main);
   assert.equal(surfaces.outputs['run_surface'], surfaces.run);
   assert.equal(await mergeOn(surfaces), expected);
+});
+Then('the step says {string}, and gives the merge a surface that no commit has', function (words: string) {
+  const { status, stderr, outputs } = said(this);
+  assert.equal(status, 0, stderr);
+  assert.ok(stderr.endsWith(`${words}\n`), stderr);
+  assert.equal(outputs['merged_surface'], '{"rattle/surface.json":"not the paths of this merge"}');
 });
 Then('git alone made it, no argument has the token, and nothing is left', function () {
   const { calls, left, stderr } = said(this);

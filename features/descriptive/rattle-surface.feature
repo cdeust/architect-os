@@ -23,6 +23,7 @@ Feature: A merge gives main only decisions that a run proved together (journal Â
       | changes a document | changes a table                  | made  |
       | changes a document | changes the end of that document | made  |
       | does nothing       | changes a table                  | made  |
+      | changes a table    | adds a file whose name is no text | made  |
 
     Examples: both sides change what decides, in either order
       | branch                    | main                          | merge                  |
@@ -51,6 +52,10 @@ Feature: A merge gives main only decisions that a run proved together (journal Â
     Examples: the two sides conflict
       | branch          | main                                          | merge              |
       | changes a table | changes that line of the table in another way | held: it conflicts |
+
+  Scenario: the step says what the list of the merge names and the merge has not
+    When the gate judged a branch that takes the document away, and main adds the document to the list before its merge
+    Then the step says "the merge: rattle/surface.json must have the folder rattle, and be paths of the commit in the order of git: ['docs/guide.md', 'rattle', 'reader.py']", and gives the merge a surface that no commit has
 
   Scenario Outline: the branch <branch>, another merge <meanwhile> while this one waits its turn: it is <merge>
     A run takes its files from main when it starts, and its merge can wait for others. When one of them changed what decides,

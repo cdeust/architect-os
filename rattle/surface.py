@@ -51,10 +51,10 @@ def surface_of(repository: str, tree: str) -> dict[str, str]:
     """
     rows = git("-C", repository, "ls-tree", "-r", "-t", "-z", "--full-tree", tree).split("\0")
     entries = {path: entry.split(" ") for entry, _, path in (row.partition("\t") for row in rows if row)}
-    _, kind, blob = entries.get(LIST, ("", "", ""))
-    if kind != "blob":
+    listed = entries.get(LIST)
+    if listed is None or listed[1] != "blob":
         raise ValueError(f"the commit has no file {LIST}")
-    said = json.loads(git("-C", repository, "cat-file", "blob", blob))
+    said = json.loads(git("-C", repository, "cat-file", "blob", listed[2]))
     if not isinstance(said, list) or not all(isinstance(path, str) and path.isascii() for path in said):
         raise ValueError(f"{LIST} is not a list of paths in ASCII")
     surface = {path: f"{mode} {held}" for path, (mode, _, held) in entries.items() if path in said}
