@@ -3,7 +3,7 @@
   "slot": 0,
   "title": "Checks with no model",
   "status": "ready",
-  "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step. For this repository: the change compiles, its scenarios pass, and what they say of the commit it starts from.",
+  "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step. For this repository: the change compiles, its scenarios pass, and what they say of the commit the Step starts from.",
   "practice": {
     "name": "Feedback loop",
     "pages": "p. 31-33"

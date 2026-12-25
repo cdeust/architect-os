@@ -74,7 +74,7 @@
         },
         {
           "kind": "text",
-          "text": "The next brief is the one you approved, byte for byte, then what refused it, as data."
+          "text": "The next brief is the one you approved, byte for byte, then what refused it, as data. The checks and the reviews judge what all the passes change."
         }
       ],
       "stop": "the brief holds the shape of a key",
@@ -82,6 +82,7 @@
         "plugins/architect-os/lib/deliver.mjs#handleRunStep",
         "packages/sandbox/src/step-next-tool.ts#runStepNext",
         "packages/sandbox/src/refusal-brief.ts#nextPass",
+        "packages/sandbox/src/step-origin.ts#stepOrigin",
         "tools/plan/src/main.ts#admitNext"
       ]
     },
@@ -115,7 +116,7 @@
         },
         {
           "kind": "text",
-          "text": "On GitHub, one job plays them all, by the same rule."
+          "text": "On GitHub, one job plays them all, by the same rule. When none is accepted, its run keeps the commits and what refused them."
         }
       ],
       "paths": [
