@@ -66,12 +66,14 @@ export class MutantWork {
     private readonly read: (file: string) => string,
   ) {}
 
-  private trial({ file, mutant }: PlannedMutant, scenarios: readonly string[]): Promise<Finding> {
-    const source = this.read(file);
+  private trial(
+    { file, sourceSha256, mutant }: PlannedMutant,
+    scenarios: readonly string[],
+  ): Promise<Finding> {
     return this.judge.judge({
       file,
-      source,
-      mutated: mutatedSource(file, source, mutant),
+      sourceSha256,
+      mutate: (source) => mutatedSource(file, source, mutant),
       scenarios,
       durations: this.known.durations,
     });

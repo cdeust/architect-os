@@ -16,7 +16,13 @@ import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
 import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
 import { concluded } from '../../src/infrastructure/mutant-work.js';
 import { mutatedSource } from '../../src/infrastructure/mutated-source.js';
-import { CUT_AT_START, CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
+import {
+  CUT_AT_START,
+  CucumberRunner,
+  sha256,
+  type Runner,
+  type Timed,
+} from '../../src/infrastructure/replay.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   HOLDS_THE_THREAD,
@@ -33,6 +39,8 @@ import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from
 const FILE = 'src/judged.mjs';
 const ORIGINAL = 'export const judged = true;\n';
 const MUTATED = 'export const judged = false;\n';
+/** A text of the file that no inventory was made from. */
+const OTHER = 'export const judged = 1;\n';
 
 const hook = (status: string): RunResult => ({
   run: { pickles: [], runHooks: [{ name: 'hook h', status }] },
@@ -213,10 +221,10 @@ function sceneOf(world: GateWorld): Scene {
 }
 
 /** A mutant with `scenarios`, which lasted `recordedMs` together on the original, each as long as the others. */
-const trial = (scenarios: readonly string[], recordedMs: number, source = ORIGINAL) => ({
+const trial = (scenarios: readonly string[], recordedMs: number) => ({
   file: FILE,
-  source,
-  mutated: MUTATED,
+  sourceSha256: sha256(ORIGINAL),
+  mutate: () => MUTATED,
   scenarios,
   durations: new Map(scenarios.map((scenario) => [scenario, recordedMs / scenarios.length])),
 });
@@ -245,12 +253,17 @@ When(
   },
 );
 
-When('a mutant of a file that changed since its inventory is judged by no run', async function () {
-  const scene = sceneOf(this);
-  scene.finding = await scene.judge.judge(trial(['s1'], 100, 'export const judged = 1;\n'));
-  assert.deepEqual(scene.told, []);
-  assert.equal(scene.repo.read(FILE), ORIGINAL);
-});
+When(
+  /^a mutant of a file that (changed|was lost) since its inventory is judged by no run$/,
+  async function (fate: string) {
+    const scene = sceneOf(this);
+    if (fate === 'changed') scene.repo.write(FILE, OTHER);
+    else scene.repo.remove(FILE);
+    scene.finding = await scene.judge.judge(trial(['s1'], 100));
+    assert.deepEqual(scene.told, []);
+    assert.equal(scene.repo.exists(FILE) ? scene.repo.read(FILE) : null, fate === 'changed' ? OTHER : null);
+  },
+);
 
 const said = (finding: Finding): string => {
   if (finding.outcome === 'passes') return 'passes';
@@ -399,8 +412,8 @@ When(
     const judge = new MutantJudge(repo.workspace(), runner, (run) => told.push(run));
     const finding = await judge.judge({
       file,
-      source,
-      mutated,
+      sourceSha256: sha256(source),
+      mutate: () => mutated,
       scenarios,
       durations: new Map(scenarios.map((scenario) => [scenario, 20_000])),
     });

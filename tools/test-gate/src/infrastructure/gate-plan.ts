@@ -32,6 +32,8 @@ type LotMutant = Lot['mutants'][number];
 export interface PlannedMutant {
   readonly key: string;
   readonly file: string;
+  /** The SHA-256 of the text of the file that the inventory was made from: the positions of the mutant are those of it. */
+  readonly sourceSha256: string;
   readonly mutant: LotMutant;
 }
 
@@ -39,8 +41,8 @@ export interface PlannedMutant {
 export function mutantsOf(plan: Pick<GatePlan, 'lots' | 'canary'>, canary: boolean): PlannedMutant[] {
   return plan.lots
     .filter(({ file }) => (file === plan.canary) === canary)
-    .flatMap(({ file, mutants }) =>
-      mutants.map((mutant, index) => ({ key: `${file}#${index + 1}`, file, mutant })),
+    .flatMap(({ file, sourceSha256, mutants }) =>
+      mutants.map((mutant, index) => ({ key: `${file}#${index + 1}`, file, sourceSha256, mutant })),
     );
 }
 

@@ -17,7 +17,11 @@ interface Told {
  * failed on it, or it is set aside as equivalent and its scenarios do not pass. `killedBy` names the scenario that
  * failed on it twice, around a pass on the original, and nobody when its runs did not end or broke.
  */
-function told({ key, mutant }: PlannedMutant, seen: boolean, finding: Finding | undefined): Told {
+function told(
+  { key, mutant }: Pick<PlannedMutant, 'key' | 'mutant'>,
+  seen: boolean,
+  finding: Finding | undefined,
+): Told {
   if (!seen) return { status: 'NoCoverage' };
   if (finding === undefined) throw new Error('mutant sans réponse : ' + key);
   if (finding.outcome === 'unproven') return { status: 'Pending', statusReason: finding.why };
@@ -56,7 +60,7 @@ export function mutantReport(
         const key = `${file}#${index + 1}`;
         const ran = coverage.get(key);
         const { killedBy = [], ...rest } = told(
-          { key, file, mutant },
+          { key, mutant },
           ran === undefined || ran.atLoad || ran.scenarios.size > 0,
           found.get(key),
         );

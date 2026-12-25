@@ -9,7 +9,7 @@ import {
 } from '../domain/finding.js';
 import { defectOf } from '../domain/replay.js';
 import { recorded, type Durations } from '../domain/work.js';
-import { detectLimit, type Runner, type Timed } from './replay.js';
+import { detectLimit, sha256, type Runner, type Timed } from './replay.js';
 import type { Workspace } from './workspace.js';
 
 /**
@@ -31,11 +31,19 @@ export interface JudgeRun {
 /** One mutant of `file`, and the part of its scenarios to run. */
 export interface Trial {
   readonly file: string;
-  readonly source: string;
-  readonly mutated: string;
+  /** The SHA-256 of the text that the inventory of the mutants of `file` was made from. */
+  readonly sourceSha256: string;
+  /** That text with the mutant in it. */
+  readonly mutate: (source: string) => string;
   readonly scenarios: readonly string[];
   /** What each scenario lasted on the original, in the first run of the suite. */
   readonly durations: Durations;
+}
+
+/** A trial whose file holds the text of the inventory: that text, and the one of the mutant. */
+interface Placed extends Trial {
+  readonly source: string;
+  readonly mutated: string;
 }
 
 /** A run, and why it is not a clean pass of the scenarios it was given: null when it is one. */
@@ -69,7 +77,7 @@ const limitOf = ({ durations }: Trial, scenarios: readonly string[]) =>
  *
  * The scenarios of every run are bounded by what they lasted on the original (`detectLimit`), so the bound follows the
  * work and a mutant that never ends costs three times its scenarios, whatever the size of the suite. The file is written
- * back after each run, whatever happens; one that differs from its inventory is never mutated.
+ * back after each run, whatever happens; one whose text is not that of its inventory is never mutated.
  */
 export class MutantJudge {
   private readonly decide = provedIn('mutant_finding');
@@ -80,9 +88,11 @@ export class MutantJudge {
     private readonly onRun: (run: JudgeRun) => void,
   ) {}
 
-  async judge(trial: Trial): Promise<Finding> {
-    if (this.workspace.read(trial.file) !== trial.source)
+  async judge(asked: Trial): Promise<Finding> {
+    const source = this.workspace.read(asked.file);
+    if (source === null || sha256(source) !== asked.sourceSha256)
       return broken('le fichier du dépôt diffère de celui de l’inventaire');
+    const trial = { ...asked, source, mutated: asked.mutate(source) };
     const seen = await this.first(trial, 'look', trial.scenarios);
     const next = lookAnswer(this.decide, {
       passes: seen.defect === null,
@@ -103,7 +113,7 @@ export class MutantJudge {
   }
 
   /** What `scenarios` say of the mutant, once `first`, a run on it, says something of them: `trialAnswer` asks for each run. */
-  private async finding(trial: Trial, scenarios: readonly string[], first: Ran): Promise<Finding> {
+  private async finding(trial: Placed, scenarios: readonly string[], first: Ran): Promise<Finding> {
     const limit = limitOf(trial, trial.scenarios);
     const runs = [first];
     let why = first.defect;
@@ -151,7 +161,7 @@ export class MutantJudge {
   }
 
   /** A first run on the mutant, up to the first scenario that fails: one is enough to go to the original. */
-  private first(trial: Trial, kind: RunKind, scenarios: readonly string[]): Promise<Ran> {
+  private first(trial: Placed, kind: RunKind, scenarios: readonly string[]): Promise<Ran> {
     return this.mutated(trial, () =>
       this.timed(trial, kind, scenarios, limitOf(trial, scenarios), (tests, limit) =>
         this.runner.discover(tests, limit),
@@ -160,7 +170,7 @@ export class MutantJudge {
   }
 
   /** The second one, to its end: a scenario that fails before the one that failed first must not hide it. */
-  private again(trial: Trial, scenarios: readonly string[], limit: number): Promise<Ran> {
+  private again(trial: Placed, scenarios: readonly string[], limit: number): Promise<Ran> {
     return this.mutated(trial, () => this.whole(trial, 'again', scenarios, limit));
   }
 
@@ -169,7 +179,7 @@ export class MutantJudge {
     return this.timed(trial, kind, scenarios, limit, (tests, bound) => this.runner.run(tests, bound));
   }
 
-  private async mutated(trial: Trial, run: () => Promise<Ran>): Promise<Ran> {
+  private async mutated(trial: Placed, run: () => Promise<Ran>): Promise<Ran> {
     const replacement = this.workspace.replacement;
     if (!replacement) throw new Error('GATE_ACTIVE_LEASE_REQUIRED');
     replacement.begin(trial.file, trial.source, trial.mutated);

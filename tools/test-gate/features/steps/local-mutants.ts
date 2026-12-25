@@ -3,7 +3,8 @@ import { FIRST_RUN_NATIVE, FIRST_RUN_TIMES } from '../../src/infrastructure/firs
 import { runLocalMutants } from '../../src/infrastructure/local-mutants.js';
 import { PLAN } from '../../src/infrastructure/hosted-job.js';
 import { HOSTED_WORK } from '../../src/infrastructure/work-policy.js';
-import type { Answer, Campaign } from './campaign.js';
+import type { Timed } from '../../src/infrastructure/replay.js';
+import { PROBE, pickle, type Answer, type Campaign, type ModelFile } from './campaign.js';
 import { campaign } from './hosted-gate.js';
 import { Then, When, repository, type GateWorld } from './repository.js';
 
@@ -29,6 +30,43 @@ async function judged(world: GateWorld): Promise<void> {
 When('one machine judges the change', LONG, async function () {
   await judged(this);
 });
+
+// The model plays the canary and the first look. The first run on the original of a scenario of the change fails, and
+// leaves another text in the source, on which every scenario passes.
+When(
+  'one machine judges the change, and the first control of a mutant of it leaves a line more in its source',
+  LONG,
+  async function () {
+    const { repo, runner, suite } = campaign(this);
+    const [run, discover] = [runner.run.bind(runner), runner.discover.bind(runner)];
+    const { path } = suite.files.find((file) => file.path !== PROBE) as ModelFile;
+    const original = repo.read(path);
+    const played = (tests: readonly string[], failed: readonly string[]): Timed => ({
+      result: {
+        run: {
+          pickles: tests.map((test) => pickle(test, failed.includes(test) ? 'FAILED' : 'PASSED')),
+          runHooks: [],
+        },
+        timedOut: false,
+        ...(failed.length > 0 ? { badExit: true } : {}),
+      },
+      ms: 1,
+      failed,
+      began: true,
+      brokeIn: undefined,
+      played: tests,
+    });
+    const ofCanary = (tests: readonly string[]) => tests.every((test) => test.startsWith('modules/probe/'));
+    runner.run = async (tests, limitMs) => {
+      if (ofCanary(tests)) return run(tests, limitMs);
+      repo.write(path, original + '// Another text.\n');
+      return played(tests, tests.slice(-1));
+    };
+    runner.discover = async (tests, limitMs) =>
+      repo.read(path).endsWith('// Another text.\n') ? played(tests, []) : discover(tests, limitMs);
+    await judged(this);
+  },
+);
 
 When('one machine judges the same change', LONG, async function () {
   const { repo } = campaign(this);

@@ -62,6 +62,16 @@ Feature: One machine judges a change as the hosted jobs do, and leaves the same 
       | modules/m/src/m.mjs#10 | unseen  | BooleanLiteral | Survived     |                          |
     And the first looks left the mutants of "late, endless, broken, unseen" to the rest, and together they hold every scenario once
 
+  Scenario: a source that changes while its mutants are judged is mutated no more, and what is left of them has no verdict
+    Given a change of 4 mutants in a suite of 200 scenarios
+    When one machine judges the change, and the first control of a mutant of it leaves a line more in its source
+    Then the mutants of the change are:
+      | id                     | of | mutator        | status  | killed by | reason                                               |
+      | modules/m1/src/m.mjs#1 | f1 | BlockStatement | Pending |           | témoin : features/f1.feature:76 : FAILED             |
+      | modules/m1/src/m.mjs#2 | f1 | BooleanLiteral | Pending |           | le fichier du dépôt diffère de celui de l’inventaire |
+      | modules/m1/src/m.mjs#3 | f2 | BlockStatement | Pending |           | le fichier du dépôt diffère de celui de l’inventaire |
+      | modules/m1/src/m.mjs#4 | f2 | BooleanLiteral | Pending |           | le fichier du dépôt diffère de celui de l’inventaire |
+
   Scenario Outline: "<command>" refuses <given>, and leaves no file an earlier run left
     Given a change of 4 mutants in a suite of 200 scenarios
     And one machine judges the change

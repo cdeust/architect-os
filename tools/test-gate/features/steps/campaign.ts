@@ -82,7 +82,8 @@ function placedIn(file: ModelFile): Placed[] {
   return [{ start: line, end: line, runBy: [], seenBy: file.atLoad.seenBy, atLoad: true }, ...functions];
 }
 
-const pickle = (location: string, status: string): ExecutedPickle => ({
+/** A scenario that ran one step, which had the status `status`. */
+export const pickle = (location: string, status: string): ExecutedPickle => ({
   id: location,
   pickleSteps: 1,
   attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name: 'step « holds »', status }] }],

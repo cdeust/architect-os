@@ -429,9 +429,14 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
 
   Rule: the tree holds a mutant for the time of its run and no longer
 
-    Scenario: a file that is not the one of the inventory is never mutated
-      When a mutant of a file that changed since its inventory is judged by no run
+    Scenario Outline: a file that <fate> since its inventory is never mutated
+      When a mutant of a file that <fate> since its inventory is judged by no run
       Then its finding is "unproven : le fichier du dépôt diffère de celui de l’inventaire"
+
+      Examples:
+        | fate     |
+        | changed  |
+        | was lost |
 
     Scenario: the original is back when the runner itself throws
       When the runner throws on a mutant
