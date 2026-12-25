@@ -73,18 +73,18 @@ interface Copy {
 /** The component a path is in, of those whose feature files the default profile of cucumber.mjs plays. */
 const componentOf = (path: string): string | undefined =>
   /^(?:(?:packages|services|modules|tools)\/[^/]+|data|gateway)(?=\/)/.exec(path)?.[0];
-/** What is known of a scenario, in the order of the cells of `rattle/tables/change_check.tsv`. */
+/** What is known of a scenario: a fact that is left out was not seen. */
 interface Known {
   /** Played to its end with the change, it passed. */
-  readonly passes: boolean;
+  readonly passes?: boolean;
   /** What it needs is not in the sandbox of a check. */
-  readonly unplayable: boolean;
+  readonly unplayable?: boolean;
   /** The change adds or edits it. */
-  readonly added: boolean;
+  readonly added?: boolean;
   /** Its file played once more, alone, with the change, it failed. */
-  readonly fails_again: boolean;
+  readonly fails_again?: boolean;
   /** Its file played alone on the starting commit, it passed. */
-  readonly passes_at_start: boolean;
+  readonly passes_at_start?: boolean;
 }
 type Verdict = 'holds' | 'told' | 'refuses';
 
@@ -95,9 +95,10 @@ type Verdict = 'holds' | 'told' | 'refuses';
 function verdictOf(facts: ChangeFacts, known: Known): Verdict {
   const lines = readFileSync(join(facts.modules, '..', 'rattle/tables/change_check.tsv'), 'utf8').split('\n');
   const after = (start: string) => lines.find((line) => line.startsWith(start))?.slice(start.length);
-  const cells = Object.values(known).map((cell) => `${Number(cell)}\t`);
+  const order = ['passes', 'unplayable', 'added', 'fails_again', 'passes_at_start'] as const;
+  const cells = order.map((fact) => `${Number(Boolean(known[fact]))}\t`);
   const answer = after(`scenario\t${cells.join('')}`);
-  if (after('scenario\t') !== [...Object.keys(known), 'answer'].join('\t') || answer === undefined)
+  if (after('scenario\t') !== [...order, 'answer'].join('\t') || answer === undefined)
     throw Error('rattle/tables/change_check.tsv does not answer what this check asks');
   return answer as Verdict;
 }
@@ -140,6 +141,7 @@ function git(place: Place, cwd: string, ...call: readonly string[]): string {
     environment: Record<string, string>;
     machineIndependent: Record<string, string>;
   };
+  const identity = 'check';
   const { status, stdout, stderr, error } = spawnSync('git', [...closed.options, ...call], {
     cwd,
     encoding: 'utf8',
@@ -148,10 +150,10 @@ function git(place: Place, cwd: string, ...call: readonly string[]): string {
       HOME: place.folder,
       ...closed.environment,
       ...closed.machineIndependent,
-      GIT_AUTHOR_NAME: 'check',
-      GIT_AUTHOR_EMAIL: 'check@localhost',
-      GIT_COMMITTER_NAME: 'check',
-      GIT_COMMITTER_EMAIL: 'check@localhost',
+      GIT_AUTHOR_NAME: identity,
+      GIT_AUTHOR_EMAIL: identity,
+      GIT_COMMITTER_NAME: identity,
+      GIT_COMMITTER_EMAIL: identity,
     },
   });
   if (status !== 0) throw Error(`git ${call.join(' ')}: ${error ?? stderr}`);
@@ -168,8 +170,10 @@ function linkPackages(root: string, modules: string): void {
   const link = (folder: string) => {
     for (const entry of readdirSync(join(modules, folder), { withFileTypes: true })) {
       const name = join(folder, entry.name);
+      // The workspaces of the launcher.
       if (entry.isSymbolicLink()) continue;
-      if (folder === '' && entry.name.startsWith('@')) {
+      // A scope, whose packages have no `@` of their own.
+      if (entry.name.startsWith('@')) {
         mkdirSync(join(packages, name));
         link(name);
       } else symlinkSync(join(modules, name), join(packages, name));
@@ -179,9 +183,9 @@ function linkPackages(root: string, modules: string): void {
   const read = (folder: string) =>
     JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8')) as {
       name: string;
-      workspaces?: string[];
+      workspaces: string[];
     };
-  for (const workspace of read('').workspaces ?? []) {
+  for (const workspace of read('').workspaces) {
     const place = join(packages, read(workspace).name);
     mkdirSync(dirname(place), { recursive: true });
     symlinkSync(join(root, workspace), place);
@@ -193,14 +197,13 @@ function linkPackages(root: string, modules: string): void {
  * The objects are those of the repository, read where they are. Throws when the whole change was taken and the tree is
  * not the one the host read. The compiler is stopped with as much time left as the copy took: the page is still to write.
  */
-function copyOf(place: Place, name: string, facts: ChangeFacts, taken: readonly ChangedFile[]): Copy {
+function copyOf(place: Place, facts: ChangeFacts, taken: readonly ChangedFile[]): Copy {
   const began = place.now();
-  const root = join(place.folder, name);
-  const from = (path: string) =>
-    git(place, place.worktree, 'rev-parse', '--path-format=absolute', '--git-path', path);
+  const root = mkdtempSync(join(place.folder, 'copy-'));
+  const objects = ['rev-parse', '--path-format=absolute', '--git-path', 'objects'];
+  const stored = git(place, place.worktree, ...objects);
   git(place, place.folder, 'init', '-q', root);
-  writeFileSync(join(root, '.git', 'objects', 'info', 'alternates'), from('objects') + '\n');
-  if (existsSync(from('shallow'))) copyFileSync(from('shallow'), join(root, '.git', 'shallow'));
+  writeFileSync(join(root, '.git', 'objects', 'info', 'alternates'), stored);
   git(place, root, 'checkout', '-q', '--detach', facts.start);
   // What is removed first: a folder can take the name of a file.
   for (const { path } of taken) rmSync(join(root, path), { recursive: true, force: true });
@@ -233,19 +236,24 @@ interface Pickle {
   readonly tags: readonly { name: string }[];
 }
 
-/** The scenarios of a feature file at the starting commit, as the parser of the runner reads them. */
-function idsAtStart(place: Place, facts: ChangeFacts, path: string): string[] {
-  if (facts.files.some((file) => file.path === path && file.status === 'A')) return [];
+/** The scenarios of the feature files `paths` at the starting commit, as the parser of the runner reads them. */
+function idsAtStart(place: Place, facts: ChangeFacts, paths: readonly string[]): Set<string> {
+  const added = facts.files.filter(({ status }) => status === 'A').map(({ path }) => path);
   const { generateMessages } = createRequire(join(facts.modules, 'check.js'))('@cucumber/gherkin') as {
     generateMessages: (...given: unknown[]) => { pickle?: Pickle }[];
   };
-  let id = 0;
-  return generateMessages(
-    git(place, place.worktree, 'cat-file', 'blob', `${facts.start}:${path}`) + '\n',
-    path,
-    'text/x.cucumber.gherkin+plain',
-    { defaultDialect: 'en', includePickles: true, newId: () => String(id++) },
-  ).flatMap(({ pickle }) => (pickle ? [idOf(path, pickle.name, pickle.steps)] : []));
+  // No scenario is told from another by the identifier `newId` makes.
+  const options = { defaultDialect: 'en', includePickles: true, newId: String };
+  const read = (path: string) =>
+    generateMessages(
+      git(place, place.worktree, 'cat-file', 'blob', `${facts.start}:${path}`),
+      path,
+      'text/x.cucumber.gherkin+plain',
+      options,
+    )
+      .filter(({ pickle }) => pickle !== undefined)
+      .map(({ pickle }) => idOf(path, pickle!.name, pickle!.steps));
+  return new Set(paths.filter((path) => !added.includes(path)).flatMap(read));
 }
 
 /** What the runner wrote of its run, message by message: whole for a run that ended, up to its stop for another. */
@@ -258,7 +266,7 @@ function readRun(
   const byStart = new Map<string, Scenario>();
   const unread = new Map<string, string>();
   let current: Scenario | undefined;
-  for (const line of existsSync(file) ? told(file, root).split('\n') : []) {
+  for (const line of told(file, root).split('\n')) {
     let message;
     try {
       message = JSON.parse(line);
@@ -288,9 +296,10 @@ function readRun(
       const { status, message: error } = testStepFinished.testStepResult;
       if (status === 'SKIPPED') {
         if (scenario.status !== 'failed') scenario.status = 'skipped';
-      } else if (status !== 'PASSED' && scenario.status !== 'failed') {
+      } else if (status !== 'PASSED') {
         scenario.status = 'failed';
-        scenario.error = error ?? status;
+        // What failed first: a hook can fail after a step.
+        scenario.error ??= error ?? status;
       }
     }
     if (testCaseFinished) {
@@ -326,15 +335,18 @@ function play(place: Place, copy: Copy, paths: readonly string[], until: number)
   let left = paths;
   while (left.length > 0) {
     const messages = join(mkdtempSync(join(place.folder, 'played-')), 'messages.ndjson');
+    // Empty until the runner writes in it, which it may never do.
+    closeSync(openSync(messages, 'w'));
     const runner = ['node', 'node_modules/@cucumber/cucumber/bin/cucumber.js', '--profile', 'replay'];
     const asked = ['--tags', 'not ' + database(), '--format', 'message:' + messages];
     const command = ['./aos', '--', ...runner, ...asked, ...left.map(literal)];
     const { stopped, code, said } = run(place, copy.root, command, until);
     const read = readRun(messages, copy.root);
     const ended = `the runner ended with ${code}\n${said}`;
-    const reached = read.current && !stopped ? Math.max(0, left.indexOf(read.current.path)) : left.length;
-    const next = left.slice(reached + 1);
-    for (const path of left.slice(0, reached + 1)) {
+    // Up to the file of the scenario it ended in, when it ended in one; all of them otherwise.
+    const reached = read.current && !stopped ? left.indexOf(read.current.path) + 1 : 0;
+    const done = left.slice(0, reached || left.length);
+    for (const path of done) {
       const own = read.scenarios.filter((scenario) => scenario.path === path);
       if (stopped && (own.length === 0 || count(own, 'missed') > 0)) late.push(path);
       for (const scenario of own)
@@ -345,7 +357,7 @@ function play(place: Place, copy: Copy, paths: readonly string[], until: number)
       if (reason !== undefined) unread.set(path, reason);
       scenarios.push(...own);
     }
-    left = next;
+    left = left.slice(done.length);
   }
   return { scenarios, unread, late };
 }
@@ -371,15 +383,17 @@ interface Fault {
  */
 function page(facts: ChangeFacts, summary: readonly string[], faults: readonly Fault[], others: string[]) {
   const top = summary.join('\n') + '\n';
-  let left = facts.outputBytes - size(top) - size(faults.map(({ what }) => what + '\n').join(''));
+  // A text that is cut still ends its line: the place of the next fault begins one.
+  const shows = (what: string, kept: string) => `${what}\n${kept}\n`;
+  let left = facts.outputBytes - size(top) - size(faults.map(({ what }) => shows(what, '')).join(''));
   const shown = faults.map(({ what, text }, at) => {
-    const said = text
-      .trimEnd()
-      .split('\n')
-      .map((line) => `    | ${line}\n`);
-    const kept = head(said.join(''), Math.floor(left / (faults.length - at)));
+    const said = text.trimEnd().split('\n');
+    const kept = head(
+      said.map((line) => `    | ${line}`).join('\n'),
+      Math.floor(left / (faults.length - at)),
+    );
     left -= size(kept);
-    return `${what}\n${kept}`;
+    return shows(what, kept);
   });
   return head(top + shown.join('') + others.map((line) => line + '\n').join(''), facts.outputBytes);
 }
@@ -390,6 +404,12 @@ const count = (scenarios: readonly Scenario[], ...statuses: Status[]) =>
   scenarios.filter(({ status }) => statuses.includes(status)).length;
 const list = (paths: Iterable<string>) => [...new Set(paths)].map((path) => JSON.stringify(path)).join(', ');
 
+/** The line that names what was not played for one reason, when something was not. */
+const unplayed = (why: string, paths: readonly string[]): string[] =>
+  paths.length > 0 ? [`Not played, wholly or in part, since ${why}: ${list(paths)}`] : [];
+const sandboxed = (asked: readonly string[]) =>
+  unplayed('they start sandboxes, and this check is one', asked.filter(startsSandboxes));
+
 /** The lines that name what was not played, and why. */
 function notPlayed(
   asked: readonly string[],
@@ -397,15 +417,12 @@ function notPlayed(
   late: readonly string[],
 ): string[] {
   const of = (wanted: Status) => scenarios.filter(({ status }) => status === wanted).map(({ path }) => path);
-  const reasons: [string, readonly string[]][] = [
-    ['they start sandboxes, and this check is one', asked.filter(startsSandboxes)],
-    [`their tag ${database()} asks for a database this check does not have`, of('database')],
-    ['they skip themselves', of('skipped')],
-    ['no time was left', late],
+  return [
+    ...sandboxed(asked),
+    ...unplayed(`their tag ${database()} asks for a database this check does not have`, of('database')),
+    ...unplayed('they skip themselves', of('skipped')),
+    ...unplayed('no time was left', late),
   ];
-  return reasons.flatMap(([why, paths]) =>
-    paths.length > 0 ? [`Not played, wholly or in part, since ${why}: ${list(paths)}`] : [],
-  );
 }
 
 /** What every page says of the change and of its packages. */
@@ -433,7 +450,7 @@ const uncompiled = (facts: ChangeFacts, copy: Copy): Played => ({
 
 /** The change compiles. */
 function compile(facts: ChangeFacts, place: Place): Played {
-  const copy = copyOf(place, 'change', facts, facts.files);
+  const copy = copyOf(place, facts, facts.files);
   if (copy.compiled.code !== 0) return uncompiled(facts, copy);
   return {
     code: 0,
@@ -452,16 +469,14 @@ const ownFeatures = ({ files }: ChangeFacts) =>
 function neighbours(facts: ChangeFacts, copy: Copy): { components: string[]; paths: string[] } {
   const touched = facts.files.filter(({ path }) => !isFeature(path) && !path.endsWith('.md'));
   const components = [...new Set(touched.flatMap(({ path }) => componentOf(path) ?? []))];
-  const stems = touched.map(({ path }) => basename(path).replace(/\..*$/, ''));
+  const stems = touched.map(({ path }) => basename(path).split('.')[0]!);
   const near = (path: string) => stems.some((stem) => basename(path).startsWith(stem));
   const own = new Set(ownFeatures(facts));
   const paths = components
-    .flatMap((component) =>
-      existsSync(join(copy.root, component, 'features'))
-        ? readdirSync(join(copy.root, component, 'features'), { recursive: true, encoding: 'utf8' }).map(
-            (path) => `${component}/features/${path}`,
-          )
-        : [],
+    .map((component) => `${component}/features/`)
+    .filter((folder) => existsSync(join(copy.root, folder)))
+    .flatMap((folder) =>
+      (readdirSync(join(copy.root, folder), { recursive: true }) as string[]).map((path) => folder + path),
     )
     .filter((path) => isFeature(path) && !own.has(path))
     .sort();
@@ -494,16 +509,13 @@ function compare(
   const settled = new Set<string>();
   if (paths.length > 0) {
     const now = play(place, copy, paths, until);
-    const start = play(place, copyOf(place, 'start', facts, []), paths, until);
+    const start = play(place, copyOf(place, facts, []), paths, until);
     const after = new Map(now.scenarios.map((scenario) => [scenario.id, scenario]));
     for (const before of start.scenarios) {
       const { id, path, status } = before;
       const scenario = after.get(id) ?? before;
       const text = now.unread.get(path) ?? after.get(id)?.error;
       const verdict = verdictOf(facts, {
-        passes: false,
-        unplayable: false,
-        added: false,
         fails_again: text !== undefined,
         passes_at_start: status === 'passed',
       });
@@ -533,13 +545,13 @@ function compare(
 function scenarios(facts: ChangeFacts, place: Place): Played {
   const asked = ownFeatures(facts);
   const own = asked.filter((path) => !startsSandboxes(path));
-  const copy = copyOf(place, 'change', facts, facts.files);
+  const copy = copyOf(place, facts, facts.files);
   if (copy.compiled.code !== 0) return uncompiled(facts, copy);
   const top = [compiledLine(copy), ...heading(facts)];
   // To end takes no more than to begin did: what was measured is kept for it.
   const until = facts.deadline - copy.tookMs;
   const first = play(place, copy, own, until);
-  const known = new Set(own.flatMap((path) => idsAtStart(place, facts, path)));
+  const known = idsAtStart(place, facts, own);
   const added = first.scenarios.filter(({ id }) => !known.has(id));
   const unreached = first.late.filter((late) => !first.scenarios.some(({ path }) => path === late));
   const refuses = (status: Status) =>
@@ -547,8 +559,6 @@ function scenarios(facts: ChangeFacts, place: Place): Played {
       passes: status === 'passed',
       unplayable: status === 'database',
       added: true,
-      fails_again: false,
-      passes_at_start: false,
     }) === 'refuses';
   const failed = added.filter(({ status }) => refuses(status));
   const refused: Fault[] = [
@@ -592,7 +602,7 @@ function scenarios(facts: ChangeFacts, place: Place): Played {
           : 'Nothing that was played refuses the change.',
         shown,
         `Feature files played beside them: those of ${components.length > 0 ? components.join(', ') : 'no component'}. The Gate alone plays the others.`,
-        `Scenarios the starting commit already has: ${count(kept, 'passed')} pass, ${broken.length} fail with the change alone, ${already.length} fail without it too, ${open.length} failures not settled, ${count(kept, 'skipped', 'missed', 'database')} not played.`,
+        `Scenarios the starting commit already has: ${count(kept, 'passed')} pass, ${broken.length} fail with the change alone, ${already.length} fail without it too, ${open.length} failures not settled, ${kept.length - count(kept, 'passed') - failures.length} not played.`,
         ...top,
       ],
       [...broken, ...open],
@@ -615,16 +625,16 @@ function witness(facts: ChangeFacts, place: Place): Played {
   if (own.length === 0) {
     const none =
       'The change adds or edits no feature file this check can play: it says nothing of the starting commit.';
-    return { code: 0, output: page(facts, [none, ...heading(facts)], [], notPlayed(asked, [], [])) };
+    return { code: 0, output: page(facts, [none, ...heading(facts)], [], sandboxed(asked)) };
   }
   const tests = facts.files.filter(({ path }) => isTest(path));
-  const copy = copyOf(place, 'witness', facts, tests);
+  const copy = copyOf(place, facts, tests);
   const { scenarios: all, unread, late } = play(place, copy, own, facts.deadline - copy.tookMs);
-  const known = new Set(own.flatMap((path) => idsAtStart(place, facts, path)));
+  const known = idsAtStart(place, facts, own);
   const added = all.filter(({ id }) => !known.has(id));
   const kept = all.filter(({ id }) => known.has(id));
   const colours = (of: readonly Scenario[]) =>
-    `${count(of, 'failed')} red, ${count(of, 'passed')} green, ${count(of, 'skipped', 'missed', 'database')} not played`;
+    `${count(of, 'failed')} red, ${count(of, 'passed')} green, ${of.length - count(of, 'failed', 'passed')} not played`;
   return {
     code: 0,
     output: page(
@@ -678,6 +688,6 @@ export function playCheck(
     const fault = { what: `The check ${name}:`, text: (error as Error).message };
     return { code: 1, output: page(given, ['Refused: the check could not be played.'], [fault], []) };
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true });
   }
 }

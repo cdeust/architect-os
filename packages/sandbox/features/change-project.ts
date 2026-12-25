@@ -8,6 +8,8 @@ export const CHANGE_PROJECT: Readonly<Record<string, string>> = {
 root=$ARCHITECT_OS_RUNTIME_ROOT/.architect-os-runtime-root
 [ "$(cat "$root")" = 'architect-os-runtime-root/v2
 environment=hosted-runner' ] || exit 2
+[ "$(ls -ld "$ARCHITECT_OS_RUNTIME_ROOT" | cut -c 1-10)" = drwx------ ] || exit 2
+[ "$1" = -- ] || exit 2
 shift
 exec "$@"
 `,
@@ -25,7 +27,7 @@ export const replay = { import: ['features/steps/**/*.mjs', 'packages/*/features
   "include": ["src"]
 }`,
   'packages/core/src/index.ts': 'export const answer: number = 41;\n',
-  'features/steps/answer.mjs': `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+  'features/steps/answer.mjs': `import { existsSync, fstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { Given, Then } from '@cucumber/cucumber';
 import { answer } from '@fixture/core';
@@ -46,6 +48,10 @@ Given('a step that fails the first time', () => {
   if (existsSync(mark)) return;
   writeFileSync(mark, '');
   fail('the first time');
+});
+Given('a runner that has nothing to read', () => fstatSync(0).isCharacterDevice() || fail('it has something to read'));
+Then('the runner goes on when the answer is {int}', async (wanted) => {
+  if (answer !== wanted) { await said(); process.exit(4); }
 });
 Given('a step that ends the runner with {int}', async (code) => { await said(); process.exit(code); });
 Given('a step the limit stops', async () => { await said(); process.kill(process.pid, 'SIGKILL'); });

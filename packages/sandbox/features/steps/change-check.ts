@@ -34,6 +34,12 @@ interface Project {
   launcher?: string;
   /** Where the temporary folders of the check go. */
   scratch: string;
+  /** Where the git that the `PATH` of the check finds first is, when the scenario writes one. */
+  bin?: string;
+  /** How many files the process of the check holds open once it is played, more than before. */
+  opened?: number;
+  /** How many trees the check compiled. */
+  compiled?: number;
 }
 const project = (world: SandboxWorld): Project => {
   const known = world.state['changedProject'] as Project | undefined;
@@ -133,13 +139,41 @@ When('the host keeps {int} bytes of the output of the check', function (bytes: n
   project(this).outputBytes = bytes;
 });
 
+When('the host keeps as many bytes of the output of the check as it printed', function () {
+  project(this).outputBytes = Buffer.byteLength(project(this).played!.output);
+});
+
+When('the first git the host finds only says {string}', function (text: string) {
+  const bin = temporary(this);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\necho '${text}' >&2\nexit 9\n`);
+  chmodSync(join(bin, 'git'), 0o755);
+  project(this).bin = bin;
+});
+
 interface Given_ {
   /** The time the host leaves, in milliseconds; an hour when the scenario does not say. */
   readonly leaves?: number;
   readonly facts?: Partial<TreeChange>;
+  /** The check takes the clock and the programs itself, as its entry leaves it to. */
+  readonly itself?: boolean;
   readonly now?: () => number;
   /** How the runner of the scenarios is started, its call counted from 1. */
   readonly runner?: (call: number, start: typeof spawnSync) => typeof spawnSync;
+  /** What is done each time the compiler has ended. */
+  readonly compiled?: () => void;
+}
+
+/** The variables of the process while `run` runs. */
+function withVariables(variables: Record<string, string>, run: () => void): void {
+  const before = { ...process.env };
+  Object.assign(process.env, variables);
+  try {
+    run();
+  } finally {
+    for (const name of Object.keys(variables))
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+  }
 }
 
 /** The check, its programs real; only a runner a scenario ends at its limit is reported as `spawnSync` reports one. */
@@ -154,30 +188,67 @@ function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
     ...given.facts,
   };
   let runs = 0;
-  const start = ((command: string, args: string[], options: object) => {
+  p.compiled = 0;
+  const start = ((command: string, args: string[], options: { cwd: string }) => {
+    assert.ok(options.cwd.startsWith(p.scratch + '/'), options.cwd);
     const real = spawnSync as unknown as (...call: unknown[]) => ReturnType<typeof spawnSync>;
     if (command === './aos') runs += 1;
     const ended =
       command === './aos' && given.runner
         ? (given.runner(runs, spawnSync) as unknown as typeof real)(command, args, options)
         : real(command, args, options);
+    if (command === process.execPath) {
+      p.compiled! += 1;
+      given.compiled?.();
+    }
     if (ended.signal === 'SIGKILL' && ended.error === undefined)
       return { ...ended, error: Object.assign(Error('stopped'), { code: 'ETIMEDOUT' }) };
     return ended;
   }) as unknown as typeof spawnSync;
-  const before = process.env['TMPDIR'];
-  process.env['TMPDIR'] = p.scratch;
-  try {
-    p.played = playCheck(check, JSON.stringify(facts), p.directory, { now: given.now ?? Date.now, start });
-  } finally {
-    if (before === undefined) delete process.env['TMPDIR'];
-    else process.env['TMPDIR'] = before;
-  }
+  const PATH = [...(p.bin ? [p.bin] : []), process.env['PATH']].join(':');
+  const files = () => readdirSync('/dev/fd').length;
+  const before = files();
+  // The entry of a check may start with any mask: what it closes to the others, it closes itself.
+  const mask = process.umask(0o022);
+  withVariables({ TMPDIR: p.scratch, PATH }, () => {
+    const host = { now: given.now ?? Date.now, start };
+    p.played = playCheck(check, JSON.stringify(facts), p.directory, ...(given.itself ? [] : [host]));
+  });
+  process.umask(mask);
+  p.opened = files() - before;
 }
 
 When('the host plays the check {string} of the project', function (check: string) {
   playOn(this, check);
 });
+
+When(
+  'the host plays the check {string} of the project, which starts its programs itself',
+  function (check: string) {
+    playOn(this, check, { itself: true });
+  },
+);
+
+const minutes = (count: number) => count * 60_000;
+
+When(
+  'the host plays the check {string} of the project, a copy taking {int} of the {int} minutes it has',
+  function (check: string, taken: number, leaves: number) {
+    // Read for the limit, then when the copy begins, then once it is made.
+    let reads = 0;
+    const now = () => ((reads += 1) > 2 ? minutes(taken) : 0);
+    playOn(this, check, { leaves: minutes(leaves), now });
+  },
+);
+
+When(
+  'the host plays the check {string} of the project, the compiler taking {int} of the {int} minutes it has',
+  function (check: string, taken: number, leaves: number) {
+    let clock = 0;
+    const compiled = () => (clock += minutes(taken));
+    playOn(this, check, { leaves: minutes(leaves), now: () => clock, compiled });
+  },
+);
 
 When('the host plays the check {string} of the project once no time is left', function (check: string) {
   playOn(this, check, { leaves: -1 });
@@ -246,6 +317,11 @@ Then('the check of the project left the worktree and the temporary folder as the
   const { directory, change, scratch } = project(this);
   assert.deepEqual(readChange(directory, change!.start), change);
   assert.deepEqual(readdirSync(scratch), []);
+  assert.equal(project(this).opened, 0);
+});
+
+Then('the check of the project compiled {int} tree(s)', function (trees: number) {
+  assert.equal(project(this).compiled, trees);
 });
 
 Then('the checks of a change are', function (table: DataTable) {
