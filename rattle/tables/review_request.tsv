@@ -1,0 +1,88 @@
+author	trusted	its_app	dependabot	answer
+author	0	0	0	stranger
+author	0	0	1	stranger
+author	0	1	0	admitted
+author	0	1	1	stranger
+author	1	0	0	admitted
+author	1	0	1	stranger
+author	1	1	0	admitted
+author	1	1	1	stranger
+candidate	is_open	this_head	from_here	into_default	into_here	admitted	answer
+candidate	0	0	0	0	0	0	passed over
+candidate	0	0	0	0	0	1	passed over
+candidate	0	0	0	0	1	0	passed over
+candidate	0	0	0	0	1	1	passed over
+candidate	0	0	0	1	0	0	passed over
+candidate	0	0	0	1	0	1	passed over
+candidate	0	0	0	1	1	0	passed over
+candidate	0	0	0	1	1	1	passed over
+candidate	0	0	1	0	0	0	passed over
+candidate	0	0	1	0	0	1	passed over
+candidate	0	0	1	0	1	0	passed over
+candidate	0	0	1	0	1	1	passed over
+candidate	0	0	1	1	0	0	passed over
+candidate	0	0	1	1	0	1	passed over
+candidate	0	0	1	1	1	0	passed over
+candidate	0	0	1	1	1	1	passed over
+candidate	0	1	0	0	0	0	passed over
+candidate	0	1	0	0	0	1	passed over
+candidate	0	1	0	0	1	0	passed over
+candidate	0	1	0	0	1	1	passed over
+candidate	0	1	0	1	0	0	passed over
+candidate	0	1	0	1	0	1	passed over
+candidate	0	1	0	1	1	0	passed over
+candidate	0	1	0	1	1	1	passed over
+candidate	0	1	1	0	0	0	passed over
+candidate	0	1	1	0	0	1	passed over
+candidate	0	1	1	0	1	0	passed over
+candidate	0	1	1	0	1	1	passed over
+candidate	0	1	1	1	0	0	passed over
+candidate	0	1	1	1	0	1	passed over
+candidate	0	1	1	1	1	0	passed over
+candidate	0	1	1	1	1	1	passed over
+candidate	1	0	0	0	0	0	passed over
+candidate	1	0	0	0	0	1	passed over
+candidate	1	0	0	0	1	0	passed over
+candidate	1	0	0	0	1	1	passed over
+candidate	1	0	0	1	0	0	passed over
+candidate	1	0	0	1	0	1	passed over
+candidate	1	0	0	1	1	0	passed over
+candidate	1	0	0	1	1	1	passed over
+candidate	1	0	1	0	0	0	passed over
+candidate	1	0	1	0	0	1	passed over
+candidate	1	0	1	0	1	0	passed over
+candidate	1	0	1	0	1	1	passed over
+candidate	1	0	1	1	0	0	passed over
+candidate	1	0	1	1	0	1	passed over
+candidate	1	0	1	1	1	0	passed over
+candidate	1	0	1	1	1	1	passed over
+candidate	1	1	0	0	0	0	passed over
+candidate	1	1	0	0	0	1	passed over
+candidate	1	1	0	0	1	0	passed over
+candidate	1	1	0	0	1	1	passed over
+candidate	1	1	0	1	0	0	passed over
+candidate	1	1	0	1	0	1	passed over
+candidate	1	1	0	1	1	0	passed over
+candidate	1	1	0	1	1	1	passed over
+candidate	1	1	1	0	0	0	passed over
+candidate	1	1	1	0	0	1	passed over
+candidate	1	1	1	0	1	0	passed over
+candidate	1	1	1	0	1	1	passed over
+candidate	1	1	1	1	0	0	passed over
+candidate	1	1	1	1	0	1	passed over
+candidate	1	1	1	1	1	0	passed over
+candidate	1	1	1	1	1	1	candidate
+found	some	several	ready	answer
+found	0	0	0	none
+found	0	0	1	none
+found	0	1	0	none
+found	0	1	1	none
+found	1	0	0	none
+found	1	0	1	one
+found	1	1	0	none
+found	1	1	1	none
+still	of_this_head	to_default	answer
+still	0	0	moved
+still	0	1	moved
+still	1	0	elsewhere
+still	1	1	same

@@ -3,12 +3,13 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.gate_admission.specs use
-    admission, admission_cells, admission_name, admission_of, admission_section, merge, merge_cells,
+    admission, admission_cells, admission_name, admission_of, admission_section, confirmation,
+    confirmation_cells, confirmation_name, confirmation_of, confirmation_section, merge, merge_cells,
     merge_name, merge_of, merge_section, receipt, receipt_cells, receipt_name, receipt_of,
     receipt_section, table
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Merge, Outdated, PassedOver, Producers, Proved, Receipt,
-    Refused, Result, Stale
+    Accepted, Admission, Admitted, Answer, Confirmation, Confirmed, Merge, Outdated, PassedOver,
+    Producers, Proved, Receipt, Refused, Reread, Result, Stale, Unconfirmed
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -27,6 +28,10 @@ merge_name_fits Proved = refl
 merge_name_fits Stale = refl
 merge_name_fits Outdated = refl
 
+confirmation_name_fits : (it : Confirmation) → is_in_line (confirmation_name it) ≡ true
+confirmation_name_fits Confirmed = refl
+confirmation_name_fits Unconfirmed = refl
+
 admission_fits : Fits admission_section
 admission_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -42,6 +47,11 @@ merge_fits =
     (refl, refl, refl, λ (cells : List Bool).
       merge_name_fits (merge (merge_of cells)))
 
+confirmation_fits : Fits confirmation_section
+confirmation_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      confirmation_name_fits (confirmation (confirmation_of cells)))
+
 pub reads_admission : (it : Producers)
     → read admission_section.name (admission_cells it) table
       ≡ some (admission_name (admission it))
@@ -49,7 +59,7 @@ reads_admission it =
     reads_back
       []
       admission_section
-      [ receipt_section, merge_section ]
+      [ receipt_section, merge_section, confirmation_section ]
       (admission_cells it)
       tt
       admission_fits refl
@@ -61,7 +71,7 @@ reads_receipt it =
     reads_back
       [ admission_section ]
       receipt_section
-      [ merge_section ]
+      [ merge_section, confirmation_section ]
       (receipt_cells it)
       ((refl, admission_fits), tt)
       receipt_fits refl
@@ -73,7 +83,19 @@ reads_merge it =
     reads_back
       [ admission_section, receipt_section ]
       merge_section
-      []
+      [ confirmation_section ]
       (merge_cells it)
       ((refl, admission_fits), ((refl, receipt_fits), tt))
       merge_fits refl
+
+pub reads_confirmation : (it : Reread)
+    → read confirmation_section.name (confirmation_cells it) table
+      ≡ some (confirmation_name (confirmation it))
+reads_confirmation it =
+    reads_back
+      [ admission_section, receipt_section, merge_section ]
+      confirmation_section
+      []
+      (confirmation_cells it)
+      ((refl, admission_fits), ((refl, receipt_fits), ((refl, merge_fits), tt)))
+      confirmation_fits refl

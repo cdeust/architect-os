@@ -4,20 +4,21 @@
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
-is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
-open pull request of this repository whose head it is and whose author the repository trusts (ci_review_runs.py,
-`pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no draft, not
-Dependabot's). Without one, no review runs, and no model is called.
+is believed but the head branch and the head commit GitHub gives in the event. From these two this script reads, by the
+API, the open pull request of that branch whose head is that commit and that a review can be asked for, by the proved table of rattle/review_request
+(ci_review_runs.py, `pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR or the delivery App, no
+draft, not Dependabot's). Without one, no review runs, and no model is called.
 
-It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A model call is
-spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
+It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A review, one session
+of the model for each part of the change, is made once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 
 - claude-review.yml, once per head commit. The review runs unless another run of the default branch's file, bound by
-  its title to this head and created since the pull request was, ran its model step in success, in any attempt. A
-  new head is reviewed again, without a count: the head the resolver merges is always one that was reviewed. A
-  request asked again for the same head (reopened, marked ready, a request run started again, a request file that
-  asks on more events) pays nothing. The run itself is not counted: "Re-run all jobs" of a review run, which only an
-  account with write access can do, is the maintainer's explicit request for a new review of the head.
+  its title to this head and created since the pull request was, had for each part a session that ran the model and
+  ended well, in any attempt; one without an answer that can be published did not (docs/design/journal/429.md). A new
+  head is reviewed again, without a count: the head the resolver merges is always one that was reviewed. A request asked
+  again for the same head (reopened, marked ready, a request run started again, a request file that asks on more events)
+  pays nothing. The run itself is not counted: "Re-run all jobs" of a review run, which only an account with write access
+  can do, is the maintainer's explicit request for a new review of the head.
 - claude-security-review.yml, once per pull request: the same count on the runs bound to its head branch.
 
 Writes `pr` and `skip` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier review, since
@@ -64,8 +65,10 @@ def bound(file: str, run: Record, pull: Record, head: str) -> bool:
     return run["branch"] == pull["branch"]
 
 
-def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
-    pull = runs_module.pull_of(gh, repo, head)
+def budget(gh, repo: str, file: str, asked: tuple[str, str], run_id: int) -> Record:
+    """The decision for the head that was asked for: its branch and its commit."""
+    head = asked[1]
+    pull = runs_module.pull_of(gh, repo, *asked)
     if pull is None:
         return {"pr": "", "skip": "true"}
     earlier = [
@@ -98,7 +101,8 @@ def main() -> int:
         raise SystemExit("REVIEW_FILE names no review")
     # A failure of gh or an answer of another shape is one named line, never a traceback: no review runs.
     try:
-        result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+        asked = (env["HEAD_BRANCH"], env["HEAD_SHA"])
+        result = budget(runs_module.gh_api, env["GH_REPO"], file, asked, int(env["RUN_ID"]))
     except subprocess.CalledProcessError as failed:
         print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api exited {failed.returncode}")
         return 1

@@ -64,6 +64,9 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | answer only               | published as expected  |
       | two replacements          | published as expected  |
       | issue creation            | published as expected  |
+      | file that nobody reads    | published as expected  |
+      | file that GitHub does not list | refused before asking |
+      | terminal control characters | refused before asking |
       | closed request            | refused before writing |
       | changed audience          | refused before writing |
       | different owner           | refused before writing |

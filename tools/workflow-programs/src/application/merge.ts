@@ -5,7 +5,7 @@
 // Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 import { ADVANCED, fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
-import { type Fields, get, isRecord } from '#workflow-programs/domain/json.js';
+import { type Fields, get, isRecord, repositoryName } from '#workflow-programs/domain/json.js';
 import type { Decide, Forge } from '#workflow-programs/domain/ports.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 import { reviewOf } from '#workflow-programs/domain/review.js';
@@ -35,6 +35,11 @@ export const OUTDATED =
   'merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what ' +
   'main has now';
 
+/** A re-run that finds the pull request merged otherwise than its own run decided: that commit is on main all the same. */
+export const NOT_THIS_MERGE =
+  'a re-run passes on the merge of its own head into main, and GitHub gives another: start gate-push.yml ' +
+  'on main with that commit, unless a run judged it';
+
 /** What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
 export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
 
@@ -52,6 +57,24 @@ function confirmed(environment: Environment, number: string): Readonly<Record<st
 }
 
 /**
+ * Whether GitHub gives this pull request as the merge that was asked for: this commit, of the head decided on, into main
+ * (`confirmed_has_all`, rattle/gate_admission/proofs/Properties.antt). It is asked once GitHub says that the merge is
+ * made. Nothing waits any more then: another head, which `prIdentity` lets wait before a merge, is a failure after it
+ * (`another_head_is_unconfirmed`; docs/design/journal/429.md).
+ */
+function isConfirmed(pr: Fields, sha: string, repository: string, head: string, decide: Decide): boolean {
+  const from = get(pr, 'head', {});
+  const into = get(pr, 'base', {});
+  const answer = decide('confirmation', {
+    is_merged: get(pr, 'merged') === true,
+    this_commit: get(pr, 'merge_commit_sha') === sha,
+    this_head: repositoryName(from, 'repo') === repository && get(from, 'sha') === head,
+    into_main: repositoryName(into, 'repo') === repository && get(into, 'ref') === 'main',
+  });
+  return answer === 'confirmed';
+}
+
+/**
  * A re-run posts no check and merges nothing. It is started when an earlier attempt failed, and that one may have merged
  * before it did (its answer lost, or the read that confirms it): the commit on main is then passed on to its test.
  * Anything else is red, a decision to block too: a job that failed before it, re-run, left the head without its check.
@@ -61,15 +84,18 @@ function mergedBefore(
   repository: string,
   head: string,
   number: string,
+  decide: Decide,
 ): Readonly<Record<string, string>> {
   demand(
     get(pr, 'merged') === true,
     'a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that ' +
       'woke it, or approve the head again',
   );
-  prIdentity(pr, repository, head);
+  // The answer of the PUT is lost with the attempt that had it: the commit is the one that the pull request gives.
+  const sha = fullSha(get(pr, 'merge_commit_sha'));
+  demand(isConfirmed(pr, sha, repository, head, decide), NOT_THIS_MERGE);
   return {
-    tested_sha: fullSha(get(pr, 'merge_commit_sha')),
+    tested_sha: sha,
     run_tests: 'true',
     pr_number: number,
     reason: 'Test the commit an earlier attempt merged',
@@ -112,7 +138,7 @@ export async function merge(
   const path = `/repos/${repository}/pulls/${number}`;
   const pr = await forge.request('GET', path);
   demand(isRecord(pr), 'GitHub returned no pull request');
-  if (rerun) return mergedBefore(pr, repository, head, number);
+  if (rerun) return mergedBefore(pr, repository, head, number, decide);
   // A person merged it meanwhile: the push of that merge starts the gate on main; nothing is left to this run.
   demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
   prIdentity(pr, repository, head);
@@ -128,15 +154,11 @@ export async function merge(
   const result = await forge.request('PUT', `${path}/merge`, { sha: head, merge_method: 'squash' });
   demand(isRecord(result) && get(result, 'merged') === true, 'GitHub did not confirm a completed merge');
   const sha = fullSha(get(result, 'sha'));
-  // The merge constrains only the head, not the base: the pull request read again must report this exact merge commit
-  // and the head decided on.
+  // The merge constrains only the head, not the base: the pull request read again must report this exact merge commit,
+  // the head decided on and main.
   const after = await forge.request('GET', path);
   demand(isRecord(after), 'GitHub returned no pull request');
-  prIdentity(after, repository, head);
-  demand(
-    get(after, 'merged') === true && get(after, 'merge_commit_sha') === sha,
-    'PR does not confirm the returned merge commit',
-  );
+  demand(isConfirmed(after, sha, repository, head, decide), 'PR does not confirm the returned merge commit');
   return {
     tested_sha: sha,
     run_tests: 'true',

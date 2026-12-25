@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { answersOf } from './model-answer.js';
 import {
   JOBS_OF,
   REVIEWS,
@@ -57,18 +58,33 @@ const BLOCKER = {
 };
 const answer = (changed: Record<string, unknown> = {}): string =>
   JSON.stringify({ verdict: 'approve', summary: 'Reviewed the diff.', blockers: [], notes: [], ...changed });
-const ANSWERS: Record<string, string> = {
-  'that approves': answer(),
-  'that approves with two notes': answer({ notes: ['one', 'two'] }),
-  'that blocks with two blockers': answer({ verdict: 'block', blockers: [BLOCKER, BLOCKER] }),
-  'that approves and holds a blocker': answer({ blockers: [BLOCKER] }),
-  'that is not JSON': '{',
-  'with a key the shape does not hold': answer({ comment: 'x' }),
+/** What the sessions handed over, one text for each part of the pull request; `null` for a part without an answer. */
+type Handed = (string | null | readonly string[])[];
+const ANSWERS: Record<string, Handed> = {
+  'that approves': [answer()],
+  'that no session gave': [],
+  'that approves with two notes': [answer({ notes: ['one', 'two'] })],
+  'that blocks with two blockers': [answer({ verdict: 'block', blockers: [BLOCKER, BLOCKER] })],
+  'that approves and holds a blocker': [answer({ blockers: [BLOCKER] })],
+  'that is not JSON': ['{'],
+  'with a key the shape does not hold': [answer({ comment: 'x' })],
+  'of two parts that approve, with a note each': [answer({ notes: ['one'] }), answer({ notes: ['two'] })],
+  'of two parts, one that blocks': [answer(), answer({ verdict: 'block', blockers: [BLOCKER] })],
+  'of two parts, one without an answer': [answer(), null],
+  'whose first attempt alone holds a blocker': [[answer({ blockers: [BLOCKER] }), answer()]],
 };
 /** What the writer of the input says of it (scripts/ci_review_input.py), as the publisher reads it. */
 const INPUTS: Record<string, Record<string, string>> = {
   'said to be whole': { INPUT_COMPLETE: 'true', INPUT_CUT: '' },
   'whose diff was cut': { INPUT_COMPLETE: 'false', INPUT_CUT: 'pr.diff cut at 1048576 of 2000000 bytes' },
+  // No model ran: there is no session, no part and no answer.
+  'that was refused': {
+    INPUT_COMPLETE: 'false',
+    INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+    INPUT_REFUSED: 'true',
+    SESSIONS: 'skipped',
+    PARTS: '[]',
+  },
 };
 
 const CODEX = { login: 'chatgpt-codex-connector[bot]', type: 'Bot', id: 199175422 };
@@ -118,12 +134,18 @@ interface Read {
   env: string | undefined;
 }
 
+/** What GitHub answers of the reviews of Codex, none unless said, and the sessions, one approval unless said. */
+interface Said {
+  github?: { out: string; code: number } | null;
+  given?: Handed;
+}
+
 /** Runs receipt.py as the step `Read the fields of the receipt` runs it, with a gh of the scenario first on PATH. */
 function readFields(
   world: World,
   argv: string[],
   env: Record<string, string>,
-  github: { out: string; code: number } | null = GITHUB['none']!,
+  { github = GITHUB['none']!, given = ANSWERS['that approves']! }: Said = {},
 ): Read {
   const dir = newDir(world, 'aos-receipt-');
   const bin = join(dir, 'bin');
@@ -155,7 +177,7 @@ function readFields(
       PR: '7',
       HEAD_SHA: HEAD,
       GH_TOKEN: 'token-of-the-job',
-      REVIEW: ANSWERS['that approves']!,
+      ...answersOf(world, ...given),
       VERDICT: 'approve',
       ...INPUTS['said to be whole'],
       ...env,
@@ -182,7 +204,7 @@ When(
     const given = ANSWERS[name];
     const said = INPUTS[input];
     assert.ok(given !== undefined && said !== undefined, `no answer "${name}" or input "${input}"`);
-    this.state['fields'] = readFields(this, ['fields'], { REVIEW: given, VERDICT: verdict, ...said });
+    this.state['fields'] = readFields(this, ['fields'], { VERDICT: verdict, ...said }, { given });
   },
 );
 
@@ -207,7 +229,7 @@ Then('called with another word than fields, it exits 2 and writes nothing', func
 });
 
 /** The verdict publish.py writes for an answer and an input, as the job `Claude review verdict` runs it. */
-function published(world: World, review: string, input: Record<string, string>): string {
+function published(world: World, review: Handed, input: Record<string, string>): string {
   const dir = newDir(world, 'aos-receipt-publish-');
   mkdirSync(join(dir, 'bin'));
   writeFileSync(join(dir, 'bin/gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -223,7 +245,7 @@ function published(world: World, review: string, input: Record<string, string>):
       ROUND: '1',
       CAP: '3',
       HEAD_SHA: HEAD,
-      REVIEW: review,
+      ...answersOf(world, ...review),
       PR: '7',
       GH_TOKEN: 'token-of-the-job',
       GITHUB_OUTPUT: join(dir, 'output'),
@@ -241,22 +263,14 @@ Then(
   'for each answer the publisher posts, the reader of the fields accepts the verdict the publisher wrote, and no other',
   function () {
     let seen = 0;
-    for (const [name, review] of Object.entries(ANSWERS)) {
+    for (const [name, given] of Object.entries(ANSWERS)) {
       for (const input of Object.values(INPUTS)) {
-        const verdict = published(this, review, input);
+        const verdict = published(this, given, input);
         if (verdict === '') continue; // A refused answer: no verdict, no step of a verdict, no receipt.
         seen += 1;
         const other = verdict === 'approve' ? 'block' : 'approve';
-        assert.equal(
-          readFields(this, ['fields'], { REVIEW: review, VERDICT: verdict, ...input }).code,
-          0,
-          name,
-        );
-        assert.equal(
-          readFields(this, ['fields'], { REVIEW: review, VERDICT: other, ...input }).code,
-          2,
-          name,
-        );
+        assert.equal(readFields(this, ['fields'], { VERDICT: verdict, ...input }, { given }).code, 0, name);
+        assert.equal(readFields(this, ['fields'], { VERDICT: other, ...input }, { given }).code, 2, name);
       }
     }
     assert.ok(seen >= 6, 'too few answers gave a verdict');
@@ -265,7 +279,7 @@ Then(
 
 When('it counts the Codex reviews of the head where GitHub answers {}', function (reviews: string) {
   assert.ok(reviews in GITHUB, `no answer of GitHub named "${reviews}"`);
-  this.state['fields'] = readFields(this, ['fields'], {}, GITHUB[reviews]);
+  this.state['fields'] = readFields(this, ['fields'], {}, { github: GITHUB[reviews] ?? null });
 });
 
 Then('the count of Codex reviews written is {string}', function (codex: string) {
@@ -308,7 +322,7 @@ const WRONG: Record<string, Record<string, string>> = {
 Then('the count is unread, and gh is never called, when {}', function (wrong: string) {
   const env = WRONG[wrong];
   assert.ok(env !== undefined, `no wrong value named "${wrong}"`);
-  const read = readFields(this, ['fields'], env, GITHUB['one review of Codex on the head']!);
+  const read = readFields(this, ['fields'], env, { github: GITHUB['one review of Codex on the head']! });
   assert.deepEqual(
     { code: read.code, outputs: read.outputs, args: read.args },
     { code: 0, outputs: 'blockers=0\nnotes=0\ncodex=unread\n', args: undefined },
@@ -501,10 +515,13 @@ function assertFieldsStep(yaml: string): void {
     if: "steps.publish.outputs.verdict != ''",
     'timeout-minutes': 2,
     env: {
-      REVIEW: '${{ needs.review.outputs.review }}',
+      SESSIONS: '${{ needs.review.result }}',
+      PARTS: '${{ needs.input.outputs.parts }}',
+      ANSWERS: '${{ runner.temp }}/model-answer',
       VERDICT: '${{ steps.publish.outputs.verdict }}',
-      INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
-      INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
+      INPUT_COMPLETE: '${{ needs.input.outputs.complete }}',
+      INPUT_CUT: '${{ needs.input.outputs.cut }}',
+      INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
       GH_TOKEN: '${{ github.token }}',
       PR: '${{ needs.budget.outputs.pr }}',
       HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
@@ -554,7 +571,7 @@ const ATTEST_BREAKS: Record<string, (yaml: string) => string> = {
   ),
   'reads the answer of the reviewer': swap(
     '          CODEX: ${{ needs.publish.outputs.codex }}\n',
-    '          CODEX: ${{ needs.publish.outputs.codex }}\n          REVIEW: ${{ needs.review.outputs.review }}\n',
+    '          CODEX: ${{ needs.publish.outputs.codex }}\n          ANSWER: ${{ needs.review.outputs.answer }}\n',
   ),
   'runs when the publisher wrote no verdict': swap(
     `${ATTEST_HEAD}    needs: [budget, publish]\n    if: needs.publish.outputs.verdict != ''\n`,
@@ -609,8 +626,8 @@ const FIELDS_BREAKS: Record<string, (yaml: string) => string> = {
     `${FIELDS_STEP}        id: fields\n        if: always()\n`,
   ),
   'runs without a time limit': swap(
-    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          REVIEW:',
-    '        continue-on-error: true\n        env:\n          REVIEW:',
+    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          SESSIONS:',
+    '        continue-on-error: true\n        env:\n          SESSIONS:',
   ),
 };
 
@@ -737,6 +754,9 @@ const RECEIPTS: Record<string, Verification> = {
   'signed by the file of main, after another one': {
     results: [receipt({ invocation: `https://github.com/o/r/actions/runs/${RUN_ID}/attempts/1` }), receipt()],
   },
+  'one of 1000 notes and 1000 Codex reviews': {
+    results: said({ ...APPROVED, codex: 1000, severity: { blocker: 0, note: 1000 } }),
+  },
   'one whose Codex count was unread': { results: said({ ...APPROVED, codex: null }) },
   'one that says block': { results: said(BLOCKED) },
   absent: { refuse: 'gh attestation verify refused the receipt' },
@@ -783,16 +803,9 @@ const RECEIPTS: Record<string, Verification> = {
   'whose blockers are a truth value': {
     results: said({ ...BLOCKED, severity: { blocker: true, note: 0 } }),
   },
-  'with more blockers than the shape holds': {
-    results: said({ ...BLOCKED, severity: { blocker: 21, note: 0 } }),
-  },
   'with a negative count of notes': { results: said({ ...APPROVED, severity: { blocker: 0, note: -1 } }) },
-  'with more notes than the shape holds': {
-    results: said({ ...APPROVED, severity: { blocker: 0, note: 4 } }),
-  },
   'whose Codex count is a word': { results: said({ ...APPROVED, codex: 'unread' }) },
   'whose Codex count is negative': { results: said({ ...APPROVED, codex: -1 }) },
-  'whose Codex count is above the bound': { results: said({ ...APPROVED, codex: 1000 }) },
   'whose predicate is a list': { results: said([APPROVED]) },
   'without its certificate': {
     results: [

@@ -4,8 +4,8 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Merge, Outdated, PassedOver, Producers, Proved, Receipt,
-    Refused, Result, Stale
+    Accepted, Admission, Admitted, Answer, Confirmation, Confirmed, Merge, Outdated, PassedOver,
+    Producers, Proved, Receipt, Refused, Reread, Result, Stale, Unconfirmed
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -35,6 +35,15 @@ receipt it =
 abbrev pub merge : Result → Merge
 merge it = cond it.is_current (cond it.is_judged Proved (cond it.is_mains Proved Stale)) Outdated
 
+-- Once GitHub answered a merge, nothing waits any more: what the pull request says of it confirms it, or fails.
+abbrev pub confirmation : Reread → Confirmation
+confirmation it =
+    cond it.is_merged
+      (cond it.this_commit
+        (cond it.this_head (cond it.into_main Confirmed Unconfirmed) Unconfirmed)
+        Unconfirmed)
+      Unconfirmed
+
 abbrev pub is_accepted : Answer → Bool
 is_accepted it = elim (receipt it) [ Accepted ↦ true | PassedOver ↦ false ]
 
@@ -56,6 +65,10 @@ abbrev pub merge_name : Merge → List ℕ
 merge_name Proved = ascii "proved"
 merge_name Stale = ascii "stale"
 merge_name Outdated = ascii "outdated"
+
+abbrev pub confirmation_name : Confirmation → List ℕ
+confirmation_name Confirmed = ascii "confirmed"
+confirmation_name Unconfirmed = ascii "unconfirmed"
 
 abbrev pub admission_cells : Producers → List Bool
 admission_cells it = [ it.suite, it.plan, it.lanes, it.proof, it.same_commit ]
@@ -123,7 +136,29 @@ merge_section = record {
   answer = merge_answer;
 }
 
+abbrev pub confirmation_cells : Reread → List Bool
+confirmation_cells it = [ it.is_merged, it.this_commit, it.this_head, it.into_main ]
+
+abbrev pub confirmation_of : (cells : List Bool) → Reread
+confirmation_of cells = record {
+  is_merged = get_or cells 0 false;
+  this_commit = get_or cells 1 false;
+  this_head = get_or cells 2 false;
+  into_main = get_or cells 3 false;
+}
+
+abbrev pub confirmation_answer : (cells : List Bool) → List ℕ
+confirmation_answer cells = confirmation_name (confirmation (confirmation_of cells))
+
+abbrev pub confirmation_section : Section
+confirmation_section = record {
+  name = ascii "confirmation\t";
+  title = ascii "is_merged\tthis_commit\tthis_head\tinto_main\tanswer";
+  columns = 4;
+  answer = confirmation_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ admission_section, receipt_section, merge_section ]
+      [ admission_section, receipt_section, merge_section, confirmation_section ]

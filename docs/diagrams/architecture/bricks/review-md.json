@@ -11,7 +11,7 @@
   "paths": ["REVIEW.md", "scripts/ci_review_input.py", "packages/sandbox/src/review-policy.ts"],
   "evidence": [
     "features/descriptive/review-policy.feature",
-    "features/descriptive/review-from-main.feature",
+    "features/descriptive/review-input.feature",
     "features/integration/review-restriction.feature",
     "packages/sandbox/features/review-policy.feature"
   ]

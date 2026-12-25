@@ -2869,24 +2869,16 @@ const fixtureGit = (cwd: string, args: string[], input?: string) => {
 const filesUnder = (dir: string): Record<string, string> =>
   Object.fromEntries(treeFiles(dir).map((file) => [file, readFileSync(join(dir, file)).toString('base64')]));
 
-const CI_DRIVER = [
-  'import base64, json, os, sys',
-  'from pathlib import Path',
-  'from urllib.parse import unquote',
-  'sys.path.insert(0, os.environ["SCRIPTS"])',
-  'import ci_review_input as m',
-  'a = json.loads(os.environ["ANSWERS"])',
-  'def gh(args):',
-  '    endpoint = next(arg for arg in args if arg.startswith("repos/"))',
-  '    if "--jq" in args:',
-  '        return (a["files"] if "/files" in endpoint else a["head"] + "\\n").encode()',
-  '    if m.DIFF in args:',
-  '        return a["diff"].encode()',
-  '    path = unquote(endpoint.split("/contents/", 1)[1].split("?ref=")[0])',
-  '    return base64.b64decode(a["contents"][path])',
-  'os.chdir(os.environ["OUT"])',
-  'env = {"GH_REPO": "o/r", "PR": "1", "HEAD_SHA": a["head"], "HEAD_FILES": "1", "REVIEW_POLICY": "1"}',
-  'print(json.dumps(m.write_input(gh, env, Path("review-input"))))',
+const CI_GH = [
+  '#!/bin/sh',
+  'case "$2" in',
+  '  */files*) printf \'{"filename":"%s"}\\n\' src/a.ts src/gone.ts src/new.ts ;;',
+  '  */compare/*) echo "$BASE" ;;',
+  '  */pulls/1)',
+  '    [ "$3 $4" = "--jq .head.sha, .base.ref, .base.sha" ] || exit 1',
+  '    printf \'%s\\n\' "$HEAD_SHA" main "$BASE" ;;',
+  '  *) exit 1 ;;',
+  'esac',
 ].join('\n');
 
 When(
@@ -2894,24 +2886,28 @@ When(
   function () {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-ci-input-')));
     this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-    const tree = join(root, 'tree');
+    // The repository as its server holds it: the script fetches the two commits of the change from there.
+    const tree = join(root, 'o', 'r');
     mkdirSync(join(tree, 'src'), { recursive: true });
     writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 1;\n');
     writeFileSync(join(tree, 'src', 'gone.ts'), 'export const gone = 1;\n');
     fixtureGit(tree, ['init', '-q']);
     fixtureGit(tree, ['add', '-A']);
-    fixtureGit(tree, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base']);
+    const commit = (name: string): string => {
+      fixtureGit(tree, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', name]);
+      return fixtureGit(tree, ['rev-parse', 'HEAD']).trim();
+    };
+    const base = commit('base');
     // The change, made and taken as a diff, then undone: the host is given the base and the diff.
     writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 2;\n');
     writeFileSync(join(tree, 'src', 'new.ts'), 'export const fresh = 1;\n');
     rmSync(join(tree, 'src', 'gone.ts'));
     fixtureGit(tree, ['add', '-A']);
     const patch = fixtureGit(tree, ['diff', '--cached']);
-    const head = {
-      'src/a.ts': readFileSync(join(tree, 'src', 'a.ts')).toString('base64'),
-      'src/new.ts': readFileSync(join(tree, 'src', 'new.ts')).toString('base64'),
-    };
-    fixtureGit(tree, ['reset', '-q', '--hard']);
+    const head = commit('head');
+    // GitHub gives a commit by its name, whichever branch holds it.
+    fixtureGit(tree, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+    fixtureGit(tree, ['reset', '-q', '--hard', base]);
     const steering = {
       'REVIEW.md': '# The policy of the default branch\n',
       '.claude/agents/one.md': 'an agent\n',
@@ -2921,21 +2917,22 @@ When(
     const out = join(root, 'script');
     mkdirSync(out);
     writeFileSync(join(out, 'REVIEW.md'), steering['REVIEW.md']);
-    const answers = {
-      head: 'b'.repeat(40),
-      diff: patch,
-      files: ['src/a.ts modified', 'src/gone.ts removed', 'src/new.ts added']
-        .map((entry) => entry.split(' '))
-        .map(([filename, status]) => JSON.stringify({ filename, status }) + '\n')
-        .join(''),
-      contents: head,
-    };
-    const ran = spawnSync('python3', ['-I', '-c', CI_DRIVER], {
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), CI_GH, { mode: 0o755 });
+    const ran = spawnSync('python3', ['-I', join(ROOT, 'scripts/ci_review_input.py')], {
+      cwd: out,
       env: {
-        PATH: process.env['PATH'],
-        SCRIPTS: join(ROOT, 'scripts'),
-        ANSWERS: JSON.stringify(answers),
-        OUT: out,
+        PATH: `${bin}:${process.env['PATH']}`,
+        BASE: base,
+        HEAD_SHA: head,
+        GH_REPO: 'o/r',
+        GH_TOKEN: 'none',
+        PR: '1',
+        HEAD_FILES: '1',
+        REVIEW_POLICY: '1',
+        GITHUB_SERVER_URL: `file://${root}`,
+        GITHUB_OUTPUT: join(root, 'output'),
       },
     });
     assert.equal(ran.status, 0, String(ran.stderr));

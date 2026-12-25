@@ -317,11 +317,14 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
 Then('a copy of the entry of the loop {} is refused', function (kind: string) {
   const breakIt = ENTRY_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken entry named "${kind}"`);
-  assert.throws(() => assertEntry(breakIt(committed(ENTRY))));
+  // Made first: a copy whose text the file no longer holds is an error, not a refusal of the rule.
+  const broken = breakIt(committed(ENTRY));
+  assert.throws(() => assertEntry(broken));
 });
 
 Then('a copy of the stage of the loop {} is refused', function (kind: string) {
   const breakIt = STAGE_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken stage named "${kind}"`);
-  assert.throws(() => assertStage(breakIt(committed(STAGE)), committed(ENTRY)));
+  const broken = breakIt(committed(STAGE));
+  assert.throws(() => assertStage(broken, committed(ENTRY)));
 });

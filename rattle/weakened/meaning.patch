@@ -5,6 +5,8 @@ Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: launch_account/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
+Refused: pull_review/proofs/Properties.antt
+Refused: review_request/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
@@ -17,7 +19,7 @@ Refused: scan_rhythm/proofs/Properties.antt
          Refused)
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -53,3 +53,3 @@
+@@ -61,3 +61,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
@@ -63,6 +65,34 @@ Refused: scan_rhythm/proofs/Properties.antt
  {
 -    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
 +    if it.this_kind && it.this_signer && it.this_run && it.these_commits { Receipt::Kept } else { Receipt::PassedOver }
+ }
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -31,3 +31,3 @@
+       (cond it.has_parts
+-        (cond it.some_unanswered Silent (cond it.some_block Block (cond it.input_whole Approve Block)))
++        (cond it.some_block Block (cond it.input_whole Approve Block))
+         Silent)
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -215,3 +215,3 @@
+     }
+-    if !it.has_parts || it.some_unanswered {
++    if !it.has_parts {
+         return Verdict::Silent;
+--- a/review_request/specs/Lib.antt
++++ b/review_request/specs/Lib.antt
+@@ -14,3 +14,3 @@
+ abbrev pub author : Opener → Author
+-author it = cond it.dependabot Stranger (cond it.trusted Admitted (cond it.its_app Admitted Stranger))
++author it = cond it.trusted Admitted (cond it.its_app Admitted Stranger)
+ 
+--- a/review_request/src/main.rt
++++ b/review_request/src/main.rt
+@@ -61,3 +61,3 @@
+ {
+-    if !it.dependabot && (it.trusted || it.its_app) { Author::Admitted } else { Author::Stranger }
++    if it.trusted || it.its_app { Author::Admitted } else { Author::Stranger }
  }
 --- a/scan_report/specs/Lib.antt
 +++ b/scan_report/specs/Lib.antt

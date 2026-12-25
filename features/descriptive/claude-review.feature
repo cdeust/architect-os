@@ -17,16 +17,15 @@ Feature: The Claude review
     In agent mode the pinned action gives the reviewer its prompt alone, no comment of the pull request: a later review
     cannot know the Blockers of an earlier one. Told to read only the change since the earlier review, it would approve
     a commit pushed beside a Blocker, and the resolver would merge on that approval. So no round is narrowed: the
-    budget gives the round and the cap and nothing of what was read, the writer of the diff is given the head alone,
-    and the prompt names the whole diff and no other (journal §201, § 4).
+    budget gives the pull request and whether to run, and nothing of what was read, the writer of the diff is given the
+    head alone, and the prompt names the whole diff and no other (journal §201, § 4; §232).
     Given the committed review workflow
     Then every review reads the whole pull request, and nothing of the workflow names an earlier review
 
   Scenario: whether the reviewer was given the whole pull request reaches the verdict from the writer of the input alone
-    A diff above the bound is cut and a file of the head may not be given: an author who adds a huge file and many
-    small ones could hide the file that matters from the reviewer. The writer of the input says to the job whether the
-    input is the whole pull request, the model job hands its two outputs on, and the one step that publishes is given
-    them and nothing in their place: the publisher then renders `block` for a cut, whatever the reviewer answered
+    A diff that lacks a file would hide that file from the reviewer. The writer of the input says to its job, which has
+    no model, whether the input is the whole pull request, and the one step that publishes is given that and nothing in
+    its place: the publisher then renders `block` for a cut, whatever the reviewer answered
     (features/descriptive/review-from-main.feature; journal §201, § 4).
     Given the committed review workflow
     Then the completeness of the input reaches the publisher from the writer of the input alone
@@ -53,7 +52,7 @@ Feature: The Claude review
       | with a secret for the diff                                  |
       | that writes the diff with commands of its own               |
       | that takes the number of the pull request from the request  |
-      | with the diff after the action                              |
+      | whose part is taken after the action                              |
       | with an action on a branch                                  |
       | with the older pin                                          |
       | that prints the full output                                 |
@@ -65,7 +64,7 @@ Feature: The Claude review
       | with an event expression in a command                       |
       | with broader contents                                       |
       | whose model job writes to the pull request                  |
-      | whose model job runs whatever the budget says               |
+      | whose input is written whatever the budget says               |
       | whose budget tells which commit an earlier review read      |
       | whose budget tells a round and a cap again                  |
       | that tells the reviewer its round of a cap                  |
@@ -82,11 +81,12 @@ Feature: The Claude review
       | that tells a later review to read only the change since the earlier one |
       | that names to a later review a diff since the earlier one   |
       | that names to the reviewer the commit of an earlier review  |
-      | whose model job does not say whether its input is complete  |
-      | whose model job takes the completeness of its input from the reviewer |
+      | whose writer of the input does not say whether it is complete  |
+      | whose publisher takes the completeness of the input from the reviewer |
       | whose publisher is not told whether the input is complete   |
       | whose publisher is told the input is complete whatever the writer said |
       | whose publisher is not told what was cut                    |
+      | whose publisher is not told the input was refused           |
       | whose publisher runs another command                        |
 
   Scenario: the managed settings of the Claude review deny, and turn every hook off

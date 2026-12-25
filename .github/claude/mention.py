@@ -57,7 +57,8 @@ def api(path, body=None):
             cmd, input=json.dumps(body).encode() if body is not None else b"",
             env=env, capture_output=True, timeout=30, check=True,
         )
-    return json.loads(result.stdout)
+    # A byte that is no text hides no other.
+    return json.loads(result.stdout.decode("utf-8", "replace"))
 
 
 def resolve(env, event, call):
@@ -119,11 +120,13 @@ def prepare(env, target):
     out = Path("review-input")
     if target["pr"]:
         reader = runpy.run_path(str(HERE.parents[1] / "scripts" / "ci_review_input.py"))
-        cuts = reader["write_input"](reader["gh_api"], {
+        written = reader["write_input"](reader["gh_api"], {
             "GH_REPO": target["repository"], "PR": str(target["issue"]),
             "HEAD_SHA": target["head"], "HEAD_FILES": "1",
+            "GITHUB_SERVER_URL": env["GITHUB_SERVER_URL"], "GH_TOKEN": env["GH_TOKEN"],
         }, out)
-        require(not cuts)
+        # An answer approves nothing: the diff itself tells the model of a file that nobody reads.
+        require(not written.refused and not written.differing)
     else:
         out.mkdir()
     with (out / "request.json").open("x", encoding="utf-8") as handle:

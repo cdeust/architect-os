@@ -33,6 +33,14 @@ pub enum Merge {
     Outdated,
 }
 
+/// Whether a merge that GitHub answered is the one this chain asked for.
+#[derive(Clone, Copy)]
+pub enum Confirmation {
+    Confirmed,
+    /// The commit is on main, and nothing says that it is the one to test: a failure, never a wait.
+    Unconfirmed,
+}
+
 /// How the producers of gate-linux ended. Only success counts.
 #[derive(Clone, Copy)]
 pub struct Producers {
@@ -99,6 +107,29 @@ pub fn merge(it: Result) -> Merge
     }
 }
 
+/// The pull request as GitHub gives it once its merge was asked for, by this attempt or by one before it.
+#[derive(Clone, Copy)]
+pub struct Reread {
+    is_merged: bool,
+    /// Its merge commit is the one that GitHub answered to the merge, or that answer was lost.
+    this_commit: bool,
+    /// Its head is the commit that was decided on, on a branch of this repository.
+    this_head: bool,
+    /// It went into main, and that main is the one of this repository.
+    into_main: bool,
+}
+
+#[total]
+pub fn confirmation(it: Reread) -> Confirmation
+    ensures { result ≡ specs.confirmation it }
+{
+    if it.is_merged && it.this_commit && it.this_head && it.into_main {
+        Confirmation::Confirmed
+    } else {
+        Confirmation::Unconfirmed
+    }
+}
+
 #[total]
 fn admission_name(it: Admission) -> &'static str
     ensures { result.now ≡ specs.admission_name it }
@@ -127,6 +158,16 @@ fn merge_name(it: Merge) -> &'static str
         Merge::Proved => "proved",
         Merge::Stale => "stale",
         Merge::Outdated => "outdated",
+    }
+}
+
+#[total]
+fn confirmation_name(it: Confirmation) -> &'static str
+    ensures { result.now ≡ specs.confirmation_name it }
+{
+    match it {
+        Confirmation::Confirmed => "confirmed",
+        Confirmation::Unconfirmed => "unconfirmed",
     }
 }
 
@@ -232,6 +273,40 @@ impl Decision for MergeTable {
     }
 }
 
+struct ConfirmationTable;
+
+impl Decision for ConfirmationTable {
+    ghost name = { specs.confirmation_section.name };
+    ghost title = { specs.confirmation_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.confirmation_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "confirmation\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_merged\tthis_commit\tthis_head\tinto_main\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        confirmation_name(confirmation(Reread {
+            is_merged: cells[0],
+            this_commit: cells[1],
+            this_head: cells[2],
+            into_main: cells[3],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -240,6 +315,7 @@ fn table() -> Vec<u8>
     push_table::<AdmissionTable>(&mut text);
     push_table::<ReceiptTable>(&mut text);
     push_table::<MergeTable>(&mut text);
+    push_table::<ConfirmationTable>(&mut text);
     text
 }
 

@@ -277,7 +277,9 @@ def fingerprint(file: str, quote: str, category: str, taken: set[str]) -> str:
 
 def said(text: str) -> str:
     """A text of the model as an alert may carry it: what a person sees, with no credential in it and no link."""
-    seen = review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
+    seen = " ".join(review.visible(text).split())
+    for shape in review.CREDENTIALS:
+        seen = shape.sub("[credential]", seen)
     # source: SARIF 2.1.0, §3.11.6: `[text](destination)` is a link in a message. The two halves are kept apart.
     return seen.replace("](", "] (")
 
@@ -510,7 +512,7 @@ class Forge:
         # first line with a line feed, and each other line of the head with a carriage return too. When no answer came, it
         # writes its error on the other stream and nothing here.
         head, _, text = done.stdout.decode("utf-8", "replace").partition("\n\r\n")
-        first, *rest = head.splitlines() or [""]
+        first, *rest = head.split("\n")
         status = [*first.split(" "), ""][1]
         headers = {name.lower(): value.strip() for name, _, value in (line.partition(":") for line in rest)}
         return int(status) if status.isdecimal() else 0, headers, text
