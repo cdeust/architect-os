@@ -45,21 +45,40 @@ Feature: the README shows the views, and every document opens a view at a size w
       Given a copy of the documents of the tree and of the committed views
       Then the documents say of the ruleset in force what the catalogue says of it
 
-    Scenario Outline: a document that says <defect> is refused
-      Given a copy of the documents of the tree and of the committed views
-      When the copy of the document "docs/infrastructure.md" ends with '<line>'
-      Then the documents are refused, because "docs/infrastructure.md:last says aos-verdict of the ruleset as if it were in force"
+    Scenario Outline: while the ruleset is still to be applied, a document may say <words>
+      The words and the state of these scenarios are their own: they stay true when the owner applies the ruleset.
+      Given a document that says '<line>'
+      Then it is accepted while the brick "ruleset-applied" is next
 
       Examples:
-        | defect                                              | line                                                                                                     |
-        | that the ruleset asks for it                        | The ruleset requires `aos-verdict`. |
-        | that a merge by hand waits for it                   | A merge by hand waits for `aos-verdict`. |
+        | words                            | line                                                                      |
+        | what holds once it is applied    | Once the file is applied, a merge by hand waits for `aos-verdict`.        |
+        | what the committed file asks for | The committed file of the ruleset requires `aos-verdict`.                 |
+        | that it does not hold yet        | The ruleset in force does not ask for `aos-verdict` yet.                  |
+        | the title of the row that owes it | \| `next` The ruleset in force asks for `aos-verdict` \| still owed \| |
+
+    Scenario Outline: while the ruleset is still to be applied, a document that says <defect> is refused
+      Given a document that says '<line>'
+      Then it is refused while the brick "ruleset-applied" is next, because "a.md:1 says aos-verdict of the ruleset as if it were in force"
+
+      Examples:
+        | defect                                               | line                                                                                                     |
+        | that the ruleset asks for the check                  | The ruleset requires `aos-verdict`.                                                                      |
+        | that a merge by hand waits for it                    | A merge by hand waits for `aos-verdict`.                                                                 |
         | it in a cell of a table, beside a cell that does not | \| Once the file is applied, the ruleset requires `aos-verdict`. \| By hand, `aos-verdict` is needed \| |
 
-    Scenario: a document that still says the wait, once the file is applied, is refused
-      Given a copy of the documents of the tree and of the committed views
-      When the copy keeps the document "CONTRIBUTING.md" alone
-      Then the documents are refused once the brick "ruleset-applied" is ready, because "CONTRIBUTING.md:11 says aos-verdict of the ruleset as still to be applied, and the brick ruleset-applied is ready"
+    Scenario: once the ruleset is applied, a document says that it holds
+      Given a document that says 'The ruleset requires `aos-verdict`, and a merge by hand waits for it.'
+      Then it is accepted while the brick "ruleset-applied" is ready
+
+    Scenario Outline: once the ruleset is applied, a document that still says <defect> is refused
+      Given a document that says '<line>'
+      Then it is refused while the brick "ruleset-applied" is ready, because "a.md:1 says aos-verdict of the ruleset as still to be applied, and the brick ruleset-applied is ready"
+
+      Examples:
+        | defect                | line                                                                   |
+        | what it will hold     | It requires `aos-verdict` too, once the file is applied.               |
+        | that it does not hold | The ruleset in force does not ask for `aos-verdict` yet.               |
 
   Rule: the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 
