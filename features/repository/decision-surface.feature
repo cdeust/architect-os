@@ -7,9 +7,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   that proves them: who asks such a script applies its answer, as the launcher `aos` does. So has a workflow that calls one
   of the list: the entries of the gate choose which one judges, and give its verdict its name. So have the workflows whose
   run is evidence for the merge, that of the review and that of the approval; the workflows that one of the list calls, and
-  the programs that it starts from main; and each file that one of these loads or reads: they say what a decision is told.
-  What describes them has none: the documents, the features with their steps, and the areas of the scan, which name every
-  folder.
+  the files that it names in its steps, whether it starts them or reads them; and each file that one of these loads or
+  reads: they say what a decision is told. What describes them has none: the documents, and the features with their steps.
+  The areas of the scan name every folder, so what they name says nothing: they have their part because the scan reads them.
 
   What reads a table can be a module: who asks it then writes an import, and never the path of a table (journal §453).
   So a file also has a part when it imports a module that names the programs: TypeScript writes `.js` for its `.ts`, and a
@@ -18,9 +18,12 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   import or by the address of a module that it starts. Two kinds of files tell a decision its facts, or follow its answer:
   those that a module that reads a table imports, for their types too, and those that the function or the class that asks
   takes something from. So do a program that a module of the list starts by its file name, as the one that writes a mutant
-  in the tree, and the profiles that cucumber-js finds by itself, with what these load: they say what a run plays. The
-  search stops there: it follows neither what these load in turn, nor what the other functions of the same file take for
-  the rest of its work.
+  in the tree, and the profiles that cucumber-js finds by itself, with what these load: they say what a run plays. So does
+  a file of data that the gate names, or a module that asks a table: gate.json says which files are mutated and what a run
+  plays, scans.json what a scan reads and when. The one of the gate names two more, the mutants that are accepted alive and
+  the canary. The search stops there: it follows neither what these load in turn, nor what the other functions of the same
+  file take for the rest of its work. It leaves out what a program is run with, the versions that package.json and its
+  lockfile pin, and what a tool of the gate reads to say whether it may start.
 
   Where one tool takes decisions as a whole, a path of the list is the folder of its sources. The gate does: its jobs hand
   each other what they found in files, cucumber-js runs from a module that is named by its address, and the verdict is
@@ -33,55 +36,82 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Then a copy of rattle/surface.json without "<path>" leaves out a file that has a part in a decision
 
     Examples:
-      | path                                                |
-      | .github/claude-review                               |
-      | .github/claude-scan                                 |
-      | .github/claude-security-review/findings.schema.json |
-      | .github/claude-security-review/publish.py           |
-      | .github/claude/admit.py                             |
-      | .github/claude/answer.py                            |
-      | .github/claude/bot-guard.py                         |
-      | .github/claude/decisions.py                         |
-      | .github/claude/model.py                             |
-      | .github/claude/models.json                          |
-      | .github/workflows/bands.yml                         |
-      | .github/workflows/claude-review-retry.yml           |
-      | .github/workflows/claude-review.yml                 |
-      | .github/workflows/claude-security-review.yml        |
-      | .github/workflows/codebase-scan-part.yml            |
-      | .github/workflows/codebase-scan-publish.yml         |
-      | .github/workflows/codebase-scan-report.yml          |
-      | .github/workflows/codebase-scan.yml                 |
-      | .github/workflows/gate-lane.yml                     |
-      | .github/workflows/gate-proof.yml                    |
-      | .github/workflows/gate-push.yml                     |
-      | .github/workflows/gate-run.yml                      |
-      | .github/workflows/gate.yml                          |
-      | .github/workflows/owner-approval.yml                |
-      | .github/workflows/pipeline-after-merge.yml          |
-      | .github/workflows/pull-request-delivery.yml         |
-      | .github/workflows/watch.yml                         |
-      | REVIEW.md                                           |
-      | aos                                                 |
-      | cucumber-paths.mjs                                  |
-      | cucumber.mjs                                        |
-      | features/tsconfig.json                              |
-      | packages/contracts/src/decision-table.ts            |
-      | packages/sandbox/src/proved-decisions.ts            |
-      | rattle                                              |
-      | scripts/ci_review_budget.py                         |
-      | scripts/ci_review_git.py                            |
-      | scripts/ci_review_input.py                          |
-      | scripts/ci_review_parts.py                          |
-      | scripts/ci_review_retry.py                          |
-      | scripts/ci_review_runs.py                           |
-      | scripts/ci_review_shown.py                          |
-      | tools/runtime/account.sh                            |
-      | tools/test-gate/src                                 |
-      | tools/test-gate/with-tree-lock.py                   |
-      | tools/watch/src                                     |
-      | tools/workflow-programs/package.json                |
-      | tools/workflow-programs/src                         |
+      | path                                                        |
+      | .github/claude-bands/diagnosis.schema.json                  |
+      | .github/claude-bands/managed-settings.json                  |
+      | .github/claude-bands/run-view-guard.py                      |
+      | .github/claude-review                                       |
+      | .github/claude-scan                                         |
+      | .github/claude-security-review/false-positive-filtering.txt |
+      | .github/claude-security-review/findings.schema.json         |
+      | .github/claude-security-review/managed-settings.json        |
+      | .github/claude-security-review/publish.py                   |
+      | .github/claude-security-review/scan-instructions.txt        |
+      | .github/claude/admit.py                                     |
+      | .github/claude/answer.py                                    |
+      | .github/claude/bot-guard.py                                 |
+      | .github/claude/decisions.py                                 |
+      | .github/claude/model.py                                     |
+      | .github/claude/models.json                                  |
+      | .github/workflows/bands.yml                                 |
+      | .github/workflows/claude-review-retry.yml                   |
+      | .github/workflows/claude-review.yml                         |
+      | .github/workflows/claude-security-review.yml                |
+      | .github/workflows/codebase-scan-part.yml                    |
+      | .github/workflows/codebase-scan-publish.yml                 |
+      | .github/workflows/codebase-scan-report.yml                  |
+      | .github/workflows/codebase-scan.yml                         |
+      | .github/workflows/gate-lane.yml                             |
+      | .github/workflows/gate-proof.yml                            |
+      | .github/workflows/gate-push.yml                             |
+      | .github/workflows/gate-run.yml                              |
+      | .github/workflows/gate.yml                                  |
+      | .github/workflows/owner-approval.yml                        |
+      | .github/workflows/pipeline-after-merge.yml                  |
+      | .github/workflows/pull-request-delivery.yml                 |
+      | .github/workflows/watch.yml                                 |
+      | REVIEW.md                                                   |
+      | aos                                                         |
+      | cucumber-paths.mjs                                          |
+      | cucumber.mjs                                                |
+      | features/tsconfig.json                                      |
+      | packages/contracts/src/decision-table.ts                    |
+      | packages/sandbox/specimens/specimens.json                   |
+      | packages/sandbox/src/proved-decisions.ts                    |
+      | rattle                                                      |
+      | scripts/ci_review_budget.py                                 |
+      | scripts/ci_review_git.py                                    |
+      | scripts/ci_review_input.py                                  |
+      | scripts/ci_review_parts.py                                  |
+      | scripts/ci_review_retry.py                                  |
+      | scripts/ci_review_runs.py                                   |
+      | scripts/ci_review_shown.py                                  |
+      | scripts/prepare-revert.mjs                                  |
+      | stryker.config.mjs                                          |
+      | tools/runtime/account.sh                                    |
+      | tools/runtime/gate-job.mjs                                  |
+      | tools/runtime/gate-job.sh                                   |
+      | tools/runtime/install-host-packages.sh                      |
+      | tools/runtime/provision-hosted.sh                           |
+      | tools/test-gate/canary/canary.ts                            |
+      | tools/test-gate/fetch-ci-artifacts.sh                       |
+      | tools/test-gate/fetch-gate-base.sh                          |
+      | tools/test-gate/first-run.config.mjs                        |
+      | tools/test-gate/gate.json                                   |
+      | tools/test-gate/gate.sh                                     |
+      | tools/test-gate/hosted-work.json                            |
+      | tools/test-gate/mutation-debt.json                          |
+      | tools/test-gate/report-files.mjs                            |
+      | tools/test-gate/src                                         |
+      | tools/test-gate/with-tree-lock.py                           |
+      | tools/watch/advisory-output.mjs                             |
+      | tools/watch/bands.yaml                                      |
+      | tools/watch/ci-test-failure-rate.json                       |
+      | tools/watch/scans.json                                      |
+      | tools/watch/src                                             |
+      | tools/watch/triage.json                                     |
+      | tools/workflow-programs/package.json                        |
+      | tools/workflow-programs/src                                 |
 
   Scenario: the search finds what hands the gate the facts of a mutant and what applies the answer, by their imports
     When rattle/surface.json has no path "tools/test-gate/src"
@@ -129,17 +159,21 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml       | run: node --import tsx tools/watch/src/bands-hosted.ts detect                | .github/workflows/new.yml       |
       | .github/workflows/new.yml       | run: python3 -I scripts/ci_review_retry.py                                   | .github/workflows/new.yml       |
 
-    Examples: a program of the list takes it as evidence, or a workflow of the list starts it
-      | file                                               | line                                                                 | left out                                                       |
-      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/delivery-witness.yml';                | .github/workflows/delivery-witness.yml                         |
-      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude-bands/run-view-guard.py               | .github/claude-bands/run-view-guard.py                         |
-      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude-bands/run-view-guard.py | .github/claude-bands/run-view-guard.py                         |
-      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')           | scripts/test-files-plugin.mjs                                  |
-      | .github/claude/admit.py                            | import mention                                                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py                         |
-      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                                |
-      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                         | .github/workflows/preview-bundle.yml                           |
+    Examples: a program of the list takes it as evidence, or a workflow of the list names it
+      | file                                               | line                                                              | left out                                                       |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/delivery-witness.yml';             | .github/workflows/delivery-witness.yml                         |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/mention.py                         | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/mention.py           | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')        | scripts/test-files-plugin.mjs                                  |
+      | .github/claude/admit.py                            | import mention                                                    | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude' / 'mention.py'                     | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                        | CONTRIBUTING.md                                                |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                          | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                      | .github/workflows/preview-bundle.yml                           |
+      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py        | tools/test-gate/fixtures/checkout-lease.py                     |
+      | .github/workflows/gate-run.yml                     | run: sh \"$GITHUB_WORKSPACE/tools/runtime/provision-codebase.sh\" | tools/runtime/provision-codebase.sh                            |
+      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run step:next            | packages/sandbox/src/step-next.ts                              |
+      | .github/workflows/gate-run.yml                     | run: test -f tools/test-gate/fixtures/gate.json                   | tools/test-gate/fixtures/gate.json                             |
 
     Examples: what reads a table names it, or the function or the class that asks
       | file                                                | line                                                                                                                                                                            | left out                                  |
@@ -150,10 +184,15 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/mutant-judge.ts  | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export class MutantJudge { judge(run) { return lookAnswer(said(run)); } } | tools/plan/src/draft.ts                   |
       | tools/test-gate/src/infrastructure/mutant-report.ts | import type { Finding } from '../domain/finding.js'; import { told } from '@architect-os/sandbox/quoted'; export const status = (finding: Finding) => told(finding);            | packages/sandbox/src/quoted.ts            |
 
-    Examples: a module of the list starts it by its file name
-      | file                                      | line                                                                | left out                                   |
-      | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');          | tools/test-gate/fixtures/checkout-lease.py |
-      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                 | scripts/test-files.mjs                     |
+    Examples: a module of the list starts it, or reads it, by its file name
+      | file                                      | line                                                                                                  | left out                                    |
+      | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');                                            | tools/test-gate/fixtures/checkout-lease.py  |
+      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                                                   | scripts/test-files.mjs                      |
+      | tools/test-gate/src/infrastructure/new.ts | export const BOUNDS = 'tools/test-gate/fixtures/gate.json';                                           | tools/test-gate/fixtures/gate.json          |
+      | tools/test-gate/src/infrastructure/new.ts | export const JOBS = join(ROOT, 'fixtures/base/linux.json');                                           | tools/test-gate/fixtures/base/linux.json    |
+      | tools/watch/src/infrastructure/new.ts     | import { decisionsOf } from './decision-table.js'; const text = files.read('topology/catalog.json'); | topology/catalog.json                       |
+      | tools/test-gate/gate.json                 | \"canary\": { \"file\": \"tools/test-gate/fixtures/suite/src/math.mjs\" }                             | tools/test-gate/fixtures/suite/src/math.mjs |
+      | tools/test-gate/first-run.config.mjs      | import { profiles } from '../../scripts/test-files-plugin.mjs';                                       | scripts/test-files-plugin.mjs               |
 
     Examples: it has none
       | file                                               | line                                                                                                                                                                                | left out |
@@ -161,13 +200,17 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | features/steps/new.ts                              | const TABLE = 'rattle/tables/new.tsv';                                                                                                                                              | nothing  |
       | .github/workflows/new.yml                          | uses: ./.github/workflows/preview-bundle.yml                                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | # The gate is gate.yml, which calls another                                                                                                                                         | nothing  |
-      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/test-gate/with-tree-lock.py                  | GUARD = 'scripts/require-run.mjs'                                                                                                                                                   | nothing  |
       | tools/plan/src/new.ts                              | const command = ['node', 'scripts/test-files.mjs'];                                                                                                                                 | nothing  |
       | tools/plan/src/new.ts                              | import { quoted } from '../../../packages/sandbox/src/quoted.js';                                                                                                                   | nothing  |
       | tools/test-gate/src/infrastructure/mutant-judge.ts | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = () => lookAnswer({}); export const page = () => said(''); | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I .github/claude/model.py bot                                                                                                                                         | nothing  |
+      | tools/watch/src/application/new.ts                 | const REGISTER = 'tools/watch/watch.json';                                                                                                                                          | nothing  |
       | .github/workflows/new.yml                          | run: ./aos -- node --import tsx scripts/hosted-grounding.mjs                                                                                                                        | nothing  |
+      | .github/workflows/gate-run.yml                     | # run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                        | nothing  |
+      | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
+      | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
+      | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
@@ -184,6 +227,17 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | cucumber.mjs                                          | another  |
       | features/tsconfig.json                                | another  |
       | packages/sandbox/src/proved-decisions.ts              | another  |
+      | stryker.config.mjs                                    | another  |
+      | tools/watch/scans.json                                | another  |
+      | tools/test-gate/canary/canary.ts                      | another  |
+      | tools/test-gate/fetch-ci-artifacts.sh                 | another  |
+      | tools/test-gate/fetch-gate-base.sh                    | another  |
+      | tools/test-gate/first-run.config.mjs                  | another  |
+      | tools/test-gate/gate.json                             | another  |
+      | tools/test-gate/gate.sh                               | another  |
+      | tools/test-gate/hosted-work.json                      | another  |
+      | tools/test-gate/mutation-debt.json                    | another  |
+      | tools/test-gate/report-files.mjs                      | another  |
       | tools/test-gate/src/domain/replay.ts                  | another  |
       | tools/test-gate/src/domain/verdict.ts                 | another  |
       | tools/test-gate/src/infrastructure/cucumber-report.ts | another  |
@@ -196,5 +250,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/replay.ts          | another  |
       | tools/test-gate/src/infrastructure/workspace.ts       | another  |
       | tools/test-gate/with-tree-lock.py                     | another  |
+      | package-lock.json                                     | the same |
       | tools/test-gate/features/mutant-judge.feature         | the same |
       | docs/engineering.md                                   | the same |

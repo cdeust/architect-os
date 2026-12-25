@@ -19,8 +19,10 @@ const SCRIPTS = /([\w-]+\.(?:py|sh|mjs))\b/g;
 const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
 /** The workflow whose run a program of the list takes as evidence, by its path: the gate, the review, the approval of the owner. */
 const BELIEVES = /['"](\.github\/workflows\/[\w.-]+)['"]/g;
-/** A program that a workflow of the list starts from the files of main. The tools of the gate, under `tools/`, are those of the commit that it judges, and are judged with it. */
-const STARTS = /python3 -I (?:judge\/|review-config\/)?((?:\.github|scripts|rattle)\/[\w./-]+)/g;
+/** A file that a workflow of the list names in its steps, or that the last command of an `npm run` names: it starts it, or reads it. Those before that command say whether it may start. */
+const FILES = /((?:\.github|packages|plugins|rattle|scripts|tools)\/[\w./-]+\.\w+)/g;
+const COMMENTS = /^\s*#.*$/gm;
+const NPM = /\bnpm run ([\w:-]+)/g;
 /** What a program in Python loads or reads beside it, below the folder above, or from the root: the names of a path, as `HERE.parent / "folder" / "file.py"` writes them, and the modules that it imports. */
 const NAMED = /["'][\w./-]+["'](?:\s*\/\s*["'][\w./-]+["'])*/g;
 const IMPORTS = /^\s*(?:from|import) (\w+)/gm;
@@ -29,11 +31,17 @@ const MODULE = /\.(?:ts|mjs)$/;
 const LOADS = /\b(?:(?:from|import)\s*\(?|new URL\()\s*['"]((?:\.{1,2}|@architect-os\/\w+)\/[^'"]+)['"]/g;
 /** The source of a module that a package gives by its name, where the `exports` of `packages/sandbox/package.json` find it. */
 const PACKAGE = /^@architect-os\/(\w+)\/(.+)$/;
-/** A program that a module starts by its file name, below the folder of its own package or from the root. */
+/** A program that a module starts by its file name, below the folder of its own package or from the root, or a script that it imports; and data that it reads. */
 const STARTED = /['"]([\w./-]+\.(?:py|sh|mjs))['"]/g;
+const READ = /['"]([\w./-]+\.(?:json|ya?ml))['"]/g;
+const DATA = /\.(?:json|ya?ml)$/;
+/** The gate, which decides as a whole. Its configuration names two files of its own: the mutants that are accepted alive, and the canary. */
+const GATE = 'tools/test-gate/';
+const CONFIGURATION = `${GATE}gate.json`;
 /** What starts cucumber-js from its library names no file: cucumber-js finds its profiles by itself, and the profiles load the paths of the steps and the source of each package. */
 const PROFILED = /\bloadConfiguration\b/;
 const PROFILES = 'cucumber.mjs';
+const PACKAGES = 'package.json';
 /** A program that a workflow starts, in Python or in Node. */
 const RUNS = /\b(?:python3 -I|node(?: --import tsx)?) (?:judge\/|review-config\/)?([\w./-]+\.(?:py|ts|mjs))/g;
 /** Python runs a compiled file of this folder in place of the source beside it. */
@@ -79,10 +87,18 @@ function namedBy(file: string, text: string): string[] {
     name,
   ]);
 }
-/** What a module starts by its file name, or has cucumber-js read. */
-function startedBy(file: string, text: string): string[] {
+/** What a workflow starts or reads. */
+function namedInSteps(text: string, { [PACKAGES]: scripts }: Files): string[] {
+  const steps = text.replace(COMMENTS, '');
+  const commands = (JSON.parse(scripts!) as { scripts: Readonly<Record<string, string>> }).scripts;
+  const run = all(steps, NPM).map((name) => commands[name]?.split('&&').at(-1) ?? '');
+  return [steps, ...run].flatMap((said) => all(said, FILES));
+}
+/** What a module starts by its file name, or has cucumber-js read; and the data that one reads for a decision. */
+function startedBy(file: string, text: string, decides: boolean): string[] {
   const own = file.split('/').slice(0, 2).join('/');
-  const started = all(text, STARTED).flatMap((name) => [name, join(own, name)]);
+  const names = [...all(text, STARTED), ...(decides ? all(text, READ) : [])];
+  const started = names.flatMap((name) => [name, join(own, name)]);
   return PROFILED.test(text) ? [...started, PROFILES] : started;
 }
 const identifiers = (node: ts.Node): string[] =>
@@ -149,12 +165,15 @@ class Commit {
   /** The files that one with a part in a decision takes, itself. */
   private takenBy(file: string): string[] {
     const text = this.files[file]!;
-    if (file.startsWith(WORKFLOWS)) return [...all(text, STARTS), ...all(text, CALLS)];
+    if (file.startsWith(WORKFLOWS)) return [...namedInSteps(text, this.files), ...all(text, CALLS)];
+    // Data decides nothing by what it names, except what the gate is told to read.
+    if (DATA.test(file)) return file === CONFIGURATION ? all(text, FILES) : [];
     // What a tool of the gate in Python reads says whether it may start: a gate that does not start gives no verdict.
     if (file.endsWith('.py')) return file.startsWith('tools/') ? [] : namedBy(file, text);
+    const asks = this.asks(file);
     const facts = this.readers.has(file) || file === PROFILES ? this.loads(file) : [];
-    const asking = this.asks(file) ? takenToAsk(file, text, (it) => this.readers.has(it)) : [];
-    const started = MODULE.test(file) ? startedBy(file, text) : [];
+    const asking = asks ? takenToAsk(file, text, (it) => this.readers.has(it)) : [];
+    const started = MODULE.test(file) ? startedBy(file, text, asks || file.startsWith(GATE)) : [];
     return [...all(text, BELIEVES), ...facts, ...asking, ...started];
   }
 
