@@ -122,7 +122,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1428)">
 <desc>tools/watch/src/application/scan.ts#chooseParts tools/watch/scans.json .github/claude-scan/report.py</desc>
-<g id="card-scan" role="group" aria-label="3. One looks, another doubts. Session. looks for. flaws. Another. tries to prove. them wrong. Script. publishes. what is left. select. picks the parts that are due. scan. reads one part, and keeps each flaw out of the public log. subscription. validate. has not seen the reasons of the first session. subscription. alerts. writes the alerts, without a model. A flaw becomes an alert that only the maintainers can read. A part that was not read whole is due again.. The first run on GitHub is still owed..">
+<g id="card-scan" role="group" aria-label="3. One looks, another doubts. Session. looks for. flaws. Another. tries to prove. them wrong. Script. publishes. what is left. select. picks the parts that are due. scan. reads one part, and keeps each flaw out of the public log. subscription. validate. has not seen the reasons of the first session. subscription. alerts. writes the alerts, without a model. A flaw becomes an alert that only the maintainers can read. A part that was not read whole is due again.. The first whole run on GitHub is still owed..">
 <rect x="125" y="7" width="574" height="624" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="624" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
@@ -173,7 +173,7 @@ label = 19 mono
 <text x="300" y="475" data-type-role="brick-text" font-size="20" fill="#261d17">writes the alerts, without a model</text>
 <text x="146" y="525" data-type-role="brick-text" font-size="20" fill="#4b4038">A flaw becomes an alert that only the maintainers can read.</text>
 <text x="146" y="551" data-type-role="brick-text" font-size="20" fill="#4b4038">A part that was not read whole is due again.</text>
-<text x="146" y="593" data-type-role="brick-text" font-size="20" fill="#4b4038">The first run on GitHub is still owed.</text>
+<text x="146" y="593" data-type-role="brick-text" font-size="20" fill="#4b4038">The first whole run on GitHub is still owed.</text>
 </g>
 </g>
 <g transform="translate(0 2082)">

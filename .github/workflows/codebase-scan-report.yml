@@ -133,6 +133,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, which only reads, not the OIDC exchange of the Claude app.
           github_token: ${{ github.token }}
+          # The one account GitHub gives a scheduled run: the robot whose merge last changed the cron. The action opens no
+          # session for an account that is no person unless this list names it (docs/design/journal/454.md).
+          allowed_bots: github-actions[bot]
           prompt: |
             Another session scanned a part of the area "${{ inputs.area }}" of architect-os and returned candidates.
             With the Read tool, read these two files to their end:

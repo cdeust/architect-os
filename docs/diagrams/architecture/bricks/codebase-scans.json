@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "Recurring codebase scans",
   "status": "ready",
-  "text": "Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first hosted scan is owed.",
+  "text": "Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first whole scan on GitHub is owed.",
   "practice": {
     "name": "none",
     "reason": "in the web edition, not in the PDF"
