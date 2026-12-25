@@ -35,14 +35,14 @@ Feature: The hosted gate judges every mutant of a change in jobs of a bounded du
     Scenario: a mutant at load that the last of 20,000 scenarios alone sees
       Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
       When every job of the hosted gate runs
-      Then every scenario of the suite ran once on that mutant, in 21 jobs, and "features/f200.feature:102" once more alone
+      Then every scenario of the suite ran once on that mutant, in 21 parts, and "features/f200.feature:102" once more alone
       And the longest job works 185 s, and the whole run lasts 11.1 minutes with 20 jobs at once
       And the mutants of the change are:
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |
 
     Scenario: a mutant its first look detected leaves nothing to the rest, however long the suite
-      Given a change whose one mutant runs at load, seen by "features/f1.feature:3" alone in a suite of 1000 scenarios
+      Given a change whose one mutant runs at load, seen by "features/f1.feature:3" alone in a suite of 2000 scenarios
       When the jobs of the hosted gate run up to the units
       Then the jobs of the hosted gate said:
         | command | said                                      |

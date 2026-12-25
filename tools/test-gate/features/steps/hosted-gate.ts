@@ -246,12 +246,12 @@ Then('the mutants of the change are:', function (table: DataTable) {
 });
 
 Then(
-  'every scenario of the suite ran once on that mutant, in {int} jobs, and {string} once more alone',
-  function (jobs: number, again: string) {
+  'every scenario of the suite ran once on that mutant, in {int} parts, and {string} once more alone',
+  function (count: number, again: string) {
     const own = campaign(this);
     const runs = own.runner.runs.filter(({ mutated }) => mutated?.path === 'modules/m/src/m.mjs');
     const parts = runs.filter(({ tests }) => tests.length > 1);
-    assert.equal(parts.length, jobs);
+    assert.equal(parts.length, count);
     assert.deepEqual(parts.flatMap(({ tests }) => tests).sort(), [...own.plan().scenarios].sort());
     assert.deepEqual(
       runs.filter((run) => !parts.includes(run)).map(({ tests }) => tests),
