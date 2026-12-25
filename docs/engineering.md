@@ -99,7 +99,7 @@ Each component has `src/domain`, `src/application`, `src/infrastructure`, `src/p
 - `presentation` imports `application`. MCP or HTTP translation only.
 - `src/main.ts` is the only place that builds objects. No service locator, no global singleton, nothing imports `main.ts` but its tests and, where there is one, the process entry `src/serve.ts`, which only hands it `process.env` and `process.stderr` and sets the exit code.
 - No import between components. They talk by MCP on the stdio of a child, or over the loopback; the only shared code is `@architect-os/contracts`.
-- Import the reader of a proved table by its own name, `@architect-os/contracts/decision-table` or `@architect-os/sandbox/proved-decisions`. The index of the contracts does not give it: an import of the index would hide who asks. `rattle/surface.json` holds who asks, what gives the facts and what applies the answer. Of the gate, which decides as a whole, it holds the folder `tools/test-gate/src`.
+- Import the reader of a proved table by its own name, `@architect-os/contracts/decision-table` or `@architect-os/sandbox/proved-decisions`. The index of the contracts does not give it: an import of the index would hide who asks. `rattle/surface.json` holds who asks, what gives the facts and what applies the answer. Of the gate, which decides as a whole, it holds the folder `tools/test-gate/src`, the program that writes a mutant in the tree, and the profiles of cucumber-js.
 
 ## Descriptive files before code
 

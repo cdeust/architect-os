@@ -28,6 +28,9 @@
   ".github/workflows/watch.yml",
   "REVIEW.md",
   "aos",
+  "cucumber-paths.mjs",
+  "cucumber.mjs",
+  "features/tsconfig.json",
   "packages/contracts/src/decision-table.ts",
   "packages/sandbox/src/proved-decisions.ts",
   "rattle",
@@ -40,6 +43,7 @@
   "scripts/ci_review_shown.py",
   "tools/runtime/account.sh",
   "tools/test-gate/src",
+  "tools/test-gate/with-tree-lock.py",
   "tools/watch/src",
   "tools/workflow-programs/package.json",
   "tools/workflow-programs/src"

@@ -29,6 +29,11 @@ const MODULE = /\.(?:ts|mjs)$/;
 const LOADS = /\b(?:(?:from|import)\s*\(?|new URL\()\s*['"]((?:\.{1,2}|@architect-os\/\w+)\/[^'"]+)['"]/g;
 /** The source of a module that a package gives by its name, where the `exports` of `packages/sandbox/package.json` find it. */
 const PACKAGE = /^@architect-os\/(\w+)\/(.+)$/;
+/** A program that a module starts by its file name, below the folder of its own package or from the root. */
+const STARTED = /['"]([\w./-]+\.(?:py|sh|mjs))['"]/g;
+/** What starts cucumber-js from its library names no file: cucumber-js finds its profiles by itself, and the profiles load the paths of the steps and the source of each package. */
+const PROFILED = /\bloadConfiguration\b/;
+const PROFILES = 'cucumber.mjs';
 /** A program that a workflow starts, in Python or in Node. */
 const RUNS = /\b(?:python3 -I|node(?: --import tsx)?) (?:judge\/|review-config\/)?([\w./-]+\.(?:py|ts|mjs))/g;
 /** Python runs a compiled file of this folder in place of the source beside it. */
@@ -73,6 +78,12 @@ function namedBy(file: string, text: string): string[] {
     join(dirname(folder), name),
     name,
   ]);
+}
+/** What a module starts by its file name, or has cucumber-js read. */
+function startedBy(file: string, text: string): string[] {
+  const own = file.split('/').slice(0, 2).join('/');
+  const started = all(text, STARTED).flatMap((name) => [name, join(own, name)]);
+  return PROFILED.test(text) ? [...started, PROFILES] : started;
 }
 const identifiers = (node: ts.Node): string[] =>
   ts.isIdentifier(node) ? [node.text] : node.getChildren().flatMap(identifiers);
@@ -139,10 +150,12 @@ class Commit {
   private takenBy(file: string): string[] {
     const text = this.files[file]!;
     if (file.startsWith(WORKFLOWS)) return [...all(text, STARTS), ...all(text, CALLS)];
-    if (file.endsWith('.py')) return namedBy(file, text);
-    const facts = this.readers.has(file) ? this.loads(file) : [];
+    // What a tool of the gate in Python reads says whether it may start: a gate that does not start gives no verdict.
+    if (file.endsWith('.py')) return file.startsWith('tools/') ? [] : namedBy(file, text);
+    const facts = this.readers.has(file) || file === PROFILES ? this.loads(file) : [];
     const asking = this.asks(file) ? takenToAsk(file, text, (it) => this.readers.has(it)) : [];
-    return [...all(text, BELIEVES), ...facts, ...asking];
+    const started = MODULE.test(file) ? startedBy(file, text) : [];
+    return [...all(text, BELIEVES), ...facts, ...asking, ...started];
   }
 
   private isPart = (file: string): boolean =>

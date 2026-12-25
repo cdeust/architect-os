@@ -17,8 +17,10 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   launcher is. A workflow has one when it starts such a program, or one that comes to a table by what it loads, by an
   import or by the address of a module that it starts. Two kinds of files tell a decision its facts, or follow its answer:
   those that a module that reads a table imports, for their types too, and those that the function or the class that asks
-  takes something from. The search stops there: it follows neither what these load in turn, nor what the other functions
-  of the same file take for the rest of its work.
+  takes something from. So do a program that a module of the list starts by its file name, as the one that writes a mutant
+  in the tree, and the profiles that cucumber-js finds by itself, with what these load: they say what a run plays. The
+  search stops there: it follows neither what these load in turn, nor what the other functions of the same file take for
+  the rest of its work.
 
   Where one tool takes decisions as a whole, a path of the list is the folder of its sources. The gate does: its jobs hand
   each other what they found in files, cucumber-js runs from a module that is named by its address, and the verdict is
@@ -61,6 +63,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/watch.yml                         |
       | REVIEW.md                                           |
       | aos                                                 |
+      | cucumber-paths.mjs                                  |
+      | cucumber.mjs                                        |
+      | features/tsconfig.json                              |
       | packages/contracts/src/decision-table.ts            |
       | packages/sandbox/src/proved-decisions.ts            |
       | rattle                                              |
@@ -73,6 +78,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_shown.py                          |
       | tools/runtime/account.sh                            |
       | tools/test-gate/src                                 |
+      | tools/test-gate/with-tree-lock.py                   |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
       | tools/workflow-programs/src                         |
@@ -144,13 +150,20 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/mutant-judge.ts  | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export class MutantJudge { judge(run) { return lookAnswer(said(run)); } } | tools/plan/src/draft.ts                   |
       | tools/test-gate/src/infrastructure/mutant-report.ts | import type { Finding } from '../domain/finding.js'; import { told } from '@architect-os/sandbox/quoted'; export const status = (finding: Finding) => told(finding);            | packages/sandbox/src/quoted.ts            |
 
+    Examples: a module of the list starts it by its file name
+      | file                                      | line                                                                | left out                                   |
+      | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');          | tools/test-gate/fixtures/checkout-lease.py |
+      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                 | scripts/test-files.mjs                     |
+
     Examples: it has none
       | file                                               | line                                                                                                                                                                                | left out |
       | docs/new.md                                        | uses: ./.github/workflows/gate-run.yml                                                                                                                                              | nothing  |
       | features/steps/new.ts                              | const TABLE = 'rattle/tables/new.tsv';                                                                                                                                              | nothing  |
       | .github/workflows/new.yml                          | uses: ./.github/workflows/preview-bundle.yml                                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | # The gate is gate.yml, which calls another                                                                                                                                         | nothing  |
-      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/with-tree-lock.py                                                                                                                                   | nothing  |
+      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
+      | tools/test-gate/with-tree-lock.py                  | GUARD = 'scripts/require-run.mjs'                                                                                                                                                   | nothing  |
+      | tools/plan/src/new.ts                              | const command = ['node', 'scripts/test-files.mjs'];                                                                                                                                 | nothing  |
       | tools/plan/src/new.ts                              | import { quoted } from '../../../packages/sandbox/src/quoted.js';                                                                                                                   | nothing  |
       | tools/test-gate/src/infrastructure/mutant-judge.ts | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = () => lookAnswer({}); export const page = () => said(''); | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I .github/claude/model.py bot                                                                                                                                         | nothing  |
@@ -167,6 +180,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | rattle/tables/proof_record.tsv                        | another  |
       | tools/runtime/account.sh                              | another  |
       | aos                                                   | another  |
+      | cucumber-paths.mjs                                    | another  |
+      | cucumber.mjs                                          | another  |
+      | features/tsconfig.json                                | another  |
       | packages/sandbox/src/proved-decisions.ts              | another  |
       | tools/test-gate/src/domain/replay.ts                  | another  |
       | tools/test-gate/src/domain/verdict.ts                 | another  |
@@ -179,5 +195,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/replay-cucumber.ts | another  |
       | tools/test-gate/src/infrastructure/replay.ts          | another  |
       | tools/test-gate/src/infrastructure/workspace.ts       | another  |
+      | tools/test-gate/with-tree-lock.py                     | another  |
       | tools/test-gate/features/mutant-judge.feature         | the same |
       | docs/engineering.md                                   | the same |
