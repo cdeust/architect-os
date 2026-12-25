@@ -2,7 +2,7 @@
 // its own, against the same scenarios on the original (docs/design/platform-v3-srt.md §7, « Mutation »). The scenarios
 // of one mutant may be divided among jobs; each part gives a finding, and `conclude` joins them. What the runs prove is
 // decided by `rattle/mutant_finding` (docs/design/journal/453.md).
-import type { Decide } from '@architect-os/contracts';
+import type { Decide } from '@architect-os/contracts/decision-table';
 
 /** How a mutant was detected: a scenario failed on it, its run did not end, or its run broke. */
 export type Detection = 'Killed' | 'Timeout' | 'RuntimeError';

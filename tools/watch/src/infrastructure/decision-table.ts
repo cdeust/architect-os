@@ -1,6 +1,6 @@
 // Where the watch finds the tables of `rattle/tables` (journal, §430). The rule of reading is `decisionsIn` of
 // packages/contracts.
-import { decisionsIn } from '@architect-os/contracts';
+import { decisionsIn } from '@architect-os/contracts/decision-table';
 import { BandsRefusal } from '../domain/bands.js';
 import type { Decide } from '../domain/decision.js';
 import type { Files } from '../domain/ports.js';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { DataTable } from '@cucumber/cucumber';
-import { DecisionRefusal } from '@architect-os/contracts';
+import { DecisionRefusal } from '@architect-os/contracts/decision-table';
 import { BandsRefusal } from '../../src/domain/bands.js';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';

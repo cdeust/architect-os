@@ -28,4 +28,3 @@ export {
 export { readSpecImpactContext } from './spec-impact-preview.js';
 export * from './markdown.js';
 export * from './said.js';
-export * from './decision-table.js';
