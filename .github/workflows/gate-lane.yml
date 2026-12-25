@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: ${{ inputs.minutes }}
     steps:
       - name: Checkout
+        timeout-minutes: 10
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 2
@@ -54,12 +55,14 @@ jobs:
         run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
 
       - name: Setup Node.js
+        timeout-minutes: 10
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
 
       - name: Host dependencies
+        timeout-minutes: 10
         run: |
           "$GITHUB_WORKSPACE/aos" -- sh "$GITHUB_WORKSPACE/tools/runtime/install-host-packages.sh" gate
           bwrap --version
@@ -80,6 +83,7 @@ jobs:
         run: ./aos -- node tools/runtime/gate-job.mjs capture
 
       - name: Install (lockfile, scripts disabled)
+        timeout-minutes: 10
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
         run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
@@ -91,6 +95,7 @@ jobs:
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
 
       - name: Download what this job works from
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ inputs.given }}
@@ -121,6 +126,7 @@ jobs:
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
 
       - name: Upload what this job leaves
+        timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-${{ inputs.work }}-linux-${{ github.run_attempt }}-${{ inputs.number }}

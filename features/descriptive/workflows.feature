@@ -64,6 +64,61 @@ Feature: GitHub workflows
     Then it satisfies the gate workflow rules
     And Gate jobs reject explicit secrets and permissions
 
+  # The limit of a job follows its work, over two hours for a unit. A package archive that answers no more would hold the
+  # machine that long, so what waits for a server is bounded where it waits (docs/design/journal/453.md).
+  Scenario: what waits for a server in a job of gate-lane.yml is stopped long before the job
+    Given the committed workflow "gate-lane.yml"
+    Then the steps of its job "work" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Host dependencies                    |
+      | Install (lockfile, scripts disabled) |
+      | Download what this job works from    |
+      | Upload what this job leaves          |
+    And a copy where one of them has no limit, or waits for an hour, is refused
+
+  Scenario: what waits for a server in a job of gate-run.yml is stopped long before the job
+    Given the committed workflow "gate-run.yml"
+    Then the steps of its job "gate-linux-cucumber" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Host dependencies                    |
+      | Install (lockfile, scripts disabled) |
+      | Upload the functional report         |
+    And the steps of its job "gate-linux-evidence" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Install (lockfile, scripts disabled) |
+      | Download the plan                    |
+      | Choose the parts of the first run    |
+      | Download the parts of the first run  |
+      | Upload the first run                 |
+    And the steps of its job "gate-linux-units" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Install (lockfile, scripts disabled) |
+      | Download the plan and the first run  |
+      | Choose what the lanes found          |
+      | Download what the lanes found        |
+      | Upload the units                     |
+    And the steps of its job "gate-linux" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                                                |
+      | Setup Node.js                                           |
+      | Install (lockfile, scripts disabled)                    |
+      | Choose the reports of every producer                    |
+      | Download the reports of every producer                  |
+      | Base of the count (artifact of the last green main run) |
+      | Upload reports                                          |
+      | Upload base for the next run                            |
+    And the steps of its job "gate-macos" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                                                |
+      | Setup Node.js                                           |
+      | Install (lockfile, scripts disabled)                    |
+      | Base of the count (artifact of the last green main run) |
+      | Upload reports                                          |
+      | Upload base for the next run                            |
+    And a copy where one of them has no limit, or waits for an hour, is refused
+
   Scenario: gate.yml, the pull-request entry, follows the rules of an entry of the CI gate
     Given the committed workflow "gate.yml"
     Then it satisfies the gate workflow rules

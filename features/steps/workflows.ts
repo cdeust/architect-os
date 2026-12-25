@@ -738,6 +738,28 @@ function assertAdmission(doc: Workflow): void {
   );
 }
 
+/**
+ * How long a step may wait for a server that answers no more, in minutes: three times the slowest one that ended, 165 s
+ * for the packages of Ubuntu (run 51757184557, 286 jobs), and up to the next five minutes. The limit of a job is that of
+ * its work (`jobLimits` of tools/test-gate/hosted-work.json), over two hours for a unit: one archive that answered no
+ * more held a machine for six hours (run 51032414070).
+ */
+const WAITING_MINUTES = 10;
+/** The commands of a step that install or download. An action of GitHub always asks a server something. */
+const ASKS_A_SERVER =
+  /\/install-host-packages\.sh\b|\/fetch-[\w-]+\.sh\b|\bnpm (?:ci|install)\b|\b(?:apt-get|curl|gh|wget) /;
+const waitsForAServer = ({ uses, run }: z.infer<typeof StepSchema>): boolean =>
+  uses !== undefined || ASKS_A_SERVER.test(run ?? '');
+
+function assertWaitsBounded({ steps }: Workflow['jobs'][string]): void {
+  for (const step of steps.filter(waitsForAServer))
+    assert.equal(
+      step['timeout-minutes'],
+      WAITING_MINUTES,
+      `the step "${step.name}" does not stop waiting for a server after ${WAITING_MINUTES} minutes`,
+    );
+}
+
 function assertGate(text: string, file: string): void {
   if (file !== GATE_RUN) return assertGateEntry(text, file);
   const doc = workflow(text);
@@ -779,8 +801,10 @@ function assertGate(text: string, file: string): void {
   for (const [id, needs] of Object.entries(WAITS))
     assert.deepEqual(doc.jobs[id]?.needs, needs, `the job ${id} waits for other jobs`);
   for (const [id, job] of Object.entries(doc.jobs))
-    if (JUDGING.includes(id))
+    if (JUDGING.includes(id)) {
       assert.equal(job['timeout-minutes'], LIMITS[id], `the job ${id} has another time limit`);
+      if (LIMITS[id]! > WAITING_MINUTES) assertWaitsBounded(job);
+    }
   assertDispatchGuarded(doc, file);
   assertDivisionGuarded(doc);
   assertHandingJobs(doc);
@@ -931,6 +955,7 @@ export function assertGateLane(text: string): void {
     '${{ inputs.minutes }}',
     'the job work does not take the limit it is given',
   );
+  assertWaitsBounded(job);
   for (const step of job.steps) {
     assert.ok(!('cache' in (step.with ?? {})));
     assert.ok(!(step.run ?? '').includes('${{'), 'gate-lane.yml: expression in a command');
@@ -1034,6 +1059,38 @@ Then(
     assert.throws(() => assertGateLane(broken), assert.AssertionError);
   },
 );
+
+/** Holds `yaml` to the rules of the file that this scenario reads. */
+const assertRules = (world: Parameters<typeof stored>[0], yaml: string): void =>
+  file(world) === 'gate-lane.yml' ? assertGateLane(yaml) : assertGate(yaml, file(world));
+
+Then(
+  'the steps of its job {string} that wait for a server are, each with a limit of {int} minutes:',
+  function (id: string, minutes: number, steps: DataTable) {
+    assertRules(this, text(this));
+    const { steps: all } = workflow(text(this)).jobs[id]!;
+    assert.deepEqual(
+      all.filter((step) => step['timeout-minutes'] !== undefined).map((step) => step.name),
+      steps.raw().flat(),
+    );
+    assert.ok(all.every((step) => [undefined, minutes].includes(step['timeout-minutes'] as number)));
+  },
+);
+
+Then('a copy where one of them has no limit, or waits for an hour, is refused', function () {
+  const parts = text(this).split(/(?<=\n)(?= {8}timeout-minutes: )/);
+  assert.ok(parts.length > 1);
+  for (const at of parts.slice(1).keys())
+    for (const limit of ['', '        timeout-minutes: 60\n']) {
+      const broken = parts.map((part, n) =>
+        n === at + 1 ? part.replace(/^ {8}timeout-minutes: \d+\n/, limit) : part,
+      );
+      assert.throws(
+        () => assertRules(this, broken.join('')),
+        refusedFor(/^the step ".+" does not stop waiting for a server after 10 minutes$/),
+      );
+    }
+});
 
 /** The environment that holds the test key of T-04R, and its one secret (docs/infrastructure.md, Secrets broker). */
 /** A workflow that may ask GitHub for the identity token of a run. */
