@@ -86,6 +86,11 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
     When the replay child returns "crash without report"
     Then the replay run failed in "" and played "specs/green.feature:4"
 
+  Scenario: a run stopped in a scenario that never gives its thread back says that it was in that one
+    When a run within 5000 ms is stopped in a scenario that holds its thread
+    Then the run was stopped, its selection confirmed
+    And the replay run failed in "" and played "specs/held.feature:3, specs/held.feature:6, specs/held.feature:9"
+
   Scenario: a run that writes a megabyte to its standard output is not blocked by it
     Given the gate repository holds a scenario that writes a megabyte to its standard output
     When the replay runner runs "specs/chatty.feature:3" once within 20000 ms
@@ -158,9 +163,7 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
       | discovery      | 0      | 1     | AOS_REPLAY_PLAN_VALID              |
       | step failed    | 1      | 1     | AOS_REPLAY_PLAN_VALID               |
       | execution error | 1     | 1     | AOS_REPLAY_EXECUTION: Error: fixture execution failure |
-      | missing format | 2      | 0     | rapport Messages de rejeu invalide |
-      | wrong format   | 2      | 0     | rapport Messages de rejeu invalide |
-      | extra format   | 2      | 0     | rapport Messages de rejeu invalide |
+      | format         | 2      | 0     | le profil de rejeu écrit un autre rapport |
       | profile absent | 2      | 0     | précontrôle Cucumber impossible    |
       | no profile     | 2      | 0     | arguments de rejeu invalides       |
       | no report      | 2      | 0     | arguments de rejeu invalides       |

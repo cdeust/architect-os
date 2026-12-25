@@ -49,10 +49,9 @@ export interface Timed {
   readonly ms: number;
   /** The scenarios it proves to have failed (`failedScenarios`): none when it was stopped, or broke. */
   readonly failed: readonly string[];
-  /**
-   * What it played, in its order: up to the first scenario that failed, or the one it was in when it stopped. Every
-   * scenario it was given when it does not say.
-   */
+  /** The scenario it stopped at (`stopOf`): the first that failed, or the last it began. Undefined when it began none. */
+  readonly at: string | undefined;
+  /** What it played, in its order, up to that one. Every scenario it was given when it began none. */
   readonly played: readonly string[];
 }
 
@@ -116,7 +115,7 @@ export class CucumberRunner implements Runner {
     if (expected.size === 0 || expected.size !== tests.length || !tests.every(scenarioLocation)) {
       const failure = 'sélection de scénarios de rejeu invalide';
       const result = { run: { failure }, timedOut: false, selectionFailure: failure };
-      return { result, ms: 0, failed: [], played: tests };
+      return { result, ms: 0, failed: [], at: undefined, played: tests };
     }
     this.runs++;
     const report = join(this.work, `run-${this.runs}.ndjson`);
@@ -224,8 +223,8 @@ export class CucumberRunner implements Runner {
     // A location that is null was given by nobody: the selection failed on it, and nothing reads what such a run played.
     const begun = (executionReport?.locations ?? []) as readonly string[];
     const failed = code === 1 ? failedScenarios(result, begun) : [];
-    const stop = stopOf(result, begun, failed);
-    const played = stop === undefined ? tests : begun.slice(0, begun.indexOf(stop) + 1);
-    return { result, ms, failed, played };
+    const at = stopOf(result, begun, failed);
+    const played = at === undefined ? tests : begun.slice(0, begun.indexOf(at) + 1);
+    return { result, ms, failed, at, played };
   }
 }

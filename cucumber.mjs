@@ -90,9 +90,9 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 export const mutation = withReport({ paths: mutationPaths }, 'reports/mutation/cucumber.ndjson');
 
 // The replay profile is the one of every run whose scenarios the gate names itself, as `<feature>:<line>`: the first run
-// (tools/test-gate/first-run.config.mjs) and those of one mutant (tools/test-gate/src/infrastructure/replay.ts), which has its own
-// `--format message:<file>`. Cucumber adds the paths and
-// formats of the command line to those of the profile (lib/configuration/merge_configurations.js: ADDITIVE_ARRAYS), so
+// (tools/test-gate/first-run.config.mjs) and those of one mutant (tools/test-gate/src/infrastructure/replay.ts). A run of
+// a mutant writes its report itself, and refuses a profile that has a format (replay-cucumber.ts). Cucumber adds the
+// paths and formats it is given to those of the profile (lib/configuration/merge_configurations.js: ADDITIVE_ARRAYS), so
 // this profile has none: with the default ones, a replay would run the whole suite and overwrite reports/cucumber.ndjson.
 export const replay = { import: config.import, retry: 0, strict: true };
 

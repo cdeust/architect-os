@@ -143,8 +143,8 @@ class ModelRunner implements Runner {
     const ended = (result: RunResult, elapsed: number): Timed => {
       this.clock += elapsed;
       const named = failedScenarios(result, begun);
-      const stop = stopOf(result, begun, named) as string;
-      return { result, ms: elapsed, failed: named, played: begun.slice(0, begun.indexOf(stop) + 1) };
+      const at = stopOf(result, begun, named) as string;
+      return { result, ms: elapsed, failed: named, at, played: begun.slice(0, begun.indexOf(at) + 1) };
     };
     for (const test of tests) {
       begun.push(test);

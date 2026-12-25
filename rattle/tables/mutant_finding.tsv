@@ -15,6 +15,39 @@ look	1	1	0	0	passes
 look	1	1	0	1	passes
 look	1	1	1	0	passes
 look	1	1	1	1	passes
+breaks	named	named_again	began	began_again	same_place	answer
+breaks	0	0	0	0	0	alike
+breaks	0	0	0	0	1	alike
+breaks	0	0	0	1	0	apart
+breaks	0	0	0	1	1	apart
+breaks	0	0	1	0	0	apart
+breaks	0	0	1	0	1	apart
+breaks	0	0	1	1	0	alike
+breaks	0	0	1	1	1	alike
+breaks	0	1	0	0	0	apart
+breaks	0	1	0	0	1	alike
+breaks	0	1	0	1	0	apart
+breaks	0	1	0	1	1	apart
+breaks	0	1	1	0	0	apart
+breaks	0	1	1	0	1	apart
+breaks	0	1	1	1	0	apart
+breaks	0	1	1	1	1	alike
+breaks	1	0	0	0	0	apart
+breaks	1	0	0	0	1	alike
+breaks	1	0	0	1	0	apart
+breaks	1	0	0	1	1	apart
+breaks	1	0	1	0	0	apart
+breaks	1	0	1	0	1	apart
+breaks	1	0	1	1	0	apart
+breaks	1	0	1	1	1	alike
+breaks	1	1	0	0	0	apart
+breaks	1	1	0	0	1	apart
+breaks	1	1	0	1	0	apart
+breaks	1	1	0	1	1	apart
+breaks	1	1	1	0	0	apart
+breaks	1	1	1	0	1	apart
+breaks	1	1	1	1	0	apart
+breaks	1	1	1	1	1	apart
 finding	passes	selected	controlled	sound	repeated	same_scenario	same_run	broke	rechecked	still_sound	answer
 finding	0	0	0	0	0	0	0	0	0	0	unproven
 finding	0	0	0	0	0	0	0	0	0	1	unproven

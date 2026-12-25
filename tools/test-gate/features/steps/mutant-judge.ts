@@ -1,7 +1,8 @@
 import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { brokeAlike, type Detection, type Finding } from '../../src/domain/finding.js';
 import { defectOf, failedScenarios, stopOf, type RunResult } from '../../src/domain/replay.js';
 import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
@@ -10,6 +11,7 @@ import { concluded } from '../../src/infrastructure/mutant-work.js';
 import { mutatedSource } from '../../src/infrastructure/mutated-source.js';
 import { CUT_AT_START, CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
+import { HOLDS_THE_THREAD, boundsIn, heldAtTheThirdStart, heldSpecs } from './held-run.js';
 import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/mutant-judge.feature: the runs a judgement asks for, in order, each with the answer the scenario
@@ -101,13 +103,14 @@ Then(
 );
 
 Then(
-  'a run that failed in {string} of {string}, then one that failed in {string} of {string}, broke alike: {word}',
-  function (failed: string, played: string, thenFailed: string, thenPlayed: string, alike: string) {
-    const first = { failed: listed(failed), played: listed(played) };
-    assert.equal(
-      brokeAlike(first, { failed: listed(thenFailed), played: listed(thenPlayed) }),
-      alike === 'yes',
-    );
+  'a run that failed in {string} and stopped at {string}, then one that failed in {string} and stopped at {string}, broke alike: {word}',
+  function (failed: string, at: string, thenFailed: string, thenAt: string, alike: string) {
+    const stop = (scenarios: string, stopped: string) => ({
+      failed: listed(scenarios),
+      at: stopped || undefined,
+    });
+    const said = brokeAlike(provedIn('mutant_finding'), stop(failed, at), stop(thenFailed, thenAt));
+    assert.equal(said, alike === 'yes');
   },
 );
 
@@ -139,9 +142,10 @@ function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
         },
       );
       const failed = listed(stops);
-      const at = failed[0] ?? (last || (tests.at(-1) as string));
-      const played = tests.slice(0, tests.indexOf(at) + 1);
-      return { result: runOf(answers as string), ms: Number(ms), failed, played };
+      const result = runOf(answers as string);
+      const at = failed[0] ?? (defectOf(result, tests.length) === null ? tests.at(-1) : last || undefined);
+      const played = at === undefined ? tests : tests.slice(0, tests.indexOf(at) + 1);
+      return { result, ms: Number(ms), failed, at, played };
     };
   return { run: answer(false), discover: answer(true) };
 }
@@ -310,30 +314,43 @@ Then(
 
 /** The source of the fixture suite with one mutant in it, by what the mutant does. */
 const REAL: Record<string, readonly [string, string]> = {
+  'never gives its thread back': HOLDS_THE_THREAD,
   'multiplies instead of adding': ['a + b', 'a * b'],
   'subtracts instead of adding': ['a + b', 'a - b'],
   'is no JavaScript': ['a + b', 'a +'],
 };
 
+/** The scenarios of the fixture suite that such a mutant is judged by. */
+const SCENARIOS: Record<string, (repo: GateRepository) => string[]> = {
+  'one scenario': () => ['specs/second.feature:3'],
+  'one scenario, that the third run never comes to': (repo) => {
+    heldAtTheThirdStart(repo);
+    return ['specs/second.feature:3'];
+  },
+  'a scenario that waits for a file and those after it': heldSpecs,
+};
+
 When(
-  'the mutant {string} of {string} is judged with cucumber-js over the scenarios of {string}',
+  /^the mutant "(.+)" of "(.+)" is judged with cucumber-js over (.+)$/,
   { timeout: 120_000 },
-  async function (what: string, file: string, feature: string) {
+  async function (what: string, file: string, over: string) {
     const repo = repository(this);
-    repo.holdSpecs([basename(feature)]);
+    repo.holdSpecs(['second.feature']);
+    const scenarios = (SCENARIOS[over] as (typeof SCENARIOS)[string])(repo);
     const source = readFileSync(join(FIXTURES, 'suite', file), 'utf8');
     repo.write(file, source);
     const mutated = source.replace(...(REAL[what] as [string, string]));
     assert.notEqual(mutated, source);
     const told: JudgeRun[] = [];
-    const runner = new CucumberRunner(repo.dir, 'replay', repo.path('reports/mutants'));
+    const { bound } = boundsIn(repo);
+    const runner = new CucumberRunner(repo.dir, 'replay', repo.path('reports/mutants'), undefined, bound);
     const judge = new MutantJudge(repo.workspace(), runner, (run) => told.push(run));
     const finding = await judge.judge({
       file,
       source,
       mutated,
-      scenarios: [`${feature}:3`],
-      durations: new Map([[`${feature}:3`, 20_000]]),
+      scenarios,
+      durations: new Map(scenarios.map((scenario) => [scenario, 20_000])),
     });
     assert.ok(told.every(({ elapsedMs }) => elapsedMs > 0));
     assert.equal(repo.read(file), source);

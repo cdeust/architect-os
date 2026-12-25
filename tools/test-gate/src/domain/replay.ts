@@ -48,7 +48,8 @@ export function failedScenarios(result: RunResult, begun: readonly string[]): st
 
 /**
  * The scenario a run stopped at, among those it began: the first of `failed`, or else the first that did not pass, or the
- * last begun when the run has no end or no report that says more. Undefined when it began none.
+ * last begun when the run has no end or no report that says more. The report has each scenario from its beginning
+ * (`runReplayCucumber`), so the last begun is the one it was in, whatever stopped it. Undefined when it began none.
  */
 export function stopOf(
   { run, incomplete }: RunResult,

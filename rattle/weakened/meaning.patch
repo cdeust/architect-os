@@ -55,7 +55,7 @@ Refused: scan_rhythm/proofs/Properties.antt
  }
 --- a/mutant_finding/specs/Lib.antt
 +++ b/mutant_finding/specs/Lib.antt
-@@ -21,5 +21,3 @@
+@@ -32,5 +32,3 @@
  finding it =
 -    cond it.selected
 -      (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
@@ -64,7 +64,7 @@ Refused: scan_rhythm/proofs/Properties.antt
    the_run : Finding
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
-@@ -122,5 +122,2 @@
+@@ -165,5 +165,2 @@
  {
 -    if !it.selected {
 -        return Finding::Unproven;

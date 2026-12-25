@@ -2,7 +2,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunResult } from '../../src/domain/replay.js';
+import { stopOf, type RunResult } from '../../src/domain/replay.js';
 import { numbered } from '../../src/domain/work.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
@@ -544,7 +544,7 @@ Then('the files of every job are as they were', function () {
   assert.deepEqual(handed(campaign(this)), before);
 });
 
-/** What a machine that is not as the others answers for any run. */
+/** What a machine that is not as the others answers for any run: a hook that fails comes before any scenario. */
 const MACHINES: Record<string, (tests: readonly string[]) => RunResult> = {
   'every scenario fails': () => ({
     run: { pickles: [], runHooks: [{ name: 'BeforeAll', status: 'FAILED' }] },
@@ -560,12 +560,10 @@ const MACHINES: Record<string, (tests: readonly string[]) => RunResult> = {
 When('{string} runs on a machine where {}', LONG, async function (command: string, fault: string) {
   const own = campaign(this);
   const answer = MACHINES[fault] as (tests: readonly string[]) => RunResult;
-  own.runner.run = async (tests): Promise<Timed> => ({
-    result: answer(tests),
-    ms: 1,
-    failed: [],
-    played: tests,
-  });
+  own.runner.run = async (tests): Promise<Timed> => {
+    const result = answer(tests);
+    return { result, ms: 1, failed: [], at: stopOf(result, [], []), played: tests };
+  };
   own.runner.discover = own.runner.run;
   this.state['answer'] = await own.hosted(...command.split(' '));
 });

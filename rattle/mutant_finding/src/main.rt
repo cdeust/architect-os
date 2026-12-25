@@ -2,12 +2,13 @@
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to. A mutant is
 //! killed by a scenario that failed on it, passed on the original after that, then failed on it again. One whose runs
-//! broke names no scenario: the same scenarios did not pass on it in either run, and passed on the original after each.
-//! Two failures of two scenarios prove nothing. When the scenarios of a mutant are divided among any number of jobs, it
-//! is detected only when a part detects it, it passes only when each part does, and what could not be proved is never told
-//! as either. A run that did not play what it was given, one cut before it confirmed its selection among them, says
-//! nothing for or against. `main` is proved to write `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is
-//! that output, and `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
+//! broke names no scenario: the same scenarios did not pass on it in either run, and passed on the original after
+//! each. Two failures of two scenarios prove nothing, and neither does a failure beside a run that never came to a
+//! scenario. When the scenarios of a mutant are divided among any number of jobs, it is detected only when a part
+//! detects it, it passes only when each part does, and what could not be proved is never told as either. A run that
+//! did not play what it was given, one cut before it confirmed its selection among them, says nothing for or against.
+//! `main` is proved to write `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output, and
+//! `tools/test-gate/src/domain/finding.ts` reads each decision from there (docs/design/journal/453.md).
 
 #![targets("x86_64-linux")]
 
@@ -20,10 +21,18 @@ pub enum Look {
     Unread,
     /// The scenario that failed, on the original, then on the mutant again.
     OneAlone,
-    /// The scenario that it was in when it broke. It is no failure of that scenario: it runs alone on the mutant first.
+    /// The scenario that it was in when it broke, or the last one when it began none. It is no failure of that scenario: it
+    /// runs alone on the mutant first.
     LastAlone,
     /// Every scenario that it played, on the original, then on the mutant again.
     AllAgain,
+}
+
+/// Whether two runs of the same scenarios on a mutant, neither of which passed, broke in the same way.
+#[derive(Clone, Copy)]
+pub enum Breaks {
+    Alike,
+    Apart,
 }
 
 /// What the runs of some scenarios prove of a mutant, or the run that is missing.
@@ -89,6 +98,40 @@ pub fn look(it: Played) -> Look
     if it.named { Look::OneAlone } else { Look::LastAlone }
 }
 
+/// Where two runs of the same scenarios on a mutant stopped, when neither passed. A run that fails names the scenarios that
+/// did it; one that was stopped or broke names none, and is known at most to have been in one.
+#[derive(Clone, Copy)]
+pub struct Stops {
+    /// The first run says which scenario failed in it.
+    named: bool,
+    /// The second one does.
+    named_again: bool,
+    /// The first run had begun a scenario when it ended.
+    began: bool,
+    /// The second one had.
+    began_again: bool,
+    /// The one of the two that broke was in a scenario that failed in the other.
+    same_place: bool,
+}
+
+/// Both broke, or one broke in the scenario that failed in the other. A run that had begun no scenario was in none: it
+/// counts only with another that had begun none, as when the mutant does not load.
+#[total]
+pub fn breaks(it: Stops) -> Breaks
+    ensures { result ≡ specs.breaks it }
+{
+    if it.began && !it.began_again || !it.began && it.began_again {
+        return Breaks::Apart;
+    }
+    if it.named && it.named_again {
+        return Breaks::Apart;
+    }
+    if (it.named || it.named_again) && !it.same_place {
+        return Breaks::Apart;
+    }
+    Breaks::Alike
+}
+
 /// What is known of some scenarios that ran on a mutant. A run that is not made yet says nothing: it is a no. Each run is
 /// one of this mutant, made after the one before: nothing that another mutant or an earlier moment told is a fact here.
 #[derive(Clone, Copy)]
@@ -107,8 +150,8 @@ pub struct Trial {
     same_scenario: bool,
     /// Both runs on the mutant played the same scenarios, and neither passed.
     same_run: bool,
-    /// One of the two at least was stopped or broke, as on a broken machine, and names no scenario that failed. Nothing
-    /// says that the one it was in then passed: both broke, or one broke in the scenario that failed in the other.
+    /// One of the two at least was stopped or broke, as on a broken machine, and names no scenario that failed. `breaks`
+    /// says that the two broke alike.
     broke: bool,
     /// They ran on the original once more, after the second run on the mutant.
     rechecked: bool,
@@ -198,6 +241,16 @@ fn look_name(it: Look) -> &'static str
 }
 
 #[total]
+fn breaks_name(it: Breaks) -> &'static str
+    ensures { result.now ≡ specs.breaks_name it }
+{
+    match it {
+        Breaks::Alike => "alike",
+        Breaks::Apart => "apart",
+    }
+}
+
+#[total]
 fn finding_name(it: Finding) -> &'static str
     ensures { result.now ≡ specs.finding_name it }
 {
@@ -263,6 +316,41 @@ impl Decision for LookTable {
             selected: cells[1],
             several: cells[2],
             named: cells[3],
+        }))
+    }
+}
+
+struct BreaksTable;
+
+impl Decision for BreaksTable {
+    ghost name = { specs.breaks_section.name };
+    ghost title = { specs.breaks_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.breaks_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "breaks\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "named\tnamed_again\tbegan\tbegan_again\tsame_place\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        breaks_name(breaks(Stops {
+            named: cells[0],
+            named_again: cells[1],
+            began: cells[2],
+            began_again: cells[3],
+            same_place: cells[4],
         }))
     }
 }
@@ -378,6 +466,7 @@ fn table() -> Vec<u8>
 {
     let mut text = Vec::new();
     push_table::<LookTable>(&mut text);
+    push_table::<BreaksTable>(&mut text);
     push_table::<FindingTable>(&mut text);
     push_table::<RestTable>(&mut text);
     push_table::<SpeakerTable>(&mut text);

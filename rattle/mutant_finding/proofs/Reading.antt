@@ -3,13 +3,13 @@
 from Rattle.decision_table.specs use Fits, is_in_line, read
 from Rattle.decision_table.specs.Lemmas.Reading use reads_back
 from Rattle.mutant_finding.specs use
-    finding, finding_cells, finding_name, finding_of, finding_section, look, look_cells, look_name,
-    look_of, look_section, rest, rest_cells, rest_name, rest_of, rest_section, speaker,
+    breaks, breaks_cells, breaks_name, breaks_of, breaks_section, finding, finding_cells,
+    finding_name, finding_of, finding_section, look, look_cells, look_name, look_of, look_section, rest, rest_cells, rest_name, rest_of, rest_section, speaker,
     speaker_cells, speaker_name, speaker_of, speaker_section, table
 from Rattle.mutant_finding.types use
-    AllAgain, Broken, Control, Everything, Finding, First, Killed, LastAlone, Look, Nothing, OneAlone,
-    Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Rest, Second, Speaker, Trial,
-    Unproven, Unread
+    Alike, AllAgain, Apart, Breaks, Broken, Control, Everything, Finding, First, Killed, LastAlone,
+    Look, Nothing, OneAlone, Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Rest,
+    Second, Speaker, Stops, Trial, Unproven, Unread
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -21,6 +21,10 @@ look_name_fits Unread = refl
 look_name_fits OneAlone = refl
 look_name_fits LastAlone = refl
 look_name_fits AllAgain = refl
+
+breaks_name_fits : (it : Breaks) → is_in_line (breaks_name it) ≡ true
+breaks_name_fits Alike = refl
+breaks_name_fits Apart = refl
 
 finding_name_fits : (it : Finding) → is_in_line (finding_name it) ≡ true
 finding_name_fits Passes = refl
@@ -45,6 +49,11 @@ look_fits =
     (refl, refl, refl, λ (cells : List Bool).
       look_name_fits (look (look_of cells)))
 
+breaks_fits : Fits breaks_section
+breaks_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      breaks_name_fits (breaks (breaks_of cells)))
+
 finding_fits : Fits finding_section
 finding_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -67,21 +76,33 @@ reads_look it =
     reads_back
       []
       look_section
-      [ finding_section, rest_section, speaker_section ]
+      [ breaks_section, finding_section, rest_section, speaker_section ]
       (look_cells it)
       tt
       look_fits refl
+
+pub reads_breaks : (it : Stops)
+    → read breaks_section.name (breaks_cells it) table
+      ≡ some (breaks_name (breaks it))
+reads_breaks it =
+    reads_back
+      [ look_section ]
+      breaks_section
+      [ finding_section, rest_section, speaker_section ]
+      (breaks_cells it)
+      ((refl, look_fits), tt)
+      breaks_fits refl
 
 pub reads_finding : (it : Trial)
     → read finding_section.name (finding_cells it) table
       ≡ some (finding_name (finding it))
 reads_finding it =
     reads_back
-      [ look_section ]
+      [ look_section, breaks_section ]
       finding_section
       [ rest_section, speaker_section ]
       (finding_cells it)
-      ((refl, look_fits), tt)
+      ((refl, look_fits), ((refl, breaks_fits), tt))
       finding_fits refl
 
 pub reads_rest : (it : Reached)
@@ -89,11 +110,11 @@ pub reads_rest : (it : Reached)
       ≡ some (rest_name (rest it))
 reads_rest it =
     reads_back
-      [ look_section, finding_section ]
+      [ look_section, breaks_section, finding_section ]
       rest_section
       [ speaker_section ]
       (rest_cells it)
-      ((refl, look_fits), ((refl, finding_fits), tt))
+      ((refl, look_fits), ((refl, breaks_fits), ((refl, finding_fits), tt)))
       rest_fits refl
 
 pub reads_speaker : (it : Pair)
@@ -101,9 +122,9 @@ pub reads_speaker : (it : Pair)
       ≡ some (speaker_name (speaker it))
 reads_speaker it =
     reads_back
-      [ look_section, finding_section, rest_section ]
+      [ look_section, breaks_section, finding_section, rest_section ]
       speaker_section
       []
       (speaker_cells it)
-      ((refl, look_fits), ((refl, finding_fits), ((refl, rest_fits), tt)))
+      ((refl, look_fits), ((refl, breaks_fits), ((refl, finding_fits), ((refl, rest_fits), tt))))
       speaker_fits refl

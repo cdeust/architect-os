@@ -1,7 +1,8 @@
 import { loadConfiguration, loadSources, type runCucumber } from '@cucumber/cucumber/api';
 import { parseEnvelope } from '@cucumber/messages';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
@@ -10,6 +11,7 @@ import { failedScenarios, type RunResult } from '../../src/domain/replay.js';
 import type { ExecutedPickle } from '../../src/domain/run.js';
 import { byFeature, runReplayCucumber } from '../../src/infrastructure/replay-cucumber.js';
 import { CucumberRunner, detectLimit, processBound, type Timed } from '../../src/infrastructure/replay.js';
+import { HOLDS_THE_THREAD, boundsIn, heldSpecs, type HeldBound } from './held-run.js';
 import { Given, Then, When, repository, type GateRepository } from './repository.js';
 
 // Steps of features/cucumber-runner.feature: the runs of cucumber-js the gate starts itself, on the fixture suite
@@ -37,6 +39,7 @@ When('the instrumented runner exercises the replay selector with {string}', asyn
     parallel: { parallel: 2 },
     extra: { paths: ['specs/second.feature'] },
     plugins: { plugin: ['unused-example'] },
+    format: { format: ['json:reports/additional.json'] },
   };
   const profile = profiles[variant];
   if (profile !== undefined)
@@ -51,7 +54,8 @@ When('the instrumented runner exercises the replay selector with {string}', asyn
       : variant === 'syntax'
         ? 'specs/invalid.feature:1'
         : 'specs/green.feature:12';
-  const args = [profile === undefined ? 'replay' : 'probe', repo.path('reports/replay.ndjson'), location];
+  const args = [profile === undefined ? 'replay' : 'probe', repo.path('replay.ndjson'), location];
+  repo.write('replay.ndjson', 'what another run left\n');
   if (variant === 'profile absent') args[0] = 'absent';
   if (variant === 'no profile') args[0] = '';
   if (variant === 'no report') args[1] = '';
@@ -70,10 +74,6 @@ When('the instrumented runner exercises the replay selector with {string}', asyn
       async loadConfiguration(...configArgs) {
         const config = await loadConfiguration(...configArgs);
         if (variant === 'success') delete config.runConfiguration.plugins;
-        const formats = config.runConfiguration.formats.files;
-        if (variant === 'missing format') delete formats[args[1] as string];
-        if (variant === 'wrong format') formats[args[1] as string] = 'json';
-        if (variant === 'extra format') formats[repo.path('reports/additional.json')] = 'json';
         return config;
       },
       async loadSources(...sourceArgs) {
@@ -83,16 +83,33 @@ When('the instrumented runner exercises the replay selector with {string}', asyn
       async runCucumber(configuration, _environment, onMessage) {
         called++;
         const timestamp = { seconds: 0, nanos: 0 };
-        onMessage?.({ testRunHookStarted: { id: 'h', testRunStartedId: 'r', hookId: 'b', timestamp } });
+        const messages = [
+          { testRunHookStarted: { id: 'h', testRunStartedId: 'r', hookId: 'b', timestamp } },
+          { testRunStarted: { id: 'r', timestamp } },
+        ] as const;
+        const report = () => repo.read('replay.ndjson');
+        const lines = messages.map((message) => JSON.stringify(message) + '\n');
+        assert.equal(report(), '', 'the report of another run is gone');
+        onMessage?.(messages[0]);
         assert.equal(begun, 0, 'the scenarios have not begun before Cucumber says so');
-        onMessage?.({ testRunStarted: { id: 'r', timestamp } });
+        assert.equal(report(), lines[0], 'a message is in the report before Cucumber goes on');
+        // Some scenarios replace the functions of the module for their own.
+        const replaced = mock.method(fs, 'writeSync', () => 0);
+        syncBuiltinESMExports();
+        try {
+          onMessage?.(messages[1]);
+        } finally {
+          replaced.mock.restore();
+          syncBuiltinESMExports();
+        }
         assert.equal(begun, 1, 'the runner is told when they begin');
+        assert.equal(report(), lines.join(''));
         assert.equal(
           configuration.runtime.failFast,
           variant === 'discovery',
           'only discovery may stop early in an admitted selection',
         );
-        assert.deepEqual(configuration.formats.files, { [repo.path('reports/replay.ndjson')]: 'message' });
+        assert.deepEqual(configuration.formats.files, {});
         if (variant === 'execution error') throw new Error('fixture execution failure');
         return { success: variant !== 'step failed', support: {} } as Awaited<ReturnType<typeof runCucumber>>;
       },
@@ -144,59 +161,38 @@ function endless(repo: GateRepository): string {
   return 'specs/endless.feature:3';
 }
 
-/** Each run of the outline: what it leaves in the repository, the scenario it plays, and the bound that stops it. */
-const RUNS: Record<
-  string,
-  { readonly prepare?: (repo: GateRepository) => string | void; readonly stopped?: 0 | 1 }
-> = {
-  'goes to its end': {},
-  'is a discovery that goes to its end': {},
-  'is stopped in a scenario': { prepare: endless, stopped: 1 },
-  'is stopped while it loads its steps': {
-    prepare: (repo) => repo.write('specs/steps/stuck.mjs', [...STAY, 'await stay();'].join('\n')),
-    stopped: 0,
+/** What each run of the outline leaves in the repository, and the scenarios it plays when they are its own. */
+const RUNS: Record<string, (repo: GateRepository) => readonly string[] | void> = {
+  'goes to its end': () => {},
+  'is a discovery that goes to its end': () => {},
+  'is stopped in a scenario': (repo) => [endless(repo)],
+  'is stopped in a scenario that holds its thread': (repo) => {
+    repo.write('src/math.mjs', repo.read('src/math.mjs').replace(...HOLDS_THE_THREAD));
+    return heldSpecs(repo);
   },
-  'is stopped before it confirmed its selection': {
-    prepare: (repo) =>
-      repo.write('cucumber.mjs', [...STAY, 'await stay();', repo.read('cucumber.mjs')].join('\n')),
-    stopped: 0,
-  },
-  'is killed by another before it confirmed its selection': {
-    prepare: (repo) => repo.write('cucumber.mjs', "process.kill(process.pid, 'SIGKILL');\n"),
-  },
+  'is stopped while it loads its steps': (repo) =>
+    repo.write('specs/steps/stuck.mjs', [...STAY, 'await stay();'].join('\n')),
+  'is stopped before it confirmed its selection': (repo) =>
+    repo.write('cucumber.mjs', [...STAY, 'await stay();', repo.read('cucumber.mjs')].join('\n')),
+  'is killed by another before it confirmed its selection': (repo) =>
+    repo.write('cucumber.mjs', "process.kill(process.pid, 'SIGKILL');\n"),
 };
 
 When(
   /^a run within (\d+) ms (goes to its end|is (?:a discovery|stopped|killed) .+)$/,
   async function (limit: string, what: string) {
     const repo = repository(this);
-    const { prepare, stopped } = RUNS[what] as (typeof RUNS)[string];
-    const scenario = prepare?.(repo) ?? GREEN;
-    const held: { readonly ms: number; end?: 'stopped' | 'lifted' }[] = [];
-    // The bound that is to stop the run does so when the run says that it is there: no clock decides it.
-    const bound = (ms: number, stop: () => void) => {
-      const own: (typeof held)[number] = { ms };
-      const there = () => {
-        if (own.end !== undefined || !repo.exists('reached')) return;
-        own.end = 'stopped';
-        stop();
-      };
-      const seen = held.push(own) - 1 === stopped ? watch(repo.dir, there) : undefined;
-      if (seen !== undefined) there();
-      return () => {
-        seen?.close();
-        own.end ??= 'lifted';
-      };
-    };
+    const scenarios = (RUNS[what] as (typeof RUNS)[string])(repo) ?? [GREEN];
+    const { held, bound } = boundsIn(repo);
     const runner = new CucumberRunner(repo.dir, 'replay', repo.path('reports/replay'), undefined, bound);
     const play = what.startsWith('is a discovery') ? runner.discover : runner.run;
-    this.state['timed'] = await play.call(runner, [scenario], Number(limit));
+    this.state['timed'] = await play.call(runner, scenarios, Number(limit));
     this.state['held'] = held;
   },
 );
 
 Then('the bounds that held it are {string}', function (bounds: string) {
-  const held = this.state['held'] as { ms: number; end?: string }[];
+  const held = this.state['held'] as HeldBound[];
   assert.equal(held.map(({ ms, end }) => `${ms} ${end}`).join(', '), bounds);
 });
 

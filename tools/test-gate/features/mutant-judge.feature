@@ -61,7 +61,8 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
   Rule: a mutant is killed by a scenario that failed on it, passed on the original after that, then failed on it again
 
     Each run is bounded by what its scenarios last on the original. The first run on the mutant ends at the first scenario
-    that fails. The second goes on to its end: `stops at` then says each one that failed.
+    that fails. The second goes on to its end: `stops at` then says each one that failed. `last` is the scenario that a run
+    was in when it broke: nothing there means that it had begun none.
 
     Scenario: every scenario passes on the mutant, and the original has nothing to add
       When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
@@ -95,17 +96,18 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
 
     Scenario Outline: a mutant whose one scenario "<once>" once, and passed the next time, has no verdict
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
-        | run     | on       | scenarios | limit | answers | ms | stops at |
-        | look    | mutant   | s1        | 10300 | <once>  | 50 | <at>     |
-        | control | original | s1        | 10300 | PASSED  | 40 |          |
-        | again   | mutant   | s1        | 10120 | PASSED  | 30 |          |
+        | run     | on       | scenarios | limit | answers | ms | stops at | last  |
+        | look    | mutant   | s1        | 10300 | <once>  | 50 | <at>     | <last> |
+        | control | original | s1        | 10300 | PASSED  | 40 |          |       |
+        | again   | mutant   | s1        | 10120 | PASSED  | 30 |          |       |
       Then its finding is "unproven : second passage sur le mutant : aucun échec"
 
       Examples:
-        | once       | at |
-        | FAILED     | s1 |
-        | timeout    |    |
-        | unreadable |    |
+        | once       | at | last |
+        | FAILED     | s1 |      |
+        | timeout    |    | s1   |
+        | unreadable |    | s1   |
+        | unreadable |    |      |
 
     Scenario: a scenario that fails only after those before it is judged with them, and with none after it
       When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
@@ -186,7 +188,7 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
         | recheck | original | s1        | 10600 | PASSED  | 40    |      |
       Then its finding is "Timeout"
 
-    Scenario: a run that says nothing of its scenarios is tried on the last
+    Scenario: a mutant that breaks before any scenario begins is tried on the last
       When a mutant with the scenarios "s1, s2", 200 ms on the original, is judged by the runs:
         | run     | on       | scenarios | limit | answers    | ms |
         | look    | mutant   | s1, s2    | 10600 | unreadable | 50 |
@@ -207,20 +209,40 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
 
     Scenario Outline: one run that broke is enough to ask for the original once more: <first>, then <second>
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
-        | run     | on       | scenarios | limit | answers  | ms | stops at    |
-        | look    | mutant   | s1        | 10300 | <first>  | 50 | <first at>  |
-        | control | original | s1        | 10300 | PASSED   | 40 |             |
-        | again   | mutant   | s1        | 10120 | <second> | 30 | <second at> |
-        | recheck | original | s1        | 10300 | PASSED   | 40 |             |
+        | run     | on       | scenarios | limit | answers  | ms | stops at    | last          |
+        | look    | mutant   | s1        | 10300 | <first>  | 50 | <first at>  | <first last>  |
+        | control | original | s1        | 10300 | PASSED   | 40 |             |               |
+        | again   | mutant   | s1        | 10120 | <second> | 30 | <second at> | <second last> |
+        | recheck | original | s1        | 10300 | PASSED   | 40 |             |               |
       Then its finding is "<finding>"
 
+      Examples: both were in the scenario
+        | first      | first at | first last | second     | second at | second last | finding      |
+        | FAILED     | s1       |            | unreadable |           | s1          | RuntimeError |
+        | unreadable |          | s1         | FAILED     | s1        |             | RuntimeError |
+        | FAILED     | s1       |            | timeout    |           | s1          | RuntimeError |
+        | timeout    |          | s1         | unreadable |           | s1          | RuntimeError |
+        | timeout    |          | s1         | timeout    |           | s1          | Timeout      |
+
+      Examples: neither came to it, as when the mutant does not load
+        | first      | first at | first last | second     | second at | second last | finding      |
+        | unreadable |          |            | unreadable |           |             | RuntimeError |
+        | timeout    |          |            | timeout    |           |             | Timeout      |
+
+    Scenario Outline: a run that broke before its scenario began is no second failure: <first>, then <second>
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers  | ms | stops at    | last         |
+        | look    | mutant   | s1        | 10300 | <first>  | 50 | <first at>  | <first last> |
+        | control | original | s1        | 10300 | PASSED   | 40 |             |              |
+        | again   | mutant   | s1        | 10120 | <second> | 30 | <second at> |              |
+      Then its finding is "unproven : second passage sur le mutant : <why>"
+
       Examples:
-        | first      | first at | second     | second at | finding      |
-        | FAILED     | s1       | unreadable |           | RuntimeError |
-        | unreadable |          | FAILED     | s1        | RuntimeError |
-        | FAILED     | s1       | timeout    |           | RuntimeError |
-        | timeout    |          | unreadable |           | RuntimeError |
-        | timeout    |          | timeout    |           | Timeout      |
+        | first   | first at | first last | second     | second at | why                                          |
+        | FAILED  | s1       |            | timeout    |           | aucun scénario n’a commencé, délai dépassé   |
+        | FAILED  | s1       |            | unreadable |           | aucun scénario n’a commencé, illisible       |
+        | timeout |          | s1         | timeout    |           | aucun scénario n’a commencé, délai dépassé   |
+        | timeout |          |            | FAILED     | s1        | autre échec que le premier, p1 : FAILED      |
 
     Scenario: a run that breaks with all the scenarios and with none alone is judged with those it played
       When a mutant with the scenarios "s1, s2, s3", 300 ms on the original, is judged by the runs:
@@ -262,26 +284,31 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
         | timeout          |          | alone   | mutant   | 10300 | PASSED | FAILED \| PASSED | s1        |      | p1 : FAILED   |
         | PASSED \| FAILED | s2       | control | original | 10600 | FAILED | timeout          |           | s1   | délai dépassé |
 
-    Scenario Outline: two runs broke alike when one broke and the other does not say that its scenario passed
-      Then a run that failed in "<failed>" of "<played>", then one that failed in "<then failed>" of "<then played>", broke alike: <alike>
+    Scenario Outline: two runs broke alike when one broke, and the other does not say that its scenario passed: <what>
+      Then a run that failed in "<failed>" and stopped at "<at>", then one that failed in "<then failed>" and stopped at "<then at>", broke alike: <alike>
 
       Examples:
-        | failed | played | then failed | then played | alike |
-        |        | s1, s2 |             | s1          | yes   |
-        |        | s1, s2 | s2          | s1, s2      | yes   |
-        |        | s1, s2 | s1, s2      | s1          | yes   |
-        |        | s1, s2 | s1          | s1          | no    |
-        | s2     | s1, s2 |             | s1, s2      | yes   |
-        | s2     | s1, s2 |             | s1          | no    |
-        | s2     | s1, s2 | s2          | s1, s2      | no    |
+        | what                                                 | failed | at | then failed | then at | alike |
+        | both broke, in two scenarios                         |        | s2 |             | s1      | yes   |
+        | the second failed where the first broke              |        | s2 | s2          | s2      | yes   |
+        | the second failed there too                          |        | s2 | s1, s2      | s1      | yes   |
+        | the second passed there                              |        | s2 | s1          | s1      | no    |
+        | the second broke where the first failed              | s2     | s2 |             | s2      | yes   |
+        | the second broke elsewhere                           | s2     | s2 |             | s1      | no    |
+        | none broke                                           | s2     | s2 | s2          | s2      | no    |
+        | both broke before any scenario                       |        |    |             |         | yes   |
+        | only the first broke in a scenario                   |        | s2 |             |         | no    |
+        | only the second broke in a scenario                  |        |    |             | s2      | no    |
+        | the second failed, and the first had begun none      |        |    | s2          | s2      | no    |
+        | the first failed, and the second had begun none      | s2     | s2 |             |         | no    |
 
     Scenario: a machine that broke meanwhile proves nothing of the mutant
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
-        | run     | on       | scenarios | limit | answers    | ms |
-        | look    | mutant   | s1        | 10300 | unreadable | 50 |
-        | control | original | s1        | 10300 | PASSED     | 40 |
-        | again   | mutant   | s1        | 10120 | unreadable | 50 |
-        | recheck | original | s1        | 10300 | unreadable | 40 |
+        | run     | on       | scenarios | limit | answers    | ms | last |
+        | look    | mutant   | s1        | 10300 | unreadable | 50 | s1   |
+        | control | original | s1        | 10300 | PASSED     | 40 |      |
+        | again   | mutant   | s1        | 10120 | unreadable | 50 | s1   |
+        | recheck | original | s1        | 10300 | unreadable | 40 | s1   |
       Then its finding is "unproven : témoin après coup : illisible"
 
     Scenario: a run cut before it confirmed its selection says nothing of the mutant, whichever run it is
@@ -431,11 +458,13 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
       And the gate repository can run the fixture suite with cucumber-js
 
     Scenario Outline: <what>
-      When the mutant "<mutated>" of "src/math.mjs" is judged with cucumber-js over the scenarios of "specs/second.feature"
+      When the mutant "<mutated>" of "src/math.mjs" is judged with cucumber-js over <scenarios>
       Then its finding is "<finding>"
 
       Examples:
-        | what                                   | mutated                         | finding                               |
-        | a scenario fails on it                 | multiplies instead of adding    | Killed by specs/second.feature:3      |
-        | nothing sees it                        | subtracts instead of adding     | passes                                |
-        | it does not load                       | is no JavaScript                | RuntimeError                          |
+        | what | mutated | scenarios | finding |
+        | a scenario fails on it | multiplies instead of adding | one scenario | Killed by specs/second.feature:3 |
+        | nothing sees it | subtracts instead of adding | one scenario | passes |
+        | it does not load | is no JavaScript | one scenario | RuntimeError |
+        | a run on it never gives its thread back, and writes no other word | never gives its thread back | a scenario that waits for a file and those after it | Timeout |
+        | a scenario failed on it once, and never began the next time | multiplies instead of adding | one scenario, that the third run never comes to | unproven : second passage sur le mutant : aucun scénario n’a commencé, délai dépassé |

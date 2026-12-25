@@ -42,23 +42,48 @@ export function lookAnswer(
     'passes' | 'unproven' | 'one' | 'last' | 'all';
 }
 
-/**
- * What a run that did not pass says: the scenarios that it proves to have failed, none when it broke, and those that it
- * played, up to the first that failed or to the one it was in.
- */
+/** What a run that did not pass says of its scenarios. */
 export interface Stop {
+  /** Those that it proves to have failed: none when it broke. */
   readonly failed: readonly string[];
-  readonly played: readonly string[];
+  /** The one it stopped at: the first that failed, or the one it was in when it broke. Undefined when it began none. */
+  readonly at: string | undefined;
 }
 
-/**
- * Whether, of two runs of the same scenarios that did not pass, one at least broke, and nothing says that the scenario it
- * was in then passed: both broke, or one broke in the scenario that failed in the other.
- */
-export function brokeAlike(first: Stop, second: Stop): boolean {
-  const stopped = first.played.at(-1) as string;
-  if (first.failed.length === 0) return second.failed.length === 0 || second.failed.includes(stopped);
-  return second.failed.length === 0 && second.played.at(-1) === stopped;
+/** Whether two runs of the same scenarios that did not pass broke in the same way. */
+export const breaksAnswer = (
+  decide: Decide,
+  {
+    named,
+    namedAgain,
+    began,
+    beganAgain,
+    samePlace,
+  }: {
+    /** The first run says which scenario failed in it. */
+    readonly named: boolean;
+    /** The second one does. */
+    readonly namedAgain: boolean;
+    /** The first run had begun a scenario when it ended. */
+    readonly began: boolean;
+    /** The second one had. */
+    readonly beganAgain: boolean;
+    /** The one of the two that broke was in a scenario that failed in the other. */
+    readonly samePlace: boolean;
+  },
+) => decide('breaks', { named, namedAgain, began, beganAgain, samePlace }) as 'alike' | 'apart';
+
+/** Whether, of two runs of the same scenarios that did not pass, one at least broke, and the other as it did (`breaksAnswer`). */
+export function brokeAlike(decide: Decide, first: Stop, again: Stop): boolean {
+  const isIn = ({ failed }: Stop, { at }: Stop) => failed.some((scenario) => scenario === at);
+  const alike = breaksAnswer(decide, {
+    named: first.failed.length > 0,
+    namedAgain: again.failed.length > 0,
+    began: first.at !== undefined,
+    beganAgain: again.at !== undefined,
+    samePlace: isIn(first, again) || isIn(again, first),
+  });
+  return alike === 'alike';
 }
 
 /** The scenarios that failed in every one of `runs`, in the order of the first. */
@@ -86,7 +111,7 @@ export interface TrialFacts {
   readonly sameScenario?: boolean;
   /** Both runs on the mutant played the same scenarios, and neither passed. */
   readonly sameRun?: boolean;
-  /** One of the two at least was stopped or broke, as on a broken machine, and names nobody (`brokeAlike`). */
+  /** One of the two at least was stopped or broke, as on a broken machine, and the other as it did (`brokeAlike`). */
   readonly broke?: boolean;
   /** They ran on the original once more, after the second run on the mutant. */
   readonly rechecked?: boolean;

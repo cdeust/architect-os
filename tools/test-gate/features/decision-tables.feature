@@ -28,6 +28,24 @@ Feature: a decision of the host is a whole table of yes and no
       | no     | yes      | yes     | no    | last     |
       | no     | yes      | no      | -     | all      |
 
+  Scenario: two runs that did not pass broke alike
+    Then the decision breaksAnswer is, for every yes and no:
+      | named | namedAgain | began | beganAgain | samePlace | answer |
+      | -     | -          | yes   | no         | -         | apart  |
+      | -     | -          | no    | yes        | -         | apart  |
+      | yes   | yes        | yes   | yes        | -         | apart  |
+      | yes   | no         | yes   | yes        | yes       | alike  |
+      | yes   | no         | yes   | yes        | no        | apart  |
+      | no    | yes        | yes   | yes        | yes       | alike  |
+      | no    | yes        | yes   | yes        | no        | apart  |
+      | no    | no         | yes   | yes        | -         | alike  |
+      | no    | no         | no    | no         | -         | alike  |
+      | yes   | yes        | no    | no         | -         | apart  |
+      | yes   | no         | no    | no         | yes       | alike  |
+      | yes   | no         | no    | no         | no        | apart  |
+      | no    | yes        | no    | no         | yes       | alike  |
+      | no    | yes        | no    | no         | no        | apart  |
+
   Scenario: a mutant is detected only when it fails twice, around the original that passes
     Then the decision trialAnswer is, for every yes and no:
       | passes | selected | controlled | sound | repeated | sameScenario | sameRun | broke | rechecked | stillSound | answer   |

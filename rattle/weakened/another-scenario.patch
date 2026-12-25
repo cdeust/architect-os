@@ -6,20 +6,19 @@ Refused: mutant_finding/proofs/Properties.antt
 
 --- a/mutant_finding/specs/Lib.antt
 +++ b/mutant_finding/specs/Lib.antt
-@@ -25,3 +25,3 @@
+@@ -36,3 +36,3 @@
    the_run : Finding
 -  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Unproven
 +  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Killed
    twice : Finding
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
-@@ -140,5 +140,8 @@
+@@ -183,4 +183,7 @@
      }
 -    if !it.same_run || !it.broke {
 +    if !it.same_run {
          return Finding::Unproven;
-     }
++    }
 +    if !it.broke {
 +        return Finding::Killed;
-+    }
-     if !it.rechecked {
+     }

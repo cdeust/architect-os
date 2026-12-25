@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
-import { joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../src/domain/finding.js';
+import { breaksAnswer, joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../src/domain/finding.js';
 import { Then } from './repository.js';
 
 type Facts = Readonly<Record<string, boolean>>;
@@ -14,6 +14,7 @@ const of =
 
 /** What the code asks of the programs of `rattle/`, by its name: each takes the facts its table names, and no other. */
 const decisions: Readonly<Record<string, (facts: never) => unknown>> = {
+  breaksAnswer: of('mutant_finding', breaksAnswer),
   joinAnswer: of('mutant_finding', joinAnswer),
   leftOf: of('mutant_finding', leftOf),
   lookAnswer: of('mutant_finding', lookAnswer),

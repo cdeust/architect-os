@@ -1,10 +1,11 @@
 -- What the verdict on a mutant guarantees. The build fails if an edit of `specs` breaks one of these.
 
 from Rattle.mutant_finding.specs use
-    both, finding, is_detected, is_passing, look, pair_of, rest, speaker, together
+    both, breaks, finding, is_alike, is_detected, is_passing, look, pair_of, rest, speaker, together
 from Rattle.mutant_finding.types use
-    AllAgain, Broken, Control, Everything, Finding, First, Killed, LastAlone, Look, Nothing, OneAlone,
-    Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Second, Trial, Unproven, Unread
+    Alike, AllAgain, Apart, Breaks, Broken, Control, Everything, Finding, First, Killed, LastAlone,
+    Look, Nothing, OneAlone, Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Second,
+    Stops, Trial, Unproven, Unread
 from Rattle.row_rules.specs use Everywhere, Somewhere
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
@@ -69,6 +70,40 @@ pub broken_is_the_same_run : (it : Trial)
       × (it.rechecked ≡ true)
       × (it.still_sound ≡ true)
 broken_is_the_same_run it is = grind_qf
+
+-- Two runs that broke count together only when both had begun a scenario, or neither had. One that was stopped before it
+-- began any says nothing of the scenarios: it is never the second failure of one that failed, or broke, once.
+pub begun_in_both_or_in_neither : (it : Stops) → breaks it ≡ Alike → it.began ≡ it.began_again
+begun_in_both_or_in_neither it is = grind_qf
+
+pub no_scenario_is_no_verdict : (it : Trial)
+    → (stops : Stops)
+    → it.broke ≡ is_alike (breaks stops)
+    → finding it ≡ Broken
+    → stops.began ≡ stops.began_again
+no_scenario_is_no_verdict it stops told is = grind_qf
+
+-- When one of the two says which scenario failed, the other broke in that scenario.
+pub a_failure_meets_its_break : (it : Stops)
+    → breaks it ≡ Alike
+    → (it.named ≡ true) ⊎ (it.named_again ≡ true)
+    → it.same_place ≡ true
+a_failure_meets_its_break it is named = grind_qf
+
+-- Two runs that both say which one failed did not break: only the same scenario in both counts then.
+pub two_failures_are_no_break : (it : Stops)
+    → it.named ≡ true
+    → it.named_again ≡ true
+    → breaks it ≡ Apart
+two_failures_are_no_break it named again = grind_qf
+
+-- And a mutant that breaks both times, in its scenarios or before any of them, is never left without a verdict for it.
+pub broken_twice_is_alike : (it : Stops)
+    → it.named ≡ false
+    → it.named_again ≡ false
+    → it.began ≡ it.began_again
+    → breaks it ≡ Alike
+broken_twice_is_alike it named again began = grind_qf
 
 -- And one whose scenarios passed the second time has no verdict: it does not pass either, since they failed once.
 pub once_is_no_verdict : (it : Trial)

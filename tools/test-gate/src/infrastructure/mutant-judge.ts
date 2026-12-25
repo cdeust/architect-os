@@ -63,7 +63,7 @@ const limitOf = ({ durations }: Trial, scenarios: readonly string[]) =>
  * A run that broke, rather than failed a step, is what a broken machine gives too, and names no scenario. The one it was
  * in is run alone on the mutant, and only what it does there counts for it. The same scenarios must then not pass twice,
  * and pass on the original after each. A run that did not play the scenarios it was given, one stopped before it
- * confirmed them for instance, says nothing.
+ * confirmed them for instance, says nothing. One that began none counts only beside another that began none.
  *
  * The scenarios of every run are bounded by what they lasted on the original (`detectLimit`), so the bound follows the
  * work and a mutant that never ends costs three times its scenarios, whatever the size of the suite. The file is written
@@ -120,14 +120,15 @@ export class MutantJudge {
       const again = await this.again(trial, scenarios, bound);
       runs.push(again);
       const unread = again.result.selectionFailure;
-      const other = again.defect === null ? 'aucun échec' : `autre échec que le premier, ${again.defect}`;
+      const stopped = again.at === undefined ? 'aucun scénario n’a commencé' : 'autre échec que le premier';
+      const other = again.defect === null ? 'aucun échec' : `${stopped}, ${again.defect}`;
       why = `second passage sur le mutant : ${unread ?? other}`;
       facts = {
         ...facts,
         repeated: true,
         sameScenario: failedInEach(runs).length > 0,
         sameRun: again.defect !== null && unread === undefined && first.played.length === scenarios.length,
-        broke: brokeAlike(first, again),
+        broke: brokeAlike(this.decide, first, again),
       };
     }
     if (trialAnswer(this.decide, facts) === 'recheck') {
