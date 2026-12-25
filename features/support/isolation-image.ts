@@ -18,9 +18,10 @@ import {
   type Piece,
   type Wrap,
 } from './card-view.js';
-import { hopOf, isLoopback, tokenOf } from './explanation-file.js';
+import { hopOf, isLoopback, tokenOf } from './reach.js';
 import { PAPER } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
+import { NO_FACTS, inWords } from './view-facts.js';
 
 // docs/diagrams/isolation-profiles.svg, produced here whole (`npm run diagram:isolation` writes it): one card per file of
 // packages/sandbox/profiles, drawn for a phone (journal §414). Every path, address and variable comes from the profile
@@ -47,7 +48,9 @@ interface Words {
 }
 
 function readWords(value: unknown, reasons: string[]): Words {
-  const r = new Reader('isolation.json', reasons);
+  const count = inWords(PROFILES.length);
+  const facts = NO_FACTS.and({ profiles: count, PROFILES: count.toUpperCase() });
+  const r = new Reader('isolation.json', reasons, facts);
   const o = r.object(value, 'the file', {
     required: ['kicker', 'title', 'subtitle', 'desc', 'profiles', 'common', 'words'],
   });

@@ -37,7 +37,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   regard to case. It is not a guarantee: a path or a host written in another form, or prose that contradicts the
   profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
   references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
-  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the five
+  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the
   explanations, journal §205) and on the view the three repositories share (journal §409).
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
@@ -105,6 +105,13 @@ Feature: the image of the profiles is produced from the profile files, the image
       When the profile "checker" gains "${tmp}/a&b<c>'d" in its "writes" list
       Then the view they give says ">${tmp}/a&amp;b&lt;c&gt;&apos;d</text>"
       And the view they give does not say "a&b"
+
+    Scenario: no path and no host of the committed profiles is left without its words
+      A value without words is drawn by itself, so that a card never hides one: a reader then meets a path no one explains.
+      Given the six committed profile files of packages/sandbox
+      Then the paths and hosts the words leave out are ""
+      When the profile "checker" gains "${home}/Library/Cookies" in its "denied reads" list
+      Then the paths and hosts the words leave out are "${home}/Library/Cookies"
 
     Scenario: a token is said by the name of its variable and by what it is, never by its value
       The variable of a session is ANTHROPIC_API_KEY, which reads like the key of the provider. The card says it is not.

@@ -12,8 +12,14 @@
         {
           "kind": "rows",
           "rows": [
-            { "from": "checkout", "to": "to develop, or to run the gate and deliver" },
-            { "from": "archive", "to": "just to try it" }
+            {
+              "from": "checkout",
+              "to": "to develop, or to run the gate and deliver"
+            },
+            {
+              "from": "archive",
+              "to": "just to try it"
+            }
           ]
         },
         {
@@ -22,7 +28,12 @@
         }
       ],
       "stop": "Node on the machine is another version",
-      "paths": [".nvmrc", "docs/install-artifact.md", "docs/workstation.md"]
+      "paths": [
+        ".nvmrc",
+        "docs/install-artifact.md",
+        "docs/workstation.md#archive",
+        ".github/workflows/preview-bundle.yml#preview-bundle"
+      ]
     },
     {
       "id": "install",
@@ -31,12 +42,37 @@
       "title": "The installer builds it",
       "parts": [
         {
+          "kind": "rows",
+          "rows": [
+            {
+              "from": "more than {room-for-runs} free",
+              "to": "on the disk of the private folder"
+            },
+            {
+              "from": "more than {room-at-home} free",
+              "to": "on the disk of your home folder"
+            }
+          ]
+        },
+        {
           "kind": "track",
           "points": [
-            { "name": "folder", "under": "private" },
-            { "name": "Node", "under": "checked" },
-            { "name": "packages", "under": "locked" },
-            { "name": "build", "under": "checked" }
+            {
+              "name": "folder",
+              "under": "private"
+            },
+            {
+              "name": "Node",
+              "under": "checked"
+            },
+            {
+              "name": "packages",
+              "under": "locked"
+            },
+            {
+              "name": "build",
+              "under": "checked"
+            }
           ]
         },
         {
@@ -45,7 +81,13 @@
         }
       ],
       "stop": "a folder it did not make has that name",
-      "paths": ["scripts/install-workstation", "aos", "package-lock.json"]
+      "paths": [
+        "scripts/install-workstation",
+        "aos#admission",
+        "tools/runtime/src/domain/space.ts#compare",
+        "tools/runtime/admission.json#rootFloorBytes",
+        "package-lock.json"
+      ]
     },
     {
       "id": "preview",
@@ -56,9 +98,19 @@
         {
           "kind": "flow",
           "nodes": [
-            { "name": "Samples", "lines": ["a need, a plan,", "a policy"] },
-            { "name": "Host", "lines": ["checks that", "they agree"], "holds": "no key" },
-            { "name": "You", "lines": ["read the Plan,", "in plain words"] }
+            {
+              "name": "Samples",
+              "lines": ["a need, a plan,", "a policy"]
+            },
+            {
+              "name": "Host",
+              "lines": ["checks that", "they agree"],
+              "holds": "no key"
+            },
+            {
+              "name": "You",
+              "lines": ["read the Plan,", "in plain words"]
+            }
           ]
         },
         {
@@ -67,7 +119,12 @@
         }
       ],
       "stop": "the plan cites an unknown criterion",
-      "paths": ["docs/first-plan.md", "docs/examples/first-plan/", "tools/plan/src"]
+      "paths": [
+        "docs/first-plan.md",
+        "docs/examples/first-plan/",
+        "tools/plan/src/application/summary.ts#renderPlanSummary",
+        "tools/plan/src/application/prepare.ts#preparePlan"
+      ]
     },
     {
       "id": "nothing",
@@ -82,17 +139,24 @@
         {
           "kind": "rows",
           "rows": [
-            { "from": "GitHub", "to": "propose an intent, then merge it" },
-            { "from": "Claude Code", "to": "describe a feature in a sentence" }
+            {
+              "from": "GitHub",
+              "to": "propose an intent, then merge it"
+            },
+            {
+              "from": "Claude Code",
+              "to": "describe a feature in a sentence"
+            }
           ]
         }
       ],
       "paths": [
-        ".github/workflows/intent-delivery.yml",
-        ".github/workflows/loop-stage.yml",
+        ".github/workflows/intent-delivery.yml#deliver-intent",
+        ".github/workflows/loop-entry.yml#enter",
+        ".github/workflows/loop-stage.yml#decide",
         "docs/install-claude-code.md"
       ]
     }
   ],
-  "footer": "No model account, API key, database or container is needed."
+  "footer": "No model account, API key, database or container for this first Plan."
 }

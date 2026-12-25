@@ -1,0 +1,170 @@
+{
+  "number": 7,
+  "title": ["Decisions proved,", "then read"],
+  "question": "Which decisions of architect-os are proved rather than tested, who checks the proof, and what happens without it?",
+  "cards": [
+    {
+      "id": "what",
+      "zone": "host",
+      "tag": "A PROOF, NOT A TEST",
+      "title": "Every case, not some cases",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Rule",
+              "lines": ["what must", "be answered"]
+            },
+            {
+              "name": "Program",
+              "lines": ["proved to", "give it"]
+            },
+            {
+              "name": "Table",
+              "lines": ["one line", "per case"]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Rattle is a language whose tool checks a proof with the program. A test plays some cases; a proof holds for all of them."
+        }
+      ],
+      "stop": "a program does not keep its rule",
+      "paths": ["rattle/prove.sh#prove", "rattle/pins.json"]
+    },
+    {
+      "id": "programs",
+      "zone": "host",
+      "tag": "WHAT IS PROVED",
+      "title": "{Programs} programs so far",
+      "parts": [
+        {
+          "kind": "rows",
+          "every": ["program"],
+          "rows": [
+            {
+              "program": "gate_admission",
+              "to": "what the gate and the merge ask of the proof, and which merge counts as done"
+            },
+            {
+              "program": "proof_record",
+              "to": "when a proof already made can serve again"
+            },
+            {
+              "program": "github_wait",
+              "to": "how long to wait for GitHub, and when to stop"
+            },
+            {
+              "program": "launch_account",
+              "to": "whether aos may start for this account of the machine"
+            },
+            {
+              "program": "review_request",
+              "to": "which pull request is reviewed, and for which authors"
+            },
+            {
+              "program": "pull_review",
+              "to": "when a review approves, blocks or gives no verdict, and when it runs again"
+            },
+            {
+              "program": "scan_rhythm",
+              "to": "which part of the code is due for a scan"
+            },
+            {
+              "program": "scan_report",
+              "to": "which flaw becomes an alert, and how grave it is"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        "tools/runtime/account.sh#launch_account.tsv",
+        "scripts/ci_review_runs.py#review_request",
+        ".github/claude-review/publish.py#pull_review",
+        "rattle/tables"
+      ]
+    },
+    {
+      "id": "read",
+      "zone": "host",
+      "tag": "WHO DECIDES",
+      "title": "The script only looks it up",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Facts",
+              "lines": ["what the", "script saw"]
+            },
+            {
+              "name": "Table",
+              "lines": ["printed by", "the program"]
+            },
+            {
+              "name": "Answer",
+              "lines": ["the line that", "matches"]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "A script holds no rule of its own. A case with no line in the table is an error, never a default answer.",
+          "strong": true
+        }
+      ],
+      "stop": "no line matches the facts",
+      "paths": ["tools/watch/src/infrastructure/decision-table.ts#decisionsOf", ".github/claude/decisions.py"]
+    },
+    {
+      "id": "gate",
+      "zone": "github",
+      "tag": "THE GATE",
+      "title": "Main proves your change",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-proof.yml",
+                "name": "proof"
+              },
+              "to": "proves each program with the script and the tools of main, or finds the signed proof of the very same files"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-record"
+              },
+              "to": "signs which run proved which files"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-admission"
+              },
+              "to": "lets Linux judge only when the proof succeeded"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "merge"
+              },
+              "to": "merges only on a receipt that names the proof"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "It also weakens the programs on purpose, and refuses to go on if a weakened one still passes."
+        }
+      ],
+      "stop": "a table is not what its program prints",
+      "paths": [".github/workflows/gate-proof.yml#proof", "rattle/weakened", "rattle/surface.json"]
+    }
+  ],
+  "footer": "Each program is one that prints a table of rattle/tables. The proof is of the rule as written: a wrong rule stays wrong."
+}

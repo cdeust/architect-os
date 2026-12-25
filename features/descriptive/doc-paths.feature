@@ -5,10 +5,13 @@ Feature: the documents cite paths that exist
   (`services/<name>/worker`, `data/sql/*.sql`) is not a path, and a path into a directory that a build or a run
   writes (dist, node_modules, reports) depends on the host: neither is checked. The Examples list the documents
   that describe the tree; the journal and the design keep the paths of what was removed, and are not among them.
+  A link of these documents to a section of a Markdown file of the tree names a heading that file holds: a section that
+  was removed left a link to it, and nothing read that either (journal, §447).
 
-  Scenario Outline: every path of the repository that <document> cites exists
+  Scenario Outline: every path and every section of the repository that <document> cites exists
     Given the committed document "<document>"
     Then every path of the repository it cites exists
+    And every section it links to exists
 
     Examples:
       | document                  |
@@ -45,7 +48,17 @@ Feature: the documents cite paths that exist
       | `docs/no-such-document.md#section` | docs/no-such-document.md         |
       | `features/no-such-directory/`      | features/no-such-directory/      |
 
-  Scenario Outline: what is not a path of the repository is not checked: <citation>
+  Scenario Outline: a copy of a document that links to a section that does not exist is refused: <link>
+    When a copy of the committed document "CLAUDE.md" also cites "<link>"
+    Then that copy of the document is refused for the section "<section>"
+
+    Examples:
+      | link                                         | section                             |
+      | [here](#no-such-section)                     | #no-such-section                    |
+      | [there](docs/engineering.md#no-such-section) | docs/engineering.md#no-such-section |
+      | [away](docs/no-such-document.md#commands)    | docs/no-such-document.md#commands   |
+
+  Scenario Outline: a pattern, a path of the host and a section that exists are accepted: <citation>
     When a copy of the committed document "CLAUDE.md" also cites "<citation>"
     Then that copy of the document is accepted
 
@@ -58,3 +71,5 @@ Feature: the documents cite paths that exist
       | `elsewhere/no-such-file.ts`       |
       | `no-such-file.ts`                 |
       | `gateway/src no-such-file.ts`     |
+      | [here](#hard-boundaries)          |
+      | [there](docs/technical-reference.md#what-comes-next) |

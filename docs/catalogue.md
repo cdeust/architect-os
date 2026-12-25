@@ -11,6 +11,6 @@ The bricks of architect-os, one picture per part, drawn to be read on a phone. W
 5. [Gate and deliver](diagrams/catalogue/gate-deliver.svg?raw=true)
 6. [Review, merge](diagrams/catalogue/review-merge.svg?raw=true)
 7. [Reflect](diagrams/catalogue/reflect.svg?raw=true)
-8. [What every station runs inside](diagrams/catalogue/foundation.svg?raw=true)
+8. [What the host and its sessions run inside](diagrams/catalogue/foundation.svg?raw=true)
 9. [The MCP platform the loop builds and serves](diagrams/catalogue/platform.svg?raw=true)
 10. [Where architect-os holds more than the playbook](diagrams/catalogue/beyond.svg?raw=true)

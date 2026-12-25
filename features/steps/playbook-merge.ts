@@ -7,6 +7,7 @@ import {
   brick,
   copyOf,
   made,
+  nameRows,
   turn,
   type Json,
   type PlaybookCopy,
@@ -25,6 +26,7 @@ Given(
   'the bricks {string} and {string} are both titled {string} in the playbook copy',
   function (first: string, second: string, title: string) {
     for (const id of [first, second]) brick(copyOf(this), id)['title'] = title;
+    nameRows(copyOf(this));
     copyOf(this).svg = made(copyOf(this));
   },
 );

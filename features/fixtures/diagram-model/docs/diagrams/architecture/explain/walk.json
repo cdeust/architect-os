@@ -25,7 +25,7 @@
         }
       ],
       "stop": "the request names no target",
-      "paths": ["plugins/fx/lib/commands.mjs", "tools/fx-ask/src/approve.ts"]
+      "paths": ["plugins/fx/lib/commands.mjs", "tools/fx-ask/src/approve.ts#approve"]
     },
     {
       "id": "build",
@@ -64,7 +64,7 @@
           "strong": true
         }
       ],
-      "paths": ["packages/fx-kit/src/kit.ts"]
+      "paths": ["packages/fx-kit/src/kit.ts#buildKit"]
     },
     {
       "id": "rooms",
@@ -81,7 +81,7 @@
           ]
         }
       ],
-      "paths": ["packages/sandbox/profiles/fx-checker.json"]
+      "paths": ["packages/sandbox/profiles/fx-checker.json#allowedDomains"]
     },
     {
       "id": "deliver",
@@ -113,7 +113,7 @@
           ]
         }
       ],
-      "paths": ["tools/fx-ship/"]
+      "paths": ["tools/fx-ship/", "tools/fx-ship/src/ship.ts#ship"]
     }
   ],
   "footer": "Drawn from explain/walk.json of the synthetic model."

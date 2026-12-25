@@ -13,6 +13,11 @@ import {
   UNMARKED,
   loopArguments,
 } from '../support/drawn-views.js';
+import { loadSources } from '../support/architecture-files.js';
+import type { Sources } from '../support/architecture-reader.js';
+import { EXAMPLE_FILE } from '../support/example-run.js';
+import { readmeWordDefects } from '../support/readme-words.js';
+import { rulesetWordDefects } from '../support/ruleset-words.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -20,7 +25,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // and links, at what size a link opens a view, and where the technical reference puts what is proven.
 
 Then(
-  'the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue',
+  'the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
@@ -207,6 +212,90 @@ Then('the legibility of the views finds nothing to refuse in the copy', function
   const { documents, views } = stored<Legibility>(this, 'legibility');
   assert.deepEqual(legibilityDefects(documents, views), []);
 });
+
+Then('the words of the README beside the pictures are those of the code', function () {
+  const { documents } = stored<Legibility>(this, 'legibility');
+  assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), []);
+});
+
+interface Sample {
+  readme: string;
+  sources: Sources;
+}
+
+Given(
+  'a tree whose picture follows Intent {int} and whose installer needs {int} GiB for the runs and {int} GiB at home',
+  function (this: ArchitectWorld, pull: number, runs: number, home: number) {
+    const room = (at: string) => ({ read: 'json', file: 'room.json', at, as: 'GiB' });
+    const files = new Map([
+      [EXAMPLE_FILE, JSON.stringify({ pull })],
+      ['room.json', JSON.stringify({ runs: runs * 2 ** 30, home: home * 2 ** 30 })],
+    ]);
+    this.state['sample'] = {
+      readme:
+        `The names in the picture come from Intent ${pull}, and the reviewer reads them. Keep more than ` +
+        `**${runs} GiB free** on the runtime volume and **${home} GiB free** on your home volume.\n`,
+      sources: {
+        ...loadSources(ROOT),
+        facts: { 'room-for-runs': room('runs'), 'room-at-home': room('home') },
+        readText: (path) => files.get(path),
+      },
+    } satisfies Sample;
+  },
+);
+
+When('its README is changed with {string} replaced by {string}', function (from: string, to: string) {
+  const sample = stored<Sample>(this, 'sample');
+  assert.ok(sample.readme.includes(from), `the README of the sample does not say ${from}`);
+  sample.readme = sample.readme.replace(from, to);
+});
+
+Then('the words of its README are accepted', function () {
+  const { readme, sources } = stored<Sample>(this, 'sample');
+  assert.deepEqual(readmeWordDefects(readme, sources), []);
+});
+
+Then(/^the words of its README are refused, because "(.+)"$/, function (reason: string) {
+  const { readme, sources } = stored<Sample>(this, 'sample');
+  assert.deepEqual(readmeWordDefects(readme, sources), [reason]);
+});
+
+const heldDocuments = (world: ArchitectWorld) =>
+  new Map([...stored<Legibility>(world, 'legibility').documents].filter(([path]) => held(path)));
+
+Then(
+  'the documents say of the ruleset in force what the catalogue says of it',
+  function (this: ArchitectWorld) {
+    assert.deepEqual(rulesetWordDefects(heldDocuments(this), loadSources(ROOT)), []);
+  },
+);
+
+When('the copy keeps the document {string} alone', function (document: string) {
+  const copy = stored<Legibility>(this, 'legibility');
+  const text = copy.documents.get(document);
+  assert.ok(text !== undefined, `the copy holds no document ${document}`);
+  copy.documents = new Map([[document, text]]);
+});
+
+/** The number of a line added at the end of a copy is not written in a scenario: it moves with the document. */
+Then('the documents are refused, because {string}', function (this: ArchitectWorld, reason: string) {
+  const documents = heldDocuments(this);
+  const said = reason.replace(/^([^:]+):last /, (_, path: string) => {
+    return `${path}:${documents.get(path)!.trimEnd().split('\n').length} `;
+  });
+  assert.deepEqual(rulesetWordDefects(documents, loadSources(ROOT)), [said]);
+});
+
+Then(
+  'the documents are refused once the brick {string} is ready, because {string}',
+  function (this: ArchitectWorld, brick: string, reason: string) {
+    const sources = loadSources(ROOT);
+    const file = `${brick}.json`;
+    const applied = { ...Object(sources.bricks.get(file)), status: 'ready' };
+    const bricks = new Map([...sources.bricks, [file, applied]]);
+    assert.deepEqual(rulesetWordDefects(heldDocuments(this), { ...sources, bricks }), [reason]);
+  },
+);
 
 Then('the legibility of the views is refused, because {string}', function (reason: string) {
   const { documents, views } = stored<Legibility>(this, 'legibility');

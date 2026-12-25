@@ -8,11 +8,14 @@ import {
   movingFacts,
   type PathKind,
   type Practice,
+  type Reading,
   type RoadmapRow,
   type Sources,
 } from './architecture-reader.js';
+import { FACTS_FILE, capital, inWords, readFacts } from './view-facts.js';
 import { readExplanation, wordsOf, type Explanation } from './explanation-file.js';
 import { overviewTexts, readOverview, type Overview } from './overview-file.js';
+import { roadmapDefects, roadmapRows } from './roadmap-rows.js';
 import { STATUSES, type Status } from './svg-kit.js';
 
 // The descriptive files of the three views of docs/diagrams/ (journal §205), read and checked whole before any image is
@@ -105,28 +108,8 @@ export class ArchitectureRefused extends Error {
   }
 }
 
-/** The rows of « What comes next » that carry a mark: `next` with their label, `gap <id>` with their id and label. */
-export function roadmapRows(markdown: string): RoadmapRow[] {
-  const start = markdown.indexOf('\n## What comes next\n');
-  if (start === -1) return [];
-  const rest = markdown.slice(start + 1);
-  const end = rest.indexOf('\n## ', 1);
-  const section = end === -1 ? rest : rest.slice(0, end);
-  const rows: RoadmapRow[] = [];
-  for (const line of section.split('\n')) {
-    const cell = /^\|\s*`(next|gap ([A-Z][A-Za-z0-9-]*))`\s+([^|]*?)\s*\|/.exec(line);
-    if (!cell) continue;
-    rows.push(
-      cell[2] === undefined
-        ? { mark: 'next', id: '', label: cell[3]! }
-        : { mark: 'gap', id: cell[2], label: cell[3]! },
-    );
-  }
-  return rows;
-}
-
-function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
-  const r = new Reader('frame.json', reasons);
+function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading): Frame {
+  const r = new Reader('frame.json', reasons, facts);
   const root = r.object(value, 'the frame', {
     required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'leads', 'footer'],
   });
@@ -144,7 +127,7 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
     if (!ID.test(id)) r.fail(`${where}.id "${id}" is not an identifier`);
     const commands = r.strings(o['commands'] ?? [], `${where}.commands`);
     for (const command of commands)
-      if (!packageScripts.has(command))
+      if (!scripts.has(command))
         r.fail(`${where}.commands names ${command}, which is no script of package.json`);
     const owners = r.strings(o['owners'] ?? [], `${where}.owners`);
     for (const owner of owners)
@@ -192,15 +175,17 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
 /** A component is a top-level directory of the shape COMPONENT of .dependency-cruiser.cjs names, or one of packages/*. */
 const COMPONENT = /^(gateway|data|(services|modules|tools|packages)\/[a-z][a-z0-9-]*)$/;
 
+/** A scenario of a feature file, as Gherkin opens one: the proof of a ready brick, which an emptied file is not. */
+const SCENARIO = /^\s*(?:Scenario|Scenario Outline|Example):/m;
+
 function readBrick(
   name: string,
   value: unknown,
   frame: Frame,
-  sources: Sources,
-  reasons: string[],
+  { sources, facts, reasons }: Reading,
 ): Brick | undefined {
   const file = `bricks/${name}`;
-  const r = new Reader(file, reasons);
+  const r = new Reader(file, reasons, facts);
   const id = name.replace(/\.json$/, '');
   if (!name.endsWith('.json') || !ID.test(id)) {
     reasons.push(`${file}: the name of a brick file is <identifier>.json`);
@@ -229,21 +214,29 @@ function readBrick(
     components: o['components'] === undefined ? [] : r.strings(o['components'], 'components'),
     paths: o['paths'] === undefined ? [] : r.strings(o['paths'], 'paths'),
     evidence: o['evidence'] === undefined ? [] : r.strings(o['evidence'], 'evidence'),
-    roadmap: o['roadmap'] === undefined ? [] : r.strings(o['roadmap'], 'roadmap'),
+    roadmap: o['roadmap'] === undefined ? [] : r.strings(o['roadmap'], 'roadmap', 'label'),
     gap: o['gap'] === undefined ? [] : r.strings(o['gap'], 'gap'),
     reason: o['reason'] === undefined ? '' : r.string(o['reason'], 'reason'),
-    beyond: undefined,
+    beyond: o['beyond'] === undefined ? undefined : readBeyond(o['beyond'], r),
   };
-  if (o['beyond'] !== undefined) {
-    const b = r.object(o['beyond'], 'beyond', { required: ['slot', 'playbook', 'ours'] });
-    brick.beyond = {
-      slot: r.integer(b['slot'], 'beyond.slot', 0),
-      playbook: r.practice(b['playbook'], 'beyond.playbook', false),
-      ours: r.string(b['ours'], 'beyond.ours'),
-    };
-    if (brick.status !== 'ready') r.fail('beyond is said of a brick that is not ready');
-  }
-  // The proof each mark asks for, and nothing that belongs to another mark.
+  if (brick.beyond && brick.status !== 'ready') r.fail('beyond is said of a brick that is not ready');
+  checkProof(brick, r);
+  checkNames(brick, sources, r);
+  checkWords(brick, r);
+  return brick;
+}
+
+function readBeyond(value: unknown, r: Reader): Brick['beyond'] {
+  const b = r.object(value, 'beyond', { required: ['slot', 'playbook', 'ours'] });
+  return {
+    slot: r.integer(b['slot'], 'beyond.slot', 0),
+    playbook: r.practice(b['playbook'], 'beyond.playbook', false),
+    ours: r.string(b['ours'], 'beyond.ours'),
+  };
+}
+
+/** The proof each mark asks for, and nothing that belongs to another mark. */
+function checkProof(brick: Brick, r: Reader): void {
   const wanted: Record<Status, keyof Brick> = {
     ready: 'evidence',
     next: 'roadmap',
@@ -256,9 +249,15 @@ function readBrick(
     if (status !== brick.status && present)
       r.fail(`a brick marked ${brick.status} gives ${key}, which belongs to ${status}`);
   }
+}
+
+/** Every file, component and row of the roadmap a brick names is there. */
+function checkNames(brick: Brick, sources: Sources, r: Reader): void {
   for (const path of brick.evidence)
     if (!path.endsWith('.feature') || sources.kindOf(path) !== 'file')
       r.fail(`evidence names ${path}, which is not a .feature file of the tree`);
+    else if (!SCENARIO.test(sources.readText(path) ?? ''))
+      r.fail(`evidence names ${path}, which holds no scenario`);
   for (const path of brick.paths)
     if (sources.kindOf(path.replace(/\/$/, '')) === undefined)
       r.fail(`paths names ${path}, which the tree does not hold`);
@@ -272,6 +271,10 @@ function readBrick(
       r.fail(`roadmap names "${label}", which What comes next does not hold as a next row`);
   for (const gap of brick.gap)
     if (!gaps.has(gap)) r.fail(`gap names ${gap}, which What comes next does not hold as a gap row`);
+}
+
+/** The sentences of a brick hold no fact that moves, and cite no page. */
+function checkWords(brick: Brick, r: Reader): void {
   for (const [key, content] of [
     ['title', brick.title],
     ['text', brick.text],
@@ -280,7 +283,6 @@ function readBrick(
     movingFacts(r, key, content);
     if (PAGE.test(content)) r.fail(`${key} cites a page of the playbook; a page belongs to practice`);
   }
-  return brick;
 }
 
 /**
@@ -318,23 +320,33 @@ function textsOf(model: Model): [string, string][] {
 
 const byName = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The model of the three views, from the sources; refused, with every reason, when one of them is broken. */
-export function readModel(sources: Sources): Model {
-  const reasons: string[] = [];
+/** What each reader is given: the facts of the code, the counts of the parts of the frame, the scripts of package.json. */
+function readingOf(sources: Sources, reasons: string[]): Reading {
   let scripts = new Set<string>();
   try {
-    scripts = new Set(
-      Object.keys(
-        (JSON.parse(sources.readText(PACKAGE_FILE) ?? '') as { scripts: Record<string, string> }).scripts,
-      ),
-    );
+    const { scripts: held } = JSON.parse(sources.readText(PACKAGE_FILE) ?? '') as { scripts: object };
+    scripts = new Set(Object.keys(held));
   } catch {
     reasons.push(`${PACKAGE_FILE} cannot be read`);
   }
-  const frame = readFrame(sources.frame, reasons, scripts, sources);
+  const parts = (Object(sources.frame) as { anchors?: { kind?: unknown }[] }).anchors ?? [];
+  const count = (kind: string) => inWords(parts.filter((part) => Object(part).kind === kind).length);
+  const facts = readFacts(sources.facts, sources, reasons).and({
+    Parts: capital(inWords(parts.length)),
+    Stations: capital(count('station')),
+    Bands: capital(count('band')),
+  });
+  return { sources, facts, scripts, reasons };
+}
+
+/** The model of the three views, from the sources; refused, with every reason, when one of them is broken. */
+export function readModel(sources: Sources): Model {
+  const reasons: string[] = [];
+  const reading = readingOf(sources, reasons);
+  const frame = readFrame(sources.frame, reading);
   const bricks: Brick[] = [];
   for (const [name, value] of [...sources.bricks.entries()].sort(byName)) {
-    const brick = readBrick(name, value, frame, sources, reasons);
+    const brick = readBrick(name, value, frame, reading);
     if (brick) bricks.push(brick);
   }
   // Each slot holds one brick, inside the capacity of its anchor; each component is held by one brick.
@@ -374,18 +386,12 @@ export function readModel(sources: Sources): Model {
   for (const [component, ids] of owners)
     if (ids.length > 1)
       reasons.push(`${component} is held by ${ids.map((id) => `bricks/${id}.json`).join(' and ')}`);
-  // Every row the roadmap marks is drawn by a brick of that mark.
-  for (const row of sources.roadmap) {
-    if (row.mark === 'next' && !bricks.some((b) => b.status === 'next' && b.roadmap.includes(row.label)))
-      reasons.push(`What comes next holds the next row "${row.label}", which no brick names`);
-    if (row.mark === 'gap' && !bricks.some((b) => b.status === 'gap' && b.gap.includes(row.id)))
-      reasons.push(`What comes next holds the gap row ${row.id}, which no brick names`);
-  }
+  reasons.push(...roadmapDefects(sources.roadmap, bricks));
   const stations = frame.anchors.filter((a) => a.kind !== 'ledger').map((a) => a.id);
-  const overview = readOverview(sources.overview, stations, sources, reasons);
+  const overview = readOverview(sources.overview, stations, reading);
   const explanations: Explanation[] = [];
   for (const [name, value] of [...sources.explanations.entries()].sort(byName)) {
-    const e = readExplanation(name, value, scripts, sources, reasons);
+    const e = readExplanation(name, value, reading);
     if (e) explanations.push(e);
   }
   const numbers = explanations.map((e) => e.number).sort((a, b) => a - b);
@@ -456,6 +462,7 @@ export function loadSources(root: string): Sources {
     frame: parse(join(dir, 'frame.json')),
     bricks: folder('bricks'),
     overview: parse(join(dir, 'overview.json')),
+    facts: parse(join(root, FACTS_FILE)),
     explanations: folder('explain'),
     roadmap: roadmapRows(readFileSync(join(root, ROADMAP_FILE), 'utf8')),
     ...treeReader(root),

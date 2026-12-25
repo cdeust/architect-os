@@ -1,9 +1,9 @@
 {
   "anchor": "foundation",
   "slot": 3,
-  "title": "./aos admission",
+  "title": "./aos, the start of each command",
   "status": "ready",
-  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; file modes that bind even the superuser; retired runs swept by provenance; a root too long for a sandbox socket refused.",
+  "text": "It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind.",
   "practice": {
     "name": "none",
     "reason": "the admission of a run, ours"

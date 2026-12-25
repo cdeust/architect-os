@@ -15,6 +15,7 @@ import {
   views,
 } from '../support/architecture-copy.js';
 import { gitMerge } from '../support/git-merge.js';
+import { renamedRows } from '../support/roadmap-rows.js';
 import { Given, Then, When, stored } from './helpers.js';
 
 // Two branches, one base: each regenerates the views, git merges each view.
@@ -73,6 +74,7 @@ const CHANGES: Record<string, (c: Copy) => void> = {
   'the brick fx-build-gap marked gap Z-2, the id of fx-build-second': (c) => {
     brick(c, 'fx-build-gap')['gap'] = ['Z-2'];
     brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11'];
+    c.roadmap = renamedRows(c.roadmap, [...c.bricks.values()]);
   },
   'the brick fx-learn-gap marked ready': (c) => markReady(c, 'fx-learn-gap'),
   'the brick fx-approve-next marked ready': (c) => markReady(c, 'fx-approve-next'),
@@ -101,7 +103,7 @@ const CHANGES: Record<string, (c: Copy) => void> = {
       tag: 'ADDED',
       title: 'One more card',
       parts: [{ kind: 'text', text: 'A card added by a pull request.' }],
-      paths: ['plugins/fx/lib/commands.mjs'],
+      paths: ['tools/fx-ask/src/approve.ts#approve'],
     }),
   'a second owner for the card ask of the contents': secondOwner('ask', 'ci'),
   'a second owner for the card learn of the contents': secondOwner('learn', 'ci'),

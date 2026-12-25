@@ -1,0 +1,13 @@
+{
+  "anchor": "review-merge",
+  "slot": 8,
+  "title": "The ruleset in force asks for the verdict",
+  "status": "next",
+  "text": "GitHub still asks for the checks of the gate alone, so a merge by hand needs no aos-verdict. The file that asks for it is on main; applying it is the owner's.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "paths": ["docs/design/ruleset-main.json"],
+  "roadmap": ["The ruleset in force asks for `aos-verdict`"]
+}

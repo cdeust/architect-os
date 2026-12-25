@@ -1,0 +1,186 @@
+{
+  "number": 8,
+  "title": ["A client calls", "a tool"],
+  "question": "What happens when a client calls a tool?",
+  "cards": [
+    {
+      "id": "ask",
+      "zone": "operator",
+      "tag": "A CLIENT ASKS",
+      "title": "One address for every tool",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Client",
+              "lines": ["names a tool", "and its input"],
+              "holds": "its token"
+            },
+            {
+              "name": "Gateway",
+              "lines": ["takes every", "call"]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "while": "gateway-refuses-first",
+          "text": "Today it reads the whole request before it checks the token. Refusing before it reads is still to build."
+        }
+      ],
+      "paths": [
+        "gateway/src/presentation/http-host.ts#createHttpHost",
+        "gateway/src/presentation/mcp-server.ts#createGatewayServer"
+      ]
+    },
+    {
+      "id": "check",
+      "zone": "host",
+      "tag": "THE GATEWAY CHECKS",
+      "title": "May this client call it?",
+      "parts": [
+        {
+          "kind": "track",
+          "points": [
+            {
+              "name": "tool",
+              "under": "in the list"
+            },
+            {
+              "name": "token",
+              "under": "is known"
+            },
+            {
+              "name": "quota",
+              "under": "has room"
+            },
+            {
+              "name": "run",
+              "under": "it starts"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The quota counts the calls of each client to each tool, minute by minute."
+        }
+      ],
+      "stop": "one of these answers no",
+      "paths": [
+        "gateway/src/application/call-tool.ts#CallTool",
+        "gateway/src/infrastructure/in-memory.ts#InMemoryQuota"
+      ]
+    },
+    {
+      "id": "task",
+      "zone": "host",
+      "tag": "ONE TASK PER CALL",
+      "title": "It opens a task, then ends it",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "A task has its own token, a time limit and {task-calls} calls at most. When it ends, its token stops working and its sandboxes stop."
+        }
+      ],
+      "stop": "the task reaches one of its limits",
+      "paths": [
+        "gateway/src/infrastructure/router-services.ts#RouterServices",
+        "gateway/src/application/task-router.ts#TaskRouter",
+        "topology/clients.json#max_calls"
+      ]
+    },
+    {
+      "id": "worker",
+      "zone": "sandbox",
+      "tag": "A SEALED WORKER",
+      "title": "Claude does the work",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Worker",
+              "lines": ["runs the", "agent"],
+              "profile": "worker"
+            },
+            {
+              "name": "Broker",
+              "lines": ["checks model", "and size"],
+              "holds": "the API key"
+            },
+            {
+              "name": "Claude",
+              "lines": ["answers", "the broker"]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "It answers once. The gateway checks that the answer has the form the tool promises."
+        }
+      ],
+      "stop": "the answer has another form",
+      "paths": [
+        "gateway/src/application/worker-session.ts#WorkerSession",
+        "gateway/src/infrastructure/worker-host.ts#WorkerHost",
+        "agents/memory.md",
+        "modules/broker"
+      ]
+    },
+    {
+      "id": "data",
+      "zone": "repository",
+      "tag": "THE DATA",
+      "title": "One process opens the database",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Module",
+              "lines": ["asks for one", "operation"],
+              "profile": "module"
+            },
+            {
+              "name": "Gateway",
+              "lines": ["checks the", "tables"]
+            },
+            {
+              "name": "Data",
+              "lines": ["runs its", "own SQL"],
+              "holds": "its login"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "A module says beforehand which tables it reads and writes."
+        }
+      ],
+      "stop": "it asks for a table it did not name",
+      "paths": [
+        "gateway/src/application/task-router.ts#TaskRouter",
+        "topology/catalog.json#writes_tables",
+        "data/src/infrastructure/sql-store.ts#SqlDataStore"
+      ]
+    },
+    {
+      "id": "answer",
+      "zone": "operator",
+      "tag": "THE ANSWER",
+      "title": "A result, or a named refusal",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "The gateway writes a line for the call, for each operation on the data and for the end of the task: who asked, what for and how it ended. No line keeps an input or an answer."
+        }
+      ],
+      "paths": [
+        "gateway/src/infrastructure/stdout-audit-log.ts#JsonLinesAuditLog",
+        "gateway/src/domain/ports.ts#AuditEntry"
+      ]
+    }
+  ],
+  "footer": "This path is separate from the loop that builds a feature."
+}

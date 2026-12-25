@@ -1,10 +1,10 @@
 {
   "title": "What architect-os builds of each practice",
-  "subtitle": "A square is one brick of ours that cites the practice. A practice is covered when no brick is a gap, partial when one is. This comes from the bricks, not from a single run.",
+  "subtitle": "A square is one brick of ours that cites the practice. A practice is covered when no brick is a gap, partial when one is. A gap has its number on the roadmap. This comes from the bricks, not from a single run.",
   "desc": "One card per practice of Anthropic's AI-native SDLC playbook, entry points first, then by how many required steps come before it, then the practices no dependency graph draws. Each card names what the playbook requires before the practice and what only helps it, each with the number of its card; then a square per brick that cites the practice, how many are ready, and each gap with the title of its brick: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.",
   "figure": { "number": 3, "page": "p. 9" },
   "outside": "In no dependency graph of the playbook",
-  "beyond": "bricks cite no practice of the playbook: they are beyond it, and the catalogue, docs/catalogue.md, draws them",
+  "beyond": "bricks answer no practice of the playbook. The catalogue, docs/catalogue.md, draws them",
   "practices": [
     { "id": "capture-intent", "name": "Capture intent", "pages": "p. 11-13", "entry": true },
     { "id": "claude-md", "name": "CLAUDE.md", "pages": "p. 23-24", "entry": true },

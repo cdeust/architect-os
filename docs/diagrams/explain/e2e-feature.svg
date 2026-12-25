@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2776" width="720" height="2776" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2751" width="720" height="2751" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -17,18 +17,18 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="2776" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="2751" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · EXPLAINER E1</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">One feature,</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">nine commands</text>
 <path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">How does a feature reach GitHub?</text>
-<rect x="39" y="274" width="38" height="2000" rx="19" fill="#e2ded7"/>
-<!-- the first card stands at 288, the cards are 523, 441, 375, 497, 400 tall, the view 2776 -->
+<rect x="39" y="274" width="38" height="1975" rx="19" fill="#e2ded7"/>
+<!-- the first card stands at 288, the cards are 523, 441, 375, 472, 400 tall, the view 2751 -->
 <g transform="translate(0 288)">
-<desc>plugins/architect-os/lib/deliver.mjs</desc>
-<g id="card-ask" role="group" aria-label="1. Spec writes, you answer. request. fixes the target, its rules and the Spec version. plan-start. Spec drafts, then asks you. plan-resume. takes your answers back. Spec. drafts, then. hands over. Host. writes files,. keeps the key. pages. receipts. The host verifies each paged Spec write, whole, by its digest.. Stops if the target or a skill changed meanwhile.">
+<desc>plugins/architect-os/lib/deliver.mjs#handleRequest plugins/architect-os/lib/deliver.mjs#handlePlanSpec</desc>
+<g id="card-ask" role="group" aria-label="1. Spec writes, you answer. request. fixes the target, its rules and the Spec version. plan-start. Spec drafts, then asks you. plan-resume. takes your answers back. Spec. drafts, then. hands over. Host. writes files,. calls Claude. pages. receipts. The host checks, by its digest, that each file Spec writes arrived complete.. Stops if the target or a skill changed meanwhile.">
 <rect x="125" y="7" width="574" height="523" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="523" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
@@ -57,15 +57,15 @@ label = 19 mono
 <rect x="524" y="261" width="148" height="112" rx="16" fill="#ffffff" stroke="#a53e00" stroke-width="2"/>
 <text x="598" y="301" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Host</text>
 <text x="598" y="331" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes files,</text>
-<text x="598" y="355" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">keeps the key</text>
+<text x="598" y="355" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">calls Claude</text>
 <path d="M302 297L514 297" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M505 288L516 297L505 306" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="409" y="283" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">pages</text>
+<text x="409" y="281" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">pages</text>
 <path d="M516 337L304 337" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M313 328L302 337L313 346" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="367" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">receipts</text>
-<text x="146" y="410" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host verifies each paged Spec write, whole, by its</text>
-<text x="146" y="436" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">digest.</text>
+<text x="146" y="410" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks, by its digest, that each file Spec</text>
+<text x="146" y="436" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">writes arrived complete.</text>
 <rect x="146" y="465" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 475L175 475L182 482L182 492L175 499L165 499L158 492L158 482Z" fill="#845b00"/>
 <path d="M165 487L175 487" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -74,7 +74,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 841)">
-<desc>tools/plan/src</desc>
+<desc>tools/plan/src/application/summary.ts#renderPlanSummary tools/plan/src/application/summary.ts#planApprovalOf</desc>
 <g id="card-read" role="group" aria-label="2. A Plan in plain words. plan-summary. lays out the Plan, without a model. plan-approve. you type approve in a terminal. plan-materialize. writes the Step, starts nothing. Your approval holds the digest of the page you read and of its manifest.. Stops if one byte differs from what you read.">
 <rect x="125" y="7" width="574" height="441" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="441" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -109,7 +109,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1312)">
-<desc>tools/plan/src/admit-cli.ts</desc>
+<desc>tools/plan/src/main.ts#runAdmit packages/sandbox/src/step-admission-issuer.ts#seal</desc>
 <g id="card-admit" role="group" aria-label="3. The host lets the Step in. admit. checks the approval, then the proof, then seals. Plan. the page you. approved. admit. the only. issuer. Receipt. one Step,. one pass. Stops if plan.md is not the approved page.">
 <rect x="125" y="7" width="574" height="375" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="375" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -148,10 +148,10 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1717)">
-<desc>packages/sandbox/src/step-tool.ts packages/sandbox/src/pass-commit.ts packages/sandbox/profiles</desc>
-<g id="card-build" role="group" aria-label="4. Built, tested, then reviewed. run-step. starts the three rooms, three times at most. Builder. writes code,. never Git. one token. Checks. no model,. no network. no token. Reviewer. reads, never. writes. one token. The host replays each scenario a review cites, then commits the pass.. Stops if the third pass is refused too.">
-<rect x="125" y="7" width="574" height="497" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="497" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<desc>packages/sandbox/src/refusal-brief.ts#LAST_PASS packages/sandbox/src/pass-commit.ts#commitPass packages/sandbox/profiles</desc>
+<g id="card-build" role="group" aria-label="4. Built, tested, then reviewed. run-step. starts these rooms, three times at most. Builder. writes code,. never Git. one token. Checks. no model,. no network. no token. Reviewer. reads, never. writes. one token. The host replays each scenario a review cites, then commits the pass.. Stops if the last pass is refused too.">
+<rect x="125" y="7" width="574" height="472" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="472" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
 <text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">4</text>
 <path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -161,44 +161,43 @@ label = 19 mono
 <text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">&gt; run-step</text>
 <path d="M273 116L309 116" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M300 107L311 116L300 125" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="323" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">starts the three rooms, three times at</text>
-<text x="323" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">most</text>
-<rect x="146" y="181" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="152" y="187" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="220" y="221" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
-<text x="220" y="251" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
-<text x="220" y="275" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
-<rect x="159" y="294" width="122" height="36" rx="18" fill="#ffffff"/>
-<text x="220" y="319" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<rect x="335" y="181" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="341" y="187" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="409" y="221" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Checks</text>
-<text x="409" y="251" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
-<text x="409" y="275" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
-<rect x="348" y="294" width="122" height="36" rx="18" fill="#ffffff"/>
-<text x="409" y="319" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
-<path d="M302 264L325 264" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M316 255L327 264L316 273" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="524" y="181" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
-<rect x="530" y="187" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
-<text x="598" y="221" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
-<text x="598" y="251" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads, never</text>
-<text x="598" y="275" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes</text>
-<rect x="537" y="294" width="122" height="36" rx="18" fill="#ffffff"/>
-<text x="598" y="319" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
-<path d="M491 264L514 264" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M505 255L516 264L505 273" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="146" y="384" data-type-role="brick-text" font-size="20" fill="#4b4038">The host replays each scenario a review cites, then</text>
-<text x="146" y="410" data-type-role="brick-text" font-size="20" fill="#4b4038">commits the pass.</text>
-<rect x="146" y="439" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 449L175 449L182 456L182 466L175 473L165 473L158 466L158 456Z" fill="#845b00"/>
-<path d="M165 461L175 461" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="468" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="468" data-type-role="brick-text" font-size="20" fill="#4b4038">the third pass is refused too</text>
+<text x="323" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">starts these rooms, three times at most</text>
+<rect x="146" y="156" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="152" y="162" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="220" y="196" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
+<text x="220" y="226" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes code,</text>
+<text x="220" y="250" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">never Git</text>
+<rect x="159" y="269" width="122" height="36" rx="18" fill="#ffffff"/>
+<text x="220" y="294" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<rect x="335" y="156" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="341" y="162" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="409" y="196" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Checks</text>
+<text x="409" y="226" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no model,</text>
+<text x="409" y="250" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">no network</text>
+<rect x="348" y="269" width="122" height="36" rx="18" fill="#ffffff"/>
+<text x="409" y="294" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">no token</text>
+<path d="M302 239L325 239" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M316 230L327 239L316 248" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="156" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
+<rect x="530" y="162" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
+<text x="598" y="196" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Reviewer</text>
+<text x="598" y="226" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">reads, never</text>
+<text x="598" y="250" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">writes</text>
+<rect x="537" y="269" width="122" height="36" rx="18" fill="#ffffff"/>
+<text x="598" y="294" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">one token</text>
+<path d="M491 239L514 239" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M505 230L516 239L505 248" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="146" y="359" data-type-role="brick-text" font-size="20" fill="#4b4038">The host replays each scenario a review cites, then</text>
+<text x="146" y="385" data-type-role="brick-text" font-size="20" fill="#4b4038">commits the pass.</text>
+<rect x="146" y="414" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 424L175 424L182 431L182 441L175 448L165 448L158 441L158 431Z" fill="#845b00"/>
+<path d="M165 436L175 436" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="443" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="443" data-type-role="brick-text" font-size="20" fill="#4b4038">the last pass is refused too</text>
 </g>
 </g>
-<g transform="translate(0 2244)">
-<desc>tools/deliver/src</desc>
+<g transform="translate(0 2219)">
+<desc>tools/deliver/src/application/deliver.ts#deliver tools/deliver/src/application/deliver.ts#openPullRequest</desc>
 <g id="card-deliver" role="group" aria-label="5. Proven again, then proposed. deliver. opens the pull request, never merges it. recheck. the pass. gate. and CI. push. the branch. PR. open. you. read it. Each remote write is recorded before it is made, so a cut run resumes or refuses.. Stops if the pass, the gate or the CI refuses.">
 <rect x="125" y="7" width="574" height="400" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="400" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
@@ -246,16 +245,16 @@ label = 19 mono
 <text x="275.3" y="371" data-type-role="brick-text" font-size="20" fill="#4b4038">the pass, the gate or the CI refuses</text>
 </g>
 </g>
-<rect x="32" y="2675" width="26" height="21" rx="5" fill="#dee4dd" stroke="#006a66" stroke-width="2"/>
-<rect x="36" y="2679" width="18" height="13" rx="2" fill="#dee4dd" stroke="#006a66" stroke-width="1"/>
-<text x="68" y="2692" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">sealed room</text>
-<text x="199.8" y="2692" data-type-role="brick-text" font-size="20" fill="#61554e">a session under a sandbox profile</text>
-<text x="32" y="2730" data-type-role="brick-text" font-size="20" fill="#61554e">Each command is a case of the plugin&apos;s deliver.mjs, in this order.</text>
+<rect x="32" y="2650" width="26" height="21" rx="5" fill="#dee4dd" stroke="#006a66" stroke-width="2"/>
+<rect x="36" y="2654" width="18" height="13" rx="2" fill="#dee4dd" stroke="#006a66" stroke-width="1"/>
+<text x="68" y="2667" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">sealed room</text>
+<text x="199.8" y="2667" data-type-role="brick-text" font-size="20" fill="#61554e">a program or a session under a sandbox profile</text>
+<text x="32" y="2705" data-type-role="brick-text" font-size="20" fill="#61554e">Each command is a case of the plugin&apos;s deliver.mjs, in this order.</text>
 <g class="motion">
-<g transform="translate(0 288)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 297L524 297" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 1312)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 237L524 237" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 1717)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 264L524 264" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 2244)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 177L622 177" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M58 332V332H122H58V885H122H58V1356H122H58V1761H122H58V2288H122H58" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<g transform="translate(0 288)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 297L516 297" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 1312)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 237L327 237" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 237L516 237" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 1717)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 239L327 239" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 239L516 239" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 2219)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 177L622 177" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 332V332H122H103V885H122H103V1356H122H103V1761H122H103V2263H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

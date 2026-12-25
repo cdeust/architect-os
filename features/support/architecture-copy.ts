@@ -6,8 +6,10 @@ import {
   type Sources,
 } from './architecture-image.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
+import { renamedRows } from './roadmap-rows.js';
 import type { ArchitectWorld } from './world.js';
 import { stored } from './stored.js';
+import { readFacts } from './view-facts.js';
 
 // The copy of the files of the views that the scenarios of features/arch/architecture-diagram.feature,
 // overview-diagram.feature and explanation-diagrams.feature change: what a step file reads of it, the views it gives,
@@ -19,6 +21,7 @@ export interface Copy {
   frame: Json;
   bricks: Map<string, unknown>;
   overview: Json;
+  facts: Json;
   explanations: Map<string, unknown>;
   roadmap: RoadmapRow[];
   kindOf: Sources['kindOf'];
@@ -36,6 +39,7 @@ export function copyOf(sources: Sources | Copy, svgs: Map<string, string>): Copy
     frame: structuredClone(sources.frame) as Json,
     bricks: new Map([...sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
     overview: structuredClone(sources.overview) as Json,
+    facts: structuredClone(sources.facts) as Json,
     explanations: new Map([...sources.explanations].map(([name, value]) => [name, structuredClone(value)])),
     roadmap: sources.roadmap.map((row) => ({ ...row })),
     kindOf: sources.kindOf,
@@ -66,6 +70,8 @@ export function card(c: Copy, e: string, id: string): Json {
   return found;
 }
 
+export const fact = (c: Copy, name: string) => c.facts[name] as Json;
+
 /** The part of a card of an explanation, by its place in the card. */
 export const part = (c: Copy, e: string, id: string, at = 0) => (card(c, e, id)['parts'] as Json[])[at]!;
 export const rowsOf = (p: Json) => p['rows'] as Json[];
@@ -78,6 +84,12 @@ export function rewrite(c: Copy, path: string, change: (text: string) => string)
 }
 export const FX_CHECKER = 'packages/sandbox/profiles/fx-checker.json';
 export const FX_RULESET = 'ci/fx-ruleset.json';
+export const FX_GATE = 'ci/fx-gate.yml';
+export const FX_KIT = 'packages/fx-kit/src/kit.ts';
+export const FX_MODELS = 'ci/fx-models.json';
+export const FX_PIN = 'ci/fx-pin.json';
+export const FX_NIGHTLY = '.github/workflows/fx-nightly.yml';
+export const FX_OTHER = '.github/workflows/fx-other.yml';
 export const profileOf = (domains: string[], key?: string) =>
   JSON.stringify({
     srt: { network: { allowedDomains: domains } },
@@ -109,6 +121,7 @@ export function markReady(c: Copy, id: string): void {
   delete b['gap'];
   delete b['roadmap'];
   delete b['reason'];
+  c.roadmap = renamedRows(c.roadmap, [...c.bricks.values()]);
 }
 
 /** The roadmap rows that the brick alone named leave with its mark. */
@@ -124,7 +137,7 @@ export function dropRows(c: Copy, b: Json, id: string): void {
 }
 
 export const LONG =
-  'A sentence long enough to pass the room of four lines of a slot, written again and again. ';
+  'A sentence long enough to pass the room of the lines of a slot, written again and again. ';
 export const TOKEN = ['gh', 'p_', 'A'.repeat(24)].join('');
 
 export const NEW_BRICK = {
@@ -137,6 +150,9 @@ export const NEW_BRICK = {
   reason: 'a scenario adds it.',
 };
 
+/** A letter for a place: a text of a view types no number (journal §447). */
+export const letter = (place: number) => String.fromCharCode(97 + place);
+
 /** A ready brick at a slot of a card: it draws a square on the overview, where a brick marked n/a draws none. */
 export const readyBrick =
   (anchor: string, slot: number, name: string) =>
@@ -144,16 +160,26 @@ export const readyBrick =
     void c.bricks.set(`${name}.json`, {
       anchor,
       slot,
-      title: `The ready brick ${name}`,
+      title: `The ready brick ${letter(slot)} of ${anchor}`,
       status: 'ready',
       text: 'A ready brick in a free slot.',
       practice: { name: 'Hooks', pages: 'p. 40-43' },
       evidence: [MODEL_EVIDENCE],
     });
 
-/** The brick files of the copy, by id. */
-export const brickFiles = (c: Copy) =>
-  [...c.bricks].map(([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const);
+/**
+ * The brick files of the copy, by id, each {fact} of their texts written as facts.json of the copy reads it. What is wrong
+ * with a text is for the views to refuse.
+ */
+export function brickFiles(c: Copy): (readonly [string, Json])[] {
+  const facts = readFacts(c.facts, c, []);
+  const written = (_: string, text: unknown) =>
+    typeof text === 'string' ? facts.write(text, () => undefined) : text;
+  return [...c.bricks].map(
+    ([name, value]) =>
+      [name.replace(/\.json$/, ''), JSON.parse(JSON.stringify(value), written) as Json] as const,
+  );
+}
 
 /** The word of the mark, computed here from the brick file: its status, or gap and its ids. */
 export const wordOf = (b: Json) =>

@@ -14,6 +14,7 @@ import {
 } from '../support/diagram-model.js';
 import { loadPlaybook } from '../support/playbook-file.js';
 import { playbookView } from '../support/playbook-image.js';
+import { renamedRows } from '../support/roadmap-rows.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The scenarios of features/arch/diagram-model.feature: the synthetic model of the views (journal §227) loads through
@@ -69,7 +70,10 @@ function brick(c: ModelCopy, id: string): Json {
   return value as Json;
 }
 
-/** A brick turned ready, as a pull request that builds it does: its rows leave the roadmap when no other brick holds them. */
+/**
+ * A brick turned ready, as a pull request that builds it does: a row leaves the roadmap when no other brick holds it, and
+ * a gap row that stays takes the name of a brick that does.
+ */
 function ready(c: ModelCopy, id: string): void {
   const b = brick(c, id);
   for (const key of ['gap', 'roadmap', 'reason']) delete b[key];
@@ -82,12 +86,10 @@ function dropOrphanRows(c: ModelCopy): void {
   const bricks = [...c.files.bricks.values()] as Json[];
   const held = (key: 'gap' | 'roadmap', value: string) =>
     bricks.some((b) => Array.isArray(b[key]) && (b[key] as string[]).includes(value));
-  c.files = {
-    ...c.files,
-    roadmap: c.files.roadmap.filter((row) =>
-      row.mark === 'gap' ? held('gap', row.id) : held('roadmap', row.label),
-    ),
-  };
+  const kept = c.files.roadmap.filter((row) =>
+    row.mark === 'gap' ? held('gap', row.id) : held('roadmap', row.label),
+  );
+  c.files = { ...c.files, roadmap: renamedRows(kept, bricks) };
 }
 
 function manifestFiles(c: ModelCopy): Json {

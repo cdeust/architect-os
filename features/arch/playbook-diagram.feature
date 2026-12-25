@@ -11,7 +11,8 @@ Feature: the view of the playbook says, card by card, what the standard links an
   Status has one source. playbook.json holds the practices, their pages and flags and the edges, and no status: a status
   or a coverage typed in it is an unknown key. The coverage of each practice is computed from the bricks that cite it:
   covered when no brick is a gap (some may be next), partial when one is, not applicable when every brick is n/a; an
-  n/a brick is left out of the ready count. Each gap is said by its id and the title of its brick. A practice no brick
+  n/a brick is left out of the ready count. A covered practice whose bricks are not all built says how many are, in the
+  words over its name. Each gap is said by its id and the title of its brick. A practice no brick
   cites is refused rather than drawn in a colour. A brick of no practice (none) has no card: the footnote counts them.
 
   Each practice is one block of the image, written from its own top; the line before it alone says where it stands. A
@@ -125,16 +126,16 @@ Feature: the view of the playbook says, card by card, what the standard links an
   Rule: the coverage of a practice is computed from its bricks, and nothing else
 
     Scenario Outline: bricks marked <marks> make a practice <coverage>
-      Then bricks marked "<marks>" give the coverage "<coverage>", the count "<count>", and the gaps "<gaps>"
+      Then bricks marked "<marks>" give the coverage "<coverage>", the tag "<tag>", the count "<count>", and the gaps "<gaps>"
 
       Examples:
-        | marks                       | coverage       | count                | gaps     |
-        | ready, ready                | covered        | 2 of 2 ready         | -        |
-        | ready, next                 | covered        | 1 of 2 ready · 1 next | -       |
-        | ready, n/a                  | covered        | 1 of 1 ready · 1 n/a | -        |
-        | next, gap Z-2, gap Z-11 Z-2 | partial        | 0 of 3 ready · 1 next | Z-2 Z-11 |
-        | gap Z-6, n/a                | partial        | 0 of 1 ready · 1 n/a | Z-6      |
-        | n/a, n/a                    | not applicable | 2 n/a                | -        |
+        | marks                       | coverage       | tag                    | count                 | gaps     |
+        | ready, ready                | covered        | COVERED                | 2 of 2 ready          | -        |
+        | ready, next                 | covered        | COVERED · 1 OF 2 READY | 1 of 2 ready · 1 next | -        |
+        | ready, n/a                  | covered        | COVERED                | 1 of 1 ready · 1 n/a  | -        |
+        | next, gap Z-2, gap Z-11 Z-2 | partial        | PARTIAL                | 0 of 3 ready · 1 next | Z-2 Z-11 |
+        | gap Z-6, n/a                | partial        | PARTIAL                | 0 of 1 ready · 1 n/a  | Z-6      |
+        | n/a, n/a                    | not applicable | N/A                    | 2 n/a                 | -        |
 
     Scenario: a practice no brick cites has no coverage at all
       Then no bricks give no coverage at all
@@ -243,8 +244,13 @@ Feature: the view of the playbook says, card by card, what the standard links an
       Given the files of the playbook view of the synthetic model
       When the block of "requirements-design" in the committed playbook view is drawn covered
       Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is drawn covered, and its bricks make it partial"
-      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design says COVERED, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design says COVERED, and its bricks give PARTIAL"
       And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is washed #dce6dc, and its bricks make it partial"
+
+    Scenario: a covered practice with a brick still to build says so over its name, or is refused
+      Given the files of the playbook view of the synthetic model
+      When the card of "claude-md" in the committed playbook view says "COVERED" for "COVERED · 0 OF 1 READY"
+      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: CLAUDE.md says COVERED, and its bricks give COVERED · 0 OF 1 READY"
 
     Scenario: a view without the block of a practice is refused
       Given the files of the playbook view of the synthetic model

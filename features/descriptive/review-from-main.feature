@@ -59,10 +59,11 @@ Feature: the Claude reviews run from the files of the default branch
     Then a drawing of the credentials with <change> is refused
 
     Examples:
-      | change                  |
-      | one job fewer           |
-      | the count of before     |
-      | a file it does not name |
+      | change                           |
+      | one job fewer                    |
+      | a count typed by hand            |
+      | a file it does not name          |
+      | a job that holds no subscription |
 
   Scenario: only the named jobs may ask for an identity token
     An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for

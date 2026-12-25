@@ -1,0 +1,54 @@
+{
+  "tries": {
+    "read": "constant",
+    "file": "packages/fx-kit/src/kit.ts",
+    "symbol": "LAST_TRY",
+    "less": 1,
+    "as": "times"
+  },
+  "stages": {
+    "read": "json",
+    "file": "ci/fx-models.json",
+    "at": "stages",
+    "as": "word"
+  },
+  "writer": {
+    "read": "json",
+    "file": "ci/fx-models.json",
+    "at": "writer",
+    "as": "model"
+  },
+  "commands": {
+    "read": "cases",
+    "file": "plugins/fx/lib/commands.mjs",
+    "as": "digits"
+  },
+  "readers": {
+    "read": "jobs",
+    "secret": "CLAUDE_CODE_OAUTH_TOKEN",
+    "as": "Word"
+  },
+  "tables": {
+    "read": "files",
+    "folder": "rattle/tables",
+    "ending": ".tsv",
+    "as": "WORD"
+  },
+  "repairs": {
+    "read": "pinned",
+    "pin": "ci/fx-pin.json",
+    "at": "commit",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "file": "src/repair.ts",
+    "symbol": "REPAIRS",
+    "value": 2,
+    "as": "times",
+    "only": "a refused page"
+  },
+  "room": {
+    "read": "json",
+    "file": "ci/fx-models.json",
+    "at": "room",
+    "as": "GiB"
+  }
+}

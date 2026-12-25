@@ -27,6 +27,7 @@ import {
 import { gitMerge } from '../support/git-merge.js';
 import { cardsOf, isolationDefects } from '../support/isolation-reading.js';
 import { putAt } from '../support/json-path.js';
+import { isLoopback } from '../support/reach.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -35,6 +36,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // isolation-reading.ts reads it back against those files. The tripwire reads the sentences of the other views, which are
 // written by hand. The text of the file under test is the one the step "the text of the committed file" stores under
 // `sourceText`.
+
+const LISTS_OF_PATHS = ['allowWrite', 'allowRead', 'denyRead', 'denyWrite'] as const;
 
 type ListName = 'writes' | 'closes' | 'reads' | 'denied reads' | 'reaches';
 
@@ -142,6 +145,16 @@ Then('the view of the profiles, read back, is refused for exactly', function (ta
 
 Then('the view they give says what each profile file gives', function () {
   assert.deepEqual(isolationDefects(made(this), templates(this)), []);
+});
+
+Then('the paths and hosts the words leave out are {string}', function (left: string) {
+  const given = (words(this) as { words: Record<string, string> }).words;
+  const held = PROFILES.flatMap((name) => {
+    const { filesystem, network } = templates(this)[name].srt;
+    const hosts = network.allowedDomains.filter((domain) => !isLoopback(domain));
+    return [...LISTS_OF_PATHS.flatMap((list) => filesystem[list] ?? []), ...hosts];
+  });
+  assert.equal([...new Set(held)].filter((value) => !Object.hasOwn(given, value)).join(', '), left);
 });
 
 Then(

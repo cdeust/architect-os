@@ -41,6 +41,7 @@ import {
 import { PAPER, PAPER_LOOK } from './paper-kit.js';
 import {
   COVERAGE_LOOK,
+  coverageTag,
   LINK_WORD,
   NOTHING,
   bricksOf,
@@ -162,7 +163,7 @@ function practiceBlock(
   const look = COVERAGE_LOOK[c.coverage];
   const pieces = [links(playbook, p), squares(own, c), gaps(own, c, wrap)];
   const height = BODY + heightOf(pieces) + 18;
-  const said = { tag: look.word, title: p.name, stop: '' };
+  const said = { tag: coverageTag(c), title: p.name, stop: '' };
   const card = cardLines(0, cardNumbers(playbook).get(p.id)!, said, {
     height,
     ink: look.ink,

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import {
   type Copy,
   FX_CHECKER,
+  FX_GATE,
+  FX_KIT,
+  FX_MODELS,
+  FX_NIGHTLY,
+  FX_OTHER,
+  FX_PIN,
   FX_RULESET,
   type Json,
   LONG,
@@ -10,6 +16,7 @@ import {
   brick,
   card,
   explanation,
+  fact,
   nodesOf,
   part,
   profileOf,
@@ -17,10 +24,23 @@ import {
   rowsOf,
 } from './architecture-copy.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from './architecture-files.js';
+import { MODEL_EVIDENCE } from './diagram-model.js';
 
 // Broken copies.
 
 const overviewCard = (c: Copy, i: number) => (c.overview['cards'] as Json[])[i]!;
+
+/** The job of main in the gate of the model takes the change too, each in its folder, and starts `command`. */
+const takesBoth = (c: Copy, command: string) =>
+  rewrite(c, FX_GATE, (text) =>
+    text.replace(
+      / {6}- name: Take the files of main\n(.*\n)(.*\n)(.*\n)/,
+      (_, uses: string, inputs: string, ref: string) =>
+        `      - name: Take the change\n${uses}${inputs}          path: judged\n` +
+        `      - name: Take the files of main\n${uses}${inputs}${ref}          path: judge\n` +
+        `      - run: ${command}\n`,
+    ),
+  );
 
 export const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
@@ -29,6 +49,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'a ready brick that names no scenario': (c) => void delete brick(c, 'fx-ship-core')['evidence'],
   'a ready brick whose scenario the tree does not hold': (c) =>
     void (brick(c, 'fx-ship-core')['evidence'] = ['features/arch/absent.feature']),
+  'a ready brick whose scenario file holds no scenario': (c) =>
+    rewrite(c, MODEL_EVIDENCE, () => 'Feature: shown\n  # Scenario: it was shown\n'),
   'a ready brick whose only proof is a pull request': (c) =>
     void (brick(c, 'fx-ship-core')['evidence'] = ['https://github.com/cdeust/architect-os/pull/1']),
   'a ready brick that also names a roadmap row': (c) =>
@@ -38,6 +60,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-approve-next')['roadmap'] = ['A row the roadmap lacks']),
   'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-approve-next.json'),
   'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-learn-gap.json'),
+  'a gap row of the roadmap named otherwise than its brick': (c) =>
+    void (c.roadmap.find((row) => row.id === 'Z-1')!.label = 'A sample gap'),
   'a gap brick whose id is no gap row': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-99']),
   'an n/a brick without its reason': (c) => void delete brick(c, 'fx-check-na')['reason'],
   'a brick without its practice': (c) => void delete brick(c, 'fx-ship-core')['practice'],
@@ -219,6 +243,117 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = [LONG.trim()]),
   'an explanation title of three lines': (c) =>
     void (explanation(c, 'walk')['title'] = ['one', 'two', 'three']),
+  // facts.json, and what the generator reads of the code, the workflows and the proved programs (journal §447).
+  'a count typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs twice.'),
+  'a count in words past twenty': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review reads thirty files.'),
+  'a count written against its unit': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review has a 2-hour limit.'),
+  'a size written against its unit': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review holds 16GiB.'),
+  'a count that is the whole text of a card': (c) => void (part(c, 'merge', 'review')['text'] = '16'),
+  'a count typed into a brick': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
+  'a version typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs on 0.16.0.'),
+  'a card text that names a fact the file does not hold': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'It runs {absent} times.'),
+  'a fact whose constant the code no longer holds': (c) =>
+    rewrite(c, FX_KIT, (text) => text.replace('LAST_TRY', 'LAST_ROUND')),
+  'a fact read in a way the reader does not know': (c) => void (fact(c, 'tries')['read'] = 'typed'),
+  'a fact that does not say its file': (c) => void delete fact(c, 'tries')['file'],
+  'a fact with a value typed beside its place': (c) => void (fact(c, 'tries')['value'] = 2),
+  'a fact written in a form the list does not hold': (c) => void (fact(c, 'tries')['as'] = 'roman'),
+  'a model the view cannot name': (c) =>
+    rewrite(c, FX_MODELS, (text) => text.replace('claude-opus-5-5', 'opus')),
+  'a fact of another repository whose pin moved': (c) =>
+    rewrite(c, FX_PIN, (text) => text.replace('0123', '3210')),
+  'the facts that are no object': (c) => void (c.facts = [] as unknown as Json),
+  'a card that names no symbol': (c) =>
+    void (card(c, 'walk', 'build')['paths'] = ['packages/fx-kit/src/kit.ts']),
+  'a card whose symbol the code no longer declares': (c) =>
+    rewrite(c, FX_KIT, (text) => text.replace('function buildKit() {}', 'const calls = [buildKit()];')),
+  'what a job holds typed on its row': (c) =>
+    void (rowsOf(part(c, 'nightly', 'holds', 1))[0]!['holds'] = 'nothing'),
+  'a job that reads a secret the reader has no word for': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) => text.replace('- run: sign', '- run: sign ${{ secrets.NEW_KEY }}')),
+  'a job that gains the credential of a card that shows every job': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', '- run: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}'),
+    ),
+  'a job without the credential on a card that shows every job': (c) =>
+    void rowsOf(part(c, 'nightly', 'holds')).push(
+      structuredClone(rowsOf(part(c, 'nightly', 'holds', 1))[1]!),
+    ),
+  'a schedule the reader cannot say': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) => text.replace('17 3 * * *', '17 3 1 * *')),
+  'a schedule of a second time': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text.replace("    - cron: '17 3 * * *'\n", (at) => `${at}    - cron: 5 9 * * *\n`),
+    ),
+  'a workflow that starts to run on a schedule': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', "schedule:\n    - cron: '5 1 * * 1'")),
+  'a workflow that starts to run on a schedule written without quotes': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('workflow_call:', 'schedule:\n    # each week\n    - cron: 5 1 * * 1'),
+    ),
+  'a workflow that starts to run on a schedule written on one line': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', 'schedule: [{ cron: "5 1 * * 1" }]')),
+  'a size that is no whole number of GiB': (c) =>
+    rewrite(c, FX_MODELS, (text) => text.replace('2147483648', '2147483647')),
+  'a fact that holds in one place, in a sentence that does not name it': (c) =>
+    void (part(c, 'nightly', 'facts')['text'] = 'It repairs a refused page. It does so {repairs} at most.'),
+  'a job of a workflow that a card of its files leaves out': (c) =>
+    rewrite(c, FX_GATE, (text) => `${text}  gate-extra:\n    steps:\n      - run: play\n`),
+  'a job of a workflow it calls that a card of its files leaves out': (c) =>
+    rewrite(c, FX_GATE, (text) => `${text}  report:\n    uses: ./.github/workflows/fx-other.yml\n`),
+  'a job that starts to run the files of main': (c) =>
+    rewrite(c, FX_GATE, (text) =>
+      text.replace(
+        /(gate-linux:\n    steps:\n      - uses: \S+\n)/,
+        '$1        with:\n          ref: ${{ job.workflow_sha }}\n',
+      ),
+    ),
+  'a job that starts to run the files of the change': (c) =>
+    rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
+  'a job of main that also takes the change, and starts a script of it': (c) =>
+    takesBoth(c, 'python3 -I judged/play.py'),
+  'a job of main that also takes the change, and starts a command after its script': (c) =>
+    takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
+  'a job of main that also takes the change, and goes into its folder': (c) =>
+    takesBoth(c, '|\n          cd judged\n          npm test'),
+  'a job of main that also takes the change, and works in its folder': (c) =>
+    takesBoth(c, 'npm test\n        working-directory: judged'),
+  'a job that takes a commit the reader cannot say': (c) =>
+    rewrite(c, FX_GATE, (text) => text.replace('${{ job.workflow_sha }}', 'v1')),
+  'rows of jobs that hold a word': (c) =>
+    void (rowsOf(part(c, 'nightly', 'judges'))[0] = { from: 'a person', to: 'judges it' }),
+  'the checks of a workflow that gives none of them': (c) =>
+    rewrite(c, FX_RULESET, (text) => text.replaceAll('gate-', 'review-')),
+  'a text true while a brick is owed, once it owes nothing': (c) =>
+    void (brick(c, 'fx-approve-core')['text'] = 'A ready brick.'),
+  'a text true while a brick is owed, of no brick': (c) =>
+    void (part(c, 'nightly', 'judges', 3)['while'] = 'fx-absent'),
+  'a proved program that prints no table': (c) =>
+    void (rowsOf(part(c, 'nightly', 'clock', 1))[0]!['program'] = 'fx_absent'),
+  'a proved program that no row shows': (c) => {
+    const list = c.listFiles;
+    c.listFiles = (path) => [
+      ...list(path),
+      ...(path === 'rattle/tables' ? ['rattle/tables/fx_new.tsv'] : []),
+    ];
+  },
+  'a proved program that two rows show': (c) => {
+    const rows = rowsOf(part(c, 'nightly', 'clock', 1));
+    rows.push({ ...rows[0]! });
+  },
+  'a workflow of the other ending GitHub reads, that starts to run on a schedule': (c) => {
+    const [list, read] = [c.listFiles, c.readText];
+    const other = FX_OTHER.replace('.yml', '-too.yaml');
+    c.listFiles = (path) => [...list(path), ...(path === '.github/workflows' ? [other] : [])];
+    c.readText = (path) => (path === other ? "on:\n  schedule:\n    - cron: '5 1 * * 1'\n" : read(path));
+  },
   // The files of the tree the views read, and the room of the drawing.
   'the shapes of a credential unreadable': (c) => {
     const read = c.readText;

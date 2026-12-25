@@ -1,6 +1,5 @@
 import {
   AXIS,
-  CARD,
   IN,
   IN_W,
   LEFT,
@@ -28,8 +27,10 @@ import {
   type Zone,
 } from './explanation-file.js';
 import { figureDefects } from './figure-check.js';
+import { dot, downTheCards } from './motion-kit.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
+import { HELD_MEANS } from './workflow-jobs.js';
 
 // docs/diagrams/explain/<id>.svg: one question about how architect-os works, answered by a few cards on the model the
 // founder approved (journals §409 and §410): 720 units wide for a phone, one claim per card, its mechanism drawn under
@@ -56,8 +57,8 @@ const LEAD = 28;
 interface Laid {
   height: number;
   draw(y: number, pen: Pen): void;
-  /** The way a pulse follows along the part, from the top it is given. */
-  pulse?: (y: number) => string;
+  /** The legs of the way a pulse follows along the part, one after the other, from the top it is given. */
+  pulse?: (y: number) => string[];
 }
 
 /** Wraps a text for its room, or says by name that one of its words does not fit. */
@@ -69,6 +70,8 @@ const NODE = { w: 148, h: 166, bare: 112 };
 function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): Laid {
   const between = (IN_W - p.nodes.length * NODE.w) / (p.nodes.length - 1);
   const left = (i: number) => IN + i * (NODE.w + between);
+  /** From one end to the other of the arrow that leads to the holder `i`. */
+  const gap = (i: number) => [left(i) - between + 8, left(i) - 8] as const;
   const h = p.nodes.some((n) => n.holds !== '') ? NODE.h : NODE.bare;
   const [out, back] = p.back === '' ? [h / 2, 0] : [h / 2 - 20, h / 2 + 20];
   return {
@@ -90,9 +93,9 @@ function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): La
           pen(text(mid, y + 138, 'legend', n.holds, ink, 'middle'));
         }
         if (i === 0) return;
-        const [from, to] = [x - between + 8, x - 8];
+        const [from, to] = gap(i);
         pen(...arrow(from, to, y + out, look.ink));
-        if (p.go !== '') pen(text((from + to) / 2, y + out - 14, 'legend', p.go, look.ink, 'middle'));
+        if (p.go !== '') pen(text((from + to) / 2, y + out - 16, 'legend', p.go, look.ink, 'middle'));
         if (p.back !== '')
           pen(
             ...arrow(to, from, y + back, look.ink),
@@ -100,7 +103,8 @@ function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): La
           );
       });
     },
-    pulse: (y) => through([left(0) + NODE.w, y + out], [left(p.nodes.length - 1), y + out]),
+    // Along each arrow in turn, never across a holder, whose words it would hide.
+    pulse: (y) => p.nodes.slice(1).map((_, i) => through([gap(i + 1)[0], y + out], [gap(i + 1)[1], y + out])),
   };
 }
 
@@ -110,6 +114,8 @@ const FROM_ROLE: Record<Row['kind'], PaperRole> = {
   job: 'badge',
   script: 'badge',
   profile: 'badge',
+  schedule: 'badge',
+  program: 'badge',
 };
 /** A command is typed at the plugin, a script at npm: the row shows what the operator writes. */
 const written = (r: Row) =>
@@ -118,14 +124,20 @@ const written = (r: Row) =>
 function rows(p: Extract<Part, { kind: 'rows' }>, look: (typeof LOOK)[Zone], wrap: Wrap): Laid {
   const column = Math.ceil(Math.max(...p.rows.map((r) => width(written(r), FROM_ROLE[r.kind]))));
   const to = IN + column + 62;
-  const laid = p.rows.map((r) => {
-    const holds = r.holds === '' ? 0 : width(r.holds, 'legend') + 28;
-    // The pill of what a row holds comes down to its second line, so both keep clear of it.
-    const room = RIGHT - to - (holds === 0 ? 0 : holds + 12);
-    const lines = wrap(r.to, room, 'brick-text');
-    const under = r.under === '' ? [] : wrap(r.under, room, 'label');
-    return { r, holds, lines, under, height: 25 * (lines.length + under.length) + 15 };
-  });
+  const lay = (below: boolean) =>
+    p.rows.map((r) => {
+      const holds = r.holds === '' ? 0 : width(r.holds, 'legend') + 28;
+      // The pill of what a row holds comes down to its second line, so both keep clear of it.
+      const room = RIGHT - to - (holds === 0 || below ? 0 : holds + 12);
+      const lines = wrap(r.to, room, 'brick-text');
+      const under = r.under === '' ? [] : wrap(r.under, room, 'label');
+      const height = Math.max(25 * (lines.length + under.length), below && holds > 0 ? 58 : 0) + 15;
+      return { r, holds, lines, under, height };
+    });
+  // The pills go under the names, where they all fit, when one of them would squeeze its sentence past three lines.
+  const beside = lay(false);
+  const below = beside.some((l) => l.lines.length > 3) && beside.every((l) => l.holds <= column);
+  const laid = below ? lay(true) : beside;
   return {
     height: laid.reduce((sum, l) => sum + l.height, 0) - 8,
     draw(y, pen) {
@@ -136,8 +148,9 @@ function rows(p: Extract<Part, { kind: 'rows' }>, look: (typeof LOOK)[Zone], wra
         lines.forEach((l, i) => pen(text(to, at + 25 * i, 'brick-text', l, PAPER.title)));
         under.forEach((l, i) => pen(text(to, at + 25 * (lines.length + i), 'label', l, PAPER.quiet)));
         if (holds > 0) {
-          pen(box(RIGHT - holds, at - 22, holds, 31, 15, WHITE, { stroke: PAPER.hair }));
-          pen(text(RIGHT - holds / 2, at, 'legend', r.holds, look.ink, 'middle'));
+          const [x, down] = below ? [IN, 33] : [RIGHT - holds, 0];
+          pen(box(x, at - 22 + down, holds, 31, 15, WHITE, { stroke: PAPER.hair }));
+          pen(text(x + holds / 2, at + down, 'legend', r.holds, look.ink, 'middle'));
         }
         at += height;
       }
@@ -162,7 +175,7 @@ function track(p: Extract<Part, { kind: 'track' }>, look: (typeof LOOK)[Zone]): 
         if (x.under !== '') pen(text(at(i), y + 88, 'brick-text', x.under, PAPER.text, 'middle'));
       });
     },
-    pulse: (y) => through([at(0), y + 21], [at(last), y + 21]),
+    pulse: (y) => [through([at(0), y + 21], [at(last), y + 21])],
   };
 }
 
@@ -203,10 +216,10 @@ function required(checks: readonly string[], look: (typeof LOOK)[Zone]): Laid {
     draw(y, pen) {
       let x = IN;
       for (const check of checks) {
-        const w = width(check, 'badge') + 54;
-        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 22, y + 19, look.ink));
-        pen(text(x + 38, y + 25, 'badge', check, look.ink));
-        x += w + 12;
+        const w = width(check, 'badge') + 47;
+        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 20, y + 19, look.ink));
+        pen(text(x + 34, y + 25, 'badge', check, look.ink));
+        x += w + 10;
       }
     },
   };
@@ -235,7 +248,7 @@ function drawn(c: Card, number: number, wrap: Wrap) {
   const parts = c.parts.map((p) => laidOut(p, look, wrap));
   const inner = parts.reduce((sum, p) => sum + p.height + BETWEEN, 0);
   const height = HEAD + inner + (c.stop === '' ? 6 : 62);
-  const pulses: string[] = [];
+  const pulses: string[][] = [];
   const lines = cardLines(0, number, c, {
     height,
     ...look,
@@ -253,26 +266,57 @@ function drawn(c: Card, number: number, wrap: Wrap) {
   return { height, lines, pulses, label };
 }
 
-const loop = (attributes: string, dur: number) =>
-  `<animate ${attributes} calcMode="linear" dur="${dur}s" repeatCount="indefinite"/>`;
-
-/** The dot that goes down the axis and into each card, and one more along each flow and each track. */
-function motion(tops: readonly number[], pulses: readonly (readonly string[])[]): string[] {
-  const way = `M${AXIS} ${tops[0]! + 44}${tops.map((y) => `V${y + 44}H${CARD}H${AXIS}`).join('')}`;
-  const dot = (r: number, path: string, dur: number, times: string) =>
-    `<g><circle cx="0" cy="0" r="${r}" fill="${PAPER.accent}" stroke="${PAPER.sheet}" stroke-width="3" opacity="0">${loop(`attributeName="opacity" values="0;1;1;0" keyTimes="${times}"`, dur)}</circle><animateMotion path="${path}" calcMode="linear" dur="${dur}s" repeatCount="indefinite"/></g>`;
+/** The dot that goes down the cards and into each of them, and one more along each flow and each track. */
+function motion(tops: readonly number[], pulses: readonly (readonly (readonly string[])[])[]): string[] {
   return [
     '<g class="motion">',
     ...pulses.flatMap((ways, i) =>
       ways.length === 0
         ? []
         : [
-            `<g transform="translate(0 ${tops[i]})">${ways.map((w) => dot(7, w, 4, '0;0.15;0.85;1')).join('')}</g>`,
+            `<g transform="translate(0 ${tops[i]})">${ways.flatMap((way) => way.map((leg, k) => dot(7, leg, 4, 0.15, k, way.length))).join('')}</g>`,
           ],
     ),
-    dot(9, way, 4 * tops.length, '0;0.03;0.97;1'),
+    dot(9, downTheCards(tops[0]! + 44, tops), 4 * tops.length, 0.03),
     '</g>',
   ];
+}
+
+const SEALED_MEANS = 'a program or a session under a sandbox profile';
+
+/** What the jobs of an explanation hold, in words, each once: its legend says what each of them means. */
+function heldWords(e: Explanation): (keyof typeof HELD_MEANS)[] {
+  const rows = e.cards.flatMap((c) => c.parts.flatMap((p) => (p.kind === 'rows' ? p.rows : [])));
+  const held = new Set(rows.filter((r) => r.kind === 'job').flatMap((r) => r.holds.split(' + ')));
+  return (Object.keys(HELD_MEANS) as (keyof typeof HELD_MEANS)[]).filter((word) => held.has(word));
+}
+
+/** A word of the legend in its ink, and what it means `after` its end. */
+const signWords = (x: number, y: number, word: string, ink: string, after: number, means: string) => [
+  text(x, y, 'legend', word, ink),
+  text(x + width(word, 'legend') + after, y, 'brick-text', means, PAPER.quiet),
+];
+
+/** The signs of the cards that no word of theirs explains, one under the other: a sealed room, and what a job holds. */
+function legend(e: Explanation, top: number): { lines: string[]; height: number } {
+  const lines: string[] = [];
+  let y = top;
+  if (e.cards.some((c) => c.parts.some((p) => p.kind === 'flow' && p.nodes.some((n) => n.sealed)))) {
+    lines.push(
+      box(LEFT, y + 1, 26, 21, 5, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 2 }),
+      box(LEFT + 4, y + 5, 18, 13, 2, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 1 }),
+      ...signWords(LEFT + 36, y + 18, 'sealed room', PAPER.isolated, 14, SEALED_MEANS),
+    );
+    y += 32;
+  }
+  for (const word of heldWords(e)) {
+    lines.push(
+      box(LEFT, y - 4, width(word, 'legend') + 28, 31, 15, WHITE, { stroke: PAPER.hair }),
+      ...signWords(LEFT + 14, y + 18, word, PAPER.github, 24, HELD_MEANS[word]),
+    );
+    y += 40;
+  }
+  return { lines, height: y - top };
 }
 
 /** One explanation, from its file; the reasons it is refused for go to `reasons`. */
@@ -293,23 +337,8 @@ export function explanationImage(e: Explanation, reasons: string[]): string {
     foot += c.height + GAP;
   }
   const last = tops.at(-1) ?? foot;
-  const sealed = e.cards.some((c) => c.parts.some((p) => p.kind === 'flow' && p.nodes.some((n) => n.sealed)));
-  // The one sign of the figure that its words do not say.
-  const signs = !sealed
-    ? []
-    : [
-        box(LEFT, foot + 1, 26, 21, 5, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 2 }),
-        box(LEFT + 4, foot + 5, 18, 13, 2, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 1 }),
-        text(LEFT + 36, foot + 18, 'legend', 'sealed room', PAPER.isolated),
-        text(
-          LEFT + 50 + width('sealed room', 'legend'),
-          foot + 18,
-          'brick-text',
-          'a session under a sandbox profile',
-          PAPER.quiet,
-        ),
-      ];
-  if (sealed) foot += 32;
+  const signs = legend(e, foot);
+  foot += signs.height;
   const footer = wrap(e.footer, WIDTH - 2 * LEFT, 'brick-text');
   const height = foot + 24 + LEAD * footer.length + 18;
   const svg = [
@@ -332,7 +361,7 @@ export function explanationImage(e: Explanation, reasons: string[]): string {
       '</g>',
       '</g>',
     ]),
-    ...signs,
+    ...signs.lines,
     ...footer.map((l, i) => text(LEFT, foot + 24 + LEAD * i, 'brick-text', l, PAPER.quiet)),
     ...motion(
       tops,

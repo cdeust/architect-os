@@ -1,9 +1,9 @@
 {
   "anchor": "foundation",
   "slot": 0,
-  "title": "srt per role: six profiles",
+  "title": "One sandbox per role: {profiles} profiles",
   "status": "ready",
-  "text": "builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails eight attacks.",
+  "text": "builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails the same attacks.",
   "practice": {
     "name": "Hooks",
     "pages": "p. 40-43"
@@ -17,6 +17,6 @@
       "name": "Hooks",
       "pages": "p. 41"
     },
-    "ours": "kernel denials per role: a hook is bypassed by rewording, denyWrite is not"
+    "ours": "the kernel refuses the write itself, however the command is worded; a hook only reads the words"
   }
 }

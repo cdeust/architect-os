@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "Contracts",
   "status": "ready",
-  "text": "Result, Run and the zod schemas of tools and data operations; no logic.",
+  "text": "The types and the schemas that the tools and the data operations share; no logic.",
   "practice": {
     "name": "none",
     "reason": "not a stage of the playbook"

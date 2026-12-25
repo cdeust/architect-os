@@ -44,9 +44,9 @@
       ],
       "stop": "a file holds the shape of a key",
       "paths": [
-        "packages/sandbox/src/pass-commit.ts",
-        "packages/sandbox/src/pass-repository.ts",
-        "packages/sandbox/src/step-record.ts"
+        "packages/sandbox/src/pass-commit.ts#commitPass",
+        "packages/sandbox/src/pass-repository.ts#gitPassRepository",
+        "packages/sandbox/src/step-record.ts#buildRecord"
       ]
     },
     {
@@ -79,32 +79,31 @@
       ],
       "stop": "the brief holds the shape of a key",
       "paths": [
-        "plugins/architect-os/lib/deliver.mjs",
-        "packages/sandbox/src/step-next-tool.ts",
-        "packages/sandbox/src/refusal-brief.ts",
-        "tools/plan/src/admit-cli.ts",
-        "packages/sandbox/src/step-tool.ts"
+        "plugins/architect-os/lib/deliver.mjs#handleRunStep",
+        "packages/sandbox/src/step-next-tool.ts#runStepNext",
+        "packages/sandbox/src/refusal-brief.ts#nextPass",
+        "tools/plan/src/main.ts#admitNext"
       ]
     },
     {
       "id": "limit",
       "zone": "operator",
-      "tag": "TWO RELAUNCHES AT MOST",
+      "tag": "{RELAUNCHES} RELAUNCHES AT MOST",
       "title": "Then it comes back to you",
       "parts": [
         {
           "kind": "track",
           "points": [
             {
-              "name": "pass 1",
+              "name": "first pass",
               "under": "refused"
             },
             {
-              "name": "pass 2",
+              "name": "next pass",
               "under": "refused"
             },
             {
-              "name": "pass 3",
+              "name": "last pass",
               "under": "refused"
             },
             {
@@ -120,9 +119,8 @@
         }
       ],
       "paths": [
-        "packages/sandbox/src/refusal-brief.ts",
-        "packages/sandbox/src/step-file.ts",
-        ".github/workflows/loop-stage.yml"
+        "packages/sandbox/src/refusal-brief.ts#LAST_PASS",
+        "scripts/run-hosted-build.mjs#runHostedBuild"
       ]
     },
     {
@@ -154,9 +152,8 @@
       ],
       "stop": "the answer does not fit its schema",
       "paths": [
-        "packages/sandbox/src/reflect-tool.ts",
-        "packages/sandbox/src/reflection-ports.ts",
-        "packages/sandbox/src/reflection.ts"
+        "packages/sandbox/src/reflect-tool.ts#runReflect",
+        "packages/sandbox/src/reflection.ts#applyReflection"
       ]
     },
     {
@@ -184,16 +181,16 @@
         }
       ],
       "paths": [
-        "packages/sandbox/src/error-base.ts",
+        "packages/sandbox/src/error-base.ts#selectEntries",
         "reflection/errors.json",
         "packages/sandbox/profiles/builder.json"
       ]
     },
     {
-      "id": "twice",
+      "id": "again",
       "zone": "github",
       "tag": "THE GATE",
-      "title": "Seen twice, it needs a check",
+      "title": "Seen again, it needs a check",
       "parts": [
         {
           "kind": "rows",
@@ -203,45 +200,15 @@
               "to": "the lesson is enough"
             },
             {
-              "from": "two steps",
+              "from": "another too",
               "to": "a check must hold it, or the gate is red"
             }
           ]
         }
       ],
       "stop": "a defect came back with no check",
-      "paths": ["features/descriptive/errors.feature"]
-    },
-    {
-      "id": "schedule",
-      "zone": "github",
-      "tag": "SCHEDULED RUNS",
-      "title": "A red run waits for you",
-      "parts": [
-        {
-          "kind": "rows",
-          "rows": [
-            {
-              "from": "known advisory",
-              "to": "one draft, kept with its run"
-            },
-            {
-              "from": "any other failure",
-              "to": "no draft, a diagnosis first"
-            }
-          ]
-        },
-        {
-          "kind": "text",
-          "text": "A draft is never planned before you have sorted it."
-        }
-      ],
-      "paths": [
-        ".github/workflows/watch.yml",
-        "tools/watch/src/infrastructure/scheduled-needs.ts",
-        "tools/watch/maintain.json"
-      ]
+      "paths": ["packages/sandbox/src/error-base.ts#baseDefects", "features/descriptive/errors.feature"]
     }
   ],
-  "footer": "A change of the sources calls for a diagnosis. A job that fails is never enough for a draft."
+  "footer": "Each limit is read from the code. The record and the lessons are files of the repository."
 }

@@ -1,7 +1,7 @@
 Feature: the catalogue of the architecture is generated from one file per brick, on the stations of our loop
   The catalogue of architect-os holds every brick (journal §414), in one image per part, docs/diagrams/catalogue/: the
   stations of our loop (intent and Spec, approve and admit, build, check and review, gate and deliver, review and
-  merge, reflect), two bands (what every station runs inside, and the MCP platform) and the ledger (where architect-os
+  merge, reflect), two bands (what the host and its sessions run inside, and the MCP platform) and the ledger (where architect-os
   holds more than the playbook). docs/diagrams/architecture.svg is its contents: one card per part, with its commands,
   which are scripts of package.json, the paths that hold it, and the practices of Anthropic's AI-native SDLC playbook
   it realises, by name and page. docs/catalogue.md is its index, which opens each image. A brick is ready (main holds
@@ -93,7 +93,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/e2e-feature.svg     |
         | docs/diagrams/explain/first-plan.svg      |
         | docs/diagrams/explain/pr-to-main.svg      |
+        | docs/diagrams/explain/proofs.svg          |
         | docs/diagrams/explain/refused-pass.svg    |
+        | docs/diagrams/explain/scheduled.svg       |
+        | docs/diagrams/explain/gateway-call.svg    |
       And the second run wrote nothing and changed nothing
 
     Scenario: the cards are the stations of our loop and three bands, in this order, as the catalogue draws them
@@ -109,7 +112,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | 5      | Gate and deliver                               | station |
         | 6      | Review, merge                                  | station |
         | 7      | Reflect                                        | station |
-        | 8      | What every station runs inside                 | band    |
+        | 8      | What the host and its sessions run inside      | band    |
         | 9      | The MCP platform the loop builds and serves    | band    |
         | 10     | Where architect-os holds more than the playbook | ledger  |
       And the contents the copy gives say of each card its commands, its owners and its practices, from frame.json
@@ -142,7 +145,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/first-plan.svg   |
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
+        | docs/diagrams/explain/proofs.svg       |
         | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/explain/scheduled.svg    |
+        | docs/diagrams/explain/gateway-call.svg |
 
   Rule: every brick file draws one sheet of the catalogue, whole, in the look of its status and at its slot, read from the image the files give
 
@@ -304,12 +310,14 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a brick with an unknown status                         | bricks/fx-ship-core.json: status is not one of ready, next, gap, n/a                                         |
         | a ready brick that names no scenario                   | bricks/fx-ship-core.json: a brick marked ready gives no evidence                                             |
         | a ready brick whose scenario the tree does not hold    | bricks/fx-ship-core.json: evidence names features/arch/absent.feature, which is not a .feature file of the tree |
+        | a ready brick whose scenario file holds no scenario    | bricks/fx-ship-core.json: evidence names features/fixture/shown.feature, which holds no scenario |
         | a ready brick whose only proof is a pull request       | bricks/fx-ship-core.json: evidence names https://github.com/cdeust/architect-os/pull/1, which is not a .feature file of the tree |
         | a ready brick that also names a roadmap row            | bricks/fx-ship-core.json: a brick marked ready gives roadmap, which belongs to next                          |
         | a next brick that names no roadmap row                 | bricks/fx-approve-next.json: a brick marked next gives no roadmap                                            |
         | a next brick naming a row the roadmap does not hold    | bricks/fx-approve-next.json: roadmap names "A row the roadmap lacks", which What comes next does not hold as a next row |
         | a next row of the roadmap that no brick draws          | What comes next holds the next row "A sample next row", which no brick names                                 |
         | a gap row of the roadmap that no brick draws           | What comes next holds the gap row Z-1, which no brick names                                                  |
+        | a gap row of the roadmap named otherwise than its brick | What comes next names the gap Z-1 "A sample gap", and its bricks "A gap of learn"                           |
         | a gap brick whose id is no gap row                     | bricks/fx-learn-gap.json: gap names Z-99, which What comes next does not hold as a gap row                   |
         | an n/a brick without its reason                        | bricks/fx-check-na.json: a brick marked n/a gives no reason                                                  |
         | a brick without its practice                           | bricks/fx-ship-core.json: the brick has no key "practice"                                                    |

@@ -1,7 +1,7 @@
 {
   "anchor": "build",
   "slot": 1,
-  "title": "Builder: Claude Code under srt",
+  "title": "Builder: Claude Code in its sandbox",
   "status": "ready",
   "text": "It writes its worktree only: git metadata, steps/ and reflection/ are denied to it, and the host makes the commit.",
   "practice": {

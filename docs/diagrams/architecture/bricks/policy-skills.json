@@ -3,7 +3,7 @@
   "slot": 7,
   "title": "Spec to Step: one policy snapshot",
   "status": "ready",
-  "text": "Define, Plan and both reviews share one policy. On change, replan before admission. In §244 the Plan and the Step record match on commit and skill digest.",
+  "text": "The Spec, the Plan and their reviews read the same rules of the repository. If these change, you plan again before the build. A local run shows both ends agree on them (journal §244).",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

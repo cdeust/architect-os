@@ -1,0 +1,143 @@
+{
+  "number": 3,
+  "title": ["What the model", "runs at night"],
+  "question": "What does the synthetic model read of its code, its workflows and its proved programs?",
+  "cards": [
+    {
+      "id": "facts",
+      "zone": "host",
+      "tag": "{tables} TABLE",
+      "title": "The facts of the model",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "A build is tried again {tries} at most, over {stages} stages and {commands} commands. {writer} writes, and a refused page is repaired {repairs} at most. It takes {room}."
+        }
+      ],
+      "paths": ["packages/fx-kit/src/kit.ts#LAST_TRY"]
+    },
+    {
+      "id": "holds",
+      "zone": "github",
+      "tag": "FORGE",
+      "title": "{readers} job holds the token",
+      "parts": [
+        {
+          "kind": "rows",
+          "every": ["CLAUDE_CODE_OAUTH_TOKEN"],
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/fx-nightly.yml",
+                "name": "read"
+              },
+              "to": "reads the code"
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/fx-nightly.yml",
+                "name": "read"
+              },
+              "to": "reads the code"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/fx-nightly.yml",
+                "name": "sign"
+              },
+              "to": "signs"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/fx-other.yml",
+                "name": "read"
+              },
+              "to": "reports"
+            }
+          ]
+        }
+      ],
+      "paths": [".github/workflows/fx-nightly.yml#read"]
+    },
+    {
+      "id": "clock",
+      "zone": "github",
+      "tag": "FORGE",
+      "title": "By the clock, and proved",
+      "parts": [
+        {
+          "kind": "rows",
+          "every": ["schedule"],
+          "rows": [
+            {
+              "schedule": ".github/workflows/fx-nightly.yml",
+              "to": "reads the code"
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "every": ["program"],
+          "rows": [
+            {
+              "program": "fx_wait",
+              "to": "how long to wait"
+            }
+          ]
+        }
+      ],
+      "paths": [".github/workflows/fx-nightly.yml#cron", "rattle/tables"]
+    },
+    {
+      "id": "judges",
+      "zone": "github",
+      "tag": "FORGE",
+      "title": "Whose files a job runs",
+      "parts": [
+        {
+          "kind": "rows",
+          "runs": "the change",
+          "rows": [
+            {
+              "job": {
+                "workflow": "ci/fx-gate.yml",
+                "name": "gate-linux"
+              },
+              "to": "plays the change"
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "runs": "main",
+          "rows": [
+            {
+              "job": {
+                "workflow": "ci/fx-gate.yml",
+                "name": "gate-macos"
+              },
+              "to": "judges it"
+            }
+          ]
+        },
+        {
+          "kind": "required",
+          "ruleset": "ci/fx-ruleset.json",
+          "of": "ci/fx-gate.yml"
+        },
+        {
+          "kind": "text",
+          "while": "fx-approve-core",
+          "text": "Nobody learns from it yet."
+        }
+      ],
+      "paths": ["ci/fx-gate.yml#gate-macos"]
+    }
+  ],
+  "footer": "Drawn from explain/nightly.json of the synthetic model."
+}

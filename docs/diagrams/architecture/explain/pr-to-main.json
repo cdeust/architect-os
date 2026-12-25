@@ -33,8 +33,8 @@
         }
       ],
       "paths": [
-        ".github/workflows/pull-request-delivery.yml",
-        ".github/workflows/build-delivery.yml",
+        ".github/workflows/pull-request-delivery.yml#publish",
+        "tools/deliver/src/domain/pull-request.ts#pullRequestBody",
         "tools/deliver/targets/architect-os.json"
       ]
     },
@@ -45,7 +45,13 @@
       "title": "Main's rules, on your change",
       "parts": [
         {
+          "kind": "text",
+          "text": "Every job is main's. These run your change, its gate tools included:",
+          "strong": true
+        },
+        {
           "kind": "rows",
+          "runs": "the change",
           "rows": [
             {
               "job": {
@@ -53,6 +59,13 @@
                 "name": "gate-linux-cucumber"
               },
               "to": "plays every scenario"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-plan"
+              },
+              "to": "shares out the changed lines to break"
             },
             {
               "job": {
@@ -66,14 +79,39 @@
                 "workflow": ".github/workflows/gate-lane.yml",
                 "name": "replay"
               },
-              "to": "replays the mutation verdicts it can check"
+              "to": "checks again the verdicts of the job above"
             },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux"
+              },
+              "to": "reads these results and gives the verdict of Linux"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-macos"
+              },
+              "to": "plays the scenarios of the sandbox on macOS"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "These follow main's scripts, never yours:",
+          "strong": true
+        },
+        {
+          "kind": "rows",
+          "runs": "main",
+          "rows": [
             {
               "job": {
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves the decisions of rattle/ with the script of main"
+              "to": "proves the programs of rattle/ in your change, or finds the signed proof of the very same files"
             },
             {
               "job": {
@@ -100,20 +138,15 @@
         },
         {
           "kind": "required",
-          "ruleset": "docs/design/ruleset-main.json"
-        },
-        {
-          "kind": "text",
-          "text": "These jobs are main's. The scripts they run are the pull request's, except for the proof.",
-          "strong": true
+          "ruleset": "docs/design/ruleset-main.json",
+          "of": ".github/workflows/gate-run.yml"
         }
       ],
       "stop": "Linux or macOS is not green",
       "paths": [
-        ".github/workflows/gate.yml",
-        ".github/workflows/gate-run.yml",
-        ".github/workflows/gate-lane.yml",
-        ".github/workflows/gate-proof.yml",
+        ".github/workflows/gate-run.yml#gate-linux-admission",
+        ".github/workflows/gate-lane.yml#mutation",
+        ".github/workflows/gate-proof.yml#proof",
         "docs/design/ruleset-main.json"
       ]
     },
@@ -121,34 +154,88 @@
       "id": "review",
       "zone": "github",
       "tag": "THE CLAUDE REVIEW",
-      "title": "It reads the rules of main",
+      "title": "Read whole, part by part",
       "parts": [
         {
           "kind": "flow",
           "nodes": [
             {
-              "name": "main",
-              "lines": ["workflow and", "REVIEW.md"]
+              "name": "Change",
+              "lines": ["cut into", "parts by main"]
             },
             {
-              "name": "Claude",
-              "lines": ["reads the", "change"]
+              "name": "Sessions",
+              "lines": ["one for", "each part"]
             },
             {
               "name": "Verdict",
-              "lines": ["the step it", "ended in"]
+              "lines": ["yes only if", "all say yes"]
             }
           ]
         },
         {
           "kind": "text",
-          "text": "One review per commit, in as many sessions as the change is large, for an author the repository trusts. After a rate limit, a schedule runs it again."
+          "text": "A small change is one part. Every job runs main's files, and each session follows the REVIEW.md of main."
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "budget"
+              },
+              "to": "lets each commit be reviewed once, for an author the repository trusts"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "input"
+              },
+              "to": "cuts the change into parts, without a model"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "review"
+              },
+              "to": "one session per part, side by side, with the whole change at hand"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "publish"
+              },
+              "to": "approves only if nothing was left out and every part is approved"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-review.yml",
+                "name": "attest"
+              },
+              "to": "signs the verdict"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/claude-security-review.yml",
+                "name": "security-review"
+              },
+              "to": "looks for flaws in the same way and comments; it does not stop the merge"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "When a rate limit alone stopped a review, a schedule starts again the sessions that gave no answer."
         }
       ],
-      "stop": "the review asks for a change",
+      "stop": "a part is refused or has no answer",
       "paths": [
-        ".github/workflows/claude-review.yml",
-        ".github/workflows/claude-review-retry.yml",
+        ".github/workflows/claude-review.yml#review",
+        ".github/workflows/claude-security-review.yml#security-review",
+        ".github/workflows/claude-review-retry.yml#retry",
+        "scripts/ci_review_parts.py#parts_of",
+        ".github/claude-review/publish.py#Unanswered",
         "REVIEW.md"
       ]
     },
@@ -156,7 +243,7 @@
       "id": "resolver",
       "zone": "github",
       "tag": "THE RESOLVER",
-      "title": "Three yeses on one commit",
+      "title": "Every yes, on one commit",
       "parts": [
         {
           "kind": "track",
@@ -182,7 +269,7 @@
         },
         {
           "kind": "text",
-          "text": "They come in any order. Each one wakes resolve, from the files of main. The next two act only if it allows them."
+          "text": "They come in any order. Each one wakes resolve, from the files of main. The jobs under it act only if it allows them."
         },
         {
           "kind": "rows",
@@ -192,7 +279,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "resolve"
               },
-              "to": "reads the three and decides; it can write nothing"
+              "to": "reads each answer and decides; it can write nothing"
             },
             {
               "job": {
@@ -220,9 +307,10 @@
       ],
       "stop": "one is missing, or the commit has moved",
       "paths": [
-        ".github/workflows/pipeline-after-merge.yml",
-        ".github/workflows/owner-approval.yml",
-        "tools/workflow-programs/src/cli.ts"
+        "tools/workflow-programs/src/application/resolve.ts#resolve",
+        "tools/workflow-programs/src/application/merge.ts#merge",
+        "tools/workflow-programs/src/application/verdict.ts#post",
+        ".github/workflows/owner-approval.yml"
       ]
     },
     {
@@ -246,14 +334,42 @@
           "go": "dispatches"
         },
         {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "test"
+              },
+              "to": "starts the gate on the merge commit"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "close-issues"
+              },
+              "to": "closes the issues the change settles"
+            }
+          ]
+        },
+        {
           "kind": "text",
-          "text": "Before the merge, the ruleset asks everyone for a pull request, your approval and these three checks: the two of the gate and aos-verdict."
+          "text": "The ruleset file of main asks everyone for a pull request, your approval and these checks:"
+        },
+        {
+          "kind": "required",
+          "ruleset": "docs/design/ruleset-main.json"
+        },
+        {
+          "kind": "text",
+          "while": "ruleset-applied",
+          "text": "GitHub does not ask for aos-verdict yet: you have still to apply that file there. The resolver asks for it already."
         }
       ],
       "paths": [
-        ".github/workflows/pipeline-after-merge.yml",
+        ".github/workflows/pipeline-after-merge.yml#gate-push",
         ".github/workflows/gate-push.yml",
-        "docs/design/ruleset-main.json"
+        "docs/design/ruleset-main.json#required_status_checks"
       ]
     }
   ],
