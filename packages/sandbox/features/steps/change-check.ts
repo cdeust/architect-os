@@ -395,6 +395,16 @@ Then('one line the check of the project prints holds {string}', function (text: 
   assert.equal(lines.filter((line) => line.includes(text)).length, 1, project(this).played!.output);
 });
 
+Then(
+  'one line the check of the project prints holds {string} and then {string}',
+  function (first: string, last: string) {
+    const { output } = project(this).played!;
+    const ends = output.split('\n').flatMap((line) => line.split(first).slice(1));
+    assert.equal(ends.length, 1, output);
+    assert.ok(ends[0]!.includes(last), output);
+  },
+);
+
 Then('no line the check of the project prints holds {string}', function (text: string) {
   assert.ok(!project(this).played!.output.includes(text), project(this).played!.output);
 });
