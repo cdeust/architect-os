@@ -10,7 +10,7 @@ import { srtOptions } from '../../packages/sandbox/src/code-tool.js';
 import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.js';
 import { checkOutcome } from '../../packages/sandbox/src/pass-end.js';
 import { SrtSandboxRunner } from '../../packages/sandbox/src/srt-runner.js';
-import { freezeStepLauncher } from '../../packages/sandbox/src/step-admission.js';
+import { freezeStepLauncher, stepAdmissionAuthority } from '../../packages/sandbox/src/step-admission.js';
 import type { CheckOutcome } from '../../packages/sandbox/src/step-checks.js';
 import { checkInput, checkVariables, sandboxCheck } from '../../packages/sandbox/src/step-tool.js';
 import { readChange, type TreeChange } from '../../packages/sandbox/src/tree-fingerprint.js';
@@ -89,11 +89,18 @@ When(
       env: { ...process.env, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) },
       execPath: process.execPath,
     } as unknown as Parameters<typeof srtOptions>[0];
+    // The authority of an account is there once a Step was admitted on its machine: a new machine has none.
+    const authority = mkdtempSync(join(tmpdir(), 'aos-authority-'));
+    this.cleanups.push(() => rmSync(authority, { recursive: true, force: true }));
+    const options = srtOptions(proc, checkVariables(undefined, dir), dir);
+    const ofAccount = stepAdmissionAuthority();
+    assert.ok(options.trusted.includes(ofAccount));
+    const trusted = options.trusted.map((path) => (path === ofAccount ? authority : path));
     checked.change = readChange(worktree, start);
     for (const check of checks) {
       assert.ok(typeof check === 'object');
       const { name, command, limitSeconds } = check;
-      const runner = new SrtSandboxRunner(srtOptions(proc, checkVariables(undefined, dir), dir));
+      const runner = new SrtSandboxRunner({ ...options, trusted });
       const input = checkInput(command, limitSeconds, checked.change, Date.now());
       const outcome = await sandboxCheck(runner, worktree, undefined, input)(command, limitSeconds);
       played.set(name, { ...outcome, command });
