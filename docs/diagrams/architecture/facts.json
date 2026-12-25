@@ -41,6 +41,7 @@
     "file": "packages/orchestration/src/handlers/define-findings.ts",
     "symbol": "HOSTED_REVISIONS",
     "value": 2,
+    "only": "On GitHub",
     "as": "times"
   },
   "drafter": {

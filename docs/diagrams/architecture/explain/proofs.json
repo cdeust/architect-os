@@ -132,7 +132,7 @@
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves each program again, with the script and the tools of main"
+              "to": "proves each program with the script and the tools of main, or finds the signed proof of the very same files"
             },
             {
               "job": {

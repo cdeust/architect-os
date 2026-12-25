@@ -1,7 +1,7 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "Bind the committed intent to the Plan",
+  "title": "Each stage commits what the next one reads",
   "status": "gap",
   "text": "On GitHub a Build starts only from the approved intent, its base commit and the merge of its Plan. Owed: one build completed there. See journal §372.",
   "practice": {

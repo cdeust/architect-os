@@ -79,6 +79,21 @@ Then(
   },
 );
 
+Then(
+  'the view {string} the copy gives explains under its cards {string}',
+  function (path: string, signs: string) {
+    const svg = views(copy(this)).get(path)!;
+    const texts = drawnTexts(svg.slice(svg.lastIndexOf('\n</g>\n</g>\n<'))).map((t) => t.words);
+    // Under the cards: each sign and what it means, then the footer, which names the file of the model.
+    const legend = texts.slice(
+      0,
+      texts.findIndex((t) => t.startsWith('Drawn from')),
+    );
+    const said = legend.flatMap((word, i) => (i % 2 === 0 ? [`${word}: ${legend[i + 1]}`] : []));
+    assert.equal(said.join('. '), signs);
+  },
+);
+
 Then('each fact of the copy is named by a text of a view', function () {
   const { facts } = copy(this);
   const folder = join(ROOT, ARCHITECTURE_DIR);

@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "Guardrails the kernel enforces",
   "status": "ready",
-  "text": "The sandbox denies the builder any write to .git, steps/ and reflection/. Before each command, a forbidden read and a forbidden connection are tried, and both must fail.",
+  "text": "The sandbox denies the builder any write to .git, steps/ and reflection/. Before each sandbox starts, the host tries a forbidden read and a forbidden connection, and both must fail.",
   "practice": {
     "name": "Hooks",
     "pages": "p. 40-43"

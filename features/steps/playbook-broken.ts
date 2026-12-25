@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   brick,
   copyOf,
+  nameRows,
   playbookJson,
   practice,
   view,
@@ -116,6 +117,7 @@ const BREAKS: Record<string, (c: PlaybookCopy) => void> = {
       ...c.sources,
       roadmap: [...c.sources.roadmap, ...ids.map((id) => ({ mark: 'gap' as const, id, label: id }))],
     };
+    nameRows(c);
   },
   'every practice outside the graph': (c) => {
     const json = playbookJson(c);

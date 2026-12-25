@@ -21,6 +21,7 @@ import {
   brick,
   copyOf,
   made,
+  nameRows,
   playbookJson,
   type PlaybookCopy,
 } from '../support/playbook-copy.js';
@@ -29,6 +30,7 @@ import {
   NOTHING,
   countWords,
   coverageOf,
+  coverageTag,
   type Coverage,
 } from '../support/playbook-coverage.js';
 import { EDGE_KINDS, loadPlaybook, readPlaybook, type Playbook } from '../support/playbook-file.js';
@@ -157,8 +159,8 @@ Then('the playbook view draws outside its graph {string}', function (names: stri
 // The rule of coverage, on bricks given by their marks alone.
 
 Then(
-  'bricks marked {string} give the coverage {string}, the count {string}, and the gaps {string}',
-  function (marks: string, coverage: string, count: string, gaps: string) {
+  'bricks marked {string} give the coverage {string}, the tag {string}, the count {string}, and the gaps {string}',
+  function (marks: string, coverage: string, tag: string, count: string, gaps: string) {
     const bricks = marks.split(', ').map((m) => {
       const [status, ...ids] = m.split(' ');
       return { status: status as 'ready' | 'next' | 'gap' | 'n/a', gap: ids };
@@ -166,6 +168,7 @@ Then(
     const c = coverageOf(bricks);
     assert.ok(c);
     assert.equal(c.coverage, coverage);
+    assert.equal(coverageTag(c), tag);
     assert.equal(countWords(c), count === '-' ? '' : count);
     assert.equal(c.gaps.join(' '), gaps === '-' ? '' : gaps);
   },
@@ -343,6 +346,7 @@ Then(
 When('the brick {string} is titled {string} in the playbook copy', function (id: string, title: string) {
   const c = copyOf(this);
   brick(c, id)['title'] = title;
+  nameRows(c);
   c.svg = made(c);
 });
 

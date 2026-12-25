@@ -152,7 +152,7 @@
         },
         {
           "kind": "text",
-          "text": "A flaw becomes an alert that only the maintainers can read."
+          "text": "A flaw becomes an alert that only the maintainers can read. A part that was not read whole is due again."
         },
         {
           "kind": "text",
@@ -160,7 +160,6 @@
           "text": "The first run on GitHub is still owed."
         }
       ],
-      "stop": "the part was not read whole",
       "paths": [
         "tools/watch/src/application/scan.ts#chooseParts",
         "tools/watch/scans.json",
@@ -181,8 +180,8 @@
               "to": "the run is red until somebody reads it"
             },
             {
-              "from": "known advisory",
-              "to": "one draft, kept with its run"
+              "from": "a flaw published",
+              "to": "in a package we use: one draft, kept with its run"
             },
             {
               "from": "any other failure",
@@ -202,7 +201,7 @@
       "id": "triage",
       "zone": "operator",
       "tag": "THEN YOU SORT",
-      "title": "Nothing starts by itself",
+      "title": "No draft becomes work by itself",
       "parts": [
         {
           "kind": "track",
@@ -228,7 +227,7 @@
         },
         {
           "kind": "text",
-          "text": "A diagnosis, a new alert or an advisory leaves one draft of an intent. It is never planned before you have sorted it."
+          "text": "A diagnosis, a new alert or a known flaw in a package leaves one draft of an intent. It is never planned before you have sorted it."
         }
       ],
       "paths": [

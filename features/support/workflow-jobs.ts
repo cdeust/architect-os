@@ -6,12 +6,22 @@ import type { Sources } from './architecture-reader.js';
 
 export const WORKFLOWS = '.github/workflows';
 
+/** What GitHub gives a job of its own to sign with, or to ask another service to trust it. */
+export const IDENTITY = 'identity';
+
+/** The words of what a job holds, each with what it gives the job: a view that draws one says this under its cards. */
+export const HELD_MEANS = {
+  subscription: "the owner's Claude plan pays for its session",
+  'App key': 'it writes on GitHub as an App of the owner',
+  [IDENTITY]: 'GitHub proves to others which job is running',
+} as const;
+
 /**
  * The secrets a job may hold, in the words a reader knows them by. A secret outside this list is refused by name. An
  * empty word opens nothing by itself: the flaws one job of the scan hands to the next, which travel as a secret so that
  * no log shows them, and the four names the Claude API asks of a job whose identity it trusts.
  */
-const SECRETS = new Map([
+const SECRETS = new Map<string, keyof typeof HELD_MEANS | ''>([
   ['CANDIDATES', ''],
   ['VERDICTS', ''],
   ['CLAUDE_CODE_OAUTH_TOKEN', 'subscription'],
@@ -21,9 +31,6 @@ const SECRETS = new Map([
     (id) => [`ANTHROPIC_${id}`, ''] as const,
   ),
 ]);
-/** What GitHub gives a job of its own to sign with, or to ask another service to trust it. */
-export const IDENTITY = 'identity';
-
 /**
  * The text of each job of a workflow, by its key: the keys two spaces in under `jobs:`. A job that says no permission of
  * its own ends with those of its workflow, which GitHub gives it.
@@ -75,6 +82,17 @@ export function runsOf(job: string): (typeof RUNS)[number] | undefined {
   const refs = takes.map((step) => /^\s+ref: (.*)$/m.exec(step)?.[1]);
   if (refs.some((ref) => ref !== undefined && ref !== '${{ job.workflow_sha }}')) return undefined;
   return refs.length > 0 && refs.every((ref) => ref === undefined) ? 'the change' : 'main';
+}
+
+/**
+ * Every job with steps of a workflow and of the workflows of this repository it calls, as `<workflow path>#<job>`: a job
+ * that only calls another one runs nothing itself. GitHub refuses a workflow that calls itself.
+ */
+export function jobsWithSteps(path: string, sources: Pick<Sources, 'readText'>): string[] {
+  return [...jobsOf(sources.readText(path) ?? '')].flatMap(([name, job]) => {
+    const called = /^ {4}uses: \.\/(\S+)/m.exec(job)?.[1];
+    return called === undefined ? [`${path}#${name}`] : jobsWithSteps(called, sources);
+  });
 }
 
 /** The workflow files of the tree, by their path. */

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { defineGrounding } from '@architect-os/contracts';
 import { ARCHITECTURE_DIR, Reader } from './architecture-files.js';
-import { Facts } from './view-facts.js';
+import { NO_FACTS } from './view-facts.js';
 
 // docs/diagrams/architecture/example.json: the real run the view of the three repositories takes its example from
 // (journal §447). It holds the intent the developer approved, and what Codebase answered, byte for byte as the host
@@ -43,7 +43,7 @@ export function readExample(value: unknown, reasons: string[]): Example {
   if (packet.success && seal !== o['grounding_sha256'])
     r.fail('grounding is not the answer its digest names');
   const pull = r.integer(o['pull'], 'pull', 1);
-  const written = new Reader('example.json', reasons, new Facts(new Map([['intent', String(pull)]])));
+  const written = new Reader('example.json', reasons, NO_FACTS.and({ intent: String(pull) }));
   return {
     pull,
     says: written.strings(o['says'], 'says'),

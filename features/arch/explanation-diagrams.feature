@@ -20,7 +20,9 @@ Feature: each explanation answers one question about how architect-os works, dra
   profiles lists them. Held by name: the commands of E1 are cases of the plugin's deliver.mjs, in their order; a job is
   a job of its workflow file; a script is one of package.json; a path is a path of the tree, and each card names at least one
   symbol there, path#symbol. A card that says it shows every job that holds a credential, every schedule or every proved
-  program leaves none out. Rows of jobs that say whose files they run are held to what each job checks out. A sentence
+  program leaves none out. Rows of jobs that say whose files they run are held to what each job checks out,
+  and leave out no job of a workflow they name, nor of one it calls. What a job holds is explained under the cards, in
+  words the code gives. A fact that holds in one place alone is refused in a sentence that does not name it. A sentence
   that is true only while a brick is owed names the brick, and is refused once the catalogue owes nothing there. A profile that says
   something the reader does not know is refused, so a new port is never drawn as nothing.
 
@@ -125,6 +127,16 @@ Feature: each explanation answers one question about how architect-os works, dra
       Given the files of the synthetic model of the views
       Then the card "holds" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: read, reads the code, fx-nightly, reads the code, subscription, sign, signs, identity, fx-other, reports
 
+    Scenario Outline: the signs <view> uses are explained under its cards, and no other
+      Given the files of the synthetic model of the views
+      Then the view "docs/diagrams/explain/<view>.svg" the copy gives explains under its cards "<signs>"
+
+      Examples:
+        | view    | signs                                                                                                                                       |
+        | nightly | subscription: the owner's Claude plan pays for its session. identity: GitHub proves to others which job is running                         |
+        | walk    | sealed room: a program or a session under a sandbox profile                                                                                 |
+        | merge   |                                                                                                                                             |
+
     Scenario Outline: a workflow that starts at <cron> is drawn as <cadence>
       Given the files of the synthetic model of the views
       When the file ".github/workflows/fx-nightly.yml" of the copy has "<cron>" for "17 3 * * *"
@@ -226,6 +238,9 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a workflow that starts to run on a schedule written without quotes | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
         | a workflow that starts to run on a schedule written on one line | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other.yml |
         | a size that is no whole number of GiB | facts.json: room cannot be written as GiB |
+        | a fact that holds in one place, in a sentence that does not name it | explain/nightly.json: cards[0].parts[0].text names the fact repairs in a sentence without "a refused page", where alone it holds |
+        | a job of a workflow that a card of its files leaves out | explain/nightly.json: card judges says whose files the jobs of a workflow run, without ci/fx-gate.yml#gate-extra |
+        | a job of a workflow it calls that a card of its files leaves out | explain/nightly.json: card judges says whose files the jobs of a workflow run, without .github/workflows/fx-other.yml#read |
         | a job that starts to run the files of main | explain/nightly.json: card judges says that gate-linux runs the files of the change, and its checkouts do not |
         | a job that starts to run the files of the change | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |

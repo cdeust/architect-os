@@ -30,6 +30,7 @@ import { figureDefects } from './figure-check.js';
 import { dot, downTheCards } from './motion-kit.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
+import { HELD_MEANS } from './workflow-jobs.js';
 
 // docs/diagrams/explain/<id>.svg: one question about how architect-os works, answered by a few cards on the model the
 // founder approved (journals §409 and §410): 720 units wide for a phone, one claim per card, its mechanism drawn under
@@ -281,6 +282,43 @@ function motion(tops: readonly number[], pulses: readonly (readonly (readonly st
   ];
 }
 
+const SEALED_MEANS = 'a program or a session under a sandbox profile';
+
+/** What the jobs of an explanation hold, in words, each once: its legend says what each of them means. */
+function heldWords(e: Explanation): (keyof typeof HELD_MEANS)[] {
+  const rows = e.cards.flatMap((c) => c.parts.flatMap((p) => (p.kind === 'rows' ? p.rows : [])));
+  const held = new Set(rows.filter((r) => r.kind === 'job').flatMap((r) => r.holds.split(' + ')));
+  return (Object.keys(HELD_MEANS) as (keyof typeof HELD_MEANS)[]).filter((word) => held.has(word));
+}
+
+/** A word of the legend in its ink, and what it means `after` its end. */
+const signWords = (x: number, y: number, word: string, ink: string, after: number, means: string) => [
+  text(x, y, 'legend', word, ink),
+  text(x + width(word, 'legend') + after, y, 'brick-text', means, PAPER.quiet),
+];
+
+/** The signs of the cards that no word of theirs explains, one under the other: a sealed room, and what a job holds. */
+function legend(e: Explanation, top: number): { lines: string[]; height: number } {
+  const lines: string[] = [];
+  let y = top;
+  if (e.cards.some((c) => c.parts.some((p) => p.kind === 'flow' && p.nodes.some((n) => n.sealed)))) {
+    lines.push(
+      box(LEFT, y + 1, 26, 21, 5, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 2 }),
+      box(LEFT + 4, y + 5, 18, 13, 2, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 1 }),
+      ...signWords(LEFT + 36, y + 18, 'sealed room', PAPER.isolated, 14, SEALED_MEANS),
+    );
+    y += 32;
+  }
+  for (const word of heldWords(e)) {
+    lines.push(
+      box(LEFT, y - 4, width(word, 'legend') + 28, 31, 15, WHITE, { stroke: PAPER.hair }),
+      ...signWords(LEFT + 14, y + 18, word, PAPER.github, 24, HELD_MEANS[word]),
+    );
+    y += 40;
+  }
+  return { lines, height: y - top };
+}
+
 /** One explanation, from its file; the reasons it is refused for go to `reasons`. */
 export function explanationImage(e: Explanation, reasons: string[]): string {
   const file = `explain/${e.id}.json`;
@@ -299,23 +337,8 @@ export function explanationImage(e: Explanation, reasons: string[]): string {
     foot += c.height + GAP;
   }
   const last = tops.at(-1) ?? foot;
-  const sealed = e.cards.some((c) => c.parts.some((p) => p.kind === 'flow' && p.nodes.some((n) => n.sealed)));
-  // The one sign of the figure that its words do not say.
-  const signs = !sealed
-    ? []
-    : [
-        box(LEFT, foot + 1, 26, 21, 5, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 2 }),
-        box(LEFT + 4, foot + 5, 18, 13, 2, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 1 }),
-        text(LEFT + 36, foot + 18, 'legend', 'sealed room', PAPER.isolated),
-        text(
-          LEFT + 50 + width('sealed room', 'legend'),
-          foot + 18,
-          'brick-text',
-          'a session under a sandbox profile',
-          PAPER.quiet,
-        ),
-      ];
-  if (sealed) foot += 32;
+  const signs = legend(e, foot);
+  foot += signs.height;
   const footer = wrap(e.footer, WIDTH - 2 * LEFT, 'brick-text');
   const height = foot + 24 + LEAD * footer.length + 18;
   const svg = [
@@ -338,7 +361,7 @@ export function explanationImage(e: Explanation, reasons: string[]): string {
       '</g>',
       '</g>',
     ]),
-    ...signs,
+    ...signs.lines,
     ...footer.map((l, i) => text(LEFT, foot + 24 + LEAD * i, 'brick-text', l, PAPER.quiet)),
     ...motion(
       tops,

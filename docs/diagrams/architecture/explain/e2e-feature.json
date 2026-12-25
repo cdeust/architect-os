@@ -44,7 +44,7 @@
         },
         {
           "kind": "text",
-          "text": "The host verifies each paged Spec write, whole, by its digest.",
+          "text": "The host checks, by its digest, that each file Spec writes arrived complete.",
           "strong": true
         }
       ],

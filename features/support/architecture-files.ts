@@ -15,6 +15,7 @@ import {
 import { FACTS_FILE, capital, inWords, readFacts } from './view-facts.js';
 import { readExplanation, wordsOf, type Explanation } from './explanation-file.js';
 import { overviewTexts, readOverview, type Overview } from './overview-file.js';
+import { roadmapDefects, roadmapRows } from './roadmap-rows.js';
 import { STATUSES, type Status } from './svg-kit.js';
 
 // The descriptive files of the three views of docs/diagrams/ (journal §205), read and checked whole before any image is
@@ -105,26 +106,6 @@ export class ArchitectureRefused extends Error {
   constructor(readonly reasons: string[]) {
     super(`the views of the architecture are refused:\n${reasons.join('\n')}`);
   }
-}
-
-/** The rows of « What comes next » that carry a mark: `next` with their label, `gap <id>` with their id and label. */
-export function roadmapRows(markdown: string): RoadmapRow[] {
-  const start = markdown.indexOf('\n## What comes next\n');
-  if (start === -1) return [];
-  const rest = markdown.slice(start + 1);
-  const end = rest.indexOf('\n## ', 1);
-  const section = end === -1 ? rest : rest.slice(0, end);
-  const rows: RoadmapRow[] = [];
-  for (const line of section.split('\n')) {
-    const cell = /^\|\s*`(next|gap ([A-Z][A-Za-z0-9-]*))`\s+([^|]*?)\s*\|/.exec(line);
-    if (!cell) continue;
-    rows.push(
-      cell[2] === undefined
-        ? { mark: 'next', id: '', label: cell[3]! }
-        : { mark: 'gap', id: cell[2], label: cell[3]! },
-    );
-  }
-  return rows;
 }
 
 function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading): Frame {
@@ -405,13 +386,7 @@ export function readModel(sources: Sources): Model {
   for (const [component, ids] of owners)
     if (ids.length > 1)
       reasons.push(`${component} is held by ${ids.map((id) => `bricks/${id}.json`).join(' and ')}`);
-  // Every row the roadmap marks is drawn by a brick of that mark.
-  for (const row of sources.roadmap) {
-    if (row.mark === 'next' && !bricks.some((b) => b.status === 'next' && b.roadmap.includes(row.label)))
-      reasons.push(`What comes next holds the next row "${row.label}", which no brick names`);
-    if (row.mark === 'gap' && !bricks.some((b) => b.status === 'gap' && b.gap.includes(row.id)))
-      reasons.push(`What comes next holds the gap row ${row.id}, which no brick names`);
-  }
+  reasons.push(...roadmapDefects(sources.roadmap, bricks));
   const stations = frame.anchors.filter((a) => a.kind !== 'ledger').map((a) => a.id);
   const overview = readOverview(sources.overview, stations, reading);
   const explanations: Explanation[] = [];

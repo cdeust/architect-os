@@ -11,7 +11,7 @@ export const SQUARE = { w: 20, h: 22, step: 29, row: 32 };
 /** What the legend of a view says of each square, in the order it says them. */
 const SQUARE_WORDS: Record<Status, string> = {
   ready: 'on main, with its scenarios',
-  gap: 'the practice asks for it, we lack it',
+  gap: 'the practice asks for it, not shown to work yet',
   next: 'decided, on the roadmap',
   'n/a': 'does not apply, left out of the ready count',
 };

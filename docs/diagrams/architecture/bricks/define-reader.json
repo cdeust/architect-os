@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 1,
-  "title": "The Spec, from a pinned release",
+  "title": "The Spec, from pinned files",
   "status": "ready",
-  "text": "The host checks that Spec is the exact release it pinned and that its answer is whole. A fresh session checks its review again for the Plan. Tested without network (journal §388).",
+  "text": "The host checks that Spec's files are exactly those it pinned, and that its answer is whole. A fresh session checks its review again for the Plan. Tested without network (journal §388).",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

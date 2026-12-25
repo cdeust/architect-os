@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // CLAUDE.md and docs/ describe the tree as it is. Two commits removed the first realisation and Docker and left
 // their paths in these documents, and the gate was green (journal, §68): nothing read the paths. These steps do.
+// They also read the links to a section: one named a section that no document held any more (journal, §447).
 
 /** A token with one of these is a pattern or a placeholder, not a path: `services/<name>/worker`, `data/sql/*.sql`. */
 const NOT_LITERAL = /[<>*{}$|()[\]=]/;
@@ -32,17 +34,53 @@ function missingPaths(text: string, roots: ReadonlySet<string>, exists: (path: s
 const missingIn = (text: string): string[] =>
   missingPaths(text, new Set(readdirSync(ROOT)), (path) => existsSync(join(ROOT, path)));
 
+/** The anchors GitHub gives the sections of a Markdown text: each heading as it is read, and the ids typed in it. */
+function anchorsOf(markdown: string): Set<string> {
+  const text = markdown.replace(/^(```|~~~)[^]*?^\1/gm, '');
+  const anchors = new Set([...text.matchAll(/<a (?:id|name)="([^"]+)"/g)].map((match) => match[1] as string));
+  for (const [, heading] of text.matchAll(/^#{1,6} +(.+?)[ #]*$/gm)) {
+    const read = (heading as string).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase();
+    const slug = read.replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replaceAll(' ', '-');
+    let anchor = slug;
+    for (let twin = 1; anchors.has(anchor); twin += 1) anchor = `${slug}-${twin}`;
+    anchors.add(anchor);
+  }
+  return anchors;
+}
+
+/** The links of the document `name` to a section, of itself or of another one of the tree, that does not exist. */
+function missingSections(name: string, text: string): string[] {
+  return [...text.matchAll(/\]\(([^()\s:#]*)#([^()\s]+)\)/g)]
+    .map(([, path, anchor]) => ({ path: path as string, anchor: anchor as string }))
+    .filter(({ path }) => path === '' || path.endsWith('.md'))
+    .filter(({ path, anchor }) => {
+      const target = join(ROOT, dirname(name), path);
+      const held = path === '' ? text : existsSync(target) ? readFileSync(target, 'utf8') : '';
+      return !anchorsOf(held).has(anchor);
+    })
+    .map(({ path, anchor }) => `${path}#${anchor}`);
+}
+
+const sectionsMissing = (world: ArchitectWorld): string[] =>
+  missingSections(stored<string>(world, 'documentName'), stored<string>(world, 'document'));
+
 Given('the committed document {string}', function (name: string) {
   this.state['document'] = readFileSync(join(ROOT, name), 'utf8');
+  this.state['documentName'] = name;
 });
 
 Then('every path of the repository it cites exists', function () {
   assert.deepEqual(missingIn(stored<string>(this, 'document')), []);
 });
 
+Then('every section it links to exists', function () {
+  assert.deepEqual(sectionsMissing(this), []);
+});
+
 When(
   'a copy of the committed document {string} also cites {string}',
   function (name: string, citation: string) {
+    this.state['documentName'] = name;
     this.state['document'] = `${readFileSync(join(ROOT, name), 'utf8')}\nSee ${citation}.\n`;
   },
 );
@@ -51,6 +89,11 @@ Then('that copy of the document is refused for the path {string}', function (pat
   assert.deepEqual(missingIn(stored<string>(this, 'document')), [path]);
 });
 
+Then('that copy of the document is refused for the section {string}', function (section: string) {
+  assert.deepEqual(sectionsMissing(this), [section]);
+});
+
 Then('that copy of the document is accepted', function () {
   assert.deepEqual(missingIn(stored<string>(this, 'document')), []);
+  assert.deepEqual(sectionsMissing(this), []);
 });

@@ -6,6 +6,7 @@ import {
   type Sources,
 } from './architecture-image.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
+import { renamedRows } from './roadmap-rows.js';
 import type { ArchitectWorld } from './world.js';
 import { stored } from './stored.js';
 import { readFacts } from './view-facts.js';
@@ -120,6 +121,7 @@ export function markReady(c: Copy, id: string): void {
   delete b['gap'];
   delete b['roadmap'];
   delete b['reason'];
+  c.roadmap = renamedRows(c.roadmap, [...c.bricks.values()]);
 }
 
 /** The roadmap rows that the brick alone named leave with its mark. */

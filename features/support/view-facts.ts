@@ -3,7 +3,8 @@ import { jobsHolding } from './workflow-jobs.js';
 
 // docs/diagrams/architecture/facts.json: each number and each model name a picture states about the code, with the place
 // that holds it (journal §447). A text of a view writes {name-of-the-fact}, and the generator writes the value it reads
-// there. A number typed in a text is refused, so none can stay on a picture once the code has changed.
+// there. A number typed in a text is refused, so none can stay on a picture once the code has changed. A fact that holds in
+// one place only says it with `only`, and the sentence that names the fact must hold those words.
 
 export const FACTS_FILE = 'docs/diagrams/architecture/facts.json';
 
@@ -95,13 +96,24 @@ function pinnedValue(f: Json, tree: Tree, fail: (why: string) => void): unknown 
   return undefined;
 }
 
+/** What a text writes for a fact, and the words its sentence must hold; empty when the fact holds everywhere. */
+interface Written {
+  word: string;
+  only: string;
+}
+
+/** Whether a sentence of `text` names a fact without `only`: said in another sentence, it is lost on the reader of this one. */
+const saysItBare = (text: string, name: string, only: string) =>
+  text.split(/(?<=[.!?]) /).some((sentence) => sentence.includes(`{${name}}`) && !sentence.includes(only));
+
 /** The facts of the views, as the words a text writes; every refusal goes to `reasons`. */
 export class Facts {
-  constructor(private readonly words: ReadonlyMap<string, string>) {}
+  constructor(private readonly written: ReadonlyMap<string, Written>) {}
 
   /** These facts, and those one view counts itself. */
   and(more: Record<string, string>): Facts {
-    return new Facts(new Map([...this.words, ...Object.entries(more)]));
+    const counted = Object.entries(more).map(([name, word]) => [name, { word, only: '' }] as const);
+    return new Facts(new Map([...this.written, ...counted]));
   }
 
   /** `text` with each {fact} written; what is wrong with it goes to `fail`. A name without a space types no count. */
@@ -109,9 +121,11 @@ export class Facts {
     const typed = text.includes(' ') && TYPED.exec(text.replace(/\{[^{}]*\}|\bp\. \d+(-\d+)?/g, ''));
     if (typed) fail(`types "${typed[0]}": name a fact of facts.json, which reads it from the code`);
     return text.replace(/(?<!\$)\{([a-zA-Z][a-zA-Z0-9-]*)\}/g, (_, name: string) => {
-      const word = this.words.get(name);
-      if (word === undefined) fail(`names the fact ${name}, which facts.json does not hold`);
-      return word ?? '';
+      const fact = this.written.get(name);
+      if (fact === undefined) fail(`names the fact ${name}, which facts.json does not hold`);
+      else if (saysItBare(text, name, fact.only))
+        fail(`names the fact ${name} in a sentence without "${fact.only}", where alone it holds`);
+      return fact?.word ?? '';
     });
   }
 }
@@ -121,7 +135,7 @@ export const NO_FACTS = new Facts(new Map());
 
 /** The facts of facts.json, each read where it says. */
 export function readFacts(value: unknown, tree: Tree, reasons: string[]): Facts {
-  const words = new Map<string, string>();
+  const words = new Map<string, Written>();
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     reasons.push('facts.json: is not an object of facts');
     return new Facts(words);
@@ -129,7 +143,7 @@ export function readFacts(value: unknown, tree: Tree, reasons: string[]): Facts 
   for (const [name, given] of Object.entries(value as Json)) {
     const fail = (why: string) => void reasons.push(`facts.json: ${name} ${why}`);
     const word = readFact(given as Json, tree, fail);
-    if (word !== undefined) words.set(name, word);
+    if (word !== undefined) words.set(name, { word, only: String((given as Json)['only'] ?? '') });
   }
   return new Facts(words);
 }
@@ -139,7 +153,8 @@ function readFact(f: Json, tree: Tree, fail: (why: string) => void): string | un
   const pinned = f?.['read'] === 'pinned';
   if (!reader && !pinned) return void fail(`reads none of ${[...Object.keys(READERS), 'pinned'].join(', ')}`);
   const keys = ['read', 'as', ...(reader?.keys ?? PINNED)];
-  const extra = [...Object.keys(f), ...keys].find((k) => !keys.includes(k) && k !== 'less') ?? '';
+  const extra =
+    [...Object.keys(f), ...keys].find((k) => !keys.includes(k) && k !== 'less' && k !== 'only') ?? '';
   const missing = keys.find((k) => !(k in f)) ?? '';
   if (extra + missing !== '') return void fail(`does not hold the keys ${keys.join(', ')}`);
   const value = pinned ? pinnedValue(f, tree, fail) : reader!.read(f as Record<string, string>, tree);

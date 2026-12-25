@@ -48,6 +48,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-approve-next')['roadmap'] = ['A row the roadmap lacks']),
   'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-approve-next.json'),
   'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-learn-gap.json'),
+  'a gap row of the roadmap named otherwise than its brick': (c) =>
+    void (c.roadmap.find((row) => row.id === 'Z-1')!.label = 'A sample gap'),
   'a gap brick whose id is no gap row': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-99']),
   'an n/a brick without its reason': (c) => void delete brick(c, 'fx-check-na')['reason'],
   'a brick without its practice': (c) => void delete brick(c, 'fx-ship-core')['practice'],
@@ -281,6 +283,12 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     rewrite(c, FX_OTHER, (text) => text.replace('workflow_call:', 'schedule: [{ cron: "5 1 * * 1" }]')),
   'a size that is no whole number of GiB': (c) =>
     rewrite(c, FX_MODELS, (text) => text.replace('2147483648', '2147483647')),
+  'a fact that holds in one place, in a sentence that does not name it': (c) =>
+    void (part(c, 'nightly', 'facts')['text'] = 'It repairs a refused page. It does so {repairs} at most.'),
+  'a job of a workflow that a card of its files leaves out': (c) =>
+    rewrite(c, FX_GATE, (text) => `${text}  gate-extra:\n    steps:\n      - run: play\n`),
+  'a job of a workflow it calls that a card of its files leaves out': (c) =>
+    rewrite(c, FX_GATE, (text) => `${text}  report:\n    uses: ./.github/workflows/fx-other.yml\n`),
   'a job that starts to run the files of main': (c) =>
     rewrite(c, FX_GATE, (text) =>
       text.replace(

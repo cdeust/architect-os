@@ -173,7 +173,7 @@
       "parts": [
         {
           "kind": "text",
-          "text": "Either way the gateway writes one line: who called, which tool, how it ended and how long it took. It keeps neither the input nor the answer."
+          "text": "The gateway writes a line for the call, for each operation on the data and for the end of the task: who asked, what for, how it ended and how long it took. No line keeps an input or an answer."
         }
       ],
       "paths": [

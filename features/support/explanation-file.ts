@@ -1,7 +1,16 @@
 import { ID, PAGE, Reader, movingFacts, type Reading, type Sources } from './architecture-reader.js';
 import { caseLabels, placeDefect } from './view-facts.js';
 import { heldToken, outside, profileFile, profileReach, requiredContexts, type Reach } from './reach.js';
-import { RUNS, cadenceOf, heldBy, jobsHolding, jobsOf, runsOf, scheduled } from './workflow-jobs.js';
+import {
+  RUNS,
+  cadenceOf,
+  heldBy,
+  jobsHolding,
+  jobsOf,
+  jobsWithSteps,
+  runsOf,
+  scheduled,
+} from './workflow-jobs.js';
 
 // docs/diagrams/architecture/explain/<id>.json: one question about how architect-os works, answered by a few cards read
 // from top to bottom (journal §410). A card makes one claim and shows its mechanism in parts of a closed list: a flow
@@ -11,8 +20,9 @@ import { RUNS, cadenceOf, heldBy, jobsHolding, jobsOf, runsOf, scheduled } from 
 // tree by its name: a job is a job of its workflow, a command a case of its file in its order, a script a script of
 // package.json, a program one that prints a table of rattle/. Each card names at least one symbol of the code that does
 // what it says, as path#symbol, and rows that say they show every job, schedule or program of a kind leave none out.
-// Rows of jobs may say whose files they run, which the checkouts of each job confirm. A text that is true only while a
-// brick owes something names that brick, and is refused once the brick owes nothing.
+// Rows of jobs may say whose files they run, which the checkouts of each job confirm; a card that says it of one job of
+// a workflow says it of every one. A text that is true only while a brick owes something names that brick, and is
+// refused once the brick owes nothing.
 
 export const ZONES = ['operator', 'host', 'sandbox', 'github', 'provider', 'repository'] as const;
 export type Zone = (typeof ZONES)[number];
@@ -81,6 +91,8 @@ const tableOf = (program: string) => `${TABLES}/${program}.tsv`;
 class ExplanationReader {
   /** The commands the rows name, in their order, each with its card. */
   readonly commands: { card: string; command: string }[] = [];
+  /** The jobs whose files the card being read says, by their place in the tree. */
+  private runners: string[] = [];
 
   constructor(
     readonly r: Reader,
@@ -237,6 +249,7 @@ class ExplanationReader {
         ? { ...row, from: fileName(row.key.split('#')[0]!) }
         : row,
     );
+    if (runs !== '') this.runners.push(...rows.map((row) => row.key));
     if (o['every'] === undefined) return rows;
     const shown = rows.map((row) => row.key);
     this.every(o['every'], `${where}.every`, card, shown);
@@ -315,6 +328,15 @@ class ExplanationReader {
     }
   }
 
+  /** A card that says whose files a job runs says it of every job of its workflow, and of those that one calls. */
+  private complete(card: string): void {
+    const workflows = new Set(this.runners.map((key) => key.split('#')[0]!));
+    for (const key of new Set([...workflows].flatMap((path) => jobsWithSteps(path, this.sources))))
+      if (!this.runners.includes(key))
+        this.r.fail(`card ${card} says whose files the jobs of a workflow run, without ${key}`);
+    this.runners = [];
+  }
+
   card(value: unknown, where: string): Card {
     const o = this.r.object(value, where, {
       required: ['id', 'zone', 'tag', 'title', 'parts', 'paths'],
@@ -330,12 +352,14 @@ class ExplanationReader {
       const defect = placeDefect(path, this.sources);
       if (defect !== undefined) this.r.fail(`card ${id} ${defect}`);
     }
+    const parts = this.some(o['parts'], `${where}.parts`, 1, 5, (v, w) => this.part(v, w, id));
+    this.complete(id);
     return {
       id,
       zone: this.r.oneOf(o['zone'], `${where}.zone`, ZONES),
       tag: this.r.string(o['tag'], `${where}.tag`),
       title: this.r.string(o['title'], `${where}.title`),
-      parts: this.some(o['parts'], `${where}.parts`, 1, 5, (v, w) => this.part(v, w, id)),
+      parts,
       stop: this.optional(o['stop'], `${where}.stop`),
       paths,
     };

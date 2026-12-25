@@ -46,7 +46,7 @@
       "parts": [
         {
           "kind": "text",
-          "text": "Every job is main's. These run your change:",
+          "text": "Every job is main's. These run your change, its gate tools included:",
           "strong": true
         },
         {
@@ -62,6 +62,13 @@
             },
             {
               "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-plan"
+              },
+              "to": "shares out the changed lines to break"
+            },
+            {
+              "job": {
                 "workflow": ".github/workflows/gate-lane.yml",
                 "name": "mutation"
               },
@@ -73,12 +80,26 @@
                 "name": "replay"
               },
               "to": "checks again the verdicts of the job above"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux"
+              },
+              "to": "reads these results and gives the verdict of Linux"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-macos"
+              },
+              "to": "plays the scenarios of the sandbox on macOS"
             }
           ]
         },
         {
           "kind": "text",
-          "text": "These judge it with the files of main alone:",
+          "text": "These follow main's scripts, never yours:",
           "strong": true
         },
         {
@@ -90,7 +111,7 @@
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves the decisions of rattle/"
+              "to": "proves the programs of rattle/, or finds the signed proof of the very same files"
             },
             {
               "job": {

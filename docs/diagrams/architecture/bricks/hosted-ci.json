@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "Sharded hosted CI",
   "status": "ready",
-  "text": "The tests are split over several machines, and the last job works out the split again, so none can go missing. The decisions of rattle/ are proved with the script of main before the verdict.",
+  "text": "The tests are split over several machines, and the last job works out the split again, so none can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

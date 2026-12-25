@@ -1,8 +1,8 @@
 {
   "kicker": "ARCHITECT-OS · THE {PROFILES} SANDBOX PROFILES",
-  "title": "What each session may touch",
-  "subtitle": "The host starts each session in a sandbox, under one of {profiles} profiles. A card says what its profile opens and what it closes, each with the exact value in the file. The last card says what is closed to all of them.",
-  "desc": "One card for each of the {profiles} sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all of them. Each path, address and variable is read from the files of packages/sandbox/profiles.",
+  "title": "What each sandbox may touch",
+  "subtitle": "The host starts each session, each check and each module in a sandbox, under one of {profiles} profiles. A card says what its profile opens and what it closes, each with the exact value in the file. The last card says what is closed to all of them.",
+  "desc": "One card for each of the {profiles} sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what a program or a session under it may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all of them. Each path, address and variable is read from the files of packages/sandbox/profiles.",
   "profiles": [
     {
       "id": "builder",

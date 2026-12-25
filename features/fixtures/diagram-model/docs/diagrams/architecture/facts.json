@@ -42,7 +42,8 @@
     "file": "src/repair.ts",
     "symbol": "REPAIRS",
     "value": 2,
-    "as": "times"
+    "as": "times",
+    "only": "a refused page"
   },
   "room": {
     "read": "json",

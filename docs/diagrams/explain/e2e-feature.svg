@@ -28,7 +28,7 @@ label = 19 mono
 <!-- the first card stands at 288, the cards are 523, 441, 375, 472, 400 tall, the view 2751 -->
 <g transform="translate(0 288)">
 <desc>plugins/architect-os/lib/deliver.mjs#handleRequest plugins/architect-os/lib/deliver.mjs#handlePlanSpec</desc>
-<g id="card-ask" role="group" aria-label="1. Spec writes, you answer. request. fixes the target, its rules and the Spec version. plan-start. Spec drafts, then asks you. plan-resume. takes your answers back. Spec. drafts, then. hands over. Host. writes files,. calls Claude. pages. receipts. The host verifies each paged Spec write, whole, by its digest.. Stops if the target or a skill changed meanwhile.">
+<g id="card-ask" role="group" aria-label="1. Spec writes, you answer. request. fixes the target, its rules and the Spec version. plan-start. Spec drafts, then asks you. plan-resume. takes your answers back. Spec. drafts, then. hands over. Host. writes files,. calls Claude. pages. receipts. The host checks, by its digest, that each file Spec writes arrived complete.. Stops if the target or a skill changed meanwhile.">
 <rect x="125" y="7" width="574" height="523" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="523" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
@@ -64,8 +64,8 @@ label = 19 mono
 <path d="M516 337L304 337" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M313 328L302 337L313 346" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="367" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">receipts</text>
-<text x="146" y="410" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host verifies each paged Spec write, whole, by its</text>
-<text x="146" y="436" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">digest.</text>
+<text x="146" y="410" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The host checks, by its digest, that each file Spec</text>
+<text x="146" y="436" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">writes arrived complete.</text>
 <rect x="146" y="465" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 475L175 475L182 482L182 492L175 499L165 499L158 492L158 482Z" fill="#845b00"/>
 <path d="M165 487L175 487" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -248,7 +248,7 @@ label = 19 mono
 <rect x="32" y="2650" width="26" height="21" rx="5" fill="#dee4dd" stroke="#006a66" stroke-width="2"/>
 <rect x="36" y="2654" width="18" height="13" rx="2" fill="#dee4dd" stroke="#006a66" stroke-width="1"/>
 <text x="68" y="2667" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">sealed room</text>
-<text x="199.8" y="2667" data-type-role="brick-text" font-size="20" fill="#61554e">a session under a sandbox profile</text>
+<text x="199.8" y="2667" data-type-role="brick-text" font-size="20" fill="#61554e">a program or a session under a sandbox profile</text>
 <text x="32" y="2705" data-type-role="brick-text" font-size="20" fill="#61554e">Each command is a case of the plugin&apos;s deliver.mjs, in this order.</text>
 <g class="motion">
 <g transform="translate(0 288)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 297L516 297" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>

@@ -233,7 +233,7 @@ label = 19 mono
 <rect x="32" y="2764" width="26" height="21" rx="5" fill="#dee4dd" stroke="#006a66" stroke-width="2"/>
 <rect x="36" y="2768" width="18" height="13" rx="2" fill="#dee4dd" stroke="#006a66" stroke-width="1"/>
 <text x="68" y="2781" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">sealed room</text>
-<text x="199.8" y="2781" data-type-role="brick-text" font-size="20" fill="#61554e">a session under a sandbox profile</text>
+<text x="199.8" y="2781" data-type-role="brick-text" font-size="20" fill="#61554e">a program or a session under a sandbox profile</text>
 <text x="32" y="2819" data-type-role="brick-text" font-size="20" fill="#61554e">Each limit is read from the code. The record and the lessons are files of</text>
 <text x="32" y="2847" data-type-role="brick-text" font-size="20" fill="#61554e">the repository.</text>
 <g class="motion">

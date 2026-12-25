@@ -13,7 +13,7 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. A refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
+<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -268,7 +268,7 @@ label = 19 mono
 <text x="458" y="1597" data-type-role="brick-text" font-size="20" fill="#4b4038">checks to run</text>
 <circle cx="443" cy="1621" r="4.5" fill="#674f8d"/>
 <text x="458" y="1628" data-type-role="brick-text" font-size="20" fill="#4b4038">covers each criterion</text>
-<text x="146" y="1681" data-type-role="brick-text" font-size="20" fill="#61554e">A refused Spec is repaired twice at most.</text>
+<text x="146" y="1681" data-type-role="brick-text" font-size="20" fill="#61554e">On GitHub, a refused Spec is repaired twice at most.</text>
 <text x="146" y="1707" data-type-role="brick-text" font-size="20" fill="#61554e">The host lays out both pages without a model.</text>
 <rect x="146" y="1730" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 1740L175 1740L182 1747L182 1757L175 1764L165 1764L158 1757L158 1747Z" fill="#845b00"/>

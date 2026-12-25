@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "One issuer of admission receipts",
   "status": "ready",
-  "text": "One command alone seals the receipt a build needs. It checks your approval and the proof that the prompts were replayed. Sharing a receipt is another decision, taken in a terminal.",
+  "text": "One command alone seals the receipt a build needs. It checks your approval and the proof that the prompts were replayed.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
