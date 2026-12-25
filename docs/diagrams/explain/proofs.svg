@@ -163,7 +163,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1946)">
 <desc>.github/workflows/gate-proof.yml#proof rattle/weakened rattle/surface.json</desc>
-<g id="card-gate" role="group" aria-label="4. Main proves your change. proof. proves each program with the script and the tools of the gate, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when the proof succeeded. merge. merges only on a receipt that names the proof. It also weakens the programs on purpose, and refuses to go on if a weakened one still passes.. Stops if a table is not what its program prints.">
+<g id="card-gate" role="group" aria-label="4. The gate proves your change. proof. proves each program with the script and the tools of the gate, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when the proof succeeded. merge. merges only on a receipt that names the proof. It also weakens the programs on purpose, and refuses to go on if a weakened one still passes.. Stops if a table is not what its program prints.">
 <rect x="125" y="7" width="574" height="614" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="614" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -171,7 +171,7 @@ label = 19 mono
 <path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">THE GATE</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Main proves your change</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">The gate proves your change</text>
 <text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">proof</text>
 <path d="M388 116L424 116" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M415 107L426 116L415 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

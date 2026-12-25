@@ -23,7 +23,7 @@ const config = {
   strict: true,
 };
 
-// Preflight loads this module even for independent replay. Resolve a report only when Cucumber
+// Preflight loads this module even for the runs of a mutant. Resolve a report only when Cucumber
 // selects the profile that writes it, so a mutant cannot invalidate selection of its own witness.
 function withReport(options, report) {
   return {

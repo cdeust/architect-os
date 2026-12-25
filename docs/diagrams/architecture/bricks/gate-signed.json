@@ -1,9 +1,9 @@
 {
   "anchor": "gate-deliver",
   "slot": 4,
-  "title": "The gate signs its result from main",
+  "title": "The gate signs its result",
   "status": "next",
-  "text": "The entries call gate-run.yml as main holds it; it signs each run, and the merge job merges on no run without that receipt. Its trial on a pull request with empty jobs is next.",
+  "text": "gate-run.yml signs each run of the gate, and the merge job merges only on a run that the file of main signed. Its trial on a pull request with empty jobs is next.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

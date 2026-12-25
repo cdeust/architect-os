@@ -71,11 +71,11 @@ complete_rows() {
          ([$rows[].id] | unique | length) != ($rows | length)
     then false else $rows end'
 }
-# A lane reads the collections of its run while its sibling lanes still upload their reports and start their replay:
-# GitHub then answers pages that disagree with their own count (run 48342824438, lane 11), or reports a finished
-# upstream producer of the current attempt as still in_progress for a few seconds (run 48597731012, attempt 1). Such
-# unsettled answers are read again, four times at most, three seconds apart; a producer that already completed with a
-# non-success conclusion is never retried, and the fourth answer is judged as it always was.
+# A job reads the collections of its run while the jobs beside it still upload what they leave: GitHub then answers
+# pages that disagree with their own count (run 48342824438, lane 11), or reports a finished upstream producer of the
+# current attempt as still in_progress for a few seconds (run 48597731012, attempt 1). Such unsettled answers are read
+# again, four times at most, three seconds apart; a producer that already completed with a non-success conclusion is
+# never retried, and the fourth answer is judged as it always was.
 listing() {
   reads=1
   expected=${3:-}

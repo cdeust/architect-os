@@ -489,7 +489,7 @@ def verify_admission():
         or k in ("HOME", "TMPDIR", "TMP", "TEMP", "NODE_COMPILE_CACHE")
     }
     env["NODE_DISABLE_COMPILE_CACHE"] = "1"
-    # All verbs, including restore, validate the same admission. When replay mutates the
+    # All verbs, including restore, validate the same admission. When the gate mutates the
     # validator itself, its worktree bytes cannot decide whether recovery is authorized.
     # A Git installation uses its committed, native-only validator, an independent
     # distribution uses the read-only module shipped with the installed launcher.

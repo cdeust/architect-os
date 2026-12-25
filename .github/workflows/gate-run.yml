@@ -1,7 +1,7 @@
-# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, proof of
-# the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate,
-# gate.yml for pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per required
-# check that repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
+# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, the mutants of the changed lines,
+# proof of the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the
+# gate, gate.yml for pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per
+# required check that repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
 # docs/design/journal/206.md).
 # No secret, no cache, no input: nothing a caller writes reaches a job of this file. The commit a job judges is the one
 # GitHub checks out for the event of the run, and the tree it runs is that commit's: this file fixes which jobs run and
@@ -516,9 +516,9 @@ jobs:
 
   # The record of a proof that this run made: which run, attempt and job proved which files, at which commit, judged by
   # which. rattle/record.py leaves a proof out on such a record alone, verified against this file at main. The job runs
-  # nothing of the judged commit: it makes the manifest again from the two commits, and is red when its digest is not the
-  # one that the job of the proof named before it ran any program. Its time limit is that of the job `sign`, for the same
-  # service.
+  # the script of the commit this file comes from and nothing of the checkout that is judged: it makes the manifest again
+  # from the two commits, and is red when its digest is not the one that the job of the proof named before it ran any
+  # program. Its time limit is that of the job `sign`, for the same service.
   gate-linux-record:
     name: gate-linux-record
     needs: gate-linux-proof
@@ -563,8 +563,9 @@ jobs:
           create-storage-record: false
 
   # Whether gate-linux judges what its producers made: a decision proved in rattle/gate_admission. The table and the
-  # script that reads it are those of the commit this file comes from, never those of the commit that is judged. It says
-  # `admitted` or `refused` and stays green: gate-linux alone is red on a refusal.
+  # script that reads it are those of the commit this file comes from: main when the entries call it there, and for the
+  # one pull request of docs/design/journal/453.md the commit that is judged. It says `admitted` or `refused` and stays
+  # green: gate-linux alone is red on a refusal.
   gate-linux-admission:
     name: gate-linux-admission
     needs: [gate-linux-plan, gate-linux-cucumber, gate-linux-unit, gate-linux-proof]

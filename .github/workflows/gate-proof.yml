@@ -3,9 +3,9 @@
 # requires its result, for the commit that it judges itself.
 #
 # Two commits are checked out. `judged` is the one that the event gives. `judge` is the one that this file comes from: main
-# in every run of the gate, so the script that proves, the toolchains that it takes and the decision to leave a proof out
-# are never those of a pull request. A pull request that changes one of them is judged by those of main, and also runs its
-# own on the event below.
+# when the entries of the gate call it there, so the script that proves, the toolchains that it takes and the decision to
+# leave a proof out are then never those of a pull request, and one that changes them also runs its own on the event
+# below. The one pull request of docs/design/journal/453.md calls the gate of its own commit: both are that commit.
 #
 # It signs nothing: a job that runs programs of the judged commit gets no right to. gate-run.yml signs the record of the
 # proof in a job apart, from what this one named before it ran any of them.

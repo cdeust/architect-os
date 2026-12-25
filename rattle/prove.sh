@@ -7,8 +7,9 @@
 #   prove.sh prove <folder>               proves what `name` wrote there, then removes it
 #   prove.sh                              both, for this repository
 #
-# The gate runs the script of main on the commit that it judges (.github/workflows/gate-proof.yml): a change of this file,
-# of record.py or of what they read never judges itself.
+# The gate runs on the commit that it judges the script of the commit that gate-run.yml comes from
+# (.github/workflows/gate-proof.yml). That is main when the entries of the gate call it there: a change of this file, of
+# record.py or of what they read then never judges itself.
 #
 # A table is accepted only when the theorems are proved in this run and the program of its name prints the committed file
 # byte for byte. The checker is then made to refuse each weakened set of sources, weakened/*.patch: a checker that
