@@ -41,10 +41,10 @@ Refused: scan_rhythm/src/main.rt
  }
 --- a/pass_end/src/main.rt
 +++ b/pass_end/src/main.rt
-@@ -56,3 +56,3 @@
+@@ -63,3 +63,3 @@
      }
--    if it.of_launcher && (it.stopped || !it.exit_1) { Verdict::NotEstablished } else { Verdict::Refused }
-+    if it.stopped || !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
+-    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
++    if !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
  }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt

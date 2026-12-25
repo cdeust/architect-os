@@ -96,7 +96,7 @@ import {
   type StepFile,
 } from './step-file.js';
 import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
-import { checkOutcome, exitOf, passOutcome } from './pass-end.js';
+import { checkOutcome, exitOf, passOutcome, type PassOutcome } from './pass-end.js';
 import { stepOrigin } from './step-origin.js';
 import {
   observedTokens,
@@ -429,8 +429,7 @@ const outputBound = () => 4000;
 type CheckConfig = StepFile['checks'][number];
 
 /** Ce qu'un contrôle a dit du changement, tel que l'enregistrement et le résumé le gardent. */
-function saidBy(report: CheckReport): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
-  const outcome = checkOutcome(report);
+function saidBy(outcome: PassOutcome): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
   return { passed: outcome === 'passed', ...(outcome === 'not_established' ? { established: false } : {}) };
 }
 
@@ -1182,15 +1181,17 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Un contrôle et une revue reçoivent ces chemins.
     for (const { path } of change?.files ?? []) refuseNamedCredential(path);
     const checkedTree = step.acceptanceChecks ? change?.tree : undefined;
+    // Aucun contrôle n'est joué sans changement.
+    const outcomeOf = (report: CheckReport) => checkOutcome(report, change!.tree);
     if (built) {
       for (const config of step.checks) {
         const report = await playCheck(deps, outputs, config, 'check', undefined, change);
         if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
-        if (checkOutcome(report) !== 'passed') break;
+        if (outcomeOf(report) !== 'passed') break;
       }
     }
-    const checked = played.every((report) => checkOutcome(report) === 'passed');
+    const checked = played.every((report) => outcomeOf(report) === 'passed');
     const freshConfig = step.freshInputs?.enabled === true ? step.freshInputs : undefined;
     const fresh =
       built && checked && freshConfig !== undefined
@@ -1242,7 +1243,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           exitCode: report.exitCode,
           stopped: report.stopped,
           durationSeconds: report.durationSeconds,
-          ...saidBy(report),
+          ...saidBy(outcomeOf(report)),
         },
       ]),
     );
@@ -1310,7 +1311,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ],
       checks: played.map((report) => ({
         name: report.name,
-        ...saidBy(report),
+        ...saidBy(outcomeOf(report)),
         stopped: report.stopped,
         durationSeconds: report.durationSeconds,
       })),
@@ -1339,7 +1340,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...reviewStatuses(verdict),
       })),
       outcome: passOutcome(
-        played.map(checkOutcome),
+        played.map(outcomeOf),
         !verified || unreviewed || outcomes.some(({ verdict }) => verdict.blocks),
       ),
       kept: {

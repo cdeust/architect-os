@@ -6,21 +6,20 @@ Refused: pass_end/proofs/Properties.antt
 
 --- a/pass_end/specs/Lib.antt
 +++ b/pass_end/specs/Lib.antt
-@@ -24,3 +24,3 @@
+@@ -27,3 +27,3 @@
  abbrev pub outcome : Pass → Verdict
 -outcome it = cond it.not_established NotEstablished (cond it.refused Refused Passed)
 +outcome it = cond it.refused Refused (cond it.not_established NotEstablished Passed)
  
 --- a/pass_end/src/main.rt
 +++ b/pass_end/src/main.rt
-@@ -72,6 +72,6 @@
+@@ -79,6 +79,6 @@
  {
 -    if it.not_established {
 -        return Verdict::NotEstablished;
--    }
--    if it.refused { Verdict::Refused } else { Verdict::Passed }
 +    if it.refused {
 +        return Verdict::Refused;
-+    }
+     }
+-    if it.refused { Verdict::Refused } else { Verdict::Passed }
 +    if it.not_established { Verdict::NotEstablished } else { Verdict::Passed }
  }

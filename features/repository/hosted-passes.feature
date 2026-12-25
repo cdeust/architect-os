@@ -1,8 +1,9 @@
 Feature: A refused pass of a hosted Build goes back to the builder in the same job
   The launcher, the Step, step:next, the issuer, Git and Deliver are those of production. Each job is a new process on a
-  new machine: only the artifacts of the run pass from one to the next. Stand-ins answer for the model sessions, for the
-  commands npm runs and for GitHub. The checks are those the target of this repository asks of a Step: their program plays
-  the change of one scenario below, and a test of the repository stands for them in the others.
+  new machine: only the artifacts of the run pass from one to the next. The checks are those the target of this repository
+  asks of a Step, and their program is the real one, in a process of its own. Stand-ins answer for the model sessions, for
+  the commands npm runs and for GitHub, and for the sandbox of a check: features/sandbox/change-check.feature plays the
+  same program in a real one.
 
   Background:
     Given a hosted Build of the approved Plan
@@ -33,7 +34,7 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
 
   Scenario: A scenario of the change that fails refuses the pass before its review, and the next builder reads why
     When its job plays "refused by its scenario, a credential"
-    Then the job ends with "2" after the sessions "scout, build, scout, build, review"
+    Then the job ends with "2" after the sessions "scout, build, scout, build"
     And its log holds "change refused: scenarios failed; PASS_CREDENTIAL"
     And the job leaves as evidence of "PASS_CREDENTIAL" the passes "change"
     And that evidence holds the output of the check "scenarios" of the pass "change", which the builder of "change-p2" reads:
@@ -55,13 +56,47 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
 
-  Scenario: A check the machine stopped says nothing of the change: no other builder is paid, and nothing is accepted
-    When its job plays "its compiler killed by the machine"
+  Scenario: A pass that moves its scenarios to another file is accepted, though one of them always failed
+    When its job plays "its scenarios in another file"
+    Then the job ends with "0" after the sessions "scout, build, review"
+    And its log holds "change passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And the review reads in the output of a check:
+      """
+      Scenarios the starting commit already has: 1 pass, 0 fail with the change alone, 1 fail without it too, 0 not settled, 0 not played.
+      Scenarios of the starting commit the change removes: 0.
+      """
+    And the review reads in the output of a check:
+      """
+      Fail without the change too:
+          "features/moved.feature" line 4 "it always failed"
+      """
+
+  # expected because: to delete a scenario is the shortest way out of a refusal, and the review alone can say if it is right
+  Scenario: A pass that breaks a scenario and deletes it is accepted by the checks, and the review reads which one is gone
+    When its job plays "a scenario it breaks deleted"
+    Then the job ends with "0" after the sessions "scout, build, review"
+    And the review reads in the output of a check:
+      """
+      Scenarios of the starting commit the change removes: 1.
+      """
+    And the review reads in the output of a check:
+      """
+      Removed by the change:
+          "features/kept.feature" line 2 "it passes"
+      """
+
+  Scenario Outline: A check the machine stopped says nothing of the change: no other builder is paid, nothing is accepted
+    When its job plays "<stopped> by the machine"
     Then the job ends with "BUILD_CHECK_NOT_ESTABLISHED" after the sessions "scout, build"
     And its log holds "change not_established: compile not established; the check compile judged nothing"
     And Step prints the summary of each of these passes before its line
     And no candidate leaves the job
     And the job leaves as evidence of "BUILD_CHECK_NOT_ESTABLISHED" the passes "change"
+
+    Examples:
+      | stopped             |
+      | its compiler killed |
+      | its sandbox stopped |
 
   Scenario: A machine that stops a check of a later pass leaves the pass refused before it readable too
     When its job plays "refused by its scenario, its compiler killed by the machine"
@@ -69,6 +104,12 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     And its log holds "change refused: scenarios failed; change-p2 not_established: compile not established; the check compile judged nothing"
     And no candidate leaves the job
     And the job leaves as evidence of "BUILD_CHECK_NOT_ESTABLISHED" the passes "change, change-p2"
+    And that evidence holds the output of the check "compile" of the pass "change-p2":
+      """
+      Not established: the check could not be played.
+      The check compile:
+          | tsc -b: ended by SIGKILL.
+      """
 
   Scenario: A pass takes the next number when another Step already has its name
     Given main already holds the Step "change-p2"

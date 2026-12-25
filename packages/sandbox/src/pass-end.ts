@@ -37,20 +37,28 @@ const decided = (decision: Decision, facts: Facts): string =>
 
 /**
  * What a check says of the change, from how its program ended. Only a program of the launcher can say that it could not
- * tell: any other command is one the change can write, and is refused whatever code it ends with.
+ * tell: any other command is one the change can write, and is refused whatever code it ends with. One of the launcher
+ * names `tree`, the one the host gave it, when it judged it: the code alone can be the one of the sandbox, which srt ends
+ * with 0 when a signal stops it, and with 1 when it cannot start.
  */
-export function checkOutcome({
-  command,
-  exitCode,
-  stopped,
-}: {
-  readonly command: readonly string[];
-  readonly exitCode: number | null;
-  readonly stopped: boolean;
-}): PassOutcome {
+export function checkOutcome(
+  {
+    command,
+    exitCode,
+    stopped,
+    output,
+  }: {
+    readonly command: readonly string[];
+    readonly exitCode: number | null;
+    readonly stopped: boolean;
+    readonly output: string;
+  },
+  tree: string,
+): PassOutcome {
   const facts = {
     of_launcher: readsChange(command),
     stopped,
+    answered: output.includes(tree),
     exit_0: exitCode === 0,
     exit_1: exitCode === 1,
   };

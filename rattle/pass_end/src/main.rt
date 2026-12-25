@@ -35,26 +35,33 @@ pub enum Turn {
     Stop,
 }
 
-/// How the program of a check ended.
+/// How the program of a check ended, as the sandbox that holds it says it.
 #[derive(Clone, Copy)]
 pub struct Exit {
     /// The program is one of the launcher. Any other is a command of the worktree, which the change can write.
     of_launcher: bool,
     /// The host stopped it at its limit.
     stopped: bool,
+    /// Its output names the tree the host gave it to judge. A sandbox that is stopped, or that cannot start, ends with 0
+    /// or with 1 by itself.
+    answered: bool,
     exit_0: bool,
     exit_1: bool,
 }
 
-/// A program of the launcher ends by itself before its limit, with 0 or with 1 when it judged the change.
+/// A program of the launcher that judged the change ends by itself before its limit, with 0 or with 1, and says what it
+/// judged.
 #[total]
 pub fn check(it: Exit) -> Verdict
     ensures { result ≡ specs.check it }
 {
+    if it.of_launcher && (it.stopped || !it.answered) {
+        return Verdict::NotEstablished;
+    }
     if it.exit_0 && !it.stopped {
         return Verdict::Passed;
     }
-    if it.of_launcher && (it.stopped || !it.exit_1) { Verdict::NotEstablished } else { Verdict::Refused }
+    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
 }
 
 /// What the host knows of a pass once its last session or its last check ended.
@@ -131,7 +138,7 @@ struct CheckTable;
 impl Decision for CheckTable {
     ghost name = { specs.check_section.name };
     ghost title = { specs.check_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 5 };
     ghost answer = { specs.check_answer };
 
     #[total]
@@ -141,12 +148,12 @@ impl Decision for CheckTable {
 
     #[total]
     fn title() -> &'static str {
-        "of_launcher\tstopped\texit_0\texit_1\tanswer"
+        "of_launcher\tstopped\tanswered\texit_0\texit_1\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        4
+        5
     }
 
     #[total]
@@ -154,8 +161,9 @@ impl Decision for CheckTable {
         verdict_name(check(Exit {
             of_launcher: cells[0],
             stopped: cells[1],
-            exit_0: cells[2],
-            exit_1: cells[3],
+            answered: cells[2],
+            exit_0: cells[3],
+            exit_1: cells[4],
         }))
     }
 }

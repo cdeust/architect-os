@@ -10,14 +10,17 @@ from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 
--- A program of the launcher that the host stopped, or that ended with another code than its own two, did not judge the
--- change. A command of the worktree is written by the change: whatever it ends with, only 0 passes.
+-- A program of the launcher that the host stopped, that did not say what it judged, or that ended with another code than
+-- its own two, did not judge the change. A command of the worktree is written by the change: whatever it ends with, only
+-- 0 passes.
 abbrev pub check : Exit → Verdict
 check it =
     cond it.of_launcher
       (cond it.stopped
         NotEstablished
-        (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished)))
+        (cond it.answered
+          (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished))
+          NotEstablished))
       (cond it.stopped Refused (cond it.exit_0 Passed Refused))
 
 -- What nobody knows comes first: a refusal pays another builder, who would meet the same machine.
@@ -68,14 +71,15 @@ turn_name CheckNotEstablished = ascii "BUILD_CHECK_NOT_ESTABLISHED"
 turn_name Stop = ascii "stop"
 
 abbrev pub check_cells : Exit → List Bool
-check_cells it = [ it.of_launcher, it.stopped, it.exit_0, it.exit_1 ]
+check_cells it = [ it.of_launcher, it.stopped, it.answered, it.exit_0, it.exit_1 ]
 
 abbrev pub check_of : (cells : List Bool) → Exit
 check_of cells = record {
   of_launcher = get_or cells 0 false;
   stopped = get_or cells 1 false;
-  exit_0 = get_or cells 2 false;
-  exit_1 = get_or cells 3 false;
+  answered = get_or cells 2 false;
+  exit_0 = get_or cells 3 false;
+  exit_1 = get_or cells 4 false;
 }
 
 abbrev pub check_answer : (cells : List Bool) → List ℕ
@@ -84,8 +88,8 @@ check_answer cells = verdict_name (check (check_of cells))
 abbrev pub check_section : Section
 check_section = record {
   name = ascii "check\t";
-  title = ascii "of_launcher\tstopped\texit_0\texit_1\tanswer";
-  columns = 4;
+  title = ascii "of_launcher\tstopped\tanswered\texit_0\texit_1\tanswer";
+  columns = 5;
   answer = check_answer;
 }
 

@@ -7,17 +7,33 @@ from Rattle.pass_end.types use
 from std.Bool use Bool, false, true
 from std.Path use refl, ◌≡◌
 
--- Whose program it is, a check passes exactly when it ended by itself with 0.
+-- Whose program it is, a check that passes ended by itself with 0,
 pub passed_ended_with_0 : (it : Exit)
     → check it ≡ Passed
     → (it.exit_0 ≡ true) × (it.stopped ≡ false)
 passed_ended_with_0 it is = grind_qf
 
+-- and that is enough for a command of the worktree, and for a program of the launcher that said what it judged.
 pub ended_with_0_passes : (it : Exit)
     → it.exit_0 ≡ true
     → it.stopped ≡ false
+    → it.of_launcher ≡ false
     → check it ≡ Passed
-ended_with_0_passes it zero by_itself = grind_qf
+ended_with_0_passes it zero by_itself worktree = grind_qf
+
+pub answered_with_0_passes : (it : Exit)
+    → it.exit_0 ≡ true
+    → it.stopped ≡ false
+    → it.answered ≡ true
+    → check it ≡ Passed
+answered_with_0_passes it zero by_itself answered = grind_qf
+
+-- The code of a sandbox that ended by itself is no word of the launcher: it neither accepts the change nor refuses it.
+pub without_a_word_is_not_established : (it : Exit)
+    → it.of_launcher ≡ true
+    → it.answered ≡ false
+    → check it ≡ NotEstablished
+without_a_word_is_not_established it launcher silent = grind_qf
 
 -- Only the launcher can say that the machine stopped a check: a change that writes its own command gains nothing by
 -- ending it with the code of the launcher, or by never ending it.
@@ -30,7 +46,7 @@ only_the_launcher_excuses it is = grind_qf
 pub launcher_refuses_by_saying_it : (it : Exit)
     → it.of_launcher ≡ true
     → check it ≡ Refused
-    → (it.exit_1 ≡ true) × (it.stopped ≡ false)
+    → (it.exit_1 ≡ true) × (it.answered ≡ true) × (it.stopped ≡ false)
 launcher_refuses_by_saying_it it launcher is = grind_qf
 
 -- and one that said neither of its two words did not judge the change.

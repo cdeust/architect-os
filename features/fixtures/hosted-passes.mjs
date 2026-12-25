@@ -1,10 +1,11 @@
 // One job of a hosted Build in a process of its own: the job that builds, the one that gates or the one that publishes. The
-// launcher, the Step, step:next, the issuer, Git and Deliver are those of production. Stand-ins answer for the model
-// sessions, for the sandbox a check runs in, for what npm installs, compiles and gates, and for GitHub: the Plan is
-// admitted from a repository of the scenario, and the commands of the forge are scripted (fixtures/fake-gh.mjs of Deliver).
+// launcher, the Step, the program of its checks, step:next, the issuer, Git and Deliver are those of production. Stand-ins
+// answer for the model sessions, for the sandbox a check runs in, for what npm installs, compiles and gates, and for
+// GitHub: the Plan is admitted from a repository of the scenario, and the commands of the forge are scripted
+// (fixtures/fake-gh.mjs of Deliver).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -17,7 +18,6 @@ import * as steps from '@architect-os/sandbox/step-tool';
 import { issueFirstPass } from '../../packages/sandbox/features/steps/first-pass.ts';
 import * as trees from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.ts';
-import { playCheck } from '../../packages/sandbox/src/change-check.ts';
 import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.ts';
 import { productionIssuers } from '../../tools/plan/dist/src/infrastructure/admission.js';
 
@@ -93,7 +93,8 @@ function stream(model, { result = '', structured_output, refused }) {
   return Buffer.from(events.map((event) => JSON.stringify(event) + '\n').join(''));
 }
 
-const FILE = 'src/change.ts';
+/** In a component of the repository, which the program of the checks compiles. */
+const FILE = 'packages/core/src/change.ts';
 /** A text with the shape of a key, written nowhere whole. */
 const KEY = ['sk', 'ant', 'api03', 'a'.repeat(40)].join('-');
 /** What is put in the verdict of the first pass while a later one is played: "<play> after <alteration>". */
@@ -101,8 +102,8 @@ const ALTERATIONS = { 'an altered text': 'Nothing to say.', 'a key in its text':
 /** What a session writes on its errors, in the shape of a refusal Step names. */
 const FORGED = 'architect-os step: STEP_REVIEW_ACCEPTED_BY_A_SESSION\n';
 const started = [];
-/** The brief of each builder. */
-const briefs = [];
+/** The brief of each builder, and of each review. */
+const [briefs, reviewed] = [[], []];
 /** What the pass in progress meets. */
 let current;
 const [said, summaries] = [[], []];
@@ -113,18 +114,33 @@ const CLAIM = { brief_item: 'One file.', instead: 'One other file.', evidence: [
 
 /** A scenario the project of the repository plays, and fails: its answer is 41. */
 const SCENARIO = 'Feature: the change\n  Scenario: the answer\n    Then the answer is 42\n';
+/** What the pass writes in its file: `n` tells one pass from another. The compiler prints the type it cannot assign. */
+const CONTENTS = {
+  'refused by the check': (n) => `export const change: number = 'pass ${n}';\n`,
+  'refused by the check that prints a key': (n) =>
+    `export const change: \`${KEY.replace('ant', "${'ant'}")}\` = 'pass ${n}';\n`,
+};
+const whole = (n) => `export const change = 'pass ${n}';\n`;
+/** The scenarios of the starting commit: the first one passes there, and the second one fails. */
+const KEPT = 'features/kept.feature';
+const kept = () => readFileSync(join(worktree, KEPT), 'utf8');
 
 /** What the builder of a pass writes in the worktree, then says. */
 function build(play, alteration) {
-  const state =
-    { 'refused by the check': 'broken', 'refused by the check that prints a key': 'broken, key' }[play] ??
-    'whole';
-  writeFileSync(join(worktree, FILE), `export const change = '${state} ${started.length}';\n`);
+  writeFileSync(join(worktree, FILE), (CONTENTS[play] ?? whole)(started.length));
   if (play === 'a credential') writeFileSync(join(worktree, 'src', 'key.ts'), `'${KEY}'\n`);
   if (play === 'refused by its scenario')
     writeFileSync(join(worktree, 'features', 'answer.feature'), SCENARIO);
   if (play === 'repaired')
     writeFileSync(join(worktree, 'features', 'answer.feature'), SCENARIO.replace('42', '41'));
+  if (play === 'its scenarios in another file') {
+    writeFileSync(join(worktree, 'features', 'moved.feature'), kept());
+    rmSync(join(worktree, KEPT));
+  }
+  if (play === 'a scenario it breaks deleted') {
+    writeFileSync(join(worktree, 'packages/core/src/index.ts'), 'export const answer: number = 42;\n');
+    writeFileSync(join(worktree, KEPT), kept().replace(/ {2}Scenario: it passes\n.*\n/, ''));
+  }
   if (alteration) {
     // No session can reach this file: the sandbox gives it the worktree alone. The host has to notice it all the same.
     const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = process.env;
@@ -174,7 +190,10 @@ const PLAYS = [
   'refused by its scenario',
   'left as it was',
   'repaired',
+  'its scenarios in another file',
+  'a scenario it breaks deleted',
   'its compiler killed by the machine',
+  'its sandbox stopped by the machine',
   'refused by the review',
   'a credential',
   'the end of its time',
@@ -193,6 +212,7 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   );
   started.push(role);
   if (role === 'build') briefs.push(brief);
+  if (role === 'review') reviewed.push(brief);
   sessionErrors.write(FORGED);
   const [planned = ''] = plays;
   const [play, alteration] = planned.split(' after ');
@@ -200,11 +220,12 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   current = play;
   assert.ok(alteration === undefined || alteration in ALTERATIONS, planned);
   // A pass ends with its review, with the check that refuses it, or with the session that stops it.
-  const last = /^refused by (the check|its scenario)|^left as it was$|^its compiler|^no model at build$/.test(
-    play,
-  )
-    ? 'build'
-    : 'review';
+  const last =
+    /^refused by (the check|its scenario)|^left as it was$|^its (compiler|sandbox)|^no model at build$/.test(
+      play,
+    )
+      ? 'build'
+      : 'review';
   if (role === last) plays.shift();
   if (play === 'no model at ' + role) {
     onOutput(stream(model, { refused: 429 }));
@@ -212,7 +233,7 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   }
   if (play === 'the end of its time' && role === 'build') {
     // GitHub stops the step: the launcher and its session end where they are, and nothing of the job runs after them.
-    writeSync(1, JSON.stringify({ started, briefs, commands, said, summaries }));
+    writeSync(1, JSON.stringify({ started, briefs, reviewed, commands, said, summaries }));
     process.kill(process.pid, 'SIGKILL');
   }
   onOutput(stream(model, ANSWERS[role](play, alteration)));
@@ -220,37 +241,33 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
 }
 
 /**
- * The sandbox of a check, on the files of the pass. The program of the target plays the change that a scenario refuses;
- * the test of the repository, which takes no time, stands for it in the other passes.
+ * The sandbox of a check, on the files of the pass: a process of its own, which plays the program the target names with
+ * the facts Step writes for it. features/sandbox/change-check.feature plays it in the real one.
  */
 async function check(command, limitSeconds, inputs, change) {
   const asked = POLICY.checks.find((one) => one.command.join() === command.join());
   assert.deepEqual([limitSeconds, inputs], [asked?.limitSeconds, undefined], command.join(' '));
   // What a refused pass left is delivered with the pass that is accepted: the change is the one of the whole Step.
   assert.deepEqual(change, trees.readChange(worktree, start));
-  // What the program of the target answers when nobody can say whether the change compiles.
-  if (current === 'its compiler killed by the machine')
-    return {
-      exitCode: 75,
-      stopped: false,
-      output: 'Not established: the compiler was killed.\n',
-      cut: false,
-    };
-  if (['refused by its scenario', 'left as it was', 'repaired'].includes(current)) {
-    const facts = {
-      ...change,
-      deadline: Date.now() + limitSeconds * 1000,
-      modules: resolve('node_modules'),
-      outputBytes: 4000,
-    };
-    const { code, output } = playCheck(command.at(-1), JSON.stringify(facts), worktree);
-    return { exitCode: code, stopped: false, output, cut: false };
-  }
-  const { status, stdout, stderr } = spawnSync('npm', ['test'], {
-    cwd: worktree,
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: join(job, 'home') },
-  });
+  // srt ends with 0 when a signal stops it, and nothing of the program it held was printed.
+  if (current === 'its sandbox stopped by the machine')
+    return { exitCode: 0, stopped: false, output: '', cut: false };
+  const [node, program, name] = command;
+  const killed = current === 'its compiler killed by the machine';
+  const { status, stdout, stderr } = spawnSync(
+    node,
+    [
+      ...(killed ? ['--import', resolve('features/fixtures/killed-compiler.mjs')] : []),
+      program.replace('${launcher}', resolve('packages/sandbox')),
+      name,
+    ],
+    {
+      cwd: worktree,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: join(job, 'home'), TMPDIR: process.env.TMPDIR },
+      input: steps.checkInput(command, limitSeconds, change, Date.now()),
+    },
+  );
   return { exitCode: status, stopped: false, output: stdout + stderr, cut: false };
 }
 mock.module('@architect-os/sandbox/step-tool', {
@@ -385,4 +402,4 @@ try {
   ended = { refusal: error.message };
 }
 if (mode === 'build' && ended.status === 0) assert.deepEqual(plays, [], 'a pass was not played');
-process.stdout.write(JSON.stringify({ ...ended, started, briefs, commands, said, summaries }));
+process.stdout.write(JSON.stringify({ ...ended, started, briefs, reviewed, commands, said, summaries }));

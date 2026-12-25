@@ -594,6 +594,23 @@ Feature: the checks of a step, played by the host between the build and the revi
         | is stopped by its limit              | true    |
         | ends on a signal, with no exit code  | false   |
 
+    Scenario Outline: a sandbox that ends with <code> before the check said a word neither accepts the change nor refuses it
+      Given a step folder
+      And the step folder holds a step.json with a build, the checks "launcher:compile" and the reviews "a=claude-opus-5-5"
+      And the build session writes the fixture "session.jsonl"
+      And the check 1 ends with the exit code <code>
+      And the check 1 prints "<output>"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 75
+      And the sessions started were "code.json"
+      And the published record field "outcome" is "not_established"
+      And the published record field "checks" is [{"name":"compile","passed":false,"established":false,"stopped":false,"durationSeconds":0}]
+
+      Examples:
+        | code | output                            |
+        | 0    |                                   |
+        | 1    | Process killed by signal: SIGKILL |
+
     Scenario: a check of the launcher that refuses the change refuses the pass
       Given a step folder
       And the step folder holds a step.json with a build, the checks "launcher:compile launcher:witness" and the reviews "a=claude-opus-5-5"

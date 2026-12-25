@@ -7,24 +7,36 @@ Feature: how a pass ends, read from the table that rattle/pass_end is proved to 
   Rule: only a program of the launcher can say that it could not judge the change
 
     Scenario Outline: <case>
-      Then the check '<command>' that ended with "<code>", <stopped>, says of the change "<answer>"
+      Then the check '<command>' that ended with "<code>", <stopped>, and printed "<output>", says of the change "<answer>"
 
       Examples:
-        | case                                                     | command                                             | code | stopped              | answer          |
-        | a check of the launcher that found nothing               | ["node","${launcher}/change-check.mjs","compile"]   | 0    | not stopped          | passed          |
-        | a check of the launcher that refuses the change          | ["node","${launcher}/change-check.mjs","scenarios"] | 1    | not stopped          | refused         |
-        | a check of the launcher that the machine stopped         | ["node","${launcher}/change-check.mjs","witness"]   | 75   | not stopped          | not_established |
-        | a check of the launcher killed by a signal               | ["node","${launcher}/change-check.mjs","compile"]   | none | not stopped          | not_established |
-        | a check of the launcher that ended with no code of its own | ["node","${launcher}/change-check.mjs","compile"] | 2    | not stopped          | not_established |
-        | a check of the launcher the host stopped at its limit    | ["node","${launcher}/change-check.mjs","compile"]   | none | stopped at its limit | not_established |
-        | one the host stopped, which then ended with 1            | ["node","${launcher}/change-check.mjs","compile"]   | 1    | stopped at its limit | not_established |
-        | one the host stopped, which then ended with 0            | ["node","${launcher}/change-check.mjs","compile"]   | 0    | stopped at its limit | not_established |
-        | a command of the worktree that passes                    | ["npm","test"]                                      | 0    | not stopped          | passed          |
-        | a command of the worktree that fails                     | ["npm","test"]                                      | 1    | not stopped          | refused         |
-        | a command of the worktree that takes the code of the launcher | ["npm","test"]                                 | 75   | not stopped          | refused         |
-        | a program of the worktree with the name of the launcher's | ["node","change-check.mjs","compile"]              | 75   | not stopped          | refused         |
-        | a command of the worktree killed by a signal             | ["npm","test"]                                      | none | not stopped          | refused         |
-        | a command of the worktree the host stopped at its limit  | ["npm","test"]                                      | 0    | stopped at its limit | refused         |
+        | case | command | code | stopped | output | answer |
+        | a check of the launcher that found nothing | ["node","${launcher}/change-check.mjs","compile"] | 0 | not stopped | the tree it was given | passed |
+        | a check of the launcher that refuses the change | ["node","${launcher}/change-check.mjs","scenarios"] | 1 | not stopped | the tree it was given | refused |
+        | a check of the launcher that the machine stopped | ["node","${launcher}/change-check.mjs","witness"] | 75 | not stopped | the tree it was given | not_established |
+        | a check of the launcher killed by a signal | ["node","${launcher}/change-check.mjs","compile"] | none | not stopped | nothing | not_established |
+        | a check of the launcher that ended with no code of its own | ["node","${launcher}/change-check.mjs","compile"] | 2 | not stopped | the tree it was given | not_established |
+        | a check of the launcher the host stopped at its limit | ["node","${launcher}/change-check.mjs","compile"] | none | stopped at its limit | nothing | not_established |
+        | one the host stopped, which then ended with 1 | ["node","${launcher}/change-check.mjs","compile"] | 1 | stopped at its limit | the tree it was given | not_established |
+        | one the host stopped, which then ended with 0 | ["node","${launcher}/change-check.mjs","compile"] | 0 | stopped at its limit | the tree it was given | not_established |
+        | a command of the worktree that passes | ["npm","test"] | 0 | not stopped | nothing | passed |
+        | a command of the worktree that fails | ["npm","test"] | 1 | not stopped | nothing | refused |
+        | a command of the worktree that takes the code of the launcher | ["npm","test"] | 75 | not stopped | the tree it was given | refused |
+        | a program of the worktree with the name of the launcher's | ["node","change-check.mjs","compile"] | 75 | not stopped | the tree it was given | refused |
+        | a command of the worktree killed by a signal | ["npm","test"] | none | not stopped | nothing | refused |
+        | a command of the worktree the host stopped at its limit | ["npm","test"] | 0 | stopped at its limit | nothing | refused |
+
+  Rule: the sandbox ends with 0 and with 1 too, for reasons of its own: a check that judged the change names its tree
+
+    Scenario Outline: <case>
+      Then the check '["node","${launcher}/change-check.mjs","compile"]' that ended with "<code>", not stopped, and printed "<output>", says of the change "not_established"
+
+      Examples:
+        | case | code | output |
+        | a sandbox stopped by SIGTERM, which ends with 0 and says nothing | 0 | nothing |
+        | a sandbox killed by SIGKILL, which ends with 1 | 1 | Process killed by signal: SIGKILL |
+        | a sandbox that cannot start | 1 | bwrap: Creating new namespace failed: Resource temporarily unavailable |
+        | a program that judged another tree | 0 | another tree |
 
   Rule: a pass is not established before it is refused, and refused before it is accepted
 

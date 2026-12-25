@@ -13,15 +13,24 @@ import {
 } from '../../src/pass-end.js';
 import { ROOT, Then } from './helpers.js';
 
+const TREE = '4add7b949f7e3d8aa6393ff26ab035a459efff66';
+/** What the outline names in words; any other output is the one the row writes. */
+const OUTPUTS: Readonly<Record<string, string>> = {
+  nothing: '',
+  'the tree it was given': `The change compiles.\n1 files differ, in the tree ${TREE}, which this pass commits.\n`,
+  'another tree': `The change compiles.\n1 files differ, in the tree ${'e'.repeat(40)}, which this pass commits.\n`,
+};
+
 Then(
-  /^the check '(.*)' that ended with "(\d+|none)", (not stopped|stopped at its limit), says of the change "(\w+)"$/,
-  function (command: string, code: string, stopped: string, answer: string) {
+  /^the check '(.*)' that ended with "(\d+|none)", (not stopped|stopped at its limit), and printed "(.*)", says of the change "(\w+)"$/,
+  function (command: string, code: string, stopped: string, output: string, answer: string) {
     const ended = {
       command: JSON.parse(command) as string[],
       exitCode: code === 'none' ? null : Number(code),
       stopped: stopped === 'stopped at its limit',
+      output: OUTPUTS[output] ?? output,
     };
-    assert.equal(checkOutcome(ended), answer);
+    assert.equal(checkOutcome(ended, TREE), answer);
   },
 );
 

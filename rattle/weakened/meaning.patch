@@ -70,17 +70,19 @@ Refused: scan_rhythm/proofs/Properties.antt
  }
 --- a/pass_end/specs/Lib.antt
 +++ b/pass_end/specs/Lib.antt
-@@ -20,3 +20,3 @@
-         (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished)))
+@@ -23,3 +23,5 @@
+           NotEstablished))
 -      (cond it.stopped Refused (cond it.exit_0 Passed Refused))
-+      (cond it.stopped NotEstablished (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished)))
++      (cond it.exit_1
++        (cond it.stopped Refused (cond it.exit_0 Passed Refused))
++        (cond it.stopped NotEstablished (cond it.exit_0 Passed NotEstablished)))
  
 --- a/pass_end/src/main.rt
 +++ b/pass_end/src/main.rt
-@@ -56,3 +56,3 @@
+@@ -63,3 +63,3 @@
      }
--    if it.of_launcher && (it.stopped || !it.exit_1) { Verdict::NotEstablished } else { Verdict::Refused }
-+    if it.stopped || !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
+-    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
++    if !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
  }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt

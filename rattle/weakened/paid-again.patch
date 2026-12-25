@@ -6,7 +6,7 @@ Refused: pass_end/proofs/Properties.antt
 
 --- a/pass_end/specs/Lib.antt
 +++ b/pass_end/specs/Lib.antt
-@@ -30,5 +30,5 @@
+@@ -33,5 +33,5 @@
        CheckNotEstablished
 -      (cond it.unserved
 -        SessionNotServed
@@ -17,14 +17,15 @@ Refused: pass_end/proofs/Properties.antt
  
 --- a/pass_end/src/main.rt
 +++ b/pass_end/src/main.rt
-@@ -95,7 +95,7 @@
+@@ -102,5 +102,2 @@
      }
-+    if it.refused {
-+        return Turn::Relaunch;
-+    }
-     if it.unserved {
-         return Turn::SessionNotServed;
+-    if it.unserved {
+-        return Turn::SessionNotServed;
 -    }
--    if it.refused {
--        return Turn::Relaunch;
+     if it.refused {
+@@ -108,2 +105,5 @@
      }
++    if it.unserved {
++        return Turn::SessionNotServed;
++    }
+     if it.passed { Turn::Deliver } else { Turn::Stop }

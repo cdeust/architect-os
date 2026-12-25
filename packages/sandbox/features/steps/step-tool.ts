@@ -45,7 +45,7 @@ import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
 import { inMemoryFreshStage } from '../../src/fresh-stage.js';
 import { repoOf } from './runner.js';
-import { parseStepFile } from '../../src/step-file.js';
+import { parseStepFile, readsChange } from '../../src/step-file.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import type { ChangedFile, TreeChange, TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -745,7 +745,8 @@ const start = (s: Step, args: string): Promise<void> => {
       return {
         exitCode: own.exitCode === undefined ? 0 : own.exitCode,
         stopped: own.stopped ?? false,
-        output: own.output ?? '',
+        // The program of the launcher names the tree it judged, unless the scenario writes its output.
+        output: own.output ?? (readsChange(command) ? `It judged the tree ${change!.tree}.\n` : ''),
         cut: own.cut ?? false,
       };
     },

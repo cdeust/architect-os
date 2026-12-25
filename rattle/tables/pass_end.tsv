@@ -1,20 +1,36 @@
-check	of_launcher	stopped	exit_0	exit_1	answer
-check	0	0	0	0	refused
-check	0	0	0	1	refused
-check	0	0	1	0	passed
-check	0	0	1	1	passed
-check	0	1	0	0	refused
-check	0	1	0	1	refused
-check	0	1	1	0	refused
-check	0	1	1	1	refused
-check	1	0	0	0	not_established
-check	1	0	0	1	refused
-check	1	0	1	0	passed
-check	1	0	1	1	passed
-check	1	1	0	0	not_established
-check	1	1	0	1	not_established
-check	1	1	1	0	not_established
-check	1	1	1	1	not_established
+check	of_launcher	stopped	answered	exit_0	exit_1	answer
+check	0	0	0	0	0	refused
+check	0	0	0	0	1	refused
+check	0	0	0	1	0	passed
+check	0	0	0	1	1	passed
+check	0	0	1	0	0	refused
+check	0	0	1	0	1	refused
+check	0	0	1	1	0	passed
+check	0	0	1	1	1	passed
+check	0	1	0	0	0	refused
+check	0	1	0	0	1	refused
+check	0	1	0	1	0	refused
+check	0	1	0	1	1	refused
+check	0	1	1	0	0	refused
+check	0	1	1	0	1	refused
+check	0	1	1	1	0	refused
+check	0	1	1	1	1	refused
+check	1	0	0	0	0	not_established
+check	1	0	0	0	1	not_established
+check	1	0	0	1	0	not_established
+check	1	0	0	1	1	not_established
+check	1	0	1	0	0	not_established
+check	1	0	1	0	1	refused
+check	1	0	1	1	0	passed
+check	1	0	1	1	1	passed
+check	1	1	0	0	0	not_established
+check	1	1	0	0	1	not_established
+check	1	1	0	1	0	not_established
+check	1	1	0	1	1	not_established
+check	1	1	1	0	0	not_established
+check	1	1	1	0	1	not_established
+check	1	1	1	1	0	not_established
+check	1	1	1	1	1	not_established
 outcome	not_established	refused	answer
 outcome	0	0	passed
 outcome	0	1	refused

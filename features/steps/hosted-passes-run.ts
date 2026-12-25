@@ -15,8 +15,9 @@ export interface Ended {
   readonly status?: number;
   readonly refusal?: string;
   readonly started: string[];
-  /** The brief of each builder. */
+  /** The brief of each builder, and of each review. */
   readonly briefs: string[];
+  readonly reviewed: string[];
   readonly commands: string[];
   readonly said: string[];
   /** The line Step prints for each pass on the other stream of the job. */
@@ -38,7 +39,7 @@ type Job = 'build' | 'gate' | 'deliver';
 export const STEP = 'change';
 export const TARGET = 'tools/deliver/targets/architect-os.json';
 export const RUN = 7;
-/** A process per job, and three passes of real Git, npm and issuer work in the longest. */
+/** A process per job, and in the longest three passes of real Git, issuer and compiler work. */
 export const JOB = { timeout: 180_000 };
 export const hosted = (world: ArchitectWorld) => stored<HostedBuild>(world, 'hosted build');
 export const uploaded = ({ lab }: HostedBuild, name: string) => join(lab, 'artifacts', name);

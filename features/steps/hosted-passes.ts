@@ -49,16 +49,10 @@ Given('a hosted Build of the approved Plan', function () {
   this.state['hosted build'] = startOf(lab, {
     'src/kept.ts': 'export const kept = 1;\n',
     ...CHANGE_PROJECT,
-    'package.json':
-      JSON.stringify({
-        ...JSON.parse(CHANGE_PROJECT['package.json']!),
-        scripts: { test: 'node check.mjs' },
-      }) + '\n',
-    'check.mjs':
-      "import { readFileSync } from 'node:fs';\n" +
-      "const change = readFileSync('src/change.ts', 'utf8');\n" +
-      "if (change.includes('key')) console.log(['sk', 'ant', 'api03', 'a'.repeat(40)].join('-'));\n" +
-      "if (change.includes('broken')) throw Error('the change is broken');\n",
+    'features/kept.feature':
+      'Feature: kept\n' +
+      '  Scenario: it passes\n    Then the answer is 41\n' +
+      '  Scenario: it always failed\n    Then the answer is 40\n',
     'reflection/errors.json': JSON.stringify(errorBase, null, 2) + '\n',
     [TARGET]: readFileSync(join(ROOT, TARGET), 'utf8'),
   });
@@ -164,7 +158,7 @@ Then('its log holds {string}', function (lines: string) {
     'Not what the Plan asks',
     'Read in the file',
     'One other file',
-    'is broken',
+    'error TS2322',
     'change.ts',
   ])
     assert.ok(!JSON.stringify([ended?.said, ended?.summaries]).includes(text), text);
@@ -260,14 +254,32 @@ Then(
   },
 );
 
-/** What the check `scenarios` of a pass printed, as the evidence of the job keeps it. */
+/** What a check of a pass printed, as the evidence of the job keeps it. */
+function printedBy(build: HostedBuild, check: string, pass: string): string {
+  const evidence = uploaded(build, 'refused-build');
+  const [file] = filesUnder(evidence).filter((path) => path.endsWith(`/${pass}/check.${check}.json`));
+  return (JSON.parse(readFileSync(join(evidence, file!), 'utf8')) as { output: string }).output;
+}
+
+Then(
+  'that evidence holds the output of the check {string} of the pass {string}:',
+  function (this: ArchitectWorld, check: string, pass: string, text: string) {
+    assert.equal(printedBy(hosted(this), check, pass), text === '' ? '' : text + '\n');
+  },
+);
+
+Then('the review reads in the output of a check:', function (this: ArchitectWorld, text: string) {
+  const { reviewed } = hosted(this).ended!;
+  assert.equal(reviewed.length, 1);
+  // A brief quotes an output as one JSON string.
+  assert.ok(reviewed[0]!.includes(JSON.stringify(text).slice(1, -1)), reviewed[0]!);
+});
+
 Then(
   'that evidence holds the output of the check {string} of the pass {string}, which the builder of {string} reads:',
   function (this: ArchitectWorld, check: string, pass: string, next: string, text: string) {
     const build = hosted(this);
-    const evidence = uploaded(build, 'refused-build');
-    const [file] = filesUnder(evidence).filter((path) => path.endsWith(`/${pass}/check.${check}.json`));
-    const { output } = JSON.parse(readFileSync(join(evidence, file!), 'utf8')) as { output: string };
+    const output = printedBy(build, check, pass);
     assert.ok(output.includes(text), output);
     assert.equal(next, STEP + '-p2');
     assert.equal(build.ended!.briefs.length, 2);
