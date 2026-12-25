@@ -179,6 +179,8 @@ interface Step {
   /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
   committed: Map<string, string>;
   committedAt: string[];
+  /** The files of every older commit `readCommitted` is asked for: the one the step started from. */
+  committedBefore: Map<string, string>;
   /** Whether git fails to list the commit the build started from. */
   /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
   committedUnreadable?: string;
@@ -239,12 +241,18 @@ export function playedStep(world: SandboxWorld): {
  */
 export function startingCommit(world: SandboxWorld): {
   files: Map<string, string>;
+  older: Map<string, string>;
   asked: readonly string[];
   fingerprint: string;
 } {
   const s = step(world);
   assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
-  return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+  return {
+    files: s.committed,
+    older: s.committedBefore,
+    asked: s.committedAt,
+    fingerprint: s.fingerprint.commit,
+  };
 }
 
 /** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
@@ -332,6 +340,7 @@ export function adoptStepFolder(
     unlocated: new Set(),
     committed,
     committedAt: [],
+    committedBefore: new Map(),
     finished: false,
     stdout: '',
     stderr: '',
@@ -361,6 +370,12 @@ interface ReviewRow {
   name: string;
   model: string;
 }
+/** A check of a step.json: `launcher:<name>` is the one of the launcher, any other name a script of the worktree. */
+const checkNamed = (named: string) => {
+  const [name, launcher] = named.split(':').reverse();
+  const command = launcher ? ['node', '${launcher}/change-check.mjs', name] : ['npm', 'run', name];
+  return { name, command };
+};
 const writeStep = (
   s: Step,
   reviews: readonly ReviewRow[],
@@ -379,7 +394,7 @@ const writeStep = (
         : {}),
       ...(checks.length > 0
         ? {
-            checks: checks.map((name) => ({ name, command: ['npm', 'run', name], limitSeconds: 120 })),
+            checks: checks.map((name) => ({ ...checkNamed(name), limitSeconds: 120 })),
           }
         : {}),
       ...(fresh === undefined
@@ -701,7 +716,8 @@ const start = (s: Step, args: string): Promise<void> => {
       // As `hostGit` fails: its words, git's error output in `cause`.
       if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
       s.committedAt.push(commit);
-      return (path) => s.committed.get(path);
+      const older = s.fingerprint instanceof Error || s.fingerprint.commit !== commit;
+      return (path) => (older ? s.committedBefore : s.committed).get(path);
     },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
@@ -1031,7 +1047,9 @@ Then('the sessions started were {string}', function (tools: string) {
 /** A brief as a scenario writes it: one line stands for the block of the change (features/step-change.feature). */
 function writtenBrief(s: Step, text: string): string {
   const [change] = s.change.reads;
-  return text.replace('[the change, read by the host]', () => renderChange(change!.change).trimEnd());
+  return text.replace('[the change, read by the host]', () =>
+    renderChange({ ...change!.change, checked: false }).trimEnd(),
+  );
 }
 
 Then('the session {int} got exactly the brief:', function (n: number, brief: string) {

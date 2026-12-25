@@ -123,6 +123,8 @@ function build(play, alteration) {
   if (play === 'a credential') writeFileSync(join(worktree, 'src', 'key.ts'), `'${KEY}'\n`);
   if (play === 'refused by its scenario')
     writeFileSync(join(worktree, 'features', 'answer.feature'), SCENARIO);
+  if (play === 'repaired')
+    writeFileSync(join(worktree, 'features', 'answer.feature'), SCENARIO.replace('42', '41'));
   if (alteration) {
     // No session can reach this file: the sandbox gives it the worktree alone. The host has to notice it all the same.
     const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = process.env;
@@ -171,6 +173,8 @@ const PLAYS = [
   'refused by the check that prints a key',
   'refused by its scenario',
   'left as it was',
+  'repaired',
+  'its compiler killed by the machine',
   'refused by the review',
   'a credential',
   'the end of its time',
@@ -196,7 +200,9 @@ async function provider(tool, argv, brief, limitSeconds, onOutput) {
   current = play;
   assert.ok(alteration === undefined || alteration in ALTERATIONS, planned);
   // A pass ends with its review, with the check that refuses it, or with the session that stops it.
-  const last = /^refused by (the check|its scenario)|^left as it was$|^no model at build$/.test(play)
+  const last = /^refused by (the check|its scenario)|^left as it was$|^its compiler|^no model at build$/.test(
+    play,
+  )
     ? 'build'
     : 'review';
   if (role === last) plays.shift();
@@ -222,7 +228,15 @@ async function check(command, limitSeconds, inputs, change) {
   assert.deepEqual([limitSeconds, inputs], [asked?.limitSeconds, undefined], command.join(' '));
   // What a refused pass left is delivered with the pass that is accepted: the change is the one of the whole Step.
   assert.deepEqual(change, trees.readChange(worktree, start));
-  if (['refused by its scenario', 'left as it was'].includes(current)) {
+  // What the program of the target answers when nobody can say whether the change compiles.
+  if (current === 'its compiler killed by the machine')
+    return {
+      exitCode: 75,
+      stopped: false,
+      output: 'Not established: the compiler was killed.\n',
+      cut: false,
+    };
+  if (['refused by its scenario', 'left as it was', 'repaired'].includes(current)) {
     const facts = {
       ...change,
       deadline: Date.now() + limitSeconds * 1000,

@@ -3,6 +3,7 @@ import './require-sandbox-room.mjs';
 import { appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
+import { afterPass, outcomeOf } from '../packages/sandbox/dist/src/pass-end.js';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
 import { packBuild } from './build-bundle.mjs';
 import { keepRefusedPasses, relaunch } from './build-passes.mjs';
@@ -15,7 +16,13 @@ import {
   takeSubscription,
 } from './hosted-launcher.mjs';
 import { verifyHostedCommit } from './hosted-build-result.mjs';
-import { keepRefusedBuild, nameTheStop, publicPass, unservedSession } from './refused-build.mjs';
+import {
+  keepRefusedBuild,
+  nameTheStop,
+  publicPass,
+  stoppedCheck,
+  unservedSession,
+} from './refused-build.mjs';
 
 /** @typedef {import('./hosted-build.mjs').Admission} Admission */
 
@@ -98,6 +105,7 @@ function publicReason(error) {
 /**
  * Play one pass after the other until one is accepted or none follows, and give the accepted one with the refused passes
  * before it to the next job. What refused a pass is kept before the next one starts: GitHub can stop the job in any pass.
+ * What follows a pass is read in the proved table (pass-end.ts): only a refusal pays for another builder.
  * @param {Admission} first @param {ReturnType<typeof player>} play @param {ReturnType<typeof context>} at
  * @param {string} evidence the folder of what refused the passes, until one is accepted
  */
@@ -107,12 +115,15 @@ async function playPasses(first, play, { temp, output }, evidence) {
   const refused = [];
   for (let admission = first; ;) {
     const { status, named } = await play(admission);
-    // 1 is a refused pass, with its commit. Any other failure left nothing to correct.
-    if (status !== 0 && status !== 1) return { status, reason: named };
-    const pass = verifyHostedCommit(admission, status === 0 ? 'passed' : 'refused');
+    const outcome = outcomeOf(status);
+    // Any other end left no pass to read, and nothing to correct.
+    if (outcome === undefined) return { status, reason: named };
+    const pass = verifyHostedCommit(admission, outcome);
     const line = publicPass(pass);
     say(line);
-    if (status === 0) {
+    const unserved = unservedSession(pass);
+    const turn = afterPass(outcome, unserved !== undefined);
+    if (turn === 'deliver') {
       const folder = join(temp, 'candidate');
       const { commit } = pass;
       const { sha256 } = await packBuild(worktree, folder, { step: base, parent, commit });
@@ -126,10 +137,9 @@ async function playPasses(first, play, { temp, output }, evidence) {
     }
     refused.push({ pass, line });
     say({ evidence: keepRefusedBuild(first, refused, evidence) });
-    const unserved = unservedSession(pass);
-    if (unserved) {
-      say({ session_not_served: unserved });
-      throw Error('BUILD_SESSION_NOT_SERVED');
+    if (turn !== 'relaunch') {
+      say(turn === 'BUILD_CHECK_NOT_ESTABLISHED' ? stoppedCheck(pass) : { session_not_served: unserved });
+      throw Error(turn);
     }
     admission = relaunch(admission, pass, temp);
   }

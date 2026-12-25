@@ -185,6 +185,9 @@ export function stepRecordSchema() {
       z.strictObject({
         name: z.string().regex(stepName()),
         passed: z.boolean(),
+        // Un programme du lanceur que la machine a arrêté avant qu'il ne juge le changement (`pass-end.ts`) : il n'a ni
+        // passé ni refusé. Absent d'un contrôle qui a dit quelque chose.
+        established: z.literal(false).optional(),
         stopped: z.boolean(),
         durationSeconds: seconds(),
       }),
@@ -273,7 +276,8 @@ export function stepRecordSchema() {
                 Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
         ),
     ),
-    outcome: z.enum(['passed', 'refused']),
+    // `not_established` : un contrôle n'a rien établi, donc la passe n'est ni acceptée ni refusée (journal, §452).
+    outcome: z.enum(['passed', 'refused', 'not_established']),
     // Les fichiers gardés sous `state/steps/<run>/<étape>/`, par leur empreinte : la réflexion ne lit que ceux-là.
     // Absent des enregistrements publiés avant la base d'erreurs.
     kept: z
@@ -347,13 +351,13 @@ interface FreshRecord {
 interface Coherence {
   readonly claims?:
     { readonly valid: boolean; readonly given: readonly { readonly id: string }[] } | undefined;
-  readonly checks: readonly { readonly passed: boolean }[];
+  readonly checks: readonly { readonly passed: boolean; readonly established?: false | undefined }[];
   readonly reviews: readonly {
     readonly verdict: 'accept' | 'request_changes' | 'invalid';
     readonly criteria?: readonly { readonly id: string; readonly status: string }[] | undefined;
     readonly claims?: readonly { readonly id: string; readonly status: string }[] | undefined;
   }[];
-  readonly outcome: 'passed' | 'refused';
+  readonly outcome: 'passed' | 'refused' | 'not_established';
 }
 
 /** Les identifiants d'une liste de statuts, en une chaîne comparable ; une liste absente est vide. */
@@ -369,9 +373,12 @@ const idsOf = (statuses: readonly { id: string }[] | undefined): string =>
  *   tous les verdicts valides couvrent les mêmes critères : un statut retiré à la main se voit.
  * - Une étape qui passe n'a que des contrôles passés, des verdicts `accept`, des critères `met` et des revendications
  *   `verified`, et une revendication donnée n'y passe jamais sans revue.
+ * - Un contrôle qui n'a rien établi n'a pas passé. Une étape en a un si et seulement si elle est `not_established`, et
+ *   aucune revue n'y a jugé un changement que ce contrôle ne montre pas.
  */
 function coherent({ claims, checks, reviews, outcome }: Coherence): boolean {
   const given = claims?.given ?? [];
+  const unknown = checks.filter((check) => check.established === false);
   const judged = reviews.filter((review) => review.verdict !== 'invalid');
   return (
     (claims?.valid !== false || given.length === 0) &&
@@ -382,7 +389,10 @@ function coherent({ claims, checks, reviews, outcome }: Coherence): boolean {
     ) &&
     judged.every((review) => idsOf(review.claims) === idsOf(given)) &&
     new Set(judged.map((review) => idsOf(review.criteria))).size <= 1 &&
-    (outcome === 'refused' ||
+    unknown.length > 0 === (outcome === 'not_established') &&
+    unknown.every((check) => !check.passed) &&
+    (outcome !== 'not_established' || reviews.length === 0) &&
+    (outcome !== 'passed' ||
       (checks.every((check) => check.passed) &&
         (given.length === 0 || reviews.length > 0) &&
         reviews.every(
@@ -477,7 +487,7 @@ export interface RecordParts {
   /** Le texte de chaque fichier du lanceur, par chemin relatif à `packages/sandbox`. */
   launcher: Readonly<Record<string, string>>;
   sessions: readonly RecordedSession[];
-  checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
+  checks: StepRecord['checks'];
   freshInputs?: StepRecord['freshInputs'];
   reviews: StepRecord['reviews'];
   outcome: StepRecord['outcome'];
@@ -528,12 +538,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
         ? sessionTokens(session.tokensByModel)
         : {}),
     })),
-    checks: parts.checks.map(({ name, passed, stopped, durationSeconds }) => ({
-      name,
-      passed,
-      stopped,
-      durationSeconds,
-    })),
+    checks: parts.checks,
     ...(parts.freshInputs ? { freshInputs: parts.freshInputs } : {}),
     reviews: parts.reviews,
     outcome: parts.outcome,

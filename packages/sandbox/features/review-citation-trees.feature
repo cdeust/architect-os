@@ -1,11 +1,13 @@
-Feature: the host finds each line a review cites in the worktree the build left, or at the commit the build started from
+Feature: the host finds each line a review cites in the worktree the build left, or at the commit the build or the step started from
 
   A review reads the change the build left, which may remove a line: a review that speaks of it quotes it as it
   stood. The host looks each quoted line up in the worktree the build left, then at the commit the build started from,
-  which the admission binds, and the report says where it found it. A line in neither tree is refused by name, and the
-  verdict with it (journal, §287). A quote is one line: a quote of two lines is on no line of either tree.
+  which the admission binds, and the report says where it found it. A line in no tree is refused by name, and the
+  verdict with it (journal, §287). A quote is one line: a quote of two lines is on no line of any tree.
+  A relaunched pass delivers what the refused passes before it changed: a line one of them removed is found at the commit
+  the step started from, which their records name (step-next.feature; journal, §452).
 
-  Rule: Step judges each quoted line against both trees and says where it found it
+  Rule: Step judges each quoted line against its trees and says where it found it
 
     Background:
       Given a step folder
@@ -48,6 +50,25 @@ Feature: the host finds each line a review cites in the worktree the build left,
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
       And the step stderr refuses the starting commit with "{512 x}"
+
+    Scenario: a review whose verdict is refused cites no line, and what the review after it cites is still shown with its tree
+      Given the step folder holds a step.json with a build and the reviews "alpha=claude-opus-5-5 beta=claude-sonnet-5-5"
+      And the worktree of the step holds the file "src/same.ts":
+        """
+        export const same = 1;
+        """
+      And the review session 1 gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/none.ts","line":1,"quote":"x","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      And the review session 2 gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/same.ts","line":1,"quote":"export const same = 1;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the published report holds the line "- The host refused the verdict of the review `alpha`."
+      And the published report shows "src/same.ts:1" under "- a proposal, which never blocks, at this line:"
 
     Scenario: a finding that quotes a line both trees hold is shown as found in the worktree
       Given the worktree of the step holds the file "src/same.ts":
@@ -153,16 +174,18 @@ Feature: the host finds each line a review cites in the worktree the build left,
         """
 
     Scenario Outline: the host says in which tree it finds a quoted line: <case>
-      Given the worktree holds "<built>" and the starting commit holds "<base>" at the line 1 of "src/a.ts"
+      Given the worktree holds "<built>", the starting commit of the pass "<base>" and that of the step "<origin>", at the line 1 of "src/a.ts"
       When the host looks for the line 1 of "src/a.ts" quoting "export const a = 1;"
       Then it finds it in <tree>
 
       Examples:
-        | case                                   | built                | base                 | tree               |
-        | both trees hold it                     | export const a = 1;  | export const a = 1;  | the worktree       |
-        | only the worktree holds it             | export const a = 1;  | export const b = 2;  | the worktree       |
-        | only the starting commit holds it      | export const b = 2;  | export const a = 1;  | the starting commit |
-        | neither tree holds it                  | export const b = 2;  | export const b = 2;  | neither tree       |
+        | case                         | built               | base                | origin              | tree                            |
+        | every tree holds it          | export const a = 1; | export const a = 1; | export const a = 1; | the worktree                    |
+        | only the worktree holds it   | export const a = 1; | export const b = 2; | export const b = 2; | the worktree                    |
+        | this pass removed it         | export const b = 2; | export const a = 1; | export const a = 1; | the starting commit of the pass |
+        | the pass before it added it  | export const b = 2; | export const a = 1; | export const b = 2; | the starting commit of the pass |
+        | an earlier pass removed it   | export const b = 2; | export const b = 2; | export const a = 1; | the starting commit of the step |
+        | no tree holds it             | export const b = 2; | export const b = 2; | export const b = 2; | no tree                         |
 
   Rule: the commit is read from the object store, by its listing, never by a path given to git
 

@@ -3,13 +3,14 @@
   "slot": 0,
   "title": "Checks with no model",
   "status": "ready",
-  "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step. For this repository: the change compiles, its scenarios pass, and what they say of the commit the Step starts from.",
+  "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step, and one that the machine stops judges nothing. For this repository: the change compiles, its scenarios pass, and what they say of the commit the Step starts from.",
   "practice": {
     "name": "Feedback loop",
     "pages": "p. 31-33"
   },
   "evidence": [
     "packages/sandbox/features/step-checks.feature",
+    "packages/sandbox/features/pass-end.feature",
     "packages/sandbox/features/change-check.feature",
     "features/integration/change-check.feature",
     "features/sandbox/checker.feature"

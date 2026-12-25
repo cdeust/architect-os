@@ -131,7 +131,7 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
   Scenario: a reflected step that passed is a defect
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
     Then against the outcomes "a=refused b=passed" the base of errors has the defects:
-      | b is a step that passed |
+      | b is not a refused step |
 
   Scenario: a check on a twice-seen entry that no committed step policy runs is a defect
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check

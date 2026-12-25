@@ -65,6 +65,10 @@
               "to": "what a scenario says of a change, before anybody pays for its review"
             },
             {
+              "program": "pass_end",
+              "to": "whether a pass is accepted, refused or not judged, and what follows"
+            },
+            {
               "program": "review_request",
               "to": "which pull request is reviewed, and for which authors"
             },
@@ -86,6 +90,7 @@
       "paths": [
         "tools/runtime/account.sh#launch_account.tsv",
         "packages/sandbox/src/change-check.ts#playCheck",
+        "packages/sandbox/src/pass-end.ts#passOutcome",
         "scripts/ci_review_runs.py#review_request",
         ".github/claude-review/publish.py#pull_review",
         "rattle/tables"

@@ -33,7 +33,7 @@
             {
               "name": "record.json",
               "lines": [
-                "the outcome, passed or refused",
+                "the outcome: passed, refused or not judged",
                 "each check, passed or not",
                 "each review and its verdict",
                 "each session and its cost"
@@ -116,7 +116,7 @@
         },
         {
           "kind": "text",
-          "text": "On GitHub, one job plays them all, by the same rule. When none is accepted, its run keeps the commits and what refused them."
+          "text": "On GitHub, one job plays them all, by the same rule. When none is accepted, its run keeps the commits and what refused them. It pays no other builder when the machine stopped a check."
         },
         {
           "kind": "text",
@@ -126,6 +126,7 @@
       ],
       "paths": [
         "packages/sandbox/src/refusal-brief.ts#LAST_PASS",
+        "packages/sandbox/src/pass-end.ts#afterPass",
         "scripts/run-hosted-build.mjs#runHostedBuild",
         "scripts/build-passes.mjs#relaunch"
       ]

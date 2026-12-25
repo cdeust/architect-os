@@ -1,0 +1,26 @@
+A pass with a check that established nothing is refused when something else refuses it, in `specs` as well: another builder
+is paid, on a machine that stops the checks. The other sets weaken what a check says, and not the outcome of the pass: none
+of their refusals stands for this.
+
+Refused: pass_end/proofs/Properties.antt
+
+--- a/pass_end/specs/Lib.antt
++++ b/pass_end/specs/Lib.antt
+@@ -24,3 +24,3 @@
+ abbrev pub outcome : Pass → Verdict
+-outcome it = cond it.not_established NotEstablished (cond it.refused Refused Passed)
++outcome it = cond it.refused Refused (cond it.not_established NotEstablished Passed)
+ 
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -72,6 +72,6 @@
+ {
+-    if it.not_established {
+-        return Verdict::NotEstablished;
+-    }
+-    if it.refused { Verdict::Refused } else { Verdict::Passed }
++    if it.refused {
++        return Verdict::Refused;
++    }
++    if it.not_established { Verdict::NotEstablished } else { Verdict::Passed }
+ }

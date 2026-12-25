@@ -47,6 +47,29 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     Then the job ends with "STEP_NEXT_PASSES_EXHAUSTED" after the sessions "scout, build, scout, build, scout, build"
     And its log holds "change refused: scenarios failed; change-p2 refused: scenarios failed; change-p3 refused: scenarios failed"
 
+  Scenario: The next pass repairs the scenario that refused the one before it, and the same checks accept both
+    When its job plays "refused by its scenario, repaired"
+    Then the job ends with "0" after the sessions "scout, build, scout, build, review"
+    And its log holds "change refused: scenarios failed; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
+    And the job leaves no evidence
+    And the Gate judges the last commit of the passes "change refused, change-p2 passed"
+    And the publisher opens the pull request of the passes "change refused, change-p2 passed"
+
+  Scenario: A check the machine stopped says nothing of the change: no other builder is paid, and nothing is accepted
+    When its job plays "its compiler killed by the machine"
+    Then the job ends with "BUILD_CHECK_NOT_ESTABLISHED" after the sessions "scout, build"
+    And its log holds "change not_established: compile not established; the check compile judged nothing"
+    And Step prints the summary of each of these passes before its line
+    And no candidate leaves the job
+    And the job leaves as evidence of "BUILD_CHECK_NOT_ESTABLISHED" the passes "change"
+
+  Scenario: A machine that stops a check of a later pass leaves the pass refused before it readable too
+    When its job plays "refused by its scenario, its compiler killed by the machine"
+    Then the job ends with "BUILD_CHECK_NOT_ESTABLISHED" after the sessions "scout, build, scout, build"
+    And its log holds "change refused: scenarios failed; change-p2 not_established: compile not established; the check compile judged nothing"
+    And no candidate leaves the job
+    And the job leaves as evidence of "BUILD_CHECK_NOT_ESTABLISHED" the passes "change, change-p2"
+
   Scenario: A pass takes the next number when another Step already has its name
     Given main already holds the Step "change-p2"
     When its job plays "refused by the check, accepted"

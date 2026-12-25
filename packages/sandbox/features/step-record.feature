@@ -848,6 +848,30 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0.verdict  | "invalid"                                                                                              |
         | checks.0.passed    | false                                                                                                  |
 
+    Scenario: a record of a step whose check established nothing, accepted: neither accepted nor refused, no review
+      Given a record of a step that was refused, which the schema accepts
+      When its field "outcome" becomes "not_established"
+      And its field "checks" becomes [{"name":"types","passed":true,"stopped":false,"durationSeconds":3},{"name":"compile","passed":false,"established":false,"stopped":false,"durationSeconds":3}]
+      And its field "reviews" becomes []
+      Then the schema of the record accepts it
+
+    Scenario Outline: a record that says of a check what its outcome denies is refused: <case>
+      Given a record of a step that was refused, which the schema accepts
+      When its field "outcome" becomes "<outcome>"
+      And its field "checks" becomes [<check>]
+      And its field "reviews" becomes <reviews>
+      Then the schema of the record refuses it
+
+      Examples:
+        | case                                             | outcome         | check                                                                                            | reviews |
+        | not established, but every check answered        | not_established | {"name":"compile","passed":false,"stopped":false,"durationSeconds":3}                            | []      |
+        | not established, but every check passed          | not_established | {"name":"compile","passed":true,"stopped":false,"durationSeconds":3}                             | []      |
+        | not established, but the check passed            | not_established | {"name":"compile","passed":true,"established":false,"stopped":false,"durationSeconds":3}         | []      |
+        | not established, but a review judged the change  | not_established | {"name":"compile","passed":false,"established":false,"stopped":false,"durationSeconds":3}        | [{"name":"correctness","verdict":"invalid","findings":0}] |
+        | refused, but a check established nothing         | refused         | {"name":"compile","passed":false,"established":false,"stopped":false,"durationSeconds":3}        | []      |
+        | passed, but a check established nothing          | passed          | {"name":"compile","passed":false,"established":false,"stopped":false,"durationSeconds":3}        | []      |
+        | a check said to have established something       | refused         | {"name":"compile","passed":false,"established":true,"stopped":false,"durationSeconds":3}         | []      |
+
     Scenario Outline: a record of a step that passed, refused when it says something blocked: <field> becomes <value>
       Given a record of a step that passed with two verified claims, which the schema accepts
       When its field "<field>" becomes <value>

@@ -37,8 +37,8 @@ import { measureSession, sessionCost, totalCost, type SessionMeasure } from './m
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
-  baseLines,
   claimsRefusal,
+  committedLines,
   criteriaRefusal,
   findingLevels,
   findingsReplays,
@@ -96,6 +96,7 @@ import {
   type StepFile,
 } from './step-file.js';
 import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
+import { checkOutcome, exitOf, passOutcome } from './pass-end.js';
 import { stepOrigin } from './step-origin.js';
 import {
   observedTokens,
@@ -147,7 +148,7 @@ import { readPlanFormText } from './intent-source.js';
 import type { KeptVerdict } from './review-report.js';
 import { reportedRecord, reportInputs, type ReportReaders } from './step-report.js';
 import { committedSourceReader } from './committed-source.js';
-import type { CitedLine } from './cited-trees.js';
+import { noTree, type CommittedLine, type SourceReader } from './cited-trees.js';
 import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
@@ -427,6 +428,12 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+/** Ce qu'un contrôle a dit du changement, tel que l'enregistrement et le résumé le gardent. */
+function saidBy(report: CheckReport): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
+  const outcome = checkOutcome(report);
+  return { passed: outcome === 'passed', ...(outcome === 'not_established' ? { established: false } : {}) };
+}
+
 /**
  * Un contrôle : joué, sa durée mesurée en secondes entières, son résultat gardé par le port (`check` pour un contrôle
  * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `inputs` est le dossier que le profil `checker`
@@ -480,14 +487,15 @@ interface ReviewOutcome extends PlayedSession {
 
 /**
  * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
- * worktree et celle du commit de départ de la passe, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un
- * scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
+ * worktree et celle des commits de départ de la passe et de l'étape, le nombre de rejeux qu'une revue peut demander, et le
+ * rejeu d'un scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
  */
 interface VerdictContext {
   readonly acceptance: readonly string[];
   readonly claims: readonly string[];
-  readonly read: (path: string) => string | undefined;
-  readonly base: (path: string) => string | undefined;
+  readonly read: SourceReader;
+  readonly base: SourceReader;
+  readonly origin: SourceReader;
   readonly locate: (path: string) => string | undefined;
   readonly cap: number;
   readonly replay:
@@ -785,8 +793,8 @@ async function verdictOf(
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
-  /** The lines it cites that the host found only at the commit the build started from (`baseLines`); none if refused. */
-  base?: CitedLine[];
+  /** The lines it cites that the host found only at a commit (`committedLines`); none if refused. */
+  committed?: CommittedLine[];
 }> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
@@ -796,7 +804,7 @@ async function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape ou les écarts déclarés, ou qui cite une preuve absente, est invalide.
-  const trees = { built: context.read, base: context.base };
+  const trees = { built: context.read, base: context.base, origin: context.origin };
   const refused =
     criteriaRefusal(verdict, context.acceptance, trees) ?? claimsRefusal(verdict, context.claims, trees);
   if (refused !== undefined) return invalid(refused);
@@ -818,7 +826,7 @@ async function verdictOf(
       findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
     ) as Record<FindingLevel, number>,
     scenarios: planned.replays.length,
-    base: baseLines(verdict, trees),
+    committed: committedLines(verdict, trees),
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -1050,7 +1058,10 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
   );
 }
 
-/** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
+/**
+ * Une étape ; son code de sortie : celui de son issue (`exitOf` : 0, 1 quand elle est refusée, 75 quand un contrôle n'a
+ * rien établi), ou 2 (refus avant la passe, échec de l'outil).
+ */
 export async function runStep(deps: StepDependencies): Promise<number> {
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
@@ -1095,6 +1106,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Le commit d'où est partie la première passe : lu avant toute session, lui aussi.
     const origin = stepOrigin(tree.commit, step.pass, startingTree);
     if (origin === undefined) throw new Refusal('STEP_ORIGIN_UNREADABLE');
+    // Listé lui aussi avant toute session : une ligne retirée par une passe d'avant n'est plus que là.
+    const originTree = origin === tree.commit ? noTree : readStartingTree(deps, origin);
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1174,10 +1187,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         const report = await playCheck(deps, outputs, config, 'check', undefined, change);
         if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
-        if (!passed(report)) break;
+        if (checkOutcome(report) !== 'passed') break;
       }
     }
-    const checked = played.every(passed);
+    const checked = played.every((report) => checkOutcome(report) === 'passed');
     const freshConfig = step.freshInputs?.enabled === true ? step.freshInputs : undefined;
     const fresh =
       built && checked && freshConfig !== undefined
@@ -1202,7 +1215,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
-      change && { ...change, pass: step.pass?.number },
+      change && { ...change, pass: step.pass?.number, checked: step.checks.length > 0 },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
@@ -1211,6 +1224,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       read: deps.readSource,
       // Le commit que l'empreinte de départ a pris, que l'admission lie : jamais un `HEAD` relu après les sessions.
       base: startingTree,
+      origin: originTree,
       locate: deps.locateSource,
       // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
       cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
@@ -1228,7 +1242,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           exitCode: report.exitCode,
           stopped: report.stopped,
           durationSeconds: report.durationSeconds,
-          passed: passed(report),
+          ...saidBy(report),
         },
       ]),
     );
@@ -1296,7 +1310,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ],
       checks: played.map((report) => ({
         name: report.name,
-        passed: passed(report),
+        ...saidBy(report),
         stopped: report.stopped,
         durationSeconds: report.durationSeconds,
       })),
@@ -1324,8 +1338,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
         ...reviewStatuses(verdict),
       })),
-      outcome:
-        verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      outcome: passOutcome(
+        played.map(checkOutcome),
+        !verified || unreviewed || outcomes.some(({ verdict }) => verdict.blocks),
+      ),
       kept: {
         run: deps.run(name),
         files: {
@@ -1356,9 +1372,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
-      based: outcomes
-        .map(({ verdict }) => verdict.base)
-        .filter((base) => base !== undefined)
+      committed: outcomes
+        .map(({ verdict }) => verdict.committed)
+        .filter((lines) => lines !== undefined)
         .flat(),
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
@@ -1385,7 +1401,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
         const keepProof =
           checkedTree !== undefined ||
-          record.outcome === 'refused' ||
+          record.outcome !== 'passed' ||
           record.reviews.some(({ criteria }) => criteria !== undefined);
         if (!keepProof) return;
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
@@ -1434,9 +1450,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
     };
     if (unreviewed) deps.stderr.write('architect-os step: STEP_CLAIMS_UNREVIEWED\n');
+    if (record.outcome === 'not_established')
+      deps.stderr.write(
+        `architect-os step: the check ${played.at(-1)!.name} ended before it could judge the change: the pass is neither accepted nor refused, and no review read it.\n`,
+      );
     // Des nombres, des noms de l'hôte et des codes : aucun texte d'un modèle n'est dans cette ligne (journal §285).
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
-    return record.outcome === 'passed' ? 0 : 1;
+    return exitOf(record.outcome);
   } catch (error) {
     if (
       error instanceof Refusal ||

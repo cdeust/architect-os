@@ -36,7 +36,7 @@ function evidence(worktree, step, commit) {
 
 /**
  * What a sealed policy asks of a pass that passed: every check, every review and each of its criteria, in the declared
- * order. A pass that refused stops at what refused it, so it owes none of them.
+ * order. Any other pass stops at what ended it, so it owes none of them.
  * @param {ReturnType<typeof evidence>} found
  */
 function judgedWhole({ record, policy }) {
@@ -55,10 +55,10 @@ function judgedWhole({ record, policy }) {
 /**
  * The commit a pass left at the head of its worktree, once its evidence agrees with the private receipt issued here for
  * it: the runner that built it reads its own admission, a receiving runner the one it issued anew for the same parent,
- * without playing Step again or inferring its exit code. Step commits a refusal too: the caller says which outcome it
- * expects, and Deliver still owns publication.
+ * without playing Step again or inferring its exit code. Step commits a pass that was not accepted too: the caller says
+ * which outcome it expects, and Deliver still owns publication.
  * @param {import('./hosted-build.mjs').Admission} admitted
- * @param {'passed' | 'refused'} outcome
+ * @param {import('../packages/sandbox/dist/src/pass-end.js').PassOutcome} outcome
  */
 export function verifyHostedCommit(admitted, outcome) {
   try {

@@ -28,7 +28,7 @@ The build declared no departure from the plan.
 
 ## Acceptance criteria and their proof
 
-For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build started from; judging that it proves the criterion is the review's.
+For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build or the step started from; judging that it proves the criterion is the review's.
 
 None: the step carries no acceptance criteria.
 
@@ -56,8 +56,8 @@ What the reviews left undecided or did not check, then what this page never esta
 
 - The target description admitted for this step asks the delivery for no gate of the host, and for no continuous integration.
 - The delivery applies the description it reads when it runs, and its part of the pull request says what it required.
-- The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.
-- This page does not show the text of the files the host kept: their SHA-256 is below. They stay in the private state of the host, and a hosted Build also uploads those of its refused passes with its run on GitHub. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them.
+- The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build or the step started from; it did not judge that the line proves what the review says. A line found only at such a commit, a line removed since, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.
+- This page does not show the text of the files the host kept: their SHA-256 is below. They stay in the private state of the host, and a hosted Build also uploads those of its passes that were not accepted with its run on GitHub. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them.
 
 ## Receipts this page is bound to
 
@@ -68,7 +68,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - `step.json`, next to this page: `ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356`.
 - `spec.md`, next to this page: `603c828a03383f98b82bf9c6787deeb5c40c02871a1b8d6ba14b0d538020a02b`.
 - `plan.md`, next to this page: `c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577`.
-- `tools/plan/plan-form.json`, the words of this page, in the launcher: `8e93df5938adae32020ee303173c5d04d207d5b8c10dea231f9cc3d7d9bd5049`.
+- `tools/plan/plan-form.json`, the words of this page, in the launcher: `7847b245261a728661273aabfe4e584adf040b0b9b03f4e91464231b360af29d`.
 - `check.types.json`, kept by the host under the run `r0fixture`: `cf4eea5f62e851636c7e2eb7827ee84fd6944e1a0fb501afb6ceb7670f5073c2`.
 - `review.correctness.verdict.json`, kept by the host under the run `r0fixture`: `207ac71b6f7a14bb4c4d4ffb36630320735b3df08165cc89b3229fd430f879c3`.
 
@@ -80,7 +80,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - **Review**: A model session, other than the one that built the change, that reads it and judges each acceptance criterion.
 - **Effort**: How much reasoning a model session may spend, from low to max.
 - **Host**: The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does.
-- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build started from.
+- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build or the step started from.
 - **Finding**: A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step.
 - **Departure**: A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it.
 - **Receipt**: A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from.

@@ -137,7 +137,7 @@ Feature: the change of a pass, read once by the host and given to what judges it
 
         What this session can do: it reads the worktree and cannot write in it. The folder `$TMPDIR` is its own and is removed with it: the worktree can be copied there with the packages installed in it, and the copy changed, compiled and run. Changing that copy edits nothing of the change, and nothing of it is delivered.
 
-        What it cannot do: its commands reach no network, and the host gives them no runtime root, which `./aos` asks for: call the tool itself, such as `npx cucumber-js --profile replay <file>`. A program that listens on a port, opens a Unix socket, or starts a sandbox or a database can fail here for that reason alone: its failure says nothing of the change.
+        What it cannot do: its commands reach no network, and the host gives them none of its own settings. A script of the repository that asks for one can fail for that reason: call the tool it starts. A program that listens on a port, opens a Unix socket, or starts a sandbox or a database can fail here for that reason alone: its failure says nothing of the change.
         """
       And the brief of the session 1 does not contain "The change, read by the host"
 

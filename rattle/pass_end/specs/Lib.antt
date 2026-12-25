@@ -1,0 +1,137 @@
+-- How a pass of the Build ends once a check of its change was played.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.pass_end.types use
+    CheckNotEstablished, Deliver, Ended, Exit, NotEstablished, Pass, Passed, Refused, Relaunch,
+    SessionNotServed, Stop, Turn, Verdict
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A program of the launcher that the host stopped, or that ended with another code than its own two, did not judge the
+-- change. A command of the worktree is written by the change: whatever it ends with, only 0 passes.
+abbrev pub check : Exit → Verdict
+check it =
+    cond it.of_launcher
+      (cond it.stopped
+        NotEstablished
+        (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished)))
+      (cond it.stopped Refused (cond it.exit_0 Passed Refused))
+
+-- What nobody knows comes first: a refusal pays another builder, who would meet the same machine.
+abbrev pub outcome : Pass → Verdict
+outcome it = cond it.not_established NotEstablished (cond it.refused Refused Passed)
+
+abbrev pub turn : Ended → Turn
+turn it =
+    cond it.not_established
+      CheckNotEstablished
+      (cond it.unserved
+        SessionNotServed
+        (cond it.refused Relaunch (cond it.passed Deliver Stop)))
+
+-- What the job is told of a pass by its outcome.
+abbrev pub ended_of : (it : Verdict) (unserved : Bool) → Ended
+ended_of Passed unserved = record {
+  passed = true;
+  refused = false;
+  not_established = false;
+  unserved = unserved;
+}
+ended_of Refused unserved = record {
+  passed = false;
+  refused = true;
+  not_established = false;
+  unserved = unserved;
+}
+ended_of NotEstablished unserved = record {
+  passed = false;
+  refused = false;
+  not_established = true;
+  unserved = unserved;
+}
+
+-- ---- The table
+
+abbrev pub verdict_name : Verdict → List ℕ
+verdict_name Passed = ascii "passed"
+verdict_name Refused = ascii "refused"
+verdict_name NotEstablished = ascii "not_established"
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name Deliver = ascii "deliver"
+turn_name Relaunch = ascii "relaunch"
+turn_name SessionNotServed = ascii "BUILD_SESSION_NOT_SERVED"
+turn_name CheckNotEstablished = ascii "BUILD_CHECK_NOT_ESTABLISHED"
+turn_name Stop = ascii "stop"
+
+abbrev pub check_cells : Exit → List Bool
+check_cells it = [ it.of_launcher, it.stopped, it.exit_0, it.exit_1 ]
+
+abbrev pub check_of : (cells : List Bool) → Exit
+check_of cells = record {
+  of_launcher = get_or cells 0 false;
+  stopped = get_or cells 1 false;
+  exit_0 = get_or cells 2 false;
+  exit_1 = get_or cells 3 false;
+}
+
+abbrev pub check_answer : (cells : List Bool) → List ℕ
+check_answer cells = verdict_name (check (check_of cells))
+
+abbrev pub check_section : Section
+check_section = record {
+  name = ascii "check\t";
+  title = ascii "of_launcher\tstopped\texit_0\texit_1\tanswer";
+  columns = 4;
+  answer = check_answer;
+}
+
+abbrev pub outcome_cells : Pass → List Bool
+outcome_cells it = [ it.not_established, it.refused ]
+
+abbrev pub outcome_of : (cells : List Bool) → Pass
+outcome_of cells = record {
+  not_established = get_or cells 0 false;
+  refused = get_or cells 1 false;
+}
+
+abbrev pub outcome_answer : (cells : List Bool) → List ℕ
+outcome_answer cells = verdict_name (outcome (outcome_of cells))
+
+abbrev pub outcome_section : Section
+outcome_section = record {
+  name = ascii "outcome\t";
+  title = ascii "not_established\trefused\tanswer";
+  columns = 2;
+  answer = outcome_answer;
+}
+
+abbrev pub turn_cells : Ended → List Bool
+turn_cells it = [ it.passed, it.refused, it.not_established, it.unserved ]
+
+abbrev pub turn_of : (cells : List Bool) → Ended
+turn_of cells = record {
+  passed = get_or cells 0 false;
+  refused = get_or cells 1 false;
+  not_established = get_or cells 2 false;
+  unserved = get_or cells 3 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "passed\trefused\tnot_established\tunserved\tanswer";
+  columns = 4;
+  answer = turn_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ check_section, outcome_section, turn_section ]

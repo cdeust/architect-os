@@ -1,0 +1,30 @@
+Another builder is paid for a pass whose session no model answered, in `specs` as well: it would meet the same account or the
+same outage. The other sets weaken what a check and a pass come to, and not what the job does then: none of their refusals
+stands for this.
+
+Refused: pass_end/proofs/Properties.antt
+
+--- a/pass_end/specs/Lib.antt
++++ b/pass_end/specs/Lib.antt
+@@ -30,5 +30,5 @@
+       CheckNotEstablished
+-      (cond it.unserved
+-        SessionNotServed
+-        (cond it.refused Relaunch (cond it.passed Deliver Stop)))
++      (cond it.refused
++        Relaunch
++        (cond it.unserved SessionNotServed (cond it.passed Deliver Stop)))
+ 
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -95,7 +95,7 @@
+     }
++    if it.refused {
++        return Turn::Relaunch;
++    }
+     if it.unserved {
+         return Turn::SessionNotServed;
+-    }
+-    if it.refused {
+-        return Turn::Relaunch;
+     }

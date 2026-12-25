@@ -180,6 +180,47 @@ Then(
   },
 );
 
+/** The sentence of docs/infrastructure.md on one pass of a hosted Build at its limits: its reviews run side by side. */
+function timeOfOnePass(step: ReturnType<typeof parseStepPolicy>, stepTimeout: number): string {
+  const minutes = (seconds: number) => seconds / 60;
+  const build = minutes(step.build.limitSeconds);
+  const review = minutes(Math.max(...step.reviews.map(({ limitSeconds }) => limitSeconds)));
+  const checks = step.checks.map(({ limitSeconds }) => minutes(limitSeconds));
+  const total = build + review + checks.reduce((sum, check) => sum + check, 0);
+  assert.deepEqual(step.scouts, []);
+  assert.ok(total < stepTimeout && 2 * total > stepTimeout, `${total} minutes`);
+  return (
+    `The step that plays the passes stops after ${stepTimeout} minutes. At its limits, one pass takes ${total}: ` +
+    `${build} for the build, ${review} for its review, and ${checks.join(', ')} for its checks.`
+  );
+}
+
+async function timesOfOnePass(added: number): Promise<{ sentence: string; written: string }> {
+  const { policy } = await launcherSettings();
+  const step = parseStepPolicy((JSON.parse(policy.toString()) as { step: unknown }).step);
+  const checks = step.checks.map((check) => ({ ...check, limitSeconds: check.limitSeconds + added }));
+  const workflow = readFileSync(join(ROOT, '.github/workflows/loop-stage.yml'), 'utf8');
+  const played = workflow.slice(workflow.indexOf('scripts/run-hosted-build.mjs'));
+  const timeout = Number(/^ {8}timeout-minutes: ([0-9]+)$/m.exec(played)?.[1]);
+  return {
+    sentence: timeOfOnePass({ ...step, checks }, timeout),
+    written: readFileSync(join(ROOT, 'docs/infrastructure.md'), 'utf8'),
+  };
+}
+
+Then(
+  'the limits of the launcher and of the checks of the target add up to the time docs\\/infrastructure.md gives one pass',
+  async () => {
+    const { sentence, written } = await timesOfOnePass(0);
+    assert.ok(written.includes(sentence), sentence);
+  },
+);
+
+Then('a copy of the launcher whose checks have one more minute does not', async () => {
+  const { sentence, written } = await timesOfOnePass(60);
+  assert.ok(!written.includes(sentence), sentence);
+});
+
 Then(
   'the hosted Define outcome {string} emits only {string} and {string}',
   (trial: string, code: string, categories: string) => {

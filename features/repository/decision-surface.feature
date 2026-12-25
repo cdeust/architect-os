@@ -45,6 +45,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | REVIEW.md                                           |
       | aos                                                 |
       | packages/sandbox/src/change-check.ts                |
+      | packages/sandbox/src/pass-end.ts                    |
       | rattle                                              |
       | scripts/ci_review_budget.py                         |
       | scripts/ci_review_git.py                            |

@@ -2,7 +2,7 @@
 // host received, the statuses the reviews gave to a criterion or a departure.
 import { codeSpan, duration, say, type Said } from '@architect-os/contracts';
 import type { GivenClaim } from './build-claims.js';
-import { sameLine, type CitedLine } from './cited-trees.js';
+import { sameLine, type CitedLine, type CitedTree, type CommittedLine } from './cited-trees.js';
 import type { DeliveryDemands } from './delivery-target.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import { DEFAULT_SESSION_PROVIDER, type StepFile } from './step-file.js';
@@ -32,18 +32,18 @@ export interface ReportSource {
   /** The verdict file of each review that ran, by its name: one for each review of the record. */
   readonly verdicts: Readonly<Record<string, KeptVerdict>>;
   /**
-   * The lines the reviews cite that the host found only at the commit the pass started from: lines the worktree the
-   * build left no longer holds as quoted (`baseLines`). Every review is judged against the same two trees, so a line is
-   * at the base for all of them or for none.
+   * The lines the reviews cite that the worktree the build left no longer holds as quoted, each with the commit the host
+   * found it at (`committedLines`). Every review is judged against the same trees, so a line is at that commit for all of
+   * them.
    */
-  readonly based: readonly CitedLine[];
+  readonly committed: readonly CommittedLine[];
   /** What the target description the admission bound asks of the delivery once the step is over. */
   readonly demands: DeliveryDemands;
 }
 
-/** Whether the host found a line a review cites only at the commit the pass started from. */
-export function atBase(source: Pick<ReportSource, 'based'>, cited: CitedLine): boolean {
-  return source.based.some((line) => sameLine(line, cited));
+/** Where the host found a line a review cites. */
+export function foundIn(source: Pick<ReportSource, 'committed'>, cited: CitedLine): CitedTree {
+  return source.committed.find((line) => sameLine(line, cited))?.tree ?? 'built';
 }
 
 export type Review = StepRecord['reviews'][number];

@@ -17,6 +17,19 @@ import { keptOf, passFolder, unchanged, writePrivate } from './build-passes.mjs'
 /** The name a session is shown by: that of a scout or a review, the role of the one that builds. */
 const shown = (/** @type {{ role: string, name?: string | undefined }} */ { role, name }) => name ?? role;
 
+/** A check that ended before it could judge the change. @param {Pass['record']['checks'][number]} check */
+const unknown = ({ established }) => established === false;
+
+/**
+ * The check that could not judge the change of a pass, in words a person reads in the log of the job.
+ * @param {Pass} pass
+ */
+export const stoppedCheck = ({ record }) => ({
+  check_not_established: record.checks.find(unknown)?.name,
+  meaning:
+    'This check ended before it could judge the change: nothing says that the change is at fault. The pass is neither accepted nor refused, no other builder was started, and nothing is published.',
+});
+
 /**
  * The number of findings of each level. The record counts them all together for a review without a dimension, so they are
  * counted in the verdict the record binds. An invalid verdict has none.
@@ -30,8 +43,9 @@ function findingsByLevel(verdict) {
 }
 
 /**
- * A pass for the public log: the checks that failed, the sessions that stopped short, and of each review its verdict, its
- * findings by level, and the status of each criterion and claim. No text of a session or of a command is in it.
+ * A pass for the public log: the checks that failed, apart from the one that could not judge the change, the sessions that
+ * stopped short, and of each review its verdict, its findings by level, and the status of each criterion and claim. No text
+ * of a session or of a command is in it.
  * @param {Pass} pass
  */
 export function publicPass(pass) {
@@ -41,7 +55,10 @@ export function publicPass(pass) {
   return {
     build_pass: pass.step,
     outcome,
-    failed_checks: checks.filter(({ passed }) => !passed).map(({ name }) => name),
+    failed_checks: checks.filter((check) => !check.passed && !unknown(check)).map(({ name }) => name),
+    ...(outcome === 'not_established' && {
+      not_established_checks: checks.filter(unknown).map(({ name }) => name),
+    }),
     ...(stopped.length > 0 && { stopped_short: stopped }),
     ...(freshInputs && freshInputs.reasons.length > 0 && { fresh_inputs: freshInputs.reasons }),
     reviews: reviews.map(({ name, verdict, criteria, claims }) => {

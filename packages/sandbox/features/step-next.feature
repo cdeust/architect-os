@@ -65,7 +65,7 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
       """
       A file that is not in this list is not part of the change.
 
-      This is pass 2 of the step. The list and the checks cover what all its passes change, which is what is delivered: `git diff HEAD` shows this pass alone. What the list holds under `steps/` was written by the host. A line the change removed is quoted from `HEAD`, the commit this pass started from: the host looks for it there, and at no older commit.
+      This is pass 2 of the step. The list and the checks cover what all its passes change, which is what is delivered: `git diff HEAD` shows this pass alone. What the list holds under `steps/` was written by the host. A line the change removed is quoted from `HEAD`, the commit this pass started from, or from the starting commit above: the host looks for it at these two, and at no other commit.
 
       What this session can do:
       """
@@ -77,6 +77,39 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
     And the change was read once, from the commit "a", and the pass started from "3"
+
+  Scenario Outline: a review of a relaunched pass quotes a line an earlier pass removed: "<quote>"
+    Given a step folder
+    And the step folder holds a step.json with a build and "a review"
+    And the build session writes the fixture "session.jsonl"
+    And the review session writes the fixture "review-request-changes.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 1
+    When the host keeps what the step "demo" left, under the admitted root
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Given the step folder is now "<intake>/demo-2"
+    And only the commit the step started from holds the file "src/gone.ts":
+      """
+      export const removed = true;
+      """
+    And the build session writes the fixture "session.jsonl"
+    And the review session gives the structured verdict:
+      """
+      {"verdict":"accept","findings":[{"level":"proposal","file":"src/gone.ts","line":1,"quote":"<quote>","reason":"The removed export had no reader."}],"not_checked":[],"criteria":[],"claims":[]}
+      """
+    When I run the step with the arguments "<folder>"
+    Then the step exits with <code>
+    And the published report holds the line "<shown>"
+    And the brief of the session 2 holds, once, this text:
+      """
+      This is pass 2 of the step. The list covers what all its passes change, which is what is delivered:
+      """
+
+    # expected because: a line that never stood in the step is refused at the oldest commit as at the others.
+    Examples:
+      | quote                         | code | shown |
+      | export const removed = true;  | 0    | - a proposal, which never blocks, at this line of the commit the step started from, before its first pass, neither in the one this build started from nor in the worktree it left: |
+      | export const never = true;    | 1    | - The host refused the verdict of the review `quality`. |
 
   Scenario Outline: a relaunched pass is refused before any session when its commit holds <text> for <file> of the pass it follows
     Given a step folder

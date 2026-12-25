@@ -90,6 +90,7 @@ interface Said {
   readonly build_pass?: string;
   readonly outcome: string;
   readonly failed_checks: string[];
+  readonly not_established_checks: string[];
   readonly stopped_short: string[];
   readonly reviews: {
     readonly name: string;
@@ -100,6 +101,8 @@ interface Said {
   }[];
   readonly step_refusal?: string;
   readonly session_not_served?: { readonly session: string; readonly incident: string };
+  readonly check_not_established?: string;
+  readonly meaning?: string;
   readonly evidence?: unknown;
 }
 
@@ -109,10 +112,13 @@ function inWords(line: string): string | undefined {
     build_pass,
     outcome,
     failed_checks = [],
+    not_established_checks = [],
     stopped_short = [],
     reviews = [],
     step_refusal,
     session_not_served,
+    check_not_established,
+    meaning,
     evidence,
     ...others
   } = JSON.parse(line) as Said;
@@ -121,10 +127,19 @@ function inWords(line: string): string | undefined {
   if (step_refusal !== undefined) return step_refusal;
   if (session_not_served !== undefined)
     return `${session_not_served.session} not served: ${session_not_served.incident}`;
+  if (check_not_established !== undefined) {
+    assert.match(
+      meaning!,
+      /^This check ended before it could judge the change: nothing says that the change is at fault\. /,
+    );
+    return `the check ${check_not_established} judged nothing`;
+  }
+  assert.equal(meaning, undefined);
   const statuses = (list: { id: string; status: string }[] = []) =>
     list.map(({ id, status }) => `${id} ${status}`);
   const reasons = [
     ...failed_checks.map((name) => name + ' failed'),
+    ...not_established_checks.map((name) => name + ' not established'),
     ...stopped_short.map((name) => name + ' stopped short'),
     ...reviews.map(({ name, verdict, findings, criteria, claims }) => {
       if (findings)
@@ -164,11 +179,14 @@ Then('Step prints the summary of each of these passes before its line', function
   );
 });
 
-/** What the log says it kept, once for each pass that was refused: the list of the files, or why there is none. */
+/** What the log says it kept, once for each pass that was not accepted: the list of the files, or why there is none. */
 function evidenceOf(build: HostedBuild): unknown[] {
   const said = build.ended!.said.map((line) => JSON.parse(line) as Said);
   const kept = said.map(({ evidence }) => evidence).filter((evidence) => evidence !== undefined);
-  assert.equal(kept.length, said.filter(({ outcome }) => outcome === 'refused').length);
+  assert.equal(
+    kept.length,
+    said.filter(({ build_pass, outcome }) => build_pass && outcome !== 'passed').length,
+  );
   return kept;
 }
 
@@ -214,7 +232,12 @@ Then(
         outcome: string;
         kept: { run: string; files: Record<string, string> };
       };
-      assert.equal(record.outcome, 'refused');
+      assert.equal(
+        record.outcome,
+        reason === 'BUILD_CHECK_NOT_ESTABLISHED' && name === passes.split(', ').at(-1)
+          ? 'not_established'
+          : 'refused',
+      );
       const { run, files } = record.kept;
       const folder = `steps/${run}/${name}/`;
       for (const [file, digest] of Object.entries(files)) {
