@@ -66,7 +66,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 738)">
 <desc>tools/runtime/account.sh#launch_account.tsv packages/sandbox/src/change-check.ts#playCheck scripts/ci_review_runs.py#review_request .github/claude-review/publish.py#pull_review rattle/tables</desc>
-<g id="card-programs" role="group" aria-label="2. Nine programs so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. change check. what a scenario says of a change, before anybody pays for its review. review request. which pull request is reviewed, and for which authors. pull review. when a review approves, blocks or gives no verdict, and when it runs again. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
+<g id="card-programs" role="group" aria-label="2. Nine programs so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. change check. what the checks say of a change, before anybody pays for its review. review request. which pull request is reviewed, and for which authors. pull review. when a review approves, blocks or gives no verdict, and when it runs again. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
 <rect x="125" y="7" width="574" height="782" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="782" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
@@ -99,7 +99,7 @@ label = 19 mono
 <text x="146" y="408" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">change check</text>
 <path d="M319 401L355 401" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 392L357 401L346 410" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">what a scenario says of a change,</text>
+<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">what the checks say of a change,</text>
 <text x="369" y="433" data-type-role="brick-text" font-size="20" fill="#261d17">before anybody pays for its</text>
 <text x="369" y="458" data-type-role="brick-text" font-size="20" fill="#261d17">review</text>
 <text x="146" y="498" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">review request</text>

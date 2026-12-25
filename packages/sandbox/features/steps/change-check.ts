@@ -294,8 +294,8 @@ When(
     const began = Date.now();
     let clock = began;
     const runner = () =>
-      ((command: string, args: string[], options: SpawnSyncOptions) => {
-        const ended = spawnSync(command, args, options);
+      ((command: string, args: string[], { cwd, env, stdio, killSignal, timeout }: SpawnSyncOptions) => {
+        const ended = spawnSync(command, args, { cwd, env, stdio, killSignal, timeout });
         clock = 2 * lastBegan(project(this).scratch) - began + more;
         return ended;
       }) as unknown as typeof spawnSync;
