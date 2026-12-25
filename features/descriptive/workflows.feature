@@ -48,18 +48,76 @@ Feature: GitHub workflows
     Then a copy of gate-lane.yml with "<fault>" is refused by the rules of the native lane
 
     Examples:
-      | fault                              |
-      | an input besides its lane          |
-      | a lane its caller may omit         |
-      | a lane that is not a number        |
-      | an inventory besides its producer  |
-      | a replay without its download      |
-      | a replay that waits for no producer |
+      | fault                             |
+      | one more input                    |
+      | a number its caller may omit      |
+      | a number that is a text           |
+      | its work done twice               |
+      | no download of what it works from |
+      | no time limit                     |
+      | a limit of its own                |
+      | a condition on its work           |
+      | no commit in what it leaves       |
 
   Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
     Given the committed workflow "gate-run.yml"
     Then it satisfies the gate workflow rules
     And Gate jobs reject explicit secrets and permissions
+
+  # The limit of a job follows its work, over two hours for a unit. A package archive that answers no more would hold the
+  # machine that long, so what waits for a server is bounded where it waits (docs/design/journal/453.md).
+  Scenario: what waits for a server in a job of gate-lane.yml is stopped long before the job
+    Given the committed workflow "gate-lane.yml"
+    Then the steps of its job "work" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Host dependencies                    |
+      | Install (lockfile, scripts disabled) |
+      | Download what this job works from    |
+      | Upload what this job leaves          |
+    And a copy where one of them has no limit, or waits for an hour, is refused
+
+  Scenario: what waits for a server in a job of gate-run.yml is stopped long before the job
+    Given the committed workflow "gate-run.yml"
+    Then the steps of its job "gate-linux-cucumber" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Host dependencies                    |
+      | Install (lockfile, scripts disabled) |
+      | Upload the functional report         |
+    And the steps of its job "gate-linux-evidence" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Install (lockfile, scripts disabled) |
+      | Download the plan                    |
+      | Choose the parts of the first run    |
+      | Download the parts of the first run  |
+      | Upload the first run                 |
+    And the steps of its job "gate-linux-units" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                             |
+      | Setup Node.js                        |
+      | Install (lockfile, scripts disabled) |
+      | Download the plan and the first run  |
+      | Choose what the lanes found          |
+      | Download what the lanes found        |
+      | Upload the units                     |
+    And the steps of its job "gate-linux" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                                                |
+      | Setup Node.js                                           |
+      | Install (lockfile, scripts disabled)                    |
+      | Choose the reports of every producer                    |
+      | Download the reports of every producer                  |
+      | Base of the count (artifact of the last green main run) |
+      | Upload reports                                          |
+      | Upload base for the next run                            |
+    And the steps of its job "gate-macos" that wait for a server are, each with a limit of 10 minutes:
+      | Checkout                                                |
+      | Setup Node.js                                           |
+      | Install (lockfile, scripts disabled)                    |
+      | Base of the count (artifact of the last green main run) |
+      | Upload reports                                          |
+      | Upload base for the next run                            |
+    And a copy where one of them has no limit, or waits for an hour, is refused
 
   Scenario: gate.yml, the pull-request entry, follows the rules of an entry of the CI gate
     Given the committed workflow "gate.yml"
@@ -69,11 +127,11 @@ Feature: GitHub workflows
     Given the committed workflow "gate-push.yml"
     Then it satisfies the gate workflow rules
 
-  # An entry holds the call of gate-run.yml, as the default branch holds it (docs/design/journal/218.md: a pull request
-  # cannot change what the gate runs by editing its copy; the call of the first time, of the copy of the judged commit,
-  # is refused, and so is every other reference, repository or file), and one job per required check: a job of a called workflow reports as
-  # `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required job that is skipped
-  # counts as passed, so each of the two always runs, and is green only for the word success.
+  # An entry holds the call of gate-run.yml, of the copy of the judged commit for the one pull request that changes the
+  # commands of the gate (docs/design/journal/453.md), and one job per required check. Every other reference, repository
+  # or file is refused, that of the default branch too, which the next pull request calls again. A job of a called
+  # workflow reports as `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required
+  # job that is skipped counts as passed, so each of the two always runs, and is green only for the word success.
   Scenario Outline: a copy of <file> <kind> is rejected: "<refusal>"
     Given the committed workflow "<file>"
     Then a copy of the entry of the gate <kind> is rejected: "<refusal>"
@@ -83,7 +141,7 @@ Feature: GitHub workflows
       | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of the default branch            | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
@@ -107,7 +165,7 @@ Feature: GitHub workflows
       | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
       | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
       | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
-      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | that calls the file of the default branch            | the job gate of gate-push.yml does not call gate-run.yml                             |
       | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
 
   Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
@@ -142,7 +200,7 @@ Feature: GitHub workflows
       | that gives its caller a result written in the file                        | gate-run.yml does not give its caller the results of its two verdict jobs                               |
       | that gives its caller the result of another job                           | gate-run.yml does not give its caller the results of its two verdict jobs                               |
       | whose refusal of a dispatch reads an input                                | gate-run.yml reads an input                                                                             |
-      | without the job that signs the receipt                                    | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | without the job that signs the receipt                                    | the jobs of gate-run.yml are not the jobs of the gate and the two jobs that sign                        |
       | where a job that judges may ask for the identity token                    | the identity token of the run is named outside the permissions of the two jobs that sign                |
       | where every job may ask for the identity token                            | the permissions of gate-run.yml are not contents: read and actions: read                                |
       | whose signing job holds one more right                                    | the job sign does not hold exactly the identity token of the run and the right to record an attestation |
@@ -171,7 +229,7 @@ Feature: GitHub workflows
       | whose signing job waits an hour                                           | the job sign is not bounded to ten minutes                                                              |
       | with a step after the attestation                                         | the job sign has other steps than the writing of the receipt and its attestation                        |
       | where the programs of the judged commit are proved with the right to sign | the proof is not a call of gate-proof.yml, with no condition                                            |
-      | without the job that signs the record of a proof                          | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | without the job that signs the record of a proof                          | the jobs of gate-run.yml are not the jobs of the gate and the two jobs that sign                        |
       | that signs a record when nothing was proved                               | the record of a proof is not signed as journal 430 decided it                                           |
       | that signs a record by the script of the judged commit                    | the record of a proof is not signed as journal 430 decided it                                           |
       | that signs a record by the files of a branch                              | the record of a proof is not signed as journal 430 decided it                                           |
@@ -258,19 +316,19 @@ Feature: GitHub workflows
     Then a workflow with a checkout that keeps its credentials is rejected
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
-    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
-    two entries and from them alone; the lane and the proof, of the same commit, from those jobs and from them alone.
+    A job calls a workflow of a list closed by file: the jobs of the gate from the two entries and from them alone; the
+    lane and the proof, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
     Examples:
       | file          | called                                                     |
       | gate.yml      | ./.github/workflows/other.yml                              |
-      | gate.yml      | ./.github/workflows/gate-run.yml                           |
+      | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate.yml      | ./.github/workflows/gate-lane.yml                          |
       | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
       | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
-      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
+      | gate-push.yml | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
       | gate-run.yml  | ./.github/workflows/other.yml                              |
       | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
@@ -279,7 +337,7 @@ Feature: GitHub workflows
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-proof.yml@main  |
       | gate-push.yml | ./.github/workflows/gate-proof.yml                         |
 
-  Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
+  Scenario Outline: the divisions of <workflow> are those its own jobs derive, and its judge derives the plan again
     Given the committed workflow "<workflow>"
     Then a gate workflow that starts or judges lanes outside the plan it derives is rejected
 
@@ -407,6 +465,19 @@ Feature: GitHub workflows
       | workflow_dispatch | refs/heads/main       |       | HEAD  | red     |
       | push              | refs/heads/main       |       | HEAD  | green   |
       | pull_request      | refs/pull/7/merge     |       | HEAD  | green   |
+
+  # The commands of the gate changed when it divided its work (docs/design/journal/453.md). The file that runs is that of
+  # main, and the tree is that of the judged commit: a run started again on a commit from before has none of them.
+  Scenario Outline: a commit that <holds> the numbers of the divided gate is <outcome> at the plan job, with its reason
+    Given the committed workflow "gate-run.yml"
+    Then its plan job, in a commit that <holds> the numbers of the divided gate, ends "<outcome>" and says "<said>"
+
+    Examples:
+      | holds | outcome | said                                                                            |
+      | has   | green   |                                                                                 |
+      | lacks | red     | Merge main into the branch and push, and the gate judges the new head           |
+      | lacks | red     | This commit was made before the gate divided its work                           |
+      | lacks | red     | Starting this run again judges the same commit again                            |
 
   # What the programs of the merge chain decide on each answer of GitHub, and every wait and failure they can raise, is
   # judged by tools/workflow-programs/features; when each job runs, by verdict-check.feature (journal §407).
@@ -577,6 +648,36 @@ Feature: GitHub workflows
       | bench-sandbox.yml         |
       | stage-delivery.yml        |
       | build-delivery.yml        |
+
+  # The gate writes each mutant in the tree itself: what builds the tree, plays its suite or starts Stryker, which copies
+  # it, does so under the lock of the tree, and is not given the lock (tools/test-gate/with-tree-lock.py).
+  Scenario Outline: a command of <file> <case> is <verdict>
+    Given the committed workflow "<file>"
+    Then a copy that also runs "<command>" is <verdict> by the rule of the tree lock
+
+    Examples:
+      | file          | case                                              | command                                                                          | verdict  |
+      | gate-lane.yml | that only files the reports                       | node tools/test-gate/report-files.mjs publish                                    | accepted |
+      | gate-lane.yml | that starts the first run under the lock          | LOCK CANDIDATE npm exec --no -- stryker run tools/test-gate/first-run.config.mjs | accepted |
+      | gate-lane.yml | that ends in a bare Stryker                       | npx stryker run                                                                  | refused  |
+      | gate-lane.yml | that starts the first run without the lock        | npx stryker run tools/test-gate/first-run.config.mjs                             | refused  |
+      | gate-lane.yml | that starts the first run by npm without the lock | npm exec --no -- stryker run tools/test-gate/first-run.config.mjs                | refused  |
+      | gate-lane.yml | that gives the lock to Stryker                    | LOCK npm exec --no -- stryker run tools/test-gate/first-run.config.mjs           | refused  |
+      | gate-run.yml  | that starts Stryker without the lock              | npx stryker run tools/test-gate/first-run.config.mjs                             | refused  |
+      | gate-run.yml  | that builds without the lock                      | npm exec --no -- tsc -b                                                          | refused  |
+      | gate-run.yml  | that plays the suite without the lock             | npx cucumber-js                                                                  | refused  |
+
+  Scenario Outline: a line of the locked part of <file> <case> is <verdict>
+    Given the committed workflow "<file>"
+    Then a copy whose locked part also runs "<line>" is <verdict> by the rule of the tree lock
+
+    Examples:
+      | file          | case                                              | line                                                              | verdict  |
+      | gate-lane.yml | that starts Stryker and keeps the lock from it    | CANDIDATE npx stryker run                                         | accepted |
+      | gate-lane.yml | that gives its lock to Stryker                    | npm exec --no -- stryker run tools/test-gate/first-run.config.mjs | refused  |
+      | gate-lane.yml | that gives its lock to a second program           | CANDIDATE npm exec --no -- tsc -b; npx stryker run                | refused  |
+      | gate-lane.yml | that keeps its lock from a harmless program alone | CANDIDATE true; npx stryker run                                   | refused  |
+      | gate-run.yml  | that gives its lock to the suite                  | npx cucumber-js                                                   | refused  |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"

@@ -24,41 +24,36 @@ type Gate = {
   jobs: Record<string, { env?: Record<string, string>; steps?: Step[] }>;
 };
 const base = 'Base of the count (artifact of the last green main run)';
-const fetch = 'Fetch reports from the effective producer jobs';
-const mutation = 'Fetch the mutation report';
 const token = '${{ github.token }}';
 // The jobs of the gate are in gate-run.yml, which both entries (pull requests, pushes) call; it calls the lane workflow.
 const ENTRIES = ['gate-run.yml'];
 /** What GitHub writes before the name of a job of gate-run.yml: the name of the job that calls it, in each entry. */
 export const CALLER = 'gate / ';
+/** The step of each job that asks which artifacts to read, with what it asks for. */
+const CHOICES: Record<string, { name: string; asks: string }> = {
+  'gate-linux-evidence': { name: 'Choose the parts of the first run', asks: 'first' },
+  'gate-linux-units': { name: 'Choose what the lanes found', asks: 'lanes' },
+  'gate-linux': { name: 'Choose the reports of every producer', asks: 'judge "$AOS_ANNOUNCED_UNITS"' },
+};
 function downloads(file: string, doc: Gate) {
   assert.ok(!doc.env?.['GH_TOKEN']);
-  const expected: Record<string, string[]> = ENTRIES.includes(file)
-    ? { 'gate-linux': [fetch, base], 'gate-macos': [base] }
-    : { replay: [mutation] };
   for (const [job, { env, steps = [] }] of Object.entries(doc.jobs)) {
     assert.ok(!env?.['GH_TOKEN']);
-    const allowed = expected[job] ?? [];
+    // gate-lane.yml takes what it works from by its number: its job asks GitHub nothing.
+    const choice = file === ENTRIES[0] ? CHOICES[job] : undefined;
+    const based = file === ENTRIES[0] && ['gate-linux', 'gate-macos'].includes(job) ? [base] : [];
     const authenticated = steps.filter((step) => step.env?.['GH_TOKEN'] !== undefined);
     assert.deepEqual(
       authenticated.map((step) => step.name),
-      allowed,
+      [...(choice === undefined ? [] : [choice.name]), ...based],
     );
     for (const step of authenticated) {
       assert.equal(step.env?.['GH_TOKEN'], token);
-      if (step.name === base) {
-        assert.equal(
-          step.run,
-          'sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-gate-base.sh ' +
-            job.slice('gate-'.length),
-        );
-      } else {
-        const args = step.name === mutation ? ' mutation "$AOS_LANE"' : '';
-        assert.equal(
-          step.run,
-          'sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh' + args,
-        );
-      }
+      const script =
+        step.name === base
+          ? 'fetch-gate-base.sh ' + job.slice('gate-'.length)
+          : 'fetch-ci-artifacts.sh ' + choice!.asks;
+      assert.equal(step.run, 'sh tools/runtime/gate-job.sh -- sh tools/test-gate/' + script);
     }
   }
 }
@@ -85,6 +80,34 @@ Then('every Gate download keeps its token scoped to an admitted retrieval step',
 });
 
 const head = 'a'.repeat(40);
+/** What each producer leaves, the file that names its commit first. */
+const LEAVES: Record<string, readonly string[]> = {
+  cucumber: ['cucumber-head', 'cucumber.ndjson'],
+  first: ['head', 'native.json', 'times.json'],
+  lane: ['head', 'found.json', 'timings.json'],
+  unit: ['head', 'found.json', 'timings.json'],
+};
+/** The jobs of the run of the fixture, by kind. */
+export const RUN = { cucumber: 2, first: 3, lane: 16, unit: 2 } as const;
+/** The name of a producer as GitHub gives it: a job of gate-lane.yml is named under the job that calls it. */
+export const producer = (kind: string, number: number | string): string =>
+  `${CALLER}gate-linux-${kind}-${number}${kind === 'cucumber' ? '' : ' / work'}`;
+
+/**
+ * What actions/download-artifact leaves of the artifacts whose numbers `ids` lists: each in a directory of its name
+ * under `path`, and one alone in `path` itself.
+ */
+export function download(artifacts: { id: number; name: string }[], ids: string, path: string): void {
+  const asked = ids.split(',').map((id) => artifacts.find((one) => String(one.id) === id)!);
+  for (const { name } of asked) {
+    const into = asked.length === 1 ? path : join(path, name);
+    mkdirSync(into, { recursive: true });
+    const [named, ...files] = LEAVES[name.split('-')[1]!]!;
+    writeFileSync(join(into, named!), head + '\n');
+    for (const file of files) writeFileSync(join(into, file), name);
+  }
+}
+
 export function providerFixture(dir: string) {
   const bin = join(dir, 'bin');
   mkdirSync(bin);
@@ -162,26 +185,16 @@ export function providerFixture(dir: string) {
     "  }else reply({id:51,run_attempt:n,head_sha:env.FIXTURE_HEAD,run_started_at:new Date(Date.UTC(2026,10,22,n)).toISOString().replace('.000','')});",
     '}',
     "else if(endpoint.includes('/runs/51/artifacts?'))list('artifacts',JSON.parse(fs.readFileSync(env.ARTIFACTS,'utf8')),'artifacts');",
-    "else if(endpoint.endsWith('/zip'))process.stdout.write(fs.readFileSync(env.ARCHIVE));",
     'else process.exit(44);',
   ].join('\n');
   writeFileSync(join(bin, 'gh'), '#!' + process.execPath + '\n' + provider, { mode: 0o700 });
   // The pause between two reads of a collection is recorded, never waited.
   writeFileSync(join(bin, 'sleep'), '#!/bin/sh\necho "$*" >> "$PAUSES"\n', { mode: 0o700 });
-  const names = [
-    ...Array.from({ length: 2 }, (_, i) => [
-      CALLER + 'gate-linux-cucumber-' + (i + 1),
-      'gate-cucumber-linux-2-' + (i + 1),
-    ]),
-    ...Array.from({ length: 16 }, (_, i) =>
-      ['mutation', 'replay'].map((kind) => [
-        CALLER + 'gate-linux-lane-' + (i + 1) + ' / ' + kind,
-        'gate-' + kind + '-linux-2-' + (i + 1),
-      ]),
-    ).flat(),
-  ];
-  // A failed-jobs rerun retains the successful third mutation producer from attempt one.
-  const prior = CALLER + 'gate-linux-lane-3 / mutation';
+  const names = Object.entries(RUN).flatMap(([kind, count]) =>
+    Array.from({ length: count }, (_, i) => [producer(kind, i + 1), `gate-${kind}-linux-2-${i + 1}`]),
+  );
+  // A failed-jobs rerun retains the successful first lane of attempt one.
+  const prior = producer('lane', 1);
   const jobs = names.map(([name], i) => ({
     name,
     id: 100 + i,
@@ -203,27 +216,9 @@ export function providerFixture(dir: string) {
     expired: false,
   }));
   const jobsFile = join(dir, 'jobs.json'),
-    artifactsFile = join(dir, 'artifacts.json'),
-    archive = join(dir, 'proof.zip');
+    artifactsFile = join(dir, 'artifacts.json');
   writeFileSync(jobsFile, JSON.stringify(jobs));
   writeFileSync(artifactsFile, JSON.stringify(artifacts));
-  mkdirSync(join(dir, 'mutation'));
-  for (const path of ['head', 'cucumber-head', 'mutation/head']) writeFileSync(join(dir, path), head + '\n');
-  const members = [
-    'head',
-    'cucumber-head',
-    'mutation/head',
-    'cucumber.ndjson',
-    'mutation/native.json',
-    'mutation-inventory.json',
-    'replay.json',
-    'timings.json',
-  ];
-  for (const member of members.slice(3)) writeFileSync(join(dir, member), 'fixture evidence');
-  const zip = spawnSync('/usr/bin/zip', ['-q', archive, ...members], {
-    cwd: dir,
-  });
-  assert.equal(zip.status, 0, zip.stderr.toString());
   return {
     PATH: bin + ':' + dirname(process.execPath) + ':/usr/bin:/bin',
     CALLS: join(dir, 'calls'),
@@ -231,13 +226,12 @@ export function providerFixture(dir: string) {
     PAGES: join(dir, 'pages.json'),
     PAUSES: join(dir, 'pauses'),
     ARTIFACTS: artifactsFile,
-    ARCHIVE: archive,
     FIXTURE_HEAD: head,
     GH_TOKEN: 'fixture-read-token',
     GITHUB_REPOSITORY: 'fixture/repo',
     GITHUB_RUN_ID: '51',
     GITHUB_RUN_ATTEMPT: '2',
-    AOS_LANE: '3',
+    AOS_ANNOUNCED_UNITS: '[1,2]',
   };
 }
 
@@ -247,9 +241,14 @@ Then(
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-download-')));
     try {
       const env = providerFixture(dir);
-      const job = kind === 'lane' ? 'replay' : kind === 'macos base' ? 'gate-macos' : 'gate-linux';
-      const file = kind === 'lane' ? 'gate-lane.yml' : 'gate-run.yml';
-      const name = kind.endsWith(' base') ? base : kind === 'lane' ? mutation : fetch;
+      const jobs: Record<string, string> = {
+        'macos base': 'gate-macos',
+        'first run': 'gate-linux-evidence',
+        lanes: 'gate-linux-units',
+      };
+      const job = jobs[kind] ?? 'gate-linux';
+      const file = ENTRIES[0]!;
+      const name = kind.endsWith(' base') ? base : CHOICES[job]!.name;
       const step = actual(file).jobs[job]?.steps?.find((s) => s.name === name);
       assert.equal(step?.env?.['GH_TOKEN'], token);
       assert.ok(step?.run);
@@ -280,8 +279,8 @@ Then(
       writeFileSync(join(dir, 'reports/existing'), 'kept');
       const denied = shell(command);
       assert.equal(denied.status, 2, denied.stderr);
-      if (kind === 'lane') {
-        const bare = shell('sh "$FETCH_SCRIPT" mutation "$AOS_LANE"');
+      if (kind === 'lanes') {
+        const bare = shell('sh "$FETCH_SCRIPT" lanes');
         assert.equal(bare.status, 2, bare.stderr);
         assert.match(bare.stderr, /RUNTIME_ENTRY_REQUIRED/);
       }
@@ -301,7 +300,7 @@ Then(
       const scoped = { ...allocation, AOS_GATE_CONTEXT_SHA: output.trim().slice('context_sha='.length) };
       const reports = join(root, 'run', readdirSync(join(root, 'run'))[0]!, 'reports');
       assert.equal(shell(command, { ...scoped, AOS_GATE_CONTEXT_SHA: '0'.repeat(64) }).status, 2);
-      if (kind === 'lane') {
+      if (kind === 'lanes') {
         const certificate = join(root, 'state/gate-job.json');
         const original = join(dir, 'first-job-certificate');
         const otherOutput = join(dir, 'second-job-output');
@@ -323,7 +322,7 @@ Then(
           renameSync(original, certificate);
         }
       }
-      if (kind === 'lane') {
+      if (kind === 'lanes') {
         const npmConfig = join(dirname(reports), 'config/npm/user.npmrc');
         writeFileSync(npmConfig, 'unexpected contents');
         try {
@@ -345,7 +344,7 @@ Then(
         const other = shell(command, { ...scoped, [key]: 'different' });
         assert.equal(other.status, 2, other.stderr);
       }
-      if (kind === 'lane') {
+      if (kind === 'lanes') {
         const executable =
           'sh "$JOB_WRAPPER" -- node -p \'JSON.stringify([process.env.npm_config_cache,process.env.NODE_OPTIONS,process.env.NODE_V8_COVERAGE,process.env.NODE_REDIRECT_WARNINGS,process.env.NPM_CONFIG_NODE_OPTIONS,process.env.AOS_GATE_CONTEXT_SHA,process.env.GH_TOKEN])\'';
         const closed = shell(executable, {
@@ -372,58 +371,69 @@ Then(
       }
       assert.ok(!existsSync(env.CALLS));
       assert.ok(!readFileSync(join(root, 'state/gate-job.json'), 'utf8').includes(env.GH_TOKEN));
-      if (kind === 'lane') {
-        const incomplete = join(dir, 'incomplete.zip');
-        const archive = spawnSync('/usr/bin/zip', ['-q', incomplete, 'mutation/head'], { cwd: dir });
-        assert.equal(archive.status, 0);
-        assert.notEqual(shell(command, { ...scoped, ARCHIVE: incomplete }).status, 0);
-        assert.ok(!existsSync(join(reports, 'mutation-shards/3')));
-      }
-      if (kind === 'aggregate') {
-        // The judge derived its plan in the step before: the sixteen lanes this fixture run holds.
-        const plan = JSON.stringify(Array.from({ length: 16 }, (_, i) => i + 1));
+      const plan = join(reports, 'mutation-plan.json');
+      if (!kind.endsWith(' base')) {
+        // The plan is there before this step: the judge derives it, the others download it.
         const refusedWithoutPlan = shell(command, scoped);
         assert.notEqual(refusedWithoutPlan.status, 0);
-        assert.ok(!readFileSync(env.CALLS, 'utf8').includes('/zip'));
+        assert.ok(!existsSync(join(reports, 'downloads.json')));
         rmSync(env.CALLS);
-        writeFileSync(join(reports, 'mutation-lanes.json'), plan + '\n');
+        writeFileSync(plan, JSON.stringify({ jobs: { suite: 2, first: 3, lanes: 16 } }));
+        rmSync(runner.GITHUB_OUTPUT);
       }
       const accepted = shell(command, scoped);
-      if (kind === 'aggregate') {
+      assert.equal(accepted.status, 0, accepted.stderr);
+      if (!kind.endsWith(' base')) {
+        // Each collection is read once, whatever the number of producers.
         const calls = readFileSync(env.CALLS, 'utf8')
           .trim()
           .split('\n')
-          .map((line) => JSON.parse(line) as string[]);
-        for (const n of [1, 2]) {
-          const attempt = 'repos/fixture/repo/actions/runs/51/attempts/' + n;
-          for (const endpoint of [attempt, attempt + '/jobs?per_page=100'])
-            assert.equal(calls.filter((args) => args.includes(endpoint)).length, 1, endpoint);
-        }
+          .map((line) => (JSON.parse(line) as string[]).find((arg) => arg.startsWith('repos/')));
+        const run = 'repos/fixture/repo/actions/runs/51';
+        const attempts = [1, 2].map((n) => `${run}/attempts/${n}`);
+        assert.deepEqual(calls, [
+          run,
+          ...attempts.flatMap((one) => [one, one + '/jobs?per_page=100']),
+          run + '/artifacts?per_page=100',
+        ]);
       }
-      assert.equal(accepted.status, 0, accepted.stderr);
       if (kind.endsWith(' base')) {
         assert.equal(
           readFileSync(join(reports, 'base/gate-base.json'), 'utf8'),
           'gate-base-' + kind.split(' ')[0],
         );
       } else {
-        const lane = kind === 'lane' ? 3 : 16;
-        assert.equal(
-          readFileSync(join(reports, 'mutation-shards', String(lane), 'mutation/head'), 'utf8').trim(),
-          head,
+        const chosen = Object.fromEntries(
+          readFileSync(runner.GITHUB_OUTPUT, 'utf8')
+            .trimEnd()
+            .split('\n')
+            .map((line) => line.split('=') as [string, string]),
         );
-        assert.match(
-          readFileSync(join(reports, 'mutation-shards', String(lane), 'producer'), 'utf8'),
-          new RegExp('^51\\t' + head + '\\t' + (lane === 3 ? 1 : 2) + '\\t\\d+\\t\\d+\\n$'),
+        assert.equal(chosen['path'], join(reports, 'downloads'));
+        const uploaded = JSON.parse(readFileSync(env.ARTIFACTS, 'utf8')) as { id: number; name: string }[];
+        download(uploaded, chosen['ids']!, chosen['path']!);
+        const place = 'sh "$JOB_WRAPPER" -- node "$GITHUB_WORKSPACE/tools/test-gate/report-files.mjs" place';
+        const placed = shell(place, scoped);
+        assert.equal(placed.status, 0, placed.stderr);
+        const targets: Record<string, [string, number][]> = {
+          'first run': [['first-runs', 3]],
+          lanes: [['lanes', 16]],
+          judge: [
+            ['cucumber-shards', 2],
+            ['first-runs', 3],
+            ['lanes', 16],
+            ['units', 2],
+          ],
+        };
+        assert.deepEqual(
+          readdirSync(reports).sort(),
+          [...targets[kind]!.map(([target]) => target), 'mutation-plan.json'].sort(),
         );
-        const repeated = shell(command, scoped);
-        assert.notEqual(repeated.status, 0);
-        assert.equal(
-          readFileSync(join(reports, 'mutation-shards', String(lane), 'mutation/native.json'), 'utf8'),
-          'fixture evidence',
-        );
-        if (kind === 'aggregate')
-          assert.equal(readFileSync(join(reports, 'replay-shards/16/head'), 'utf8').trim(), head);
+        for (const [target, count] of targets[kind]!)
+          assert.equal(readdirSync(join(reports, target)).length, count, target);
+        // The first lane is the one of attempt one, which a rerun of the failed jobs kept.
+        if (kind !== 'first run')
+          assert.equal(readFileSync(join(reports, 'lanes/1/found.json'), 'utf8'), 'gate-lane-linux-1-1');
       }
       const uploadStep = actual(file).jobs[job]!.steps!.find(
         (step) => step.name === 'Verify the report tree for upload',
@@ -434,8 +444,8 @@ Then(
       );
       const upload = 'sh "$JOB_WRAPPER" -- node "$GITHUB_WORKSPACE/tools/test-gate/report-files.mjs" publish';
       const published = join(dir, 'publish-output');
-      if (kind === 'lane') {
-        const alias = join(reports, 'mutation-shards/3/alias');
+      if (kind === 'lanes') {
+        const alias = join(reports, 'lanes/3/alias');
         for (const create of [symlinkSync, linkSync]) {
           create(join(dir, 'reports/existing'), alias);
           assert.notEqual(shell(upload, { ...scoped, GITHUB_OUTPUT: published }).status, 0);
@@ -443,7 +453,7 @@ Then(
           rmSync(alias);
         }
       }
-      if (kind === 'lane') {
+      if (kind === 'lanes') {
         const clean = 'sh "$JOB_WRAPPER" -- node "$GITHUB_WORKSPACE/tools/test-gate/report-files.mjs" clean';
         const witness = join(reports, 'cucumber.ndjson');
         writeFileSync(witness, 'unconsumed');
@@ -458,7 +468,7 @@ Then(
       assert.equal(checked.status, 0, checked.stderr);
       assert.equal(readFileSync(published, 'utf8'), 'reports=' + reports + '\n');
       const runs = readdirSync(join(root, 'run'));
-      assert.equal(runs.length, kind === 'lane' ? 2 : 1);
+      assert.equal(runs.length, kind === 'lanes' ? 2 : 1);
       const receipt = readFileSync(join(dirname(reports), 'admission.json'), 'utf8');
       assert.ok(!receipt.includes(env.GH_TOKEN));
       assert.equal(readFileSync(join(dir, 'reports/existing'), 'utf8'), 'kept');
@@ -474,24 +484,22 @@ Then('the Gate resolves the producer history for {string}', function (history: s
     const provider = providerFixture(dir);
     const rows = JSON.parse(readFileSync(provider.JOBS, 'utf8'));
     const original = rows.find(
-      (j: { name: string; run_attempt: number }) =>
-        j.name === CALLER + 'gate-linux-lane-3 / mutation' && j.run_attempt === 1,
+      (j: { name: string; run_attempt: number }) => j.name === producer('lane', 1) && j.run_attempt === 1,
     );
     const copy = { ...original, run_attempt: 2, id: 2100 };
     const latest = { ...original, run_attempt: 3, id: 3100 };
     const jobs = [original, copy, latest];
-    const producer = JSON.parse(readFileSync(provider.ARTIFACTS, 'utf8')).find(
-      (a: { name: string }) => a.name === 'gate-mutation-linux-1-3',
+    const uploaded = JSON.parse(readFileSync(provider.ARTIFACTS, 'utf8')).find(
+      (a: { name: string }) => a.name === 'gate-lane-linux-1-1',
     );
-    const artifacts = [producer];
+    const artifacts = [uploaded];
     const fresh = (n: number) => ({
       started_at: '2026-11-22T0' + n + ':01:00Z',
       completed_at: '2026-11-22T0' + n + ':02:00Z',
       runner_id: 99,
     });
     let accepted = false;
-    let expected = original,
-      artifact = producer;
+    let artifact = uploaded;
     let attempt = '3';
     switch (history) {
       case 'first attempt':
@@ -505,15 +513,13 @@ Then('the Gate resolves the producer history for {string}', function (history: s
       case 'reuse after a genuine rerun':
         Object.assign(copy, fresh(2));
         Object.assign(latest, fresh(2));
-        expected = copy;
-        artifact = { ...producer, name: 'gate-mutation-linux-2-3', id: 2200 };
+        artifact = { ...uploaded, name: 'gate-lane-linux-2-1', id: 2200 };
         artifacts.push(artifact);
         accepted = true;
         break;
       case 'genuine rerun':
         Object.assign(latest, fresh(3));
-        expected = latest;
-        artifact = { ...producer, name: 'gate-mutation-linux-3-3', id: 3200 };
+        artifact = { ...uploaded, name: 'gate-lane-linux-3-1', id: 3200 };
         artifacts.push(artifact);
         accepted = true;
         break;
@@ -521,7 +527,7 @@ Then('the Gate resolves the producer history for {string}', function (history: s
         Object.assign(latest, fresh(3));
         break;
       case 'conflicting alias artifact':
-        artifacts.push({ ...producer, name: 'gate-mutation-linux-3-3', id: 3200 });
+        artifacts.push({ ...uploaded, name: 'gate-lane-linux-3-1', id: 3200 });
         break;
       case 'changed runner':
         latest.runner_id++;
@@ -544,7 +550,7 @@ Then('the Gate resolves the producer history for {string}', function (history: s
         break;
       case 'artifact without a job':
         jobs.pop();
-        artifacts.push({ ...producer, name: 'gate-mutation-linux-3-3', id: 3200 });
+        artifacts.push({ ...uploaded, name: 'gate-lane-linux-3-1', id: 3200 });
         break;
       case 'missing origin':
         jobs.shift();
@@ -564,31 +570,35 @@ Then('the Gate resolves the producer history for {string}', function (history: s
       'architect-os-runtime-root/v2\nenvironment=hosted-runner\n',
     );
     const admitted = this.admitFixture(root);
-    const result = spawnSync(
-      '/bin/sh',
-      [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), 'mutation', '3'],
-      {
-        cwd: dir,
-        encoding: 'utf8',
-        env: {
-          ...admitted,
-          ...provider,
-          GITHUB_RUN_ATTEMPT: attempt,
-          OMIT_ATTEMPT: history === 'missing attempt field' ? 'yes' : 'no',
-        },
-      },
+    const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
+    mkdirSync(reports, { recursive: true });
+    writeFileSync(
+      join(reports, 'mutation-plan.json'),
+      JSON.stringify({ jobs: { suite: 1, first: 1, lanes: 1 } }),
     );
-    const target = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports/mutation-shards/3');
+    const output = join(dir, 'output');
+    const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), 'lanes'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...admitted,
+        ...provider,
+        GITHUB_OUTPUT: output,
+        GITHUB_RUN_ATTEMPT: attempt,
+        OMIT_ATTEMPT: history === 'missing attempt field' ? 'yes' : 'no',
+      },
+    });
     if (accepted) {
       assert.equal(result.status, 0, result.stderr);
-      assert.equal(
-        readFileSync(join(target, 'producer'), 'utf8'),
-        ['51', head, expected.run_attempt, expected.id, artifact.id].join('\t') + '\n',
-      );
+      assert.equal(readFileSync(output, 'utf8'), `ids=${artifact.id}\npath=${join(reports, 'downloads')}\n`);
+      assert.deepEqual(JSON.parse(readFileSync(join(reports, 'downloads.json'), 'utf8')), {
+        head,
+        artifacts: [{ name: artifact.name, target: 'lanes/1', files: LEAVES['lane'] }],
+      });
     } else {
       assert.notEqual(result.status, 0);
-      assert.ok(!existsSync(target));
-      assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
+      assert.ok(!existsSync(output));
+      assert.ok(!existsSync(join(reports, 'downloads.json')));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

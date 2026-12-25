@@ -169,6 +169,8 @@ export class SbxBuilder implements Builder {
   constructor(
     private readonly settings: SbxSettings,
     private readonly vm = withSbxVm,
+    /** The clock of the duration that a build reports, in milliseconds. */
+    private readonly now: () => number = Date.now,
   ) {}
   async build(request: BuildRequest): Promise<BuildOutcome> {
     const { policy, archive, guestSource, budget, access, record, upstream } = this.settings;
@@ -194,7 +196,7 @@ export class SbxBuilder implements Builder {
       },
       upstream,
     );
-    const start = Date.now();
+    const start = this.now();
     const {
       result: { name, guest, stopped },
       refused,
@@ -238,7 +240,7 @@ export class SbxBuilder implements Builder {
         ...measureSession(''),
         report,
         completed: accepted,
-        durationSeconds: Math.round((Date.now() - start) / 1000),
+        durationSeconds: Math.round((this.now() - start) / 1000),
         answers: receipts.length,
         turns: receipts.length,
         models: [model],

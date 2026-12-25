@@ -1505,7 +1505,7 @@ Given(
           jobs: string[];
           dependencies?: Record<
             string,
-            { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] } }
+            { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] }[] }
           >;
         };
       };
@@ -1551,10 +1551,11 @@ Given(
     const { ci } = committed.requires;
     const required = new Set([
       ...ci.jobs,
-      ...Object.values(ci.dependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
+      ...Object.values(ci.dependencies ?? {}).flatMap(({ producers, plannedProducers = [] }) => [
         ...producers,
-        // The one lane a run always plans, the canary's.
-        ...(plannedProducers?.suffixes ?? []).map((suffix) => plannedProducers?.prefix + '1' + suffix),
+        ...plannedProducers.flatMap(({ prefix, suffixes }) =>
+          suffixes.map((suffix) => prefix + '1' + suffix),
+        ),
       ]),
     ]);
     const jobs = [...required].map((name, index) => ({

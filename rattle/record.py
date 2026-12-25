@@ -8,8 +8,8 @@
   record.py sign <judged> <folder>     writes there the manifest of a proof that this run made, and what its record says
 
 Two commits are read. The one that is judged brings the programs. The one that judges brings this script and the other
-files of JUDGE: in the gate it is the commit of main that the gate runs from, so what decides that a proof may be left out
-is never brought by the change under judgement.
+files of JUDGE: in the gate it is the commit that gate-run.yml comes from. That is main when the entries of the gate call
+it there, so what decides that a proof may be left out is then never brought by the change under judgement.
 
 The manifest is what git says of the files of both: the path, the mode and the digest of the bytes of each. What is proved
 is written from those same bytes, so no attribute, filter or file beside the commit comes between the manifest and the

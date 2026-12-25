@@ -6,9 +6,9 @@ import { gateReportPath } from './report-paths.js';
 import { Workspace } from './workspace.js';
 import { nativeReplacement, clearGateReceipt, requireCheckedCommit } from './tree-lease.js';
 
-/** A complete Linux run has the mutation control and its independent replay. Partial jobs emit no delivery receipt. */
+/** A complete Linux run judges the mutants and proves itself on the canary. Partial jobs emit no delivery receipt. */
 export function publishCheckedGate(config: GateConfig, workspace: Workspace): void {
-  if (!config.jobs.linux?.mutation || !config.canary || !config.replay)
+  if (!config.jobs.linux?.mutation || !config.canary || !config.mutants)
     throw new Error('GATE_RECEIPT_POLICY_INVALID');
   const plan = JSON.parse(workspace.read(config.reports.plan) ?? 'null');
   if (plan?.job !== 'linux' || typeof plan.head !== 'string') throw new Error('GATE_RECEIPT_PLAN_REQUIRED');

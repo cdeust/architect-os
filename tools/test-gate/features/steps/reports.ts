@@ -138,6 +138,20 @@ Given(
   },
 );
 
+function changeMutant(
+  repo: GateRepository,
+  id: string,
+  change: { status: string; statusReason?: string },
+): void {
+  const report = mutationReport(repo);
+  const mutant = Object.values(report.files)
+    .flatMap((file) => file.mutants)
+    .find((candidate) => candidate.id === id);
+  assert.ok(mutant !== undefined, `no mutant ${id}`);
+  Object.assign(mutant, change);
+  repo.write(MUTATION, JSON.stringify(report));
+}
+
 Given('the gate cucumber report is the fixture {string}', function (name: string) {
   repository(this).write(CUCUMBER, readFileSync(join(FIXTURES, 'reports', `${name}.ndjson`), 'utf8'));
 });
@@ -165,14 +179,14 @@ Given('the gate mutation report reads:', function (text: string) {
 Given(
   'mutant {string} of the gate mutation report has the status {string}',
   function (id: string, status: string) {
-    const repo = repository(this);
-    const report = mutationReport(repo);
-    const mutant = Object.values(report.files)
-      .flatMap((file) => file.mutants)
-      .find((candidate) => candidate.id === id);
-    assert.ok(mutant !== undefined, `no mutant ${id}`);
-    mutant.status = status;
-    repo.write(MUTATION, JSON.stringify(report));
+    changeMutant(repository(this), id, { status });
+  },
+);
+
+Given(
+  'mutant {string} of the gate mutation report has the status {string} because {string}',
+  function (id: string, status: string, statusReason: string) {
+    changeMutant(repository(this), id, { status, statusReason });
   },
 );
 
@@ -431,8 +445,8 @@ Then(
 
     const torn = lines.join('\n') + '\n{';
     let identities: readonly (string | null)[] = [];
-    const observed = parseCucumberReport(torn, inScope, false, (locations, completed) => {
-      identities = locations;
+    const observed = parseCucumberReport(torn, inScope, false, (begun, completed) => {
+      identities = begun.map(({ location }) => location);
       assert.equal(completed, false);
     });
     const unopened = parseCucumberReport(torn, inScope);

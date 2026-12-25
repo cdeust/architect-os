@@ -1,4 +1,6 @@
-Feature: The inventory projects native mutants onto changed production lines
+Feature: The inventory of a change holds the mutants of its changed production lines, and those of the canary
+  Every division of the work is planned from it: Stryker's instrumenter finds the mutants of each changed file, the gate
+  keeps those whose text meets a changed line, and every report that answers for them is checked against it.
 
   Scenario: an edit inside a multiline node keeps its enclosing mutants and excludes unrelated mutations
     Given a gate repository
@@ -24,19 +26,9 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     Then the mutation inventory retains the scoped multiline nodes
-    When the native plugin instruments the inventory files
-    And the gate projects the native report
-    Then the verified projection contains only the inventory mutants
-    Given the checked mutation projection is compact JSON
-    When the gate checks its mutation inventory
-    Then the gate exits with 0
-    And the gate output is:
-      """
-      lots de mutation vérifiés : 1 lot(s)
-      """
-    And the mutation projection kept its original bytes
+    And an instrumentation limited by the plugin holds the active mutants of the inventory, and no other
 
-  Scenario Outline: a CallExpression with no selected active child stays out of the projected report
+  Scenario Outline: a CallExpression with no selected active child stays out of the first run
     Given a gate repository
     And the gate repository file "src/scoped.mjs" reads:
       """
@@ -59,11 +51,7 @@ Feature: The inventory projects native mutants onto changed production lines
       """
     And the gate head is committed
     When the gate inventories the mutation scope
-    And the native plugin instruments the inventory files
-    And the gate projects the native report
-    Then the verified projection contains only the inventory mutants
-    When the gate checks its mutation inventory
-    Then the mutation inventory check returns "pass"
+    Then an instrumentation limited by the plugin holds the active mutants of the inventory, and no other
 
     Examples:
       | comment   | value |
@@ -87,9 +75,7 @@ Feature: The inventory projects native mutants onto changed production lines
       """
     And the gate head is committed
     When the gate inventories the mutation scope
-    And the native plugin instruments the inventory files
-    And the gate projects the native report
-    Then the verified projection contains only the inventory mutants
+    Then an instrumentation limited by the plugin holds the active mutants of the inventory, and no other
 
   Scenario: a canary is emitted in path order with the other production files
     Given a gate repository
@@ -124,11 +110,7 @@ Feature: The inventory projects native mutants onto changed production lines
       """
     And the gate head is committed
     When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-    And the gate output is:
-      """
-      porte de test : zz/absent.mjs : source de mutation absente
-      """
+    Then the mutation inventory is refused with "zz/absent.mjs : source de mutation absente"
 
   Scenario Outline: a configured canary that the mutation tool would not read literally cannot produce an inventory: <case>
     Given a gate repository
@@ -139,37 +121,12 @@ Feature: The inventory projects native mutants onto changed production lines
       """
     And the gate head is committed
     When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-    And the gate output is:
-      """
-      porte de test : <diagnostic> : <file>
-      """
+    Then the mutation inventory is refused with "<diagnostic> : <file>"
 
     Examples:
       | case               | separator | file           | diagnostic                 |
       | a lone CR          | CR        | zz/probe.mjs   | GATE_SOURCE_LINE_SEPARATOR |
       | braces in its path | LF        | zz/{probe}.mjs | GATE_MUTATION_PATH_PATTERN |
-
-  Scenario Outline: a file named with pattern characters is projected from its literal pattern and checked by its name: <file>
-    Given a gate repository
-    And the gate repository file "<file>" reads:
-      """
-      export const value = true;
-      """
-    And the gate head is committed
-    When the gate inventories the mutation scope
-    And the native plugin instruments the inventory files
-    Then the native report names "<pattern>" as the file it mutated
-    When the gate projects the native report
-    Then the gate exits with 0
-    And the verified projection contains only the inventory mutants
-    When the gate checks its mutation inventory
-    Then the mutation inventory check returns "pass"
-
-    Examples:
-      | file              | pattern               |
-      | src/scoped(1).mjs | src/scoped[(]1[)].mjs |
-      | src/scoped[1].mjs | src/scoped[[]1[]].mjs |
 
   Scenario: a whole-file lot keeps unlocated nodes and refuses an unplanned source
     Given a gate repository
@@ -236,65 +193,15 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     And the debt registry is unreadable in the "<revision>"
     When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-    And the gate output is:
+    Then the mutation inventory is refused with:
       """
       <diagnostic>
       """
 
     Examples:
       | revision     | diagnostic                                                                                       |
-      | working tree | porte de test : registre de dette illisible : mutation-debt.json absent                         |
-      | first parent | porte de test : registre de dette illisible au premier parent : hors schéma : ✖ Unrecognized key: "extra" |
-
-  Scenario: projection without a native report invalidates only the earlier projection
-    Given a gate repository
-    And the gate repository file "src/scoped.mjs" reads:
-      """
-      export const value = true;
-      """
-    And the gate head is committed
-    When the gate inventories the mutation scope
-    And the gate repository file "reports/mutation/mutation.json" reads:
-      """
-      {"previous":true}
-      """
-    When the gate projects the native report
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : rapport de mutation absent : reports/mutation/native.json
-      """
-    And the gate repository holds no file "reports/mutation/mutation.json"
-    And the gate repository holds a file "reports/mutation-inventory.json"
-
-  Scenario: an invalid configuration invalidates a previous inventory
-    Given a gate repository
-    And the gate head is committed
-    And the gate repository file "reports/mutation-inventory.json" reads:
-      """
-      {"previous":true}
-      """
-    And the gate configuration is absent
-    When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-
-  Scenario: an inventory command with unreadable debt removes the previous inventory
-    Given a gate repository
-    And the gate head is committed
-    And the gate repository file "reports/mutation-inventory.json" reads:
-      """
-      {"previous":true}
-      """
-    And the debt registry is unreadable in the "working tree"
-    When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-    And the gate output includes "registre de dette illisible"
-
-  Scenario: a failed inventory publication removes the partial proof
-    Given a gate repository
-    And the gate head is committed
-    Then the inventory announcement failure invalidates the written inventory
+      | working tree | registre de dette illisible : mutation-debt.json absent                         |
+      | first parent | registre de dette illisible au premier parent : hors schéma : ✖ Unrecognized key: "extra" |
 
   Scenario: an ignored native mutant retains its reason for future scope validation
     Given a gate repository
@@ -307,7 +214,7 @@ Feature: The inventory projects native mutants onto changed production lines
     When the gate inventories the mutation scope
     Then the inventory retains the native ignore reason
 
-  Scenario Outline: Gate checks the report against the exact native inventory, <case>
+  Scenario Outline: a report answers for the exact inventory it was made from, <case>
     Given a gate repository
     And the gate repository file "src/scoped.mjs" reads:
       """
@@ -329,21 +236,18 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     And the gate receives a mutation lot report with "<case>"
-    And the gate checks its mutation inventory
-    Then the mutation inventory check returns "<result>"
+    Then that report proves its lots: "<result>"
 
     Examples:
       | case                     | result                                         |
-      | exact identities         | pass                                           |
+      | exact identities         | yes                                            |
       | missing mutant           | mutant(s) du lot absents du rapport : 1        |
       | duplicate identity       | mutant du lot répété ou motif d’ignorance      |
       | ignored without reason   | mutant du lot répété ou motif d’ignorance      |
-      | active with a diagnostic | pass                                           |
+      | active with a diagnostic | yes                                            |
       | outside active           | mutant actif hors lot                          |
-      | outside ignored          | pass                                           |
+      | outside ignored          | yes                                            |
       | wrong source             | source du rapport                              |
-      | stale inventory          | périmètre                                      |
-      | absent inventory         | inventaire absent ou différent du périmètre courant |
       | different file list      | fichiers du rapport différents des lots prévus |
       | substituted file list    | fichiers du rapport différents des lots prévus |
       | duplicated file list     | fichiers du rapport différents des lots prévus |
@@ -362,8 +266,7 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     And the gate receives a mutation lot report with "<case>"
-    And the gate checks its mutation inventory
-    Then the mutation inventory check returns "<result>"
+    Then that report proves its lots: "<result>"
 
     Examples:
       | case                                      | result                                         |
@@ -386,8 +289,7 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     And the gate receives a mutation lot report with "omitted native file"
-    And the gate checks its mutation inventory
-    Then the mutation inventory check returns "lot absent"
+    Then that report proves its lots: "lot absent"
 
   Scenario: a configured source with no native mutants may be omitted from the report
     Given a gate repository
@@ -398,8 +300,7 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     And the gate receives a mutation lot report with "omitted native file"
-    And the gate checks its mutation inventory
-    Then the mutation inventory check returns "pass"
+    Then that report proves its lots: "yes"
 
   Scenario Outline: an expected ignored mutant retains its exact evidence, <case>
     Given a gate repository
@@ -411,36 +312,22 @@ Feature: The inventory projects native mutants onto changed production lines
     And the gate head is committed
     When the gate inventories the mutation scope
     And the gate receives a mutation lot report with "<case>"
-    And the gate checks its mutation inventory
-    Then the mutation inventory check returns "<result>"
+    Then that report proves its lots: "<result>"
 
     Examples:
       | case                    | result    |
-      | exact identities        | pass      |
+      | exact identities        | yes       |
       | native ignore drift     | ignorance |
-      | invalid UTF-8 inventory | périmètre |
-      | invalid UTF-8 report    | utf-8     |
       | lone surrogate in source | source du rapport |
-      | byte-order mark in report | JSON invalide |
 
-  Scenario: the independently loaded mutation profile must be readable and nonempty
+  Scenario Outline: the scenarios of the <profile> profile are read from the features, which must be readable and not empty
     Given a gate repository
-    Then the independent mutation catalogue refuses empty and partly invalid sources
+    Then the <profile> catalogue of the suite is refused when it is empty or partly invalid
 
-  Scenario: mutation aggregation checks common source and canonical test identities
-    Given a gate repository
-    And the gate repository holds the fixture specs "green.feature, second.feature"
-    And the gate repository can run the fixture suite with cucumber-js
-    And the gate mutation fixture declares its independent mutation profile
-    Then the aggregate rejects empty proofs, foreign coverage and conflicting source copies
-    And the complete native union refuses missing identities and extra bookkeeping rows
-
-  Scenario: mutation inventory is refused for the macOS job
-    Given a gate repository
-    And the gate head is committed
-    When the gate runs with the arguments "inventory --job macos"
-    Then the gate exits with 1
-    And the gate output includes "le job ne prévoit pas de mutation"
+    Examples:
+      | profile  |
+      | default  |
+      | mutation |
 
   Scenario Outline: the local verdict requires an enclosing mutant with and without a contained mutant
     Given a gate repository
@@ -465,20 +352,18 @@ Feature: The inventory projects native mutants onto changed production lines
     When the gate plans the "linux" job
     Then the gate writes exactly the literal mutation pattern "src/scoped.mjs"
     When the gate inventories the mutation scope
-    And the native plugin instruments the inventory files
-    And the gate projects the native report
-    And the local multiline mutation report marks its enclosing and contained mutants killed
+    And the gate receives a mutation lot report with "exact identities"
     And the gate checks the "linux" job
     Then the gate verdict is green
-    When the local multiline mutation report drops its enclosing mutant and retains <contained> contained mutants
+    When the gate receives a mutation lot report with "contained mutants only"
     And the gate checks the "linux" job
     Then the gate verdict is red
     And the gate output includes "lot"
 
     Examples:
-      | before | after | contained |
-      | a      | b     | 0         |
-      | false  | true  | 1         |
+      | before | after |
+      | a      | b     |
+      | false  | true  |
 
   Scenario: the local verdict keeps a file without native mutants that the report omits
     Given a gate repository

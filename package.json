@@ -64,6 +64,9 @@
     "baseline:planning": "node scripts/require-run.mjs && node baseline/planning.mjs"
   },
   "devDependencies": {
+    "@babel/generator": "8.0.10",
+    "@babel/parser": "8.0.10",
+    "@babel/types": "8.0.10",
     "@cucumber/cucumber": "12.9.0",
     "@cucumber/gherkin": "38.0.0",
     "@cucumber/messages": "32.3.1",

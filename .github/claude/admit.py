@@ -1,8 +1,8 @@
 """Whether gate-linux judges what its producers made (docs/design/journal/430.md).
 
-gate-run.yml runs it from the commit of main that the file itself comes from, never from the commit that is judged. The
-answer is in rattle/tables/gate_admission.tsv, which a proved program printed. An output that a job did not set is empty:
-it is no commit. A refusal is an answer and no failure: gate-linux is red on it.
+gate-run.yml runs it from the commit that the file itself comes from: main when the entries of the gate call it there, and
+then never the commit that is judged. The answer is in rattle/tables/gate_admission.tsv, which a proved program printed.
+An output that a job did not set is empty: it is no commit. A refusal is an answer and no failure: gate-linux is red on it.
 
 Only the standard library, and always `python3 -I`: without it Python imports a file of the working directory first.
 """

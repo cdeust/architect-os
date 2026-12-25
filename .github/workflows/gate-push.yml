@@ -1,7 +1,7 @@
 # GENERATED from .github/workflows/gate.yml by `npm run workflow:gate-push` (features/support/gate-push-entry.ts).
 # Do not edit: change gate.yml, then run the command. features/descriptive/gate-concurrency.feature requires this
 # file to equal what the command writes.
-# The CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict.
+# The CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, the mutants of the changed lines, verdict.
 # No secret, no cache. The token is the automatic one, restricted to contents: read and actions: read; the job that
 # calls the gate adds the identity token of the run and the right to record an attestation, which the called file gives
 # to its job `sign` alone (docs/infrastructure.md, "The receipt of the gate").
@@ -35,15 +35,13 @@ permissions:
   actions: read
 
 jobs:
-  # Called at the default branch since the second time of three (docs/design/journal/218.md): the file called is the
-  # one of main, whatever the commit this run judges holds under that name, and the receipt of the run is signed in
-  # the name of that file at refs/heads/main. Since the third time (journal 259) the resolver requires that receipt,
-  # for a run judged against main. The one workflow named by a branch: a commit SHA would name a file no later merge
-  # could change, and GitHub admits no refs/heads/ prefix here ("Reuse workflows", docs.github.com, read on
-  # 9 December 2026).
+  # The copy of the commit this run judges, for this one pull request, which changes the commands of the gate
+  # (docs/design/journal/453.md): the file of main runs commands that this commit no longer holds. The receipt is then
+  # signed in the name of this copy, and the resolver merges nothing on it (journal 259): the owner merges this pull
+  # request by hand. The next one calls the file of main again (docs/infrastructure.md, "The receipt of the gate").
   gate:
     name: gate
-    uses: cdeust/architect-os/.github/workflows/gate-run.yml@main
+    uses: ./.github/workflows/gate-run.yml
     permissions:
       contents: read
       actions: read

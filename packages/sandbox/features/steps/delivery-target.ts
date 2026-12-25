@@ -74,7 +74,7 @@ Given(
     const group = (prefix: string, suffix: string) => ({
       admissionStep: 'Check',
       producers: ['preflight'],
-      plannedProducers: { prefix, suffixes: [suffix] },
+      plannedProducers: [{ prefix, suffixes: [suffix] }],
     });
     const linuxGroup = group(linux, ':m');
     const macGroup = group(macos, ':r');

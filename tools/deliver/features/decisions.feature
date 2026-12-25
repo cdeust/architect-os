@@ -153,6 +153,25 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | -1x, x   | p-1x=success/runner, p-1-1x=success/runner   | green |
         | x, 1x    | p-1x=success/runner, p-111x=success/runner   | failed |
 
+    Scenario Outline: an aggregate over lanes and over units, <case>
+      GitHub reports a matrix that did not start as one skipped job, whose name keeps the expression of its number.
+
+      Then the completed gate with the lanes of "lane-", the units of "unit-" and jobs "linux=<aggregate>, plan=<plan><members>" is "<state>"
+
+      Examples:
+        | case                                  | aggregate                            | plan               | members                                                                                                            | state     |
+        | both green                            | success/runner                       | success/runner     | , lane-1=success/runner, unit-1=success/runner, unit-2=success/runner                                               | green     |
+        | no unit under a green aggregate       | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=skipped/norunner                                                   | failed    |
+        | no trace of the units                 | success/runner                       | success/runner     | , lane-1=success/runner                                                                                            | failed    |
+        | no lane under a green aggregate       | success/runner                       | success/runner     | , lane-${{ matrix.lane }}=skipped/norunner, unit-1=success/runner                                                   | failed    |
+        | a unit that failed, aggregate green   | success/runner                       | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |
+        | a unit that failed                    | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |
+        | a unit that never got a runner        | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=cancelled/norunner                                                                  | no-runner |
+        | the plan never got a runner           | failure/runner/Require all producers | cancelled/norunner | , lane-${{ matrix.lane }}=skipped/norunner, unit-${{ matrix.unit }}=skipped/norunner                                 | no-runner |
+        | an expression that ran                | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=success/runner                                                     | failed    |
+        | an expression that failed             | cancelled/norunner                   | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=failure/norunner                                                   | failed    |
+        | a skipped job of another name         | success/runner                       | success/runner     | , lane-1=success/runner, unit-x=skipped/norunner                                                                    | failed    |
+
     Scenario: without a planned family, jobs named like lanes are not producers
       Then the completed gate with producers "a" and jobs "linux=success/runner, a=success/runner, macos=success/runner, lane-1:m=failure/runner/failed-step" is "green"
 

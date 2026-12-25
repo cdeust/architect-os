@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "dependencies": {
+    "@architect-os/contracts": "0.1.0",
     "@architect-os/sandbox": "0.1.0",
     "@cucumber/gherkin": "38.0.0",
     "@cucumber/messages": "32.3.1",
@@ -13,6 +14,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@babel/parser": "8.0.10",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/instrumenter": "10.1.1"
   }

@@ -1,0 +1,243 @@
+-- What the gate concludes of a mutant from the runs that it made itself.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.mutant_finding.types use
+    Alike, AllAgain, Apart, Breaks, Broken, Control, Everything, Finding, First, Killed, LastAlone,
+    Look, Nothing, OneAlone, Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Rest,
+    Second, Speaker, Stops, Trial, Unproven, Unread
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub look : Played → Look
+look it =
+    cond it.selected
+      (cond it.passes Passed (cond it.several (cond it.named OneAlone LastAlone) AllAgain))
+      Unread
+
+abbrev pub breaks : Stops → Breaks
+breaks it =
+    cond it.began (cond it.began_again both_or_neither Apart) (cond it.began_again Apart both_or_neither) where
+  one_broke : Breaks
+  one_broke = cond it.same_place Alike Apart
+  both_or_neither : Breaks
+  both_or_neither = cond it.named (cond it.named_again Apart one_broke) (cond it.named_again one_broke Alike)
+
+abbrev pub is_alike : Breaks → Bool
+is_alike it = elim it [ Alike ↦ true | Apart ↦ false ]
+
+abbrev pub finding : Trial → Finding
+finding it =
+    cond it.selected
+      (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
+      Unproven where
+  the_run : Finding
+  the_run = cond it.broke (cond it.rechecked (cond it.still_sound Broken Unproven) Recheck) Unproven
+  twice : Finding
+  twice = cond it.same_scenario Killed (cond it.same_run the_run Unproven)
+  of_mutant : Finding
+  of_mutant = cond it.repeated twice Repeat
+
+abbrev pub rest : Reached → Rest
+rest it = cond it.looked (cond it.passed Others Nothing) Everything
+
+abbrev pub speaker : Pair → Speaker
+speaker it =
+    cond it.detected First (cond it.passes Second (cond it.other_detected Second First))
+
+-- ---- A mutant whose scenarios are divided, in any number of parts
+
+abbrev pub is_detected : Finding → Bool
+is_detected it = elim it [
+    Passes ↦ false
+  | Killed ↦ true
+  | Broken ↦ true
+  | Unproven ↦ false
+  | Control ↦ false
+  | Repeat ↦ false
+  | Recheck ↦ false
+]
+
+abbrev pub is_passing : Finding → Bool
+is_passing it = elim it [
+    Passes ↦ true
+  | Killed ↦ false
+  | Broken ↦ false
+  | Unproven ↦ false
+  | Control ↦ false
+  | Repeat ↦ false
+  | Recheck ↦ false
+]
+
+abbrev pub pair_of : Finding → Finding → Pair
+pair_of one other = record {
+  detected = is_detected one;
+  passes = is_passing one;
+  other_detected = is_detected other;
+}
+
+-- What two parts say together.
+abbrev pub both : Finding → Finding → Finding
+both one other = elim (speaker (pair_of one other)) [ First ↦ one | Second ↦ other ]
+
+-- What all of them do. A mutant without a scenario passes: nothing detects it.
+abbrev pub together : List Finding → Finding
+together [] = Passes
+together (first ∷ later) = both first (together later)
+
+-- ---- The table
+
+abbrev pub look_name : Look → List ℕ
+look_name Passed = ascii "passes"
+look_name Unread = ascii "unproven"
+look_name OneAlone = ascii "one"
+look_name LastAlone = ascii "last"
+look_name AllAgain = ascii "all"
+
+abbrev pub breaks_name : Breaks → List ℕ
+breaks_name Alike = ascii "alike"
+breaks_name Apart = ascii "apart"
+
+abbrev pub finding_name : Finding → List ℕ
+finding_name Passes = ascii "passes"
+finding_name Killed = ascii "killed"
+finding_name Broken = ascii "broken"
+finding_name Unproven = ascii "unproven"
+finding_name Control = ascii "control"
+finding_name Repeat = ascii "repeat"
+finding_name Recheck = ascii "recheck"
+
+abbrev pub rest_name : Rest → List ℕ
+rest_name Everything = ascii "all"
+rest_name Others = ascii "rest"
+rest_name Nothing = ascii "none"
+
+abbrev pub speaker_name : Speaker → List ℕ
+speaker_name First = ascii "first"
+speaker_name Second = ascii "other"
+
+abbrev pub look_cells : Played → List Bool
+look_cells it = [ it.passes, it.selected, it.several, it.named ]
+
+abbrev pub look_of : (cells : List Bool) → Played
+look_of cells = record {
+  passes = get_or cells 0 false;
+  selected = get_or cells 1 false;
+  several = get_or cells 2 false;
+  named = get_or cells 3 false;
+}
+
+abbrev pub look_answer : (cells : List Bool) → List ℕ
+look_answer cells = look_name (look (look_of cells))
+
+abbrev pub look_section : Section
+look_section = record {
+  name = ascii "look\t";
+  title = ascii "passes\tselected\tseveral\tnamed\tanswer";
+  columns = 4;
+  answer = look_answer;
+}
+
+abbrev pub breaks_cells : Stops → List Bool
+breaks_cells it = [ it.named, it.named_again, it.began, it.began_again, it.same_place ]
+
+abbrev pub breaks_of : (cells : List Bool) → Stops
+breaks_of cells = record {
+  named = get_or cells 0 false;
+  named_again = get_or cells 1 false;
+  began = get_or cells 2 false;
+  began_again = get_or cells 3 false;
+  same_place = get_or cells 4 false;
+}
+
+abbrev pub breaks_answer : (cells : List Bool) → List ℕ
+breaks_answer cells = breaks_name (breaks (breaks_of cells))
+
+abbrev pub breaks_section : Section
+breaks_section = record {
+  name = ascii "breaks\t";
+  title = ascii "named\tnamed_again\tbegan\tbegan_again\tsame_place\tanswer";
+  columns = 5;
+  answer = breaks_answer;
+}
+
+abbrev pub finding_cells : Trial → List Bool
+finding_cells it =
+    [
+      it.passes, it.selected, it.controlled, it.sound, it.repeated, it.same_scenario, it.same_run,
+      it.broke, it.rechecked, it.still_sound
+    ]
+
+abbrev pub finding_of : (cells : List Bool) → Trial
+finding_of cells = record {
+  passes = get_or cells 0 false;
+  selected = get_or cells 1 false;
+  controlled = get_or cells 2 false;
+  sound = get_or cells 3 false;
+  repeated = get_or cells 4 false;
+  same_scenario = get_or cells 5 false;
+  same_run = get_or cells 6 false;
+  broke = get_or cells 7 false;
+  rechecked = get_or cells 8 false;
+  still_sound = get_or cells 9 false;
+}
+
+abbrev pub finding_answer : (cells : List Bool) → List ℕ
+finding_answer cells = finding_name (finding (finding_of cells))
+
+abbrev pub finding_section : Section
+finding_section = record {
+  name = ascii "finding\t";
+  title =
+    ascii "passes\tselected\tcontrolled\tsound\trepeated\tsame_scenario\tsame_run\tbroke\trechecked\tstill_sound\tanswer";
+  columns = 10;
+  answer = finding_answer;
+}
+
+abbrev pub rest_cells : Reached → List Bool
+rest_cells it = [ it.looked, it.passed ]
+
+abbrev pub rest_of : (cells : List Bool) → Reached
+rest_of cells = record {
+  looked = get_or cells 0 false;
+  passed = get_or cells 1 false;
+}
+
+abbrev pub rest_answer : (cells : List Bool) → List ℕ
+rest_answer cells = rest_name (rest (rest_of cells))
+
+abbrev pub rest_section : Section
+rest_section = record {
+  name = ascii "rest\t";
+  title = ascii "looked\tpassed\tanswer";
+  columns = 2;
+  answer = rest_answer;
+}
+
+abbrev pub speaker_cells : Pair → List Bool
+speaker_cells it = [ it.detected, it.passes, it.other_detected ]
+
+abbrev pub speaker_of : (cells : List Bool) → Pair
+speaker_of cells = record {
+  detected = get_or cells 0 false;
+  passes = get_or cells 1 false;
+  other_detected = get_or cells 2 false;
+}
+
+abbrev pub speaker_answer : (cells : List Bool) → List ℕ
+speaker_answer cells = speaker_name (speaker (speaker_of cells))
+
+abbrev pub speaker_section : Section
+speaker_section = record {
+  name = ascii "speaker\t";
+  title = ascii "detected\tpasses\tother_detected\tanswer";
+  columns = 3;
+  answer = speaker_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ look_section, breaks_section, finding_section, rest_section, speaker_section ]

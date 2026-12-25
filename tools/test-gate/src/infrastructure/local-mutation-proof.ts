@@ -3,8 +3,8 @@ import { mutationLots } from './mutation-inventory.js';
 import { verifyMutationLots } from './mutation-lot-proof.js';
 
 /**
- * The report `check` reads is a projection, written by `inventory-project` or by the hosted collector: its `mutate`
- * names files, not the patterns given to Stryker. Its files are checked against lots discovered again from the tree.
+ * The report `check` reads is the one the gate wrote from its own findings (mutant-report.ts): its `mutate` names files,
+ * not patterns. Its files are checked against lots discovered again from the tree.
  */
 export async function verifyVerdictInventory(
   root: string,

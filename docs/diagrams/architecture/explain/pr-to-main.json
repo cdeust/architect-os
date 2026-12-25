@@ -42,11 +42,11 @@
       "id": "gate",
       "zone": "github",
       "tag": "THE GATE",
-      "title": "Main's rules, on your change",
+      "title": "One set of rules, on your change",
       "parts": [
         {
           "kind": "text",
-          "text": "Every job is main's. These run your change, its gate tools included:",
+          "text": "This once, every job is the copy in your change. These run your change, its gate tools included:",
           "strong": true
         },
         {
@@ -56,30 +56,37 @@
             {
               "job": {
                 "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-plan"
+              },
+              "to": "measures the work and shares it between as many jobs as it needs"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
                 "name": "gate-linux-cucumber"
               },
               "to": "plays every scenario"
             },
             {
               "job": {
+                "workflow": ".github/workflows/gate-lane.yml",
+                "name": "work"
+              },
+              "to": "finds which scenarios run each changed line, then breaks the line, to see one fail"
+            },
+            {
+              "job": {
                 "workflow": ".github/workflows/gate-run.yml",
-                "name": "gate-linux-plan"
+                "name": "gate-linux-evidence"
               },
-              "to": "shares out the changed lines to break"
+              "to": "joins what the first runs found"
             },
             {
               "job": {
-                "workflow": ".github/workflows/gate-lane.yml",
-                "name": "mutation"
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-units"
               },
-              "to": "breaks each changed production line, to see a scenario fail"
-            },
-            {
-              "job": {
-                "workflow": ".github/workflows/gate-lane.yml",
-                "name": "replay"
-              },
-              "to": "checks again the verdicts of the job above"
+              "to": "shares out what the first looks left"
             },
             {
               "job": {
@@ -99,7 +106,7 @@
         },
         {
           "kind": "text",
-          "text": "These follow main's scripts, never yours:",
+          "text": "These follow the scripts of the commit that the jobs come from:",
           "strong": true
         },
         {
@@ -145,7 +152,7 @@
       "stop": "Linux or macOS is not green",
       "paths": [
         ".github/workflows/gate-run.yml#gate-linux-admission",
-        ".github/workflows/gate-lane.yml#mutation",
+        ".github/workflows/gate-lane.yml#work",
         ".github/workflows/gate-proof.yml#proof",
         "docs/design/ruleset-main.json"
       ]

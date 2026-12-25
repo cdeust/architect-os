@@ -53,4 +53,3 @@ Feature: The Step builder
       | over budget | refused |
       | mixed terminals | refused |
       | broken pipe | SBX_PIPE_WRITE |
-      | elapsed | elapsed |

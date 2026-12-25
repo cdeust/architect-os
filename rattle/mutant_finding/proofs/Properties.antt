@@ -1,0 +1,236 @@
+-- What the verdict on a mutant guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.mutant_finding.specs use
+    both, breaks, finding, is_alike, is_detected, is_passing, look, pair_of, rest, speaker, together
+from Rattle.mutant_finding.types use
+    Alike, AllAgain, Apart, Breaks, Broken, Control, Everything, Finding, First, Killed, LastAlone,
+    Look, Nothing, OneAlone, Others, Pair, Passed, Passes, Played, Reached, Recheck, Repeat, Second,
+    Stops, Trial, Unproven, Unread
+from Rattle.row_rules.specs use Everywhere, Somewhere
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A run that did not play what it was given, one cut before it confirmed its selection for instance, is a verdict on
+-- nothing: neither for the mutant nor against it, whatever else is known.
+pub unselected_is_no_verdict : (it : Trial) → it.selected ≡ false → finding it ≡ Unproven
+unselected_is_no_verdict it selected = grind_qf
+
+-- A mutant is detected only against the original: after it failed, the same scenarios ran there and passed.
+pub detected_is_controlled : (it : Trial)
+    → is_detected (finding it) ≡ true
+    → (it.selected ≡ true) × (it.passes ≡ false) × (it.controlled ≡ true) × (it.sound ≡ true)
+detected_is_controlled it is = grind_qf
+
+-- One failure is not enough: whatever else is known, a mutant that is detected failed again after the original passed, in
+-- the same scenario or in the same run. What a machine did once is never told as the work of the mutant.
+pub detected_failed_twice : (it : Trial)
+    → is_detected (finding it) ≡ true
+    → (it.repeated ≡ true) × ((it.same_scenario ≡ true) ⊎ (it.same_run ≡ true))
+detected_failed_twice it is = grind_qf
+
+-- A mutant is told as killed only by a scenario that failed in both runs, whatever the others did.
+pub killed_by_one_scenario : (it : Trial)
+    → finding it ≡ Killed
+    → (it.passes ≡ false) × (it.sound ≡ true) × (it.repeated ≡ true) × (it.same_scenario ≡ true)
+killed_by_one_scenario it is = grind_qf
+
+-- And one that such a scenario found is never left without a verdict, in whatever order the scenarios ran.
+pub reproduced_is_killed : (it : Trial)
+    → it.selected ≡ true
+    → it.passes ≡ false
+    → it.controlled ≡ true
+    → it.sound ≡ true
+    → it.repeated ≡ true
+    → it.same_scenario ≡ true
+    → finding it ≡ Killed
+reproduced_is_killed it selected passes controlled sound repeated same = grind_qf
+
+-- Two scenarios that failed once each, one in each run, are no evidence, and neither is a run that broke in a scenario
+-- that the other passed.
+pub two_scenarios_are_no_verdict : (it : Trial)
+    → it.selected ≡ true
+    → it.passes ≡ false
+    → it.controlled ≡ true
+    → it.repeated ≡ true
+    → it.same_scenario ≡ false
+    → it.broke ≡ false
+    → finding it ≡ Unproven
+two_scenarios_are_no_verdict it selected passes controlled repeated same broke = grind_qf
+
+-- A run that broke names no scenario, so the mutant is never told as killed by one. It counts only when the same scenarios
+-- did not pass in either run, and when the original does not break either, after the first and after the second.
+pub broken_is_the_same_run : (it : Trial)
+    → finding it ≡ Broken
+    → (it.same_scenario ≡ false)
+      × (it.same_run ≡ true)
+      × (it.broke ≡ true)
+      × (it.sound ≡ true)
+      × (it.rechecked ≡ true)
+      × (it.still_sound ≡ true)
+broken_is_the_same_run it is = grind_qf
+
+-- Two runs that broke count together only when both had begun a scenario, or neither had. One that was stopped before it
+-- began any says nothing of the scenarios: it is never the second failure of one that failed, or broke, once.
+pub begun_in_both_or_in_neither : (it : Stops) → breaks it ≡ Alike → it.began ≡ it.began_again
+begun_in_both_or_in_neither it is = grind_qf
+
+pub no_scenario_is_no_verdict : (it : Trial)
+    → (stops : Stops)
+    → it.broke ≡ is_alike (breaks stops)
+    → finding it ≡ Broken
+    → stops.began ≡ stops.began_again
+no_scenario_is_no_verdict it stops told is = grind_qf
+
+-- When one of the two says which scenario failed, the other broke in that scenario.
+pub a_failure_meets_its_break : (it : Stops)
+    → breaks it ≡ Alike
+    → (it.named ≡ true) ⊎ (it.named_again ≡ true)
+    → it.same_place ≡ true
+a_failure_meets_its_break it is named = grind_qf
+
+-- Two runs that both say which one failed did not break: only the same scenario in both counts then.
+pub two_failures_are_no_break : (it : Stops)
+    → it.named ≡ true
+    → it.named_again ≡ true
+    → breaks it ≡ Apart
+two_failures_are_no_break it named again = grind_qf
+
+-- And a mutant that breaks both times, in its scenarios or before any of them, is never left without a verdict for it.
+pub broken_twice_is_alike : (it : Stops)
+    → it.named ≡ false
+    → it.named_again ≡ false
+    → it.began ≡ it.began_again
+    → breaks it ≡ Alike
+broken_twice_is_alike it named again began = grind_qf
+
+-- And one whose scenarios passed the second time has no verdict: it does not pass either, since they failed once.
+pub once_is_no_verdict : (it : Trial)
+    → it.selected ≡ true
+    → it.passes ≡ false
+    → it.controlled ≡ true
+    → it.repeated ≡ true
+    → it.same_scenario ≡ false
+    → it.same_run ≡ false
+    → finding it ≡ Unproven
+once_is_no_verdict it selected passes controlled repeated same run = grind_qf
+
+-- The runs are asked for in the order that makes them evidence: the original only after a failure on the mutant, the mutant
+-- again only after the original passed, and the original once more only after that.
+pub original_after_a_failure : (it : Trial)
+    → finding it ≡ Control
+    → (it.selected ≡ true) × (it.passes ≡ false) × (it.controlled ≡ false)
+original_after_a_failure it is = grind_qf
+
+pub mutant_again_after_the_original : (it : Trial)
+    → finding it ≡ Repeat
+    → (it.controlled ≡ true) × (it.sound ≡ true) × (it.repeated ≡ false)
+mutant_again_after_the_original it is = grind_qf
+
+pub original_once_more_after_the_mutant : (it : Trial)
+    → finding it ≡ Recheck
+    → (it.repeated ≡ true) × (it.rechecked ≡ false)
+original_once_more_after_the_mutant it is = grind_qf
+
+-- A mutant that no scenario fails is never told as detected, and one that something fails never as passing.
+pub passing_passed : (it : Trial) → finding it ≡ Passes → (it.selected ≡ true) × (it.passes ≡ true)
+passing_passed it is = grind_qf
+
+-- Once the scenarios ran twice on each text there is a verdict: nothing more is asked for.
+pub ends_after_two : (it : Trial)
+    → it.controlled ≡ true
+    → it.repeated ≡ true
+    → it.rechecked ≡ true
+    → (finding it ≡ Passes) ⊎ ((is_detected (finding it) ≡ true) ⊎ (finding it ≡ Unproven))
+ends_after_two it controlled repeated rechecked = grind_qf
+
+-- The first run on a mutant is held to the same: nothing is run next on the word of one that did not play what it was given.
+pub unselected_proves_nothing : (it : Played) → it.selected ≡ false → look it ≡ Unread
+unselected_proves_nothing it selected = grind_qf
+
+-- The scenario that a first run stopped at goes to the original at once only when that run says that it failed. A run that
+-- broke names none: the scenario that it was in must fail on the mutant by itself first.
+pub only_a_failure_names_one : (it : Played)
+    → look it ≡ OneAlone
+    → (it.passes ≡ false) × (it.several ≡ true) × (it.named ≡ true)
+only_a_failure_names_one it is = grind_qf
+
+pub a_broken_run_names_none : (it : Played)
+    → it.selected ≡ true
+    → it.passes ≡ false
+    → it.named ≡ false
+    → (look it ≡ LastAlone) ⊎ (look it ≡ AllAgain)
+a_broken_run_names_none it selected passes named = grind_qf
+
+-- A mutant that no lane reached has all its scenarios to run, and one that a look passed has the others.
+pub unreached_is_whole : (it : Reached) → it.looked ≡ false → rest it ≡ Everything
+unreached_is_whole it looked = grind_qf
+
+pub passed_has_the_others : (it : Reached) → it.looked ≡ true → it.passed ≡ true → rest it ≡ Others
+passed_has_the_others it looked passed = grind_qf
+
+-- ---- Any number of parts
+
+-- One part that detects the mutant is enough, wherever it is.
+one_detects : (first later : Finding)
+    → (is_detected first ≡ true) ⊎ (is_detected later ≡ true)
+    → is_detected (both first later) ≡ true
+one_detects first later one = grind_qf
+
+pub detected_somewhere_is_detected : (parts : List Finding)
+    → Somewhere is_detected parts
+    → is_detected (together parts) ≡ true
+detected_somewhere_is_detected [] nowhere = absurd nowhere
+detected_somewhere_is_detected (first ∷ later) (inl is) = one_detects first (together later) (inl is)
+detected_somewhere_is_detected (first ∷ later) (inr others) =
+    one_detects first (together later) (inr (detected_somewhere_is_detected later others))
+
+carried : {One Other Then : Type 0} → (Other → Then) → One ⊎ Other → One ⊎ Then
+carried _ (inl one) = inl one
+carried through (inr other) = inr (through other)
+
+-- No verdict comes from nowhere: what is told as detected, a part detected.
+by_one_of_both : (first later : Finding)
+    → is_detected (both first later) ≡ true
+    → (is_detected first ≡ true) ⊎ (is_detected later ≡ true)
+by_one_of_both first later is = grind_qf
+
+pub detected_was_somewhere : (parts : List Finding)
+    → is_detected (together parts) ≡ true
+    → Somewhere is_detected parts
+detected_was_somewhere [] is = grind_qf
+detected_was_somewhere (first ∷ later) is =
+    carried (detected_was_somewhere later) (by_one_of_both first (together later) is)
+
+-- The mutant passes exactly when every part does: a part that proves nothing never makes it pass.
+both_passing : (first later : Finding)
+    → is_passing (both first later) ≡ true
+    → (is_passing first ≡ true) × (is_passing later ≡ true)
+both_passing first later is = grind_qf
+
+pub passes_everywhere : (parts : List Finding)
+    → is_passing (together parts) ≡ true
+    → Everywhere is_passing parts
+passes_everywhere [] _ = tt
+passes_everywhere (first ∷ later) is =
+    let each_one = both_passing first (together later) is in
+    (each_one.0, passes_everywhere later each_one.1)
+
+passing_both : (first later : Finding)
+    → is_passing first ≡ true
+    → is_passing later ≡ true
+    → is_passing (both first later) ≡ true
+passing_both first later one other = grind_qf
+
+pub everywhere_passes : (parts : List Finding)
+    → Everywhere is_passing parts
+    → is_passing (together parts) ≡ true
+everywhere_passes [] _ = refl
+everywhere_passes (first ∷ later) (is, others) =
+    passing_both first (together later) is (everywhere_passes later others)
+
+-- The jobs may be joined two by two in any grouping: the verdict is the same.
+pub grouping_changes_nothing : (one two three : Finding)
+    → both (both one two) three ≡ both one (both two three)
+grouping_changes_nothing one two three = grind_qf

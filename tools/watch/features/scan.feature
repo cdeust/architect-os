@@ -127,6 +127,20 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
       | a committed file has no size               | architect-os watch: SCAN_FILES_REFUSED                                    |
       | the list of the committed files is cut     | architect-os watch: SCAN_FILES_REFUSED                                    |
 
+  Scenario Outline: a decision that the table does not know is refused by its name and its question: <decision>, <case>
+    Given a repository that was scanned as "steps/1:finished:30"
+    And GitHub asks for 1800 seconds before it gives the runs of the scan
+    And the table "<table>" <fault>
+    When the job "select" of the scan runs
+    Then it exits 2, warns "architect-os watch: DECISION_UNKNOWN: <question>" and outputs nothing
+
+    Examples:
+      | decision | table       | case             | fault                                  | question                                                                          |
+      | wait     | github_wait | it is absent     | lacks the decision "wait"              | wait: answered server_error limit too_many retry_after spent names_a_limit answer |
+      | wait     | github_wait | its facts differ | reads "read" for "answered" in "wait"  | wait: answered server_error limit too_many retry_after spent names_a_limit answer |
+      | patience | github_wait | it is absent     | lacks the decision "patience"          | patience: asked_again fits answer                                                 |
+      | turn     | scan_rhythm | its facts differ | reads "over" for "days_over" in "turn" | turn: ended days_over answer                                                      |
+
   Scenario: a link and a module are no file to read
     Then of a file, a program, a link and a module, the list of the committed files keeps the first two
 

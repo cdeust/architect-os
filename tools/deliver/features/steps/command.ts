@@ -161,15 +161,17 @@ function planGreenRun(command: Command): void {
     jobs: [
       LINUX,
       MACOS,
-      'gate / gate-linux-cucumber-1',
-      'gate / gate-linux-cucumber-2',
       'gate / gate-linux-plan',
       'gate / gate-linux-proof / proof',
       'gate / gate-linux-record',
       'gate / gate-linux-admission',
-      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
-        'gate / gate-linux-lane-' + lane + ' / mutation',
-        'gate / gate-linux-lane-' + lane + ' / replay',
+      'gate / gate-linux-evidence',
+      'gate / gate-linux-units',
+      ...[1, 2, 3].flatMap((number) => [
+        'gate / gate-linux-cucumber-' + number,
+        'gate / gate-linux-first-' + number + ' / work',
+        'gate / gate-linux-lane-' + number + ' / work',
+        'gate / gate-linux-unit-' + number + ' / work',
       ]),
       'gate / sign',
       'gate-linux',
@@ -1142,7 +1144,7 @@ Given(
     const planned = {
       [LINUX]: {
         producers: ['plan'],
-        plannedProducers: { prefix: 'lane-', suffixes: ['-mutation', '-replay'] },
+        plannedProducers: [{ prefix: 'lane-', suffixes: ['-mutation', '-replay'] }],
         admissionStep: 'Require all producers',
       },
     };
