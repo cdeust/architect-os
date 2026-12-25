@@ -649,6 +649,36 @@ Feature: GitHub workflows
       | stage-delivery.yml        |
       | build-delivery.yml        |
 
+  # The gate writes each mutant in the tree itself: what builds the tree, plays its suite or starts Stryker, which copies
+  # it, does so under the lock of the tree, and is not given the lock (tools/test-gate/with-tree-lock.py).
+  Scenario Outline: a command of <file> <case> is <verdict>
+    Given the committed workflow "<file>"
+    Then a copy that also runs "<command>" is <verdict> by the rule of the tree lock
+
+    Examples:
+      | file          | case                                              | command                                                                          | verdict  |
+      | gate-lane.yml | that only files the reports                       | node tools/test-gate/report-files.mjs publish                                    | accepted |
+      | gate-lane.yml | that starts the first run under the lock          | LOCK CANDIDATE npm exec --no -- stryker run tools/test-gate/first-run.config.mjs | accepted |
+      | gate-lane.yml | that ends in a bare Stryker                       | npx stryker run                                                                  | refused  |
+      | gate-lane.yml | that starts the first run without the lock        | npx stryker run tools/test-gate/first-run.config.mjs                             | refused  |
+      | gate-lane.yml | that starts the first run by npm without the lock | npm exec --no -- stryker run tools/test-gate/first-run.config.mjs                | refused  |
+      | gate-lane.yml | that gives the lock to Stryker                    | LOCK npm exec --no -- stryker run tools/test-gate/first-run.config.mjs           | refused  |
+      | gate-run.yml  | that starts Stryker without the lock              | npx stryker run tools/test-gate/first-run.config.mjs                             | refused  |
+      | gate-run.yml  | that builds without the lock                      | npm exec --no -- tsc -b                                                          | refused  |
+      | gate-run.yml  | that plays the suite without the lock             | npx cucumber-js                                                                  | refused  |
+
+  Scenario Outline: a line of the locked part of <file> <case> is <verdict>
+    Given the committed workflow "<file>"
+    Then a copy whose locked part also runs "<line>" is <verdict> by the rule of the tree lock
+
+    Examples:
+      | file          | case                                              | line                                                              | verdict  |
+      | gate-lane.yml | that starts Stryker and keeps the lock from it    | CANDIDATE npx stryker run                                         | accepted |
+      | gate-lane.yml | that gives its lock to Stryker                    | npm exec --no -- stryker run tools/test-gate/first-run.config.mjs | refused  |
+      | gate-lane.yml | that gives its lock to a second program           | CANDIDATE npm exec --no -- tsc -b; npx stryker run                | refused  |
+      | gate-lane.yml | that keeps its lock from a harmless program alone | CANDIDATE true; npx stryker run                                   | refused  |
+      | gate-run.yml  | that gives its lock to the suite                  | npx cucumber-js                                                   | refused  |
+
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"
     Then each Stryker run of the workflow follows a build in its job

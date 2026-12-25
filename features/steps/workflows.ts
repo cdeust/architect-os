@@ -2042,6 +2042,27 @@ const READ_ONLY: Record<string, string[]> = {
   'codebase-scan-publish.yml': ['alerts'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
+/** The two verbs of the tree lock: the first holds it for a command, the second keeps it from the program it starts. */
+const TREE_LOCK = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec ';
+const TREE_CANDIDATE = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate ';
+
+/**
+ * In a command of the gate, what builds the tree, plays its suite or starts Stryker runs while the command holds the tree
+ * lock, and is not given it: the gate writes each mutant in the tree, and Stryker copies the tree.
+ */
+function assertTreeLocked(payload: string, holds: boolean): void {
+  for (const line of payload.split('\n').map((line) => line.trimStart())) {
+    const named = line.match(/\b(?:tsc|cucumber-js|stryker)\b/g) ?? [];
+    if (named.length === 0) continue;
+    const kept =
+      line.startsWith(TREE_CANDIDATE) &&
+      /^(?:npx|npm exec --no --) (?:tsc|cucumber-js|stryker)\b/.test(line.slice(TREE_CANDIDATE.length));
+    assert.ok(
+      holds && kept && named.length === 1,
+      `${line}: what builds the tree, plays its suite or starts Stryker runs without the lock of the tree`,
+    );
+  }
+}
 
 function assertHostedAdmission(source: string, file: string): void {
   for (const [id, job] of Object.entries(workflow(source).jobs)) {
@@ -2108,19 +2129,12 @@ function assertHostedAdmission(source: string, file: string): void {
           list.findIndex((step) => step.run?.trimEnd() === cmd) >
             list.findIndex((step) => step.id === 'runtime'),
         );
-      const lock = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec ';
       const invocation = cmd.slice(entry.length);
-      const candidate = isGate && invocation.includes('bash -e -o pipefail');
-      if (candidate) assert.ok(invocation.startsWith(lock), cmd);
-      const guard = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate ';
-      let payload = candidate ? invocation.slice(lock.length) : invocation;
-      if (candidate) {
-        for (const line of payload
-          .split('\n')
-          .filter((line) => /\b(tsc -b|cucumber-js --shard|stryker run)\b/.test(line)))
-          assert.ok(line.includes(guard), line);
-        if (payload.startsWith(guard)) payload = payload.slice(guard.length);
-      }
+      const holds = isGate && invocation.startsWith(TREE_LOCK);
+      if (isGate && invocation.includes('bash -e -o pipefail')) assert.ok(holds, cmd);
+      let payload = holds ? invocation.slice(TREE_LOCK.length) : invocation;
+      if (isGate) assertTreeLocked(payload, holds);
+      if (holds && payload.startsWith(TREE_CANDIDATE)) payload = payload.slice(TREE_CANDIDATE.length);
       if (payload.startsWith("bash -e -o pipefail <<'ADMITTED'\n")) {
         assert.equal(payload.split('\n').indexOf('ADMITTED'), payload.split('\n').length - 1, cmd);
       } else {
@@ -2194,6 +2208,42 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
   assert.notDeepEqual(doc, parse(source));
   assert.throws(() => assertHostedAdmission(stringify(doc), path.split('/').at(-1) ?? ''));
 });
+
+/** Judges a copy of a gate workflow whose job that holds the tree lock is edited: accepted, or refused for the lock. */
+function judgeLock({ text: source, path }: Loaded, verdict: string, edit: (steps: RunStep[]) => void): void {
+  const doc = parse(source) as { jobs: Record<string, { steps?: RunStep[] }> };
+  const jobs = Object.values(doc.jobs).map(({ steps }) => steps ?? []);
+  edit(jobs.find((steps) => steps.some(({ run }) => run?.includes(TREE_LOCK))) as RunStep[]);
+  const judge = () => assertHostedAdmission(stringify(doc), basename(path));
+  if (verdict === 'accepted') judge();
+  else assert.throws(judge, /what builds the tree, plays its suite or starts Stryker/);
+}
+
+type RunStep = { run?: string; env?: Record<string, string> };
+
+/** The text of a command of a scenario, where LOCK and CANDIDATE stand for the two verbs of the tree lock. */
+const locked = (command: string): string =>
+  command.replace('LOCK ', TREE_LOCK).replace('CANDIDATE ', TREE_CANDIDATE);
+
+Then(
+  'a copy that also runs {string} is {word} by the rule of the tree lock',
+  function (command: string, verdict: string) {
+    judgeLock(stored<Loaded>(this, 'workflow'), verdict, (steps) => {
+      const env = { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' };
+      steps.push({ env, run: `sh tools/runtime/gate-job.sh -- ${locked(command)}` });
+    });
+  },
+);
+
+Then(
+  'a copy whose locked part also runs {string} is {word} by the rule of the tree lock',
+  function (line: string, verdict: string) {
+    judgeLock(stored<Loaded>(this, 'workflow'), verdict, (steps) => {
+      const step = steps.find(({ run }) => run?.includes(TREE_LOCK)) as { run: string };
+      step.run = step.run.replace(/^ADMITTED$/m, () => `${locked(line)}\nADMITTED`);
+    });
+  },
+);
 
 // Stryker loads helpers from the build (tools/test-gate/first-run.config.mjs): a job that runs it builds first.
 function assertBuildBeforeStryker(source: string): void {
