@@ -79,7 +79,7 @@ interface Named {
 }
 
 /** The name of a workflow file, without its folder and its ending. */
-const fileName = (path: string) => path.replace(/^.*\/|\.yml$/g, '');
+const fileName = (path: string) => path.replace(/^.*\/|\.ya?ml$/g, '');
 
 const CARDS = { least: 2, most: 8 };
 
@@ -179,6 +179,8 @@ class ExplanationReader {
       if (!shown.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, without ${key}`);
     for (const key of shown)
       if (!all.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key}`);
+    for (const key of new Set(shown.filter((k, i) => shown.indexOf(k) !== i)))
+      this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key} more than once`);
   }
 
   private row(value: unknown, where: string, card: string, runs: string): Row & { key: string } {

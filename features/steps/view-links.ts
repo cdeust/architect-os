@@ -14,7 +14,10 @@ import {
   loopArguments,
 } from '../support/drawn-views.js';
 import { loadSources } from '../support/architecture-files.js';
+import type { Sources } from '../support/architecture-reader.js';
+import { EXAMPLE_FILE } from '../support/example-run.js';
 import { readmeWordDefects } from '../support/readme-words.js';
+import { rulesetWordDefects } from '../support/ruleset-words.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -215,10 +218,85 @@ Then('the words of the README beside the pictures are those of the code', functi
   assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), []);
 });
 
-Then(/^the words of the README are refused, because "(.+)"$/, function (reason: string) {
-  const { documents } = stored<Legibility>(this, 'legibility');
-  assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), [reason]);
+interface Sample {
+  readme: string;
+  sources: Sources;
+}
+
+Given(
+  'a tree whose picture follows Intent {int} and whose installer needs {int} GiB for the runs and {int} GiB at home',
+  function (this: ArchitectWorld, pull: number, runs: number, home: number) {
+    const room = (at: string) => ({ read: 'json', file: 'room.json', at, as: 'GiB' });
+    const files = new Map([
+      [EXAMPLE_FILE, JSON.stringify({ pull })],
+      ['room.json', JSON.stringify({ runs: runs * 2 ** 30, home: home * 2 ** 30 })],
+    ]);
+    this.state['sample'] = {
+      readme:
+        `The names in the picture come from Intent ${pull}, and the reviewer reads them. Keep more than ` +
+        `**${runs} GiB free** on the runtime volume and **${home} GiB free** on your home volume.\n`,
+      sources: {
+        ...loadSources(ROOT),
+        facts: { 'room-for-runs': room('runs'), 'room-at-home': room('home') },
+        readText: (path) => files.get(path),
+      },
+    } satisfies Sample;
+  },
+);
+
+When('its README is changed with {string} replaced by {string}', function (from: string, to: string) {
+  const sample = stored<Sample>(this, 'sample');
+  assert.ok(sample.readme.includes(from), `the README of the sample does not say ${from}`);
+  sample.readme = sample.readme.replace(from, to);
 });
+
+Then('the words of its README are accepted', function () {
+  const { readme, sources } = stored<Sample>(this, 'sample');
+  assert.deepEqual(readmeWordDefects(readme, sources), []);
+});
+
+Then(/^the words of its README are refused, because "(.+)"$/, function (reason: string) {
+  const { readme, sources } = stored<Sample>(this, 'sample');
+  assert.deepEqual(readmeWordDefects(readme, sources), [reason]);
+});
+
+const heldDocuments = (world: ArchitectWorld) =>
+  new Map([...stored<Legibility>(world, 'legibility').documents].filter(([path]) => held(path)));
+
+Then(
+  'the documents say of the ruleset in force what the catalogue says of it',
+  function (this: ArchitectWorld) {
+    assert.deepEqual(rulesetWordDefects(heldDocuments(this), loadSources(ROOT)), []);
+  },
+);
+
+Given('a document that says {string}', function (line: string) {
+  this.state['said'] = line;
+});
+
+/** What is wrong with the document while the brick has that status, whatever the status of the committed one. */
+function saidWhile(world: ArchitectWorld, brick: string, status: string): string[] {
+  const sources = loadSources(ROOT);
+  const file = `${brick}.json`;
+  assert.ok(sources.bricks.has(file), `the catalogue holds no brick ${brick}`);
+  const roadmap = ['The ruleset in force asks for `aos-verdict`'];
+  const bricks = new Map([...sources.bricks, [file, { status, roadmap }]]);
+  return rulesetWordDefects(new Map([['a.md', stored<string>(world, 'said')]]), { ...sources, bricks });
+}
+
+Then(
+  /^it is accepted while the brick "([a-z-]+)" is (next|ready)$/,
+  function (brick: string, status: string) {
+    assert.deepEqual(saidWhile(this, brick, status), []);
+  },
+);
+
+Then(
+  /^it is refused while the brick "([a-z-]+)" is (next|ready), because "(.+)"$/,
+  function (brick: string, status: string, reason: string) {
+    assert.deepEqual(saidWhile(this, brick, status), [reason]);
+  },
+);
 
 Then('the legibility of the views is refused, because {string}', function (reason: string) {
   const { documents, views } = stored<Legibility>(this, 'legibility');

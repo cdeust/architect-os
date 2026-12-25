@@ -17,9 +17,40 @@ const NUMBERS = [
   ...['eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'],
   'twenty',
 ];
+/** The words of a count past the ones a fact can be written in. */
+const MORE = [
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+  'hundred',
+  'thousand',
+  'dozen',
+];
+/** What a number counts when it is written against it: `2-hour`, `16GiB`. */
+const UNITS = [
+  'second',
+  'minute',
+  'hour',
+  'day',
+  'week',
+  'month',
+  'year',
+  'time',
+  'line',
+  'file',
+  'job',
+  'part',
+];
+const SHORT = ['[KMGT]i?B', 'ms', 's', 'px', 'x', '%'];
+const UNIT = `-?(?:(?:${UNITS.join('|')})s?|${SHORT.join('|')})`;
 /** A count or a version typed in a text. An item of the journal, a page and the id of a point of the roadmap are not one. */
 const TYPED = new RegExp(
-  `\\b(?:${NUMBERS.slice(2).join('|')}|twice|thrice)\\b|(?<![\\w§.\\-/#$])\\d[\\d,]*(?:\\.\\d+)*(?![\\w-])`,
+  `\\b(?:${[...NUMBERS.slice(2), ...MORE].join('|')}|twice|thrice)\\b|` +
+    `(?<![\\w§.\\-/#$])\\d[\\d,]*(?:\\.\\d+)*(?:${UNIT})?(?![\\w-])`,
   'i',
 );
 
@@ -116,9 +147,9 @@ export class Facts {
     return new Facts(new Map([...this.written, ...counted]));
   }
 
-  /** `text` with each {fact} written; what is wrong with it goes to `fail`. A name without a space types no count. */
+  /** `text` with each {fact} written; what is wrong with it goes to `fail`. */
   write(text: string, fail: (why: string) => void): string {
-    const typed = text.includes(' ') && TYPED.exec(text.replace(/\{[^{}]*\}|\bp\. \d+(-\d+)?/g, ''));
+    const typed = TYPED.exec(text.replace(/\{[^{}]*\}|\bp\. \d+(-\d+)?/g, ''));
     if (typed) fail(`types "${typed[0]}": name a fact of facts.json, which reads it from the code`);
     return text.replace(/(?<!\$)\{([a-zA-Z][a-zA-Z0-9-]*)\}/g, (_, name: string) => {
       const fact = this.written.get(name);

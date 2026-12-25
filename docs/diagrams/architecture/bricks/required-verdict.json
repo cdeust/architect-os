@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "The verdict, a check of our App",
   "status": "ready",
-  "text": "Before each merge the owner's App posts aos-verdict from a run of main: the gate and the Claude review of that commit. The ruleset file of main asks for it from that App alone (journals §407, §419).",
+  "text": "The resolver, a run of main, posts aos-verdict as the owner's App before it merges: the gate and the Claude review of that commit. The ruleset file of main asks for it from that App alone (journals §407, §419).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

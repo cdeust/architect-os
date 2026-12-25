@@ -162,6 +162,7 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a mark with no size | <g class="motion">\n<circle cx="9" cy="9"/>\n</g> | a circle of the motion has no plain number for its place or its size |
         | a mark along a path of relative steps | <g class="motion">\n<g><circle cx="0" cy="0" r="9"/><animateMotion path="M20 20h9" dur="4s"/></g>\n</g> | a mark moves along a path this check does not read |
         | a moving group in a moving group | <g class="motion">\n<g><animateMotion path="M20 20H90" dur="4s"/><g><circle cx="0" cy="0" r="9"/></g></g>\n</g> | the motion moves a group in a group, which this check does not read |
+        | a circle that moves by itself | <g class="motion">\n<g><circle cx="0" cy="0" r="9"><animateMotion path="M20 20H90" dur="4s"/></circle><circle cx="9" cy="9" r="9"/></g>\n</g> | a circle of the motion moves by itself, which this check does not read |
         | words between the marks of the motion | <g class="motion">\nloose\n</g> | this check does not read "loose" in the motion |
         | a text in another size than its role | <text x="60" y="60" font-size="60" data-type-role="legend">big</text> | "big" is not in the size of its role |
         | a text in parts | <text x="40" y="60" data-type-role="legend"><tspan>part</tspan></text> | the figure holds "tspan", which this check does not read |

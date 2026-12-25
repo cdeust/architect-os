@@ -18,17 +18,67 @@ Feature: the README shows the views, and every document opens a view at a size w
       Given a copy of the documents of the tree and of the committed views
       Then the words of the README beside the pictures are those of the code
 
+    Scenario: a README that follows its own example and its own free space is accepted
+      The request and the sizes of this scenario are not those of the repository, whose next real run changes them.
+      Given a tree whose picture follows Intent 7 and whose installer needs 5 GiB for the runs and 3 GiB at home
+      Then the words of its README are accepted
+
     Scenario Outline: a README that says <defect> is refused
-      Given a copy of the documents of the tree and of the committed views
-      When the copy of the document "README.md" is changed with '<said>' replaced by '<edited>'
-      Then the words of the README are refused, because "<reason>"
+      Given a tree whose picture follows Intent 7 and whose installer needs 5 GiB for the runs and 3 GiB at home
+      When its README is changed with '<said>' replaced by '<edited>'
+      Then the words of its README are refused, because "<reason>"
 
       Examples:
-        | defect                        | said                                     | edited                                       | reason                                                                                      |
-        | the request of another run    | picture come from Intent 412             | picture come from Intent 384                 | the README does not say "The names in the picture come from Intent 412,"                     |
-        | less free space for the runs  | **32 GiB free**                          | **16 GiB free**                              | the README does not say "more than **32 GiB free** on the runtime volume"                    |
-        | less free space at home       | **2 GiB free**                           | **1 GiB free**                               | the README does not say "**2 GiB free** on your home volume"                                 |
-        | the name of a model           | as the picture of the three repositories does | where Opus 5.5 reviews | the README types the model Opus 5.5: name tools/plan/models.json, which decides it           |
+        | defect                       | said          | edited                 | reason                                                                                 |
+        | the request of another run   | Intent 7,     | Intent 6,              | the README does not say "The names in the picture come from Intent 7,"                 |
+        | less free space for the runs | 5 GiB free    | 4 GiB free             | the README does not say "more than **5 GiB free** on the runtime volume"               |
+        | less free space at home      | 3 GiB free    | 2 GiB free             | the README does not say "**3 GiB free** on your home volume"                           |
+        | the name of a model          | the reviewer  | where Opus 5.5 reviews | the README types the model Opus 5.5: name tools/plan/models.json, which decides it     |
+
+  Rule: a document says of the check aos-verdict what the ruleset in force does with it
+
+    The committed file of the ruleset asks for the check, and GitHub does not until the owner applies the file (journal
+    §447). A sentence that says what the ruleset, or a merge by hand, does with the check says which of the two it
+    speaks of. Not shown by a scenario: what GitHub enforces, which the gate cannot read.
+
+    Scenario: no document says that GitHub already asks for the check
+      Given a copy of the documents of the tree and of the committed views
+      Then the documents say of the ruleset in force what the catalogue says of it
+
+    Scenario Outline: while the ruleset is still to be applied, a document may say <words>
+      The words and the state of these scenarios are their own: they stay true when the owner applies the ruleset.
+      Given a document that says '<line>'
+      Then it is accepted while the brick "ruleset-applied" is next
+
+      Examples:
+        | words                            | line                                                                      |
+        | what holds once it is applied    | Once the file is applied, a merge by hand waits for `aos-verdict`.        |
+        | what the committed file asks for | The committed file of the ruleset requires `aos-verdict`.                 |
+        | that it does not hold yet        | The ruleset in force does not ask for `aos-verdict` yet.                  |
+        | the title of the row that owes it | \| `next` The ruleset in force asks for `aos-verdict` \| still owed \| |
+
+    Scenario Outline: while the ruleset is still to be applied, a document that says <defect> is refused
+      Given a document that says '<line>'
+      Then it is refused while the brick "ruleset-applied" is next, because "a.md:1 says aos-verdict of the ruleset as if it were in force"
+
+      Examples:
+        | defect                                               | line                                                                                                     |
+        | that the ruleset asks for the check                  | The ruleset requires `aos-verdict`.                                                                      |
+        | that a merge by hand waits for it                    | A merge by hand waits for `aos-verdict`.                                                                 |
+        | it in a cell of a table, beside a cell that does not | \| Once the file is applied, the ruleset requires `aos-verdict`. \| By hand, `aos-verdict` is needed \| |
+
+    Scenario: once the ruleset is applied, a document says that it holds
+      Given a document that says 'The ruleset requires `aos-verdict`, and a merge by hand waits for it.'
+      Then it is accepted while the brick "ruleset-applied" is ready
+
+    Scenario Outline: once the ruleset is applied, a document that still says <defect> is refused
+      Given a document that says '<line>'
+      Then it is refused while the brick "ruleset-applied" is ready, because "a.md:1 says aos-verdict of the ruleset as still to be applied, and the brick ruleset-applied is ready"
+
+      Examples:
+        | defect                | line                                                                   |
+        | what it will hold     | It requires `aos-verdict` too, once the file is applied.               |
+        | that it does not hold | The ruleset in force does not ask for `aos-verdict` yet.               |
 
   Rule: the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 

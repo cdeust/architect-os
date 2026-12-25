@@ -5,7 +5,7 @@ import { enters, pathRuns, type Box, type Point } from './figure-geometry.js';
 // reader stops, and a screenshot keeps one moment: so no mark may pass over a text at any moment of its motion.
 //
 // The group of class motion is read whole. A mark is a circle; its reach is its largest radius, animated or not, and half
-// its outline. It stands where it is drawn, or goes along the path of its group. It is held clear of every text along all
+// its outline. It stands where it is drawn, or goes along the path of its group, never along one of its own. It is held clear of every text along all
 // of that path, the moments where it is not seen included, since nothing says what a still image keeps of them. Whatever
 // else the group holds is refused by name.
 
@@ -92,6 +92,8 @@ class MotionReader {
   }
 
   private move(read: ReadonlyMap<string, string>): void {
+    if (this.circle)
+      return void this.defects.push('a circle of the motion moves by itself, which this check does not read');
     const runs = pathRuns(read.get('path') ?? '');
     if (runs) this.open.at(-1)?.ways.push(...runs);
     else this.defects.push('a mark moves along a path this check does not read');

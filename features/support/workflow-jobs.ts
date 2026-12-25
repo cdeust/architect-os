@@ -72,16 +72,47 @@ export function heldBy(job: string): string | undefined {
 /** Whose files a job of the gate runs: those of the change it judges, or those of main. */
 export const RUNS = ['the change', 'main'] as const;
 
+const MAIN_COMMIT = '${{ job.workflow_sha }}';
+/** What a step starts and where, when it takes no commit. A script of main reads the change, and never runs in it. */
+const SCRIPT = /^(?:python3 -I|bash) (?!\S*\.\.)(?:\.\/)?([\w-]+)\/[\w/.-]+\.(?:py|sh)(?: [^;&|`<>\n]*)?$/;
+
+/** A step that takes a commit: which one, and the folder of its own it goes to. */
+const taken = (step: string) => ({
+  ref: /^\s+ref: (.*)$/m.exec(step)?.[1],
+  folder: /^\s+path: ([\w-]+)$/m.exec(step)?.[1],
+});
+
 /**
- * Whose files a job runs, from what it checks out: main's once it takes the commit of its own workflow file, which the
- * entry of the gate names on main, or when it takes no file at all; the change's when it takes the commit it judges
- * alone. Undefined for any other commit, which this reader cannot say.
+ * Whether the steps of a job that takes the change and main, each in a folder of its own, start nothing of the change
+ * themselves: a step that names its folder gives it to one script of main, and starts nothing else.
+ */
+function givesToMain(steps: readonly string[], change: string, main: string): boolean {
+  const names = new RegExp(`(?<![\\w-])${change}(?![\\w-])`);
+  return steps.every((step) => {
+    if (/^\s*uses: \.\/|\n\s+uses: \.\/|\bworking-directory:/.test(step)) return false;
+    const command = /(?:^|\n\s+)run: ([\s\S]*)$/.exec(step)?.[1]?.trim();
+    if (command === undefined || !names.test(command)) return true;
+    return SCRIPT.exec(command)?.[1] === main && !command.includes('$(');
+  });
+}
+
+/**
+ * Whose files the steps of a job start, from what it checks out: main's when it takes the commit of its own workflow file
+ * alone, which the entry of the gate names on main, or when it takes no file at all; the change's when it takes the
+ * commit it judges alone. A job that takes both starts main's when it only gives the change to scripts of main; what such
+ * a script runs of the change in its turn is for the card to say. Undefined for what this reader cannot say.
  */
 export function runsOf(job: string): (typeof RUNS)[number] | undefined {
-  const takes = job.split(/^ {6}- /m).filter((step) => /\buses: actions\/checkout@/.test(step));
-  const refs = takes.map((step) => /^\s+ref: (.*)$/m.exec(step)?.[1]);
-  if (refs.some((ref) => ref !== undefined && ref !== '${{ job.workflow_sha }}')) return undefined;
-  return refs.length > 0 && refs.every((ref) => ref === undefined) ? 'the change' : 'main';
+  const steps = job.split(/^ {6}- /m).slice(1);
+  const takes = steps.filter((step) => /\buses: actions\/checkout@/.test(step)).map(taken);
+  if (takes.some(({ ref }) => ref !== undefined && ref !== MAIN_COMMIT)) return undefined;
+  const main = takes.find(({ ref }) => ref === MAIN_COMMIT);
+  const change = takes.find(({ ref }) => ref === undefined);
+  if (change === undefined) return 'main';
+  if (main === undefined) return 'the change';
+  if (main.folder === undefined || change.folder === undefined || main.folder === change.folder)
+    return undefined;
+  return givesToMain(steps, change.folder, main.folder) ? 'main' : undefined;
 }
 
 /**
@@ -97,7 +128,7 @@ export function jobsWithSteps(path: string, sources: Pick<Sources, 'readText'>):
 
 /** The workflow files of the tree, by their path. */
 function workflows(sources: Pick<Sources, 'listFiles' | 'readText'>): [string, string][] {
-  const files = sources.listFiles(WORKFLOWS).filter((path) => path.endsWith('.yml'));
+  const files = sources.listFiles(WORKFLOWS).filter((path) => /\.ya?ml$/.test(path));
   return files.map((path) => [path, sources.readText(path) ?? '']);
 }
 
