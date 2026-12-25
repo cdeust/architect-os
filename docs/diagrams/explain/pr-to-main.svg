@@ -61,7 +61,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 684)">
 <desc>.github/workflows/gate-run.yml#gate-linux-admission .github/workflows/gate-lane.yml#mutation .github/workflows/gate-proof.yml#proof docs/design/ruleset-main.json</desc>
-<g id="card-gate" role="group" aria-label="2. Main&apos;s rules, on your change. Every job is main&apos;s. These run your change, its gate tools included:. gate-linux-cucumber. plays every scenario. gate-linux-plan. shares out the changed lines to break. mutation. breaks each changed production line, to see a scenario fail. replay. checks again the verdicts of the job above. gate-linux. reads these results and gives the verdict of Linux. gate-macos. plays the scenarios of the sandbox on macOS. These follow main&apos;s scripts, never yours:. proof. proves the programs of rattle/, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when all of these succeeded. sign. signs the result and names the proof. identity. gate-linux. gate-macos. Stops if Linux or macOS is not green.">
+<g id="card-gate" role="group" aria-label="2. Main&apos;s rules, on your change. Every job is main&apos;s. These run your change, its gate tools included:. gate-linux-cucumber. plays every scenario. gate-linux-plan. shares out the changed lines to break. mutation. breaks each changed production line, to see a scenario fail. replay. checks again the verdicts of the job above. gate-linux. reads these results and gives the verdict of Linux. gate-macos. plays the scenarios of the sandbox on macOS. These follow main&apos;s scripts, never yours:. proof. proves the programs of rattle/ in your change, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when all of these succeeded. sign. signs the result and names the proof. identity. gate-linux. gate-macos. Stops if Linux or macOS is not green.">
 <rect x="125" y="7" width="574" height="1101" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="1101" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -107,9 +107,9 @@ label = 19 mono
 <path d="M388 628L424 628" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M415 619L426 628L415 637" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="438" y="635" data-type-role="brick-text" font-size="20" fill="#261d17">proves the programs of</text>
-<text x="438" y="660" data-type-role="brick-text" font-size="20" fill="#261d17">rattle/, or finds the signed</text>
-<text x="438" y="685" data-type-role="brick-text" font-size="20" fill="#261d17">proof of the very same</text>
-<text x="438" y="710" data-type-role="brick-text" font-size="20" fill="#261d17">files</text>
+<text x="438" y="660" data-type-role="brick-text" font-size="20" fill="#261d17">rattle/ in your change, or</text>
+<text x="438" y="685" data-type-role="brick-text" font-size="20" fill="#261d17">finds the signed proof of</text>
+<text x="438" y="710" data-type-role="brick-text" font-size="20" fill="#261d17">the very same files</text>
 <text x="146" y="750" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-record</text>
 <path d="M388 743L424 743" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M415 734L426 743L415 752" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

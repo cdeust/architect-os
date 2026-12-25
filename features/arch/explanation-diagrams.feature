@@ -127,6 +127,11 @@ Feature: each explanation answers one question about how architect-os works, dra
       Given the files of the synthetic model of the views
       Then the card "holds" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: read, reads the code, fx-nightly, reads the code, subscription, sign, signs, identity, fx-other, reports
 
+    Scenario: a card that shows every proved program has a row for each, however many there are
+      Given the files of the synthetic model of the views
+      When the copy proves "fx_a fx_b fx_c fx_d fx_e fx_f fx_g fx_h" too, each on a row of its own
+      Then the card "clock" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: fx-nightly, reads the code, every day, fx wait, how long to wait, fx a, proved too, fx b, proved too, fx c, proved too, fx d, proved too, fx e, proved too, fx f, proved too, fx g, proved too, fx h, proved too
+
     Scenario Outline: the signs <view> uses are explained under its cards, and no other
       Given the files of the synthetic model of the views
       Then the view "docs/diagrams/explain/<view>.svg" the copy gives explains under its cards "<signs>"
@@ -216,6 +221,10 @@ Feature: each explanation answers one question about how architect-os works, dra
         | an explanation title of three lines                      | explain/walk.json: title holds one or two lines                                                                                           |
         | a count typed into a card text | explain/merge.json: cards[2].parts[0].text types "twice": name a fact of facts.json, which reads it from the code |
         | a count typed into a brick | bricks/fx-ship-core.json: text types "2": name a fact of facts.json, which reads it from the code |
+        | a count in words past twenty | explain/merge.json: cards[2].parts[0].text types "thirty": name a fact of facts.json, which reads it from the code |
+        | a count that is the whole text of a card | explain/merge.json: cards[2].parts[0].text types "16": name a fact of facts.json, which reads it from the code |
+        | a count written against its unit | explain/merge.json: cards[2].parts[0].text types "2-hour": name a fact of facts.json, which reads it from the code |
+        | a size written against its unit | explain/merge.json: cards[2].parts[0].text types "16GiB": name a fact of facts.json, which reads it from the code |
         | a version typed into a card text | explain/merge.json: cards[2].parts[0].text types "0.16.0": name a fact of facts.json, which reads it from the code |
         | a card text that names a fact the file does not hold | explain/merge.json: cards[2].parts[0].text names the fact absent, which facts.json does not hold |
         | a fact whose constant the code no longer holds | facts.json: tries is no longer where it was read |
@@ -243,6 +252,10 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job of a workflow it calls that a card of its files leaves out | explain/nightly.json: card judges says whose files the jobs of a workflow run, without .github/workflows/fx-other.yml#read |
         | a job that starts to run the files of main | explain/nightly.json: card judges says that gate-linux runs the files of the change, and its checkouts do not |
         | a job that starts to run the files of the change | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a command after its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and goes into its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and works in its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | rows of jobs that hold a word | explain/nightly.json: cards[3].parts[0].rows[0] is no job, and its rows say whose files they run |
         | the checks of a workflow that gives none of them | explain/nightly.json: card judges reads no check ci/fx-gate.yml gives from ci/fx-ruleset.json |
@@ -250,3 +263,5 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a text true while a brick is owed, of no brick | explain/nightly.json: card judges says what the brick fx-absent still owes, and the catalogue owes nothing there |
         | a proved program that prints no table | explain/nightly.json: card clock names the program fx_absent, which prints no table of rattle/tables |
         | a proved program that no row shows | explain/nightly.json: card clock says every program, without rattle/tables/fx_new.tsv |
+        | a proved program that two rows show | explain/nightly.json: card clock says every program, and shows rattle/tables/fx_wait.tsv more than once |
+        | a workflow of the other ending GitHub reads, that starts to run on a schedule | explain/nightly.json: card clock says every schedule, without .github/workflows/fx-other-too.yaml |

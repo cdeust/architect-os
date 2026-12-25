@@ -111,7 +111,7 @@
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves the programs of rattle/, or finds the signed proof of the very same files"
+              "to": "proves the programs of rattle/ in your change, or finds the signed proof of the very same files"
             },
             {
               "job": {

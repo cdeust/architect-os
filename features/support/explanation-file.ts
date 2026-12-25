@@ -79,7 +79,7 @@ interface Named {
 }
 
 /** The name of a workflow file, without its folder and its ending. */
-const fileName = (path: string) => path.replace(/^.*\/|\.yml$/g, '');
+const fileName = (path: string) => path.replace(/^.*\/|\.ya?ml$/g, '');
 
 const CARDS = { least: 2, most: 8 };
 
@@ -179,6 +179,8 @@ class ExplanationReader {
       if (!shown.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, without ${key}`);
     for (const key of shown)
       if (!all.includes(key)) this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key}`);
+    for (const key of new Set(shown.filter((k, i) => shown.indexOf(k) !== i)))
+      this.r.fail(`card ${card} says every ${kinds.join(' and ')}, and shows ${key} more than once`);
   }
 
   private row(value: unknown, where: string, card: string, runs: string): Row & { key: string } {
@@ -236,13 +238,16 @@ class ExplanationReader {
     read: (v: unknown, w: string) => T,
   ) {
     const items = this.r.list(value, where);
-    if (items.length < least || items.length > most) this.r.fail(`${where} holds ${least} to ${most} items`);
+    if (items.length < least || items.length > most)
+      this.r.fail(`${where} holds ${least} to ${most === Infinity ? 'any number of' : most} items`);
     return items.map((item, i) => read(item, `${where}[${i}]`));
   }
 
   private rows(o: Record<string, unknown>, where: string, card: string): Row[] {
     const runs = o['runs'] === undefined ? '' : this.r.oneOf(o['runs'], `${where}.runs`, RUNS);
-    const read = this.some(o['rows'], `${where}.rows`, 1, 8, (v, w) => this.row(v, w, card, runs));
+    // Rows that leave none out are as many as the tree holds: a limit here would refuse the next one.
+    const most = o['every'] === undefined ? 8 : Infinity;
+    const read = this.some(o['rows'], `${where}.rows`, 1, most, (v, w) => this.row(v, w, card, runs));
     // Two jobs of one name are told apart by their workflow: its name is written in place of theirs.
     const rows = read.map((row) =>
       row.kind === 'job' && read.filter((other) => other.from === row.from).length > 1

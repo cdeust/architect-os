@@ -30,6 +30,18 @@ import { MODEL_EVIDENCE } from './diagram-model.js';
 
 const overviewCard = (c: Copy, i: number) => (c.overview['cards'] as Json[])[i]!;
 
+/** The job of main in the gate of the model takes the change too, each in its folder, and starts `command`. */
+const takesBoth = (c: Copy, command: string) =>
+  rewrite(c, FX_GATE, (text) =>
+    text.replace(
+      / {6}- name: Take the files of main\n(.*\n)(.*\n)(.*\n)/,
+      (_, uses: string, inputs: string, ref: string) =>
+        `      - name: Take the change\n${uses}${inputs}          path: judged\n` +
+        `      - name: Take the files of main\n${uses}${inputs}${ref}          path: judge\n` +
+        `      - run: ${command}\n`,
+    ),
+  );
+
 export const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
   'a brick with an unknown key': (c) => void (brick(c, 'fx-ship-core')['colour'] = 'red'),
@@ -234,6 +246,13 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   // facts.json, and what the generator reads of the code, the workflows and the proved programs (journal §447).
   'a count typed into a card text': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'The review runs twice.'),
+  'a count in words past twenty': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review reads thirty files.'),
+  'a count written against its unit': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review has a 2-hour limit.'),
+  'a size written against its unit': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review holds 16GiB.'),
+  'a count that is the whole text of a card': (c) => void (part(c, 'merge', 'review')['text'] = '16'),
   'a count typed into a brick': (c) =>
     void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
   'a version typed into a card text': (c) =>
@@ -298,6 +317,14 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     ),
   'a job that starts to run the files of the change': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
+  'a job of main that also takes the change, and starts a script of it': (c) =>
+    takesBoth(c, 'python3 -I judged/play.py'),
+  'a job of main that also takes the change, and starts a command after its script': (c) =>
+    takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
+  'a job of main that also takes the change, and goes into its folder': (c) =>
+    takesBoth(c, '|\n          cd judged\n          npm test'),
+  'a job of main that also takes the change, and works in its folder': (c) =>
+    takesBoth(c, 'npm test\n        working-directory: judged'),
   'a job that takes a commit the reader cannot say': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace('${{ job.workflow_sha }}', 'v1')),
   'rows of jobs that hold a word': (c) =>
@@ -316,6 +343,16 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
       ...list(path),
       ...(path === 'rattle/tables' ? ['rattle/tables/fx_new.tsv'] : []),
     ];
+  },
+  'a proved program that two rows show': (c) => {
+    const rows = rowsOf(part(c, 'nightly', 'clock', 1));
+    rows.push({ ...rows[0]! });
+  },
+  'a workflow of the other ending GitHub reads, that starts to run on a schedule': (c) => {
+    const [list, read] = [c.listFiles, c.readText];
+    const other = FX_OTHER.replace('.yml', '-too.yaml');
+    c.listFiles = (path) => [...list(path), ...(path === '.github/workflows' ? [other] : [])];
+    c.readText = (path) => (path === other ? "on:\n  schedule:\n    - cron: '5 1 * * 1'\n" : read(path));
   },
   // The files of the tree the views read, and the room of the drawing.
   'the shapes of a credential unreadable': (c) => {

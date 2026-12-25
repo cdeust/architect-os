@@ -8,8 +8,10 @@ import {
   FX_RULESET,
   card,
   copy,
+  part,
   profileOf,
   rewrite,
+  rowsOf,
   views,
 } from '../support/architecture-copy.js';
 import { drawnTexts } from '../support/drawn-image.js';
@@ -45,6 +47,16 @@ When(
     (card(copy(this), 'nightly', name)['parts'] as Record<string, unknown>[]).at(-1)!['while'] = id;
   },
 );
+
+When('the copy proves {string} too, each on a row of its own', function (names: string) {
+  const c = copy(this);
+  const { kindOf, listFiles } = c;
+  const tables = names.split(' ').map((name) => `rattle/tables/${name}.tsv`);
+  c.kindOf = (path) => (tables.includes(path) ? 'file' : kindOf(path));
+  c.listFiles = (path) => [...listFiles(path), ...(path === 'rattle/tables' ? tables : [])];
+  const rows = names.split(' ').map((program) => ({ program, to: 'proved too' }));
+  rowsOf(part(c, 'nightly', 'clock', 1)).push(...rows);
+});
 
 /** The texts of a card of a view the copy gives, in the order the image draws them. */
 function textsOfCard(c: Copy, path: string, id: string): string[] {
