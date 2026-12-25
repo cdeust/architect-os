@@ -330,6 +330,12 @@ Feature: How the gate judges one mutant: its scenarios on its text, on the origi
         | control | original | s1        | 10300 | PASSED           | 40 |          |
         | again   | mutant   | s1        | 10120 | cut at its start | 50 |          |
       Then its finding is "unproven : second passage sur le mutant : run coupé avant d’avoir confirmé sa sélection : il ne dit rien du mutant"
+      When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
+        | run     | on       | scenarios | limit | answers          | ms |
+        | look    | mutant   | s1        | 10300 | unreadable       | 50 |
+        | control | original | s1        | 10300 | PASSED           | 40 |
+        | again   | mutant   | s1        | 10120 | cut at its start | 50 |
+      Then its finding is "unproven : second passage sur le mutant : run coupé avant d’avoir confirmé sa sélection : il ne dit rien du mutant"
 
     Scenario: an original cut before it confirmed its selection shows nothing against the mutant
       When a mutant with the scenarios "s1", 100 ms on the original, is judged by the runs:
