@@ -117,6 +117,11 @@
         {
           "kind": "text",
           "text": "On GitHub, one job plays them all, by the same rule. When none is accepted, its run keeps the commits and what refused them."
+        },
+        {
+          "kind": "text",
+          "while": "loop-stage-jobs",
+          "text": "GitHub has not relaunched a refused Build yet."
         }
       ],
       "paths": [
