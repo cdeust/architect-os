@@ -21,7 +21,7 @@ import {
   Story,
   type PullShape,
 } from './story.js';
-import { Given, Then, When, type LoopWorld } from './support.js';
+import { Given, saysNothingHere, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
   story: Story;
@@ -262,7 +262,12 @@ async function bothDecide(world: LoopWorld, context: LoopContext, expected: stri
   const memory = await decision(new InMemoryForge(told.history()));
   const github = await startGitHub(world, REPOSITORY, () => told.history());
   const remote = await decision(
-    new GitHubForge({ api: github.api, repository: REPOSITORY, token: github.token }),
+    new GitHubForge({
+      api: github.api,
+      repository: REPOSITORY,
+      token: github.token,
+      saysNothing: saysNothingHere,
+    }),
   );
   assert.equal(shown(memory), expected);
   assert.deepEqual(remote, memory);

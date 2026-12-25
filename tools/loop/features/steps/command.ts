@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { INTENT_MAX_BYTES } from '@architect-os/contracts';
-import { githubForge, runLoop, TARGET_FILE, verifyBuildDispatch } from '../../src/main.js';
+import { githubForge, runLoop, TARGET_FILE, verifyBuildDispatch, WAIT_TABLE } from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
@@ -204,7 +204,7 @@ Then('the job fails to read the blob without publishing a decision', function ()
   assert.equal(found.code, 3);
   assert.match(
     found.stderr,
-    /^architect-os loop: LOOP_FORGE_UNREADABLE: GET \/git\/blobs\/[0-9a-f]{40} 502\n$/,
+    /^::notice title=No answer::GITHUB\narchitect-os loop: LOOP_FORGE_UNREADABLE: GET \/git\/blobs\/[0-9a-f]{40} 502\n$/,
   );
   assert.equal(found.stdout + found.summary, '');
   assert.equal(
@@ -282,7 +282,8 @@ function jobInputs(found: Scene) {
     readText: (path: string) => {
       if (path === '/run/event.json') return found.eventText ?? JSON.stringify(found.event);
       if (path === TARGET_FILE) return JSON.stringify(found.target);
-      if (path === 'tools/plan/intent-form.json') return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
+      if (path === 'tools/plan/intent-form.json' || path === WAIT_TABLE)
+        return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
       throw new Error(`no file ${path}`);
     },
   };
@@ -405,6 +406,14 @@ Then('the command exits {int} and writes {string}', function (code: number, line
   const written = filled(found, line);
   assert.equal(code === 0 ? found.stdout : found.stderr, `${written}\n`);
   assert.equal(code === 0 ? found.stderr : found.stdout, '');
+});
+
+Then('the command exits 3 for want of an answer, and writes {string}', function (line: string) {
+  const { code, stdout, stderr } = scene(this);
+  assert.deepEqual(
+    { code, stdout, stderr },
+    { code: 3, stdout: '', stderr: `::notice title=No answer::GITHUB\n${line}\n` },
+  );
 });
 
 Then('the summary of the run reads {string}', function (line: string) {

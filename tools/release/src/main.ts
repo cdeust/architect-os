@@ -1,6 +1,7 @@
 // The composition root of the two jobs of `release.yml` that decide and change (journal, §422). `plan` reads and decides
 // with a token that writes nothing; `apply` decides again, then changes. Exit codes: 0 done, 1 an environment is not
 // what its records say, 2 a refusal by name, 3 an error nobody foresaw.
+import { SILENCE } from '@architect-os/contracts';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
@@ -9,7 +10,7 @@ import { apply, type Log } from './application/apply.js';
 import { OPERATIONS, plan, type Request } from './application/plan.js';
 import { status } from './application/status.js';
 import { ENVIRONMENTS, REASONS } from './domain/channel.js';
-import { isTag, ReleaseRefusal } from './domain/version.js';
+import { isTag, LostAnswer, ReleaseRefusal } from './domain/version.js';
 import { GithubForge } from './infrastructure/github-forge.js';
 
 /** The files of main that may start these jobs: the workflow itself, the control bands and the thread of an incident. */
@@ -76,6 +77,8 @@ export async function runRelease(host: ReleaseHost): Promise<number> {
   try {
     return await job(host);
   } catch (error) {
+    // The word for which job-retry.yml starts the job again (journal, §445): it goes on from what this attempt did.
+    if (error instanceof LostAnswer) host.stdout.write(`${SILENCE}\n`);
     const known = error instanceof ReleaseRefusal;
     // An error nobody foresaw must not expose host paths or an answer in the log of the job.
     host.stderr.write(`architect-os release: ${known ? error.message : 'RELEASE_ERROR'}\n`);

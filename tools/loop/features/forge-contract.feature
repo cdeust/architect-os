@@ -53,7 +53,8 @@ Feature: the forge of the loop reads one history alike in memory and through the
       When the forge reads the head of the step branch through the API of GitHub
       Then it reads the head as changing "steps/_review/demo/intent.md, steps/_review/demo/spec.md"
 
-    # expected because: journal §336, a failed call is refused by its call and its status, never its body
+    # expected because: journal §336, a failed call is refused by its call and its status, never its body; journal §445, one
+    # that says nothing of what was asked is marked, and the job starts again
     Scenario Outline: an answer of the API that is not the one documented is refused (<case>)
       Given a step branch into which 1 pull requests were opened
       And the API answers the pull request 1 with the status <status> and the body '<body>'
@@ -61,12 +62,14 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Then the read is refused with "<reason>"
 
       Examples:
-        | case            | status | body                     | reason                                         |
-        | a server error  | 500    | {"message":"boom"}       | LOOP_FORGE_UNREADABLE: GET /pulls/1 500        |
-        | a missing pull  | 404    | {"message":"Not Found"}  | LOOP_FORGE_UNREADABLE: GET /pulls/1 404        |
-        | a wrong field   | 200    | {"merged_by":{"id":"one"}} | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed |
-        | no merger field | 200    | {"number":1}             | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed  |
-        | no JSON         | 200    | <html>                   | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed  |
+        | case                   | status | body                                             | reason                                                |
+        | a server error         | 500    | {"message":"boom"}                               | LOOP_FORGE_UNREADABLE: GET /pulls/1 500, unanswered   |
+        | a limit that is passed | 403    | {"message":"You have exceeded a secondary rate limit"} | LOOP_FORGE_UNREADABLE: GET /pulls/1 403, unanswered |
+        | a right that is absent | 403    | {"message":"Resource not accessible by integration"} | LOOP_FORGE_UNREADABLE: GET /pulls/1 403           |
+        | a missing pull         | 404    | {"message":"Not Found"}                          | LOOP_FORGE_UNREADABLE: GET /pulls/1 404               |
+        | a wrong field          | 200    | {"merged_by":{"id":"one"}}                       | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed         |
+        | no merger field        | 200    | {"number":1}                                     | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed         |
+        | no JSON                | 200    | <html>                                           | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed, unanswered |
 
     # expected because: journal §336, the changes of a branch are paged by a cursor the API gives in the link of each
     # answer, and read whole; a link outside the API is never followed, so the token of the run goes nowhere else
@@ -125,7 +128,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
     Scenario: an API that does not answer is refused
       Given a step branch into which 1 pull requests were opened
       When the forge reads a branch through an API that does not answer
-      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /git/ref/heads/step/demo unreachable"
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /git/ref/heads/step/demo unreachable, unanswered"
 
   Rule: the decision is published as one check on the head
 

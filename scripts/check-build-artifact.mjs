@@ -1,5 +1,8 @@
 import './require-run.mjs';
-import { StepNameSchema } from '@architect-os/contracts';
+import { isUnanswered, SILENCE, StepNameSchema, unanswered } from '@architect-os/contracts';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
+
+const unavailable = 'BUILD_ARTIFACT_UNAVAILABLE';
 
 // Each receiver checks the artifact before extraction. It separately verifies the bundle digest.
 // https://docs.github.com/en/rest/actions/artifacts#get-an-artifact
@@ -24,12 +27,14 @@ export async function checkBuildArtifact(env, transport = fetch) {
       headers: { authorization: 'Bearer ' + GITHUB_TOKEN },
       redirect: 'error',
     },
-  );
-  if (response.status !== 200) {
-    await response.body?.cancel();
-    throw Error('BUILD_ARTIFACT_UNAVAILABLE');
-  }
-  const value = await response.json();
+  ).catch(() => {
+    throw unanswered(unavailable);
+  });
+  if (response.status !== 200)
+    throw (await saysNothing(response)) ? unanswered(unavailable) : Error(unavailable);
+  const value = await response.json().catch(() => {
+    throw unanswered(unavailable);
+  });
   const run = value?.workflow_run;
   if (
     value?.expired !== false ||
@@ -47,7 +52,9 @@ export async function checkBuildArtifact(env, transport = fetch) {
 if (import.meta.main) {
   try {
     await checkBuildArtifact(process.env);
-  } catch {
+  } catch (error) {
+    // The word for which job-retry.yml starts the job again (docs/design/journal/445.md).
+    if (isUnanswered(error)) console.log(SILENCE);
     console.error('BUILD_ARTIFACT_REFUSED');
     process.exitCode = 1;
   }

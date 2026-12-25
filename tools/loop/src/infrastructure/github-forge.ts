@@ -1,11 +1,13 @@
 // The forge read through the REST API of GitHub (docs/design/journal/336.md), with the token of the run: read only,
 // but for the one check the publisher writes. An answer that is not what the API documents, or a status other than the
-// ones each call expects, is the refusal `LOOP_FORGE_UNREADABLE`, which names the call and never the body.
+// ones each call expects, is the refusal `LOOP_FORGE_UNREADABLE`, which names the call and never the body. One that says
+// nothing of what was asked is marked as no answer: the job starts again (docs/design/journal/445.md).
 // source: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
 // source: https://docs.github.com/en/rest/checks/runs#create-a-check-run
 // source: https://docs.github.com/en/rest/repos/repos#list-repository-activities
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
+import { unanswered } from '@architect-os/contracts';
 import type {
   DecisionPublisher,
   ForgeActivity,
@@ -36,6 +38,8 @@ export interface GitHubAccess {
   readonly api: string;
   readonly repository: string;
   readonly token: string;
+  /** Whether an answer that is not the one asked for says nothing of what was asked (docs/design/journal/445.md). */
+  readonly saysNothing: (answer: Response) => Promise<boolean>;
 }
 
 /** A page of a list holds at most this many items; a shorter page is the last. */
@@ -43,8 +47,8 @@ const PAGE = 100;
 /** GitHub gives at most 3000 changed files of a commit or of a pull request: a list that long may be cut. */
 const MOST_FILES = 3000;
 
-const unreadable = (call: string, status: number | string): Error =>
-  new Error(`LOOP_FORGE_UNREADABLE: ${call} ${status}`);
+const code = (call: string, status: number | string): string => `LOOP_FORGE_UNREADABLE: ${call} ${status}`;
+const unreadable = (call: string, status: number | string): Error => new Error(code(call, status));
 
 /** One request to the API with the token of the run; an API that does not answer is refused by the call it was. */
 async function send(
@@ -64,14 +68,26 @@ async function send(
     },
     body: JSON.stringify(body),
   }).catch(() => {
-    throw unreadable(name, 'unreachable');
+    throw unanswered(code(name, 'unreachable'));
   });
 }
 
 /** The answer of a request, checked by `schema`; a status that is not a success is refused by name. */
-async function parsedAnswer<T>(response: Response, name: string, schema: z.ZodType<T>): Promise<T> {
-  if (!response.ok) throw unreadable(name, response.status);
-  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+async function parsedAnswer<T>(
+  { saysNothing }: GitHubAccess,
+  response: Response,
+  name: string,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  if (!response.ok) {
+    const silent = await saysNothing(response);
+    throw silent ? unanswered(code(name, response.status)) : unreadable(name, response.status);
+  }
+  const parsed = schema.safeParse(
+    await response.json().catch(() => {
+      throw unanswered(code(name, 'malformed')); // Cut before its end, or a page of a server in its place.
+    }),
+  );
   if (!parsed.success) throw unreadable(name, 'malformed');
   return parsed.data;
 }
@@ -93,7 +109,7 @@ async function call<T>(
     options.body,
   );
   if (options.absent?.includes(response.status)) return undefined;
-  return parsedAnswer(response, name, schema);
+  return parsedAnswer(access, response, name, schema);
 }
 
 /** The target of the link `next` of an answer, or undefined on the last page. */
@@ -118,7 +134,7 @@ async function linked<T>(
   while (url !== undefined) {
     if (!url.startsWith(`${access.api}/`)) throw unreadable(name, 'foreign link');
     const response = await send(access, 'GET', url, name);
-    items.push(...(await parsedAnswer(response, name, schema)).filter(include));
+    items.push(...(await parsedAnswer(access, response, name, schema)).filter(include));
     url = nextLink(response.headers.get('link'));
   }
   return items;

@@ -1,5 +1,7 @@
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
+import { SILENCE } from '@architect-os/contracts';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
 
 const repository = 'cdeust/architect-os';
@@ -7,10 +9,12 @@ const api = 'https://api.github.com/repos/' + repository;
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
+const unanswered = 'SPEC_ATTEMPT_UNANSWERED';
 
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
-// Never clear a reservation, including one whose create response the runner lost.
+// Never clear a reservation, including one whose create response the runner lost: the job that starts again after a
+// silence finds it in the list, and stops there.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
   if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
   if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
@@ -32,9 +36,11 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   )
     throw Error(invalid);
 
+  // Transport failures and malformed responses may contain credentials or private details: only a name leaves here.
   async function request(path, body) {
+    let response;
     try {
-      const response = await transport(api + path, {
+      response = await transport(api + path, {
         method: body ? 'POST' : 'GET',
         redirect: 'error',
         headers: {
@@ -45,14 +51,15 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
         },
         body: JSON.stringify(body),
       });
-      if (response.status !== (body ? 201 : 200)) {
-        await response.body?.cancel();
-        throw Error(invalid);
-      }
+    } catch {
+      throw Error(unanswered);
+    }
+    if (response.status !== (body ? 201 : 200))
+      throw Error((await saysNothing(response)) ? unanswered : invalid);
+    try {
       return { data: await response.json(), paged: response.headers.has('link') };
     } catch {
-      // Transport failures and malformed responses may contain credentials or private details.
-      throw Error(invalid);
+      throw Error(unanswered);
     }
   }
 
@@ -109,7 +116,9 @@ if (import.meta.main) {
     appendFileSync(process.env.GITHUB_OUTPUT, 'stage_attempt=' + attempt + '\n');
   } catch (error) {
     const code = error?.message;
-    console.error(code === occupied || code === stale ? code : invalid);
+    // The word for which job-retry.yml starts the job again (docs/design/journal/445.md).
+    if (code === unanswered) console.log(SILENCE);
+    console.error([occupied, stale, unanswered].includes(code) ? code : invalid);
     process.exitCode = 1;
   }
 }

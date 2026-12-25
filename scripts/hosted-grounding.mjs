@@ -2,8 +2,9 @@ import './require-run.mjs';
 import { hash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { reviewFolder, StepNameSchema } from '@architect-os/contracts';
+import { isUnanswered, reviewFolder, SILENCE, StepNameSchema, unanswered } from '@architect-os/contracts';
 import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/hosted-request.js';
@@ -97,9 +98,14 @@ export async function reservedDigest(access, base, step, feature, transport = fe
         'x-github-api-version': '2022-11-28',
       },
     },
-  );
-  if (response.status !== 200 || response.headers.has('link')) throw Error(invalid);
-  const data = await response.json();
+  ).catch(() => {
+    throw unanswered(invalid);
+  });
+  if (response.status !== 200) throw (await saysNothing(response)) ? unanswered(invalid) : Error(invalid);
+  if (response.headers.has('link')) throw Error(invalid);
+  const data = await response.json().catch(() => {
+    throw unanswered(invalid);
+  });
   const check = data?.check_runs?.[0];
   const match = /^([1-9][0-9]*):([1-9][0-9]*):([a-z][a-z0-9-]*):([0-9a-f]{64}):([0-9a-f]{64})$/.exec(
     check?.external_id,
@@ -146,7 +152,7 @@ async function ground(env) {
     return 'packet=' + bytes.toString('base64') + '\ndigest=' + hash('sha256', bytes);
   }
   if (stage !== 'plan' && stage !== 'build') throw Error(invalid);
-  const access = { api, repository, token };
+  const access = { api, repository, token, saysNothing };
   const base = await specBase(new GitHubForge(access), step, execution_sha);
   return 'digest=' + (await reservedDigest(access, base, step, accepted.feature_sha256));
 }
@@ -154,7 +160,9 @@ async function ground(env) {
 if (import.meta.main) {
   try {
     appendFileSync(process.env.GITHUB_OUTPUT, (await ground(process.env)) + '\n');
-  } catch {
+  } catch (error) {
+    // The word for which job-retry.yml starts the job again (docs/design/journal/445.md).
+    if (isUnanswered(error)) console.log(SILENCE);
     console.error(invalid);
     process.exitCode = 1;
   }

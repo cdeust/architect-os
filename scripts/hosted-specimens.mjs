@@ -5,7 +5,8 @@ import './require-sandbox-room.mjs';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
-import { decisionsIn } from '@architect-os/contracts';
+import { decisionsIn, isUnanswered, SILENCE } from '@architect-os/contracts';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import {
@@ -65,7 +66,12 @@ function lockAt(commit) {
  * @param {ReturnType<typeof specimensAt>} branch @param {string | undefined} token
  */
 async function owedBy(branch, token) {
-  const forge = new GitHubForge({ api: API, repository: 'cdeust/architect-os', token: String(token) });
+  const forge = new GitHubForge({
+    api: API,
+    repository: 'cdeust/architect-os',
+    token: String(token),
+    saysNothing,
+  });
   const merged = new Set();
   for (const base of basesOf(branch))
     if (await forge.descends(base, required('GITHUB_SHA'))) merged.add(base);
@@ -281,6 +287,8 @@ try {
     throw Error('SPECIMENS_USAGE plan | claude-code | replay <index> | deliver');
   process.exitCode = await command(...given);
 } catch (error) {
+  // The word for which job-retry.yml starts the job again (docs/design/journal/445.md).
+  if (isUnanswered(error)) console.log(SILENCE);
   // The log is public: a refusal of this repository by its name, and the kind of any other failure.
   const message = error instanceof Error ? error.message : '';
   const named = /^(?:SPECIMENS?|ADMIT|STAGE|LOOP|RUNTIME)_[A-Z_]+/.test(message)

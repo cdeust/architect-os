@@ -37,6 +37,17 @@ Feature: specimens.yml reads a branch from the checkout of main, and adds to it 
       | the branch without a token       | SPECIMEN_ENVIRONMENT_INVALID |
       | the branch of a remote that left | SPECIMEN_REMOTE_UNREAD       |
 
+  # Journal 445: a silence says nothing of the branch, and the line is what job-retry.yml starts a job again for.
+  Scenario Outline: A plan that GitHub ends with the status <status> <says>
+    Given a checkout of main whose remote has a branch where the prompt of the reviews changes
+    When the command "plan" runs for the branch, and GitHub answers with the status <status>
+    Then it exits 2 with the refusal of the forge for the status <status>, and <says>
+
+    Examples:
+      | status | says                       |
+      | 502    | writes that no answer came |
+      | 403    | writes nothing more        |
+
   Scenario Outline: A command that is not one of the four says which they are: <command>
     Given a checkout of main whose remote has a branch where nothing changes
     When the command "<command>" runs for the branch

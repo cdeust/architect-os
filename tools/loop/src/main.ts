@@ -10,9 +10,13 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
   canonicalIntent,
+  decisionsIn,
+  isUnanswered,
   parseIntent,
   parseIntentForm,
   INTENT_MAX_BYTES,
+  saysNothing,
+  SILENCE,
   type AcceptedIntent,
 } from '@architect-os/contracts';
 import { documentPath } from './domain/chain.js';
@@ -24,6 +28,8 @@ import { checkOf, GitHubForge, GitHubPublisher, type GitHubAccess } from './infr
 
 /** The description of this repository's target, committed on the default branch. */
 export const TARGET_FILE = 'tools/deliver/targets/architect-os.json';
+/** What a program does without an answer of GitHub, as it was proved, from the same commit. */
+export const WAIT_TABLE = 'rattle/tables/github_wait.tsv';
 
 /** What the command needs from its process; every one of them is injected. */
 export interface LoopDependencies {
@@ -76,7 +82,12 @@ function contextOf(deps: LoopInputs): { context: LoopContext; access: GitHubAcce
   const { destination, workPrefix, operators, repository } = target;
   return {
     context: { ...event, repository, destination, workPrefix, operators },
-    access: { api: GITHUB_API_URL, repository, token: GITHUB_TOKEN },
+    access: {
+      api: GITHUB_API_URL,
+      repository,
+      token: GITHUB_TOKEN,
+      saysNothing: (answer) => saysNothing(decisionsIn(deps.readText(WAIT_TABLE)), answer),
+    },
   };
 }
 
@@ -187,6 +198,8 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
     deps.stdout.write(`${JSON.stringify(output)}\n`);
     return 0;
   } catch (error) {
+    // The word for which job-retry.yml starts the job again (docs/design/journal/445.md).
+    if (isUnanswered(error)) deps.stderr.write(`${SILENCE}\n`);
     const message = (error as Error).message;
     deps.stderr.write(
       `architect-os loop: ${message.startsWith('LOOP_') ? message : 'LOOP_FORGE_UNREADABLE'}\n`,

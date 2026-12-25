@@ -25,11 +25,15 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | hidden check         | GET      | ATTEMPT_HISTORY_INVALID    |
       | contradictory list   | GET      | ATTEMPT_HISTORY_INVALID    |
       | pagination           | GET      | ATTEMPT_HISTORY_INVALID    |
-      | redirected read      | GET      | ATTEMPT_HISTORY_INVALID    |
-      | read failed          | GET      | ATTEMPT_HISTORY_INVALID    |
-      | malformed read       | GET      | ATTEMPT_HISTORY_INVALID    |
+      | refused read         | GET      | ATTEMPT_HISTORY_INVALID    |
+      | redirected read      | GET      | ATTEMPT_UNANSWERED         |
+      | read failed          | GET      | ATTEMPT_UNANSWERED         |
+      | unavailable read     | GET      | ATTEMPT_UNANSWERED         |
+      | malformed read       | GET      | ATTEMPT_UNANSWERED         |
       | refused create       | GET POST | ATTEMPT_HISTORY_INVALID    |
-      | malformed create     | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | create failed        | GET POST | ATTEMPT_UNANSWERED         |
+      | unavailable create   | GET POST | ATTEMPT_UNANSWERED         |
+      | malformed create     | GET POST | ATTEMPT_UNANSWERED         |
       | wrong id             | GET POST | ATTEMPT_HISTORY_INVALID    |
       | wrong name           | GET POST | ATTEMPT_HISTORY_INVALID    |
       | wrong sha            | GET POST | ATTEMPT_HISTORY_INVALID    |
@@ -45,12 +49,14 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | invalid run          |          | ATTEMPT_HISTORY_INVALID    |
       | invalid attempt      |          | ATTEMPT_HISTORY_INVALID    |
 
+  # The job that starts again after a silence finds the reservation when GitHub took it, and makes it when it did not.
   Scenario Outline: only a verified creation exports the attempt of the decision job
-    Then the Spec reservation command with "<case>" writes "<output>" and reports "<result>"
+    Then the Spec reservation command with "<case>" writes "<output>" and reports "<result>", and <then> its job again
 
     Examples:
-      | case           | output         | result                       |
-      | fresh          | stage_attempt=2 | success                      |
-      | prior attempt  |                | SPEC_ATTEMPT_ALREADY_STARTED |
-      | lost response  |                | SPEC_ATTEMPT_HISTORY_INVALID |
-      | missing output |                | SPEC_ATTEMPT_HISTORY_INVALID |
+      | case           | output          | result                       | then           |
+      | fresh          | stage_attempt=2 | success                      | nothing starts |
+      | prior attempt  |                 | SPEC_ATTEMPT_ALREADY_STARTED | nothing starts |
+      | lost response  |                 | SPEC_ATTEMPT_UNANSWERED      | GitHub starts  |
+      | refused create |                 | SPEC_ATTEMPT_HISTORY_INVALID | nothing starts |
+      | missing output |                 | SPEC_ATTEMPT_HISTORY_INVALID | nothing starts |

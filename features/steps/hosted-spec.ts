@@ -184,6 +184,9 @@ Then(
 Then('the hosted producer refuses {string} without writing a bundle', (trial: string) => {
   exercise('provision', trial, 'bundle', 'SPEC_PROVISION_FAILED');
 });
+Then('the hosted producer finds {string}, writes no bundle and its job starts again', (trial: string) => {
+  exercise('provision', trial, 'bundle\n::notice title=No answer::GITHUB', 'SPEC_PROVISION_FAILED');
+});
 
 Then(
   'the hosted {string} job with {string} reports {string} before inference',

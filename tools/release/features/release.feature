@@ -212,6 +212,17 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
     When the run plans a deploy of staging
     Then it exits 2, says "VERSION_NOT_IMMUTABLE: v0.1.0-alpha.3" and changes nothing
 
+  Scenario Outline: a job of the release starts again when GitHub gave it no answer, and for no refusal: <fault>
+    Given the forge of a GitHub <fault>
+    When the run plans a status of staging
+    Then it exits 2, says "FORGE_REFUSED: status <status>" and changes nothing
+    And <then> its job again
+
+    Examples:
+      | fault            | status | then           |
+      | that answers 500 | 500    | GitHub starts  |
+      | that answers 404 | 404    | nothing starts |
+
   # --- The changes ---
 
   Scenario: a deployment to staging is a record

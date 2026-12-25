@@ -127,6 +127,9 @@ export function providerFixture(dir: string) {
     'const [cmd,...args]=process.argv.slice(2),env=process.env;',
     "if(env.GH_TOKEN!=='fixture-read-token') process.exit(42);",
     "fs.appendFileSync(env.CALLS,JSON.stringify([cmd,...args])+'\\n');",
+    // `STOPS`: the part of a call that gh does not make, and what it writes then.
+    "const [call,said]=JSON.parse(env.STOPS??'[]');",
+    "if(call&&[cmd,...args].join(' ').includes(call)){console.error(said);process.exit(1);}",
     "if(cmd==='run'){",
     "  if(args[0]!=='download'||args[1]!=='33')process.exit(41);",
     "  fs.writeFileSync(args[args.indexOf('-D')+1]+'/gate-base.json',args[args.indexOf('-n')+1]);",

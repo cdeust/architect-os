@@ -2,15 +2,21 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { unanswered } from '@architect-os/contracts';
 import { readCapped } from '@architect-os/sandbox';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 
 // Read only the released files. No Git checkout, dependency installer, credentials or producer code runs here.
 const BASE = 'https://raw.githubusercontent.com/cdeust/ai-architect-mcp-spec/';
+const failed = 'SPEC_DOWNLOAD_FAILED';
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 
 async function download(commit, path, { bytes, sha256 }) {
-  const response = await fetch(BASE + commit + '/' + path, { redirect: 'error' });
-  if (response.status !== 200 || !response.body) throw Error('SPEC_DOWNLOAD_FAILED');
+  const response = await fetch(BASE + commit + '/' + path, { redirect: 'error' }).catch(() => {
+    throw unanswered(failed);
+  });
+  if (response.status !== 200) throw (await saysNothing(response)) ? unanswered(failed) : Error(failed);
+  if (!response.body) throw Error(failed);
   const data = await readCapped(Readable.fromWeb(response.body), bytes);
   if (Buffer.byteLength(data) !== bytes || digest(data) !== sha256) throw Error('SPEC_PRODUCER_MISMATCH');
   return data;

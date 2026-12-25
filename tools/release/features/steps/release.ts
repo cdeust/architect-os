@@ -242,6 +242,9 @@ Then('it exits {int}, says {string} and changes nothing', function (code: number
     [],
   );
 });
+Then(/^(GitHub|nothing) starts its job again$/, function (who: string) {
+  assert.equal(outcomeOf(this).out, who === 'GitHub' ? '::notice title=No answer::GITHUB\n' : '');
+});
 Then('the release exits {int} and says {string}', function (code: number, warning: string) {
   const outcome = outcomeOf(this);
   assert.deepEqual([outcome.code, outcome.err], [code, `architect-os release: ${warning}\n`]);

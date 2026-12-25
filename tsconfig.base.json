@@ -39,6 +39,7 @@
       "@architect-os/sandbox/step-tool": ["./packages/sandbox/src/step-tool.ts"],
       "@architect-os/sandbox/measure": ["./packages/sandbox/src/measure.ts"],
       "@architect-os/sandbox/proved-decisions": ["./packages/sandbox/src/proved-decisions.ts"],
+      "@architect-os/sandbox/github-answer": ["./packages/sandbox/src/github-answer.ts"],
       "@architect-os/sandbox/port": ["./packages/sandbox/src/port.ts"]
     }
   }

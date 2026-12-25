@@ -157,6 +157,12 @@ When('the command {string} runs for the branch', function (command: string) {
 When('the command {string} runs for the branch named {string}', function (command: string, name: string) {
   runs(this, command, {}, name);
 });
+When(
+  'the command {string} runs for the branch, and GitHub answers with the status {int}',
+  function (command: string, status: number) {
+    runs(this, command, { COMPARE_ENDS: String(status) });
+  },
+);
 When('the command {string} runs for the branch without a token', function (command: string) {
   runs(this, command, { GITHUB_TOKEN: '' });
 });
@@ -178,6 +184,17 @@ Then('it exits 2 and says only {string}', function (refusal: string) {
     { status: 2, log: '', errors: `${refusal}\n`, outputs: {} },
   );
 });
+Then(
+  /^it exits 2 with the refusal of the forge for the status ([0-9]{3}), and writes (that no answer came|nothing more)$/,
+  function (given: string, says: string) {
+    const { status, log, errors, outputs } = endedOf(this);
+    const word = says === 'that no answer came' ? '::notice title=No answer::GITHUB\n' : '';
+    assert.ok(log.endsWith(`\n${word}`), log);
+    assert.equal(log.includes('No answer'), word !== '');
+    const refusal = /^architect-os specimens: LOOP_FORGE_UNREADABLE: GET \/compare\/\S+ (\d+)\n$/;
+    assert.deepEqual([status, refusal.exec(errors)?.[1], outputs], [2, given, {}], errors);
+  },
+);
 Then('it exits 2 and its error begins with {string}', function (refusal: string) {
   const { status, errors } = endedOf(this);
   assert.equal(status, 2);

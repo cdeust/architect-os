@@ -35,6 +35,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/proposal.schema.json                 |
       | .github/claude/silence.py                           |
       | .github/claude/subprocess-witness.py                |
+      | .github/workflows/bands.yml                         |
+      | .github/workflows/build-delivery.yml                |
       | .github/workflows/claude-review.yml                 |
       | .github/workflows/claude-security-review.yml        |
       | .github/workflows/claude.yml                        |
@@ -47,13 +49,25 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/gate-push.yml                     |
       | .github/workflows/gate-run.yml                      |
       | .github/workflows/gate.yml                          |
+      | .github/workflows/intent-delivery.yml               |
+      | .github/workflows/live.yml                          |
+      | .github/workflows/loop-stage.yml                    |
+      | .github/workflows/oncall.yml                        |
       | .github/workflows/owner-approval.yml                |
       | .github/workflows/pipeline-after-merge.yml          |
+      | .github/workflows/pull-request-delivery.yml         |
+      | .github/workflows/release-try.yml                   |
+      | .github/workflows/release.yml                       |
+      | .github/workflows/specimens.yml                     |
+      | .github/workflows/stage-delivery.yml                |
       | REVIEW.md                                           |
       | packages/contracts/src/decision-table.ts            |
+      | packages/contracts/src/github-answer.ts             |
+      | packages/sandbox/src/github-answer.ts               |
       | packages/sandbox/src/hosted-specimens.ts            |
       | packages/sandbox/src/proved-decisions.ts            |
       | rattle                                              |
+      | scripts/ci_job_end.py                               |
       | scripts/ci_job_retry.py                             |
       | scripts/ci_publish_version.py                       |
       | scripts/ci_review_budget.py                         |
@@ -67,6 +81,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/hosted-specimens.mjs                        |
       | tools/deliver/src/domain/trial.ts                   |
       | tools/evidence/src/domain/decide.ts                 |
+      | tools/loop/src/main.ts                              |
+      | tools/test-gate/fetch-ci-artifacts.sh               |
+      | tools/test-gate/fetch-gate-base.sh                  |
       | tools/test-gate/src/domain/finding.ts               |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
@@ -93,13 +110,13 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py'           | .github/claude-bands/run-view-guard.py             |
       | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                           | CONTRIBUTING.md                                    |
       | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                             | scripts/__pycache__/ci_review_runs.cpython-312.pyc |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml                         | .github/workflows/build-delivery.yml               |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/delivery-witness.yml                       | .github/workflows/delivery-witness.yml             |
 
     Examples: it has none
       | file                           | line                                              | left out |
       | docs/new.md                    | uses: ./.github/workflows/gate-run.yml            | nothing  |
       | features/steps/new.ts          | const TABLE = 'rattle/tables/new.tsv';            | nothing  |
-      | .github/workflows/new.yml      | uses: ./.github/workflows/build-delivery.yml      | nothing  |
+      | .github/workflows/new.yml      | uses: ./.github/workflows/delivery-witness.yml    | nothing  |
       | .github/workflows/new.yml      | # The gate is gate.yml, which calls another       | nothing  |
       | .github/workflows/gate-run.yml | run: python3 -I tools/test-gate/with-tree-lock.py | nothing  |
 

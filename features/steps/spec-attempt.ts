@@ -62,7 +62,7 @@ Then('only a new execution commit can reserve Spec after a lost reservation resp
     if (created.length === 1) throw Error('response lost after acceptance');
     return Response.json({ ...body, id: 2 }, { status: 201 });
   };
-  await assert.rejects(reserve(env, transport), { message: 'SPEC_ATTEMPT_HISTORY_INVALID' });
+  await assert.rejects(reserve(env, transport), { message: 'SPEC_ATTEMPT_UNANSWERED' });
   for (const change of [{ GITHUB_RUN_ATTEMPT: '3' }, { GITHUB_RUN_ID: '178' }])
     await assert.rejects(reserve({ ...env, ...change }, transport), {
       message: 'SPEC_ATTEMPT_ALREADY_STARTED',
@@ -96,6 +96,8 @@ Then(
       seen.push([method, url.href, init?.redirect, headers.get('authorization'), init?.body].join(' '));
       if (method === 'GET') {
         if (trial === 'read failed') throw Error('upstream detail');
+        if (trial === 'refused read') return new Response('private', { status: 404 });
+        if (trial === 'unavailable read') return new Response('private', { status: 502 });
         if (trial === 'malformed read') return new Response('private');
         if (trial === 'redirected read') return new Response(null, { status: 302 });
         if (trial === 'pagination')
@@ -110,6 +112,8 @@ Then(
         const count = trial === 'prior attempt' ? 1 : trial === 'several checks' ? 2 : 0;
         return Response.json({ total_count: count, check_runs: count ? [{ id: 5 }] : [] });
       }
+      if (trial === 'create failed') throw Error('upstream detail');
+      if (trial === 'unavailable create') return new Response('private', { status: 503 });
       if (trial === 'malformed create') return new Response('private', { status: 201 });
       const receipt = { ...JSON.parse(String(init?.body)), id: 6 };
       if (trial === 'wrong id') receipt.id = 0;
@@ -156,8 +160,8 @@ Then(
 );
 
 Then(
-  'the Spec reservation command with {string} writes {string} and reports {string}',
-  (trial: string, output: string, result: string) => {
+  /^the Spec reservation command with "(.+)" writes "(.*)" and reports "(.+)", and (GitHub|nothing) starts its job again$/,
+  (trial: string, output: string, result: string, who: string) => {
     const root = mkdtempSync(join(tmpdir(), 'spec-check-'));
     try {
       const path = join(root, 'output');
@@ -177,7 +181,7 @@ Then(
         },
       );
       assert.equal(cli.status, result === 'success' ? 0 : 1, cli.stderr);
-      assert.equal(cli.stdout, '');
+      assert.equal(cli.stdout, who === 'GitHub' ? '::notice title=No answer::GITHUB\n' : '');
       assert.equal(cli.stderr, result === 'success' ? '' : result + '\n');
       assert.equal(readFileSync(path, 'utf8'), output ? output + '\n' : '');
     } finally {

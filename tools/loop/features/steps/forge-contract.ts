@@ -2,12 +2,13 @@
 // GitHub on the loopback gives the same answers; what only the API can do (a status, a body, a page, a rename, a cut
 // list) is refused or read by name.
 import assert from 'node:assert/strict';
+import { isUnanswered } from '@architect-os/contracts';
 import type { ForgeReader, LoopDecision } from '../../src/domain/ports.js';
-import { GitHubForge, GitHubPublisher } from '../../src/infrastructure/github-forge.js';
+import { GitHubForge, GitHubPublisher, type GitHubAccess } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge, InMemoryPublisher } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { BRANCH, documentPath, MANY, REPOSITORY, Story } from './story.js';
-import { Given, Then, When, type LoopWorld } from './support.js';
+import { Given, saysNothingHere, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
   story: Story;
@@ -25,8 +26,16 @@ async function github(world: LoopWorld): Promise<GitHubServer> {
   return found.github;
 }
 
-const reader = (server: GitHubServer): GitHubForge =>
-  new GitHubForge({ api: server.api, repository: REPOSITORY, token: server.token });
+/** The message of a refusal, and whether it is marked as no answer. */
+const refusalOf = (error: Error): string => error.message + (isUnanswered(error) ? ', unanswered' : '');
+
+const accessOf = ({ api, token }: Pick<GitHubServer, 'api' | 'token'>): GitHubAccess => ({
+  api,
+  repository: REPOSITORY,
+  token,
+  saysNothing: saysNothingHere,
+});
+const reader = (server: GitHubServer): GitHubForge => new GitHubForge(accessOf(server));
 
 Given(
   'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and lists the API cuts',
@@ -327,14 +336,14 @@ When('the forge reads the pull requests into the step branch through the API of 
   await reader(await github(this))
     .pullsInto(BRANCH)
     .then((pulls) => (scene(this).answer = pulls))
-    .catch((error: Error) => (scene(this).refusal = error.message));
+    .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 When('the forge reads the changes of the step branch through the API of GitHub', async function () {
   await reader(await github(this))
     .activity(BRANCH)
     .then((changes) => (scene(this).answer = changes))
-    .catch((error: Error) => (scene(this).refusal = error.message));
+    .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 Then('it reads {int} changes of the step branch, as in memory', async function (count: number) {
@@ -355,7 +364,7 @@ When('the forge reads the head of the step branch through the API of GitHub', as
   await reader(await github(this))
     .commit(told.refs[BRANCH]!)
     .then((commit) => (scene(this).answer = commit))
-    .catch((error: Error) => (scene(this).refusal = error.message));
+    .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 When(
@@ -364,14 +373,14 @@ When(
     await reader(await github(this))
       .mergedBy(number)
       .then((account) => (scene(this).answer = account))
-      .catch((error: Error) => (scene(this).refusal = error.message));
+      .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
   },
 );
 
 When('the forge reads a branch through an API that does not answer', async function () {
   const closed = await github(this);
-  const forge = new GitHubForge({ api: 'http://127.0.0.1:1', repository: REPOSITORY, token: closed.token });
-  await forge.branchHead(BRANCH).catch((error: Error) => (scene(this).refusal = error.message));
+  const forge = new GitHubForge(accessOf({ api: 'http://127.0.0.1:1', token: closed.token }));
+  await forge.branchHead(BRANCH).catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 Then('it reads {int} pull requests, as in memory', async function (count: number) {
@@ -410,10 +419,7 @@ When(
   async function (written: string) {
     const server = await github(this);
     const decision = JSON.parse(written) as LoopDecision;
-    await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token }).publish(
-      'a'.repeat(40),
-      decision,
-    );
+    await new GitHubPublisher(accessOf(server)).publish('a'.repeat(40), decision);
     const memory = new InMemoryPublisher();
     await memory.publish('a'.repeat(40), decision);
     assert.deepEqual(memory.published, [{ head: 'a'.repeat(40), decision }]);
@@ -439,9 +445,9 @@ Then(
 When('the API refuses the check with the status {int}', async function (status: number) {
   const server = await github(this);
   server.faults.set(`/repos/${REPOSITORY}/check-runs`, { status, body: '{}' });
-  await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token })
+  await new GitHubPublisher(accessOf(server))
     .publish('a'.repeat(40), { stage: 'spec', since: 'a'.repeat(40) })
-    .catch((error: Error) => (scene(this).refusal = error.message));
+    .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 Given('the API reports a change of another branch alongside the requested one', async function () {
@@ -466,9 +472,9 @@ Then('only the requested activity is returned', function () {
 When('the API acknowledges a check without its identifier', async function () {
   const server = await github(this);
   server.faults.set(`/repos/${REPOSITORY}/check-runs`, { status: 201, body: '{}' });
-  await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token })
+  await new GitHubPublisher(accessOf(server))
     .publish('a'.repeat(40), { refusal: 'LOOP_HEAD_SUPERSEDED' })
-    .catch((error: Error) => (scene(this).refusal = error.message));
+    .catch((error: Error) => (scene(this).refusal = refusalOf(error)));
 });
 
 Given('the API omits the changed files of the head', async function () {

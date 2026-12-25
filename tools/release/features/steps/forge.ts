@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { DataTable } from '@cucumber/cucumber';
 import type { Change, Environment, Reason } from '../../src/domain/channel.js';
 import type { Forge } from '../../src/domain/ports.js';
-import { ReleaseRefusal } from '../../src/domain/version.js';
+import { LostAnswer, ReleaseRefusal } from '../../src/domain/version.js';
 import { GithubForge } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge, type HeldForge } from '../../src/infrastructure/in-memory-forge.js';
 import { FakeGithub, type Broken } from './fake-github.js';
@@ -188,10 +188,25 @@ const releases = (...held: object[]) =>
       })),
     ),
   );
+const refused = (
+  status: number,
+  headers: Record<string, string> = {},
+  body: ConstructorParameters<typeof Response>[0] = '{}',
+) => new Response(body, { status, headers });
 const FAULTS: Record<string, Broken> = {
   'that is down': () => Promise.reject(new TypeError('a text with a host in it')),
   'that answers 500': () => new Response('{}', { status: 500 }),
   'that answers 404': () => new Response('{}', { status: 404 }),
+  'that answers 404 and to ask later': () => refused(404, { 'retry-after': '60' }),
+  'that answers 408': () => refused(408),
+  'that answers 429': () => refused(429),
+  'that answers 403 and to ask later': () => refused(403, { 'retry-after': '60' }),
+  'that answers 403 with no call left': () => refused(403, { 'x-ratelimit-remaining': '0' }),
+  'that answers 403 with calls left': () => refused(403, { 'x-ratelimit-remaining': '10' }),
+  'that answers 403 for its limit': () =>
+    refused(403, {}, '{"message":"You have exceeded a secondary rate limit."}'),
+  'that cuts what it refuses': () =>
+    refused(404, {}, new ReadableStream({ start: (body) => body.error(new Error('cut')) })),
   'that answers a text': () => new Response('<html>'),
   'whose releases have no assets': () => releases({ assets: undefined }),
   'whose releases are a draft and another product': () =>
@@ -243,6 +258,9 @@ const QUESTIONS: Record<string, (forge: Forge) => Promise<unknown>> = {
 };
 Then('it refuses to give its {string}: {string}', async function (question: string, message: string) {
   await assert.rejects(QUESTIONS[question]!(sceneOf(this).forge), { constructor: ReleaseRefusal, message });
+});
+Then('it gets no answer for its {string}: {string}', async function (question: string, message: string) {
+  await assert.rejects(QUESTIONS[question]!(sceneOf(this).forge), { constructor: LostAnswer, message });
 });
 Then('its {string} are {}', async function (question: string, expected: string) {
   assert.deepEqual(await QUESTIONS[question]!(sceneOf(this).forge), JSON.parse(expected));

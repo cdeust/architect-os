@@ -72,6 +72,10 @@
       "types": "./dist/src/proved-decisions.d.ts",
       "default": "./src/proved-decisions.ts"
     },
+    "./github-answer": {
+      "types": "./dist/src/github-answer.d.ts",
+      "default": "./src/github-answer.ts"
+    },
     "./measure": {
       "types": "./dist/src/measure.d.ts",
       "default": "./src/measure.ts"

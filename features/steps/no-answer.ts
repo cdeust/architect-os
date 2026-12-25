@@ -12,14 +12,15 @@ import {
   BROKE,
   FOR_NOW,
   type Given as Answer,
+  SILENCE,
   isSilent,
 } from '../../tools/workflow-programs/src/domain/answer.js';
+import * as shared from '../../packages/contracts/src/github-answer.js';
 
 /**
  * What a program says when GitHub gives it no answer, and what its job, started again, does not do twice
  * (docs/design/journal/445.md). The words are those of .github/claude/silence.py, asked here as the programs ask them.
  */
-const SILENCE = '::notice title=No answer::GITHUB';
 const SCRIPT = [
   'import json, runpy, sys',
   `silence = runpy.run_path(${JSON.stringify(join(ROOT, '.github/claude/silence.py'))})`,
@@ -86,12 +87,29 @@ Then('a program that asks GitHub and {} takes it for {}', function (what: string
   const ran = spawnSync('python3', operands, { encoding: 'utf8' });
   assert.deepEqual([ran.stderr, ran.stdout], ['', `${taken}\n`]);
 });
+Then(
+  'a script that asks through silence.py and {} ends with {int}, reads {string} and says {string}',
+  function (what: string, code: number, read: string, says: string) {
+    const shells: Record<string, string> = {
+      'is answered': "printf 'one\\377\\n'; echo aside >&2",
+      'is told HTTP 502 as gh exits 4': "echo half; printf '::error::a\\n\\377 HTTP 502\\n' >&2; exit 4",
+      'is told HTTP 404 as gh exits 1': 'echo half; echo HTTP 404 >&2; exit 1',
+    };
+    const operands = ['-I', '-B', join(ROOT, '.github/claude/silence.py'), 'sh', '-c', shells[what]!];
+    const ran = spawnSync('python3', operands, { encoding: 'latin1' });
+    const written = Buffer.from(ran.stderr, 'latin1').toString('utf8');
+    assert.deepEqual(
+      [ran.status, ran.stdout, written.split('\n').filter(Boolean).join(' | ')],
+      [code, read === '' ? '' : `${read}\u00ff\n`, says],
+    );
+  },
+);
 Then('a message without a status, of which nothing is known, is a silence', function () {
   assert.deepEqual(asked('[is_silent(None, "x"), is_silent(None, "x", said=True)]'), [true, false]);
 });
 Then('the merge chain reads the same words and the same statuses as the other programs', function () {
   assert.deepEqual(asked('[FOR_NOW.pattern, FOR_NOW.flags & 2, BROKE]'), [FOR_NOW.source, 2, BROKE]);
-  assert.equal(FOR_NOW.flags, 'i');
+  assert.deepEqual([FOR_NOW.flags, shared.FOR_NOW], ['i', FOR_NOW]);
   const messages = [
     'Not Found',
     'Base branch was modified. Review and try the merge again.',
@@ -110,10 +128,16 @@ Then('the merge chain reads the same words and the same statuses as the other pr
     answers.map((answer) => isSilent(answer, decide)),
     ofPython,
   );
+  assert.deepEqual(
+    answers.map(({ status, message, limited = false }) =>
+      status === undefined ? null : shared.isSilent(decide, { status, message, limited }),
+    ),
+    (ofPython as boolean[]).map((silent, rank) => (answers[rank]!.status === undefined ? null : silent)),
+  );
 });
 Then('the line that starts a job again is the one that the retry reads', function () {
-  assert.equal(asked('SILENCE'), SILENCE);
-  const retry = join(ROOT, 'scripts/ci_job_retry.py');
+  assert.deepEqual([asked('SILENCE'), shared.SILENCE], [SILENCE, SILENCE]);
+  const retry = join(ROOT, 'scripts/ci_job_end.py');
   const read = `__import__("runpy").run_path(${JSON.stringify(retry)})["UNREACHED"]`;
   const pairs = asked(read) as [string, string][];
   assert.ok(pairs.some(([title, word]) => `::notice title=${title}::${word}` === SILENCE));
@@ -323,6 +347,12 @@ Then(
   /^the bot, asked on (?:a|an) (pull request|issue), leaves the same when it gets no answer about (the branch|the commit|a comment|the last comment), which GitHub (did all the same|did not do)$/,
   function (where: string, what: string, did: string) {
     replayed(where, 'loses', what, did === 'did all the same' ? 'done' : 'not done');
+  },
+);
+Then(
+  /^the bot, asked on (?:a|an) (pull request|issue), ends (?:what it began|there) when main (.+)$/,
+  function (where: string, what: string) {
+    replayed(where, 'main', what);
   },
 );
 Then(

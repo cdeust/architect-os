@@ -118,21 +118,36 @@ Feature: What GitHub keeps of the versions and of the environments, through one 
 
     Examples:
       | fault                              | question         | refusal                        |
-      | that is down                       | versions         | FORGE_UNREACHABLE              |
-      | that is down                       | latest for users | FORGE_UNREACHABLE              |
-      | that answers 500                   | versions         | FORGE_REFUSED: status 500      |
-      | that answers 500                   | latest           | FORGE_REFUSED: status 500      |
-      | that answers 500                   | record           | FORGE_REFUSED: status 500      |
       | that answers 404                   | records          | FORGE_REFUSED: status 404      |
       | that answers 404                   | gate             | FORGE_REFUSED: status 404      |
       | that answers 404                   | holds            | FORGE_REFUSED: status 404      |
       | that answers 404                   | approvals        | FORGE_REFUSED: status 404      |
-      | that answers a text                | records          | FORGE_UNREAD: not JSON         |
-      | that answers a text                | record           | FORGE_UNREAD: not JSON         |
+      | that answers 404 and to ask later  | records          | FORGE_REFUSED: status 404      |
+      | that answers 403 with calls left   | versions         | FORGE_REFUSED: status 403      |
       | whose releases have no assets      | versions         | FORGE_UNREAD: unexpected shape |
       | whose records name no version      | records          | FORGE_UNREAD: unexpected shape |
       | whose records have another reason  | records          | FORGE_UNREAD: unexpected shape |
       | whose production has a rule without a type | approvers | FORGE_UNREAD: unexpected shape |
+
+  Scenario Outline: a call that said nothing of what was asked is no refusal: a GitHub <fault>
+    Given the forge of a GitHub <fault>
+    Then it gets no answer for its "<question>": "<said>"
+
+    Examples:
+      | fault                             | question         | said                      |
+      | that is down                      | versions         | FORGE_UNREACHABLE         |
+      | that is down                      | latest for users | FORGE_UNREACHABLE         |
+      | that answers 500                  | versions         | FORGE_REFUSED: status 500 |
+      | that answers 500                  | latest           | FORGE_REFUSED: status 500 |
+      | that answers 500                  | record           | FORGE_REFUSED: status 500 |
+      | that answers 408                  | gate             | FORGE_REFUSED: status 408 |
+      | that answers 429                  | gate             | FORGE_REFUSED: status 429 |
+      | that answers 403 and to ask later | versions         | FORGE_REFUSED: status 403 |
+      | that answers 403 with no call left | versions        | FORGE_REFUSED: status 403 |
+      | that answers 403 for its limit    | versions         | FORGE_REFUSED: status 403 |
+      | that cuts what it refuses         | versions         | FORGE_REFUSED: status 404 |
+      | that answers a text               | records          | FORGE_UNREAD: not JSON    |
+      | that answers a text               | record           | FORGE_UNREAD: not JSON    |
 
   Scenario Outline: what GitHub holds that is not ours to read is left aside: a GitHub <fault>
     Given the forge of a GitHub <fault>
@@ -149,4 +164,4 @@ Feature: What GitHub keeps of the versions and of the environments, through one 
 
   Scenario: a call that hangs ends
     Given the github forge, 20 ms from a GitHub that never answers
-    Then it refuses to give its "versions": "FORGE_UNREACHABLE"
+    Then it gets no answer for its "versions": "FORGE_UNREACHABLE"

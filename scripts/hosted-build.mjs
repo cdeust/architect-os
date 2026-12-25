@@ -6,6 +6,7 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadPlanForm } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
@@ -65,7 +66,7 @@ function buildContext() {
     define_grounding_sha256:
       env.DEFINE_GROUNDING_SHA256 === 'legacy' ? undefined : env.DEFINE_GROUNDING_SHA256,
     temp: realpathSync(env.RUNNER_TEMP),
-    access: { repository, api, token: env.GITHUB_TOKEN },
+    access: { repository, api, token: env.GITHUB_TOKEN, saysNothing },
     expected: {
       step: env.STEP,
       execution_sha: env.EXECUTION_SHA,

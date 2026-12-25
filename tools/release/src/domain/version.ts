@@ -21,6 +21,9 @@ export class ReleaseRefusal extends Error {
   }
 }
 
+/** GitHub said nothing of what was asked: the same call may be answered later, and the job starts again. */
+export class LostAnswer extends ReleaseRefusal {}
+
 /** The files of a version: an archive for each system, and its checksum. */
 export const filesOf = (commit: string): string[] =>
   TARGETS.map((target) => `architect-os-preview-${commit}-${target}.tar.gz`).flatMap((archive) => [

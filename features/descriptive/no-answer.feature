@@ -54,6 +54,15 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
       | is told HTTP 404 as gh exits 4 | refusal CalledProcessError      |
       | hears nothing until its limit  | silence sh was silent None True |
 
+  Scenario Outline: a script that asks through the same program, and <what>, reads what the shell would have read
+    Then a script that asks through silence.py and <what> ends with <code>, reads "<read>" and says "<says>"
+
+    Examples:
+      | what                           | code | read | says                                                                           |
+      | is answered                    | 0    | one  | sh said: aside                                                                 |
+      | is told HTTP 502 as gh exits 4 | 4    |      | sh said: ::error::a \| sh said: � HTTP 502 \| ::notice title=No answer::GITHUB |
+      | is told HTTP 404 as gh exits 1 | 1    |      | sh said: HTTP 404                                                              |
+
   Scenario: a message is taken for one of GitHub only when it is known to be
     Then a message without a status, of which nothing is known, is a silence
 
@@ -132,6 +141,24 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
       | Resource not accessible by integration                                                               |
       | Process completed with exit code 1.                                                                  |
 
+  # These scripts of the hosted loop only ask: nothing is paid when they start again.
+  Scenario Outline: a job of the hosted loop that only asks, and is answered with <what>
+    Then the script <script>, whose question GitHub answers with <what>, says "<refusal>" and its job <then>
+
+    Examples:
+      | script                   | what                                         | refusal                | then               |
+      | hosted-grounding.mjs     | 502                                          | SPEC_GROUNDING_INVALID | starts again       |
+      | hosted-grounding.mjs     | nothing                                      | SPEC_GROUNDING_INVALID | starts again       |
+      | hosted-grounding.mjs     | 404 Not Found                                | SPEC_GROUNDING_INVALID | waits for a person |
+      | check-build-artifact.mjs | 502                                          | BUILD_ARTIFACT_REFUSED | starts again       |
+      | check-build-artifact.mjs | nothing                                      | BUILD_ARTIFACT_REFUSED | starts again       |
+      | check-build-artifact.mjs | a page                                       | BUILD_ARTIFACT_REFUSED | starts again       |
+      | check-build-artifact.mjs | 403 You have exceeded a secondary rate limit | BUILD_ARTIFACT_REFUSED | starts again       |
+      | check-build-artifact.mjs | 403 Resource not accessible by integration   | BUILD_ARTIFACT_REFUSED | waits for a person |
+      | provision-spec.mjs       | 503                                          | SPEC_PROVISION_FAILED  | starts again       |
+      | provision-spec.mjs       | nothing                                      | SPEC_PROVISION_FAILED  | starts again       |
+      | provision-spec.mjs       | 404 Not Found                                | SPEC_PROVISION_FAILED  | waits for a person |
+
   Scenario: the retry reads the line that the programs write
     Then the line that starts a job again is the one that the retry reads
 
@@ -179,6 +206,17 @@ Feature: a program that GitHub leaves without an answer says so, its job starts 
       | a pull request | the commit       | did not do       |
       | a pull request | a comment        | did not do       |
       | a pull request | the last comment | did all the same |
+
+  # Others are merged while the job waits for its next attempt: what it wrote stands on the commit of its run.
+  Scenario Outline: the bot whose commit is there on <where>, and main <moves> before the next attempt, <ends>
+    Then the bot, asked on <where>, ends <ends> when main <moves>
+
+    Examples:
+      | where          | moves                               | ends          |
+      | an issue       | has another commit                  | what it began |
+      | a pull request | has another commit                  | what it began |
+      | an issue       | no longer has the commit of the run | there         |
+      | a pull request | no longer has the commit of the run | there         |
 
   Scenario Outline: the bot takes no commit for its own on <where>: <what>
     Then the bot, asked on <where> and started again, writes nothing when it finds there <what>

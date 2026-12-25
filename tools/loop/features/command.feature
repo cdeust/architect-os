@@ -204,12 +204,13 @@ Feature: the job decides the stage of a push and publishes it
     Then the command exits 2 and writes "architect-os loop: LOOP_EVENT_REFUSED: not a run of a workflow"
     And the forge was not read
 
-  # expected because: journal §336, a forge that fails is no decision: nothing is published and the run fails
+  # expected because: journal §336, a forge that fails is no decision: nothing is published and the run fails; journal
+  # §445, the line for which its job starts again is written
   Scenario: a forge that fails is refused by name, nothing published
     Given the step branch holds the intent an operator merged, and the push of its merge completed the entry
     And the API fails every read of a pull request
     When the job runs the command
-    Then the command exits 3 and writes "architect-os loop: LOOP_FORGE_UNREADABLE: GET /pulls/1 502"
+    Then the command exits 3 for want of an answer, and writes "architect-os loop: LOOP_FORGE_UNREADABLE: GET /pulls/1 502"
     And the job exports no stage or commit
 
   # expected because: journal §336, an error that is not a refusal of the forge is reported by its code alone: its

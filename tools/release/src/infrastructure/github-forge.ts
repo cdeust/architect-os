@@ -1,10 +1,11 @@
 // The real `Forge` adapter (journal, §422): the releases, the deployments and the environments of this repository, with
 // the token of the job. An answer it cannot read whole is a refusal by name, never a shorter list: a record that is
 // missed would send users to the wrong version.
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { z } from 'zod';
 import { REASONS, type Change, type Environment } from '../domain/channel.js';
 import type { Forge } from '../domain/ports.js';
-import { isTag, ReleaseRefusal, type Version } from '../domain/version.js';
+import { isTag, LostAnswer, ReleaseRefusal, type Version } from '../domain/version.js';
 
 const REPOSITORY = 'cdeust/architect-os';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
@@ -161,16 +162,16 @@ export class GithubForge implements Forge {
       },
       body: JSON.stringify(sent),
     });
-    if (!answer.ok && answer.status !== none)
-      throw new ReleaseRefusal('FORGE_REFUSED', `status ${answer.status}`);
-    return answer;
+    if (answer.ok || answer.status === none) return answer;
+    const Stopped = (await saysNothing(answer)) ? LostAnswer : ReleaseRefusal;
+    throw new Stopped('FORGE_REFUSED', `status ${answer.status}`);
   }
 
   private async send(url: string, init: RequestInit): Promise<Response> {
     try {
       return await this.fetchFn(url, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
     } catch {
-      throw new ReleaseRefusal('FORGE_UNREACHABLE');
+      throw new LostAnswer('FORGE_UNREACHABLE');
     }
   }
 }
@@ -181,7 +182,7 @@ async function body(answer: Response): Promise<unknown> {
   try {
     return await answer.json();
   } catch {
-    throw new ReleaseRefusal('FORGE_UNREAD', 'not JSON');
+    throw new LostAnswer('FORGE_UNREAD', 'not JSON');
   }
 }
 

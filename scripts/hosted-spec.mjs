@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
 import { loadPlanForm } from '@architect-os/sandbox';
+import { saysNothing } from '@architect-os/sandbox/github-answer';
 import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
 import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
@@ -98,6 +99,7 @@ async function generate(env) {
     api: 'https://api.github.com',
     repository: 'cdeust/architect-os',
     token: env.GITHUB_TOKEN,
+    saysNothing,
   });
   // An interrupted publication may already have pushed the proposed bytes without opening the PR.
   if (await forge.branchHead(stage + '/' + step + '/' + execution_sha)) throw Error('SPEC_PROPOSAL_EXISTS');

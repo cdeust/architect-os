@@ -7,11 +7,18 @@ Feature: A hosted Define starts only for a new proposal
 
     Examples:
       | response        |
-      | unavailable     |
-      | redirect        |
       | wrong digest    |
       | oversized       |
       | truncated       |
+
+  # Journal 445: no byte of the producer came, and nothing was paid.
+  Scenario Outline: A producer that GitHub does not give is asked for again: <response>
+    Then the hosted producer finds "<response>", writes no bundle and its job starts again
+
+    Examples:
+      | response    |
+      | unavailable |
+      | redirect    |
 
   Scenario: The pinned files replace an earlier installation whole, and one that holds them asks for nothing
     Given a Spec installation of another pin, which holds "mcp-server/index.js" and "earlier.js"
