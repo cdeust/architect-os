@@ -115,7 +115,7 @@ function policyContent(prepared: PreparedPlan): Said[] {
     ...(policy.reviews.length === 0
       ? []
       : [
-          say`A review reads the worktree, the change and what the checks printed, and it can change, compile and run a copy of the worktree, with no network. No review can find that a criterion is met when only a person, the network or another machine can show it: the change is then refused.`,
+          say`A review reads the worktree, the change and what the checks printed, and it can change, compile and run a copy of the worktree, with no network. No review can find that a criterion is met when only a person, the network, a database, a sandbox or another machine can show it: the change is then refused.`,
           say``,
         ]),
     say`At most ${policy.parallel} sessions of the same kind run at the same time.`,

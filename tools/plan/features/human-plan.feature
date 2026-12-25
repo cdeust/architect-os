@@ -248,7 +248,7 @@ Feature: Human-readable Plan summary and interactive approval
     Examples:
       | fixture                                                                              | brief                                                            | approval                                                         | document                                                         |
       | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | e67ba7c4d8a15dae9d73ed0f10e588e5b002b022f8a1d9425127a5b4fdf01af8 | ac38c5c8cfc6a8e3ac553b9a385dbe9c48199bd493619e32299c0e18b83bd0a1 |
-      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | f517f2dd77cf10d9de7ecce56168a1f0900526d07eff4984c579a1bedbbb0f7b | e5fc3eb56ad8e300e40618d5cec8aedb86deb433a2ccb897b00f95b5691c0043 |
+      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | f517f2dd77cf10d9de7ecce56168a1f0900526d07eff4984c579a1bedbbb0f7b | 875350fed9dbea4026c5b04070596ae3126c2905bd0c3d9960c1db86e71ede4c |
 
   Scenario Outline: an approval of a Plan is refused once a file or a risk it names changes
     Given a delivery Plan fixture whose "reviewed plan" names files and risks
