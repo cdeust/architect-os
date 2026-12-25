@@ -41,9 +41,11 @@ export default withReport({}, 'reports/cucumber.ndjson');
 // A scope by path, not a filter: tools/test-gate/gate.json scopes the static count of the job identically.
 export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'reports/cucumber.ndjson');
 
-// The mutation profile is used only by Stryker (stryker.config.mjs: cucumber.profile). It is a scope by area, and the
+// The mutation profile is the part of the suite that judges a mutant: the gate lists its scenarios for the first run and
+// for each mutant (tools/test-gate/src/infrastructure/gate-plan.ts), and a run of Stryker by hand plays it whole
+// (stryker.config.mjs: cucumber.profile). It is a scope by area, and the
 // two areas features/repository and features/arch are outside it as wholes. This comment is the one place that says
-// why; every other file points here. Stryker runs the tests in a sandbox copy (.stryker-tmp/sandbox-*) of instrumented,
+// why; every other file points here. The first run plays the scenarios in a copy of the tree with instrumented,
 // unformatted sources. A feature that executes no production line in process can kill no mutant.
 // - features/repository: two scenarios, each run in a child process (features/steps/repository.ts). The format check
 //   (`prettier --check .`) fails on the copy by design: the instrumented sources are unformatted. The typecheck
@@ -87,8 +89,9 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // features/descriptive/cucumber-profiles.feature checks that no area is forgotten.
 export const mutation = withReport({ paths: mutationPaths }, 'reports/mutation/cucumber.ndjson');
 
-// The replay profile is used only by `test-gate replay` (tools/test-gate/src/infrastructure/replay.ts), which names the
-// scenarios of one mutant as `<feature>:<line>` and its own `--format message:<file>`. Cucumber adds the paths and
+// The replay profile is the one of every run whose scenarios the gate names itself, as `<feature>:<line>`: the first run
+// (stryker.config.mjs) and those of one mutant (tools/test-gate/src/infrastructure/replay.ts), which has its own
+// `--format message:<file>`. Cucumber adds the paths and
 // formats of the command line to those of the profile (lib/configuration/merge_configurations.js: ADDITIVE_ARRAYS), so
 // this profile has none: with the default ones, a replay would run the whole suite and overwrite reports/cucumber.ndjson.
 export const replay = { import: config.import, retry: 0, strict: true };

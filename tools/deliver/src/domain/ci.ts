@@ -1,25 +1,26 @@
 // What a run of the workflow says of the required jobs.
-import type { CiRequirement, JobDependency } from './target.js';
+import type { CiRequirement, PlannedFamily } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
 export type CiState = 'missing' | 'waiting' | 'green' | 'no-runner' | 'failed';
 
 /**
- * GitHub returns one job per lane and suffix. Check the complete names: a suffix may
- * end in another suffix, and a suffix may start with a digit of the lane number.
+ * GitHub returns one job per number and suffix. Check the complete names: a suffix may
+ * end in another suffix, and a suffix may start with a digit of the number.
  */
-function plannedProducers(
-  jobs: readonly CiJob[],
-  family: JobDependency['plannedProducers'],
-): string[] | undefined {
-  if (family === undefined) return [];
-  const names = jobs.map(({ name }) => name).filter((name) => name.startsWith(family.prefix));
-  const count = names.length / family.suffixes.length;
+function membersOf(jobs: readonly CiJob[], { prefix, suffixes }: PlannedFamily): string[] | undefined {
+  const names = jobs
+    // A matrix that did not start is one skipped job, whose name keeps the expression of its number
+    // (run 50981678242 of this repository): it is no job of the family.
+    .filter(({ name, conclusion }) => !(conclusion === 'skipped' && name.startsWith(prefix + '${{')))
+    .map(({ name }) => name)
+    .filter((name) => name.startsWith(prefix));
+  const count = names.length / suffixes.length;
   if (!Number.isInteger(count)) return undefined;
   const unmatched = new Set(names);
-  for (let lane = 1; lane <= count; lane++) {
-    for (const suffix of family.suffixes) {
-      if (!unmatched.delete(family.prefix + lane + suffix)) return undefined;
+  for (let number = 1; number <= count; number++) {
+    for (const suffix of suffixes) {
+      if (!unmatched.delete(prefix + number + suffix)) return undefined;
     }
   }
   return names;
@@ -43,11 +44,14 @@ export function ciState(
     if (job === undefined) return 'failed';
     const group = Object.hasOwn(dependencies, name) ? dependencies[name] : undefined;
     if (group !== undefined) {
-      const planned = plannedProducers(run.jobs, group.plannedProducers);
-      if (planned === undefined) return 'failed';
-      // A green aggregate judged at least the lane of the canary: a run that shows none is not the gate.
-      if (group.plannedProducers !== undefined && planned.length === 0 && job.conclusion === 'success')
-        return 'failed';
+      const planned: string[] = [];
+      for (const family of group.plannedProducers ?? []) {
+        const members = membersOf(run.jobs, family);
+        if (members === undefined) return 'failed';
+        // A green aggregate judged a job of each family: a run that shows none is not the gate.
+        if (members.length === 0 && job.conclusion === 'success') return 'failed';
+        planned.push(...members);
+      }
       let producerDidNotSucceed = false;
       for (const producer of [...group.producers, ...planned]) {
         const upstream = uniqueJob(producer);

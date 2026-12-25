@@ -76,16 +76,20 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a","a"]}}      |
         | {"gate-linux":{"admissionStep":"Check","producers":[]}}             |
         | {"gate-linux":{"admissionStep":"","producers":["a"]}}               |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"","suffixes":["x"]}}}          |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[]}}}           |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]}}}    |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["a","b","c","d","e"]}}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[""]}}}         |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-"}}}                         |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"suffixes":["x"]}}}                      |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"],"extra":1}}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}}      |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"gate-","suffixes":["x"]}}}     |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"","suffixes":["x"]}]}}          |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[]}]}}           |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x","x"]}]}}    |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["a","b","c","d","e"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[]}}                                     |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}}       |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[1]}]}}       |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"],"mayBeEmpty":true}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]},{"prefix":"p-q-","suffixes":["x"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-"}]}}                         |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"suffixes":["x"]}]}}                      |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"],"extra":1}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}}      |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"gate-","suffixes":["x"]}]}}     |
 
     Scenario Outline: a dependency conflict identifies its specific cause
       Given a delivery target of the base form
@@ -97,11 +101,11 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | value | reason |
         | {"gate-linux":{"admissionStep":"Check","producers":["a","a"]}} | the producers are all different |
         | {"gate-linux":{"admissionStep":"Check","producers":["a","gate-macos"]},"gate-macos":{"admissionStep":"Check","producers":["b"]}} | an aggregate must be required and its producers must be leaf jobs |
-        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"gate-m","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]}}} | the suffixes are all different |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}},"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]}} | planned family prefixes must be disjoint from other families and fixed jobs |
-        | {"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]},"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"gate-m","suffixes":["x"]}]}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x","x"]}]}} | the suffixes are all different |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]},"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]},"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]}} | planned family prefixes must be disjoint from other families and fixed jobs |
 
     Scenario Outline: two planned namespaces may share letters but may never own the same job
       Given a delivery target of the base form
@@ -129,14 +133,14 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
 
     Scenario: two families cannot claim the same fully formed lane name in different aggregates
       Given a delivery target of the base form
-      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}}}'
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":[{"prefix":"lane-","suffixes":[":m"]}]},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":[{"prefix":"lane-","suffixes":[":m"]}]}}'
       When the delivery target is parsed
       Then the delivery target is refused with a reason holding "planned family prefixes must be disjoint from other families and fixed jobs"
 
     Scenario: overlapping families separated by an unrelated aggregate still conflict
       Given a delivery target of the base form
       And the delivery target field "requires.ci.jobs" is set to '["gate-linux","docs","gate-macos"]'
-      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}},"docs":{"admissionStep":"Check","producers":["spelling"],"plannedProducers":{"prefix":"spell-","suffixes":[":s"]}},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-fast-","suffixes":[":r"]}}}'
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":[{"prefix":"lane-","suffixes":[":m"]}]},"docs":{"admissionStep":"Check","producers":["spelling"],"plannedProducers":[{"prefix":"spell-","suffixes":[":s"]}]},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":[{"prefix":"lane-fast-","suffixes":[":r"]}]}}'
       When the delivery target is parsed
       Then the delivery target is refused with a reason holding "planned family prefixes must be disjoint from other families and fixed jobs"
 
@@ -150,7 +154,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Examples:
         | groups                                                                                             | reason                         |
         | {"0":{"producers":["job","job"],"admissionStep":"Check"}}                                          | the producers are all different |
-        | {"0":{"producers":["job"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]},"admissionStep":"Check"}} | the suffixes are all different  |
+        | {"0":{"producers":["job"],"plannedProducers":[{"prefix":"p-","suffixes":["x","x"]}],"admissionStep":"Check"}} | the suffixes are all different  |
 
     Scenario Outline: dependency records round-trip every declared job label as data
       Given a delivery target of the base form
@@ -187,10 +191,12 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
 
       Examples:
         | value |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["a","b","c","d"]}}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a-p-"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}},"gate-macos":{"admissionStep":"Check","producers":["pre-lane-check"]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["a","b","c","d"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a-p-"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[""]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]},{"prefix":"q-","suffixes":["x"]}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]},"gate-macos":{"admissionStep":"Check","producers":["pre-lane-check"]}} |
 
   Rule: a copy at the edge of a rule is accepted
 

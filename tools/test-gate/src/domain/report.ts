@@ -9,7 +9,7 @@ const RULES: readonly (readonly [RuleNumber, string])[] = [
   [4, 'Règle 4, exécutés = base + ajoutés − supprimés'],
   [5, 'Règle 5, mutation'],
   [6, 'Règle 6, dette de mutation'],
-  [7, "Règle 7, contrôle de l'outil de mutation (canari, rejeu des verdicts)"],
+  [7, 'Règle 7, contrôle du jugement des mutants (canari)'],
   [8, 'Règle 8, fichiers scellés'],
 ];
 

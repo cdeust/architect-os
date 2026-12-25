@@ -4,6 +4,7 @@ properties of each program have to guarantee.
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: launch_account/proofs/Properties.antt
+Refused: mutant_finding/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: review_request/proofs/Properties.antt
@@ -52,6 +53,24 @@ Refused: scan_rhythm/proofs/Properties.antt
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
  }
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -17,6 +17,4 @@
+ finding it =
+-    cond it.selected
+-      (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
+-      Unproven where
++    cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control) where
+   of_mutant : Finding
+   of_mutant =
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -99,5 +99,2 @@
+ {
+-    if !it.selected {
+-        return Finding::Unproven;
+-    }
+     if it.passes {
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
 @@ -36,3 +36,3 @@

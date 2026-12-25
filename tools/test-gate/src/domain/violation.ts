@@ -1,6 +1,6 @@
 /**
  * Rules of doc §7 as restated by brick 1a.3: 1 identity, 2 outcome, 3 executed = static, 4 count, 5 mutation, 6 debt;
- * 7 control of the mutation tool (canary and replay of its verdicts); 8 sealed files.
+ * 7 control of the judgement of the mutants (canary); 8 sealed files.
  */
 export type RuleNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 

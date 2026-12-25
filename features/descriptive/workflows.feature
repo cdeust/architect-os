@@ -48,13 +48,16 @@ Feature: GitHub workflows
     Then a copy of gate-lane.yml with "<fault>" is refused by the rules of the native lane
 
     Examples:
-      | fault                              |
-      | an input besides its lane          |
-      | a lane its caller may omit         |
-      | a lane that is not a number        |
-      | an inventory besides its producer  |
-      | a replay without its download      |
-      | a replay that waits for no producer |
+      | fault                             |
+      | one more input                    |
+      | a number its caller may omit      |
+      | a number that is a text           |
+      | its work done twice               |
+      | no download of what it works from |
+      | no time limit                     |
+      | a limit of its own                |
+      | a condition on its work           |
+      | no commit in what it leaves       |
 
   Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
     Given the committed workflow "gate-run.yml"
@@ -69,11 +72,11 @@ Feature: GitHub workflows
     Given the committed workflow "gate-push.yml"
     Then it satisfies the gate workflow rules
 
-  # An entry holds the call of gate-run.yml, as the default branch holds it (docs/design/journal/218.md: a pull request
-  # cannot change what the gate runs by editing its copy; the call of the first time, of the copy of the judged commit,
-  # is refused, and so is every other reference, repository or file), and one job per required check: a job of a called workflow reports as
-  # `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required job that is skipped
-  # counts as passed, so each of the two always runs, and is green only for the word success.
+  # An entry holds the call of gate-run.yml, of the copy of the judged commit for the one pull request that changes the
+  # commands of the gate (docs/design/journal/453.md), and one job per required check. Every other reference, repository
+  # or file is refused, that of the default branch too, which the next pull request calls again. A job of a called
+  # workflow reports as `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required
+  # job that is skipped counts as passed, so each of the two always runs, and is green only for the word success.
   Scenario Outline: a copy of <file> <kind> is rejected: "<refusal>"
     Given the committed workflow "<file>"
     Then a copy of the entry of the gate <kind> is rejected: "<refusal>"
@@ -83,7 +86,7 @@ Feature: GitHub workflows
       | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of the default branch            | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
@@ -107,7 +110,7 @@ Feature: GitHub workflows
       | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
       | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
       | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
-      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | that calls the file of the default branch            | the job gate of gate-push.yml does not call gate-run.yml                             |
       | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
 
   Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
@@ -142,7 +145,7 @@ Feature: GitHub workflows
       | that gives its caller a result written in the file                        | gate-run.yml does not give its caller the results of its two verdict jobs                               |
       | that gives its caller the result of another job                           | gate-run.yml does not give its caller the results of its two verdict jobs                               |
       | whose refusal of a dispatch reads an input                                | gate-run.yml reads an input                                                                             |
-      | without the job that signs the receipt                                    | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | without the job that signs the receipt                                    | the jobs of gate-run.yml are not the jobs of the gate and the two jobs that sign                        |
       | where a job that judges may ask for the identity token                    | the identity token of the run is named outside the permissions of the two jobs that sign                |
       | where every job may ask for the identity token                            | the permissions of gate-run.yml are not contents: read and actions: read                                |
       | whose signing job holds one more right                                    | the job sign does not hold exactly the identity token of the run and the right to record an attestation |
@@ -171,7 +174,7 @@ Feature: GitHub workflows
       | whose signing job waits an hour                                           | the job sign is not bounded to ten minutes                                                              |
       | with a step after the attestation                                         | the job sign has other steps than the writing of the receipt and its attestation                        |
       | where the programs of the judged commit are proved with the right to sign | the proof is not a call of gate-proof.yml, with no condition                                            |
-      | without the job that signs the record of a proof                          | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | without the job that signs the record of a proof                          | the jobs of gate-run.yml are not the jobs of the gate and the two jobs that sign                        |
       | that signs a record when nothing was proved                               | the record of a proof is not signed as journal 430 decided it                                           |
       | that signs a record by the script of the judged commit                    | the record of a proof is not signed as journal 430 decided it                                           |
       | that signs a record by the files of a branch                              | the record of a proof is not signed as journal 430 decided it                                           |
@@ -258,19 +261,19 @@ Feature: GitHub workflows
     Then a workflow with a checkout that keeps its credentials is rejected
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
-    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
-    two entries and from them alone; the lane and the proof, of the same commit, from those jobs and from them alone.
+    A job calls a workflow of a list closed by file: the jobs of the gate from the two entries and from them alone; the
+    lane and the proof, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
     Examples:
       | file          | called                                                     |
       | gate.yml      | ./.github/workflows/other.yml                              |
-      | gate.yml      | ./.github/workflows/gate-run.yml                           |
+      | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate.yml      | ./.github/workflows/gate-lane.yml                          |
       | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
       | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
-      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
+      | gate-push.yml | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
       | gate-run.yml  | ./.github/workflows/other.yml                              |
       | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
@@ -279,7 +282,7 @@ Feature: GitHub workflows
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-proof.yml@main  |
       | gate-push.yml | ./.github/workflows/gate-proof.yml                         |
 
-  Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
+  Scenario Outline: the divisions of <workflow> are those its own jobs derive, and its judge derives the plan again
     Given the committed workflow "<workflow>"
     Then a gate workflow that starts or judges lanes outside the plan it derives is rejected
 
@@ -407,6 +410,19 @@ Feature: GitHub workflows
       | workflow_dispatch | refs/heads/main       |       | HEAD  | red     |
       | push              | refs/heads/main       |       | HEAD  | green   |
       | pull_request      | refs/pull/7/merge     |       | HEAD  | green   |
+
+  # The commands of the gate changed when it divided its work (docs/design/journal/453.md). The file that runs is that of
+  # main, and the tree is that of the judged commit: a run started again on a commit from before has none of them.
+  Scenario Outline: a commit that <holds> the numbers of the divided gate is <outcome> at the plan job, with its reason
+    Given the committed workflow "gate-run.yml"
+    Then its plan job, in a commit that <holds> the numbers of the divided gate, ends "<outcome>" and says "<said>"
+
+    Examples:
+      | holds | outcome | said                                                                            |
+      | has   | green   |                                                                                 |
+      | lacks | red     | Merge main into the branch and push, and the gate judges the new head           |
+      | lacks | red     | This commit was made before the gate divided its work                           |
+      | lacks | red     | Starting this run again judges the same commit again                            |
 
   # What the programs of the merge chain decide on each answer of GitHub, and every wait and failure they can raise, is
   # judged by tools/workflow-programs/features; when each job runs, by verdict-check.feature (journal §407).

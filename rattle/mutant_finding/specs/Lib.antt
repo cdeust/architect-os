@@ -1,0 +1,174 @@
+-- What the gate concludes of a mutant from the runs that it made itself.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.mutant_finding.types use
+    AllAgain, Control, Detected, Everything, Finding, First, Look, Nothing, OneAlone, Others, Pair,
+    Passed, Passes, Played, Reached, Recheck, Rest, Second, Speaker, Trial, Unproven, Unread
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub look : Played → Look
+look it = cond it.selected (cond it.passes Passed (cond it.several OneAlone AllAgain)) Unread
+
+abbrev pub finding : Trial → Finding
+finding it =
+    cond it.selected
+      (cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control))
+      Unproven where
+  of_mutant : Finding
+  of_mutant =
+      cond it.failed Detected
+        (cond it.rechecked (cond it.still_sound Detected Unproven) Recheck)
+
+abbrev pub rest : Reached → Rest
+rest it = cond it.looked (cond it.passed Others Nothing) Everything
+
+abbrev pub speaker : Pair → Speaker
+speaker it =
+    cond it.detected First (cond it.passes Second (cond it.other_detected Second First))
+
+-- ---- A mutant whose scenarios are divided, in any number of parts
+
+abbrev pub is_detected : Finding → Bool
+is_detected it =
+    elim it [ Passes ↦ false | Detected ↦ true | Unproven ↦ false | Control ↦ false | Recheck ↦ false ]
+
+abbrev pub is_passing : Finding → Bool
+is_passing it =
+    elim it [ Passes ↦ true | Detected ↦ false | Unproven ↦ false | Control ↦ false | Recheck ↦ false ]
+
+abbrev pub pair_of : Finding → Finding → Pair
+pair_of one other = record {
+  detected = is_detected one;
+  passes = is_passing one;
+  other_detected = is_detected other;
+}
+
+-- What two parts say together.
+abbrev pub both : Finding → Finding → Finding
+both one other = elim (speaker (pair_of one other)) [ First ↦ one | Second ↦ other ]
+
+-- What all of them do. A mutant without a scenario passes: nothing detects it.
+abbrev pub together : List Finding → Finding
+together [] = Passes
+together (first ∷ later) = both first (together later)
+
+-- ---- The table
+
+abbrev pub look_name : Look → List ℕ
+look_name Passed = ascii "passes"
+look_name Unread = ascii "unproven"
+look_name OneAlone = ascii "one"
+look_name AllAgain = ascii "all"
+
+abbrev pub finding_name : Finding → List ℕ
+finding_name Passes = ascii "passes"
+finding_name Detected = ascii "detected"
+finding_name Unproven = ascii "unproven"
+finding_name Control = ascii "control"
+finding_name Recheck = ascii "recheck"
+
+abbrev pub rest_name : Rest → List ℕ
+rest_name Everything = ascii "all"
+rest_name Others = ascii "rest"
+rest_name Nothing = ascii "none"
+
+abbrev pub speaker_name : Speaker → List ℕ
+speaker_name First = ascii "first"
+speaker_name Second = ascii "other"
+
+abbrev pub look_cells : Played → List Bool
+look_cells it = [ it.passes, it.selected, it.several ]
+
+abbrev pub look_of : (cells : List Bool) → Played
+look_of cells = record {
+  passes = get_or cells 0 false;
+  selected = get_or cells 1 false;
+  several = get_or cells 2 false;
+}
+
+abbrev pub look_answer : (cells : List Bool) → List ℕ
+look_answer cells = look_name (look (look_of cells))
+
+abbrev pub look_section : Section
+look_section = record {
+  name = ascii "look\t";
+  title = ascii "passes\tselected\tseveral\tanswer";
+  columns = 3;
+  answer = look_answer;
+}
+
+abbrev pub finding_cells : Trial → List Bool
+finding_cells it =
+    [ it.passes, it.selected, it.failed, it.controlled, it.sound, it.rechecked, it.still_sound ]
+
+abbrev pub finding_of : (cells : List Bool) → Trial
+finding_of cells = record {
+  passes = get_or cells 0 false;
+  selected = get_or cells 1 false;
+  failed = get_or cells 2 false;
+  controlled = get_or cells 3 false;
+  sound = get_or cells 4 false;
+  rechecked = get_or cells 5 false;
+  still_sound = get_or cells 6 false;
+}
+
+abbrev pub finding_answer : (cells : List Bool) → List ℕ
+finding_answer cells = finding_name (finding (finding_of cells))
+
+abbrev pub finding_section : Section
+finding_section = record {
+  name = ascii "finding\t";
+  title = ascii "passes\tselected\tfailed\tcontrolled\tsound\trechecked\tstill_sound\tanswer";
+  columns = 7;
+  answer = finding_answer;
+}
+
+abbrev pub rest_cells : Reached → List Bool
+rest_cells it = [ it.looked, it.passed ]
+
+abbrev pub rest_of : (cells : List Bool) → Reached
+rest_of cells = record {
+  looked = get_or cells 0 false;
+  passed = get_or cells 1 false;
+}
+
+abbrev pub rest_answer : (cells : List Bool) → List ℕ
+rest_answer cells = rest_name (rest (rest_of cells))
+
+abbrev pub rest_section : Section
+rest_section = record {
+  name = ascii "rest\t";
+  title = ascii "looked\tpassed\tanswer";
+  columns = 2;
+  answer = rest_answer;
+}
+
+abbrev pub speaker_cells : Pair → List Bool
+speaker_cells it = [ it.detected, it.passes, it.other_detected ]
+
+abbrev pub speaker_of : (cells : List Bool) → Pair
+speaker_of cells = record {
+  detected = get_or cells 0 false;
+  passes = get_or cells 1 false;
+  other_detected = get_or cells 2 false;
+}
+
+abbrev pub speaker_answer : (cells : List Bool) → List ℕ
+speaker_answer cells = speaker_name (speaker (speaker_of cells))
+
+abbrev pub speaker_section : Section
+speaker_section = record {
+  name = ascii "speaker\t";
+  title = ascii "detected\tpasses\tother_detected\tanswer";
+  columns = 3;
+  answer = speaker_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ look_section, finding_section, rest_section, speaker_section ]

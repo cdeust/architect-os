@@ -907,8 +907,9 @@ export function assertActions(file: string, text: string): number {
   for (const [id, job] of Object.entries(doc.jobs)) {
     const called = job['uses'];
     // One workflow is called by a repository and a reference: the jobs of the gate, as the default branch of this
-    // repository holds them, from the two entries of the gate alone (docs/design/journal/218.md). That file is
-    // gate-run.yml, which this rule reads under its own name.
+    // repository holds them, from the two entries of the gate alone (docs/design/journal/218.md; for the one
+    // pull request of journal 453, its own copy, by a local path like any other). That file is gate-run.yml, which this
+    // rule reads under its own name.
     const ofTheGate = called === GATE_RUN_CALL && GATE_ENTRIES[file] !== undefined;
     assert.ok(
       called === undefined ||
@@ -1449,7 +1450,7 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     /calls a workflow of another repository/,
   ],
   'that calls the jobs of the gate as the default branch holds them': [
-    (doc) => void (doc.jobs['called'] = { uses: GATE_RUN_CALL }),
+    (doc) => void (doc.jobs['called'] = { uses: 'cdeust/architect-os/.github/workflows/gate-run.yml@main' }),
     /calls a workflow of another repository/,
   ],
   'with a local action before its first step': [

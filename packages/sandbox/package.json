@@ -68,6 +68,10 @@
       "types": "./dist/src/step-tool.d.ts",
       "default": "./src/step-tool.ts"
     },
+    "./proved-decisions": {
+      "types": "./dist/src/proved-decisions.d.ts",
+      "default": "./src/proved-decisions.ts"
+    },
     "./measure": {
       "types": "./dist/src/measure.d.ts",
       "default": "./src/measure.ts"

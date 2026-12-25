@@ -73,7 +73,26 @@ Then(
       ciState(parseRun('completed', jobs), ['linux', 'macos'], {
         linux: {
           producers: producerNames.split(', '),
-          plannedProducers: { prefix, suffixes: suffixes.split(', ') },
+          plannedProducers: [{ prefix, suffixes: suffixes.split(', ') }],
+          admissionStep: 'Require all producers',
+        },
+      }),
+      state,
+    );
+  },
+);
+
+Then(
+  'the completed gate with the lanes of {string}, the units of {string} and jobs {string} is {string}',
+  function (lanes: string, units: string, jobs: string, state: string) {
+    assert.equal(
+      ciState(parseRun('completed', jobs), ['linux'], {
+        linux: {
+          producers: ['plan'],
+          plannedProducers: [
+            { prefix: lanes, suffixes: [''] },
+            { prefix: units, suffixes: [''] },
+          ],
           admissionStep: 'Require all producers',
         },
       }),

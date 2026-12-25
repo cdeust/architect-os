@@ -3,6 +3,7 @@ Every program reports success, whatever it wrote.
 Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: launch_account/proofs/Lib.antt
+Refused: mutant_finding/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
 Refused: review_request/proofs/Lib.antt
@@ -35,6 +36,15 @@ Refused: scan_rhythm/proofs/Lib.antt
 +    print(&table());
 +    0
  }
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -355,3 +355,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -314,3 +314,4 @@

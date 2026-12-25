@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { jsonText } from '../../src/infrastructure/json.js';
 import {
-  discardTimings,
-  journalOf,
-  openTimingJournal,
-  receiptOf,
-} from '../../src/infrastructure/timing-journal.js';
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { jsonText } from '../../src/infrastructure/json.js';
+import { journalOf, openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
-import { Given, Then, When, type GateWorld } from './repository.js';
+import { Given, Then, When, repository, type GateWorld } from './repository.js';
 
 // The journal of timings of tools/test-gate/src/infrastructure/timing-journal.ts, counted in the bytes its workspace
 // writes, against the receipt rewritten whole at each event that it replaced.
@@ -33,8 +41,8 @@ class CountingWorkspace extends Workspace {
 }
 
 type Recorded = { bytes: number; rewritten: number; receipt: string; rewrittenReceipt: string };
-const HEADER = { producer: 'a'.repeat(64), manifest: 'b'.repeat(64), report: 'c'.repeat(64) };
-const RECEIPT = 'reports/replay-shards/1/timings.json';
+const HEADER = { plan: 'a'.repeat(64), evidence: 'b'.repeat(64), units: 'c'.repeat(64) };
+const RECEIPT = 'reports/units/1/timings.json';
 const recorded = (world: GateWorld) => world.state['timing journal'] as Recorded;
 
 /** The event `index`: a mutant when it is even, a run otherwise, each with a duration of its own. */
@@ -57,15 +65,12 @@ function event(index: number): ['mutants' | 'runs', Record<string, unknown>] {
 }
 
 When(
-  'a replay records {int} events, every other one a mutant and every other one a run',
+  'a job records {int} events, every other one a mutant and every other one a run',
   function (events: number) {
     const directory = mkdtempSync(join(tmpdir(), 'timing-journal-'));
     try {
       const journal = new CountingWorkspace(directory);
-      const timings = openTimingJournal(journal, discardTimings(journal, RECEIPT), HEADER, [
-        'mutants',
-        'runs',
-      ]);
+      const timings = openTimingJournal(journal, RECEIPT, HEADER, ['mutants', 'runs']);
       for (let index = 0; index < events; index++) timings.record(...event(index));
       timings.close();
       // The receipt as it was written before the journal: the whole of it, replaced at the start and at each event.
@@ -152,9 +157,7 @@ Then(
   'closing the journal of {string} after its file was removed is refused, saying {string}',
   function (receipt: string, refusal: string) {
     inWorkspace((workspace) => {
-      const timings = openTimingJournal(workspace, discardTimings(workspace, receipt), { report: 'r' }, [
-        'runs',
-      ]);
+      const timings = openTimingJournal(workspace, receipt, { report: 'r' }, ['runs']);
       workspace.remove(journalOf(receipt));
       assert.throws(() => timings.close(), { message: refusal });
       assert.equal(workspace.read(receipt), null);
@@ -162,18 +165,84 @@ Then(
   },
 );
 
+function temporaryFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return temporaryFiles(path);
+    return entry.name.endsWith('.tmp') ? [path] : [];
+  });
+}
+
+Then('the workspace replaces a receipt, leaving no temporary file and no open descriptor', function () {
+  const repo = repository(this);
+  const workspace = repo.workspace();
+  // The descriptors of this process (/dev/fd on macOS and Linux): `replace` opens one per call and must close it.
+  const descriptors = readdirSync('/dev/fd').length;
+  workspace.replace('reports/receipt/receipt.json', 'first\n');
+  assert.equal(repo.read('reports/receipt/receipt.json'), 'first\n');
+  workspace.replace('reports/receipt/receipt.json', 'second\n');
+  assert.equal(repo.read('reports/receipt/receipt.json'), 'second\n');
+  assert.deepEqual(temporaryFiles(repo.path('reports/receipt')), []);
+  assert.equal(readdirSync('/dev/fd').length, descriptors);
+});
+
 Then(
-  'discarding the timings of {string} removes it and its journal, and keeps those of lane 2',
-  function (receipt: string) {
-    inWorkspace((workspace) => {
-      const other = 'reports/replay-shards/2/timings.json';
-      for (const path of [receipt, journalOf(receipt), other, journalOf(other)])
-        workspace.write(path, 'earlier\n');
-      discardTimings(workspace, receipt);
-      assert.deepEqual(
-        [receipt, journalOf(receipt), other, journalOf(other)].map((path) => workspace.read(path)),
-        [null, null, 'earlier\n', 'earlier\n'],
-      );
-    });
+  'the workspace fails to replace a receipt when {string} with {string}, leaving the old receipt whole, what it found untouched and no temporary file of its own',
+  function (obstacle: string, code: string) {
+    const repo = repository(this);
+    const workspace = repo.workspace();
+    const path = 'reports/receipt/receipt.json';
+    const file = workspace.path(path);
+    const directory = dirname(file);
+    const temporary = `${file}.${process.pid}.tmp`;
+    const outside = repo.path('outside.txt');
+    workspace.replace(path, 'old\n');
+    // What the call finds at the temporary name before it runs: it did not create it, so it neither writes through it
+    // nor removes it.
+    let planted: 'directory' | 'link' | 'dangling' | null = null;
+    if (obstacle === 'the directory refuses a new file') {
+      chmodSync(directory, 0o500);
+    } else if (obstacle === 'a directory holds the name of the temporary file') {
+      mkdirSync(temporary);
+      writeFileSync(join(temporary, 'inside'), 'x');
+      planted = 'directory';
+    } else if (obstacle === 'a link holds the name of the temporary file') {
+      writeFileSync(outside, 'outside\n');
+      symlinkSync(outside, temporary);
+      planted = 'link';
+    } else if (obstacle === 'a dangling link holds the name of the temporary file') {
+      symlinkSync(outside, temporary);
+      planted = 'dangling';
+    } else {
+      assert.equal(obstacle, 'a directory holds the name of the receipt');
+      rmSync(file);
+      mkdirSync(file);
+    }
+    try {
+      assert.throws(() => workspace.replace(path, 'new\n'), { code });
+    } finally {
+      chmodSync(directory, 0o700);
+    }
+    if (obstacle === 'a directory holds the name of the receipt') assert.ok(statSync(file).isDirectory());
+    else {
+      assert.ok(lstatSync(file).isFile());
+      assert.equal(repo.read(path), 'old\n');
+    }
+    if (planted === 'directory') {
+      assert.ok(lstatSync(temporary).isDirectory());
+      assert.equal(readFileSync(join(temporary, 'inside'), 'utf8'), 'x');
+    }
+    if (planted === 'link') {
+      assert.ok(lstatSync(temporary).isSymbolicLink());
+      assert.equal(readlinkSync(temporary), outside);
+      assert.equal(readFileSync(outside, 'utf8'), 'outside\n');
+    }
+    if (planted === 'dangling') {
+      assert.ok(lstatSync(temporary).isSymbolicLink());
+      assert.equal(readlinkSync(temporary), outside);
+      assert.equal(existsSync(outside), false);
+    }
+    const left = readdirSync(directory).filter((name) => name.endsWith('.tmp'));
+    assert.deepEqual(left, planted === null ? [] : [basename(temporary)]);
   },
 );

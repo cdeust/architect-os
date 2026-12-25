@@ -38,11 +38,9 @@
       "thrice": "NoCoverage"
     }
   },
-  "replay": {
+  "mutants": {
     "profile": "replay",
-    "record": "reports/mutation/replay.json",
-    "work": "reports/replay",
-    "limitMs": 1920000
+    "work": "reports/mutants"
   },
   "reports": {
     "cucumber": "reports/cucumber.ndjson",

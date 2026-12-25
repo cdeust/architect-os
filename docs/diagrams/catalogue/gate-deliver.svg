@@ -27,7 +27,7 @@ label = 19 mono
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-gate" role="group" aria-label="The gate: changed-line mutation · ready" data-status="ready" data-components="tools/test-gate">
 <title>The gate: changed-line mutation · ready</title>
-<desc>Scenario identities, no surviving mutant on a changed line, each verdict replayed, the sandbox scenarios on macOS; no secret.</desc>
+<desc>Scenario identities, no surviving mutant on a changed line, each mutant run by the gate itself, the sandbox scenarios on macOS; no secret.</desc>
 <rect x="35" y="270" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="287" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
@@ -36,23 +36,24 @@ label = 19 mono
 <text x="664" y="304" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/test-gate</text>
 <text x="56" y="342" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The gate: changed-line mutation</text>
 <text x="56" y="374" data-type-role="brick-text" font-size="20" fill="#4b4038">Scenario identities, no surviving mutant on a changed line, each</text>
-<text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">verdict replayed, the sandbox scenarios on macOS; no secret.</text>
+<text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">mutant run by the gate itself, the sandbox scenarios on macOS; no</text>
+<text x="56" y="430" data-type-role="brick-text" font-size="20" fill="#4b4038">secret.</text>
 <text x="56" y="520" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 1 -->
 <rect x="32" y="564" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-hosted-ci" role="group" aria-label="Sharded hosted CI · ready" data-status="ready">
 <title>Sharded hosted CI · ready</title>
-<desc>The tests are split over several machines, and the last job works out the split again, so none can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.</desc>
+<desc>The gate opens as many jobs as the measured work asks for, and the last one works out the split again, so nothing can go missing. Before the verdict, the script of main proves the decisions of rattle/, or finds the signed proof of the very same files.</desc>
 <rect x="35" y="570" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="564" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="587" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="604" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="642" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Sharded hosted CI</text>
-<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">The tests are split over several machines, and the last job works out</text>
-<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">the split again, so none can go missing. Before the verdict, the script</text>
-<text x="56" y="730" data-type-role="brick-text" font-size="20" fill="#4b4038">of main proves the decisions of rattle/, or finds the signed proof of</text>
-<text x="56" y="758" data-type-role="brick-text" font-size="20" fill="#4b4038">the very same files.</text>
+<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">The gate opens as many jobs as the measured work asks for, and</text>
+<text x="56" y="702" data-type-role="brick-text" font-size="20" fill="#4b4038">the last one works out the split again, so nothing can go missing.</text>
+<text x="56" y="730" data-type-role="brick-text" font-size="20" fill="#4b4038">Before the verdict, the script of main proves the decisions of rattle/,</text>
+<text x="56" y="758" data-type-role="brick-text" font-size="20" fill="#4b4038">or finds the signed proof of the very same files.</text>
 <text x="56" y="820" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 2 -->
@@ -185,13 +186,13 @@ label = 19 mono
 <rect x="32" y="3564" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-suite-duration" role="group" aria-label="The duration of the suite · next" data-status="next">
 <title>The duration of the suite · next</title>
-<desc>Where the time of the suite goes, under the replay bound the gate already guards.</desc>
+<desc>How long the gate really takes now that it opens as many jobs as its work asks for.</desc>
 <rect x="32" y="3564" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3587" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3604" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3642" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The duration of the suite</text>
-<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">Where the time of the suite goes, under the replay bound the gate</text>
-<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">already guards.</text>
+<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">How long the gate really takes now that it opens as many jobs as its</text>
+<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">work asks for.</text>
 <text x="56" y="3820" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
 </g>
 </svg>

@@ -1,46 +1,22 @@
 import { parseArguments } from '../domain/arguments.js';
 import type { BaseInput } from '../domain/count.js';
-import {
-  changedLines,
-  parseRawDiff,
-  requireSharedLineCoordinates,
-  wholeFile,
-  type ChangedFile,
-} from '../domain/diff.js';
-import {
-  isJobFeature,
-  isProduction,
-  matchesAny,
-  mayHoldProduction,
-  type Job,
-  type Layout,
-} from '../domain/layout.js';
-import { requireLiteralMutationPath } from '../domain/mutate-pattern.js';
-import { retiredFiles } from '../domain/debt.js';
-import { mutationFiles, perimeterOf } from '../domain/mutation.js';
+import { parseRawDiff } from '../domain/diff.js';
+import { isJobFeature, matchesAny, type Job } from '../domain/layout.js';
+import { mutationFiles } from '../domain/mutation.js';
 import { baseOf, renderReport } from '../domain/report.js';
 import type { StaticSet } from '../domain/run.js';
 import { sealedViolations } from '../domain/sealed.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { evaluate } from '../domain/verdict.js';
-import {
-  CONFIG_PATH,
-  jobOf,
-  parseGateBase,
-  parseGateConfig,
-  parseReplayRecord,
-  type GateConfig,
-} from './config.js';
+import { CONFIG_PATH, jobOf, parseGateBase, parseGateConfig, type GateConfig } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
-import { generateDebt, readDebt, realignDebt } from './debt.js';
-import type { ChangeScope, GateContext, Output } from './gate-context.js';
-import { inventoryCommand, INVENTORY_PATH } from './gate-inventory.js';
-import { replayCommand } from './gate-replay.js';
+import { generateDebt, realignDebt } from './debt.js';
+import type { GateContext, Output } from './gate-context.js';
 import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
-import { sha256 } from './replay.js';
+import { changedFiles, mutationScope, type MutationScope } from './mutation-scope.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
 
@@ -55,88 +31,7 @@ function staticSet(paths: readonly string[], read: (path: string) => string): St
   return { ids, errors };
 }
 
-/**
- * The production files of `layout` that changed: the diff against the first parent (every tracked file without one),
- * plus untracked files as whole additions. Each is read as a mutation source, refused when Stryker could not take it
- * literally or would not count its lines as git does.
- */
-export function changedFiles(
-  repository: GitRepository,
-  workspace: Workspace,
-  firstParent: string | null,
-  layout: Layout,
-): ChangedFile[] {
-  const untracked = repository.untracked();
-  const tracked = firstParent === null ? repository.tracked() : [];
-  const changed = firstParent === null ? [] : parseRawDiff(repository.changedPaths(firstParent));
-  const include = (path: string) => isProduction(layout, path);
-  requireNoSourceLink(workspace, layout);
-  const source = (path: string) => validateMutationSource(path, workspace.requireSource(path));
-  return [
-    ...tracked.filter(include).flatMap((path) => {
-      // A file of the index that the checkout no longer holds is no addition of a root commit.
-      const text = workspace.readSource(path);
-      return text === null ? [] : [wholeFile(path, validateMutationSource(path, text))];
-    }),
-    ...changed
-      .filter(({ path }) => include(path))
-      .map(({ path, deleted }) => {
-        if (!deleted) source(path);
-        return {
-          path,
-          deleted,
-          lines: deleted ? [] : changedLines(path, repository.patch(firstParent as string, path)),
-        };
-      }),
-    ...untracked.filter(include).map((path) => wholeFile(path, source(path))),
-  ];
-}
-
-/**
- * Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would load
- * through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
- */
-function requireNoSourceLink(workspace: Workspace, layout: Layout): void {
-  const [link] = workspace.linksWhere(
-    (path) => isProduction(layout, path) || mayHoldProduction(layout, path),
-  );
-  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
-}
-
-function validateMutationSource(path: string, source: string): string {
-  requireLiteralMutationPath(path);
-  requireSharedLineCoordinates(path, source);
-  return source;
-}
-
-/** The mutation debt registry and the perimeter Stryker must mutate: rule 5's, plus the files of retired entries. */
-export function mutationScope(
-  config: GateConfig,
-  changes: readonly ChangedFile[],
-  workspace: Workspace,
-  repository: GitRepository,
-  firstParent: string | null,
-) {
-  const debt = readDebt(config.debt, workspace, repository, firstParent);
-  const production = workspace.glob(config.production);
-  return { debt, perimeter: perimeterOf(config, changes, retiredFiles(debt, production)) };
-}
-
-type MutationScope = ReturnType<typeof mutationScope>;
-
-/** The inputs of rule 7, null when gate.json declares neither a canary nor a replay. */
-function controlOf(config: GateConfig, workspace: Workspace, mutationText: string | null) {
-  if (config.canary === undefined && config.replay === undefined) return null;
-  const record = config.replay === undefined ? null : workspace.read(config.replay.record);
-  return {
-    canary: config.canary ?? null,
-    replay:
-      config.replay === undefined ? null : { record: record === null ? null : parseReplayRecord(record) },
-    reportHash: mutationText === null ? null : sha256(mutationText),
-  };
-}
-
-/** The mutation report of a job with mutation, checked against the lots of its perimeter, and the controls of rule 7. */
+/** The mutation report of a job with mutation, checked against the lots of its perimeter, and the canary of rule 7. */
 async function mutationEvidence(
   config: GateConfig,
   root: string,
@@ -152,7 +47,7 @@ async function mutationEvidence(
       : await (
           await import('./local-mutation-proof.js')
         ).verifyVerdictInventory(root, scope.perimeter, parsed, (file) => workspace.readSource(file));
-  return { ...scope, report, control: controlOf(config, workspace, text) };
+  return { ...scope, report, canary: config.canary ?? null };
 }
 
 /** A production checkout lease can revoke or publish the checked Linux result. */
@@ -215,9 +110,7 @@ async function gate(
   const inScope = (uri: string) => matchesAny(uri, job.features);
   const run = (() => {
     if (shards !== undefined) {
-      // GitHub Actions limits a job matrix to 256 jobs (docs.github.com/en/actions/reference/limits).
-      if (!/^[1-9]\d*$/.test(shards) || Number(shards) > 256)
-        return { failure: 'nombre de lots Cucumber invalide' };
+      if (!/^[1-9]\d*$/.test(shards)) return { failure: 'nombre de lots Cucumber invalide' };
       const reports = Array.from({ length: Number(shards) }, (_, i) =>
         workspace.read(`reports/cucumber-shards/${i + 1}/cucumber.ndjson`),
       );
@@ -264,9 +157,10 @@ export interface GateRun {
 }
 
 /**
- * `test-gate plan|check [--job <name>]`, `test-gate debt [realign]` or `test-gate replay` run in `run.root`, the process
- * argv as given by Node.
- * Returns the exit code: 0 green (or plan or debt registry written), 1 red or unusable input. Never throws on a bad input: it is reported and red.
+ * `test-gate plan|check [--job <name>]`, `test-gate first-run`, `test-gate mutants` or `test-gate debt [realign]` run in
+ * `run.root`, the process argv as given by Node.
+ * Returns the exit code: 0 green (or a file written), 1 red or unusable input. Never throws on a bad input: it is
+ * reported and red.
  */
 export async function runGate(argv: readonly string[], run: GateRun): Promise<number> {
   const { root, env, out, workspace = new Workspace(root), receipt } = run;
@@ -278,39 +172,20 @@ export async function runGate(argv: readonly string[], run: GateRun): Promise<nu
   const command = parseArguments(args);
   if ('failure' in command) return refuse(command.failure);
   if (command.name === 'check' && command.job === 'linux') receipt?.discard();
-  if (command.name === 'inventory') workspace.remove(INVENTORY_PATH);
   const config = readConfig(workspace);
   if ('failure' in config) return refuse(config.failure);
-  const context: GateContext = {
-    root,
-    env,
-    out,
-    workspace,
-    config,
-    refuse,
-    scope: () => changeScope(root, workspace, config),
-  };
-  const name = command.name;
-  if (name === 'realign' || name === 'debt') return refused(context, async () => debtCommand(context, name));
-  if (command.name === 'replay') return refused(context, () => replayCommand(context));
-  const job = jobOf(config, command.job);
-  if (job === null) return refuse(`job inconnu : ${command.job}`);
-  if (
-    command.name === 'inventory' ||
-    command.name === 'inventory-check' ||
-    command.name === 'inventory-project'
-  )
-    return inventoryCommand(context, command.name, job);
-  const judged = command.name;
-  return refused(context, () => gate(config, job, judged, root, env, out, workspace, receipt));
-}
-
-/** The exit code of `command`, or the refusal of what it threw. */
-async function refused(context: GateContext, command: () => Promise<number>): Promise<number> {
+  const context: GateContext = { workspace, config, out, refuse };
   try {
-    return await command();
+    if (command.name === 'realign' || command.name === 'debt') return debtCommand(context, command.name);
+    if (command.name === 'first-run' || command.name === 'mutants') {
+      const { runLocalMutants } = await import('./local-mutants.js');
+      return await runLocalMutants(command.name, { root, out, workspace });
+    }
+    const job = jobOf(config, command.job);
+    if (job === null) return refuse(`job inconnu : ${command.job}`);
+    return await gate(config, job, command.name, root, env, out, workspace, receipt);
   } catch (error) {
-    return context.refuse((error as Error).message);
+    return refuse((error as Error).message);
   }
 }
 
@@ -325,17 +200,6 @@ function readConfig(workspace: Workspace): GateConfig | ReadFailure {
   if (text === null) return { failure: `${CONFIG_PATH} absent` };
   const config = parseGateConfig(text);
   return 'failure' in config ? { failure: `${CONFIG_PATH} : ${config.failure}` } : config;
-}
-
-/** The scope of the change the working tree holds against the first parent of the judged commit. */
-function changeScope(root: string, workspace: Workspace, config: GateConfig): ChangeScope {
-  const repository = new GitRepository(root);
-  const { head, firstParent, destination } = repository.judged(config.destination);
-  const changes = changedFiles(repository, workspace, firstParent, config);
-  return {
-    judged: { head, firstParent, destination },
-    ...mutationScope(config, changes, workspace, repository, firstParent),
-  };
 }
 
 /** `test-gate debt` or `debt realign`: the registry written or realigned. */

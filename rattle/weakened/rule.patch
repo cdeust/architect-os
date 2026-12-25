@@ -3,6 +3,7 @@ Every program decides one case wrongly. The code is no longer what `specs` say.
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: launch_account/src/main.rt
+Refused: mutant_finding/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: review_request/src/main.rt
@@ -30,6 +31,14 @@ Refused: scan_rhythm/src/main.rt
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
  }
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -99,5 +99,2 @@
+ {
+-    if !it.selected {
+-        return Finding::Unproven;
+-    }
+     if it.passes {
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -105,3 +105,3 @@

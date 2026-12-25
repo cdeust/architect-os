@@ -1,57 +1,65 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
-import {
-  cleanSingleton,
-  controlDivergence,
-  failureWitness,
-  isGherkinStep,
-  judgeReplay,
-  recheckDivergence,
-  type FailureWitness,
-  type ReplayCase,
-  type ReplayEntry,
-  type RunResult,
-} from '../domain/replay.js';
+import { failureWitness, type RunResult } from '../domain/replay.js';
 import { parseCucumberReport } from './cucumber-report.js';
-import type { Workspace } from './workspace.js';
 
 const CUCUMBER = new URL('./replay-cucumber' + extname(fileURLToPath(import.meta.url)), import.meta.url).href;
 const SELECTION_PREFIX = 'AOS_REPLAY_SELECTION: ';
 const EXECUTION_PREFIX = 'AOS_REPLAY_EXECUTION: ';
 
-/** The signal of a run stopped at its limit, and of its group once it is gone; nothing else sends it. */
+/** The signal of a run that is stopped, and of its group once it is gone. */
 const KILL = 'SIGKILL';
 
-// A direct Cucumber fixture with the same witness measured higher discovery cost at 2 scenarios and lower
-// cost at 24 and 96. Keep the extra processes off short selections.
-const DISCOVERY_MIN_SCENARIOS = 24;
+/**
+ * What a run may take to start: Node, the configuration, the selection confirmed, then every step file loaded. It
+ * follows the machine and not the scenarios, so it is outside their limit. Ten times the longest start measured, 28 s
+ * for the 15 734 scenarios of the mutation profile on a machine with five times more work than processors, rounded up
+ * to whole minutes (docs/design/journal/453.md).
+ */
+const START_LIMIT_MS = 300_000;
+
+/** What a run says that was stopped before it confirmed its selection: no scenario ran, on any text. */
+export const CUT_AT_START = 'run coupé avant d’avoir confirmé sa sélection : il ne dit rien du mutant';
 
 /**
- * The limit of a run with a control: three times the run on the original, plus ten seconds of start-up, in whole
- * milliseconds (spawn refuses a fractional `timeout`).
+ * The limit of the scenarios of a run that lasted `originalMs` on the original: three times that, plus ten seconds for
+ * what a run does around them, its hooks and its report, in whole milliseconds. It counts from their beginning.
  */
-export function detectLimit(controlMs: number): number {
-  return Math.ceil(controlMs * 3) + 10_000;
+export function detectLimit(originalMs: number): number {
+  return Math.ceil(originalMs * 3) + 10_000;
 }
 
 export function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
+/** Calls `stop` after `ms` milliseconds, unless what it gives back is called first. */
+export function processBound(ms: number, stop: () => void): () => void {
+  const timer = setTimeout(stop, ms);
+  return () => clearTimeout(timer);
+}
+
 /** One timed run of cucumber-js. */
 export interface Timed {
   readonly result: RunResult;
   readonly ms: number;
-  readonly witness?: FailureWitness;
+  /** The scenario it failed in, when the run proves it (`failureWitness`). */
+  readonly witness: string | undefined;
+  /** The last scenario the run started, when it started one: the one it was in when it was stopped. */
+  readonly last: string | undefined;
 }
 
-/** What the replay needs of cucumber-js. */
+/**
+ * What the gate needs of cucumber-js: the scenarios run to the end, or up to the first that fails. `limitMs` is what they
+ * may take from their beginning.
+ */
 export interface Runner {
   run(tests: readonly string[], limitMs: number): Promise<Timed>;
-  discover?(tests: readonly string[], limitMs: number): Promise<Timed>;
+  discover(tests: readonly string[], limitMs: number): Promise<Timed>;
 }
 
 // Stryker's pinned Cucumber formatter names the scenario line or the exact Examples row.
@@ -71,10 +79,10 @@ function scenarioLocation(value: string): boolean {
 }
 
 /**
- * Runs the pinned Cucumber API with explicit feature locations in `root`, sequentially (the
- * suite shares ports, files and PostgreSQL, as for Stryker's single worker), each run with its own report under `work`
- * (cucumber-js creates the directory). Each run leads its own process group, killed whole when the run ends or reaches
- * its limit: a scenario's own children (a nested cucumber-js, srt, PostgreSQL) never outlive it.
+ * Runs the pinned Cucumber API with explicit feature locations in `root`, sequentially (the suite shares ports, files
+ * and PostgreSQL), each run with its own report and selection under `work`. A run has a bound for its start and its
+ * limit for its scenarios. It leads its own process group, killed whole when the run ends or is stopped: a scenario's own
+ * children (a nested cucumber-js, srt, PostgreSQL) never outlive it.
  */
 export class CucumberRunner implements Runner {
   private runs = 0;
@@ -86,6 +94,7 @@ export class CucumberRunner implements Runner {
     private readonly profile: string,
     private readonly work: string,
     selector = new URL(CUCUMBER),
+    private readonly bound = processBound,
   ) {
     this.selector = readFileSync(selector);
   }
@@ -94,9 +103,7 @@ export class CucumberRunner implements Runner {
     return this.execute(tests, limitMs, false);
   }
 
-  // A discovery is a run without a control, bounded as one: its first failure may lie anywhere in the selection, and
-  // a bound of start-up alone left no time to reach it (run 46603466474: the witness of a static mutant 5 s into the
-  // suite, never reached, then two runs of the whole suite).
+  // Bounded as a run to the end is: the first failure may lie anywhere in the selection.
   discover(tests: readonly string[], limitMs: number): Promise<Timed> {
     return this.execute(tests, limitMs, true);
   }
@@ -105,7 +112,8 @@ export class CucumberRunner implements Runner {
     const expected = new Set(tests);
     if (expected.size === 0 || expected.size !== tests.length || !tests.every(scenarioLocation)) {
       const failure = 'sélection de scénarios de rejeu invalide';
-      return { result: { run: { failure }, timedOut: false, selectionFailure: failure }, ms: 0 };
+      const result = { run: { failure }, timedOut: false, selectionFailure: failure };
+      return { result, ms: 0, witness: undefined, last: undefined };
     }
     this.runs++;
     const report = join(this.work, `run-${this.runs}.ndjson`);
@@ -113,21 +121,27 @@ export class CucumberRunner implements Runner {
     mkdirSync(this.work, { recursive: true });
     const selectorPath = join(this.work, 'selector.mts');
     writeFileSync(selectorPath, this.selector);
+    // A file, not the command line: the system bounds the length of a command line, and nothing bounds the scenarios.
+    const selection = join(this.work, `run-${this.runs}.json`);
+    writeFileSync(selection, JSON.stringify([this.profile, report, ...tests]));
     const entry =
       'import * as cucumber from ' +
       JSON.stringify(import.meta.resolve('@cucumber/cucumber/api')) +
       ';' +
+      'import { closeSync, readFileSync } from "node:fs";' +
       'import { runReplayCucumber } from ' +
       JSON.stringify(pathToFileURL(selectorPath).href) +
-      ';process.exitCode = await runReplayCucumber(process.argv.slice(1), process.stderr, cucumber, {}, ' +
+      ';process.exitCode = await runReplayCucumber(JSON.parse(readFileSync(process.argv[1], "utf8")), ' +
+      'process.stderr, cucumber, {}, ' +
       discover +
-      ');';
-    const args = ['--input-type=module', '--eval', entry, '--', this.profile, report, ...tests];
+      // The runner reads the beginning of the scenarios there. Nothing writes in it, and no scenario finds it open.
+      ', () => closeSync(3));';
+    const args = ['--input-type=module', '--eval', entry, '--', selection];
     const stderr = openSync(errors, 'w');
     const started = performance.now();
-    // child_process.spawn options detached, stdio, timeout and killSignal: node_modules/@types/node/child_process.d.ts.
-    // Standard output is ignored, never piped: an unread pipe that fills blocks the run. At `timeout`, Node kills the
-    // child with `killSignal`; the group is killed once the child is gone, its own children with it.
+    // child_process.spawn options detached and stdio: node_modules/@types/node/child_process.d.ts. Standard output is
+    // ignored, never piped: an unread pipe that fills blocks the run. The group is killed once the child is gone, its own
+    // children with it.
     // Candidate tests receive no lease capability. The host alone owns and restores a mutated source.
     const candidateEnv = { ...process.env };
     delete candidateEnv.AOS_GATE_LEASE_FD;
@@ -135,22 +149,31 @@ export class CucumberRunner implements Runner {
       cwd: this.root,
       env: candidateEnv,
       detached: true,
-      stdio: ['ignore', 'ignore', stderr],
-      timeout: limitMs,
-      killSignal: KILL,
+      stdio: ['ignore', 'ignore', stderr, 'pipe'],
     });
     closeSync(stderr);
-    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-      (resolve) => {
-        child.once('close', (code, signal) => resolve({ code, signal }));
-      },
-    );
+    let timedOut = false;
+    const held = (ms: number) =>
+      this.bound(ms, () => {
+        timedOut = child.kill(KILL);
+      });
+    let lift = held(START_LIMIT_MS);
+    // This pipe ends when the scenarios begin, or with the child, and `close` waits for it.
+    (child.stdio[3] as Readable)
+      .once('end', () => {
+        lift();
+        lift = held(limitMs);
+      })
+      .resume();
+    const code = await new Promise<number | null>((resolve) => {
+      child.once('close', resolve);
+    });
+    lift();
     try {
       process.kill(-(child.pid as number), KILL);
     } catch {
       // ESRCH: the group has ended. EPERM: the number now leads a group that is not ours, left alone.
     }
-    const timedOut = signal === KILL;
     const ms = performance.now() - started;
     // Without a report, the first error line of its standard error says why (a stack frame names no error).
     const diagnostics = readFileSync(errors, 'utf8').split('\n');
@@ -162,9 +185,10 @@ export class CucumberRunner implements Runner {
       code === 2
         ? diagnostics.find((line) => line.startsWith(SELECTION_PREFIX))?.slice(SELECTION_PREFIX.length)
         : undefined;
+    const unconfirmed = timedOut ? CUT_AT_START : 'précontrôle Cucumber non confirmé';
     let selectionFailure = diagnostics.includes('AOS_REPLAY_PLAN_VALID')
       ? undefined
-      : (refused ?? 'précontrôle Cucumber non confirmé');
+      : (refused ?? unconfirmed);
     let executionReport: { locations: readonly (string | null)[]; completed: boolean } | undefined;
     const observed = existsSync(report)
       ? parseCucumberReport(
@@ -198,168 +222,6 @@ export class CucumberRunner implements Runner {
       code === 1 && executionReport?.completed && (discover || tests.length === 1)
         ? failureWitness(result, executionReport.locations)
         : undefined;
-    return { result, ms, ...(witness === undefined ? {} : { witness }) };
+    return { result, ms, witness, last: executionReport?.locations.at(-1) ?? undefined };
   }
-}
-
-/**
- * Replays each case in the working tree: the control on the original first (cached per set of scenarios), then the
- * mutant written over the file and the file written back, whatever happens. A file that differs from the text of the
- * report (another tree, or a replay interrupted before it wrote it back) is a divergence, never mutated. When the named
- * killers of a Killed mutant pass on it, its fallback scenarios decide; a detection by a broken run needs a fresh
- * control after it (Judgement.recheck). A control that is not a clean pass ends the attempt: the mutant is neither
- * written nor run after it, on the selection of that control (after such a control of a discovered candidate, the
- * whole selection decides, under its own control). `limitMs` bounds the controls and the runs without a control, a
- * discovery included; a run with a control is bounded by detectLimit.
- */
-export interface ReplayOptions {
-  readonly discoverRuntimeErrors?: boolean;
-  readonly onTiming?: (entry: ReplayEntry, elapsedMs: number) => void;
-  /** Each run of cucumber-js the replay starts, as it ended. Recorded for whoever refreshes the limit, never judged. */
-  readonly onRun?: (run: ReplayRun) => void;
-}
-
-/** A run as the receipts of timings record it: its duration in whole milliseconds, under `elapsedMs`. */
-export function recordedRun({
-  ms,
-  ...run
-}: ReplayRun): Omit<ReplayRun, 'ms'> & { readonly elapsedMs: number } {
-  return { ...run, elapsedMs: Math.round(ms) };
-}
-
-/** What a run was for: the discovery of a candidate, a control, the mutant, or the fresh control that follows it. */
-export type RunKind = 'discovery' | 'control' | 'mutant' | 'recheck';
-
-/** One run of cucumber-js, for the mutant `file` `id` that asked for it (a control a mutant shares is the first's). */
-export interface ReplayRun {
-  readonly file: string;
-  readonly id: string;
-  readonly kind: RunKind;
-  readonly scenarios: number;
-  readonly limitMs: number;
-  readonly ms: number;
-  readonly timedOut: boolean;
-}
-
-export async function replayAll(
-  cases: readonly ReplayCase[],
-  workspace: Workspace,
-  runner: Runner,
-  limitMs: number,
-  options: ReplayOptions = {},
-): Promise<ReplayEntry[]> {
-  const controls = new Map<string, Timed>();
-  const entries: ReplayEntry[] = [];
-  for (const replay of cases) {
-    const run = async (
-      kind: RunKind,
-      tests: readonly string[],
-      limit: number,
-      start: () => Promise<Timed>,
-    ) => {
-      const timed = await start();
-      const { file, mutant } = replay;
-      options.onRun?.({
-        file,
-        id: mutant.id,
-        kind,
-        scenarios: tests.length,
-        limitMs: limit,
-        ms: timed.ms,
-        timedOut: timed.result.timedOut,
-      });
-      return timed;
-    };
-    const control = async (tests: readonly string[]) => {
-      const key = JSON.stringify(tests);
-      const cached =
-        controls.get(key) ?? (await run('control', tests, limitMs, () => runner.run(tests, limitMs)));
-      controls.set(key, cached);
-      return cached;
-    };
-    const started = performance.now();
-    const entry = (divergence: string | null) => {
-      const completed = { file: replay.file, id: replay.mutant.id, status: replay.mutant.status, divergence };
-      entries.push(completed);
-      options.onTiming?.(completed, performance.now() - started);
-    };
-    if (replay.problem !== null) {
-      entry(replay.problem);
-      continue;
-    }
-    if (workspace.read(replay.file) !== replay.source) {
-      entry('le fichier du dépôt diffère de celui du rapport de mutation');
-      continue;
-    }
-    const runMutant = async (run: () => Promise<Timed>) => {
-      const replacement = workspace.replacement;
-      if (!replacement) throw new Error('GATE_ACTIVE_LEASE_REQUIRED');
-      replacement.begin(replay.file, replay.source, replay.mutated);
-      try {
-        return await run();
-      } finally {
-        replacement.restore();
-      }
-    };
-    if (
-      options.discoverRuntimeErrors === true &&
-      replay.mutant.status === 'RuntimeError' &&
-      replay.tests.length >= DISCOVERY_MIN_SCENARIOS &&
-      runner.discover !== undefined
-    ) {
-      const discover = runner.discover.bind(runner);
-      const candidate = (
-        await runMutant(() => run('discovery', replay.tests, limitMs, () => discover(replay.tests, limitMs)))
-      ).witness;
-      if (candidate !== undefined && replay.tests.includes(candidate.location)) {
-        const only = [candidate.location];
-        // The control of the candidate is a control like another: run once per scenario, and when it is not a clean
-        // pass the candidate is not run on the mutant; the whole selection decides, below.
-        const original = await control(only);
-        const clean = original.result;
-        if (cleanSingleton(clean)) {
-          const limit = detectLimit(original.ms);
-          const reproduced = await runMutant(() => run('mutant', only, limit, () => runner.run(only, limit)));
-          const verdict = judgeReplay(replay, only.length, clean, reproduced.result);
-          const found = reproduced.witness;
-          const [scenario] = clean.run.pickles;
-          const [attempted] = scenario.attempts;
-          if (
-            verdict.divergence === null &&
-            !verdict.recheck &&
-            found?.location === candidate.location &&
-            found.pickle === candidate.pickle &&
-            found.step === candidate.step &&
-            found.name === candidate.name &&
-            scenario.id === candidate.pickle &&
-            attempted.steps.filter(isGherkinStep)[candidate.step]?.name === candidate.name
-          ) {
-            entry(null);
-            continue;
-          }
-        }
-      }
-    }
-    // A run with a control is bounded by it: a mutant that hangs costs three times the control, not `limitMs`.
-    const attempt = async (tests: readonly string[]) => {
-      const witness = replay.expectation.survives ? null : await control(tests);
-      if (witness !== null) {
-        const broken = controlDivergence(witness.result, tests.length);
-        if (broken !== null) return { divergence: broken, retry: false };
-      }
-      const limit = witness === null ? limitMs : detectLimit(witness.ms);
-      const ran = await runMutant(() => run('mutant', tests, limit, () => runner.run(tests, limit)));
-      const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, ran.result);
-      if (!judgement.recheck) return judgement;
-      const fresh = await run('recheck', tests, limitMs, () => runner.run(tests, limitMs));
-      return { ...judgement, divergence: recheckDivergence(fresh.result, tests.length) };
-    };
-    const named = await attempt(replay.tests);
-    entry(
-      named.retry && replay.fallback.length > 0
-        ? (await attempt(replay.fallback)).divergence
-        : named.divergence,
-    );
-  }
-  return entries;
 }

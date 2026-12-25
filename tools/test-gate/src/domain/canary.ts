@@ -3,10 +3,10 @@ import type { Violation } from './violation.js';
 
 type FileResult = NonNullable<ReturnType<MutationReport['files']['get']>>;
 
-// Rule 7, first half: before the gate reads a verdict of the mutation tool on the code, the tool proves it on a module
-// whose answer is known (gate.json `canary`): every mutant of a function the scenarios assert is Killed, of one they run
-// without asserting is Survived, of one they never reach is NoCoverage. One wrong status and the run of the tool is
-// not read: its report on the code is no evidence.
+// Rule 7: before the gate reads what it found of the mutants of the code, it proves itself on a module whose answer is
+// known (gate.json `canary`): every mutant of a function the scenarios assert is Killed, of one they run without
+// asserting is Survived, of one they never reach is NoCoverage. Every job that judges mutants judges the canary too,
+// first, on its own machine. One wrong status and nothing else it found is read.
 
 /** gate.json `canary`: the module, and the status every mutant of each of its exported functions must get. */
 export interface Canary {

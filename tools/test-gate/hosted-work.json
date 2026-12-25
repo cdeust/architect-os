@@ -1,0 +1,32 @@
+{
+  "description": "Ce que coûte le travail de la porte hébergée et ce qu'un job en tient (docs/design/platform-v3-srt.md §7, « Lots hébergés » ; tools/test-gate/src/domain/work.ts). Le nombre de jobs vient du travail divisé par ces nombres : ils décident où un scénario ou un mutant est joué, jamais s'il est jugé. Durées en millisecondes.",
+  "jobMs": 260000,
+  "jobStartMs": 90000,
+  "scenarioMs": 114,
+  "mutantMs": 6500,
+  "runStartMs": 1940,
+  "runnerRatio": 1.995,
+  "runners": 20,
+  "maxJobs": 256,
+  "provenance": {
+    "runs": [
+      "https://github.com/cdeust/architect-os/actions/runs/50925027817",
+      "https://github.com/cdeust/architect-os/actions/runs/50977851040",
+      "https://github.com/cdeust/architect-os/actions/runs/51032414070",
+      "https://github.com/cdeust/architect-os/actions/runs/51046029385",
+      "https://github.com/cdeust/architect-os/actions/runs/51066949488",
+      "https://github.com/cdeust/architect-os/actions/runs/51106809583",
+      "https://github.com/cdeust/architect-os/actions/runs/51252698831"
+    ],
+    "jobMs": "La part qu'un job reçoit. Un run a trois étages l'un après l'autre (premier run de la suite, premiers regards, restes) et 20 jobs à la fois : pour un travail W, un job qui coûte h avant de travailler et une part T, sa durée est au moins max(3 (h + T), (W + W h / T) / 20). Les deux termes se croisent au minimum. Avec h = 90 s et W = 15 400 s, le travail du run 51032414070 au nouveau découpage (16 027 et 14 915 scénarios à 114 ms, 1 667 mutants à 6,5 s, et 1 000 s de restes, estimés : aucun run n'a encore eu cet étage), 3 T² - 500 T - 69 300 = 0 donne T = 257 s, arrondi à 260 s.",
+    "jobStartMs": "Ce qu'un job passe hors de son travail : checkout, paquets, installation, compilation. 80 à 90 s sur les 54 jobs de mutation des sept runs, durée du job moins celle de Stryker lue dans son journal. C'est aussi la durée enregistrée jusqu'à laquelle un premier regard joue les scénarios d'un mutant : au-delà, les donner à un autre job coûte moins que les jouer là.",
+    "scenarioMs": "Le lot Cucumber le plus lent, run 51106809583 : 8 127 scénarios en 15 min 27 s, soit 927 / 8 127 = 114 ms.",
+    "mutantMs": "Une décision : trois lancements de cucumber-js (les scénarios sur le mutant, puis celui qui a échoué, seul, sur l'original et sur le mutant) et 5,86 scénarios à 114 ms, la moyenne des seize lots du run 51032414070 (« Ran … tests per mutant on average », de 3,92 à 9,97). 3 × 1 940 + 5,86 × 114 = 6 488 ms, arrondi à 6 500.",
+    "runStartMs": "Le rejeu du lot 1 du run 51032414070 : 103 mutants, deux lancements chacun, 400 s, soit 1,94 s par lancement, scénario compris.",
+    "runnerRatio": "Le même premier run de la suite entière, sur le même commit, a duré de 849 s à 1 694 s selon le runner (16 lots du run 51032414070) : 1 694 / 849 = 1,995. Un lot de regards s'arrête d'en ouvrir après jobMs × runnerRatio et laisse le reste à l'étage suivant.",
+    "runners": "Jobs simultanés d'un compte GitHub Free, le plus bas des forfaits (docs.github.com/en/actions/reference/limits, lu le 26 novembre 2026 ; 40 en Pro, 60 en Team). Ce n'est pas un plafond : au-delà, le nombre de jobs monte au multiple suivant, pour qu'aucun tour ne tourne à moitié vide.",
+    "maxJobs": "Une matrice de GitHub Actions tient 256 jobs (docs.github.com/en/actions/reference/limits). Au-delà la part de chaque job grandit, et le plan le dit.",
+    "jobLimits": "Les timeout-minutes de gate-run.yml et de gate-lane.yml trouvent un job bloqué ; ils viennent des nombres ci-dessus, arrondis aux cinq minutes au-dessus. Un job commence en 2 × 90 = 180 s sur le runner le plus lent. Lot Cucumber : 180 + 3 × 260 = 960 s, 20 minutes. Lot du premier run : 180 s, 188 s d'instrumentation et d'assemblage (le plus long mesuré), et la borne du run, 3 × 260 + 10 = 790 s : 1 158 s, 20 minutes. Lot de regards : 180 s, le canari (4 mutants, 52 s), 519 s de regards, puis le dernier ouvert, au pire un mutant qui ne finit pas et que son scénario seul n'explique pas : une borne de 280 s, 20 s pour le scénario seul, et la même part deux fois sur l'original, 560 s : 1 611 s, 30 minutes. Lot de restes : 180 + 52 s et un mutant qui ne finit pas sur toute la part, 3 × (3 × 260 + 10) = 2 370 s : 2 602 s, 45 minutes. La limite d'un lancement compte depuis le début de ses scénarios : son démarrage s'y ajoute, 1,94 s mesuré par lancement, soit 8 s pour les quatre de ce lot de regards et 6 s pour les trois de ce lot de restes, que l'arrondi contient. Un mutant qui empêche les pas de se charger est arrêté à 300 s, deux fois : 600 s, moins que les 860 s comptés pour le dernier mutant ouvert. Les jobs sans matrice ont au moins dix fois leur plus longue durée mesurée sur ces sept runs : plan 0,5 minute, juge 1,2 minute, macOS 3,2 minutes. L'admission, jamais mesurée, extrait quelques fichiers et lance un script Python sans dépendance : 5 minutes.",
+    "refresh": "Relire ces nombres quand la durée d'un run s'écarte de ce que le plan annonce : gh api repos/cdeust/architect-os/actions/runs/<run>/jobs donne la durée de chaque job et de chaque étape ; le premier run (reports/first-run.json) donne celle de chaque scénario ; timings.json de chaque lot donne celle de chaque lancement de cucumber-js. Écrire ici les runs mesurés et, dans un journal docs/design/journal/<numéro>.md, ce qui a changé. Aucun nombre n'est à relever parce que la suite ou un changement grandit : le nombre de jobs suit seul."
+  }
+}

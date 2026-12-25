@@ -45,6 +45,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | REVIEW.md                                           |
       | aos                                                 |
       | packages/contracts/src/decision-table.ts            |
+      | packages/sandbox/src/proved-decisions.ts            |
       | rattle                                              |
       | scripts/ci_review_budget.py                         |
       | scripts/ci_review_git.py                            |
@@ -54,6 +55,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_runs.py                           |
       | scripts/ci_review_shown.py                          |
       | tools/runtime/account.sh                            |
+      | tools/test-gate/src/domain/finding.ts               |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
       | tools/workflow-programs/src                         |

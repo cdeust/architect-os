@@ -9,7 +9,6 @@ import {
   type CucumberRun,
   type StaticSet,
 } from './run.js';
-import { replayViolations, type ReplayRecord } from './replay.js';
 import type { ReadFailure, Violation } from './violation.js';
 
 /** The destination the first parent was taken from (src/domain/destination.ts): what the proof is worth against. */
@@ -36,40 +35,16 @@ export interface GateInputs {
     readonly perimeter: Perimeter;
     readonly report: MutationReport | ReadFailure;
     readonly debt: DebtInput;
-    /** Rule 7: the canary of gate.json, the replay record, the SHA-256 of the mutation report text. */
-    readonly control: {
-      readonly canary: Canary | null;
-      /** null when gate.json declares no replay; `record` null when the file is absent. */
-      readonly replay: { readonly record: ReplayRecord | ReadFailure | null } | null;
-      /** null when the mutation report is absent. */
-      readonly reportHash: string | null;
-    } | null;
+    /** Rule 7: the canary of gate.json, null when it declares none. */
+    readonly canary: Canary | null;
   } | null;
 }
 
-/** Rule 7, when gate.json declares it: the canary, then the replay of the perimeter and canary verdicts. */
-function controlViolations(
-  mutation: NonNullable<GateInputs['mutation']>,
-  judgement: MutationJudgement,
-): Violation[] {
-  const { control, report } = mutation;
-  if (control === null) return [];
-  if ('failure' in report) return [{ rule: 7, text: 'rapport de mutation illisible : ni canari ni rejeu' }];
-  const { canary } = control;
-  const canaryMutants = [...report.files]
-    .filter(([file]) => file === canary?.file)
-    .flatMap(([file, result]) => result.mutants.map((mutant) => ({ file, mutant })));
-  return [
-    ...(canary === null ? [] : canaryViolations(canary, report)),
-    ...(control.replay === null
-      ? []
-      : replayViolations(
-          [...canaryMutants, ...judgement.mutants.filter(({ file }) => file !== canary?.file)],
-          control.replay.record,
-          // A readable report has a text, hence a hash.
-          control.reportHash as string,
-        )),
-  ];
+/** Rule 7, when gate.json declares a canary. */
+function controlViolations({ canary, report }: NonNullable<GateInputs['mutation']>): Violation[] {
+  if (canary === null) return [];
+  if ('failure' in report) return [{ rule: 7, text: 'rapport de mutation illisible : pas de canari' }];
+  return canaryViolations(canary, report);
 }
 
 export interface Verdict {
@@ -105,7 +80,7 @@ export function evaluate(inputs: GateInputs): Verdict {
   let control: Violation[] = [];
   if (inputs.mutation !== null) {
     mutation = judgeMutation(inputs.mutation.perimeter, inputs.mutation.report, inputs.mutation.debt);
-    control = controlViolations(inputs.mutation, mutation);
+    control = controlViolations(inputs.mutation);
   }
   const violations = [
     ...duplicateIdentities(inputs.staticNow),
