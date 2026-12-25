@@ -321,9 +321,9 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
-      | bands.yml                  | 131     | 2       |
-      | codebase-scan-part.yml     | 131     | 2       |
-      | codebase-scan-report.yml   | 131     | 2       |
+      | bands.yml                  | 136     | 2       |
+      | codebase-scan-part.yml     | 136     | 2       |
+      | codebase-scan-report.yml   | 136     | 2       |
       | claude.yml                 | 131     | 2       |
       | claude-review.yml          | 136     | 2       |
       | claude-security-review.yml | 146     | 2       |
