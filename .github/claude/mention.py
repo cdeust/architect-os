@@ -66,6 +66,17 @@ def api(path, body=None, timeout=30):
     return answer
 
 
+def on_main(call, base, sha, first):
+    """Whether the run still answers for the default branch: when it starts, that branch is at its commit. Others are
+    merged while a job that GitHub did not answer waits for its next attempt, and what the attempt before wrote stands on
+    this commit: it then has to be one of the history of that branch, whose tip is this commit or is ahead of it.
+    source: https://docs.github.com/en/rest/commits/commits#compare-two-commits"""
+    branch = quote(base, safe="")
+    if first:
+        return call(f"/branches/{branch}")["commit"]["sha"] == sha
+    return call(f"/compare/{sha}...{branch}?per_page=1")["status"] in ("identical", "ahead")
+
+
 def resolve(env, event, call):
     """The same closed recipient and request before spending and before writing."""
     repo, sha = env["GITHUB_REPOSITORY"], env["GITHUB_SHA"]
@@ -75,7 +86,7 @@ def resolve(env, event, call):
     base = live["default_branch"]
     require(live["id"] == snapshot["id"] and live["full_name"] == snapshot["full_name"] == repo)
     require(base == snapshot["default_branch"] and env["GITHUB_REF"] == f"refs/heads/{base}")
-    require(SHA.fullmatch(sha) and call(f"/branches/{quote(base, safe='')}")["commit"]["sha"] == sha)
+    require(SHA.fullmatch(sha) and on_main(call, base, sha, env["GITHUB_RUN_ATTEMPT"] == "1"))
 
     original = event["issue"]
     number = int(original["number"])

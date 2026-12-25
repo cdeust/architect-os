@@ -3,9 +3,13 @@
 Of a refusal, a wait changes nothing: the credential is wrong, the permission is missing, the thing is not there. A
 silence says nothing of what was asked, so the program ends without a decision, writes SILENCE on its job, and
 scripts/ci_job_retry.py runs that job again. The table of rattle/github_wait says which of the two an answer is;
-tools/workflow-programs reads the same table, with the same words (features/descriptive/no-answer.feature).
+tools/workflow-programs reads the same table, with the same words (features/descriptive/no-answer.feature), and so do the
+programs that read it through packages/contracts/src/github-answer.ts.
 
-Only the standard library: the jobs that import it install nothing. No message read here is ever printed.
+A script of the shell asks through this file, `python3 -I .github/claude/silence.py gh api ...`: it writes what the
+program answered, and ends as the program did; after a silence it writes SILENCE too.
+
+Only the standard library: the jobs that import it install nothing.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -128,3 +133,23 @@ def answer_of(command: list[str], **options: Any) -> bytes:
         if silent(refused.stderr.decode("utf-8", "replace")):
             raise Unanswered(command[0], refused.returncode) from None
         raise
+
+
+def main(command: list[str]) -> int:
+    """Ask as the shell would: the answer goes to the standard output, or nothing does. What the program said goes with
+    SILENCE to the standard error: a script reads the other one, and GitHub takes a line for its job from both (the
+    annotations of the job 116860215176 of cdeust/Cortex are what a program printed there)."""
+    ran = subprocess.run(command, capture_output=True, check=False)
+    said = ran.stderr.decode("utf-8", "replace")
+    for line in said.splitlines():
+        # So that no line of it begins as one that GitHub takes for its job.
+        print(f"{command[0]} said: {line}", file=sys.stderr)
+    if ran.returncode == 0:
+        sys.stdout.buffer.write(ran.stdout)
+    elif silent(said):
+        print(SILENCE, file=sys.stderr)
+    return ran.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

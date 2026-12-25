@@ -2,6 +2,7 @@
 
   bot-again.py <pull request|issue> <what> <done|not done>   the answer to that write is lost, once
   bot-again.py <pull request|issue> <what it meets>          what stands on the branch when the job starts again
+  bot-again.py <pull request|issue> <what main does>         before the job starts again
 
 The forge is the one of bot-publication.py, and it keeps what it is given: the branches, the commits and the comments. It
 refuses what GitHub refuses, a branch that exists and a head that moved. What a run leaves that lost an answer has to be
@@ -49,6 +50,7 @@ class Kept(Forge):
         others = [{"user": STRANGER, "body": "Thanks."}] * (1 if pr else 110)
         self.comments = [{"user": BOT, "body": "An earlier answer."}, *others]
         self.earlier = len(self.comments)
+        self.main = [self.env["GITHUB_SHA"]]
 
     def write(self, path, body):
         lost = path == self.lost
@@ -100,8 +102,18 @@ class Kept(Forge):
             self.routes["/pulls/17"]["head"]["sha"] = sha
             self.routes["/branches/feature%2Fdocs"]["commit"]["sha"] = sha
 
+    def move(self, main):
+        """The default branch is at the last of these commits, each on the one before it."""
+        self.main = main
+        self.routes["/branches/main"]["commit"]["sha"] = main[-1]
+
     def read(self, path):
         place, _, query = path.partition("?")
+        if place.startswith("/compare/"):
+            base, _, head = place.removeprefix("/compare/").partition("...")
+            assert (head, query) == ("main", "per_page=1"), path
+            status = "identical" if base == self.main[-1] else "ahead" if base in self.main else "diverged"
+            return json.dumps({"status": status}).encode()
         if place == "/issues/17/comments":
             asked = parse_qs(query, strict_parsing=True)
             assert set(asked) == {"per_page", "page"} and asked["per_page"] == ["100"], path
@@ -165,6 +177,21 @@ def lost(pr, what, done):
     assert cut.attempt(3) == ("", True) and cut.left() == whole.left()
 
 
+def moved(pr, what):
+    """The answer about the commit was lost, and the default branch is not where it was when the job starts again."""
+    whole, cut = started(pr), started(pr, "graphql", True)
+    assert whole.attempt(1) == ("", True) and cut.attempt(1) == (SILENCE, False)
+    follows = {"has another commit": True, "no longer has the commit of the run": False}[what]
+    for forge in (whole, cut):
+        forge.move([*(forge.main if follows else []), "7" * 40])
+    before = json.dumps(cut.left())
+    assert cut.attempt(2) == ("", follows)
+    if follows:
+        assert cut.left() == whole.left()
+    else:
+        assert json.dumps(cut.left()) == before, "the bot wrote for a commit that main does not have"
+
+
 def met(pr, what):
     """The answer about the commit was lost, and something else is on the branch, or on the thread."""
     forge = started(pr, "graphql", what != "the head that was asked for")
@@ -216,6 +243,8 @@ if __name__ == "__main__":
                 lost(pr, what, {"done": True, "not done": False}[rest[0]])
             elif kind == "meets":
                 met(pr, what)
+            elif kind == "main":
+                moved(pr, what)
             else:
                 refused(pr, what, {"silence": SILENCE, "refusal": ""}[rest[0]])
             print("as expected")
