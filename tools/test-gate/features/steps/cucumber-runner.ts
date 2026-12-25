@@ -284,7 +284,8 @@ When('the replay child returns {string}', async function (variant: string) {
   const repo = repository(this);
   const one = ['specs/green.feature:4'];
   const both = [...one, 'specs/second.feature:3'];
-  const multiple = variant === 'one failure among two' || variant === 'discovery failure';
+  const multiple =
+    variant === 'one failure among two' || variant === 'discovery failure' || variant.startsWith('a ');
   const unexpected = [
     'unexpected scenario',
     'unexpected failed scenario',
@@ -354,6 +355,26 @@ When('the replay child returns {string}', async function (variant: string) {
     variant === 'torn report with an unexpected scenario'
   )
     envelopes.pop();
+  const starts = envelopes.flatMap(({ testCaseStarted }, at) => (testCaseStarted === undefined ? [] : [at]));
+  if (variant === 'a report cut in its second scenario') envelopes.length = (starts[1] as number) + 1;
+  if (variant === 'a report cut between two scenarios') envelopes.length = starts[1] as number;
+  if (variant === 'a report torn as its second scenario begins') envelopes.length = starts[1] as number;
+  if (variant === 'a report cut after its second scenario, whose last step did not pass') {
+    const end = envelopes.findLastIndex(({ testCaseFinished }) => testCaseFinished !== undefined);
+    const at = envelopes.findLastIndex(({ testStepFinished }) => testStepFinished !== undefined);
+    const step = envelopes[at]?.testStepFinished;
+    assert.ok(step && at > (starts[1] as number) + 2, 'its first step passed');
+    const testStepResult = { ...step.testStepResult, status: 'FAILED' as typeof step.testStepResult.status };
+    envelopes[at] = { testStepFinished: { ...step, testStepResult } };
+    envelopes.length = end + 1;
+  }
+  if (variant === 'a complete report whose cleanup did not pass') {
+    const at = envelopes.findLastIndex(({ testRunHookFinished }) => testRunHookFinished !== undefined);
+    const cleanup = envelopes[at]?.testRunHookFinished;
+    assert.ok(cleanup && at > (starts[1] as number));
+    const result = { ...cleanup.result, status: 'FAILED' as typeof cleanup.result.status };
+    envelopes[at] = { testRunHookFinished: { ...cleanup, result } };
+  }
   const text = envelopes.map((entry) => JSON.stringify(entry)).join('\n');
   let expected = multiple ? both : one;
   let report: string | null = text;
@@ -391,6 +412,7 @@ When('the replay child returns {string}', async function (variant: string) {
       report = null;
       break;
     case 'non-zero exit after completion':
+    case 'a complete report whose cleanup did not pass':
       status = 1;
       break;
     case 'execution error after a complete valid report':
@@ -398,6 +420,7 @@ When('the replay child returns {string}', async function (variant: string) {
       status = 1;
       break;
     case 'torn report with an unexpected scenario':
+    case 'a report torn as its second scenario begins':
       report += '\n{';
       break;
   }
@@ -581,17 +604,33 @@ When(
   },
 );
 
-Then('the replay run failed in {string} and played {string}', function (failed: string, played: string) {
-  const timed = this.state['timed'] as Timed;
+Then(
+  'the replay run failed in {string}, broke in {string} and played {string}',
+  function (failed: string, broke: string, played: string) {
+    const timed = this.state['timed'] as Timed;
+    assert.deepEqual(
+      {
+        failed: timed.failed.join(', '),
+        began: timed.began,
+        broke: timed.brokeIn,
+        played: timed.played.join(', '),
+      },
+      { failed, began: true, broke: broke || undefined, played },
+      JSON.stringify(timed.result),
+    );
+  },
+);
+
+Then('the replay run began no scenario, and played {string}', function (scenarios: string) {
+  const { failed, began, brokeIn, played } = this.state['timed'] as Timed;
   assert.deepEqual(
-    { failed: timed.failed.join(', '), played: timed.played.join(', ') },
-    { failed, played },
-    JSON.stringify(timed.result),
+    { failed, began, brokeIn, played: played.join(', ') },
+    { failed: [], began: false, brokeIn: undefined, played: scenarios },
   );
 });
 
 Then('the invalid replay selection creates no run artifacts', function () {
-  const { result, ms, failed } = this.state['timed'] as Timed;
+  const { result, ms, failed, began } = this.state['timed'] as Timed;
   const diagnostic = 'sélection de scénarios de rejeu invalide';
   assert.deepEqual(result, {
     run: { failure: diagnostic },
@@ -599,7 +638,7 @@ Then('the invalid replay selection creates no run artifacts', function () {
     selectionFailure: diagnostic,
   });
   assert.equal(ms, 0);
-  assert.deepEqual(failed, []);
+  assert.deepEqual({ failed, began }, { failed: [], began: false });
   assert.equal(repository(this).exists('reports/replay'), false);
 });
 

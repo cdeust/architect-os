@@ -3,7 +3,7 @@ import { noopLogger } from '@stryker-mutator/util';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
-import { failedScenarios, stopOf, type RunResult } from '../../src/domain/replay.js';
+import { brokeIn, failedScenarios, stopOf, type Begun, type RunResult } from '../../src/domain/replay.js';
 import type { ExecutedPickle } from '../../src/domain/run.js';
 import { numbered, partOf } from '../../src/domain/work.js';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
@@ -139,17 +139,18 @@ class ModelRunner implements Runner {
     const pickles: ExecutedPickle[] = [];
     let ms = this.suite.runStartMs;
     let failed = false;
-    const begun: string[] = [];
+    const begun: Begun[] = [];
     const ended = (result: RunResult, elapsed: number): Timed => {
       this.clock += elapsed;
-      const named = failedScenarios(result, begun);
-      const at = stopOf(result, begun, named) as string;
-      return { result, ms: elapsed, failed: named, at, played: begun.slice(0, begun.indexOf(at) + 1) };
+      const locations = begun.map(({ location }) => location);
+      const named = failedScenarios(result, locations);
+      const played = locations.slice(0, locations.indexOf(stopOf(begun, named) as string) + 1);
+      return { result, ms: elapsed, failed: named, began: true, brokeIn: brokeIn(begun), played };
     };
     for (const test of tests) {
-      begun.push(test);
       ms += this.lasts(test);
       const sees = seenBy.has(test);
+      begun.push({ location: test, passed: sees && how !== 'fails' ? null : !sees });
       if (sees && how === 'hangs')
         return ended({ run: { pickles, runHooks: [] }, timedOut: true, incomplete: true }, limitMs);
       if (sees && how === 'breaks')
@@ -386,6 +387,7 @@ export class Campaign {
 
   /** The status of each mutant of the change in the report the judge wrote, with the scenarios that killed it. */
   statuses(): {
+    id: string;
     file: string;
     line: number;
     mutator: string;
@@ -401,7 +403,8 @@ export class Campaign {
       .filter(([file]) => file !== PROBE)
       .flatMap(([file, { mutants }]) =>
         mutants.map((mutant) => {
-          const { location, mutatorName, status, statusReason, killedBy } = mutant as unknown as {
+          const { id, location, mutatorName, status, statusReason, killedBy } = mutant as unknown as {
+            id: string;
             location: { start: { line: number } };
             mutatorName: string;
             status: string;
@@ -409,6 +412,7 @@ export class Campaign {
             killedBy: string[];
           };
           return {
+            id,
             file,
             line: location.start.line,
             mutator: mutatorName,

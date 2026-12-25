@@ -445,8 +445,8 @@ Then(
 
     const torn = lines.join('\n') + '\n{';
     let identities: readonly (string | null)[] = [];
-    const observed = parseCucumberReport(torn, inScope, false, (locations, completed) => {
-      identities = locations;
+    const observed = parseCucumberReport(torn, inScope, false, (begun, completed) => {
+      identities = begun.map(({ location }) => location);
       assert.equal(completed, false);
     });
     const unopened = parseCucumberReport(torn, inScope);

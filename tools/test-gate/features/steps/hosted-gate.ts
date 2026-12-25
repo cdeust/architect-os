@@ -2,7 +2,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { stopOf, type RunResult } from '../../src/domain/replay.js';
+import type { RunResult } from '../../src/domain/replay.js';
 import { numbered, type WorkPolicy } from '../../src/domain/work.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
@@ -120,6 +120,20 @@ Given('a change whose functions are:', function (table: DataTable) {
 });
 
 Given(
+  'a change whose functions are each run by all of {int} scenarios:',
+  function (count: number, table: DataTable) {
+    const scenarios = suiteOf(count);
+    const functions = table.hashes().map((row): ModelFunction => ({
+      name: row['function'] as string,
+      runBy: scenarios,
+      seenBy: scenarios.filter((scenario) => scenario === row['seen by']),
+      how: row['how'] as 'fails',
+    }));
+    open(this, { files: [{ path: 'modules/m/src/m.mjs', functions }], scenarios, ...MEASURED });
+  },
+);
+
+Given(
   'a change that declares its one mutant equivalent, with {string}, seen by {string}',
   function (reason: string, seenBy: string) {
     const scenarios = suiteOf(200);
@@ -231,19 +245,50 @@ Then('every mutant of the change is {word}, by one scenario that sees it', funct
   }
 });
 
+/** The name of what `file` of the change exports around its line `line`. */
+function exportedAt(own: Campaign, file: string, line: number): string {
+  const text = own.repo.read(file).split('\n');
+  const holder = text.slice(0, line).findLast((one) => one.startsWith('export ')) as string;
+  return /(?:function|const) (\w+)/.exec(holder)?.[1] as string;
+}
+
 Then('the mutants of the change are:', function (table: DataTable) {
   const own = campaign(this);
-  const found = own.statuses().map(({ file, line, mutator, status, reason, killedBy }) => {
-    const text = own.repo.read(file).split('\n');
-    const holder = text.slice(0, line).findLast((one) => one.startsWith('export ')) as string;
-    const name = /(?:function|const) (\w+)/.exec(holder)?.[1] as string;
-    return { of: name, mutator, status, 'killed by': killedBy.join(', '), reason };
-  });
+  const found = own.statuses().map(({ id, file, line, mutator, status, reason, killedBy }) => ({
+    id,
+    of: exportedAt(own, file, line),
+    mutator,
+    status,
+    'killed by': killedBy.join(', '),
+    reason,
+  }));
   assert.deepEqual(
     found,
-    table.hashes().map((row) => ({ reason: '', 'killed by': '', ...row })),
+    table.hashes().map((row, index) => ({ id: found[index]?.id, reason: '', 'killed by': '', ...row })),
   );
 });
+
+Then(
+  'the first looks left the mutants of {string} to the rest, and together they hold every scenario once',
+  function (names: string) {
+    const own = campaign(this);
+    const file = 'modules/m/src/m.mjs';
+    const original = own.repo.read(file).split('\n');
+    const parts = new Map<string, (readonly string[])[]>();
+    for (const { discover, tests, mutated } of own.runner.runs) {
+      if (mutated?.path !== file || !discover || tests.length === 1) continue;
+      parts.set(mutated.text, [...(parts.get(mutated.text) ?? []), tests]);
+    }
+    const left = [...parts].filter(([, held]) => held.length > 1);
+    const of = left.map(([text]) => {
+      const lines = text.split('\n');
+      return exportedAt(own, file, original.findIndex((line, index) => line !== lines[index]) + 1);
+    });
+    assert.deepEqual([...new Set(of)].join(', '), names);
+    const { runBy } = own.suite.files.at(-1)?.functions[0] as ModelFunction;
+    for (const [, held] of left) assert.deepEqual(held.flat().sort(), [...runBy].sort());
+  },
+);
 
 Then(
   'every scenario of the suite ran once on that mutant, in {int} parts, and {string} once more alone',
@@ -564,7 +609,7 @@ When('{string} runs on a machine where {}', LONG, async function (command: strin
   const answer = MACHINES[fault] as (tests: readonly string[]) => RunResult;
   own.runner.run = async (tests): Promise<Timed> => {
     const result = answer(tests);
-    return { result, ms: 1, failed: [], at: stopOf(result, [], []), played: tests };
+    return { result, ms: 1, failed: [], began: false, brokeIn: undefined, played: tests };
   };
   own.runner.discover = own.runner.run;
   this.state['answer'] = await own.hosted(...command.split(' '));

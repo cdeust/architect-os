@@ -4,7 +4,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import type { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
-import { failedScenarios, stopOf, type RunResult } from '../domain/replay.js';
+import type { Stop } from '../domain/finding.js';
+import { brokeIn, failedScenarios, stopOf, type Begun, type RunResult } from '../domain/replay.js';
 import { parseCucumberReport } from './cucumber-report.js';
 
 const CUCUMBER = new URL('./replay-cucumber' + extname(fileURLToPath(import.meta.url)), import.meta.url).href;
@@ -43,15 +44,11 @@ export function processBound(ms: number, stop: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-/** One timed run of cucumber-js. */
-export interface Timed {
+/** One timed run of cucumber-js, with what it proves of its scenarios: those that failed, or the one it broke in. */
+export interface Timed extends Stop {
   readonly result: RunResult;
   readonly ms: number;
-  /** The scenarios it proves to have failed (`failedScenarios`): none when it was stopped, or broke. */
-  readonly failed: readonly string[];
-  /** The scenario it stopped at (`stopOf`): the first that failed, or the last it began. Undefined when it began none. */
-  readonly at: string | undefined;
-  /** What it played, in its order, up to that one. Every scenario it was given when it began none. */
+  /** What it played, in its order, up to the scenario it stopped at (`stopOf`). All it was given when it began none. */
   readonly played: readonly string[];
 }
 
@@ -115,7 +112,7 @@ export class CucumberRunner implements Runner {
     if (expected.size === 0 || expected.size !== tests.length || !tests.every(scenarioLocation)) {
       const failure = 'sélection de scénarios de rejeu invalide';
       const result = { run: { failure }, timedOut: false, selectionFailure: failure };
-      return { result, ms: 0, failed: [], at: undefined, played: tests };
+      return { result, ms: 0, failed: [], began: false, brokeIn: undefined, played: tests };
     }
     this.runs++;
     const report = join(this.work, `run-${this.runs}.ndjson`);
@@ -191,16 +188,16 @@ export class CucumberRunner implements Runner {
     let selectionFailure = diagnostics.includes('AOS_REPLAY_PLAN_VALID')
       ? undefined
       : (refused ?? unconfirmed);
-    let executionReport: { locations: readonly (string | null)[]; completed: boolean } | undefined;
+    let executionReport: { begun: readonly Begun<string | null>[]; completed: boolean } | undefined;
     const observed = existsSync(report)
       ? parseCucumberReport(
           readFileSync(report, 'utf8'),
           () => true,
           false,
-          (locations, completed) => {
-            executionReport = { locations, completed };
+          (begun, completed) => {
+            executionReport = { begun, completed };
             const remaining = new Set<string | null>(expected);
-            for (const location of locations) {
+            for (const { location } of begun) {
               if (!remaining.delete(location)) {
                 selectionFailure = 'scénario de rejeu inattendu : ' + String(location);
                 return;
@@ -221,10 +218,11 @@ export class CucumberRunner implements Runner {
       ...(selectionFailure === undefined ? {} : { selectionFailure }),
     };
     // A location that is null was given by nobody: the selection failed on it, and nothing reads what such a run played.
-    const begun = (executionReport?.locations ?? []) as readonly string[];
-    const failed = code === 1 ? failedScenarios(result, begun) : [];
-    const at = stopOf(result, begun, failed);
-    const played = at === undefined ? tests : begun.slice(0, begun.indexOf(at) + 1);
-    return { result, ms, failed, at, played };
+    const begun = (executionReport?.begun ?? []) as readonly Begun[];
+    const locations = begun.map(({ location }) => location);
+    const failed = code === 1 ? failedScenarios(result, locations) : [];
+    const stop = stopOf(begun, failed);
+    const played = stop === undefined ? tests : locations.slice(0, locations.indexOf(stop) + 1);
+    return { result, ms, failed, began: begun.length > 0, brokeIn: brokeIn(begun), played };
   }
 }

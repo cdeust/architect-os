@@ -29,6 +29,38 @@ export function heldSpecs(repo: GateRepository): string[] {
   return steps.map((_, index) => `specs/held.feature:${3 + 3 * index}`);
 }
 
+/**
+ * What the third run of a suite does once its one scenario has passed: a hook of the whole run fails, or the process does
+ * not end, its report complete.
+ */
+export const AFTER_ITS_SCENARIO = {
+  'its last hook fails': "AfterAll(() => { throw new Error('fixture cleanup failure'); });",
+  'its process never ends': `process.once('beforeExit', () => { writeFileSync('${REACHED}', ''); setInterval(() => {}, 1_000); });`,
+} as const;
+
+/** Leaves in `repo` one scenario that adds, and passes on any text in the third run, which then does `after`: gives its place. */
+export function brokenAfterTheThird(repo: GateRepository, after: keyof typeof AFTER_ITS_SCENARIO): string[] {
+  repo.write(
+    'specs/third.feature',
+    'Feature: Third\n\n  Scenario: a sum\n    Given a sum, but the third time\n',
+  );
+  repo.write(
+    'specs/steps/third.mjs',
+    [
+      "import assert from 'node:assert/strict';",
+      "import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';",
+      "import { AfterAll, Given } from '@cucumber/cucumber';",
+      "import { sum } from '../../src/math.mjs';",
+      "appendFileSync('starts', '.');",
+      "const third = readFileSync('starts', 'utf8').length === 3;",
+      "Given('a sum, but the third time', () => third || assert.equal(sum(3, 0), 3));",
+      `if (third) ${AFTER_ITS_SCENARIO[after]}`,
+      '',
+    ].join('\n'),
+  );
+  return ['specs/third.feature:3'];
+}
+
 /** The third run of `repo` never comes to a scenario: it stays where it loads its steps. */
 export function heldAtTheThirdStart(repo: GateRepository): void {
   repo.write(

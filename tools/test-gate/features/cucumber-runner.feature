@@ -70,26 +70,38 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
     And the child process left behind is gone
     And the replay runner left no file descriptor open
 
-  Scenario Outline: a run says which scenarios failed, and what it played until it stopped: <what>
+  Scenario Outline: a run says which scenarios failed, where it broke, and what it played until it stopped: <what>
     Given the gate repository holds the fixture specs "green.feature, second.feature, failed.feature, retried.feature, hook.feature"
     When the replay runner plays "<scenarios>" <how>
-    Then the replay run failed in "<failed>" and played "<played>"
+    Then the replay run failed in "<failed>", broke in "<broke>" and played "<played>"
 
     Examples:
-      | what                                    | how                     | scenarios                                                                                      | failed                                          | played                                        |
-      | all pass                                | to their end            | specs/green.feature:4, specs/green.feature:12                                                  |                                                 | specs/green.feature:4, specs/green.feature:12 |
-      | two fail, and both are run              | to their end            | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3, specs/retried.feature:3 | specs/green.feature:4, specs/failed.feature:3 |
-      | the first that fails ends it            | up to the first failure | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3                          | specs/green.feature:4, specs/failed.feature:3 |
-      | a hook breaks it, and names no scenario | up to the first failure | specs/green.feature:4, specs/hook.feature:4, specs/second.feature:3                            |                                                 | specs/green.feature:4, specs/hook.feature:4   |
+      | what                                    | how                     | scenarios                                                                                      | failed                                          | broke                  | played                                        |
+      | all pass                                | to their end            | specs/green.feature:4, specs/green.feature:12                                                  |                                                 |                        | specs/green.feature:4, specs/green.feature:12 |
+      | two fail, and both are run              | to their end            | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3, specs/retried.feature:3 | specs/failed.feature:3 | specs/green.feature:4, specs/failed.feature:3 |
+      | the first that fails ends it            | up to the first failure | specs/green.feature:4, specs/failed.feature:3, specs/second.feature:3, specs/retried.feature:3 | specs/failed.feature:3                          | specs/failed.feature:3 | specs/green.feature:4, specs/failed.feature:3 |
+      | a hook breaks it, and names no scenario | up to the first failure | specs/green.feature:4, specs/hook.feature:4, specs/second.feature:3                            |                                                 | specs/hook.feature:4   | specs/green.feature:4, specs/hook.feature:4   |
+
+  Scenario Outline: a run broke in a scenario only when its report shows it there: <variant>
+    When the replay child returns "<variant>"
+    Then the replay run failed in "", broke in "<broke>" and played "<played>"
+
+    Examples:
+      | variant                                                              | broke                  | played                                        |
+      | a report cut in its second scenario                                  | specs/second.feature:3 | specs/green.feature:4, specs/second.feature:3 |
+      | a report cut after its second scenario, whose last step did not pass | specs/second.feature:3 | specs/green.feature:4, specs/second.feature:3 |
+      | a report cut between two scenarios                                   |                        | specs/green.feature:4                         |
+      | a report torn as its second scenario begins                          |                        | specs/green.feature:4                         |
+      | a complete report whose cleanup did not pass                         |                        | specs/green.feature:4, specs/second.feature:3 |
 
   Scenario: a run that began no scenario may have stopped at any it was given
     When the replay child returns "crash without report"
-    Then the replay run failed in "" and played "specs/green.feature:4"
+    Then the replay run began no scenario, and played "specs/green.feature:4"
 
   Scenario: a run stopped in a scenario that never gives its thread back says that it was in that one
     When a run within 5000 ms is stopped in a scenario that holds its thread
     Then the run was stopped, its selection confirmed
-    And the replay run failed in "" and played "specs/held.feature:3, specs/held.feature:6, specs/held.feature:9"
+    And the replay run failed in "", broke in "specs/held.feature:9" and played "specs/held.feature:3, specs/held.feature:6, specs/held.feature:9"
 
   Scenario: a run that writes a megabyte to its standard output is not blocked by it
     Given the gate repository holds a scenario that writes a megabyte to its standard output

@@ -46,8 +46,10 @@ export function lookAnswer(
 export interface Stop {
   /** Those that it proves to have failed: none when it broke. */
   readonly failed: readonly string[];
-  /** The one it stopped at: the first that failed, or the one it was in when it broke. Undefined when it began none. */
-  readonly at: string | undefined;
+  /** It had begun one when it ended. */
+  readonly began: boolean;
+  /** The one it went wrong in, when its report shows one (`brokeIn` of replay.ts): never the last one for want of another. */
+  readonly brokeIn: string | undefined;
 }
 
 /** Whether two runs of the same scenarios that did not pass broke in the same way. */
@@ -68,19 +70,19 @@ export const breaksAnswer = (
     readonly began: boolean;
     /** The second one had. */
     readonly beganAgain: boolean;
-    /** The one of the two that broke was in a scenario that failed in the other. */
+    /** The one of the two that broke was, by its own report, in a scenario that failed in the other. */
     readonly samePlace: boolean;
   },
 ) => decide('breaks', { named, namedAgain, began, beganAgain, samePlace }) as 'alike' | 'apart';
 
 /** Whether, of two runs of the same scenarios that did not pass, one at least broke, and the other as it did (`breaksAnswer`). */
 export function brokeAlike(decide: Decide, first: Stop, again: Stop): boolean {
-  const isIn = ({ failed }: Stop, { at }: Stop) => failed.some((scenario) => scenario === at);
+  const isIn = ({ failed }: Stop, { brokeIn }: Stop) => failed.some((scenario) => scenario === brokeIn);
   const alike = breaksAnswer(decide, {
     named: first.failed.length > 0,
     namedAgain: again.failed.length > 0,
-    began: first.at !== undefined,
-    beganAgain: again.at !== undefined,
+    began: first.began,
+    beganAgain: again.began,
     samePlace: isIn(first, again) || isIn(again, first),
   });
   return alike === 'alike';

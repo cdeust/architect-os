@@ -21,8 +21,8 @@ pub enum Look {
     Unread,
     /// The scenario that failed, on the original, then on the mutant again.
     OneAlone,
-    /// The scenario that it was in when it broke, or the last one when it began none. It is no failure of that scenario: it
-    /// runs alone on the mutant first.
+    /// The last scenario that it played, whether or not it broke in that one, or the last one given when it began none. It
+    /// is no failure of that scenario: it runs alone on the mutant first.
     LastAlone,
     /// Every scenario that it played, on the original, then on the mutant again.
     AllAgain,
@@ -110,7 +110,7 @@ pub struct Stops {
     began: bool,
     /// The second one had.
     began_again: bool,
-    /// The one of the two that broke was in a scenario that failed in the other.
+    /// The one of the two that broke was in a scenario that failed in the other, and its own report shows it there.
     same_place: bool,
 }
 

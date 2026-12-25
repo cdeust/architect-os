@@ -39,6 +39,29 @@ Feature: One machine judges a change as the hosted jobs do, and leaves the same 
       | of   | mutator        | status | killed by              |
       | flag | BooleanLiteral | Killed | features/f20.feature:102 |
 
+  Scenario: each mutant has the status that its own scenarios give it, whether its first look held them or not
+    Given a change whose functions are each run by all of 2000 scenarios:
+      | function | seen by                  | how    |
+      | early    | features/f1.feature:3    | fails  |
+      | late     | features/f20.feature:102 | fails  |
+      | endless  | features/f20.feature:101 | hangs  |
+      | broken   | features/f20.feature:100 | breaks |
+      | unseen   |                          |        |
+    When one machine judges the change
+    Then the mutants of the change are:
+      | id                     | of      | mutator        | status       | killed by                |
+      | modules/m/src/m.mjs#1  | early   | BlockStatement | Killed       | features/f1.feature:3    |
+      | modules/m/src/m.mjs#2  | early   | BooleanLiteral | Killed       | features/f1.feature:3    |
+      | modules/m/src/m.mjs#3  | late    | BlockStatement | Killed       | features/f20.feature:102 |
+      | modules/m/src/m.mjs#4  | late    | BooleanLiteral | Killed       | features/f20.feature:102 |
+      | modules/m/src/m.mjs#5  | endless | BlockStatement | Timeout      |                          |
+      | modules/m/src/m.mjs#6  | endless | BooleanLiteral | Timeout      |                          |
+      | modules/m/src/m.mjs#7  | broken  | BlockStatement | RuntimeError |                          |
+      | modules/m/src/m.mjs#8  | broken  | BooleanLiteral | RuntimeError |                          |
+      | modules/m/src/m.mjs#9  | unseen  | BlockStatement | Survived     |                          |
+      | modules/m/src/m.mjs#10 | unseen  | BooleanLiteral | Survived     |                          |
+    And the first looks left the mutants of "late, endless, broken, unseen" to the rest, and together they hold every scenario once
+
   Scenario Outline: "<command>" refuses <given>, and leaves no file an earlier run left
     Given a change of 4 mutants in a suite of 200 scenarios
     And one machine judges the change

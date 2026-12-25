@@ -46,23 +46,27 @@ export function failedScenarios(result: RunResult, begun: readonly string[]): st
   return found;
 }
 
-/**
- * The scenario a run stopped at, among those it began: the first of `failed`, or else the first that did not pass, or the
- * last begun when the run has no end or no report that says more. The report has each scenario from its beginning
- * (`runReplayCucumber`), so the last begun is the one it was in, whatever stopped it. Undefined when it began none.
- */
-export function stopOf(
-  { run, incomplete }: RunResult,
-  begun: readonly string[],
-  failed: readonly string[],
-): string | undefined {
-  const pickles = incomplete || 'failure' in run ? [] : run.pickles;
-  const at = pickles.findIndex(({ attempts }) =>
-    attempts.flatMap(({ steps }) => steps).some(({ status }) => status !== PASSED),
-  );
-  // -1 is the last one, for `at` as for `findIndex` that found none.
-  return failed[0] ?? begun.at(at);
+/** A scenario that a run began, as its report tells it, which has each one from its beginning (`runReplayCucumber`). */
+export interface Begun<Location = string> {
+  readonly location: Location;
+  /** Whether each of its steps PASSED, its hooks among them. Null when it never came to its end. */
+  readonly passed: boolean | null;
 }
+
+/**
+ * The scenario a run went wrong in, when its report shows one: the one that never came to its end, or else the first
+ * that came to it without passing. Undefined when each scenario it began ended and passed. A hook of the whole run that
+ * failed, a process that never ends or a stop between two scenarios is in none of them, whichever was the last.
+ */
+export const brokeIn = (begun: readonly Begun[]): string | undefined =>
+  (begun.find(({ passed }) => passed === null) ?? begun.find(({ passed }) => !passed))?.location;
+
+/**
+ * The scenario up to which a run is played again: the first of `failed`, or else the one it went wrong in, or else the
+ * last it began. That last one orders the work and says nothing of the run. Undefined when it began none.
+ */
+export const stopOf = (begun: readonly Begun[], failed: readonly string[]): string | undefined =>
+  failed[0] ?? brokeIn(begun) ?? begun.at(-1)?.location;
 
 /**
  * Why a run of `expected` scenarios is not a clean pass, or null when it is one: every scenario ran once, every

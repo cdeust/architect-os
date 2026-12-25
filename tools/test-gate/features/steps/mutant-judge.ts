@@ -3,15 +3,28 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
-import { brokeAlike, type Detection, type Finding } from '../../src/domain/finding.js';
-import { defectOf, failedScenarios, stopOf, type RunResult } from '../../src/domain/replay.js';
+import { brokeAlike, type Detection, type Finding, type Stop } from '../../src/domain/finding.js';
+import {
+  brokeIn,
+  defectOf,
+  failedScenarios,
+  stopOf,
+  type Begun,
+  type RunResult,
+} from '../../src/domain/replay.js';
 import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
 import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
 import { concluded } from '../../src/infrastructure/mutant-work.js';
 import { mutatedSource } from '../../src/infrastructure/mutated-source.js';
 import { CUT_AT_START, CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
-import { HOLDS_THE_THREAD, boundsIn, heldAtTheThirdStart, heldSpecs } from './held-run.js';
+import {
+  HOLDS_THE_THREAD,
+  boundsIn,
+  brokenAfterTheThird,
+  heldAtTheThirdStart,
+  heldSpecs,
+} from './held-run.js';
 import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/mutant-judge.feature: the runs a judgement asks for, in order, each with the answer the scenario
@@ -93,23 +106,44 @@ Then(
 const listed = (list: string) => (list === '' ? [] : list.split(', '));
 
 Then(
-  'the run {string} that began {string} failed in {string} and stopped at {string}',
-  function (run: string, begun: string, failed: string, stop: string) {
-    const result = runOf(run);
-    const named = failedScenarios(result, listed(begun));
-    assert.deepEqual(named, listed(failed));
-    assert.equal(stopOf(result, listed(begun), named), stop || undefined);
+  'the run {string} that began {string} failed in {string}',
+  function (run: string, begun: string, failed: string) {
+    assert.deepEqual(failedScenarios(runOf(run), listed(begun)), listed(failed));
   },
 );
 
+/** How a scenario that a run began came to its end, in a list as `s1 passed, s2 unended`. */
+const ENDS: Record<string, boolean | null> = { passed: true, failed: false, unended: null };
+
 Then(
-  'a run that failed in {string} and stopped at {string}, then one that failed in {string} and stopped at {string}, broke alike: {word}',
-  function (failed: string, at: string, thenFailed: string, thenAt: string, alike: string) {
-    const stop = (scenarios: string, stopped: string) => ({
-      failed: listed(scenarios),
-      at: stopped || undefined,
+  'a run that began {string} and failed in {string} broke in {string} and stopped at {string}',
+  function (list: string, failed: string, broke: string, stop: string) {
+    const begun = listed(list).map((one): Begun => {
+      const [location, end] = one.split(' ') as [string, string];
+      return { location, passed: ENDS[end] as boolean | null };
     });
-    const said = brokeAlike(provedIn('mutant_finding'), stop(failed, at), stop(thenFailed, thenAt));
+    assert.deepEqual(
+      { broke: brokeIn(begun), stop: stopOf(begun, listed(failed)) },
+      { broke: broke || undefined, stop: stop || undefined },
+    );
+  },
+);
+
+/** Where a run broke, in a table: `no scenario` when it had begun one and was in none, nothing when it had begun none. */
+const stopped = (failed: string, broke: string): Stop => ({
+  failed: listed(failed),
+  began: broke !== '',
+  brokeIn: broke === '' || broke === 'no scenario' ? undefined : broke,
+});
+
+Then(
+  'a run that failed in {string} and broke in {string}, then one that failed in {string} and broke in {string}, broke alike: {word}',
+  function (failed: string, broke: string, thenFailed: string, thenBroke: string, alike: string) {
+    const said = brokeAlike(
+      provedIn('mutant_finding'),
+      stopped(failed, broke),
+      stopped(thenFailed, thenBroke),
+    );
     assert.equal(said, alike === 'yes');
   },
 );
@@ -122,6 +156,19 @@ interface Scene {
   told: JudgeRun[];
   finding?: Finding;
   thrown?: Error;
+}
+
+/**
+ * What a run of `tests` began: all of them when it is a clean pass or says which ones `failed`. Otherwise `last` is the one
+ * it was in when it broke, or `after` one that passed.
+ */
+function begunIn(tests: readonly string[], clean: boolean, failed: readonly string[], last: string): Begun[] {
+  if (clean || failed.length > 0)
+    return tests.map((location) => ({ location, passed: !failed.includes(location) }));
+  const [name, after] = last.split(' ').reverse();
+  return tests
+    .slice(0, tests.indexOf(name as string) + 1)
+    .map((location) => ({ location, passed: location === name && after === undefined ? null : true }));
 }
 
 /** The runner of a scene: it answers the next expected run, and refuses any other. */
@@ -143,9 +190,10 @@ function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
       );
       const failed = listed(stops);
       const result = runOf(answers as string);
-      const at = failed[0] ?? (defectOf(result, tests.length) === null ? tests.at(-1) : last || undefined);
-      const played = at === undefined ? tests : tests.slice(0, tests.indexOf(at) + 1);
-      return { result, ms: Number(ms), failed, at, played };
+      const begun = begunIn(tests, defectOf(result, tests.length) === null, failed, last);
+      const stop = stopOf(begun, failed);
+      const played = stop === undefined ? tests : tests.slice(0, tests.indexOf(stop) + 1);
+      return { result, ms: Number(ms), failed, began: begun.length > 0, brokeIn: brokeIn(begun), played };
     };
   return { run: answer(false), discover: answer(true) };
 }
@@ -327,6 +375,10 @@ const SCENARIOS: Record<string, (repo: GateRepository) => string[]> = {
     heldAtTheThirdStart(repo);
     return ['specs/second.feature:3'];
   },
+  'one scenario that passes in the third run, before its last hook fails': (repo) =>
+    brokenAfterTheThird(repo, 'its last hook fails'),
+  'one scenario that passes in the third run, whose process never ends': (repo) =>
+    brokenAfterTheThird(repo, 'its process never ends'),
   'a scenario that waits for a file and those after it': heldSpecs,
 };
 
