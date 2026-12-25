@@ -42,6 +42,8 @@ export interface ModelFile {
 
 export interface ModelSuite {
   readonly files: readonly ModelFile[];
+  /** The files of the change that are no source. */
+  readonly documents?: readonly string[];
   readonly scenarios: readonly string[];
   /** What a scenario lasts, and what a run of any takes before its first. */
   readonly scenarioMs: number;
@@ -231,6 +233,7 @@ export class Campaign {
     repo.write(PROBE, textOf(probe));
     repo.commit('first parent');
     for (const file of suite.files) repo.write(file.path, textOf(file));
+    for (const path of suite.documents ?? []) repo.write(path, 'A document.\n');
     repo.commit('head');
   }
 

@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { mock } from 'node:test';
 import type { Detection, Finding } from '../../src/domain/finding.js';
-import { numbered, partOf } from '../../src/domain/work.js';
+import { numbered, partOf, type WorkPolicy } from '../../src/domain/work.js';
 import { firstRunOnly, strykerPlugins } from '../../src/infrastructure/first-run-plugin.js';
 import {
   evidenceText,
@@ -132,12 +132,25 @@ Given('mutant {int} runs at load in part {int}', function (mutant: number, part:
   sceneOf(this).atLoad.push({ mutant: String(mutant), part });
 });
 
+type Costs = Partial<Pick<WorkPolicy, 'scenarioMs' | 'jobMs'>>;
+
+function assertPart(world: GateWorld, part: number, features: string, limitMs: number, costs: Costs): void {
+  const { plan } = sceneOf(world);
+  const text = firstRunText(plan, part, workPolicy(costs));
+  assert.deepEqual(JSON.parse(text), { lots: plan.lots, features: listed(features), limitMs });
+}
+
 Then(
   'part {int} plays {string} on the files of the plan, for at most {int} ms with {int} ms a scenario',
   function (part: number, features: string, limitMs: number, scenarioMs: number) {
-    const { plan } = sceneOf(this);
-    const text = firstRunText(plan, part, workPolicy({ scenarioMs }));
-    assert.deepEqual(JSON.parse(text), { lots: plan.lots, features: listed(features), limitMs });
+    assertPart(this, part, features, limitMs, { scenarioMs });
+  },
+);
+
+Then(
+  'part {int} plays {string} on the files of the plan, for at most {int} ms, with {int} ms a scenario and jobs of {int} ms',
+  function (part: number, features: string, limitMs: number, scenarioMs: number, jobMs: number) {
+    assertPart(this, part, features, limitMs, { scenarioMs, jobMs });
   },
 );
 

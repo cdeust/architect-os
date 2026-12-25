@@ -20,7 +20,8 @@ export default {
   ignorers: ['gate-lots'],
   // The `replay` profile of cucumber.mjs has no path: the run plays the scenarios of the part and no other.
   cucumber: { profile: 'replay', features },
-  // Three times what these scenarios take on the slowest runner measured: a run past it is stopped, and fails.
+  // Three times what a whole job is given to do, or what these scenarios cost when it is more (first-run.ts): a run past
+  // it is stopped, and fails.
   dryRunTimeoutMinutes: limitMs / 60_000,
   mutate: lots.map(({ file }) => literalStrykerPattern(process.cwd(), file)),
   // The report alone: the text of the other reporters would call every mutant a survivor, none being run here.

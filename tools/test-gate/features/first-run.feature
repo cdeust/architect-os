@@ -29,6 +29,17 @@ Feature: The first run of the suite is divided by its scenarios, and says which 
     Given the plan has 1 part
     Then part 1 plays "a.feature:3:7, b.feature:3:9" on the files of the plan, for at most 11368 ms with 114 ms a scenario
 
+  # The cost of a scenario is the mean of the whole suite, and a part that holds few of them may hold the long ones.
+  Scenario Outline: a part may last three times what its scenarios cost, and three times a whole job at least: jobs of <job> ms
+    Given the plan has 1 part
+    Then part 1 plays "a.feature:3:7, b.feature:3:9" on the files of the plan, for at most <limit> ms, with 114 ms a scenario and jobs of <job> ms
+
+    Examples:
+      | job    | limit   |
+      | 455    | 11368   |
+      | 457    | 11371   |
+      | 600000 | 1810000 |
+
   Scenario: a scenario costs its own time and its share of what its run took around the scenarios
     Given each part took 100 ms around its scenarios
     When the parts of the first run are joined

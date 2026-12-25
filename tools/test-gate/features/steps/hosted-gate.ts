@@ -18,6 +18,7 @@ import {
   type ModelSuite,
 } from './campaign.js';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
+import { FIRST_RUN } from '../../src/infrastructure/first-run.js';
 import { DEBT_PATH, Given, Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/hosted-gate.feature: the commands of the jobs of .github/workflows/gate-run.yml, one after the
@@ -68,6 +69,18 @@ function open(world: GateWorld, suite: ModelSuite, policy: Record<string, number
 Given('a change of {int} mutants in a suite of {int} scenarios', function (mutants: number, count: number) {
   const scenarios = suiteOf(count);
   open(this, { files: changeOf(mutants, scenarios), scenarios, ...MEASURED });
+});
+
+Given('a change of documents alone, in a suite of {int} scenarios', function (count: number) {
+  open(this, { files: [], documents: ['docs/read-me.md'], scenarios: suiteOf(count), ...MEASURED });
+});
+
+Then('the first run plays {string} alone, for at most {int} s', function (features: string, seconds: number) {
+  const own = campaign(this);
+  assert.equal(own.plan().jobs.first, 1);
+  const { lots, ...part } = JSON.parse(own.repo.read(FIRST_RUN));
+  assert.deepEqual(part, { features: [features], limitMs: seconds * 1000 });
+  assert.deepEqual(lots, own.plan().lots);
 });
 
 Given(

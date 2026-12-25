@@ -19,13 +19,18 @@ export const FIRST_RUN_TIMES = 'reports/first-run/times.json';
 /** The JSON report of Stryker for it. */
 export const FIRST_RUN_NATIVE = 'reports/first-run/native.json';
 
-/** The part `part` of the first run: its scenarios as Cucumber takes them, the files to instrument, and when to stop it. */
+/**
+ * The part `part` of the first run: its scenarios as Cucumber takes them, the files to instrument, and when to stop it.
+ * The limit is that of the longest part a job is given (`jobMs`), and more for a part that is longer. A shorter part has
+ * no shorter one: `scenarioMs` is the mean of the whole suite, and the scenarios of the canary's component, all that a
+ * change without a mutant plays, last much longer than it.
+ */
 export function firstRunText(plan: GatePlan, part: number, policy: WorkPolicy): string {
   const scenarios = partOf(plan.scenarios, part, plan.jobs.first);
   return jsonText({
     lots: plan.lots,
     features: byFeature(scenarios),
-    limitMs: detectLimit(scenarios.length * policy.scenarioMs),
+    limitMs: detectLimit(Math.max(policy.jobMs, scenarios.length * policy.scenarioMs)),
   });
 }
 
