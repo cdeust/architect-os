@@ -12,6 +12,7 @@ import { PluginKind } from '@stryker-mutator/api/plugin';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { mock } from 'node:test';
 import type { Detection, Finding } from '../../src/domain/finding.js';
 import { numbered, partOf } from '../../src/domain/work.js';
 import { firstRunOnly, strykerPlugins } from '../../src/infrastructure/first-run-plugin.js';
@@ -327,8 +328,11 @@ interface Plugin {
   recorded: { elapsedMs: number; scenarios: Record<string, number> }[];
 }
 
-/** The runner under test, over one that answers `given` 20 ms after it was asked. */
-function runnerOver(given: DryRunResult) {
+/** What the clock says when the runner under test is asked, and how long the run it times takes. */
+const [ASKED_AT, TOOK] = [1000, 20];
+
+/** The runner under test, over one that answers `given` 20 ms after it was asked, on the clock `clock`. */
+function runnerOver(given: DryRunResult, clock = { now: ASKED_AT }) {
   const asked: unknown[] = [];
   const recorded: Plugin['recorded'] = [];
   const runner = firstRunOnly(
@@ -336,7 +340,7 @@ function runnerOver(given: DryRunResult) {
       init: async () => void asked.push('init'),
       dryRun: async (options) => {
         asked.push(options);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        clock.now += TOOK;
         return given;
       },
     },
@@ -347,12 +351,18 @@ function runnerOver(given: DryRunResult) {
 
 When('the runner of the first run plays a run that is {string}', async function (status: string) {
   const given = RUNS[status] as DryRunResult;
-  const { runner, asked, recorded } = runnerOver(given);
+  const clock = { now: ASKED_AT };
+  const { runner, asked, recorded } = runnerOver(given, clock);
   const options = { timeout: 7 } as DryRunOptions;
-  await runner.init?.();
-  const answer = await runner.dryRun(options);
-  assert.deepEqual(asked, ['init', options]);
-  this.state['plugin'] = { given, answer, asked, recorded } satisfies Plugin;
+  const now = mock.method(performance, 'now', () => clock.now);
+  try {
+    await runner.init?.();
+    const answer = await runner.dryRun(options);
+    assert.deepEqual(asked, ['init', options]);
+    this.state['plugin'] = { given, answer, asked, recorded } satisfies Plugin;
+  } finally {
+    now.mock.restore();
+  }
 });
 
 Then('Stryker is given that run', function () {
@@ -362,11 +372,7 @@ Then('Stryker is given that run', function () {
 
 Then('what each scenario took is recorded, and the run around them', function () {
   const { recorded } = this.state['plugin'] as Plugin;
-  assert.equal(recorded.length, 1);
-  const { elapsedMs, scenarios } = recorded[0]!;
-  assert.deepEqual(scenarios, { 'a.feature:3': 3, 'a.feature:7': 4.5 });
-  // A timer of Node may fire up to a millisecond before its delay.
-  assert.ok(elapsedMs >= 19 && elapsedMs < 10_000, String(elapsedMs));
+  assert.deepEqual(recorded, [{ elapsedMs: TOOK, scenarios: { 'a.feature:3': 3, 'a.feature:7': 4.5 } }]);
 });
 
 // The factory of a test runner is given the injector of Stryker (typed-inject): a value, then the class to build.

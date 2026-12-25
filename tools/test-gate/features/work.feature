@@ -165,3 +165,9 @@ Feature: The hosted gate divides its work by the measured size of the work, so a
       Then they are cut into 3 units
       And every scenario of every mutant is in one unit and one only, in its order
       And no unit is empty but the only one of nothing left, and none passes its share by more than one scenario and the runs of one mutant
+
+    Scenario: many mutants with nothing left cost nothing, before one that has some
+      Given jobs of 260 s, 20 at once, 256 at most in a matrix
+      When 200 mutants have nothing left before one with 10 scenarios of 114 ms, and a run costs 1940 ms before its first scenario
+      Then they are cut into 1 units
+      And no unit is empty but the only one of nothing left, and none passes its share by more than one scenario and the runs of one mutant

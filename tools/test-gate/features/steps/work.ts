@@ -156,6 +156,13 @@ When(
   },
 );
 
+When(
+  '{int} mutants have nothing left before one with {int} scenarios of {int} ms, and a run costs {int} ms before its first scenario',
+  function (none: number, count: number, ms: number, start: number) {
+    cut(this, [...numbered(none).map(() => 0), count], ms, start);
+  },
+);
+
 Given('a scenario takes {int} ms and a mutant {int} ms', function (scenarioMs: number, mutantMs: number) {
   const scene = division(this);
   scene.policy = { ...scene.policy, scenarioMs, mutantMs };

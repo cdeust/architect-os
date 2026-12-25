@@ -169,6 +169,7 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | a unit that never got a runner        | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=cancelled/norunner                                                                  | no-runner |
         | the plan never got a runner           | failure/runner/Require all producers | cancelled/norunner | , lane-${{ matrix.lane }}=skipped/norunner, unit-${{ matrix.unit }}=skipped/norunner                                 | no-runner |
         | an expression that ran                | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=success/runner                                                     | failed    |
+        | an expression that failed             | cancelled/norunner                   | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=failure/norunner                                                   | failed    |
         | a skipped job of another name         | success/runner                       | success/runner     | , lane-1=success/runner, unit-x=skipped/norunner                                                                    | failed    |
 
     Scenario: without a planned family, jobs named like lanes are not producers
