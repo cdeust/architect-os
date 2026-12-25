@@ -208,10 +208,13 @@ function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
   const PATH = [...(p.bin ? [p.bin] : []), process.env['PATH']].join(':');
   const files = () => readdirSync('/dev/fd').length;
   const before = files();
+  // The entry of a check may start with any mask: what it closes to the others, it closes itself.
+  const mask = process.umask(0o022);
   withVariables({ TMPDIR: p.scratch, PATH }, () => {
     const host = { now: given.now ?? Date.now, start };
     p.played = playCheck(check, JSON.stringify(facts), p.directory, ...(given.itself ? [] : [host]));
   });
+  process.umask(mask);
   p.opened = files() - before;
 }
 

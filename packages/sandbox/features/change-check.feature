@@ -522,6 +522,30 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
             | no time was left
         """
 
+    Scenario: a feature file no time was left to read, after one that ended the runner
+      When the step of the project writes "features/a.feature":
+        """
+        Feature: a
+          Scenario: a ends the runner
+            Given a step that ends the runner with 3
+        """
+      And the step of the project writes "features/b.feature":
+        """
+        Feature: b
+          Scenario: b passes
+            Given nothing
+        """
+      And the host plays the check "scenarios" of the project, the time gone when the runner starts for the 2. time
+      Then the check of the project exits with 1 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 0 pass, 1 do not, 0 not played.
+        Feature files of the change that could not be played: 1.
+        Not played: "features/b.feature"
+            | no time was left
+        Does not pass: "features/a.feature" line 2 "a ends the runner"
+            | the runner ended with 3
+        """
+
     Scenario: what this sandbox cannot play is named, and refuses nothing
       When the step of the project writes "features/sandbox/escape.feature":
         """
@@ -547,6 +571,7 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Not played, wholly or in part, since their tag @postgres asks for a database this check does not have: "features/data.feature"
         Passes: "features/data.feature" line 6 "it reads none"
         """
+      And no line the check of the project prints holds "it reads one"
 
     Scenario Outline: a feature file whose name holds <what> is played, and its name is data
       When the step of the project writes "features/<name>.feature":
@@ -721,6 +746,31 @@ Feature: the checks of a change, played by the program of the launcher (docs/des
         Scenarios the starting commit already has: 2 pass, 0 fail with the change alone, 2 fail without it too, 1 failures not settled, 0 not played.
         Failed, not settled: "packages/core/features/unsteady.feature" line 2 "it fails once"
             | the first time
+        """
+
+    Scenario: a failure of a scenario that skips itself on the starting commit is said, and refuses nothing
+      Given its starting commit holds "packages/core/features/steps/more.mjs":
+        """
+        import { Given } from '@cucumber/cucumber';
+        Given('a step of the package', () => 'skipped');
+        """
+      And its starting commit holds "packages/core/features/index.feature":
+        """
+        Feature: near the file
+          Scenario: it depends
+            Given a step of the package
+        """
+      When the step of the project writes "packages/core/features/steps/more.mjs":
+        """
+        import { Given } from '@cucumber/cucumber';
+        Given('a step of the package', () => { throw Object.assign(new Error('no'), { stack: 'no' }); });
+        """
+      And the host plays the check "scenarios" of the project
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the starting commit already has: 0 pass, 0 fail with the change alone, 0 fail without it too, 1 failures not settled, 0 not played.
+        Failed, not settled: "packages/core/features/index.feature" line 2 "it depends"
+            | no
         """
 
     Scenario Outline: when the time goes <when>, a failure is said and not settled
