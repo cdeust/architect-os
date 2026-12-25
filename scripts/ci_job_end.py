@@ -142,9 +142,9 @@ class Attempts:
     """The jobs of a run: those of its last attempt, those of the ones before it, and what is written on each, read once
     and only when it is asked for.
 
-    An attempt lists the jobs it did not run too, each a copy with another id, the times, the machine and the steps of
-    the original and none of its annotations (run 51194495549, attempts 1 and 2, read on 23 December 2026). The original
-    has them, and is no other job.
+    An attempt lists the jobs it did not run too, each a copy with its number and another id, the times, the machine and
+    the steps of the original and none of its annotations (run 51194495549, attempts 1 to 3, read on 23 and 25 December
+    2026). The original has them, and is no other job.
     """
 
     SAME = ("name", "completed_at", "conclusion", "runner_id", "steps")
@@ -160,8 +160,6 @@ class Attempts:
 
     def beside(self, job: Record) -> list[Record]:
         """The jobs of the attempt that lists this one."""
-        if job in self.last:
-            return self.last
         return [one for one in self.every() if one["run_attempt"] == job["run_attempt"]]
 
     def before(self, job: Record) -> list[Record]:
@@ -170,10 +168,7 @@ class Attempts:
 
     def notes(self, job: Record) -> list[Record]:
         return self.read(job["id"]) or [
-            note
-            for one in self.every()
-            if one["id"] != job["id"] and self.is_copy(one, job)
-            for note in self.read(one["id"])
+            note for one in self.every() if self.is_copy(one, job) for note in self.read(one["id"])
         ]
 
 

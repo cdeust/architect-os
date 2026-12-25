@@ -87,6 +87,8 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | two jobs met no machine and one that waits failed before     | job 411 |
       | the job that met no machine is a copy of the attempt before  | job 410 |
       | one of the two that met no machine is a copy                 | 41      |
+      | two jobs met no machine and another was skipped              | 41      |
+      | two jobs met no machine and another ended neutral            | 41      |
       | a job of a pull request met no machine                       | job 410 |
       | a job of a draft met no machine                              | job 410 |
       | a job of a pull request into a stage met no machine          | job 410 |
@@ -113,7 +115,9 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | two jobs lost their machine and another failed                          | job 411 |
       | a job lost its machine and another waited for it                        | job 410 |
       | a job lost its machine and another met none                             | job 411 |
+      | a job lost its machine after a hundred that passed                      | job 410 |
       | a job failed at its checkout                                            | job 410 |
+      | a job failed at a script of the gate that got no answer                 | job 410 |
       | a job failed at an action without a name                                | job 410 |
       | a job failed at the end of its checkout                                 | job 410 |
       | a job failed before its first step                                      | job 410 |
@@ -121,6 +125,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job had its machine shut down                                         | job 410 |
       | a job failed at the image of an action                                  | job 410 |
       | a job of a pull request failed at its checkout                          | job 410 |
+      | a job of a pull request failed at a script of the gate that got no answer | job 410 |
       | a job of a pull request failed at the image of an action                | job 410 |
       | a job of a pull request failed before its first step                    | job 410 |
       | a job failed at its checkout and at what came after                     | job 410 |
@@ -149,6 +154,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | a job that failed at a step wrote that it lost its machine           |       |
       | a job stopped without a step that failed or a word                   |       |
       | a job of a closed pull request lost its machine                      |       |
+      | a job of a pull request failed at a step of its own and wrote that it got no answer | |
       | a job of a push to a branch lost its machine, under a newer head     |       |
       | a job of a push to a branch lost its machine, and the branch is gone |       |
       | a job failed at a step named almost like the one of an image         |       |
@@ -156,6 +162,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
     Examples: a run of a fork, whose author names its steps: no name says that GitHub lost a job
       | change                                                                                        | again |
       | a job of a pull request from a fork failed at its checkout                                    |       |
+      | a job of a pull request from a fork failed at a script of the gate that got no answer         |       |
       | a job of a pull request from a fork failed at the image of an action                          |       |
       | a job of a pull request from a fork failed before its first step                              |       |
       | a job of a pull request from a fork failed at its checkout and wrote that it lost its machine |       |
@@ -254,6 +261,7 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | claude-review.yml | 1       | a job lost its machine                               | 00:17:00 | 01:17:00 | job 410 |                                                                         | run 41: GitHub lost a job: attempt 2 started                           |
       | claude-review.yml | 2       | a job lost its machine again                         | 00:17:00 | 01:17:00 |         | pending: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
       | gate.yml          | 2       | the one that repeats the verdict got no answer again | 00:17:00 | 01:17:00 |         |                                                                         | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
+      | gate.yml          | 2       | the one that repeats the verdict got no answer, then lost its machine beside a job that failed | 00:17:00 | 01:17:00 | | | run 41: GitHub lost a job again: runs again after 2026-12-20T02:00:00Z |
 
   Scenario Outline: a job that GitHub loses for the first time waits for nothing, whatever the attempt: <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 2 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -452,6 +460,17 @@ Feature: A job that stopped for want of an answer, of time or of a machine is ru
       | ended       | error      |
       | null        | RunsError  |
       | "yesterday" | ValueError |
+
+  Scenario Outline: a job GitHub gives in a form the retry cannot read holds back no other run: its <field> is no number
+    Given a run of "oncall.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
+    And 2 other runs like it, the first of which has a job whose <field> is null
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs 2 again and names the one it could not: "RunsError"
+
+    Examples:
+      | field       |
+      | id          |
+      | run_attempt |
 
   Scenario: a job that repeats what others came to is no failure of its own
     Then each job that repeats what others came to is red for them at the step the retry knows

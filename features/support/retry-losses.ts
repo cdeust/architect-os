@@ -91,6 +91,8 @@ export function losses(): Record<string, (hub: Hub) => void> {
       void (hub.words['41'] = words);
   const lost: Written = ['without its machine', LOST];
   const at = (title: string, word = DOWN) => jobs([title, word]);
+  const script = 'Base of the count (artifact of the last green main run)';
+  const unanswered = jobs(['No answer', 'GITHUB', { steps: [script] }]);
   const of = (run: Partial<Run>, change = jobs(lost)) => {
     return (hub: Hub) => {
       change(hub);
@@ -126,6 +128,23 @@ export function losses(): Record<string, (hub: Hub) => void> {
       lost,
       ['without its machine too', LOST],
       [FAILURE, 'AUTH'],
+    ),
+    // GitHub gives a hundred jobs a page, and the one it lost is on the second.
+    'a job lost its machine after a hundred that passed': jobs(
+      ...Array.from({ length: 100 }, (_, one): Written => [
+        'in success',
+        one === 0 ? LOST : '',
+        { id: 1000 + one },
+      ]),
+      [lost[0], LOST, { id: 410 }],
+    ),
+    'a job failed at a script of the gate that got no answer': unanswered,
+    'a job of a pull request failed at a script of the gate that got no answer': of(pulled, unanswered),
+    'a job of a pull request from a fork failed at a script of the gate that got no answer':
+      forked(unanswered),
+    'a job of a pull request failed at a step of its own and wrote that it got no answer': of(
+      pulled,
+      at('No answer', 'GITHUB'),
     ),
     'a job lost its machine and another waited for it': jobs(lost, ['for the others', '']),
     'a job lost its machine and another met none': jobs(lost, ['in the queue', NO_MACHINE]),
@@ -255,6 +274,10 @@ export function echoes(): Record<string, (hub: Hub) => void> {
       compared,
     ),
     'the one that repeats the verdict got no answer again': after([passed, unread], [passed, unread]),
+    'the one that repeats the verdict got no answer, then lost its machine beside a job that failed': after(
+      [passed, unread],
+      [named('gate / gate-macos', 'failure'), ['', LOST, { ...ENDED[lost[0]], name: 'gate-macos' }]],
+    ),
     'the one that repeats the verdict waited before and gets no answer now': after(
       [lost, unread],
       [passed, unread],

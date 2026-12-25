@@ -41,6 +41,16 @@ function machines(): Record<string, (hub: Hub) => void> {
       'under the name of one that waits',
       '',
     ]),
+    'two jobs met no machine and another was skipped': jobs(queued, longer, [
+      '',
+      '',
+      { conclusion: 'skipped' },
+    ]),
+    'two jobs met no machine and another ended neutral': jobs(queued, longer, [
+      '',
+      '',
+      { conclusion: 'neutral' },
+    ]),
     'the job that met no machine is a copy of the attempt before': again([['in the queue', '']], queued),
     'one of the two that met no machine is a copy': again([queued, ['in the queue too', '']], queued, longer),
     'a person cancelled the job that met no machine before': again([['in the queue', '']], longer),

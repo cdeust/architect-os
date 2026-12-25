@@ -147,6 +147,14 @@ Given(
     hub.runs[0]!.updated_at = JSON.parse(ended) as string;
   },
 );
+Given(
+  '{int} other runs like it, the first of which has a job whose {word} is null',
+  function (this: ArchitectWorld, count: number, field: string) {
+    const hub = hubOf(this);
+    addRunsLikeTheFirst(hub, count);
+    hub.words['41'] = [[FAILURE, 'RATE_LIMIT', { [field]: null }]];
+  },
+);
 Then(
   'it runs {int} again and names the one it could not: {string}',
   function (this: ArchitectWorld, count: number, error: string) {

@@ -109,11 +109,12 @@ def gh(args):
         # An earlier attempt is read with filter=all alone, and gives another id to the job of the same name.
         attempts = [(run * 10, attempt, hub["words"][str(run)])]
         attempts += [(0, attempt - 1, hub["before"])] * (query["filter"] == "all")
-        return through(args, {"jobs": [
+        jobs = [
             job_as_given({
                 "id": first + place, "run_attempt": number, "name": f"job {place}",
                 **RAN, **hub["ended"].get(title, {}), **dict(*how)})
-            for first, number, jobs in attempts for place, (title, _, *how) in enumerate(jobs)]})
+            for first, number, jobs in attempts for place, (title, _, *how) in enumerate(jobs)]
+        return through(args, {"jobs": jobs if "--paginate" in args else jobs[:int(query["per_page"])]})
     elif found := at(r"check-runs/(\\d+)/annotations"):
         assert calls.count(args[0]) == 1, "read already"
         job = int(found[1])
@@ -177,6 +178,9 @@ export interface Run {
 }
 /** How a job ended: `steps` names those that ended as it did, after the first one, which passed. */
 export interface Ended {
+  /** The one GitHub gave the job, when the rank of the job does not tell it. */
+  id?: number | null;
+  run_attempt?: number | null;
   name?: string;
   conclusion?: string;
   runner_id?: number;
