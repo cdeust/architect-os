@@ -36,6 +36,8 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the session 4 got exactly the brief:
         """
         Build the thing.
+
+        [the change, read by the host]
         """
       And the step file "review.secure.brief.md" is the brief of the session 2
       And the step file "review.conform.brief.md" is the brief of the session 3

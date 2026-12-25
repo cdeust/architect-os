@@ -163,9 +163,17 @@ function intakeWith(this: object, variant: string) {
     'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
     'no check': 'none',
   };
-  // The launcher's own target, committed in a launcher checkout of the scenario's own: no check of the Step, a gate
-  // (journal §280). The tree the scenario runs in is no launcher checkout in the copy of the mutation tool (§286).
-  const launcher = variant === 'gated launcher target' ? scenarioLauncher(root) : undefined;
+  // The launcher's own target, committed in a launcher checkout of the scenario's own: as this repository writes it, or
+  // with no check of the Step and its gate alone (journal §280). The tree the scenario runs in is no launcher checkout in
+  // the copy of the mutation tool (§286).
+  const launchers: Record<string, () => ReturnType<typeof scenarioLauncher>> = {
+    'launcher target': () => scenarioLauncher(root),
+    'gated launcher target': () =>
+      scenarioLauncher(root, (target) => {
+        target.requires.step.checks = 'none';
+      }),
+  };
+  const launcher = launchers[variant]?.();
   if (launcher) descriptor.target = launcher.target;
   writeFileSync(
     join(root, 'target.json'),
@@ -461,13 +469,27 @@ Then(
   },
 );
 
-Then('Plan feature intake writes a policy without a check', function () {
-  const state = intake.get(this)!;
+/** The checks of the policy the intake wrote, whose request names the launcher's own target as its source. */
+function launcherChecks(state: Evidence): unknown {
   assert.equal(state.result, 0, state.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(state.policy, 'utf8')).step.checks, []);
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
   assert.equal(request.policy_source?.path, state.launcherTarget);
+  return JSON.parse(readFileSync(state.policy, 'utf8')).step.checks;
+}
+
+Then("Plan feature intake writes a policy without a check, read from the launcher's own target", function () {
+  assert.deepEqual(launcherChecks(intake.get(this)!), []);
 });
+
+Then(
+  "Plan feature intake writes a policy with the checks of the committed target, read from the launcher's own",
+  function () {
+    const state = intake.get(this)!;
+    const committed = JSON.parse(readFileSync(state.launcherTarget!, 'utf8')).requires.step.checks;
+    assert.notEqual(committed.length, 0);
+    assert.deepEqual(launcherChecks(state), committed);
+  },
+);
 
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;

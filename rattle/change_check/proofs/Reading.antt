@@ -1,0 +1,34 @@
+-- The check gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.change_check.specs use
+    scenario, scenario_cells, scenario_name, scenario_of, scenario_section, table
+from Rattle.change_check.types use
+    Holds, Refuses, Scenario, Told, Verdict
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+scenario_name_fits : (it : Verdict) → is_in_line (scenario_name it) ≡ true
+scenario_name_fits Holds = refl
+scenario_name_fits Told = refl
+scenario_name_fits Refuses = refl
+
+scenario_fits : Fits scenario_section
+scenario_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      scenario_name_fits (scenario (scenario_of cells)))
+
+pub reads_scenario : (it : Scenario)
+    → read scenario_section.name (scenario_cells it) table
+      ≡ some (scenario_name (scenario it))
+reads_scenario it =
+    reads_back
+      []
+      scenario_section
+      []
+      (scenario_cells it)
+      tt
+      scenario_fits refl

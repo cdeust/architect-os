@@ -1,0 +1,119 @@
+// The checks of a change as a Step starts them (features/integration/change-check.feature): the frozen copy of the
+// launcher, the profile `checker`, the real srt, and the entry `aos` of this repository in a project of one package.
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.js';
+import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
+import { srtOptions } from '../../packages/sandbox/src/code-tool.js';
+import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.js';
+import { SrtSandboxRunner } from '../../packages/sandbox/src/srt-runner.js';
+import { freezeStepLauncher } from '../../packages/sandbox/src/step-admission.js';
+import type { CheckOutcome } from '../../packages/sandbox/src/step-checks.js';
+import { checkInput, checkVariables, sandboxCheck } from '../../packages/sandbox/src/step-tool.js';
+import { readChange, type TreeChange } from '../../packages/sandbox/src/tree-fingerprint.js';
+import type { ArchitectWorld } from '../support/world.js';
+import { Given, ROOT, stored, Then, When } from './helpers.js';
+
+interface Checked {
+  readonly worktree: string;
+  readonly start: string;
+  change?: TreeChange;
+  readonly played: Map<string, CheckOutcome>;
+}
+const KEY = 'the checked project';
+
+/** What the entry of this repository reads before it starts a program. */
+const ENTRY = [
+  'aos',
+  '.nvmrc',
+  'rattle/tables/launch_account.tsv',
+  'tools/runtime/package.json',
+  'tools/runtime/admission.json',
+  'tools/runtime/node-locations',
+  'tools/runtime/node-bundle-pins',
+  'tools/runtime/account.sh',
+  'tools/runtime/bundled-node.sh',
+  'tools/runtime/src',
+];
+/** The program of the checks, what it reads, and the profile it runs in: a part of what a Step freezes. */
+const FROZEN = ['change-check.mjs', 'src/change-check.ts', 'git-closed.json', 'profiles/checker.json'];
+
+Given(
+  'a Step works on a project of one package that starts its programs with the entry of this repository',
+  function () {
+    const repository = realpathSync(mkdtempSync(join(tmpdir(), 'aos-checked-')));
+    this.cleanups.push(() => rmSync(repository, { recursive: true, force: true }));
+    for (const [path, text] of Object.entries(CHANGE_PROJECT)) {
+      mkdirSync(dirname(join(repository, path)), { recursive: true });
+      writeFileSync(join(repository, path), text);
+    }
+    for (const path of ENTRY) cpSync(join(ROOT, path), join(repository, path), { recursive: true });
+    gitInFixture(repository, ['init', '-q']);
+    commitAllInFixture(repository, 'start');
+    const start = gitInFixture(repository, ['rev-parse', 'HEAD']).trim();
+    // A Step works in a linked worktree: the runner refuses the main checkout of a repository.
+    const worktree = join(repository, '.claude', 'worktrees', 'step');
+    gitInFixture(repository, ['worktree', 'add', '-q', '--detach', worktree]);
+    this.state[KEY] = { worktree, start, played: new Map() } satisfies Checked;
+  },
+);
+
+When(
+  'the Step sets the answer of the project to {int} and adds the scenario {string}',
+  function (answer: number, step: string) {
+    const { worktree } = stored<Checked>(this, KEY);
+    writeFileSync(join(worktree, 'packages/core/src/index.ts'), `export const answer: number = ${answer};\n`);
+    writeFileSync(
+      join(worktree, 'features/answer.feature'),
+      `Feature: the answer\n  Scenario: the change\n    Then ${step}\n`,
+    );
+  },
+);
+
+When(
+  'the host plays the checks the target asks for, each in its sandbox',
+  { timeout: 300_000 },
+  async function (this: ArchitectWorld) {
+    const checked = stored<Checked>(this, KEY);
+    const { worktree, start, played } = checked;
+    const target = JSON.parse(readFileSync(join(ROOT, 'tools/deliver/targets/architect-os.json'), 'utf8'));
+    const checks = requiredStepChecks(target);
+    assert.ok(checks !== 'none');
+    const files = FROZEN.map((file) => [file, readFileSync(join(ROOT, 'packages/sandbox', file), 'utf8')]);
+    const { dir, dispose } = freezeStepLauncher(Object.fromEntries(files), worktree);
+    this.cleanups.push(dispose);
+    const proc = {
+      env: { ...process.env, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) },
+      execPath: process.execPath,
+    } as unknown as Parameters<typeof srtOptions>[0];
+    checked.change = readChange(worktree, start);
+    for (const check of checks) {
+      assert.ok(typeof check === 'object');
+      const { name, command, limitSeconds } = check;
+      const runner = new SrtSandboxRunner(srtOptions(proc, checkVariables(undefined, dir), dir));
+      const input = checkInput(command, limitSeconds, checked.change, Date.now());
+      played.set(name, await sandboxCheck(runner, worktree, undefined, input)(command, limitSeconds));
+    }
+  },
+);
+
+Then(
+  'the check {string} exits with {int} and its output holds:',
+  function (name: string, code: number, text: string) {
+    const outcome = stored<Checked>(this, KEY).played.get(name);
+    assert.ok(outcome, name);
+    assert.deepEqual([outcome.exitCode, outcome.stopped, outcome.cut], [code, false, false], outcome.output);
+    assert.ok(outcome.output.includes(text), outcome.output);
+  },
+);
+
+Then('the worktree of the Step still holds the change the host read, and nothing else', function () {
+  const { worktree, start, change } = stored<Checked>(this, KEY);
+  assert.deepEqual(
+    change?.files.map(({ status, path }) => `${status} ${path}`),
+    ['A features/answer.feature', 'M packages/core/src/index.ts'],
+  );
+  assert.deepEqual(readChange(worktree, start), change);
+});

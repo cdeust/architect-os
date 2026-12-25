@@ -1,0 +1,253 @@
+// Steps of the checks of a change (features/change-check.feature): Git, the compiler and Cucumber are the installed
+// ones, on a project of one package that the scenario writes. Its entry `aos` stands for the one of this repository,
+// which features/integration/change-check.feature plays.
+import assert from 'node:assert/strict';
+import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { DataTable } from '@cucumber/cucumber';
+import { changeChecks, playCheck, type Played } from '../../src/change-check.js';
+import { readChange, type TreeChange } from '../../src/tree-fingerprint.js';
+import { CHANGE_PROJECT } from '../change-project.js';
+import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
+import { Given, ROOT, Then, When, type SandboxWorld } from './helpers.js';
+
+interface Project {
+  /** The checkout the step works in. */
+  directory: string;
+  change?: TreeChange;
+  played?: Played;
+  /** What the host keeps of an output. */
+  outputBytes: number;
+  /** The launcher, when the scenario writes one: its packages, and the table of its decisions. */
+  launcher?: string;
+  /** Where the temporary folders of the check go. */
+  scratch: string;
+}
+const project = (world: SandboxWorld): Project => {
+  const known = world.state['changedProject'] as Project | undefined;
+  assert.ok(known, 'no project: a previous step is missing');
+  return known;
+};
+
+const write = (directory: string, path: string, text: string): void => {
+  mkdirSync(dirname(join(directory, path)), { recursive: true });
+  writeFileSync(join(directory, path), text);
+};
+
+const temporary = (world: SandboxWorld): string => {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'aos-changed-')));
+  world.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+};
+
+Given('a project of one package, whose answer is 41', function () {
+  const directory = temporary(this);
+  for (const [path, text] of Object.entries(CHANGE_PROJECT)) write(directory, path, text);
+  chmodSync(join(directory, 'aos'), 0o755);
+  gitInFixture(directory, ['init', '-q']);
+  commitAllInFixture(directory, 'start');
+  this.state['changedProject'] = { directory, outputBytes: 4000, scratch: temporary(this) } satisfies Project;
+});
+
+Given('its starting commit holds {string}:', function (path: string, text: string) {
+  write(project(this).directory, path, text);
+  commitAllInFixture(project(this).directory, path);
+});
+
+Given('its starting commit has the answer {int}', function (answer: number) {
+  write(project(this).directory, 'packages/core/src/index.ts', `export const answer: number = ${answer};\n`);
+  commitAllInFixture(project(this).directory, 'the answer');
+});
+
+Given('the step works in a linked worktree of a shallow clone of the project', function () {
+  const clone = join(temporary(this), 'clone');
+  const directory = join(temporary(this), 'linked');
+  const from = 'file://' + project(this).directory;
+  gitInFixture(project(this).directory, ['clone', '-q', '--depth', '1', from, clone]);
+  gitInFixture(clone, ['worktree', 'add', '-q', '--detach', directory]);
+  project(this).directory = directory;
+});
+
+/** A name as a JSON string writes it, so that a scenario can hold any character. */
+const name = (text: string) => JSON.parse(`"${text}"`) as string;
+
+/** A launcher whose packages are the installed ones, and whose table is the committed one after `edit`. */
+function editTable(world: SandboxWorld, edit: (table: string) => string): void {
+  const launcher = temporary(world);
+  const table = 'rattle/tables/change_check.tsv';
+  const [before, after] = [readFileSync(join(ROOT, table), 'utf8')].flatMap((text) => [text, edit(text)]);
+  assert.notEqual(after, before, 'the committed table is not what the scenario edits');
+  write(launcher, table, after!);
+  symlinkSync(join(ROOT, 'node_modules'), join(launcher, 'node_modules'));
+  project(world).launcher = launcher;
+}
+
+Given(
+  'the table of the launcher answers "told" for a scenario of the change that does not pass',
+  function () {
+    editTable(this, (table) => table.replace(/^(scenario\t0\t0\t1\t.*)\trefuses$/gm, '$1\ttold'));
+  },
+);
+
+Given('the table of the launcher has another title', function () {
+  editTable(this, (table) => table.replace('\tadded\t', '\tnew\t'));
+});
+
+Given('the table of the launcher has no row that answers', function () {
+  editTable(this, (table) => table.split('\n')[0]! + '\n');
+});
+
+When('the step of the project writes {string}:', function (path: string, text: string) {
+  write(project(this).directory, name(path), text);
+});
+
+When('the step of the project sets the answer to {int}', function (answer: number) {
+  write(project(this).directory, 'packages/core/src/index.ts', `export const answer: number = ${answer};\n`);
+});
+
+When('the step of the project removes {string}', function (path: string) {
+  rmSync(join(project(this).directory, path), { recursive: true });
+});
+
+When('the step of the project links {string} to {string}', function (path: string, target: string) {
+  symlinkSync(target, join(project(this).directory, path));
+});
+
+When('the step of the project makes {string} executable', function (path: string) {
+  chmodSync(join(project(this).directory, path), 0o755);
+});
+
+When('the host keeps {int} bytes of the output of the check', function (bytes: number) {
+  project(this).outputBytes = bytes;
+});
+
+interface Given_ {
+  /** The time the host leaves, in milliseconds; an hour when the scenario does not say. */
+  readonly leaves?: number;
+  readonly facts?: Partial<TreeChange>;
+  readonly now?: () => number;
+  /** How the runner of the scenarios is started, its call counted from 1. */
+  readonly runner?: (call: number, start: typeof spawnSync) => typeof spawnSync;
+}
+
+/** The check, its programs real; only a runner a scenario ends at its limit is reported as `spawnSync` reports one. */
+function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
+  const p = project(world);
+  p.change = readChange(p.directory, gitInFixture(p.directory, ['rev-parse', 'HEAD']).trim());
+  const facts = {
+    ...p.change,
+    deadline: (given.now ?? Date.now)() + (given.leaves ?? 3_600_000),
+    modules: join(p.launcher ?? ROOT, 'node_modules'),
+    outputBytes: p.outputBytes,
+    ...given.facts,
+  };
+  let runs = 0;
+  const start = ((command: string, args: string[], options: object) => {
+    const real = spawnSync as unknown as (...call: unknown[]) => ReturnType<typeof spawnSync>;
+    if (command === './aos') runs += 1;
+    const ended =
+      command === './aos' && given.runner
+        ? (given.runner(runs, spawnSync) as unknown as typeof real)(command, args, options)
+        : real(command, args, options);
+    if (ended.signal === 'SIGKILL' && ended.error === undefined)
+      return { ...ended, error: Object.assign(Error('stopped'), { code: 'ETIMEDOUT' }) };
+    return ended;
+  }) as unknown as typeof spawnSync;
+  const before = process.env['TMPDIR'];
+  process.env['TMPDIR'] = p.scratch;
+  try {
+    p.played = playCheck(check, JSON.stringify(facts), p.directory, { now: given.now ?? Date.now, start });
+  } finally {
+    if (before === undefined) delete process.env['TMPDIR'];
+    else process.env['TMPDIR'] = before;
+  }
+}
+
+When('the host plays the check {string} of the project', function (check: string) {
+  playOn(this, check);
+});
+
+When('the host plays the check {string} of the project once no time is left', function (check: string) {
+  playOn(this, check, { leaves: -1 });
+});
+
+When(
+  'the host plays the check {string} of the project, the time gone when the runner starts for the {int}. time',
+  function (check: string, call: number) {
+    const late = ((command: string, args: string[], { cwd, env, stdio, killSignal }: SpawnSyncOptions) =>
+      spawnSync(command, args, { cwd, env, stdio, killSignal, timeout: 1 })) as unknown as typeof spawnSync;
+    playOn(this, check, { runner: (run, start) => (run >= call ? late : start) });
+  },
+);
+
+When(
+  'the host plays the check {string} of the project, having read another tree than the one of the worktree',
+  function (check: string) {
+    playOn(this, check, { facts: { tree: 'e'.repeat(40) } });
+  },
+);
+
+When(
+  'the host plays the check {string} of the project from the commit {string}',
+  function (check: string, start: string) {
+    playOn(this, check, { facts: { start } });
+  },
+);
+
+const filled = (world: SandboxWorld, text: string) => {
+  const { change } = project(world);
+  return text.replaceAll('<start>', change!.start).replaceAll('<tree>', change!.tree);
+};
+
+Then('the check of the project exits with {int} and prints exactly:', function (code: number, text: string) {
+  const { played } = project(this);
+  assert.deepEqual(
+    { code: played!.code, output: played!.output },
+    { code, output: filled(this, text) + '\n' },
+  );
+});
+
+Then(
+  'the check of the project exits with {int} and prints, among its lines and in this order:',
+  function (code: number, text: string) {
+    const { played } = project(this);
+    let from = 0;
+    const lines = played!.output.split('\n');
+    for (const wanted of filled(this, text).split('\n')) {
+      const at = lines.indexOf(wanted, from);
+      assert.notEqual(at, -1, `no line ${JSON.stringify(wanted)} after line ${from} of:\n${played!.output}`);
+      from = at + 1;
+    }
+    assert.equal(played!.code, code);
+  },
+);
+
+Then('no line the check of the project prints holds {string}', function (text: string) {
+  assert.ok(!project(this).played!.output.includes(text), project(this).played!.output);
+});
+
+Then('what the check of the project prints holds {int} bytes', function (bytes: number) {
+  assert.equal(Buffer.byteLength(project(this).played!.output), bytes);
+});
+
+Then('the check of the project left the worktree and the temporary folder as they were', function () {
+  const { directory, change, scratch } = project(this);
+  assert.deepEqual(readChange(directory, change!.start), change);
+  assert.deepEqual(readdirSync(scratch), []);
+});
+
+Then('the checks of a change are', function (table: DataTable) {
+  assert.deepEqual(changeChecks(), table.raw().flat());
+});
