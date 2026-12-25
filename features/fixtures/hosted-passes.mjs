@@ -11,6 +11,7 @@ import os from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { mock } from 'node:test';
+import { withInput } from '@architect-os/sandbox/child-input';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { publishGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { issueNextStepAdmission } from '@architect-os/sandbox/step-admission-issuer';
@@ -254,19 +255,22 @@ async function check(command, limitSeconds, inputs, change) {
     return { exitCode: 0, stopped: false, output: '', cut: false };
   const [node, program, name] = command;
   const killed = current === 'its compiler killed by the machine';
-  const { status, stdout, stderr } = spawnSync(
-    node,
-    [
-      ...(killed ? ['--import', resolve('features/fixtures/killed-compiler.mjs')] : []),
-      program.replace('${launcher}', resolve('packages/sandbox')),
-      name,
-    ],
-    {
-      cwd: worktree,
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH, HOME: join(job, 'home'), TMPDIR: process.env.TMPDIR },
-      input: steps.checkInput(command, limitSeconds, change, Date.now()),
-    },
+  const facts = steps.checkInput(command, limitSeconds, change, Date.now());
+  const { status, stdout, stderr } = withInput(facts, (stdin) =>
+    spawnSync(
+      node,
+      [
+        ...(killed ? ['--import', resolve('features/fixtures/killed-compiler.mjs')] : []),
+        program.replace('${launcher}', resolve('packages/sandbox')),
+        name,
+      ],
+      {
+        cwd: worktree,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: join(job, 'home'), TMPDIR: process.env.TMPDIR },
+        stdio: [stdin, 'pipe', 'pipe'],
+      },
+    ),
   );
   return { exitCode: status, stopped: false, output: stdout + stderr, cut: false };
 }

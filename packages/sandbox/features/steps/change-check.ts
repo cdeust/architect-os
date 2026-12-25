@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { changeChecks, playCheck, type Played } from '../../src/change-check.js';
+import { withInput } from '../../src/child-input.js';
 import { readChange, type TreeChange } from '../../src/tree-fingerprint.js';
 import { CHANGE_PROJECT } from '../change-project.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
@@ -451,13 +452,13 @@ When(/^the host starts the entry of the checks from a launcher (.*)$/, function 
     outputBytes: p.outputBytes,
   };
   const folder = openSync(launcher, 'r');
-  p.entry = spawnSync(process.execPath, [join(launcher, 'change-check.mjs'), 'compile'], {
-    cwd: p.directory,
-    encoding: 'utf8',
-    ...(damaged.endsWith('it cannot read')
-      ? { stdio: [folder, 'pipe', 'pipe'] }
-      : { input: JSON.stringify(facts) }),
-  });
+  p.entry = withInput(JSON.stringify(facts), (stdin) =>
+    spawnSync(process.execPath, [join(launcher, 'change-check.mjs'), 'compile'], {
+      cwd: p.directory,
+      encoding: 'utf8',
+      stdio: [damaged.endsWith('it cannot read') ? folder : stdin, 'pipe', 'pipe'],
+    }),
+  );
   closeSync(folder);
 });
 
