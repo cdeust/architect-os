@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { linkSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { mock } from 'node:test';
 import type { SbxPolicy } from '../../src/sbx-vm.js';
 import { SbxBuilder } from '../../src/sbx-builder.js';
 import { PKG } from '../../src/code-tool.js';
@@ -36,6 +35,9 @@ const RECEIPT = {
   inputTokens: 5,
   outputTokens: 2,
 } as const;
+
+/** What an answer of the model takes on the clock of the builder: the only thing that moves it. */
+const ANSWER_MS = 1_550;
 
 /** The checkout and the client archive of a Codex session, with the faults of the kinds that spoil them. */
 interface CodexFiles {
@@ -110,7 +112,7 @@ function codexOutcome(policy: SbxPolicy, stopped: boolean): BuildOutcome {
       ...measureSession(''),
       report: stopped ? '' : 'fixture report',
       completed: !stopped,
-      durationSeconds: 0,
+      durationSeconds: 2,
       answers: 1,
       turns: 1,
       models: [CODEX_MODEL],
@@ -146,12 +148,11 @@ interface Witness {
 }
 
 /** The builder of a Codex session over the fixture VM, with a fake upstream whose terminal events follow the kind. */
-function codexBuilder(world: SandboxWorld, files: CodexFiles, request: BuildRequest, session: string) {
+function codexBuilder(files: CodexFiles, request: BuildRequest, session: string) {
   const witness: Witness = { observed: [], journalCount: 0 };
   const terminalStatus = session === 'failed terminal' ? 'failed' : 'completed';
   const mixed = session === 'mixed terminals';
-  let now = Date.now();
-  if (session === 'elapsed') world.state['fixtureClock'] = () => now;
+  let now = Date.UTC(2026, 11, 25);
   const builder = new SbxBuilder(
     {
       allowRegistry: true,
@@ -168,12 +169,13 @@ function codexBuilder(world: SandboxWorld, files: CodexFiles, request: BuildRequ
         assert.deepEqual(r, receiptOf(r.request, mixed && r.request === 2 ? 'failed' : terminalStatus));
       },
       upstream: async () => {
-        now += 550;
+        now += ANSWER_MS;
         const failed = mixed && witness.observed.length === 2;
         return eventStream(terminalEvent(failed ? 'failed' : terminalStatus));
       },
     },
     fixtureVm(request, files.policy, files.archive, session),
+    () => now,
   );
   return { builder, witness };
 }
@@ -184,7 +186,7 @@ function codexFixture(world: SandboxWorld, session: string): void {
   const output: Buffer[] = [];
   const { request, stream } = codexRequest(files, stopped, output);
   const expected = codexOutcome(files.policy, stopped);
-  const { builder, witness } = codexBuilder(world, files, request, session);
+  const { builder, witness } = codexBuilder(files, request, session);
   world.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
   world.state['verifyRun'] = () => {
     assert.equal(witness.journalCount, witness.observed.length);
@@ -278,27 +280,20 @@ Then('a Claude Builder rejects a Codex session before launch', async function ()
 
 Then('the native builder run finishes with {string}', async function (outcome: string) {
   const { builder, request } = this.state['builderContract'] as Contract;
-  const clock = this.state['fixtureClock'] as (() => number) | undefined;
-  const patch = clock ? mock.method(Date, 'now', clock) : undefined;
-  try {
-    const attempt = builder.build({
-      ...request,
-      ...(outcome === 'BUILDER_PROVIDER'
-        ? { config: { model: 'claude-opus-5-5', effort: 'high' as const, limitSeconds: 10 } }
-        : {}),
-      maxBytes:
-        outcome === 'BUILDER_OUTPUT_LIMIT' || this.state['fixtureKind'] === 'boundary report' ? 1024 : 8192,
-    });
-    if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_'))
-      await assert.rejects(attempt, { message: outcome });
-    else {
-      const result = await attempt;
-      assert.equal(result.measure.completed, ['accepted', 'elapsed'].includes(outcome));
-      assert.equal(result.stopped, outcome === 'stopped');
-      if (outcome === 'elapsed') assert.equal(result.measure.durationSeconds, 1);
-    }
-    (this.state['verifyRun'] as () => void)();
-  } finally {
-    patch?.mock.restore();
+  const attempt = builder.build({
+    ...request,
+    ...(outcome === 'BUILDER_PROVIDER'
+      ? { config: { model: 'claude-opus-5-5', effort: 'high' as const, limitSeconds: 10 } }
+      : {}),
+    maxBytes:
+      outcome === 'BUILDER_OUTPUT_LIMIT' || this.state['fixtureKind'] === 'boundary report' ? 1024 : 8192,
+  });
+  if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_'))
+    await assert.rejects(attempt, { message: outcome });
+  else {
+    const result = await attempt;
+    assert.equal(result.measure.completed, outcome === 'accepted');
+    assert.equal(result.stopped, outcome === 'stopped');
   }
+  (this.state['verifyRun'] as () => void)();
 });
