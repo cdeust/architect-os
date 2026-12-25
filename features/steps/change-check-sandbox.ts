@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.js';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
+import { INSTALLED_PKG, INSTALLED_ROOT } from '../../packages/sandbox/features/steps/helpers.js';
 import { srtOptions } from '../../packages/sandbox/src/code-tool.js';
 import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.js';
 import { checkOutcome } from '../../packages/sandbox/src/pass-end.js';
@@ -50,7 +51,7 @@ Given(
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), text);
     }
-    for (const path of ENTRY) cpSync(join(ROOT, path), join(repository, path), { recursive: true });
+    for (const path of ENTRY) cpSync(join(INSTALLED_ROOT, path), join(repository, path), { recursive: true });
     gitInFixture(repository, ['init', '-q']);
     commitAllInFixture(repository, 'start');
     const start = gitInFixture(repository, ['rev-parse', 'HEAD']).trim();
@@ -73,6 +74,15 @@ When(
   },
 );
 
+/**
+ * What the sandbox reads comes from the installed checkout: the mutation tool plays the scenarios from a copy in the
+ * folder of the run, which the profile `checker` does not let a check read, and whose sources are instrumented.
+ */
+const installed = {
+  canaryProbe: join(INSTALLED_PKG, 'src', 'canary-probe.mjs'),
+  modules: join(INSTALLED_ROOT, 'node_modules'),
+};
+
 /** The folder that stands for the authority of the account: a machine has one once a Step was admitted on it. */
 function authorityOf(world: ArchitectWorld): string {
   const authority = mkdtempSync(join(tmpdir(), 'aos-authority-'));
@@ -87,14 +97,17 @@ async function playChecks(world: ArchitectWorld, authority: string): Promise<voi
   const target = JSON.parse(readFileSync(join(ROOT, 'tools/deliver/targets/architect-os.json'), 'utf8'));
   const checks = requiredStepChecks(target);
   assert.ok(checks !== 'none');
-  const files = FROZEN.map((file) => [file, readFileSync(join(ROOT, 'packages/sandbox', file), 'utf8')]);
+  const files = FROZEN.map((file) => [file, readFileSync(join(INSTALLED_PKG, file), 'utf8')]);
   const { dir, dispose } = freezeStepLauncher(Object.fromEntries(files), worktree);
   world.cleanups.push(dispose);
   const proc = {
     env: { ...process.env, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) },
     execPath: process.execPath,
   } as unknown as Parameters<typeof srtOptions>[0];
-  const options = srtOptions(proc, checkVariables(undefined, dir), dir);
+  const options = {
+    ...srtOptions(proc, checkVariables(undefined, dir), dir),
+    canaryProbe: installed.canaryProbe,
+  };
   const ofAccount = stepAdmissionAuthority();
   assert.ok(options.trusted.includes(ofAccount));
   const trusted = options.trusted.map((path) => (path === ofAccount ? authority : path));
@@ -103,7 +116,8 @@ async function playChecks(world: ArchitectWorld, authority: string): Promise<voi
     assert.ok(typeof check === 'object');
     const { name, command, limitSeconds } = check;
     const runner = new SrtSandboxRunner({ ...options, trusted });
-    const input = checkInput(command, limitSeconds, checked.change, Date.now());
+    const facts = JSON.parse(checkInput(command, limitSeconds, checked.change, Date.now()));
+    const input = JSON.stringify({ ...facts, modules: installed.modules });
     const outcome = await sandboxCheck(runner, worktree, undefined, input)(command, limitSeconds);
     played.set(name, { ...outcome, command });
   }
