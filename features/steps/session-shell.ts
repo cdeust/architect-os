@@ -33,6 +33,7 @@ Given(
     );
     writeFileSync(join(worktree, 'package.json'), '{"scripts":{"check":"node check.mjs"}}\n');
     commitAllInFixture(worktree, 'the value');
+    this.state['start'] = gitInFixture(worktree, ['rev-parse', 'HEAD']).trim();
     writeFileSync(join(worktree, name), 'export default 2;\n');
 
     let accepted = 0;
@@ -45,7 +46,7 @@ Given(
     this.state['accepted'] = () => accepted;
     this.state['listener'] = String((listener.address() as AddressInfo).port);
 
-    const sibling = admitSibling(
+    const sibling = await admitSibling(
       this,
       process.env['ARCHITECT_OS_RUNTIME_ROOT']!,
       process.env['ARCHITECT_OS_RUN_DIR']!,
@@ -92,7 +93,7 @@ When(
   async function (tool: string, table: DataTable) {
     const rows = table.hashes() as { command: string; answer: string }[];
     const given = (text: string) =>
-      text.replace(/\$\{(listener|neighbour)\}/g, (_, name: string) => stored<string>(this, name));
+      text.replace(/\$\{(listener|neighbour|start)\}/g, (_, name: string) => stored<string>(this, name));
     const model = await startFakeModel(
       rows.map(({ command }) => ({ tool: 'Bash', input: { command: given(command) } })),
     );

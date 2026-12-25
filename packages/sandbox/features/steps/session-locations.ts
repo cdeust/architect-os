@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import {
   appendFileSync,
   existsSync,
@@ -46,17 +47,29 @@ const command = `
   console.log(JSON.stringify({tmp,cache,writes,reads,global}));
 `;
 
-/** A second actual admission, to the same marked root. The host owns and removes this run alone. */
-export function admitSibling(world: SandboxWorld, root: string, run: string): string {
-  const sibling = execFileSync(
-    join(ROOT, 'aos'),
-    ['--', process.execPath, '-p', 'process.env.ARCHITECT_OS_RUN_DIR'],
-    { encoding: 'utf8', env: { ARCHITECT_OS_RUNTIME_ROOT: root, PATH: process.env.PATH } },
-  ).trim();
+/** Prints the folder of its run, then holds the run until its input ends. */
+const holder = 'console.log(process.env.ARCHITECT_OS_RUN_DIR); process.stdin.resume();';
+
+/**
+ * A second actual admission, to the same marked root, held until the scenario ends: the admission that follows the end
+ * of a run removes it. The host owns and removes this run alone.
+ */
+export async function admitSibling(world: SandboxWorld, root: string, run: string): Promise<string> {
+  const held = spawn(join(ROOT, 'aos'), ['--', process.execPath, '-e', holder], {
+    env: { ARCHITECT_OS_RUNTIME_ROOT: root, PATH: process.env.PATH },
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const ended = once(held, 'close');
+  const [printed] = await Promise.race([once(held.stdout, 'data'), ended]);
+  const sibling = String(printed).trim();
   assert.equal(dirname(sibling), join(root, 'run'));
   assert.notEqual(sibling, run);
   assert.equal(JSON.parse(readFileSync(join(sibling, 'admission.json'), 'utf8')).run, basename(sibling));
-  world.cleanups.push(() => rmSync(sibling, { recursive: true, force: true }));
+  world.cleanups.push(async () => {
+    held.stdin.end();
+    await ended;
+    rmSync(sibling, { recursive: true, force: true });
+  });
   return sibling;
 }
 
@@ -127,7 +140,7 @@ When(
     const run = process.env.ARCHITECT_OS_RUN_DIR!;
     const control = mkdtempSync(join(root, 'session-control-'));
     this.cleanups.push(() => rmSync(control, { recursive: true, force: true }));
-    const sibling = admitSibling(this, root, run);
+    const sibling = await admitSibling(this, root, run);
     const token = randomUUID();
     const home = join(control, 'home');
     const write = [
@@ -174,6 +187,10 @@ When(
     };
   },
 );
+When('another command is admitted to the same root, which removes each run that has ended', function () {
+  const { ARCHITECT_OS_RUNTIME_ROOT, PATH } = process.env;
+  execFileSync(join(ROOT, 'aos'), ['--', 'true'], { env: { ARCHITECT_OS_RUNTIME_ROOT, PATH } });
+});
 Then('both processes used the assigned temp and the protected paths kept their contents', function () {
   const { run, write, read, global, reported, engine } = stored<{
     run: string;
