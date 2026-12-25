@@ -37,6 +37,7 @@
   "cucumber-paths.mjs",
   "cucumber.mjs",
   "features/tsconfig.json",
+  "package.json",
   "packages/contracts/src/decision-table.ts",
   "packages/sandbox/specimens/specimens.json",
   "packages/sandbox/src/proved-decisions.ts",

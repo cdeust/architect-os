@@ -22,8 +22,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   a file of data that the gate names, or a module that asks a table: gate.json says which files are mutated and what a run
   plays, scans.json what a scan reads and when. The one of the gate names two more, the mutants that are accepted alive and
   the canary. The search stops there: it follows neither what these load in turn, nor what the other functions of the same
-  file take for the rest of its work. It leaves out what a program is run with, the versions that package.json and its
-  lockfile pin, and what a tool of the gate reads to say whether it may start.
+  file take for the rest of its work. package.json is there for the commands that `npm run` finds in it. The
+  search leaves out the versions that the lockfile pins, and what a tool of the gate reads to say whether it may start.
 
   Where one tool takes decisions as a whole, a path of the list is the folder of its sources. The gate does: its jobs hand
   each other what they found in files, cucumber-js runs from a module that is named by its address, and the verdict is
@@ -75,6 +75,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | cucumber-paths.mjs                                          |
       | cucumber.mjs                                                |
       | features/tsconfig.json                                      |
+      | package.json                                                |
       | packages/contracts/src/decision-table.ts                    |
       | packages/sandbox/specimens/specimens.json                   |
       | packages/sandbox/src/proved-decisions.ts                    |
@@ -169,10 +170,11 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude' / 'mention.py'                     | .github/claude/mention.py, .github/claude/proposal.schema.json |
       | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                        | CONTRIBUTING.md                                                |
       | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                          | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                      | .github/workflows/preview-bundle.yml                           |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                      | .github/workflows/preview-bundle.yml, tools/plan/src/cli.ts    |
       | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py        | tools/test-gate/fixtures/checkout-lease.py                     |
       | .github/workflows/gate-run.yml                     | run: sh \"$GITHUB_WORKSPACE/tools/runtime/provision-codebase.sh\" | tools/runtime/provision-codebase.sh                            |
       | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run step:next            | packages/sandbox/src/step-next.ts                              |
+      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run --silent step:next   | packages/sandbox/src/step-next.ts                              |
       | .github/workflows/gate-run.yml                     | run: test -f tools/test-gate/fixtures/gate.json                   | tools/test-gate/fixtures/gate.json                             |
 
     Examples: what reads a table names it, or the function or the class that asks
@@ -250,6 +252,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/replay.ts          | another  |
       | tools/test-gate/src/infrastructure/workspace.ts       | another  |
       | tools/test-gate/with-tree-lock.py                     | another  |
+      | package.json                                          | another  |
       | package-lock.json                                     | the same |
       | tools/test-gate/features/mutant-judge.feature         | the same |
       | docs/engineering.md                                   | the same |

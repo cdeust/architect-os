@@ -22,7 +22,7 @@ const BELIEVES = /['"](\.github\/workflows\/[\w.-]+)['"]/g;
 /** A file that a workflow of the list names in its steps, or that the last command of an `npm run` names: it starts it, or reads it. Those before that command say whether it may start. */
 const FILES = /((?:\.github|packages|plugins|rattle|scripts|tools)\/[\w./-]+\.\w+)/g;
 const COMMENTS = /^\s*#.*$/gm;
-const NPM = /\bnpm run ([\w:-]+)/g;
+const NPM = /\bnpm run (?:--silent )?([\w:-]+)/g;
 /** What a program in Python loads or reads beside it, below the folder above, or from the root: the names of a path, as `HERE.parent / "folder" / "file.py"` writes them, and the modules that it imports. */
 const NAMED = /["'][\w./-]+["'](?:\s*\/\s*["'][\w./-]+["'])*/g;
 const IMPORTS = /^\s*(?:from|import) (\w+)/gm;
@@ -87,12 +87,14 @@ function namedBy(file: string, text: string): string[] {
     name,
   ]);
 }
-/** What a workflow starts or reads. */
+/** What a workflow starts or reads, with the file that holds the commands of `npm run`. */
 function namedInSteps(text: string, { [PACKAGES]: scripts }: Files): string[] {
   const steps = text.replace(COMMENTS, '');
   const commands = (JSON.parse(scripts!) as { scripts: Readonly<Record<string, string>> }).scripts;
-  const run = all(steps, NPM).map((name) => commands[name]?.split('&&').at(-1) ?? '');
-  return [steps, ...run].flatMap((said) => all(said, FILES));
+  const names = all(steps, NPM);
+  const run = names.map((name) => commands[name]?.split('&&').at(-1) ?? '');
+  const named = [steps, ...run].flatMap((said) => all(said, FILES));
+  return names.length > 0 ? [PACKAGES, ...named] : named;
 }
 /** What a module starts by its file name, or has cucumber-js read; and the data that one reads for a decision. */
 function startedBy(file: string, text: string, decides: boolean): string[] {
