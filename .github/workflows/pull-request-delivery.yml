@@ -5,8 +5,9 @@ name: Pull request delivery
 # (.github/CODEOWNERS, docs/design/ruleset-main.json, docs/design/journal/404.md).
 #   gh workflow run pull-request-delivery.yml --ref main -f branch=<branch> -f head_sha=<sha> -f title=<title> \
 #     -f body="$(cat <file>)" -f draft=false
-# The branch must be on the remote at that commit. Nothing of it is checked out or run here. A rerun finds the pull
-# request it opened. A draft is marked ready with the owner's credential (gh pr ready): the App needs no right for it.
+# The branch must be on the remote at that commit. Nothing of it is checked out or run here: the one checkout is of the
+# commit of main that the run has. A rerun finds the pull request it opened. A draft is marked ready with the owner's
+# credential (gh pr ready): the App needs no right for it.
 # bands.yml of main calls the same job for the draft that reverts a commit (docs/design/journal/406.md), and oncall.yml
 # for the lesson of an incident (docs/design/journal/423.md).
 on:
@@ -72,6 +73,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: job-time-limits.feature; a few API calls.
     steps:
+      # What says that GitHub did not answer, for which the job starts again (docs/design/journal/445.md). The repository
+      # is public: the token of this job, which has no right here, reads it.
+      - name: Checkout the reader of a silence, from this run
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/claude/decisions.py
+            /.github/claude/silence.py
+            /rattle/tables/
+          sparse-checkout-cone-mode: false
       - name: Mint a repository-scoped PR token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -102,11 +116,12 @@ jobs:
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || refuse DELIVERY_HEAD_INVALID
           [[ "$TITLE" =~ [^[:space:]] && "$TITLE" != *$'\n'* && "$BODY" =~ [^[:space:]] ]] || refuse DELIVERY_TEXT_INVALID
           [[ "$DRAFT" == true || "$DRAFT" == false ]] || refuse DELIVERY_DRAFT_INVALID
+          ask() { python3 -I "$GITHUB_WORKSPACE/.github/claude/silence.py" gh "$@"; }
           repo=repos/cdeust/architect-os
           author="${APP_SLUG}[bot]"
           at_head() {
             local actual
-            actual=$(gh api "$repo/git/ref/heads/$BRANCH" --jq .object.sha) || refuse DELIVERY_BRANCH_UNREAD
+            actual=$(ask api "$repo/git/ref/heads/$BRANCH" --jq .object.sha) || refuse DELIVERY_BRANCH_UNREAD
             [[ "$actual" == "$HEAD_SHA" ]] || refuse DELIVERY_BRANCH_MOVED
           }
           at_head
@@ -114,7 +129,7 @@ jobs:
           # App opened on this commit and somebody closed is a decision, never reopened here. One another account
           # holds open must be closed first: GitHub keeps one open pull request per branch and base. Every page is read:
           # a branch used again and again leaves more closed pull requests than one page holds.
-          found=$(gh api "$repo/pulls?state=all&head=cdeust:$BRANCH&base=main&per_page=100" --paginate --slurp |
+          found=$(ask api "$repo/pulls?state=all&head=cdeust:$BRANCH&base=main&per_page=100" --paginate --slurp |
             jq -er --arg author "$author" --arg sha "$HEAD_SHA" '
               if type != "array" or length == 0 or any(.[]; type != "array") then error("invalid response") else
                 add | map(select(.state == "open")) as $open |
@@ -131,12 +146,12 @@ jobs:
             new)
               opened=true
               # -f sends the text as it is; -F would read a file for a value that begins with an at sign.
-              found=$(gh api "$repo/pulls" -f base=main -f head="$BRANCH" -f title="$TITLE" -f body="$BODY" \
+              found=$(ask api "$repo/pulls" -f base=main -f head="$BRANCH" -f title="$TITLE" -f body="$BODY" \
                 -F draft="$DRAFT" --jq .number) || refuse DELIVERY_NOT_OPENED ;;
           esac
           [[ "$found" =~ ^[1-9][0-9]*$ ]] || refuse DELIVERY_NUMBER_INVALID
           # The draft state is compared when this run opened the pull request: later it may have been marked ready.
-          state=$(gh api "$repo/pulls/$found" | jq -er --arg author "$author" --arg repo "$GITHUB_REPOSITORY" \
+          state=$(ask api "$repo/pulls/$found" | jq -er --arg author "$author" --arg repo "$GITHUB_REPOSITORY" \
             --arg branch "$BRANCH" --arg sha "$HEAD_SHA" --argjson opened "$opened" --argjson draft "$DRAFT" '
             if .user.login == $author and .user.type == "Bot" and .state == "open" and
               .base.repo.full_name == $repo and .base.ref == "main" and

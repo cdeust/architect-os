@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { PULL_REQUEST_CALL, RELEASE_CALL } from './bands-caller.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { RELEASE_TRY_CALL } from './release-rules.js';
+import { SILENCE_READER } from '../support/silence-reader.js';
 
 /**
  * Shape of a GitHub Actions workflow as far as the guards need it (docs.github.com, "Workflow syntax for GitHub
@@ -1982,9 +1983,9 @@ Then('a copy of the workflow whose job calls {string} is rejected', function (ca
 const provision = 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"';
 
 /**
- * The jobs that check out nothing, a closed list: the two jobs of each entry of the gate that repeat a verdict, and the
- * job that signs the receipt. Without a tree there is no project command to admit. They hold no checkout and
- * no npm, npx or node command.
+ * The jobs without a tree, a closed list: the two jobs of each entry of the gate that repeat a verdict, and the job that
+ * signs the receipt. Without a tree there is no project command to admit. They hold no npm, npx or node command, and no
+ * checkout but the one of a job of `SAYS_SILENCE`.
  */
 const TREELESS: Record<string, string[]> = {
   'gate.yml': ['gate-linux', 'gate-macos'],
@@ -1996,6 +1997,8 @@ const TREELESS: Record<string, string[]> = {
   // It says that a flaw is in no alert (docs/design/journal/421.md).
   'codebase-scan-part.yml': ['unsent'],
 };
+/** Those of them that check out what says that GitHub did not answer, and nothing more (docs/design/journal/445.md). */
+const SAYS_SILENCE: Record<string, string[]> = { 'stage-delivery.yml': ['publish'] };
 /**
  * The jobs that check out a tree to read it, for a model, for a script of the standard library of Python, for one of the
  * shell that packs or installs a version with the Node it carries or for the proof of rattle/, and run no command of a
@@ -2022,8 +2025,9 @@ function assertHostedAdmission(source: string, file: string): void {
     if (job.uses) continue; // The called workflow has its own runner and provisioning check.
     const list = job.steps;
     if (TREELESS[file]?.includes(id) === true) {
-      assert.ok(
-        list.every((step) => step.uses?.startsWith('actions/checkout@') !== true),
+      assert.deepEqual(
+        list.filter((step) => step.uses?.startsWith('actions/checkout@') === true),
+        SAYS_SILENCE[file]?.includes(id) === true ? [SILENCE_READER] : [],
         id + ': a job without a tree checks one out',
       );
       assert.ok(
@@ -2111,6 +2115,16 @@ function assertHostedAdmission(source: string, file: string): void {
 Then('each hosted package job provisions its root before setup and admits its project commands', function () {
   const loaded = stored<Loaded>(this, 'workflow');
   assertHostedAdmission(loaded.text, loaded.path.split('/').at(-1) ?? '');
+});
+
+Then('a copy of it whose publisher checks out {string} is refused', function (paths: string) {
+  const loaded = stored<Loaded>(this, 'workflow');
+  const broken = loaded.text.replace('            /.github/claude/silence.py\n', `            ${paths}\n`);
+  assert.notEqual(broken, loaded.text);
+  assert.throws(
+    () => assertHostedAdmission(broken, basename(loaded.path)),
+    refusedWith('publish: a job without a tree checks one out'),
+  );
 });
 
 Then('the watch advisory capture preserves the one admitted audit and its exit status', function () {

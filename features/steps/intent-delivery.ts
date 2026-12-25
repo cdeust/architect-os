@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +13,7 @@ import { parse } from 'yaml';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INTENT_MAX_BYTES } from '@architect-os/contracts';
+import { deliveryPrograms, SILENCE } from '../support/gh-program.js';
 import { ROOT, Then } from './helpers.js';
 
 const ready =
@@ -158,53 +159,64 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
 });
 
 const publishers = ['artifact', 'spec', 'intent', 'plan artifact', 'plan'] as const;
-function publisher(operation: (typeof publishers)[number]) {
+type Operation = (typeof publishers)[number];
+/** Run the publisher against a `gh` that answers as `trial` says, then give what it did to `check`. */
+function published(
+  operation: Operation,
+  trial: string,
+  check: (run: SpawnSyncReturns<string>, read: (name: string) => string, kind: string) => void,
+): void {
+  const metadata = operation.endsWith('artifact');
+  const kind = operation.startsWith('plan') ? 'plan' : operation === 'intent' ? 'intent' : 'spec';
+  const generated = kind !== 'intent';
+  const parent = 'c'.repeat(40);
+  const workflow = parse(readFileSync(join(ROOT, '.github/workflows/stage-delivery.yml'), 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'intent-publication-'));
+  try {
+    const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
+    const script = metadata ? workflow.jobs.prepare.steps[6].run : workflow.jobs.publish.steps[2].run;
+    const run = spawnSync('/bin/bash', ['-ec', script], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...deliveryPrograms(dir, 'intent-delivery.sh'),
+        CASE: trial,
+        GITHUB_EVENT_NAME: generated ? 'workflow_run' : 'workflow_dispatch',
+        BASE_SHA: generated ? 'd'.repeat(40) : 'a'.repeat(40),
+        EXECUTION_SHA: generated ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
+        GITHUB_RUN_ID: '42',
+        ARTIFACT_ID: trial === 'multiple' ? '7,9' : '7',
+        PROPOSAL: generated ? kind + '/demo/' + parent : 'intent/demo',
+        KIND: kind,
+        STAGE: trial === 'invalid-stage' ? 'intent' : kind === 'plan' ? 'plan' : '',
+        GITHUB_REPOSITORY: 'cdeust/architect-os',
+        GITHUB_SERVER_URL: 'https://github.com',
+        GITHUB_SHA: 'a'.repeat(40),
+        HEAD_SHA: trial === 'sha' ? 'bad' : 'b'.repeat(40),
+        GITHUB_STEP_SUMMARY: 'summary',
+        STEP: trial === 'step' ? '../demo' : 'demo',
+        GH_TOKEN: trial === 'no-token' ? '' : 'fixture',
+        APP_SLUG: trial === 'app' ? 'other' : 'aos-livraison-cdeust',
+      },
+    });
+    assert.ifError(run.error);
+    assert.notEqual(run.status, null);
+    check(run, read, kind);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function publisher(operation: Operation) {
   return (trial: string, last: string, result: string) => {
     const metadata = operation.endsWith('artifact');
-    const kind = operation.startsWith('plan') ? 'plan' : operation === 'intent' ? 'intent' : 'spec';
-    const generated = kind !== 'intent';
-    const parent = 'c'.repeat(40);
-    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/stage-delivery.yml'), 'utf8'));
-    const stub = readFileSync(join(ROOT, 'features/fixtures/intent-delivery.sh'), 'utf8');
-    const dir = mkdtempSync(join(tmpdir(), 'intent-publication-'));
-    try {
-      const read = (name: string) =>
-        existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
-      const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
-      symlinkSync(jq, join(dir, 'jq'));
-      const script = metadata ? workflow.jobs.prepare.steps[6].run : workflow.jobs.publish.steps[1].run;
-      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + script], {
-        cwd: dir,
-        encoding: 'utf8',
-        env: {
-          PATH: dir,
-          CASE: trial,
-          GITHUB_EVENT_NAME: generated ? 'workflow_run' : 'workflow_dispatch',
-          BASE_SHA: generated ? 'd'.repeat(40) : 'a'.repeat(40),
-          EXECUTION_SHA: generated ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
-          GITHUB_RUN_ID: '42',
-          ARTIFACT_ID: trial === 'multiple' ? '7,9' : '7',
-          PROPOSAL: generated ? kind + '/demo/' + parent : 'intent/demo',
-          KIND: kind,
-          STAGE: trial === 'invalid-stage' ? 'intent' : kind === 'plan' ? 'plan' : '',
-          GITHUB_REPOSITORY: 'cdeust/architect-os',
-          GITHUB_SERVER_URL: 'https://github.com',
-          GITHUB_SHA: 'a'.repeat(40),
-          HEAD_SHA: trial === 'sha' ? 'bad' : 'b'.repeat(40),
-          GITHUB_STEP_SUMMARY: 'summary',
-          STEP: trial === 'step' ? '../demo' : 'demo',
-          GH_TOKEN: trial === 'no-token' ? '' : 'fixture',
-          APP_SLUG: trial === 'app' ? 'other' : 'aos-livraison-cdeust',
-        },
-      });
-      assert.ifError(run.error);
-      assert.notEqual(run.status, null);
+    published(operation, trial, (run, read, kind) => {
       const success = result === 'success';
       assert.equal(run.status === 0, success, run.stderr + run.stdout);
       const calls = metadata
         ? ['artifact']
         : [
-            generated ? 'commit' : 'main',
+            kind === 'intent' ? 'main' : 'commit',
             'step',
             kind,
             'list',
@@ -223,12 +235,26 @@ function publisher(operation: (typeof publishers)[number]) {
               '.\n'
           : '',
       );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    });
   };
 }
 
 // Cucumber resolves matches before invoking a callback. Leave the witness publisher to its own definition.
-for (const kind of publishers)
+for (const kind of publishers) {
   Then(`the ${kind} publisher with {string} stops after {string} with result {string}`, publisher(kind));
+  Then(
+    `the ${kind} publisher without an answer at {string} says so, and not when GitHub refuses`,
+    (call: string) => {
+      const said = ['HTTP 502', 'HTTP 404'].map((status) => {
+        let silent = false;
+        published(kind, `${status} at ${call}`, (run, read) => {
+          assert.notEqual(run.status, 0);
+          assert.equal(read('calls').split('\n').filter(Boolean).at(-1), call);
+          silent = run.stderr.includes(`${SILENCE}\n`);
+        });
+        return silent;
+      });
+      assert.deepEqual(said, [true, false]);
+    },
+  );
+}

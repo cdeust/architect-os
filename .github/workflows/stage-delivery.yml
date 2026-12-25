@@ -78,7 +78,7 @@ jobs:
           kind="${STAGE:-spec}"
           [[ "$kind" == spec || "$kind" == plan ]] || exit 1
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$EXECUTION_SHA" =~ ^[0-9a-f]{40}$ && "$STEP" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || exit 1
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+          python3 -I "$GITHUB_WORKSPACE/.github/claude/silence.py" gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
             jq -es --arg kind "$kind" 'length == 1 and (.[0] | .expired == false and (.id|tostring) == env.ARTIFACT_ID and
               .name == ($kind + "-" + env.STEP + "-" + env.EXECUTION_SHA) and
               (.workflow_run.id|tostring) == env.GITHUB_RUN_ID and .workflow_run.head_branch == "main" and
@@ -108,6 +108,19 @@ jobs:
     environment: delivery
     runs-on: ubuntu-24.04
     steps:
+      # What says that GitHub did not answer, for which the job starts again (docs/design/journal/445.md). The repository
+      # is public: the token of this job, which has no right here, reads it.
+      - name: Checkout the reader of a silence, from this run
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/claude/decisions.py
+            /.github/claude/silence.py
+            /rattle/tables/
+          sparse-checkout-cone-mode: false
       - name: Mint a repository-scoped PR token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -132,6 +145,7 @@ jobs:
           set -euo pipefail
           [[ -n "$GH_TOKEN" && "$APP_SLUG" == aos-livraison-cdeust ]] || exit 1
           [[ "$STEP" =~ ^[a-z][a-z0-9-]{0,31}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          ask() { python3 -I "$GITHUB_WORKSPACE/.github/claude/silence.py" gh "$@"; }
           repo=repos/cdeust/architect-os
           base="step/$STEP"
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
@@ -142,28 +156,28 @@ jobs:
             kind="${STAGE:-spec}"
             [[ "$kind" == spec || "$kind" == plan ]] || exit 1
             head="$kind/$STEP/$EXECUTION_SHA"
-            gh api "$repo/git/commits/$HEAD_SHA" |
+            ask api "$repo/git/commits/$HEAD_SHA" |
               jq -es 'length == 1 and (.[0] | .sha == env.HEAD_SHA and [.parents[].sha] == [env.EXECUTION_SHA])' >/dev/null
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -z "$STAGE" && -z "$EXECUTION_SHA" && "$BASE_SHA" == "$GITHUB_SHA" ]] || exit 1
-            actual=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
+            actual=$(ask api "$repo/git/ref/heads/main" --jq .object.sha)
             [[ "$actual" == "$GITHUB_SHA" ]] || exit 1
           fi
           for branch in "$base" "$head"; do
             expected="$BASE_SHA"
             if [[ "$branch" == "$head" ]]; then expected="$HEAD_SHA"; fi
-            actual=$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)
+            actual=$(ask api "$repo/git/ref/heads/$branch" --jq .object.sha)
             [[ "$actual" == "$expected" ]] || { echo "::error::Branch moved before publication"; exit 1; }
           done
           # A rerun may have lost the response to the POST. Never reopen a closed decision.
-          number=$(gh api "$repo/pulls?state=all&head=cdeust:$head&base=$base" |
+          number=$(ask api "$repo/pulls?state=all&head=cdeust:$head&base=$base" |
             jq -er 'if type != "array" then error("invalid response") elif length == 0 then "new" elif length == 1 then .[0].number else error("multiple proposals") end')
           if [[ "$number" == new ]]; then
-            number=$(gh api "$repo/pulls" -f base="$base" -f head="$head" -f title="Propose the $kind for $STEP" \
+            number=$(ask api "$repo/pulls" -f base="$base" -f head="$head" -f title="Propose the $kind for $STEP" \
               -f body="Review steps/_review/$STEP/$kind.md at $HEAD_SHA. A developer must approve this revision before merging it into $base." --jq .number)
           fi
           [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
-          gh api "$repo/pulls/$number" | jq -e --arg author "${APP_SLUG}[bot]" --arg repo "$GITHUB_REPOSITORY" \
+          ask api "$repo/pulls/$number" | jq -e --arg author "${APP_SLUG}[bot]" --arg repo "$GITHUB_REPOSITORY" \
             --arg base "$base" --arg parent "$BASE_SHA" --arg head "$head" --arg sha "$HEAD_SHA" '
             .user.login == $author and .user.type == "Bot" and .state == "open" and .draft == false and
             .base.repo.full_name == $repo and .base.ref == $base and .base.sha == $parent and

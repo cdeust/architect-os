@@ -63,6 +63,21 @@ Feature: Hosted runtime admission
       | artifact API error | error    |
       | download error     | error    |
 
+  # A refusal of GitHub stays one: only a silence starts the job again (docs/design/journal/445.md).
+  Scenario Outline: a job of the Gate that GitHub leaves without an answer about <what> says so, and it starts again
+    Then "<script>", which gh stops at "<call>" with "HTTP 502", says that no answer came
+    And "<script>", which gh stops at "<call>" with "HTTP 404", does not
+
+    Examples:
+      | what                       | script                      | call                              |
+      | its run                    | fetch-ci-artifacts.sh lanes | runs/51 --jq                      |
+      | an attempt of its run      | fetch-ci-artifacts.sh lanes | attempts/1                        |
+      | the jobs of an attempt     | fetch-ci-artifacts.sh lanes | attempts/1/jobs                   |
+      | the artifacts of its run   | fetch-ci-artifacts.sh lanes | runs/51/artifacts                 |
+      | the runs of main           | fetch-gate-base.sh linux    | actions/runs?branch=main          |
+      | the count of a run of main | fetch-gate-base.sh linux    | runs/33/artifacts                 |
+      | the file of the count      | fetch-gate-base.sh linux    | run download 33 -n gate-base-linux |
+
   Scenario Outline: the judge reads the producers of its own plan and refuses a run that holds another set: <situation>
     Then the judge chooses the producers of its own plan alone, for "<situation>"
 

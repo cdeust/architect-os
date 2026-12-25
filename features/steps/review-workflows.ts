@@ -337,7 +337,15 @@ const mainRun = (
   path = '.github/workflows/gate-push.yml',
   status = 'completed',
   conclusion: string | null = 'success',
-) => ({ event, path, head_sha: MERGED, head_branch: 'main', status, conclusion });
+) => ({
+  event,
+  path,
+  head_sha: MERGED,
+  head_branch: 'main',
+  status,
+  conclusion,
+  display_title: event === 'push' ? 'a change (#7)' : `gate of ${MERGED}`,
+});
 
 /** Claude approves this head, and GitHub lists these reviews of the pull request. */
 const decided = (decisions: object[], pr: Json = OPEN_PR) => ({
@@ -463,9 +471,18 @@ const SITUATIONS: Record<string, { pr: Json; answers: Record<string, unknown> }>
     pr: MERGED_PR,
     answers: gatePushRuns([mainRun('push', undefined, 'completed', 'failure')]),
   },
-  'a merged pull request whose only dispatched gate run failed': {
+  'a merged pull request whose commit a dispatched gate run judged red': {
     pr: MERGED_PR,
     answers: gatePushRuns([mainRun('workflow_dispatch', undefined, 'completed', 'failure')]),
+  },
+  'a merged pull request whose only dispatched gate run was asked for another commit': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([
+      {
+        ...mainRun('workflow_dispatch', undefined, 'completed', 'failure'),
+        display_title: `gate of ${'9'.repeat(40)}`,
+      },
+    ]),
   },
   'a merged pull request whose dispatched gate run is in progress': {
     pr: MERGED_PR,

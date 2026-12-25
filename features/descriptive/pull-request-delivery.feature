@@ -16,6 +16,17 @@ Feature: the delivery App opens the pull request of a working session
       | owner-closed       | new    | ready |
       | app-closed-earlier | new    | ready |
 
+  # The job starts again for a silence (docs/design/journal/445.md): it takes the pull request that it opened again.
+  Scenario Outline: a publisher that GitHub leaves without an answer about <what> says so
+    Then the pull request publisher without an answer at "<call>" says so, and not when GitHub refuses
+
+    Examples:
+      | what                      | call   |
+      | the branch                | branch |
+      | its pull requests         | list   |
+      | the one it opens          | post   |
+      | the one it opened         | verify |
+
   Scenario Outline: a wrong input is refused before any call
     Then the pull request publisher with "<case>" is refused with "<refusal>" after "none"
 

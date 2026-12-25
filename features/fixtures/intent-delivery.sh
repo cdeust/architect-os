@@ -1,10 +1,15 @@
 # Only builtins and jq are available. Record operations even if the caller ignores an error.
+# `HTTP 502 at list`: what gh writes when GitHub answers this call so, and how gh ends.
+called() {
+  echo "$1" >> calls
+  if [[ "$CASE" == *" at $1" ]]; then echo "gh: answered (${CASE% at *})" >&2; exit 1; fi
+}
 gh() {
   [[ "$1" == api && "$2" == repos/cdeust/architect-os/* ]] || return 55
   local path="${2#repos/cdeust/architect-os/}"
   case "$path" in
     actions/artifacts/7)
-      echo artifact >> calls
+      called artifact
       jq -n '
         {id:7,name:(env.KIND+"-demo-"+env.EXECUTION_SHA),expired:false,
          workflow_run:{id:42,head_branch:"main",head_sha:env.GITHUB_SHA}} |
@@ -19,7 +24,7 @@ gh() {
         else . end'
       [[ "$CASE" != "api-error" ]] ;;
     git/commits/"$HEAD_SHA")
-      echo commit >> calls
+      called commit
       jq -n '{sha:env.HEAD_SHA, parents:[{sha:env.EXECUTION_SHA}]} |
         if env.CASE=="unexpected-parent" then .parents[0].sha="other"
         elif env.CASE=="extra-parent" then .parents += [{sha:"other"}]
@@ -27,7 +32,7 @@ gh() {
         else . end' ;;
     git/ref/heads/main|git/ref/heads/step/demo|git/ref/heads/"$PROPOSAL")
       local branch="${path#git/ref/heads/}"
-      echo "${branch%%/*}" >> calls
+      called "${branch%%/*}"
       [[ "$3" == --jq && "$4" == .object.sha ]] || return 56
       if [[ "$CASE" == "moved-${branch%%/*}" ]]; then echo changed
       elif [[ "$branch" == "$PROPOSAL" ]]; then echo "$HEAD_SHA"
@@ -35,7 +40,7 @@ gh() {
       else echo "$BASE_SHA"; fi
       [[ "$CASE" != "api-${branch%%/*}" ]] ;;
     "pulls?state=all&head=cdeust:$PROPOSAL&base=step/demo")
-      echo list >> calls
+      called list
       case "$CASE" in
         retry|closed) echo '[{"number":8}]' ;;
         duplicate) echo '[{"number":8},{"number":9}]' ;;
@@ -44,13 +49,13 @@ gh() {
         *) echo '[]' ;;
       esac ;;
     pulls)
-      echo post >> calls
+      called post
       [[ "$CASE" != reject && "$3 $4 $5 $6" == "-f base=step/demo -f head=$PROPOSAL" &&
          "$7" == -f && "$8" == "title=Propose the $KIND for demo" && "$9" == -f &&
          "${10}" == body=*"steps/_review/demo/$KIND.md at $HEAD_SHA."* && "${11} ${12}" == '--jq .number' && "$#" == 12 ]] || return 57
       echo 8 ;;
     pulls/8)
-      echo verify >> calls
+      called verify
       jq -n '
         {user:{login:"aos-livraison-cdeust[bot]",type:"Bot"},state:"open",draft:false,
          base:{ref:"step/demo",sha:env.BASE_SHA,repo:{full_name:env.GITHUB_REPOSITORY}},

@@ -10,10 +10,12 @@
 set -eu
 entry=$(CDPATH= cd -P -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 node "$entry/scripts/require-run.mjs" || exit $?
+# A silence of GitHub writes the line for which the job starts again (docs/design/journal/445.md).
+ask() { python3 -I "$entry/.github/claude/silence.py" gh "$@"; }
 report() { node "$entry/tools/test-gate/report-files.mjs" path "reports/$1"; }
 checkout_head=$(git rev-parse --verify HEAD)
 repository="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-head=$(gh api "$repository" --jq .head_sha)
+head=$(ask api "$repository" --jq .head_sha)
 case "$head" in
   ''|*[!0-9a-f]*) exit 1 ;;
 esac
@@ -79,7 +81,7 @@ listing() {
   reads=1
   expected=${3:-}
   while :; do
-    pages=$(gh api --paginate --slurp "$1") || return 1
+    pages=$(ask api --paginate --slurp "$1") || return 1
     status=0
     rows=$(printf '%s\n' "$pages" | complete_rows "$2") || status=$?
     if [ "$status" -eq 0 ]; then
@@ -128,7 +130,7 @@ jobs=$(
   while [ "$n" -le "$GITHUB_RUN_ATTEMPT" ]; do
     start=null
     if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
-      meta=$(gh api "$repository/attempts/$n") || exit 1
+      meta=$(ask api "$repository/attempts/$n") || exit 1
       start=$(printf '%s\n' "$meta" | jq -er --argjson n "$n" --argjson run "$GITHUB_RUN_ID" --arg head "$head" '
         select(.run_attempt == $n and .id == $run and .head_sha == $head) | .run_started_at | fromdateiso8601') || exit 1
     fi

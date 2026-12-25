@@ -530,14 +530,15 @@ Feature: GitHub workflows
     Then the chain of the merged pull request asks for the test of its commit: "<wanted>"
 
     Examples:
-      | situation                                                            | wanted |
-      | a merged pull request whose commit no gate run judged                | true   |
-      | a merged pull request whose commit a dispatched gate run judged      | false  |
-      | a merged pull request whose commit a pushed gate run judged          | false  |
-      | a merged pull request whose commit a pushed gate run judged red      | false  |
-      | a merged pull request whose only dispatched gate run failed          | true   |
-      | a merged pull request whose dispatched gate run is in progress       | false  |
-      | a merged pull request whose commit only a run of another file judged | true   |
+      | situation                                                                         | wanted |
+      | a merged pull request whose commit no gate run judged                             | true   |
+      | a merged pull request whose commit a dispatched gate run judged                   | false  |
+      | a merged pull request whose commit a dispatched gate run judged red               | false  |
+      | a merged pull request whose commit a pushed gate run judged                       | false  |
+      | a merged pull request whose commit a pushed gate run judged red                   | false  |
+      | a merged pull request whose only dispatched gate run was asked for another commit | true   |
+      | a merged pull request whose dispatched gate run is in progress                    | false  |
+      | a merged pull request whose commit only a run of another file judged              | true   |
 
   Scenario: the job test of pipeline-after-merge.yml dispatches the push entry of the gate on the merge commit
     Given the committed workflow "pipeline-after-merge.yml"
@@ -612,6 +613,16 @@ Feature: GitHub workflows
       | bench-sandbox.yml         |
       | stage-delivery.yml        |
       | build-delivery.yml        |
+
+  # Its publisher holds the token that opens a pull request: what it checks out can only say that GitHub did not answer.
+  Scenario Outline: a stage-delivery.yml whose publisher checks out <paths> is refused
+    Given the committed workflow "stage-delivery.yml"
+    Then a copy of it whose publisher checks out "<paths>" is refused
+
+    Examples:
+      | paths     |
+      | /         |
+      | /scripts/ |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"

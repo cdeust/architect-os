@@ -1,11 +1,12 @@
 // The script of pull-request-delivery.yml, run with a substitute for gh (docs/design/journal/404.md). Its permissions
 // and the exact shape of the file are read by features/steps/review-from-main.ts.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { deliveryPrograms, SILENCE } from '../support/gh-program.js';
 import { ROOT, Then } from './helpers.js';
 
 const HEAD = 'b'.repeat(40);
@@ -37,18 +38,15 @@ const REUSED = ['branch', 'list', 'verify', 'branch'];
 
 function deliver(trial: string): { status: number | null; output: string; calls: string[]; summary: string } {
   const workflow = parse(readFileSync(join(ROOT, '.github/workflows/pull-request-delivery.yml'), 'utf8'));
-  const stub = readFileSync(join(ROOT, 'features/fixtures/pull-request-delivery.sh'), 'utf8');
   const dir = mkdtempSync(join(tmpdir(), 'pull-request-delivery-'));
   const read = (name: string): string =>
     existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
   try {
-    const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
-    symlinkSync(jq, join(dir, 'jq'));
-    const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + workflow.jobs.publish.steps[1].run], {
+    const run = spawnSync('/bin/bash', ['-ec', workflow.jobs.publish.steps[2].run], {
       cwd: dir,
       encoding: 'utf8',
       env: {
-        PATH: dir,
+        ...deliveryPrograms(dir, 'pull-request-delivery.sh'),
         CASE: trial,
         GITHUB_REPOSITORY: 'cdeust/architect-os',
         GITHUB_SERVER_URL: 'https://github.com',
@@ -98,5 +96,17 @@ Then(
     const made = last === 'none' ? [] : last.split(', ');
     assert.deepEqual(run.calls, made);
     assert.equal(run.summary, '');
+  },
+);
+
+Then(
+  'the pull request publisher without an answer at {string} says so, and not when GitHub refuses',
+  (call: string) => {
+    const said = ['HTTP 502', 'HTTP 404'].map((status) => {
+      const run = deliver(`${status} at ${call}`);
+      assert.deepEqual([run.status, run.calls.at(-1), run.summary], [1, call, ''], run.output);
+      return run.output.includes(`${SILENCE}\n`);
+    });
+    assert.deepEqual(said, [true, false]);
   },
 );

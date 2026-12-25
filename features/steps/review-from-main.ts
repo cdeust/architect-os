@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { unmarked } from '../support/run-mark.js';
+import { SILENCE_READER } from '../support/silence-reader.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
@@ -135,7 +136,7 @@ const BASE_GUARD = {
   },
   run: [
     'set -euo pipefail',
-    'base=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)',
+    'base=$(python3 -I .github/claude/silence.py gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)',
     'test -n "$DEFAULT_BRANCH"',
     'test "$base" = "$DEFAULT_BRANCH"',
     '',
@@ -410,7 +411,7 @@ function assertIntentCaller(doc: Workflow): void {
  * script by its environment.
  */
 function assertPullRequestDelivery(doc: Workflow): void {
-  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  const script = doc.jobs['publish']?.steps?.[2]?.run;
   assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
   const input = (description: string) => ({ description, type: 'string', required: true });
   assert.deepEqual(doc, {
@@ -445,6 +446,7 @@ function assertPullRequestDelivery(doc: Workflow): void {
         'runs-on': 'ubuntu-24.04',
         'timeout-minutes': 5,
         steps: [
+          SILENCE_READER,
           {
             name: 'Mint a repository-scoped PR token',
             id: 'app',
@@ -575,9 +577,9 @@ function preparation(job?: Job) {
   };
 }
 
-/** Only the publisher enters the delivery environment. It never checks out code. */
+/** Only the publisher enters the delivery environment. It never checks out what it publishes. */
 function assertDelivery(doc: Workflow, stage: boolean): void {
-  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  const script = doc.jobs['publish']?.steps?.[stage ? 2 : 1]?.run;
   assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
   assert.deepEqual(doc, {
     name: stage ? 'Stage delivery' : 'Delivery witness',
@@ -606,6 +608,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
         steps: [
+          ...(stage ? [SILENCE_READER] : []),
           {
             name: stage ? 'Mint a repository-scoped PR token' : 'Mint the witness installation token',
             id: 'app',

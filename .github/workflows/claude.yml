@@ -98,7 +98,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          base=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)
+          base=$(python3 -I .github/claude/silence.py gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)
           test -n "$DEFAULT_BRANCH"
           test "$base" = "$DEFAULT_BRANCH"
       # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run

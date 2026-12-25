@@ -22,6 +22,22 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | oversized        | unchanged  |
       | rejected push    | unchanged  |
 
+  # The job starts again for a silence (docs/design/journal/445.md): it takes the pull request that it opened again.
+  Scenario Outline: the job of the <stage> that GitHub leaves without an answer at <call> says so
+    Then the <stage> publisher without an answer at "<call>" says so, and not when GitHub refuses
+
+    Examples:
+      | stage         | call     |
+      | intent        | main     |
+      | intent        | step     |
+      | intent        | intent   |
+      | intent        | list     |
+      | intent        | post     |
+      | intent        | verify   |
+      | artifact      | artifact |
+      | plan artifact | artifact |
+      | plan          | commit   |
+
   Scenario Outline: the App verifies the pull request on first publication and on retry
     Then the intent publisher with "<case>" stops after "<last>" with result "<result>"
 
