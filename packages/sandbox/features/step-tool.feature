@@ -238,7 +238,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       When I run the step with the arguments "<folder>"
       Then the step exits with 0
       And the sessions started were "code.json review.json"
-      And the session 2 got the brief "Build the thing.\n" and the limit 900
+      And the session 2 got the brief "Build the thing.\n\n[the change, read by the host]\n" and the limit 900
       And the session 2 got the arguments "-p --verbose --output-format stream-json --model claude-opus-5-5 --effort high --json-schema" and then the draft-07 schema of the verdict
       And the step file "review.quality.stream.jsonl" is the fixture "structured.jsonl"
       And the step folder has no file "review.report.md"
@@ -435,7 +435,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the review sessions started with the models "claude-opus-5-5 claude-sonnet-5-5"
       And the session 2 got the arguments "-p --verbose --output-format stream-json --model claude-opus-5-5 --effort high --json-schema" and then the draft-07 schema of the verdict
       And the session 3 got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort high --json-schema" and then the draft-07 schema of the verdict
-      And the session 3 got the brief "Build the thing.\n" and the limit 900
+      And the session 3 got the brief "Build the thing.\n\n[the change, read by the host]\n" and the limit 900
       And the step file "review.alpha.stream.jsonl" is the fixture "structured.jsonl"
       And the step file "review.beta.stream.jsonl" is the fixture "review-sonnet.jsonl"
       And the step file "review.alpha.verdict.json" is:
@@ -875,7 +875,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       - src/a.ts:1 "export const a" ("defines a")
       - src/a.ts:2 "const b = 2" ("defines b")
       """
-      And the session 4 got the brief "Build the thing.\n" and the limit 900
+      And the session 4 got the brief "Build the thing.\n\n[the change, read by the host]\n" and the limit 900
       And the step file "scout.alpha.facts.json" is:
       """
       {

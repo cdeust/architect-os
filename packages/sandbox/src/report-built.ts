@@ -51,8 +51,18 @@ function refusals(source: ReportSource): Said[] {
   return [say`The step was refused, for these reasons:`, say``, ...reasons.map((reason) => say`- ${reason}`)];
 }
 
+/** Why the host says nothing of the change: a check of the launcher that ended without an answer (pass-end.ts). */
+function notEstablished({ record }: ReportSource): Said[] {
+  const { name, stopped } = record.checks.find(({ established }) => established === false)!;
+  const how = stopped ? say`was stopped at its time limit` : say`ended`;
+  return [
+    say`The step was neither accepted nor refused: the check ${codeSpan(name)} ${how} before it could judge the change. Nothing says that the change is at fault, and no review read it.`,
+  ];
+}
+
 export function outcome(source: ReportSource): Said[] {
   const { record, step, claims } = source;
+  if (record.outcome === 'not_established') return notEstablished(source);
   if (record.outcome === 'refused') return refusals(source);
   const criteria = step.acceptance === undefined ? say`` : say`, found each acceptance criterion met`;
   const departed = claims.length === 0 ? say`` : say` and verified each departure`;

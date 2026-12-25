@@ -1,15 +1,31 @@
 The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
 properties of each program have to guarantee.
 
+Refused: change_check/proofs/Properties.antt
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: launch_account/proofs/Properties.antt
+Refused: pass_end/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: review_request/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
+--- a/change_check/specs/Lib.antt
++++ b/change_check/specs/Lib.antt
+@@ -20,3 +20,3 @@
+         (cond it.added
+-          (cond it.fails Refuses (cond it.hangs Refuses Unseen))
++          Refuses
+           (cond it.fails (cond it.passes_at_start Refuses unbroken) unbroken))) where
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -65,3 +65,3 @@
+     if it.added {
+-        return if it.fails || it.hangs { Verdict::Refuses } else { Verdict::Unseen };
++        return Verdict::Refuses;
+     }
 --- a/gate_admission/specs/Lib.antt
 +++ b/gate_admission/specs/Lib.antt
 @@ -17,3 +17,3 @@
@@ -51,6 +67,22 @@ Refused: scan_rhythm/proofs/Properties.antt
      }
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
+ }
+--- a/pass_end/specs/Lib.antt
++++ b/pass_end/specs/Lib.antt
+@@ -23,3 +23,5 @@
+           NotEstablished))
+-      (cond it.stopped Refused (cond it.exit_0 Passed Refused))
++      (cond it.exit_1
++        (cond it.stopped Refused (cond it.exit_0 Passed Refused))
++        (cond it.stopped NotEstablished (cond it.exit_0 Passed NotEstablished)))
+ 
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -63,3 +63,3 @@
+     }
+-    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
++    if !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
  }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt

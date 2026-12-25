@@ -45,9 +45,9 @@ import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
 import { inMemoryFreshStage } from '../../src/fresh-stage.js';
 import { repoOf } from './runner.js';
-import { parseStepFile } from '../../src/step-file.js';
+import { parseStepFile, readsChange } from '../../src/step-file.js';
 import { FileStepStore } from '../../src/step-store-file.js';
-import type { TreeFingerprint } from '../../src/tree-fingerprint.js';
+import type { ChangedFile, TreeChange, TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import {
   codeToolSession,
@@ -58,6 +58,7 @@ import {
   type StepDependencies,
   type ToolFile,
 } from '../../src/step-tool.js';
+import { renderChange } from '../../src/step-change.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
 import { runEntry } from '../fresh-entry.js';
@@ -112,6 +113,15 @@ const newPhase = (): Phase => ({
   maxRunning: 0,
   runningWhenStarted: [],
 });
+/** What the host reads the build changed, each time it read it, and what each check was given of it. */
+interface StepChange {
+  files: ChangedFile[];
+  readonly reads: { readonly change: TreeChange; readonly sessions: number }[];
+  readonly given: (TreeChange | undefined)[];
+  /** What the checks and the reviews do to the worktree while they run: no real one can write in it. */
+  onCheck: () => void;
+  onReview: () => void;
+}
 interface Step {
   fixtureBuilder?: Builder;
   refusedAdmission?: string;
@@ -132,6 +142,7 @@ interface Step {
   /** The checks, which the step plays one at a time: they differ by the order in which they start (1 is the first). */
   checks: Phase;
   checkCalls: { command: readonly string[]; limitSeconds: number; inputs?: string }[];
+  change: StepChange;
   /** The clock of the step, in milliseconds: only a check moves it. */
   clock: number;
   /** The files of the worktree the step runs in, as `readSource` gives them. */
@@ -168,6 +179,8 @@ interface Step {
   /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
   committed: Map<string, string>;
   committedAt: string[];
+  /** The files of every older commit `readCommitted` is asked for: the one the step started from. */
+  committedBefore: Map<string, string>;
   /** Whether git fails to list the commit the build started from. */
   /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
   committedUnreadable?: string;
@@ -228,12 +241,18 @@ export function playedStep(world: SandboxWorld): {
  */
 export function startingCommit(world: SandboxWorld): {
   files: Map<string, string>;
+  older: Map<string, string>;
   asked: readonly string[];
   fingerprint: string;
 } {
   const s = step(world);
   assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
-  return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+  return {
+    files: s.committed,
+    older: s.committedBefore,
+    asked: s.committedAt,
+    fingerprint: s.fingerprint.commit,
+  };
 }
 
 /** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
@@ -243,6 +262,12 @@ const unreadable = (said: string) =>
 /** Git fails to list the commit the build started from. */
 export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
   step(world).committedUnreadable = said;
+}
+
+/** The change of a pass as its host reads it, and what the step wrote for its sessions. */
+export function stepChange(world: SandboxWorld) {
+  const { change, calls, repository } = step(world);
+  return { change, calls, writeFile: () => repository.files.set('written.ts', 'by no build') };
 }
 
 /** What the step wrote on its error output. */
@@ -264,9 +289,15 @@ const noBehaviours = (): Step['behaviours'] => ({
 
 /**
  * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
- * under `parent`, which the caller cleans up.
+ * under `parent`, which the caller cleans up. It starts from `commit`, which holds the files `committed`.
  */
-export function adoptStepFolder(world: SandboxWorld, folder: string, parent: string): void {
+export function adoptStepFolder(
+  world: SandboxWorld,
+  folder: string,
+  parent: string,
+  commit = 'a'.repeat(40),
+  committed = new Map<string, string>(),
+): void {
   world.state['step'] = {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
@@ -281,6 +312,13 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     phases: { 'scout.json': newPhase(), 'review.json': newPhase() },
     checks: newPhase(),
     checkCalls: [],
+    change: {
+      files: [{ status: 'M', path: 'src/a.ts' }],
+      reads: [],
+      given: [],
+      onCheck: () => {},
+      onReview: () => {},
+    },
     clock: 0,
     // The committed base of errors: empty, so that every brief is the one it was before the base. And the line the
     // review fixtures cite, `src/a.ts:3` quoting "x": the host finds every line a verdict cites (journal, §287). Its
@@ -292,20 +330,17 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     published: new Map(),
     taken: new Set(),
     prepared: [],
-    fingerprint: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), clean: true },
+    fingerprint: { commit, tree: 'b'.repeat(40), clean: true },
     fingerprints: 0,
-    repository: new InMemoryPassRepository({
-      branch: 'step/demo',
-      commit: 'a'.repeat(40),
-      tree: 'b'.repeat(40),
-    }),
+    repository: new InMemoryPassRepository({ branch: 'step/demo', commit, tree: 'b'.repeat(40) }),
     date: new Date('2026-11-18T09:30:00.000Z'),
     rewrites: [],
     missing: new Set(),
     replaced: new Map(),
     unlocated: new Set(),
-    committed: new Map(),
+    committed,
     committedAt: [],
+    committedBefore: new Map(),
     finished: false,
     stdout: '',
     stderr: '',
@@ -335,6 +370,12 @@ interface ReviewRow {
   name: string;
   model: string;
 }
+/** A check of a step.json: `launcher:<name>` is the one of the launcher, any other name a script of the worktree. */
+const checkNamed = (named: string) => {
+  const [name, launcher] = named.split(':').reverse();
+  const command = launcher ? ['node', '${launcher}/change-check.mjs', name] : ['npm', 'run', name];
+  return { name, command };
+};
 const writeStep = (
   s: Step,
   reviews: readonly ReviewRow[],
@@ -353,7 +394,7 @@ const writeStep = (
         : {}),
       ...(checks.length > 0
         ? {
-            checks: checks.map((name) => ({ name, command: ['npm', 'run', name], limitSeconds: 120 })),
+            checks: checks.map((name) => ({ ...checkNamed(name), limitSeconds: 120 })),
           }
         : {}),
       ...(fresh === undefined
@@ -675,7 +716,8 @@ const start = (s: Step, args: string): Promise<void> => {
       // As `hostGit` fails: its words, git's error output in `cause`.
       if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
       s.committedAt.push(commit);
-      return (path) => s.committed.get(path);
+      const older = s.fingerprint instanceof Error || s.fingerprint.commit !== commit;
+      return (path) => (older ? s.committedBefore : s.committed).get(path);
     },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
@@ -684,7 +726,9 @@ const start = (s: Step, args: string): Promise<void> => {
     streams: (name) => store.streams(name),
     run: (name) => store.run(name),
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
-    check: async (command, limitSeconds, inputs) => {
+    check: async (command, limitSeconds, inputs, change) => {
+      s.change.given.push(change);
+      s.change.onCheck();
       s.checkCalls.push({ command, limitSeconds, ...(inputs === undefined ? {} : { inputs }) });
       s.staged.push([...s.stage.files.keys()]);
       const n = s.checkCalls.length;
@@ -701,7 +745,8 @@ const start = (s: Step, args: string): Promise<void> => {
       return {
         exitCode: own.exitCode === undefined ? 0 : own.exitCode,
         stopped: own.stopped ?? false,
-        output: own.output ?? '',
+        // The program of the launcher names the tree it judged, unless the scenario writes its output.
+        output: own.output ?? (readsChange(command) ? `It judged the tree ${change!.tree}.\n` : ''),
         cut: own.cut ?? false,
       };
     },
@@ -717,6 +762,12 @@ const start = (s: Step, args: string): Promise<void> => {
       if (s.fingerprint instanceof Error) throw s.fingerprint;
       // The first is the one the scenario gives; the one after the publication is the tree the folder made.
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
+    },
+    // What a build changed, as the repository of the scenario would commit it.
+    change: (start) => {
+      const change = { start, tree: s.repository.snapshot().tree, files: s.change.files };
+      s.change.reads.push({ change, sessions: s.calls.length });
+      return change;
     },
     readLauncher: launcherFile(s),
     planForm: () => {
@@ -823,6 +874,7 @@ const start = (s: Step, args: string): Promise<void> => {
       try {
         if (own.held) await gate((phase as Phase).ended, n).promise;
         if (own.failure) throw own.failure;
+        if (tool === 'review.json') s.change.onReview();
         if (tool === 'code.json') {
           for (const { file, content } of s.rewrites) writeFileSync(join(s.folder, file), content);
           for (const { path, text } of s.sourceChanges) {
@@ -993,15 +1045,23 @@ Then('the sessions started were {string}', function (tools: string) {
   );
 });
 
+/** A brief as a scenario writes it: one line stands for the block of the change (features/step-change.feature). */
+function writtenBrief(s: Step, text: string): string {
+  const [change] = s.change.reads;
+  return text.replace('[the change, read by the host]', () =>
+    renderChange({ ...change!.change, checked: false }).trimEnd(),
+  );
+}
+
 Then('the session {int} got exactly the brief:', function (n: number, brief: string) {
-  assert.equal(step(this).calls[n - 1]?.brief, `${brief}\n`);
+  assert.equal(step(this).calls[n - 1]?.brief, writtenBrief(step(this), `${brief}\n`));
 });
 
 Then(
   'the session {int} got the brief {string} and the limit {int}',
   function (n: number, brief: string, limit: number) {
     const call = step(this).calls[n - 1];
-    assert.equal(call?.brief, brief.replaceAll('\\n', '\n'));
+    assert.equal(call?.brief, writtenBrief(step(this), brief.replaceAll('\\n', '\n')));
     assert.equal(call.limitSeconds, limit);
   },
 );

@@ -131,14 +131,15 @@ label = 19 mono
 <rect x="32" y="2364" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
 <title>Verify the hosted loop through Build · next</title>
-<desc>Seen on GitHub: the Spec and Plan pull requests the App opened, and a Build that was refused. Owed: an accepted Build, its gate, and the App&apos;s trial push. See journal §383.</desc>
+<desc>Seen on GitHub: the Spec and Plan pull requests the App opened, and Builds that were refused. Owed: a Build relaunched after a refusal, one accepted, its gate, and the App&apos;s trial push. See journals §383 and §446.</desc>
 <rect x="32" y="2364" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2387" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2404" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2442" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
 <text x="56" y="2474" data-type-role="brick-text" font-size="20" fill="#4b4038">Seen on GitHub: the Spec and Plan pull requests the App opened,</text>
-<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">and a Build that was refused. Owed: an accepted Build, its gate, and</text>
-<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">the App&apos;s trial push. See journal §383.</text>
+<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">and Builds that were refused. Owed: a Build relaunched after a</text>
+<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">refusal, one accepted, its gate, and the App&apos;s trial push. See</text>
+<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">journals §383 and §446.</text>
 <text x="56" y="2620" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->

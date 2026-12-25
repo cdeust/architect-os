@@ -68,14 +68,25 @@ export function assertBuildJob(job: unknown) {
           CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
         },
         run: './aos -- node --import tsx scripts/run-hosted-build.mjs',
+        'timeout-minutes': 350,
       },
       {
         id: 'upload',
         uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
         with: {
           name: 'build-' + review.STEP + '-' + review.EXECUTION_SHA,
-          path: '${{ runner.temp }}/candidate/build.bundle',
+          path: '${{ runner.temp }}/candidate/',
           'if-no-files-found': 'error',
+        },
+      },
+      {
+        name: 'Keep the passes of a refused Build',
+        if: 'failure() || cancelled()',
+        uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+        with: {
+          name: 'refused-build-' + review.STEP + '-' + review.EXECUTION_SHA,
+          path: '${{ runner.temp }}/refused-build/',
+          'if-no-files-found': 'ignore',
         },
       },
     ],
@@ -169,7 +180,7 @@ export function assertBuildDelivery(doc: unknown) {
           host,
           ...download,
           {
-            name: 'Run the Gate on the exact child of the reviewed Plan',
+            name: 'Run the Gate on the last pass of the reviewed Plan',
             env: candidate,
             run: './aos -- node --import tsx scripts/gate-hosted-build.mjs',
           },

@@ -29,6 +29,13 @@ const spelled = (text: string): string =>
     .replaceAll('{esc}', '\u001b')
     .replace(/\{(\d+) x\}/g, (_mark, count: string) => 'x'.repeat(Number(count)));
 
+Given(
+  'only the commit the step started from holds the file {string}:',
+  function (path: string, text: string) {
+    startingCommit(this).older.set(path, text + '\n');
+  },
+);
+
 Given('git cannot list the commit the build started from, saying {string}', function (said: string) {
   startingCommitUnreadable(this, spelled(said));
 });
@@ -43,17 +50,16 @@ Then('the folder of the steps was not prepared', function () {
 
 Then('the step read the cited lines at the commit of its fingerprint, and at no other', function () {
   const { asked, fingerprint } = startingCommit(this);
-  assert.ok(asked.length > 0, 'the step never read the commit the build started from');
-  assert.deepEqual([...new Set(asked)], [fingerprint]);
+  assert.deepEqual(asked, [fingerprint]);
 });
 
 Then('the published report holds the line {string}', function (line: string) {
-  const report = [...playedStep(this).published.values()][0]!['report.md']!;
+  const report = [...playedStep(this).published.values()].at(-1)!['report.md']!;
   assert.ok(report.split('\n').includes(line), report);
 });
 
 Then('the published report shows {string} under {string}', function (cited: string, label: string) {
-  const report = [...playedStep(this).published.values()][0]!['report.md']!;
+  const report = [...playedStep(this).published.values()].at(-1)!['report.md']!;
   const lines = report.split('\n');
   const at = lines.findIndex((line) => line.trim() === cited);
   assert.ok(at > 0, report);
@@ -156,14 +162,12 @@ When(
   },
 );
 
-/** The two trees of one file, for the reading of a single quoted line. */
+/** The three trees of one file, for the reading of a single quoted line. */
 Given(
-  'the worktree holds {string} and the starting commit holds {string} at the line 1 of {string}',
-  function (this: SandboxWorld, built: string, base: string, path: string) {
-    const trees: CitedTrees = {
-      built: (asked) => (asked === path ? built + '\n' : undefined),
-      base: (asked) => (asked === path ? base + '\n' : undefined),
-    };
+  'the worktree holds {string}, the starting commit of the pass {string} and that of the step {string}, at the line 1 of {string}',
+  function (this: SandboxWorld, built: string, base: string, origin: string, path: string) {
+    const holding = (text: string) => (asked: string) => (asked === path ? text + '\n' : undefined);
+    const trees: CitedTrees = { built: holding(built), base: holding(base), origin: holding(origin) };
     this.state['citedTrees'] = trees;
   },
 );
@@ -178,8 +182,9 @@ When(
 /** What `citedIn` answers, in the words of the scenarios. */
 const TREES: Readonly<Record<string, (found: unknown) => boolean>> = {
   'the worktree': (found) => found === 'built',
-  'the starting commit': (found) => found === 'base',
-  'neither tree': (found) => typeof found === 'object' && found !== null && 'refused' in found,
+  'the starting commit of the pass': (found) => found === 'base',
+  'the starting commit of the step': (found) => found === 'origin',
+  'no tree': (found) => typeof found === 'object' && found !== null && 'refused' in found,
 };
 
 for (const [tree, holds] of Object.entries(TREES))

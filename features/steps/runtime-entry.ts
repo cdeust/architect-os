@@ -1438,6 +1438,9 @@ function writeRuntimeEntryReceipt(
 const STEP_REPORT = '# Report: `step`\n\nThe step passed.\n';
 
 function stepRecordFor(commit: string, tree: string, admission_sha256: string): string {
+  const target = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
+    requires: { step: { checks: { name: string }[] } };
+  };
   return JSON.stringify({
     step: 'step',
     startedAt: '2026-11-26T10:00:00.000Z',
@@ -1447,7 +1450,13 @@ function stepRecordFor(commit: string, tree: string, admission_sha256: string): 
     admission_sha256,
     report_sha256: sha256Text(STEP_REPORT),
     sessions: [],
-    checks: [],
+    // Those this repository asks of a step: the delivery refuses the commit of one that did not pass them.
+    checks: target.requires.step.checks.map(({ name }) => ({
+      name,
+      passed: true,
+      stopped: false,
+      durationSeconds: 1,
+    })),
     reviews: [],
     outcome: 'passed',
   });

@@ -1,14 +1,23 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
+Refused: change_check/src/main.rt
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: launch_account/src/main.rt
+Refused: pass_end/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: review_request/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
 
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -65,3 +65,3 @@
+     if it.added {
+-        return if it.fails || it.hangs { Verdict::Refuses } else { Verdict::Unseen };
++        return Verdict::Refuses;
+     }
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
 @@ -61,3 +61,3 @@
@@ -29,6 +38,13 @@ Refused: scan_rhythm/src/main.rt
      }
 -    if it.gives_up { Launch::BeginsAgain } else { Launch::Refused }
 +    Launch::BeginsAgain
+ }
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -63,3 +63,3 @@
+     }
+-    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
++    if !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
  }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt

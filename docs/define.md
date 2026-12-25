@@ -51,6 +51,8 @@ A session that an error stops keeps the same texts, and `refusal.json` says `sto
 
 These texts come from the accepted intent and from this repository, so the readers of the run can already read their sources. The journal of the session, its prompts and its accounts stay in the runner. One text with the shape of a credential withholds the whole artifact. The publisher asks for the reviewed package by another name, so a refused text cannot be published as a Spec ([journal §411](design/journal/411.md)).
 
+A refused Build leaves an artifact too. Its files are the commits of its passes and what refused each one: see [When a Build is refused](infrastructure.md#when-a-build-is-refused).
+
 ### What the Plan job receives
 
 The [Plan adapter](../scripts/hosted-plan.mjs) reads the three Spec files at the approved Spec merge. It checks the rendered page, the original scope review, the expected routes and the launcher’s declared practices. The [planning driver](../tools/define/src/planning.ts) rereads the intent at that same SHA and verifies both digests. It starts a fresh MCP process with `accepted_intent_v1` and `reviewed_define_v1`. The latter carries the exact handoff and review strings, including their final line feeds. A clarification request, a different Define or an incomplete review stops the run.

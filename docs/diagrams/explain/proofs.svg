@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2638" width="720" height="2638" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 2818" width="720" height="2818" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -17,7 +17,7 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="2638" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="2818" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · EXPLAINER E7</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">Decisions proved,</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">then read</text>
@@ -25,8 +25,8 @@ label = 19 mono
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">Which decisions of architect-os are proved rather than tested, who checks</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">the proof, and what happens without it?</text>
-<rect x="39" y="302" width="38" height="1584" rx="19" fill="#e2ded7"/>
-<!-- the first card stands at 316, the cards are 392, 692, 366, 614 tall, the view 2638 -->
+<rect x="39" y="302" width="38" height="1764" rx="19" fill="#e2ded7"/>
+<!-- the first card stands at 316, the cards are 392, 872, 366, 614 tall, the view 2818 -->
 <g transform="translate(0 316)">
 <desc>rattle/prove.sh#prove rattle/pins.json</desc>
 <g id="card-what" role="group" aria-label="1. Every case, not some cases. Rule. what must. be answered. Program. proved to. give it. Table. one line. per case. Rattle is a language whose tool checks a proof with the program. A test plays some cases; a proof holds for all of them.. Stops if a program does not keep its rule.">
@@ -65,16 +65,16 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 738)">
-<desc>tools/runtime/account.sh#launch_account.tsv scripts/ci_review_runs.py#review_request .github/claude-review/publish.py#pull_review rattle/tables</desc>
-<g id="card-programs" role="group" aria-label="2. Eight programs so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. review request. which pull request is reviewed, and for which authors. pull review. when a review approves, blocks or gives no verdict, and when it runs again. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
-<rect x="125" y="7" width="574" height="692" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="692" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<desc>tools/runtime/account.sh#launch_account.tsv packages/sandbox/src/change-check.ts#playCheck packages/sandbox/src/pass-end.ts#passOutcome scripts/ci_review_runs.py#review_request .github/claude-review/publish.py#pull_review rattle/tables</desc>
+<g id="card-programs" role="group" aria-label="2. Ten programs so far. gate admission. what the gate and the merge ask of the proof, and which merge counts as done. proof record. when a proof already made can serve again. github wait. how long to wait for GitHub, and when to stop. launch account. whether aos may start for this account of the machine. change check. what the checks say of a change, before anybody pays for its review. pass end. whether a pass is accepted, refused or not judged, and what follows. review request. which pull request is reviewed, and for which authors. pull review. when a review approves, blocks or gives no verdict, and when it runs again. scan rhythm. which part of the code is due for a scan. scan report. which flaw becomes an alert, and how grave it is.">
+<rect x="125" y="7" width="574" height="872" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="872" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
 <text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">2</text>
 <path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">WHAT IS PROVED</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Eight programs so far</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Ten programs so far</text>
 <text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">gate admission</text>
 <path d="M319 116L355 116" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 107L357 116L346 125" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -96,30 +96,42 @@ label = 19 mono
 <path d="M346 327L357 336L346 345" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="369" y="343" data-type-role="brick-text" font-size="20" fill="#261d17">whether aos may start for this</text>
 <text x="369" y="368" data-type-role="brick-text" font-size="20" fill="#261d17">account of the machine</text>
-<text x="146" y="408" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">review request</text>
+<text x="146" y="408" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">change check</text>
 <path d="M319 401L355 401" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M346 392L357 401L346 410" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">which pull request is reviewed,</text>
-<text x="369" y="433" data-type-role="brick-text" font-size="20" fill="#261d17">and for which authors</text>
-<text x="146" y="473" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">pull review</text>
-<path d="M319 466L355 466" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M346 457L357 466L346 475" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="473" data-type-role="brick-text" font-size="20" fill="#261d17">when a review approves, blocks</text>
-<text x="369" y="498" data-type-role="brick-text" font-size="20" fill="#261d17">or gives no verdict, and when it</text>
-<text x="369" y="523" data-type-role="brick-text" font-size="20" fill="#261d17">runs again</text>
-<text x="146" y="563" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">scan rhythm</text>
-<path d="M319 556L355 556" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M346 547L357 556L346 565" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="563" data-type-role="brick-text" font-size="20" fill="#261d17">which part of the code is due for a</text>
-<text x="369" y="588" data-type-role="brick-text" font-size="20" fill="#261d17">scan</text>
-<text x="146" y="628" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">scan report</text>
-<path d="M319 621L355 621" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M346 612L357 621L346 630" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="369" y="628" data-type-role="brick-text" font-size="20" fill="#261d17">which flaw becomes an alert, and</text>
-<text x="369" y="653" data-type-role="brick-text" font-size="20" fill="#261d17">how grave it is</text>
+<text x="369" y="408" data-type-role="brick-text" font-size="20" fill="#261d17">what the checks say of a change,</text>
+<text x="369" y="433" data-type-role="brick-text" font-size="20" fill="#261d17">before anybody pays for its</text>
+<text x="369" y="458" data-type-role="brick-text" font-size="20" fill="#261d17">review</text>
+<text x="146" y="498" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">pass end</text>
+<path d="M319 491L355 491" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346 482L357 491L346 500" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="498" data-type-role="brick-text" font-size="20" fill="#261d17">whether a pass is accepted,</text>
+<text x="369" y="523" data-type-role="brick-text" font-size="20" fill="#261d17">refused or not judged, and what</text>
+<text x="369" y="548" data-type-role="brick-text" font-size="20" fill="#261d17">follows</text>
+<text x="146" y="588" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">review request</text>
+<path d="M319 581L355 581" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346 572L357 581L346 590" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="588" data-type-role="brick-text" font-size="20" fill="#261d17">which pull request is reviewed,</text>
+<text x="369" y="613" data-type-role="brick-text" font-size="20" fill="#261d17">and for which authors</text>
+<text x="146" y="653" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">pull review</text>
+<path d="M319 646L355 646" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346 637L357 646L346 655" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="653" data-type-role="brick-text" font-size="20" fill="#261d17">when a review approves, blocks</text>
+<text x="369" y="678" data-type-role="brick-text" font-size="20" fill="#261d17">or gives no verdict, and when it</text>
+<text x="369" y="703" data-type-role="brick-text" font-size="20" fill="#261d17">runs again</text>
+<text x="146" y="743" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">scan rhythm</text>
+<path d="M319 736L355 736" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346 727L357 736L346 745" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="743" data-type-role="brick-text" font-size="20" fill="#261d17">which part of the code is due for a</text>
+<text x="369" y="768" data-type-role="brick-text" font-size="20" fill="#261d17">scan</text>
+<text x="146" y="808" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">scan report</text>
+<path d="M319 801L355 801" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346 792L357 801L346 810" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="808" data-type-role="brick-text" font-size="20" fill="#261d17">which flaw becomes an alert, and</text>
+<text x="369" y="833" data-type-role="brick-text" font-size="20" fill="#261d17">how grave it is</text>
 </g>
 </g>
-<g transform="translate(0 1460)">
+<g transform="translate(0 1640)">
 <desc>tools/watch/src/infrastructure/decision-table.ts#decisionsOf .github/claude/decisions.py</desc>
 <g id="card-read" role="group" aria-label="3. The script only looks it up. Facts. what the. script saw. Table. printed by. the program. Answer. the line that. matches. A script holds no rule of its own. A case with no line in the table is an error, never a default answer.. Stops if no line matches the facts.">
 <rect x="125" y="7" width="574" height="366" rx="22" fill="#e2ddd6"/>
@@ -155,7 +167,7 @@ label = 19 mono
 <text x="275.3" y="337" data-type-role="brick-text" font-size="20" fill="#4b4038">no line matches the facts</text>
 </g>
 </g>
-<g transform="translate(0 1856)">
+<g transform="translate(0 2036)">
 <desc>.github/workflows/gate-proof.yml#proof rattle/weakened rattle/surface.json</desc>
 <g id="card-gate" role="group" aria-label="4. Main proves your change. proof. proves each program with the script and the tools of main, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when the proof succeeded. merge. merges only on a receipt that names the proof. It also weakens the programs on purpose, and refuses to go on if a weakened one still passes.. Stops if a table is not what its program prints.">
 <rect x="125" y="7" width="574" height="614" rx="22" fill="#e2ddd6"/>
@@ -201,14 +213,14 @@ label = 19 mono
 <text x="275.3" y="585" data-type-role="brick-text" font-size="20" fill="#4b4038">a table is not what its program prints</text>
 </g>
 </g>
-<rect x="32" y="2496" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="46" y="2518" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">identity</text>
-<text x="141.1" y="2518" data-type-role="brick-text" font-size="20" fill="#61554e">GitHub proves to others which job is running</text>
-<text x="32" y="2564" data-type-role="brick-text" font-size="20" fill="#61554e">Each program is one that prints a table of rattle/tables. The proof is of the</text>
-<text x="32" y="2592" data-type-role="brick-text" font-size="20" fill="#61554e">rule as written: a wrong rule stays wrong.</text>
+<rect x="32" y="2676" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="46" y="2698" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">identity</text>
+<text x="141.1" y="2698" data-type-role="brick-text" font-size="20" fill="#61554e">GitHub proves to others which job is running</text>
+<text x="32" y="2744" data-type-role="brick-text" font-size="20" fill="#61554e">Each program is one that prints a table of rattle/tables. The proof is of the</text>
+<text x="32" y="2772" data-type-role="brick-text" font-size="20" fill="#61554e">rule as written: a wrong rule stays wrong.</text>
 <g class="motion">
 <g transform="translate(0 316)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 1460)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="16s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V782H122H103V1504H122H103V1900H122H103" calcMode="linear" dur="16s" repeatCount="indefinite"/></g>
+<g transform="translate(0 1640)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="16s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V782H122H103V1684H122H103V2080H122H103" calcMode="linear" dur="16s" repeatCount="indefinite"/></g>
 </g>
 </svg>

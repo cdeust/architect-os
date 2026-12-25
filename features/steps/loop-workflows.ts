@@ -225,7 +225,12 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
   'that reuses a Build attempt': (yaml) =>
     at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
-  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/build.bundle', '/'),
+  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/', '/'),
+  'whose refused Build is not kept': (yaml) =>
+    at(yaml, '          path: ${{ runner.temp }}/refused-build/\n', ''),
+  'whose Build has the whole time of its job': (yaml) => at(yaml, '        timeout-minutes: 350\n', ''),
+  'whose Build is not kept when its run is cancelled': (yaml) =>
+    at(yaml, '        if: failure() || cancelled()\n', '        if: failure()\n'),
   'that selects a different Build workflow': (yaml) =>
     at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),

@@ -90,7 +90,7 @@ jobs:
           artifact-ids: ${{ inputs.artifact_id }}
           path: ${{ runner.temp }}/candidate
           digest-mismatch: error
-      - name: Run the Gate on the exact child of the reviewed Plan
+      - name: Run the Gate on the last pass of the reviewed Plan
         env:
           STEP: ${{ inputs.step }}
           STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
