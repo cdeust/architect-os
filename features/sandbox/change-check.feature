@@ -42,3 +42,7 @@ Feature: the checks of a change, played in the sandbox of a Step (docs/design/jo
       Does not pass: "features/answer.feature" line 2 "the change"
           | the answer is 43
       """
+
+  Scenario: without the authority of the account, no check starts
+    When the Step sets the answer of the project to 42 and adds the scenario "the answer is 42"
+    Then no check starts in a sandbox once the authority of the account is gone
