@@ -13,7 +13,7 @@ export const PRODUCED = '.github/workflows/gate-push.yml';
 const HEAD = `# GENERATED from .github/workflows/gate.yml by \`npm run workflow:gate-push\` (features/support/gate-push-entry.ts).
 # Do not edit: change gate.yml, then run the command. features/descriptive/gate-concurrency.feature requires this
 # file to equal what the command writes.
-# The CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, the mutants of the changed lines, verdict.
+# The CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict.
 # No secret, no cache. The token is the automatic one, restricted to contents: read and actions: read; the job that
 # calls the gate adds the identity token of the run and the right to record an attestation, which the called file gives
 # to its job \`sign\` alone (docs/infrastructure.md, "The receipt of the gate").

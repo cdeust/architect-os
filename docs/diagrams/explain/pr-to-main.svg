@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 4341" width="720" height="4341" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 4315" width="720" height="4315" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -17,7 +17,7 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="4341" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="4315" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · EXPLAINER E3</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">From pull request</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">to main</text>
@@ -25,8 +25,8 @@ label = 19 mono
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">Once deliver opens a pull request, what runs on GitHub, from whose files,</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">and what merges it?</text>
-<rect x="39" y="302" width="38" height="3291" rx="19" fill="#e2ded7"/>
-<!-- the first card stands at 316, the cards are 338, 1242, 919, 628, 530 tall, the view 4341 -->
+<rect x="39" y="302" width="38" height="3265" rx="19" fill="#e2ded7"/>
+<!-- the first card stands at 316, the cards are 338, 1216, 919, 628, 530 tall, the view 4315 -->
 <g transform="translate(0 316)">
 <desc>.github/workflows/pull-request-delivery.yml#publish tools/deliver/src/domain/pull-request.ts#pullRequestBody tools/deliver/targets/architect-os.json</desc>
 <g id="card-open" role="group" aria-label="1. So that you can approve it. Host. pushes the. work branch. App. opens, never. merges. App token. You. read, then. approve. GitHub lets nobody approve a pull request they opened..">
@@ -61,17 +61,17 @@ label = 19 mono
 </g>
 <g transform="translate(0 684)">
 <desc>.github/workflows/gate-run.yml#gate-linux-admission .github/workflows/gate-lane.yml#work .github/workflows/gate-proof.yml#proof docs/design/ruleset-main.json</desc>
-<g id="card-gate" role="group" aria-label="2. One set of rules, on your change. This once, every job is the copy in your change. These run your change, its gate tools included:. gate-linux-plan. measures the work and shares it between as many jobs as it needs. gate-linux-cucumber. plays every scenario. work. finds which scenarios run each changed line, then breaks the line, to see one fail. gate-linux-evidence. joins what the first runs found. gate-linux-units. shares out what the first looks left. gate-linux. reads these results and gives the verdict of Linux. gate-macos. plays the scenarios of the sandbox on macOS. These follow the scripts of the commit that the jobs come from:. proof. proves the programs of rattle/ in your change, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when all of these succeeded. sign. signs the result and names the proof. identity. gate-linux. gate-macos. Stops if Linux or macOS is not green.">
-<rect x="125" y="7" width="574" height="1242" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="1242" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="card-gate" role="group" aria-label="2. Main&apos;s rules, on your change. Every job is main&apos;s. These run your change, its gate tools included:. gate-linux-plan. measures the work and shares it between as many jobs as it needs. gate-linux-cucumber. plays every scenario. work. finds which scenarios run each changed line, then breaks the line, to see one fail. gate-linux-evidence. joins what the first runs found. gate-linux-units. shares out what the first looks left. gate-linux. reads these results and gives the verdict of Linux. gate-macos. plays the scenarios of the sandbox on macOS. These follow main&apos;s scripts, never yours:. proof. proves the programs of rattle/ in your change, or finds the signed proof of the very same files. gate-linux-record. signs which run proved which files. identity. gate-linux-admission. lets Linux judge only when all of these succeeded. sign. signs the result and names the proof. identity. gate-linux. gate-macos. Stops if Linux or macOS is not green.">
+<rect x="125" y="7" width="574" height="1216" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="1216" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
 <text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">2</text>
 <path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">THE GATE</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">One set of rules, on your change</text>
-<text x="146" y="121" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">This once, every job is the copy in your change. These</text>
-<text x="146" y="147" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">run your change, its gate tools included:</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Main&apos;s rules, on your change</text>
+<text x="146" y="121" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Every job is main&apos;s. These run your change, its gate</text>
+<text x="146" y="147" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">tools included:</text>
 <text x="146" y="191" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-plan</text>
 <path d="M376 184L412 184" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M403 175L414 184L403 193" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -109,49 +109,48 @@ label = 19 mono
 <path d="M403 615L414 624L403 633" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="426" y="631" data-type-role="brick-text" font-size="20" fill="#261d17">plays the scenarios of the</text>
 <text x="426" y="656" data-type-role="brick-text" font-size="20" fill="#261d17">sandbox on macOS</text>
-<text x="146" y="706" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">These follow the scripts of the commit that the jobs</text>
-<text x="146" y="732" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">come from:</text>
-<text x="146" y="776" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">proof</text>
-<path d="M388 769L424 769" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M415 760L426 769L415 778" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="438" y="776" data-type-role="brick-text" font-size="20" fill="#261d17">proves the programs of</text>
-<text x="438" y="801" data-type-role="brick-text" font-size="20" fill="#261d17">rattle/ in your change, or</text>
-<text x="438" y="826" data-type-role="brick-text" font-size="20" fill="#261d17">finds the signed proof of</text>
-<text x="438" y="851" data-type-role="brick-text" font-size="20" fill="#261d17">the very same files</text>
-<text x="146" y="891" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-record</text>
-<path d="M388 884L424 884" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M415 875L426 884L415 893" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="438" y="891" data-type-role="brick-text" font-size="20" fill="#261d17">signs which run proved</text>
-<text x="438" y="916" data-type-role="brick-text" font-size="20" fill="#261d17">which files</text>
-<rect x="146" y="902" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="195.6" y="924" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">identity</text>
-<text x="146" y="964" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-admission</text>
-<path d="M388 957L424 957" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M415 948L426 957L415 966" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="438" y="964" data-type-role="brick-text" font-size="20" fill="#261d17">lets Linux judge only</text>
-<text x="438" y="989" data-type-role="brick-text" font-size="20" fill="#261d17">when all of these</text>
-<text x="438" y="1014" data-type-role="brick-text" font-size="20" fill="#261d17">succeeded</text>
-<text x="146" y="1054" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">sign</text>
-<path d="M388 1047L424 1047" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M415 1038L426 1047L415 1056" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="438" y="1054" data-type-role="brick-text" font-size="20" fill="#261d17">signs the result and</text>
-<text x="438" y="1079" data-type-role="brick-text" font-size="20" fill="#261d17">names the proof</text>
-<rect x="146" y="1065" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="195.6" y="1087" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">identity</text>
-<rect x="146" y="1120" width="161.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
-<path d="M160 1139L164 1144L172 1134" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="180" y="1145" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux</text>
-<rect x="317.6" y="1120" width="161.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
-<path d="M331.6 1139L335.6 1144L343.6 1134" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="351.6" y="1145" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-macos</text>
-<rect x="146" y="1184" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 1194L175 1194L182 1201L182 1211L175 1218L165 1218L158 1211L158 1201Z" fill="#845b00"/>
-<path d="M165 1206L175 1206" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="1213" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1213" data-type-role="brick-text" font-size="20" fill="#4b4038">Linux or macOS is not green</text>
+<text x="146" y="706" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">These follow main&apos;s scripts, never yours:</text>
+<text x="146" y="750" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">proof</text>
+<path d="M388 743L424 743" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415 734L426 743L415 752" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="438" y="750" data-type-role="brick-text" font-size="20" fill="#261d17">proves the programs of</text>
+<text x="438" y="775" data-type-role="brick-text" font-size="20" fill="#261d17">rattle/ in your change, or</text>
+<text x="438" y="800" data-type-role="brick-text" font-size="20" fill="#261d17">finds the signed proof of</text>
+<text x="438" y="825" data-type-role="brick-text" font-size="20" fill="#261d17">the very same files</text>
+<text x="146" y="865" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-record</text>
+<path d="M388 858L424 858" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415 849L426 858L415 867" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="438" y="865" data-type-role="brick-text" font-size="20" fill="#261d17">signs which run proved</text>
+<text x="438" y="890" data-type-role="brick-text" font-size="20" fill="#261d17">which files</text>
+<rect x="146" y="876" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="195.6" y="898" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">identity</text>
+<text x="146" y="938" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-admission</text>
+<path d="M388 931L424 931" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415 922L426 931L415 940" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="438" y="938" data-type-role="brick-text" font-size="20" fill="#261d17">lets Linux judge only</text>
+<text x="438" y="963" data-type-role="brick-text" font-size="20" fill="#261d17">when all of these</text>
+<text x="438" y="988" data-type-role="brick-text" font-size="20" fill="#261d17">succeeded</text>
+<text x="146" y="1028" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">sign</text>
+<path d="M388 1021L424 1021" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415 1012L426 1021L415 1030" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="438" y="1028" data-type-role="brick-text" font-size="20" fill="#261d17">signs the result and</text>
+<text x="438" y="1053" data-type-role="brick-text" font-size="20" fill="#261d17">names the proof</text>
+<rect x="146" y="1039" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="195.6" y="1061" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006894">identity</text>
+<rect x="146" y="1094" width="161.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
+<path d="M160 1113L164 1118L172 1108" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="1119" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux</text>
+<rect x="317.6" y="1094" width="161.6" height="38" rx="19" fill="#ffffff" stroke="#006894" stroke-width="2"/>
+<path d="M331.6 1113L335.6 1118L343.6 1108" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="351.6" y="1119" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-macos</text>
+<rect x="146" y="1158" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 1168L175 1168L182 1175L182 1185L175 1192L165 1192L158 1185L158 1175Z" fill="#845b00"/>
+<path d="M165 1180L175 1180" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="1187" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="1187" data-type-role="brick-text" font-size="20" fill="#4b4038">Linux or macOS is not green</text>
 </g>
 </g>
-<g transform="translate(0 1956)">
+<g transform="translate(0 1930)">
 <desc>.github/workflows/claude-review.yml#review .github/workflows/claude-security-review.yml#security-review .github/workflows/claude-review-retry.yml#retry scripts/ci_review_parts.py#parts_of .github/claude-review/publish.py#Unanswered REVIEW.md</desc>
 <g id="card-review" role="group" aria-label="3. Read whole, part by part. Change. cut into. parts by main. Sessions. one for. each part. Verdict. yes only if. all say yes. A small change is one part. Every job runs main&apos;s files, and each session follows the REVIEW.md of main.. budget. lets each commit be reviewed once, for an author the repository trusts. input. cuts the change into parts, without a model. review. one session per part, side by side, with the whole change at hand. subscription. publish. approves only if nothing was left out and every part is approved. attest. signs the verdict. identity. security-review. looks for flaws in the same way and comments; it does not stop the merge. subscription. When a rate limit alone stopped a review, a schedule starts again the sessions that gave no answer.. Stops if a part is refused or has no answer.">
 <rect x="125" y="7" width="574" height="919" rx="22" fill="#e2ddd6"/>
@@ -227,7 +226,7 @@ label = 19 mono
 <text x="275.3" y="890" data-type-role="brick-text" font-size="20" fill="#4b4038">a part is refused or has no answer</text>
 </g>
 </g>
-<g transform="translate(0 2905)">
+<g transform="translate(0 2879)">
 <desc>tools/workflow-programs/src/application/resolve.ts#resolve tools/workflow-programs/src/application/merge.ts#merge tools/workflow-programs/src/application/verdict.ts#post .github/workflows/owner-approval.yml</desc>
 <g id="card-resolver" role="group" aria-label="4. Every yes, on one commit. gate. signed. Claude. approves. you. approve. main. merged. They come in any order. Each one wakes resolve, from the files of main. The jobs under it act only if it allows them.. resolve. reads each answer and decides; it can write nothing. verdict. posts the check aos-verdict: the gate and Claude, without waiting for you. App key. merge. merges that commit alone, if its proof still holds on main. decide-again. starts over when the rules changed on main meanwhile. Stops if one is missing, or the commit has moved.">
 <rect x="125" y="7" width="574" height="628" rx="22" fill="#e2ddd6"/>
@@ -289,7 +288,7 @@ label = 19 mono
 <text x="275.3" y="599" data-type-role="brick-text" font-size="20" fill="#4b4038">one is missing, or the commit has moved</text>
 </g>
 </g>
-<g transform="translate(0 3563)">
+<g transform="translate(0 3537)">
 <desc>.github/workflows/pipeline-after-merge.yml#gate-push .github/workflows/gate-push.yml docs/design/ruleset-main.json#required_status_checks</desc>
 <g id="card-again" role="group" aria-label="5. Then judged once more. Merge. the commit. you approved. Gate. runs on the. merge commit. dispatches. test. starts the gate on the merge commit. close-issues. closes the issues the change settles. The ruleset file of main asks everyone for a pull request, your approval and these checks:. gate-linux. gate-macos. aos-verdict. GitHub does not ask for aos-verdict yet: you have still to apply that file there. The resolver asks for it already..">
 <rect x="125" y="7" width="574" height="530" rx="22" fill="#e2ddd6"/>
@@ -334,22 +333,22 @@ label = 19 mono
 <text x="146" y="499" data-type-role="brick-text" font-size="20" fill="#4b4038">apply that file there. The resolver asks for it already.</text>
 </g>
 </g>
-<rect x="32" y="4119" width="148" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="46" y="4141" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">subscription</text>
-<text x="190" y="4141" data-type-role="brick-text" font-size="20" fill="#61554e">the owner&apos;s Claude plan pays for its session</text>
-<rect x="32" y="4159" width="105.8" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="46" y="4181" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">App key</text>
-<text x="147.8" y="4181" data-type-role="brick-text" font-size="20" fill="#61554e">it writes on GitHub as an App of the owner</text>
-<rect x="32" y="4199" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
-<text x="46" y="4221" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">identity</text>
-<text x="141.1" y="4221" data-type-role="brick-text" font-size="20" fill="#61554e">GitHub proves to others which job is running</text>
-<text x="32" y="4267" data-type-role="brick-text" font-size="20" fill="#61554e">Each job is a job of its workflow file. The checks are those</text>
-<text x="32" y="4295" data-type-role="brick-text" font-size="20" fill="#61554e">docs/design/ruleset-main.json requires.</text>
+<rect x="32" y="4093" width="148" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="46" y="4115" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">subscription</text>
+<text x="190" y="4115" data-type-role="brick-text" font-size="20" fill="#61554e">the owner&apos;s Claude plan pays for its session</text>
+<rect x="32" y="4133" width="105.8" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="46" y="4155" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">App key</text>
+<text x="147.8" y="4155" data-type-role="brick-text" font-size="20" fill="#61554e">it writes on GitHub as an App of the owner</text>
+<rect x="32" y="4173" width="99.1" height="31" rx="15" fill="#ffffff" stroke="#dad5ce" stroke-width="1.5"/>
+<text x="46" y="4195" data-type-role="legend" font-size="20" font-weight="600" fill="#006894">identity</text>
+<text x="141.1" y="4195" data-type-role="brick-text" font-size="20" fill="#61554e">GitHub proves to others which job is running</text>
+<text x="32" y="4241" data-type-role="brick-text" font-size="20" fill="#61554e">Each job is a job of its workflow file. The checks are those</text>
+<text x="32" y="4269" data-type-role="brick-text" font-size="20" fill="#61554e">docs/design/ruleset-main.json requires.</text>
 <g class="motion">
 <g transform="translate(0 316)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 187L327 187" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 187L516 187" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 1956)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 2905)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 3563)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L516 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V728H122H103V2000H122H103V2949H122H103V3607H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
+<g transform="translate(0 1930)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.075;0.425;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L327 160" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.575;0.925;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M491 160L516 160" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 2879)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 3537)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M302 160L516 160" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="20s" repeatCount="indefinite"/></circle><animateMotion path="M103 360V360H122H103V728H122H103V1974H122H103V2923H122H103V3581H122H103" calcMode="linear" dur="20s" repeatCount="indefinite"/></g>
 </g>
 </svg>

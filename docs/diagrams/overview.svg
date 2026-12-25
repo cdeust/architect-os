@@ -423,8 +423,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-gate-deliver-4">
-<g id="chip-gate-signed" role="group" aria-label="The gate signs its result · next">
-<title>The gate signs its result · next</title>
+<g id="chip-gate-signed" role="group" aria-label="The gate signs its result from main · next">
+<title>The gate signs its result from main · next</title>
 <rect x="265" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>

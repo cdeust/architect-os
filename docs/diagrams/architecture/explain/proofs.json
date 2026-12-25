@@ -126,7 +126,7 @@
       "id": "gate",
       "zone": "github",
       "tag": "THE GATE",
-      "title": "The gate proves your change",
+      "title": "Main proves your change",
       "parts": [
         {
           "kind": "rows",
@@ -136,7 +136,7 @@
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves each program with the script and the tools of the gate, or finds the signed proof of the very same files"
+              "to": "proves each program with the script and the tools of main, or finds the signed proof of the very same files"
             },
             {
               "job": {
