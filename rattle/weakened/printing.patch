@@ -12,7 +12,7 @@ Refused: scan_rhythm/proofs/Lib.antt
 
 --- a/change_check/src/main.rt
 +++ b/change_check/src/main.rt
-@@ -108,3 +108,4 @@
+@@ -199,3 +199,4 @@
  {
 -    print(&table())
 +    print(&table());

@@ -1,8 +1,10 @@
--- What the check guarantees. The build fails if an edit of `specs` breaks one of these.
+-- What the checks guarantee. The build fails if an edit of `specs` breaks one of these.
 
-from Rattle.change_check.specs use scenario
-from Rattle.change_check.types use Holds, Refuses, Scenario, Told
+from Rattle.change_check.specs use check, scenario
+from Rattle.change_check.types use
+    Accepted, Check, Holds, NotEstablished, Refused, Refuses, Scenario, Told, Unseen
 from std.Bool use false, true
+from std.Logic use ◌⊎◌
 from std.Path use refl, ◌≡◌
 
 -- Nothing is said to hold that was not seen to pass.
@@ -11,37 +13,73 @@ pub holds_only_when_it_passes : (it : Scenario)
     → it.passes ≡ true
 holds_only_when_it_passes it is = grind_qf
 
--- What the change adds or edits has to pass, unless this check cannot play it,
+-- Nothing refuses the change that nobody saw fail: a compiler or a runner that the machine ended, and a time that ran
+-- out before the scenario began, are no fault of the change.
+pub refuses_only_what_was_seen : (it : Scenario)
+    → scenario it ≡ Refuses
+    → (it.fails ≡ true) ⊎ (it.hangs ≡ true)
+refuses_only_what_was_seen it is = grind_qf
+
+-- What the change adds or edits has to pass, unless this check cannot play it: seen not to, it refuses the change,
 pub added_has_to_pass : (it : Scenario)
     → it.added ≡ true
     → it.unplayable ≡ false
     → it.passes ≡ false
+    → it.fails ≡ true
     → scenario it ≡ Refuses
-added_has_to_pass it added playable not_passed = grind_qf
+added_has_to_pass it added playable not_passed fails = grind_qf
 
--- and what the starting commit makes of it refuses nothing: a refactoring has no scenario that is red there.
+pub added_has_to_end : (it : Scenario)
+    → it.added ≡ true
+    → it.unplayable ≡ false
+    → it.passes ≡ false
+    → it.hangs ≡ true
+    → scenario it ≡ Refuses
+added_has_to_end it added playable not_passed hangs = grind_qf
+
+-- and not seen at all, it lets nothing through.
+pub added_has_to_be_seen : (it : Scenario)
+    → it.added ≡ true
+    → it.unplayable ≡ false
+    → it.passes ≡ false
+    → it.fails ≡ false
+    → it.hangs ≡ false
+    → scenario it ≡ Unseen
+added_has_to_be_seen it added playable not_passed no_failure ended = grind_qf
+
+-- What the starting commit makes of it refuses nothing: a refactoring has no scenario that is red there.
 pub start_is_not_asked_of_an_added_one : (it another : Scenario)
     → it.added ≡ true
     → another.added ≡ true
     → it.passes ≡ another.passes
     → it.unplayable ≡ another.unplayable
+    → it.fails ≡ another.fails
+    → it.hangs ≡ another.hangs
     → scenario it ≡ scenario another
-start_is_not_asked_of_an_added_one it another added another_added passes unplayable = grind_qf
+start_is_not_asked_of_an_added_one it another added another_added passes unplayable fails hangs = grind_qf
 
 -- One that the starting commit already has refuses the change only when it fails with it and passes without it.
 pub known_refuses_only_what_the_change_broke : (it : Scenario)
     → it.added ≡ false
     → scenario it ≡ Refuses
-    → (it.fails_again ≡ true) × (it.passes_at_start ≡ true)
+    → (it.fails ≡ true) × (it.passes_at_start ≡ true)
 known_refuses_only_what_the_change_broke it known is = grind_qf
 
 pub broken_one_refuses : (it : Scenario)
     → it.passes ≡ false
     → it.unplayable ≡ false
-    → it.fails_again ≡ true
+    → it.fails ≡ true
     → it.passes_at_start ≡ true
     → scenario it ≡ Refuses
 broken_one_refuses it not_passed playable fails starts = grind_qf
+
+-- What the machine ended lets nothing through: nobody knows what the change makes of it.
+pub killed_is_never_let_through : (it : Scenario)
+    → it.passes ≡ false
+    → it.unplayable ≡ false
+    → it.killed ≡ true
+    → (scenario it ≡ Unseen) ⊎ (scenario it ≡ Refuses)
+killed_is_never_let_through it not_passed playable killed = grind_qf
 
 -- What this check cannot play never refuses: that would refuse the sandbox of the check, not the change.
 pub unplayable_never_refuses : (it : Scenario)
@@ -49,3 +87,16 @@ pub unplayable_never_refuses : (it : Scenario)
     → it.passes ≡ false
     → scenario it ≡ Told
 unplayable_never_refuses it unplayable not_passed = grind_qf
+
+-- A check accepts the change only when nothing refuses it and everything it has to show was seen,
+pub accepts_only_what_was_seen : (it : Check)
+    → check it ≡ Accepted
+    → (it.one_refuses ≡ false) × (it.one_is_unseen ≡ false)
+accepts_only_what_was_seen it is = grind_qf
+
+-- and a fault that was seen is told as one, whatever else was not seen: a builder can repair it.
+pub a_seen_fault_is_a_refusal : (it : Check) → it.one_refuses ≡ true → check it ≡ Refused
+a_seen_fault_is_a_refusal it refuses = grind_qf
+
+pub nothing_else_is_a_refusal : (it : Check) → it.one_refuses ≡ false → it.one_is_unseen ≡ true → check it ≡ NotEstablished
+nothing_else_is_a_refusal it none unseen = grind_qf
