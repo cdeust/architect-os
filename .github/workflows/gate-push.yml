@@ -35,13 +35,15 @@ permissions:
   actions: read
 
 jobs:
-  # The copy of the commit this run judges, for this one pull request, which changes the commands of the gate
-  # (docs/design/journal/453.md): the file of main runs commands that this commit no longer holds. The receipt is then
-  # signed in the name of this copy, and the resolver merges nothing on it (journal 259): the owner merges this pull
-  # request by hand. The next one calls the file of main again (docs/infrastructure.md, "The receipt of the gate").
+  # Called at the default branch since the second time of three (docs/design/journal/218.md): the file called is the
+  # one of main, whatever the commit this run judges holds under that name, and the receipt of the run is signed in
+  # the name of that file at refs/heads/main. Since the third time (journal 259) the resolver requires that receipt,
+  # for a run judged against main. The one workflow named by a branch: a commit SHA would name a file no later merge
+  # could change, and GitHub admits no refs/heads/ prefix here ("Reuse workflows", docs.github.com, read on
+  # 9 December 2026).
   gate:
     name: gate
-    uses: ./.github/workflows/gate-run.yml
+    uses: cdeust/architect-os/.github/workflows/gate-run.yml@main
     permissions:
       contents: read
       actions: read

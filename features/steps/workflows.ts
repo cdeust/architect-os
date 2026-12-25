@@ -71,16 +71,15 @@ interface Loaded {
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 
 /**
- * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate"):
- * the copy of the judged commit, for the one pull request that changes the commands of the gate
- * (docs/design/journal/453.md). The file of the default branch runs commands that this commit no longer holds, and the
- * resolver merges nothing on the receipt of another file than the default branch's: the owner merges that pull request.
- * The next one names the default branch again, `cdeust/architect-os/.github/workflows/gate-run.yml@main`
- * (docs/design/journal/218.md), so that a pull request cannot change what the gate runs by editing its copy: a commit
- * SHA there would name a file that no later merge could change, and GitHub admits no `refs/heads/` prefix in this place
- * ("Reuse workflows", docs.github.com, read on 9 December 2026).
+ * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate").
+ * Since the second time of three (docs/design/journal/218.md): the file of the default branch, whatever the commit the run
+ * judges holds under that name, so a pull request cannot change what the gate runs by editing its copy. The one
+ * reference of a workflow by a branch name: a commit SHA there would name a file that no later merge could change, and
+ * GitHub admits no `refs/heads/` prefix in this place ("Reuse workflows", docs.github.com, read on 9 December 2026).
+ * The first time (docs/design/journal/206.md), and the one pull request that changed the commands of the gate
+ * (docs/design/journal/453.md), called `./.github/workflows/gate-run.yml`, the copy of the judged commit.
  */
-export const GATE_RUN_CALL = './.github/workflows/gate-run.yml';
+export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml@main';
 
 /**
  * How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there.
@@ -1764,10 +1763,8 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
     CALL,
     '    uses: someone/else/.github/workflows/gate-run.yml@main\n',
   ),
-  'that calls the file of the default branch': first(
-    CALL,
-    '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@main\n',
-  ),
+  // The first time (docs/design/journal/206.md): the copy of gate-run.yml the judged commit holds.
+  'that calls the copy of the commit it judges': first(CALL, '    uses: ./.github/workflows/gate-run.yml\n'),
   'that calls the file of another branch': first(
     CALL,
     '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@feat/x\n',

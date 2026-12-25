@@ -127,11 +127,11 @@ Feature: GitHub workflows
     Given the committed workflow "gate-push.yml"
     Then it satisfies the gate workflow rules
 
-  # An entry holds the call of gate-run.yml, of the copy of the judged commit for the one pull request that changes the
-  # commands of the gate (docs/design/journal/453.md), and one job per required check. Every other reference, repository
-  # or file is refused, that of the default branch too, which the next pull request calls again. A job of a called
-  # workflow reports as `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required
-  # job that is skipped counts as passed, so each of the two always runs, and is green only for the word success.
+  # An entry holds the call of gate-run.yml, as the default branch holds it (docs/design/journal/218.md: a pull request
+  # cannot change what the gate runs by editing its copy; the call of the copy of the judged commit is refused, and so is
+  # every other reference, repository or file), and one job per required check: a job of a called workflow reports as
+  # `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required job that is skipped
+  # counts as passed, so each of the two always runs, and is green only for the word success.
   Scenario Outline: a copy of <file> <kind> is rejected: "<refusal>"
     Given the committed workflow "<file>"
     Then a copy of the entry of the gate <kind> is rejected: "<refusal>"
@@ -141,7 +141,7 @@ Feature: GitHub workflows
       | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
-      | gate.yml      | that calls the file of the default branch            | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
@@ -165,7 +165,7 @@ Feature: GitHub workflows
       | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
       | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
       | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
-      | gate-push.yml | that calls the file of the default branch            | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
       | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
 
   Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
@@ -316,19 +316,19 @@ Feature: GitHub workflows
     Then a workflow with a checkout that keeps its credentials is rejected
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
-    A job calls a workflow of a list closed by file: the jobs of the gate from the two entries and from them alone; the
-    lane and the proof, of the same commit, from those jobs and from them alone.
+    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
+    two entries and from them alone; the lane and the proof, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
     Examples:
       | file          | called                                                     |
       | gate.yml      | ./.github/workflows/other.yml                              |
-      | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
+      | gate.yml      | ./.github/workflows/gate-run.yml                           |
       | gate.yml      | ./.github/workflows/gate-lane.yml                          |
       | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
       | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
-      | gate-push.yml | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
+      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
       | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
       | gate-run.yml  | ./.github/workflows/other.yml                              |
       | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
