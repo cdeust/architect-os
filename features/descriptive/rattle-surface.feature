@@ -33,6 +33,11 @@ Feature: A merge gives main only decisions that a run proved together (journal Â
       | changes a table           | adds a reader to the list     | held: no run proved it |
       | adds a reader to the list | changes a table               | held: no run proved it |
 
+    Examples: the list of the merge names a file that the merge has not
+      Each side is sound, and what git makes of the two is not. The next gate run of the branch refuses it.
+      | branch                 | main                          | merge                  |
+      | takes the document away | adds the document to the list | held: no run proved it |
+
     Examples: what the commits of the two sides do not say
       The result is read, and not which files each side touched: main can have the change already, or have taken it back,
       and a file can come among those that decide with a content that main gave it since.
@@ -86,3 +91,6 @@ Feature: A merge gives main only decisions that a run proved together (journal Â
       | names a path that main has not  | paths of the commit in the order of git |
       | has a name written as an option | paths of the commit in the order of git |
       | is empty                        | must have the folder rattle             |
+      | names what git takes for a path of no commit | paths of the commit in the order of git |
+      | is a folder                     | the commit has no file rattle/surface.json |
+      | is not there                    | the commit has no file rattle/surface.json |

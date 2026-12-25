@@ -69,6 +69,8 @@ const DONE: Record<string, readonly Edit[]> = {
       lists(['another.py', 'rattle', 'reader.py'])(folder);
     },
   ],
+  'takes the document away': [(folder) => rmSync(join(folder, 'docs/guide.md'))],
+  'adds the document to the list': [lists(['docs/guide.md', 'rattle', 'reader.py'])],
   'makes the reader a program': [(folder) => chmodSync(join(folder, 'reader.py'), 0o755)],
 };
 const done = (what: string): readonly Edit[] => {
@@ -210,11 +212,13 @@ When(/^main has a list of what decides that (.+)$/, function (what: string) {
   assert.ok(value !== undefined, `no list that ${what}`);
   const { root, server } = histories(this);
   const head = git(server, 'rev-parse', 'HEAD').trim();
-  put(server, LIST, value);
+  rmSync(join(server, LIST));
+  if (typeof value === 'string') put(server, LIST, value);
+  else value(server);
   commit(server, 'Another list');
   this.state['surfaces'] = ask(root, server, { head, run: head, proved: '' });
 });
-const LISTS: Record<string, string> = {
+const LISTS: Record<string, string | Edit> = {
   'is not JSON': 'rattle\n',
   'is not a list': '{"rattle": true}',
   'names what is not a path': '["rattle", 1]',
@@ -224,6 +228,9 @@ const LISTS: Record<string, string> = {
   'names a path that main has not': '["rattle", "reader.py", "zero.py"]',
   'has a name written as an option': '["--x", "rattle"]',
   'is empty': '[]',
+  'names what git takes for a path of no commit': '["", "../x", ":(top)rattle", "rattle", "reader.py"]',
+  'is a folder': (folder) => put(folder, `${LIST}/a`, '["rattle", "reader.py"]'),
+  'is not there': () => undefined,
 };
 
 /** The program of the job merge, on what the two jobs before it give, over a GitHub that merges what it is asked to. */

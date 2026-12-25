@@ -2,7 +2,8 @@
 
   surface.py merged <head> <run>   merges the commit <head> into main as it is now, in a repository of its own, and gives
                                    the step the commit of main, its surface, that of the merge, empty when the two
-                                   conflict, and that of the commit of main that the run of this step takes its files from
+                                   conflict and that of no commit when its own list is not sound, and that of the commit
+                                   of main that the run of this step takes its files from
 
 rattle/surface.json lists the files and the folders that turn a fact into a decision: the programs, their tables, what
 reads them, what asks them, and the workflows that call the proof and that merge. The surface of a commit is what git says
@@ -25,6 +26,8 @@ from pathlib import Path
 from typing import overload
 
 LIST = "rattle/surface.json"
+# The surface of a merge whose own list is not sound. No commit has it: a surface has the folder of the programs.
+UNSOUND = {LIST: "not the paths of this merge"}
 
 
 @overload
@@ -37,17 +40,24 @@ def git(*arguments: str, conflict: bool = False) -> str | None:
     if conflict and ended.returncode == 1:
         return None
     ended.check_returncode()
-    return ended.stdout.decode()
+    # The name of a file can be bytes that are no text: they stand for themselves, and no list in ASCII has them.
+    return ended.stdout.decode(errors="surrogateescape")
 
 
 def surface_of(repository: str, tree: str) -> dict[str, str]:
-    """The surface of a commit or a tree; ValueError when its list is not one of paths that are there, in order."""
-    said = json.loads(git("-C", repository, "cat-file", "blob", f"{tree}:{LIST}"))
+    """The surface of a commit or a tree; ValueError when its list is not one of paths that are there, in order.
+
+    git is given none of these paths: what it refuses is then never what a list says, and ends in another error.
+    """
+    rows = git("-C", repository, "ls-tree", "-r", "-t", "-z", "--full-tree", tree).split("\0")
+    entries = {path: entry.split(" ") for entry, _, path in (row.partition("\t") for row in rows if row)}
+    _, kind, blob = entries.get(LIST, ("", "", ""))
+    if kind != "blob":
+        raise ValueError(f"the commit has no file {LIST}")
+    said = json.loads(git("-C", repository, "cat-file", "blob", blob))
     if not isinstance(said, list) or not all(isinstance(path, str) and path.isascii() for path in said):
         raise ValueError(f"{LIST} is not a list of paths in ASCII")
-    rows = git("-C", repository, "ls-tree", "-z", "--full-tree", tree, "--", *said).split("\0")
-    held = (row.partition("\t") for row in rows if row)
-    surface = {path: " ".join(entry.split(" ")[::2]) for entry, _, path in held}
+    surface = {path: f"{mode} {held}" for path, (mode, _, held) in entries.items() if path in said}
     if "rattle" not in said or list(surface) != said:
         raise ValueError(f"{LIST} must have the folder rattle, and be paths of the commit in the order of git: {said}")
     return surface
@@ -55,6 +65,16 @@ def surface_of(repository: str, tree: str) -> dict[str, str]:
 
 def canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def after_merge(repository: str, tree: str) -> dict[str, str]:
+    """The surface of a merge that git made. The branch can take a file away that main has listed since: the list of the
+    merge is then not sound, and what no run proved together waits for the next gate run of the branch, as any other."""
+    try:
+        return surface_of(repository, tree)
+    except ValueError as error:
+        print(f"the merge: {error}", file=sys.stderr)
+        return UNSOUND
 
 
 def merged(head: str, run: str) -> dict[str, str]:
@@ -79,7 +99,7 @@ def merged(head: str, run: str) -> dict[str, str]:
         return {
             "main_sha": git("-C", folder, "rev-parse", "main").strip(),
             "main_surface": canonical(surface_of(folder, "main")),
-            "merged_surface": "" if tree is None else canonical(surface_of(folder, tree.strip())),
+            "merged_surface": "" if tree is None else canonical(after_merge(folder, tree.strip())),
             "run_surface": canonical(surface_of(folder, run)),
         }
 
