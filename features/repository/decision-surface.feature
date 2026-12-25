@@ -23,7 +23,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   plays, scans.json what a scan reads and when. The one of the gate names two more, the mutants that are accepted alive and
   the canary. The search stops there: it follows neither what these load in turn, nor what the other functions of the same
   file take for the rest of its work. package.json is there for the commands that `npm run` finds in it. The
-  search leaves out the versions that the lockfile pins, and what a tool of the gate reads to say whether it may start.
+  search leaves out the versions that the lockfile and .nvmrc pin, and what a tool of the gate reads to say whether it
+  may start.
 
   Where one tool takes decisions as a whole, a path of the list is the folder of its sources. The gate does: its jobs hand
   each other what they found in files, cucumber-js runs from a module that is named by its address, and the verdict is
@@ -254,5 +255,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/with-tree-lock.py                     | another  |
       | package.json                                          | another  |
       | package-lock.json                                     | the same |
+      | .nvmrc                                                | the same |
       | tools/test-gate/features/mutant-judge.feature         | the same |
       | docs/engineering.md                                   | the same |
