@@ -59,6 +59,6 @@ jobs:
       - run: ./aos -- npm ci --ignore-scripts
       - run: ./aos -- npm exec --no -- tsc -b packages/contracts packages/sandbox
       - name: Play native Build and read-only Review against an in-memory fixture only
-        run: ./aos -- node --import tsx bench/docker/native-codex.mjs "$RUNNER_TEMP/codex-0.170.0-linux-x64.tgz"
+        run: ./aos -- node --import tsx bench/docker/native-codex.mjs "$RUNNER_TEMP/codex-0.170.0-linux-x64.tgz" external-fixture
 
-# Observe the native tool response and admitted staged delta (fixture only).
+# Explicit app-server externalSandbox experiment only; no production change.
