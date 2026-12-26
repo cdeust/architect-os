@@ -1,0 +1,380 @@
+//! Which requested provider may answer a bounded planning invocation. A missing provider, account or
+//! receipt is a refusal, never an invitation to switch to another provider. The host reads these decisions
+//! in provider-sessions.ts and openai-sessions.ts, from the table that this program prints.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+#[derive(Clone, Copy)]
+pub enum Chosen {
+    Unsupported,
+    BillingMismatch,
+    RouteRefused,
+    Selected,
+}
+
+#[derive(Clone, Copy)]
+pub struct Selection {
+    configured: bool,
+    billing_matches: bool,
+    route_matches: bool,
+}
+
+#[total]
+pub fn selection(it: Selection) -> Chosen
+    ensures { result ≡ specs.selection it }
+{
+    if !it.configured { Chosen::Unsupported } else if !it.billing_matches { Chosen::BillingMismatch } else if !it.route_matches { Chosen::RouteRefused } else { Chosen::Selected }
+}
+
+#[total]
+fn selection_name(it: Chosen) -> &'static str
+    ensures { result.now ≡ specs.selection_name it }
+{
+    match it {
+        Chosen::Unsupported => "unsupported",
+        Chosen::BillingMismatch => "billing_mismatch",
+        Chosen::RouteRefused => "route_refused",
+        Chosen::Selected => "selected",
+    }
+}
+
+struct SelectionTable;
+
+impl Decision for SelectionTable {
+    ghost name = { specs.selection_section.name };
+    ghost title = { specs.selection_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.selection_answer };
+
+    #[total]
+    fn name() -> &'static str { "selection\t" }
+
+    #[total]
+    fn title() -> &'static str { "configured\tbilling_matches\troute_matches\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 3 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        selection_name(selection(Selection {
+            configured: cells[0],
+            billing_matches: cells[1],
+            route_matches: cells[2],
+        }))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Admission {
+    Admitted,
+    Denied,
+}
+
+#[derive(Clone, Copy)]
+pub struct AdmissionFacts {
+    selected: bool,
+    account_ready: bool,
+}
+
+#[total]
+pub fn admission(it: AdmissionFacts) -> Admission
+    ensures { result ≡ specs.admission it }
+{
+    if it.selected && it.account_ready { Admission::Admitted } else { Admission::Denied }
+}
+
+#[total]
+fn admission_name(it: Admission) -> &'static str
+    ensures { result.now ≡ specs.admission_name it }
+{
+    match it {
+        Admission::Admitted => "admitted",
+        Admission::Denied => "denied",
+    }
+}
+
+struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str { "admission\t" }
+
+    #[total]
+    fn title() -> &'static str { "selected\taccount_ready\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 2 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(AdmissionFacts {
+            selected: cells[0],
+            account_ready: cells[1],
+        }))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum AccountDecision {
+    Eligible,
+    Ineligible,
+}
+
+#[derive(Clone, Copy)]
+pub struct AccountFacts {
+    provider_matches: bool,
+    account_matches: bool,
+    billing_matches: bool,
+    model_named: bool,
+}
+
+#[total]
+pub fn account(it: AccountFacts) -> AccountDecision
+    ensures { result ≡ specs.account it }
+{
+    if it.provider_matches && it.account_matches && it.billing_matches && it.model_named { AccountDecision::Eligible } else { AccountDecision::Ineligible }
+}
+
+#[total]
+fn account_name(it: AccountDecision) -> &'static str
+    ensures { result.now ≡ specs.account_name it }
+{
+    match it {
+        AccountDecision::Eligible => "eligible",
+        AccountDecision::Ineligible => "ineligible",
+    }
+}
+
+struct AccountTable;
+
+impl Decision for AccountTable {
+    ghost name = { specs.account_section.name };
+    ghost title = { specs.account_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.account_answer };
+
+    #[total]
+    fn name() -> &'static str { "account\t" }
+
+    #[total]
+    fn title() -> &'static str { "provider_matches\taccount_matches\tbilling_matches\tmodel_named\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 4 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        account_name(account(AccountFacts {
+            provider_matches: cells[0],
+            account_matches: cells[1],
+            billing_matches: cells[2],
+            model_named: cells[3],
+        }))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum AnswerDecision {
+    Accepted,
+    Rejected,
+}
+
+#[derive(Clone, Copy)]
+pub struct AnswerFacts {
+    model_matches: bool,
+    session_observed: bool,
+    text_present: bool,
+}
+
+#[total]
+pub fn answer(it: AnswerFacts) -> AnswerDecision
+    ensures { result ≡ specs.answer it }
+{
+    if it.model_matches && it.session_observed && it.text_present { AnswerDecision::Accepted } else { AnswerDecision::Rejected }
+}
+
+#[total]
+fn answer_name(it: AnswerDecision) -> &'static str
+    ensures { result.now ≡ specs.answer_name it }
+{
+    match it {
+        AnswerDecision::Accepted => "accepted",
+        AnswerDecision::Rejected => "rejected",
+    }
+}
+
+struct AnswerTable;
+
+impl Decision for AnswerTable {
+    ghost name = { specs.answer_section.name };
+    ghost title = { specs.answer_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.answer_answer };
+
+    #[total]
+    fn name() -> &'static str { "answer\t" }
+
+    #[total]
+    fn title() -> &'static str { "model_matches\tsession_observed\ttext_present\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 3 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        answer_name(answer(AnswerFacts {
+            model_matches: cells[0],
+            session_observed: cells[1],
+            text_present: cells[2],
+        }))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum ReviewRoute {
+    CrossProviderRequired,
+    IndependentModelRequired,
+    ReviewAdmitted,
+}
+
+#[derive(Clone, Copy)]
+pub struct ReviewFacts {
+    correctness: bool,
+    same_provider: bool,
+    openai_reviewer: bool,
+    same_model: bool,
+}
+
+#[total]
+pub fn step_review(it: ReviewFacts) -> ReviewRoute
+    ensures { result ≡ specs.step_review it }
+{
+    if it.correctness && it.same_provider { ReviewRoute::CrossProviderRequired } else if it.openai_reviewer && it.same_provider && it.same_model { ReviewRoute::IndependentModelRequired } else { ReviewRoute::ReviewAdmitted }
+}
+
+#[total]
+fn step_review_name(it: ReviewRoute) -> &'static str
+    ensures { result.now ≡ specs.step_review_name it }
+{
+    match it {
+        ReviewRoute::CrossProviderRequired => "cross_provider_required",
+        ReviewRoute::IndependentModelRequired => "independent_model_required",
+        ReviewRoute::ReviewAdmitted => "review_admitted",
+    }
+}
+
+struct StepReviewTable;
+
+impl Decision for StepReviewTable {
+    ghost name = { specs.step_review_section.name };
+    ghost title = { specs.step_review_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.step_review_answer };
+
+    #[total]
+    fn name() -> &'static str { "step_review\t" }
+
+    #[total]
+    fn title() -> &'static str { "correctness\tsame_provider\topenai_reviewer\tsame_model\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 4 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_review_name(step_review(ReviewFacts {
+            correctness: cells[0],
+            same_provider: cells[1],
+            openai_reviewer: cells[2],
+            same_model: cells[3],
+        }))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum ContainerDecision {
+    ContainerAdmitted,
+    ContainerRefused,
+}
+
+#[derive(Clone, Copy)]
+pub struct ContainerFacts {
+    image: bool,
+    network: bool,
+    process: bool,
+    mounts: bool,
+    limits: bool,
+    client: bool,
+}
+#[total]
+pub fn container(it: ContainerFacts) -> ContainerDecision
+    ensures { result ≡ specs.container it }
+{
+    if it.image && it.network && it.process && it.mounts && it.limits && it.client { ContainerDecision::ContainerAdmitted } else { ContainerDecision::ContainerRefused }
+}
+
+#[total]
+fn container_name(it: ContainerDecision) -> &'static str
+    ensures { result.now ≡ specs.container_name it }
+{
+    match it {
+        ContainerDecision::ContainerAdmitted => "admitted",
+        ContainerDecision::ContainerRefused => "refused",
+    }
+}
+
+struct ContainerTable;
+impl Decision for ContainerTable {
+    ghost name = { specs.container_section.name };
+    ghost title = { specs.container_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.container_answer };
+
+    #[total]
+    fn name() -> &'static str { "container\t" }
+    #[total]
+    fn title() -> &'static str { "image\tnetwork\tprocess\tmounts\tlimits\tclient\tanswer" }
+    #[total]
+    fn columns() -> usize { 6 }
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        container_name(container(ContainerFacts {
+            image: cells[0],
+            network: cells[1],
+            process: cells[2],
+            mounts: cells[3],
+            limits: cells[4],
+            client: cells[5],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<SelectionTable>(&mut text);
+    push_table::<AdmissionTable>(&mut text);
+    push_table::<AccountTable>(&mut text);
+    push_table::<AnswerTable>(&mut text);
+    push_table::<StepReviewTable>(&mut text);
+    push_table::<ContainerTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

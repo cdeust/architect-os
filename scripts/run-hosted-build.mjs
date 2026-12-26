@@ -1,23 +1,37 @@
 // @ts-check
 import './require-sandbox-room.mjs';
-import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, rmSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
+import { afterPass, outcomeOf } from '../packages/sandbox/dist/src/pass-end.js';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
-import { admitHostedBuild } from './hosted-build.mjs';
-import { executionPath, publicErrors, sessionProcess, takeSubscription } from './hosted-launcher.mjs';
-import { verifyHostedBuildResult } from './hosted-build-result.mjs';
 import { packBuild } from './build-bundle.mjs';
+import { keepRefusedPasses, relaunch } from './build-passes.mjs';
+import { admitHostedBuild } from './hosted-build.mjs';
+import {
+  executionPath,
+  publicErrors,
+  sessionProcess,
+  stepErrors,
+  takeSubscription,
+} from './hosted-launcher.mjs';
+import { verifyHostedCommit } from './hosted-build-result.mjs';
+import {
+  keepRefusedBuild,
+  nameTheStop,
+  publicPass,
+  stoppedCheck,
+  unservedSession,
+} from './refused-build.mjs';
 
-// The same launcher owns admission and execution. Only the host proxy of a session receives the subscription.
-// Step and its tools receive the runtime binding and the private admission path.
-export async function runHostedBuild() {
+/** @typedef {import('./hosted-build.mjs').Admission} Admission */
+
+function context() {
   const {
     STAGE,
     STAGE_ATTEMPT,
     GITHUB_RUN_ATTEMPT,
     GITHUB_OUTPUT,
-    EXECUTION_SHA,
     RUNNER_TEMP,
     ARCHITECT_OS_RUNTIME_ROOT: root,
     ARCHITECT_OS_RUN_DIR: run,
@@ -31,54 +45,145 @@ export async function runHostedBuild() {
     STAGE_ATTEMPT !== GITHUB_RUN_ATTEMPT
   )
     throw Error('BUILD_ATTEMPT_MISMATCH');
-  if (!GITHUB_OUTPUT || !EXECUTION_SHA || !RUNNER_TEMP) throw Error('BUILD_CONTEXT_INVALID');
-  const subscription = takeSubscription();
-  const PATH = executionPath();
-  const admission = await admitHostedBuild();
-  const { worktree, path, folder } = admission;
-  const base = sessionProcess({ root, run, PATH, worktree });
-  const proc = {
-    ...base,
-    env: { ...base.env, ARCHITECT_OS_STEP_EVIDENCE: path },
-    argv: [process.execPath, 'step', folder],
-    stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
-  };
-  // Only the admitted parent has the launcher's manifests and scripts. Prepare it before any
-  // session edits the tree. Otherwise Node can follow the launcher's workspace links instead.
+  if (!GITHUB_OUTPUT || !RUNNER_TEMP) throw Error('BUILD_CONTEXT_INVALID');
+  return { root, run, output: GITHUB_OUTPUT, temp: RUNNER_TEMP };
+}
+
+/**
+ * Only the admitted parent has the launcher's manifests and scripts. Prepare it before any session edits the tree.
+ * Otherwise Node can follow the launcher's workspace links instead.
+ * @param {string} worktree @param {NodeJS.ProcessEnv} env
+ */
+async function prepare(worktree, env) {
   const preparation = new ProcessGate(
     worktree,
     ['npm', 'run', 'typecheck'],
     'reports/build-prepare.log',
-    proc.env,
+    env,
   );
   if ((await preparation.install()) !== 0) throw Error('BUILD_INSTALL_FAILED');
   if ((await preparation.run()) !== 0) throw Error('BUILD_COMPILE_FAILED');
-  const status = await runStep(
-    stepDependencies(
-      proc,
-      async () => {
-        throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
-      },
-      subscription,
-    ),
-  );
-  // Even a refused pass can have a commit. Never expose it to the next job.
-  if (status !== 0) return status;
-  const candidate = verifyHostedBuildResult(admission, EXECUTION_SHA, status);
-  const { commit, sha256 } = await packBuild(worktree, join(RUNNER_TEMP, 'candidate'), candidate);
-  appendFileSync(GITHUB_OUTPUT, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
-  return 0;
+}
+
+/** @param {unknown} entry a line of the public log */
+const say = (entry) => console.error(JSON.stringify(entry));
+
+/**
+ * One pass, played by the code of a workstation. Only the host proxy of a session receives the subscription: Step and its
+ * tools receive the runtime binding and the private admission path. Answers its exit code, with the refusal Step named:
+ * the errors of a session go to another stream, so what it writes there is never read as one.
+ * @param {ReturnType<typeof context>} at @param {string} PATH @param {ReturnType<typeof takeSubscription>} subscription
+ */
+const player =
+  (at, PATH, subscription, provider = 'anthropic') =>
+  async (/** @type {Admission} */ { worktree, path, folder }) => {
+    const base = sessionProcess({ root: at.root, run: at.run, PATH, worktree });
+    const proc = {
+      ...base,
+      env: { ...base.env, ARCHITECT_OS_STEP_EVIDENCE: path },
+      argv: [process.execPath, 'step', folder],
+      stderr: publicErrors(say),
+    };
+    let named = 'BUILD_STEP_FAILED';
+    const stderr = stepErrors((entry) => {
+      named = entry.step_refusal;
+      say(entry);
+    });
+    const unavailable = async () => {
+      throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
+    };
+    const step = stepDependencies(proc, provider === 'openai' ? undefined : unavailable, subscription);
+    return { status: await runStep({ ...step, stderr }), named };
+  };
+
+/** Only a named refusal may reach the job log: network and Git errors can carry request data. @param {unknown} error */
+function publicReason(error) {
+  const reason = error instanceof Error ? error.message : '';
+  return /^(?:ADMIT|BUILD|LOOP|PLAN|SPEC|STEP|HOSTED)_[A-Z_]+$/.test(reason)
+    ? reason
+    : 'BUILD_PREPARATION_FAILED';
+}
+
+/**
+ * Play one pass after the other until one is accepted or none follows, and give the accepted one with the refused passes
+ * before it to the next job. What refused a pass is kept before the next one starts: GitHub can stop the job in any pass.
+ * What follows a pass is read in the proved table (pass-end.ts): only a refusal pays for another builder.
+ * @param {Admission} first @param {ReturnType<typeof player>} play @param {ReturnType<typeof context>} at
+ * @param {string} evidence the folder of what refused the passes, until one is accepted
+ */
+async function playPasses(first, play, { temp, output }, evidence) {
+  const { base, parent, worktree } = first;
+  /** @type {Parameters<typeof keepRefusedBuild>[1]} */
+  const refused = [];
+  for (let admission = first; ;) {
+    const { status, named } = await play(admission);
+    const outcome = outcomeOf(status);
+    // Any other end left no pass to read, and nothing to correct.
+    if (outcome === undefined) return { status, reason: named };
+    const pass = verifyHostedCommit(admission, outcome);
+    const line = publicPass(pass);
+    say(line);
+    const unserved = unservedSession(pass);
+    const turn = afterPass(outcome, unserved !== undefined);
+    if (turn === 'deliver') {
+      const folder = join(temp, 'candidate');
+      const { commit } = pass;
+      const { sha256 } = await packBuild(worktree, folder, { step: base, parent, commit });
+      keepRefusedPasses(
+        folder,
+        refused.map((before) => before.pass),
+      );
+      appendFileSync(output, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
+      rmSync(evidence, { recursive: true, force: true });
+      return { status, reason: undefined };
+    }
+    refused.push({ pass, line });
+    say({ evidence: keepRefusedBuild(first, refused, evidence) });
+    if (turn !== 'relaunch') {
+      say(turn === 'BUILD_CHECK_NOT_ESTABLISHED' ? stoppedCheck(pass) : { session_not_served: unserved });
+      throw Error(turn);
+    }
+    admission = relaunch(admission, pass, temp);
+  }
+}
+
+/** The same launcher owns admission and execution, of the first pass and of those its refusals call for. */
+export async function runHostedBuild() {
+  const at = context();
+  const provider = process.env.AOS_STAGE_PROVIDER ?? 'anthropic';
+  if (provider !== 'anthropic' && provider !== 'openai') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
+  if (provider === 'openai' && process.env.CLAUDE_CODE_OAUTH_TOKEN)
+    throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
+  const subscription = provider === 'anthropic' ? takeSubscription() : undefined;
+  const PATH =
+    provider === 'anthropic'
+      ? executionPath()
+      : [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter);
+  // This independently reconstructs the provider from the exact bytes of the accepted Intent and the complete policy.
+  const first = await admitHostedBuild();
+  const { worktree } = first;
+  await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
+  const evidence = join(at.temp, 'refused-build');
+  try {
+    const { status, reason } = await playPasses(
+      first,
+      player(at, PATH, subscription, provider),
+      at,
+      evidence,
+    );
+    if (reason !== undefined) nameTheStop(evidence, reason);
+    return status;
+  } catch (error) {
+    nameTheStop(evidence, publicReason(error));
+    throw error;
+  }
 }
 
 if (import.meta.main) {
   try {
     process.exitCode = await runHostedBuild();
   } catch (error) {
-    // Network and Git errors can carry request data. Only a named refusal may reach the job log.
-    const reason = error instanceof Error ? error.message : '';
-    console.error(
-      /^(?:ADMIT|BUILD|LOOP|PLAN|SPEC)_[A-Z_]+$/.test(reason) ? reason : 'BUILD_PREPARATION_FAILED',
-    );
+    console.error(publicReason(error));
     process.exitCode = 2;
   }
 }

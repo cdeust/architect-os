@@ -4,7 +4,10 @@ import { addAbortListener, once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createRemoteJWKSet, customFetch, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
-import { codexModelSchema, type CodexModel } from './step-file.js';
+import { MODEL_NAME } from '@architect-os/contracts';
+
+// A saved catalogue observation may also name a host-admitted planning model, not only a Codex builder.
+const planningModelName = z.string().max(128).regex(MODEL_NAME);
 
 class AccountFailure extends Error {}
 
@@ -190,7 +193,7 @@ export const savedGrantSchema = z
     idToken: z.string().min(1),
     expires: z.int().positive(),
     scope: z.string().min(1),
-    verifiedModel: codexModelSchema.optional(),
+    verifiedModel: planningModelName.optional(),
     pendingIdentity: z.strictObject({ token: z.string().min(1), received: z.int().nonnegative() }).optional(),
   })
   .refine((grant) => !grant.pendingIdentity || grant.verifiedModel === undefined);
@@ -202,13 +205,14 @@ export interface GrantChanges {
 /** Protocol state is scoped to a host transaction. Only signIn can start the callback. */
 export function hostAccountSession(
   host: HostAccount,
-  model: CodexModel,
+  model: string,
   io: typeof fetch = fetch,
   suppliedKeys?: JWTVerifyGetKey,
   now = Date.now,
   initial?: SavedGrant,
   changes?: GrantChanges,
 ) {
+  planningModelName.parse(model);
   const life = new AbortController();
   const keys =
     suppliedKeys ??

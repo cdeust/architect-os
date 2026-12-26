@@ -95,6 +95,7 @@ export function passedProducer(
     proof: PolicyProof;
     snapshot: PolicySnapshot;
   },
+  hostedProvider?: 'anthropic',
 ) {
   const run_id = target?.run_id ?? run;
   const define =
@@ -122,8 +123,11 @@ export function passedProducer(
   };
   const digest = hash(json(binding));
   const axis = { status: 'clear', citations: [] };
-  const actor = (route: typeof author, slot: string) =>
-    change === slot ? { ...route, model: 'different' } : route;
+  const actor = (route: typeof author, slot: string) => ({
+    ...route,
+    ...(hostedProvider === undefined ? {} : { provider: hostedProvider }),
+    ...(change === slot ? { model: 'different' } : {}),
+  });
   const receipt = {
     reviewed_plan: {
       ...binding,

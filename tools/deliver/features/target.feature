@@ -12,9 +12,33 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
-    Scenario: the committed file writes each of its three requirements: no check of the step, its gate, its CI
+    Scenario: the committed file writes each of its three requirements: the checks of the step, its gate, its CI
       When the committed target description is loaded
-      Then the accepted target description requires no check of the step, and declares a gate and a CI
+      Then the accepted target description declares a gate and a CI
+      And the accepted target description requires the checks of the step, in this order:
+        | name      | command                                        |
+        | compile   | node ${launcher}/change-check.mjs compile      |
+        | scenarios | node ${launcher}/change-check.mjs scenarios    |
+        | witness   | node ${launcher}/change-check.mjs witness      |
+
+    # expected because: the three checks keep the time budget measured at §451; Gate no longer defines replay lanes
+    Scenario: each check of the committed file retains its approved time limit
+      When the committed target description is loaded
+      Then each check the accepted target description requires is limited to 1920 seconds
+
+    Scenario Outline: a broken copy of a check of the committed file is refused: <case>
+      When the committed target description is loaded
+      And the target description field "requires.step.checks.0.<field>" is set to '<value>'
+      And the target description is parsed
+      Then the target description is refused with a reason holding "<reason>"
+
+      Examples:
+        | case                            | field        | value                                             | reason                                      |
+        | another program of the launcher | command      | ["node","${launcher}/src/step.ts","compile"]      | ${launcher} is only for                     |
+        | a check the program has not     | command      | ["node","${launcher}/change-check.mjs","mutants"] | ${launcher} is only for                     |
+        | a command that is one text      | command      | "node change-check.mjs"                           | requires.step.checks                        |
+        | no time                         | limitSeconds | 0                                                 | requires.step.checks                        |
+        | a name with a space             | name         | "the compile"                                     | requires.step.checks                        |
 
     Scenario: this repository requires its delivery App before any trial or delivery push
       When the committed target description is loaded

@@ -389,6 +389,13 @@
             "line": 2,
             "quote": "export const removed = true;",
             "reason": "The removed export had no reader."
+          },
+          {
+            "level": "proposal",
+            "file": "src/older.ts",
+            "line": 1,
+            "quote": "export const older = true;",
+            "reason": "An earlier pass removed it."
           }
         ],
         "not_checked": [],
@@ -416,6 +423,11 @@
                 "file": "src/gone.ts",
                 "line": 2,
                 "quote": "export const removed = true;"
+              },
+              {
+                "file": "src/older.ts",
+                "line": 1,
+                "quote": "export const older = true;"
               }
             ],
             "reason": "Listed."
@@ -565,9 +577,11 @@
       ],
       "outcome": "refused"
     },
-    "based": [
-      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;" },
-      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;" }
+    "committed": [
+      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;", "tree": "base" },
+      { "file": "src/older.ts", "line": 1, "quote": "export const older = true;", "tree": "origin" },
+      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;", "tree": "base" },
+      { "file": "src/older.ts", "line": 1, "quote": "export const older = true;", "tree": "origin" }
     ]
   },
   "bare": {

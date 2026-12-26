@@ -83,7 +83,7 @@ function prepare(deps: ReflectDependencies) {
     record.data.inputs['step.json'] !== sha256(stepText)
   )
     throw new Refusal('REFLECTION_RECORD_MISMATCH');
-  if (record.data.outcome !== 'refused') throw new Refusal('REFLECTION_STEP_PASSED');
+  if (record.data.outcome !== 'refused') throw new Refusal('REFLECTION_STEP_NOT_REFUSED');
   const stepFile = stepFileSchema().safeParse(parsed(stepText));
   if (!stepFile.success) throw new Refusal('REFLECTION_STEP_REFUSED');
   const session = stepFile.data.reflection;

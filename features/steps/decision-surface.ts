@@ -41,6 +41,8 @@ const CONFIGURATION = `${GATE}gate.json`;
 /** What starts cucumber-js from its library names no file: cucumber-js finds its profiles by itself, and the profiles load the paths of the steps and the source of each package. */
 const PROFILED = /\bloadConfiguration\b/;
 const PROFILES = 'cucumber.mjs';
+/** The change check receives its tree from this host adapter, not from an assertion of the builder. */
+const CHANGE_FACTS = 'packages/sandbox/src/tree-fingerprint.ts';
 const PACKAGES = 'package.json';
 /** A program that a workflow starts, in Python or in Node. */
 const RUNS = /\b(?:python3 -I|node(?: --import tsx)?) (?:judge\/|review-config\/)?([\w./-]+\.(?:py|ts|mjs))/g;
@@ -149,6 +151,14 @@ class Commit {
   /** Whether a file loads one that names the programs or their tables: it asks a question, or names its facts or its answer. */
   private asks = (file: string): boolean => this.loads(file).some((found) => this.readers.has(found));
 
+  /** The tree supplied to the change check is a fact of the decision, including its Git and input adapters. */
+  private factDependencies(file: string): string[] {
+    const found = new Set([file]);
+    for (const path of found) for (const loaded of this.loads(path)) found.add(loaded);
+    found.delete(file);
+    return [...found];
+  }
+
   /** Whether a program comes to a table by what it loads, from file to file. */
   private decides(program: string): boolean {
     const loaded = new Set([program]);
@@ -173,7 +183,12 @@ class Commit {
     // What a tool of the gate in Python reads says whether it may start: a gate that does not start gives no verdict.
     if (file.endsWith('.py')) return file.startsWith('tools/') ? [] : namedBy(file, text);
     const asks = this.asks(file);
-    const facts = this.readers.has(file) || file === PROFILES ? this.loads(file) : [];
+    const facts =
+      file === CHANGE_FACTS
+        ? this.factDependencies(file)
+        : this.readers.has(file) || file === PROFILES
+          ? this.loads(file)
+          : [];
     const asking = asks ? takenToAsk(file, text, (it) => this.readers.has(it)) : [];
     const started = MODULE.test(file) ? startedBy(file, text, asks || file.startsWith(GATE)) : [];
     return [...all(text, BELIEVES), ...facts, ...asking, ...started];

@@ -20,8 +20,8 @@ export interface RelayResponse {
   start(status: number, headers: Record<string, string>): Promise<void>;
   write(chunk: Uint8Array): Promise<void>;
 }
-export interface ResponseReceipt {
-  model: CodexModel;
+export interface ResponseReceipt<Model extends string = CodexModel> {
+  model: Model;
   request: number;
   terminal: 'completed' | 'incomplete' | 'failed' | 'interrupted';
   inputTokens: number | null;
@@ -72,7 +72,7 @@ const localTool = z.object({ type: z.enum(['function', 'custom']) });
 const toolsSchema = z.array(
   z.union([localTool, z.object({ type: z.literal('namespace'), tools: z.array(localTool) })]),
 );
-function admittedBody(bytes: Buffer, model: CodexModel) {
+function admittedBody(bytes: Buffer, model: string) {
   try {
     const body = z
       .object({
@@ -111,7 +111,7 @@ class TerminalObserver {
   private readonly parser = createParser({ onEvent: (message) => this.observe(message) });
   private terminal?: Omit<ResponseReceipt, 'request' | 'model'>;
 
-  constructor(private readonly model: CodexModel) {}
+  constructor(private readonly model: string) {}
   feed(chunk: Uint8Array) {
     this.parser.feed(this.decoder.decode(chunk, { stream: true }));
   }
@@ -148,7 +148,7 @@ class TerminalObserver {
 }
 
 /** One Step owns this capability and its AbortController. It never opens a listening socket. */
-export class ResponsesProxy {
+export class ResponsesProxy<Model extends string = CodexModel> {
   readonly token = randomBytes(32).toString('base64url');
   private readonly tokenHash = digest(this.token);
   private readonly stop = new AbortController();
@@ -158,10 +158,10 @@ export class ResponsesProxy {
   private tokens = 0;
   private busy = false;
   constructor(
-    private readonly model: CodexModel,
+    private readonly model: Model,
     private readonly budget: ProxyBudget,
     private readonly access: AccountAccess,
-    private readonly record: (event: ResponseReceipt) => void,
+    private readonly record: (event: ResponseReceipt<Model>) => void,
     private readonly upstream: typeof fetch = fetch,
   ) {
     for (const value of Object.values(budget))
@@ -176,7 +176,7 @@ export class ResponsesProxy {
       throw Error('RESPONSES_TOKEN');
     if (method !== 'POST' || path !== '/v1/responses') throw Error('RESPONSES_ROUTE');
   }
-  async relay(request: RelayRequest, downstream: RelayResponse): Promise<ResponseReceipt> {
+  async relay(request: RelayRequest, downstream: RelayResponse): Promise<ResponseReceipt<Model>> {
     this.authorize(request.method, request.path, request.token);
     if (
       this.busy ||
@@ -189,7 +189,7 @@ export class ResponsesProxy {
     const headers = select(new Headers(request.headers), requestHeaders);
     this.busy = true;
     this.bytes += request.body.length;
-    const receipt: ResponseReceipt = {
+    const receipt: ResponseReceipt<Model> = {
       model: this.model,
       request: ++this.requests,
       terminal: 'interrupted',

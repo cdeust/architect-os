@@ -1253,6 +1253,16 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery log holds no entry
 
+    Scenario: a pass that nobody judged stops before any push, even when the target allows any outcome
+      Given the delivery target requires the step outcome "any"
+      And the record of the step holds the checks "test unjudged"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "l'étape n'a pas l'issue exigée"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
     Scenario: a record that names no admission receipt stops before any push
       Given the record of the step names no admission receipt
       When I deliver "step" until "end"

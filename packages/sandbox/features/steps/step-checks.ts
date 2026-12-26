@@ -195,24 +195,42 @@ Given(
   },
 );
 
+async function startReal(r: Real, command: string, cwd: string, seconds: number, input?: string) {
+  const schedule = (fire: () => void, ms: number) => {
+    const limit = { fire, ms, cancelled: false };
+    r.runner.scheduled.push(limit);
+    return () => void (limit.cancelled = true);
+  };
+  const check =
+    input === undefined
+      ? sandboxCheck(r.runner, cwd, schedule)
+      : sandboxCheck(r.runner, cwd, schedule, input);
+  r.result = check(command.split(' '), seconds);
+  // A refusal is kept for the Then step: nothing is left unhandled meanwhile.
+  r.result.then(
+    (outcome) => (r.outcome = outcome),
+    (error: unknown) => (r.failure = error),
+  );
+  await turn();
+}
+
 When(
   'I start the real check {string} in {string} with the limit of {int} seconds',
-  async function (command: string, cwd: string, seconds: number) {
-    const r = real(this);
-    const check = sandboxCheck(r.runner, cwd, (fire, ms) => {
-      const limit = { fire, ms, cancelled: false };
-      r.runner.scheduled.push(limit);
-      return () => void (limit.cancelled = true);
-    });
-    r.result = check(command.split(' '), seconds);
-    // A refusal is kept for the Then step: nothing is left unhandled meanwhile.
-    r.result.then(
-      (outcome) => (r.outcome = outcome),
-      (error: unknown) => (r.failure = error),
-    );
-    await turn();
+  function (command: string, cwd: string, seconds: number) {
+    return startReal(real(this), command, cwd, seconds);
   },
 );
+
+When(
+  'I start the real check {string} in {string} with the input {string} and the limit of {int} seconds',
+  function (command: string, cwd: string, input: string, seconds: number) {
+    return startReal(real(this), command, cwd, seconds, input);
+  },
+);
+
+Then('the input of the fake sandbox holds {string}', function (input: string) {
+  assert.equal(String(real(this).runner.stdin.read() ?? ''), input);
+});
 
 When('the fake sandbox writes {string} on its stdout', async function (text: string) {
   real(this).runner.stdout.write(text);

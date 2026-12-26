@@ -5,10 +5,13 @@ import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { loadPlanForm } from '@architect-os/sandbox';
+import { loadPlanForm, subscriptionPlanningSession } from '@architect-os/sandbox';
 import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
 import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
+import { openaiSessions } from '../tools/define/dist/src/infrastructure/openai-sessions.js';
+import { providerSessions } from '../tools/define/dist/src/infrastructure/provider-sessions.js';
+import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/hosted-request.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
 import {
@@ -42,8 +45,15 @@ function groundingFor(stage, execution, env) {
 }
 
 // One Claude Code session per model request, as on a workstation (`plan-spec-cli.ts`), on the subscription of the job.
-function planningSessions(env, session, limitSeconds) {
+function planningSessions(env, session, limitSeconds, provider) {
   const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
+  if (provider === 'openai') {
+    if (env.CLAUDE_CODE_OAUTH_TOKEN) throw Error('SPEC_PROVIDER_CREDENTIAL_MISMATCH');
+    return providerSessions('subscription', {
+      openai: openaiSessions(subscriptionPlanningSession(root))(limitSeconds),
+    });
+  }
+  if (provider !== 'anthropic') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
   const subscription = takeSubscription(env);
   const PATH = executionPath();
   const worktree = planningWorktree(dirname(import.meta.dirname), session);
@@ -75,15 +85,20 @@ async function generate(env) {
   const { grounding, define_grounding_sha256 } = groundingFor(stage, execution_sha, env);
   const output = join(env.RUNNER_TEMP, 'reviewed-' + stage);
   mkdirSync(output, { mode: 0o700 });
-  const { settings, policy } = settingsForLauncher();
+  const expectedProvider = env.AOS_STAGE_PROVIDER ?? 'anthropic';
+  const { provider } = await readAcceptedIntent(
+    { step, execution_sha, accepted, provider: expectedProvider },
+    forge,
+  );
+  const { settings, policy } = settingsForLauncher(provider);
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
-  const model = planningSessions(env, session, settings.session_limit_seconds);
+  const model = planningSessions(env, session, settings.session_limit_seconds, provider);
   const input = {
     node: process.execPath,
     specRoot: resolve('.spec-producer'),
     session,
-    decision: { step, execution_sha, accepted, define_grounding_sha256, grounding },
+    decision: { step, execution_sha, accepted, define_grounding_sha256, grounding, provider },
     reader: forge,
     settings,
     model,

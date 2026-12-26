@@ -1,0 +1,201 @@
+//! What the host says of the change of a step before it pays for a review, decided for every combination of what was
+//! played.
+//!
+//! Each decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: what the change
+//! adds or edits has to be seen to pass, only what was seen to fail refuses the change, one that the starting commit
+//! already has refuses it only when it fails with it and passes without it, and what nobody saw is not established.
+//! `main` is proved to write `specs.table` and nothing else. `rattle/tables/change_check.tsv` is that output:
+//! packages/sandbox/src/change-check.ts reads each decision from there (docs/design/journal/451.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Holds,
+    /// It refuses nothing: the check says it, and the reviews and the gate judge.
+    Told,
+    Refuses,
+    /// Nobody saw it pass, nor fail: it is not established, and the change is neither accepted nor refused on it.
+    Unseen,
+}
+
+/// What a whole check says of the change.
+#[derive(Clone, Copy)]
+pub enum Outcome {
+    Accepted,
+    Refused,
+    /// No builder can repair it: a person has to look.
+    NotEstablished,
+}
+
+/// What the check knows of a scenario. A compilation of the change has the facts of a scenario that the change adds: it
+/// passes when the compiler ended well, and fails when the compiler named an error.
+#[derive(Clone, Copy)]
+pub struct Scenario {
+    /// It was played to its end with the change, and passed.
+    passes: bool,
+    /// What it needs is not in the sandbox of the check.
+    unplayable: bool,
+    /// The change adds it or edits it: among the feature files of the change, the starting commit has none of this title
+    /// with these steps of its own. One that only moved, or whose `Background` alone changed, is not added.
+    added: bool,
+    /// It was seen not to pass: it failed, skipped itself, has no step, was not loaded, or its runner ended by itself. For
+    /// one that the starting commit already has, this is said of its file played once more, alone.
+    fails: bool,
+    /// It was still running when the time ended, after more of it than all that was played before it.
+    hangs: bool,
+    /// Something outside the check ended its runner, here or on the starting commit.
+    killed: bool,
+    /// Its file alone on the starting commit, it passes.
+    passes_at_start: bool,
+}
+
+#[total]
+pub fn scenario(it: Scenario) -> Verdict
+    ensures { result ≡ specs.scenario it }
+{
+    if it.passes {
+        return Verdict::Holds;
+    }
+    if it.unplayable {
+        return Verdict::Told;
+    }
+    if it.added {
+        return if it.fails || it.hangs { Verdict::Refuses } else { Verdict::Unseen };
+    }
+    if it.fails && it.passes_at_start {
+        return Verdict::Refuses;
+    }
+    if it.killed { Verdict::Unseen } else { Verdict::Told }
+}
+
+/// What the verdicts of a check hold.
+#[derive(Clone, Copy)]
+pub struct Check {
+    /// One of them refuses the change.
+    one_refuses: bool,
+    /// One of them is not established.
+    one_is_unseen: bool,
+}
+
+#[total]
+pub fn check(it: Check) -> Outcome
+    ensures { result ≡ specs.check it }
+{
+    if it.one_refuses {
+        return Outcome::Refused;
+    }
+    if it.one_is_unseen { Outcome::NotEstablished } else { Outcome::Accepted }
+}
+
+#[total]
+fn scenario_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.scenario_name it }
+{
+    match it {
+        Verdict::Holds => "holds",
+        Verdict::Told => "told",
+        Verdict::Refuses => "refuses",
+        Verdict::Unseen => "not_established",
+    }
+}
+
+#[total]
+fn check_name(it: Outcome) -> &'static str
+    ensures { result.now ≡ specs.check_name it }
+{
+    match it {
+        Outcome::Accepted => "accepted",
+        Outcome::Refused => "refused",
+        Outcome::NotEstablished => "not_established",
+    }
+}
+
+struct ScenarioTable;
+
+impl Decision for ScenarioTable {
+    ghost name = { specs.scenario_section.name };
+    ghost title = { specs.scenario_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.scenario_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "scenario\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passes\tunplayable\tadded\tfails\thangs\tkilled\tpasses_at_start\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        scenario_name(scenario(Scenario {
+            passes: cells[0],
+            unplayable: cells[1],
+            added: cells[2],
+            fails: cells[3],
+            hangs: cells[4],
+            killed: cells[5],
+            passes_at_start: cells[6],
+        }))
+    }
+}
+
+struct CheckTable;
+
+impl Decision for CheckTable {
+    ghost name = { specs.check_section.name };
+    ghost title = { specs.check_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.check_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "check\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "one_refuses\tone_is_unseen\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        check_name(check(Check {
+            one_refuses: cells[0],
+            one_is_unseen: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<ScenarioTable>(&mut text);
+    push_table::<CheckTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

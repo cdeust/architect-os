@@ -117,6 +117,13 @@ export function stepRecordSchema() {
         .strictObject({
           role: z.enum(['scout', 'build', 'fresh', 'review']),
           provider: z.enum(['anthropic', 'openai']).optional(),
+          backend: z.literal('docker').optional(),
+          sessionId: z
+            .string()
+            .min(1)
+            .max(200)
+            .regex(/^[A-Za-z0-9_-]+$/)
+            .optional(),
           client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
           usage: z
             .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
@@ -159,12 +166,16 @@ export function stepRecordSchema() {
           if (session.provider !== 'openai')
             return (
               (session.costUsd !== null || !session.completed) &&
+              !session.backend &&
+              !session.sessionId &&
               !session.client &&
               !session.usage &&
               !session.responses
             );
           if (
-            session.role !== 'build' ||
+            (session.role !== 'build' && session.role !== 'review') ||
+            (session.role === 'build' && session.sessionId !== undefined) ||
+            (session.role === 'review' && session.completed && session.sessionId === undefined) ||
             !session.client ||
             !session.usage ||
             !session.responses ||
@@ -185,6 +196,9 @@ export function stepRecordSchema() {
       z.strictObject({
         name: z.string().regex(stepName()),
         passed: z.boolean(),
+        // Un programme du lanceur que la machine a arrêté avant qu'il ne juge le changement (`pass-end.ts`) : il n'a ni
+        // passé ni refusé. Absent d'un contrôle qui a dit quelque chose.
+        established: z.literal(false).optional(),
         stopped: z.boolean(),
         durationSeconds: seconds(),
       }),
@@ -273,7 +287,8 @@ export function stepRecordSchema() {
                 Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
         ),
     ),
-    outcome: z.enum(['passed', 'refused']),
+    // `not_established` : un contrôle n'a rien établi, donc la passe n'est ni acceptée ni refusée (journal, §452).
+    outcome: z.enum(['passed', 'refused', 'not_established']),
     // Les fichiers gardés sous `state/steps/<run>/<étape>/`, par leur empreinte : la réflexion ne lit que ceux-là.
     // Absent des enregistrements publiés avant la base d'erreurs.
     kept: z
@@ -292,6 +307,27 @@ export function stepRecordSchema() {
   });
   return record
     .refine(coherent)
+    .refine(
+      ({ sessions, launcher }) =>
+        !sessions.some((s) => s.backend === 'docker') ||
+        [
+          'docker/isolation.json',
+          'docker/app-server.py',
+          'docker/codex-guest.py',
+          'docker/install-kit.py',
+          'docker/delta.py',
+        ].every((file) => Object.hasOwn(launcher, file)),
+      { error: 'Docker backend requires frozen launcher assets', path: ['launcher'] },
+    )
+    .refine(
+      ({ sessions }) => {
+        const ids = sessions.flatMap((session) =>
+          session.sessionId === undefined ? [] : [session.sessionId],
+        );
+        return new Set(ids).size === ids.length;
+      },
+      { error: 'duplicate native review session', path: ['sessions'] },
+    )
     .refine(freshConsistent)
     .refine(
       (entry) =>
@@ -347,13 +383,13 @@ interface FreshRecord {
 interface Coherence {
   readonly claims?:
     { readonly valid: boolean; readonly given: readonly { readonly id: string }[] } | undefined;
-  readonly checks: readonly { readonly passed: boolean }[];
+  readonly checks: readonly { readonly passed: boolean; readonly established?: false | undefined }[];
   readonly reviews: readonly {
     readonly verdict: 'accept' | 'request_changes' | 'invalid';
     readonly criteria?: readonly { readonly id: string; readonly status: string }[] | undefined;
     readonly claims?: readonly { readonly id: string; readonly status: string }[] | undefined;
   }[];
-  readonly outcome: 'passed' | 'refused';
+  readonly outcome: 'passed' | 'refused' | 'not_established';
 }
 
 /** Les identifiants d'une liste de statuts, en une chaîne comparable ; une liste absente est vide. */
@@ -369,9 +405,12 @@ const idsOf = (statuses: readonly { id: string }[] | undefined): string =>
  *   tous les verdicts valides couvrent les mêmes critères : un statut retiré à la main se voit.
  * - Une étape qui passe n'a que des contrôles passés, des verdicts `accept`, des critères `met` et des revendications
  *   `verified`, et une revendication donnée n'y passe jamais sans revue.
+ * - Un contrôle qui n'a rien établi n'a pas passé. Une étape en a un si et seulement si elle est `not_established`, et
+ *   aucune revue n'y a jugé un changement que ce contrôle ne montre pas.
  */
 function coherent({ claims, checks, reviews, outcome }: Coherence): boolean {
   const given = claims?.given ?? [];
+  const unknown = checks.filter((check) => check.established === false);
   const judged = reviews.filter((review) => review.verdict !== 'invalid');
   return (
     (claims?.valid !== false || given.length === 0) &&
@@ -382,7 +421,10 @@ function coherent({ claims, checks, reviews, outcome }: Coherence): boolean {
     ) &&
     judged.every((review) => idsOf(review.claims) === idsOf(given)) &&
     new Set(judged.map((review) => idsOf(review.criteria))).size <= 1 &&
-    (outcome === 'refused' ||
+    unknown.length > 0 === (outcome === 'not_established') &&
+    unknown.every((check) => !check.passed) &&
+    (outcome !== 'not_established' || reviews.length === 0) &&
+    (outcome !== 'passed' ||
       (checks.every((check) => check.passed) &&
         (given.length === 0 || reviews.length > 0) &&
         reviews.every(
@@ -441,6 +483,8 @@ const zeroTokens = (): ModelTokens => ({ input: 0, cacheCreation: 0, cacheRead: 
 export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
   provider?: 'anthropic' | 'openai';
+  backend?: 'docker';
+  sessionId?: string;
   client?: { version: string; sha256: string };
   usage?: { inputTokens: number | null; outputTokens: number | null };
   responses?: readonly import('./responses-proxy.js').ResponseReceipt[];
@@ -477,7 +521,7 @@ export interface RecordParts {
   /** Le texte de chaque fichier du lanceur, par chemin relatif à `packages/sandbox`. */
   launcher: Readonly<Record<string, string>>;
   sessions: readonly RecordedSession[];
-  checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
+  checks: StepRecord['checks'];
   freshInputs?: StepRecord['freshInputs'];
   reviews: StepRecord['reviews'];
   outcome: StepRecord['outcome'];
@@ -508,9 +552,11 @@ export function buildRecord(parts: RecordParts): StepRecord {
     sessions: parts.sessions.map((session) => ({
       role: session.role,
       ...(session.provider ? { provider: session.provider } : {}),
+      ...(session.backend ? { backend: session.backend } : {}),
       ...(session.client
         ? {
             client: session.client,
+            ...(session.sessionId === undefined ? {} : { sessionId: session.sessionId }),
             usage: session.usage,
             responses: session.responses?.slice(),
           }
@@ -528,12 +574,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
         ? sessionTokens(session.tokensByModel)
         : {}),
     })),
-    checks: parts.checks.map(({ name, passed, stopped, durationSeconds }) => ({
-      name,
-      passed,
-      stopped,
-      durationSeconds,
-    })),
+    checks: parts.checks,
     ...(parts.freshInputs ? { freshInputs: parts.freshInputs } : {}),
     reviews: parts.reviews,
     outcome: parts.outcome,

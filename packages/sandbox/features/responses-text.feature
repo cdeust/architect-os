@@ -1,0 +1,22 @@
+Feature: The OpenAI host supplies one bounded tool-free answer for planning
+
+  Scenario: The OpenAI planning turn returns the native response identity and metered text
+    Then the OpenAI text turn accepts the completed Responses answer and records its actual usage
+
+  Scenario Outline: A text planning answer is refused when its native evidence is not complete
+    Then the OpenAI text turn refuses "<reply>" without a second request
+
+    Examples:
+      | reply             |
+      | wrong model       |
+      | missing id        |
+      | truncated stream  |
+      | failed            |
+      | incomplete        |
+      | refusal           |
+      | tool output       |
+      | no text           |
+      | blank text        |
+      | invalid usage     |
+      | budget exceeded   |
+      | rate limit        |

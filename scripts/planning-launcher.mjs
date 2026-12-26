@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from '../tools/plan/dist/src/infrastructure/admission.js';
-import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
+import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 
 // All roles reserve against one account (§366): the subscription of the hosted jobs (§420).
-const account = 'spec-ci';
+const accounts = { anthropic: 'spec-ci', openai: 'openai-subscription' };
 // No count of turns: 24 stopped a repair in the middle, and what was paid was lost. The producer bounds the drafts (one,
 // and two repairs) and the tries of each section and judge; `verdictCap` bounds the size of each review (journal 425).
 const quota = Number.MAX_SAFE_INTEGER;
@@ -19,15 +19,15 @@ const verdictCap = 60;
 // real sessions have lasted 3,302 and 4,465 (journal, §122 and §16).
 const sessionSeconds = 7200;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
-const role = (route) => ({ route, account, billing: 'subscription', quota });
+const role = (route) => ({ route, account: accounts[route.provider], billing: 'subscription', quota });
 
-export function settingsForLauncher() {
+export function settingsForLauncher(provider = 'anthropic') {
   const path = resolve('tools/deliver/targets/architect-os.json');
   const worktree = tmpdir();
   const { policy, gated, checks } = readPlanningTarget(path, worktree);
   if (checks.undeclared.length || (!gated && !checks.declared.length) || policy.proof.skills !== 'none')
     throw Error('SPEC_TARGET_UNSUPPORTED');
-  const { planning, execution } = loadModelPreset();
+  const { planning, execution } = loadHostedModelPreset(provider);
   const step = parseStepPolicy({
     build: { ...execution.build, limitSeconds: sessionSeconds },
     reviews: [{ name: 'acceptance', ...execution.review, limitSeconds: sessionSeconds }],

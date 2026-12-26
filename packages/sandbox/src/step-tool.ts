@@ -31,14 +31,16 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import { buildSbxStep } from './sbx-step.js';
+import { buildSbxStep, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
+import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import { provedIn } from './proved-decisions.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
-  baseLines,
   claimsRefusal,
+  committedLines,
   criteriaRefusal,
   findingLevels,
   findingsReplays,
@@ -88,7 +90,16 @@ import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
-import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
+import {
+  changeCheck,
+  DEFAULT_SESSION_PROVIDER,
+  parseStepFile,
+  readsChange,
+  type StepFile,
+} from './step-file.js';
+import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
+import { checkOutcome, exitOf, passOutcome, type PassOutcome } from './pass-end.js';
+import { stepOrigin } from './step-origin.js';
 import {
   observedTokens,
   buildRecord,
@@ -98,7 +109,13 @@ import {
   type RecordedSession,
   type RecordParts,
 } from './step-record.js';
-import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
+import {
+  admitPass,
+  commitPass,
+  PassRefusal,
+  refuseNamedCredential,
+  type PassRepository,
+} from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -120,26 +137,34 @@ import {
   type AdmittedTarget,
   type StepAdmissionSubject,
 } from './step-admission.js';
-import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
+import {
+  fingerprintTree,
+  readChange,
+  writeTreeFingerprint,
+  type TreeChange,
+  type TreeFingerprint,
+} from './tree-fingerprint.js';
 import { quoted } from './quoted.js';
 import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
 import type { KeptVerdict } from './review-report.js';
 import { reportedRecord, reportInputs, type ReportReaders } from './step-report.js';
 import { committedSourceReader } from './committed-source.js';
-import type { CitedLine } from './cited-trees.js';
+import { noTree, type CommittedLine, type SourceReader } from './cited-trees.js';
 import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
 /**
  * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
- * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu.
+ * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu. `change` est
+ * le changement de la passe, que l'hôte donne au programme du lanceur qui le juge (`readsChange`) et à aucun autre.
  */
 export type StepCheck = (
   command: readonly string[],
   limitSeconds: number,
   inputs?: string,
+  change?: TreeChange,
 ) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
@@ -172,6 +197,8 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
+  readonly reviewNative?: (request: SbxReviewRequest) => Promise<SbxReviewOutcome>;
+  readonly reviewNativeReady?: (config: SbxReviewRequest['config']) => Promise<boolean>;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
   readonly now: () => number;
@@ -184,6 +211,8 @@ export interface StepDependencies {
    * `writeObjects: true` écrit les objets dans le magasin du dépôt pour le commit de la passe.
    */
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
+  /** Ce que le worktree change au commit `start`, lu par l'hôte ; lève un message fixe si git échoue. */
+  readonly change: (start: string) => TreeChange;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
   /** Le texte du formulaire du Plan et ce que la cible admise demande à la livraison, pour le rapport (journal, §287). */
@@ -236,13 +265,22 @@ function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & {
 
 /** Règle de routes commune au pré-vol, à l’admission et à l’entrée Step. */
 export function requireStepReviewProvider(step: StepFile): void {
-  if (
-    (step.build.provider ?? DEFAULT_SESSION_PROVIDER) === 'anthropic' &&
-    step.reviews.some(
-      (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
-    )
-  )
-    throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+  const decide = provedIn('planning_route');
+  const builder = step.build.provider ?? DEFAULT_SESSION_PROVIDER;
+  for (const reviewer of step.reviews) {
+    const provider = reviewer.provider ?? DEFAULT_SESSION_PROVIDER;
+    const result = decide('step_review', {
+      correctness:
+        reviewer.name === 'correctness' ||
+        reviewer.name === 'justesse' ||
+        reviewer.dimension === 'correctness',
+      sameProvider: builder === provider,
+      openaiReviewer: provider === 'openai',
+      sameModel: step.build.model === reviewer.model,
+    });
+    if (result === 'cross_provider_required') throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+    if (result !== 'review_admitted') throw new Refusal('STEP_REVIEW_INDEPENDENCE');
+  }
 }
 
 /**
@@ -372,9 +410,10 @@ async function play(
 }
 
 /**
- * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis le bloc des contrôles
- * joués, puis, pour une étape, la politique de revue du dépôt lue à sa destination. Une étape et le rejeu d'un spécimen
- * le composent par cette seule fonction ; un spécimen a son propre dépôt, sans destination, et ne donne pas de politique.
+ * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis, pour une étape, le
+ * changement lu par l'hôte, puis le bloc des contrôles joués, puis, pour une étape, la politique de revue du dépôt lue à
+ * sa destination. Une étape et le rejeu d'un spécimen le composent par cette seule fonction ; un spécimen a son propre
+ * dépôt, sans passe ni destination, et ne donne ni changement ni politique.
  */
 export function reviewBrief(
   brief: string,
@@ -384,10 +423,12 @@ export function reviewBrief(
   fresh?: Parameters<typeof renderFreshOutcomes>[0],
   errors?: string,
   policy?: ReviewPolicy,
+  change?: ReviewedChange,
 ): string {
   return withBlocks(brief, [
     errors,
     acceptance ? renderAcceptance(acceptance) : undefined,
+    change === undefined ? undefined : renderChange(change),
     claims && claims.length > 0 ? renderClaims(claims) : undefined,
     played.length > 0 ? renderChecks(played, outputBound()) : undefined,
     fresh === undefined ? undefined : renderFreshOutcomes(fresh),
@@ -400,6 +441,11 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+/** Ce qu'un contrôle a dit du changement, tel que l'enregistrement et le résumé le gardent. */
+function saidBy(outcome: PassOutcome): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
+  return { passed: outcome === 'passed', ...(outcome === 'not_established' ? { established: false } : {}) };
+}
+
 /**
  * Un contrôle : joué, sa durée mesurée en secondes entières, son résultat gardé par le port (`check` pour un contrôle
  * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `inputs` est le dossier que le profil `checker`
@@ -411,8 +457,9 @@ async function playCheck(
   config: CheckConfig,
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   inputs?: string,
+  change?: TreeChange,
 ): Promise<CheckReport> {
-  const report = await runCheck(deps.check, deps.now, config, inputs);
+  const report = await runCheck(deps.check, deps.now, config, inputs, change);
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -433,9 +480,10 @@ export async function runCheck(
   now: () => number,
   config: CheckConfig,
   inputs?: string,
+  change?: TreeChange,
 ): Promise<CheckReport> {
   const before = now();
-  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds, inputs);
+  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds, inputs, change);
   const durationSeconds = Math.round((now() - before) / 1000);
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
@@ -447,22 +495,68 @@ type ScoutConfig = StepFile['scouts'][number];
 interface ReviewOutcome extends PlayedSession {
   config: ReviewConfig;
   verdict: Awaited<ReturnType<typeof verdictOf>>;
+  native?: SbxReviewOutcome;
 }
 
 /**
  * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
- * worktree et celle du commit de départ de la passe, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un
- * scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
+ * worktree et celle des commits de départ de la passe et de l'étape, le nombre de rejeux qu'une revue peut demander, et le
+ * rejeu d'un scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
  */
 interface VerdictContext {
   readonly acceptance: readonly string[];
   readonly claims: readonly string[];
-  readonly read: (path: string) => string | undefined;
-  readonly base: (path: string) => string | undefined;
+  readonly read: SourceReader;
+  readonly base: SourceReader;
+  readonly origin: SourceReader;
   readonly locate: (path: string) => string | undefined;
   readonly cap: number;
   readonly replay:
     ((target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }>) | undefined;
+}
+
+/** A native read-only review retains observed identity and usage; the same host verdict verifier judges its answer. */
+async function playOpenAIReview(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  config: Extract<ReviewConfig, { provider: 'openai' }>,
+  brief: string,
+  launcher: Readonly<Record<string, string>>,
+): Promise<SbxReviewOutcome> {
+  if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
+  const definition = parseTool(JSON.parse(launcher['review.json']!));
+  const stream = join(outputs.streams, `review.${config.name}.stream.jsonl`);
+  deps.writeFile(stream, '');
+  const result = await deps.reviewNative({
+    config,
+    systemPrompt: launcher[definition.launcherPromptFile]!,
+    worktree: deps.root(),
+    brief,
+    maxBytes: definition.authProxy.policy.maxBodyBytes,
+    reviewSchema: verdictJsonSchema(),
+    onOutput: (chunk) => deps.appendFile(stream, chunk),
+  });
+  if (
+    result.provider !== 'openai' ||
+    result.receipts.some(
+      (receipt, index) => receipt.model !== config.model || receipt.request !== index + 1,
+    ) ||
+    (result.measure.completed &&
+      (!result.sessionId ||
+        !/^[A-Za-z0-9_-]{1,200}$/.test(result.sessionId) ||
+        result.receipts.length === 0 ||
+        result.receipts.some((receipt) => receipt.terminal !== 'completed')))
+  )
+    throw Error('STEP_REVIEW_PROVIDER_EVIDENCE');
+  const { report: _report, structuredOutput: _structured, ...metrics } = result.measure;
+  retain(
+    deps,
+    outputs,
+    'review.measure',
+    config.name,
+    json({ ...metrics, costUsd: sessionCost(metrics), exitCode: result.exitCode, stopped: result.stopped }),
+  );
+  return result;
 }
 
 /**
@@ -476,18 +570,23 @@ async function review(
   common: string,
   rubric: Rubric | undefined,
   context: VerdictContext,
+  launcher: Readonly<Record<string, string>>,
 ): Promise<ReviewOutcome> {
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
-  const session = await play(
-    deps,
-    outputs,
-    { role: 'review', name: config.name },
-    'review.json',
-    config,
-    ['--json-schema', verdictJsonSchema()],
-    brief,
-  );
+  const native =
+    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
+  const session =
+    native ??
+    (await play(
+      deps,
+      outputs,
+      { role: 'review', name: config.name },
+      'review.json',
+      config,
+      ['--json-schema', verdictJsonSchema()],
+      brief,
+    ));
   const recordedReplays: {
     finding: number;
     command: readonly string[];
@@ -512,7 +611,7 @@ async function review(
     : invalid('la session n’a pas abouti');
   if (recordedReplays.length > 0) retain(deps, outputs, 'review.replay', config.name, json(recordedReplays));
   retain(deps, outputs, 'review.verdict', config.name, json(verdict.file));
-  return { config, verdict, ...session };
+  return { config, verdict, ...session, ...(native && { native }) };
 }
 
 /**
@@ -756,8 +855,8 @@ async function verdictOf(
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
-  /** The lines it cites that the host found only at the commit the build started from (`baseLines`); none if refused. */
-  base?: CitedLine[];
+  /** The lines it cites that the host found only at a commit (`committedLines`); none if refused. */
+  committed?: CommittedLine[];
 }> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
@@ -767,7 +866,7 @@ async function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape ou les écarts déclarés, ou qui cite une preuve absente, est invalide.
-  const trees = { built: context.read, base: context.base };
+  const trees = { built: context.read, base: context.base, origin: context.origin };
   const refused =
     criteriaRefusal(verdict, context.acceptance, trees) ?? claimsRefusal(verdict, context.claims, trees);
   if (refused !== undefined) return invalid(refused);
@@ -789,7 +888,7 @@ async function verdictOf(
       findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
     ) as Record<FindingLevel, number>,
     scenarios: planned.replays.length,
-    base: baseLines(verdict, trees),
+    committed: committedLines(verdict, trees),
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -928,8 +1027,17 @@ export function launcherFiles(
       files.set(file, readLauncher(file));
     }
   }
-  if (step.build.provider === 'openai') {
-    for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
+  if (step.build.provider === 'openai' || step.reviews.some((reviewer) => reviewer.provider === 'openai')) {
+    for (const asset of [
+      'sbx/isolation.json',
+      'sbx/codex-guest.py',
+      'docker/isolation.json',
+      'docker/app-server.py',
+      'docker/codex-guest.py',
+      'docker/install-kit.py',
+      'docker/delta.py',
+    ])
+      files.set(asset, readLauncher(asset));
   }
   // La grille de chaque dimension que les revues nomment (O.3d).
   for (const { dimension } of step.reviews) {
@@ -940,6 +1048,10 @@ export function launcherFiles(
   // Les contrôles, les rejeux et les entrées inventées tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
   if (step.checks.length > 0 || step.replay !== undefined || fresh) files.set(checker, readLauncher(checker));
+  // Le programme qui juge le changement est celui du lanceur, avec l'environnement fermé qu'il donne à git.
+  if (step.checks.some(({ command }) => readsChange(command)))
+    for (const file of [changeCheck(), 'src/change-check.ts', 'git-closed.json'])
+      files.set(file, readLauncher(file));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
 }
 
@@ -1017,10 +1129,18 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
   );
 }
 
-/** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
+/**
+ * Une étape ; son code de sortie : celui de son issue (`exitOf` : 0, 1 quand elle est refusée, 75 quand un contrôle n'a
+ * rien établi), ou 2 (refus avant la passe, échec de l'outil).
+ */
 export async function runStep(deps: StepDependencies): Promise<number> {
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
+    if (
+      step.reviews.some((config) => config.provider === 'openai') &&
+      (!deps.reviewNative || !deps.reviewNativeReady)
+    )
+      throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
     const worktree = deps.root();
     // `resolve` : le dossier `/x/demo/.` est le dossier `demo`.
@@ -1051,6 +1171,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
       throw new Refusal(kind ? 'STEP_ADMISSION_SPECIMEN_KIND' : 'STEP_ADMISSION_REQUIRED');
     }
+    // The native review account must be locally present before paying for any session.
+    for (const config of step.reviews) {
+      if (config.provider !== 'openai') continue;
+      const accountReady = await deps.reviewNativeReady!(config);
+      if (provedIn('planning_route')('admission', { selected: true, accountReady }) !== 'admitted')
+        throw new Refusal('STEP_REVIEW_ACCOUNT_UNAVAILABLE');
+    }
     // Après l'admission, qui lie la cible, et avant toute session : la barre des revues ne vient jamais d'un arbre que
     // la construction a écrit.
     const policy = readPolicy(deps, step);
@@ -1059,6 +1186,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const reporting = reportInputs(deps);
     if (typeof reporting === 'string') throw new Refusal(reporting);
     const startingTree = readStartingTree(deps, tree.commit);
+    // Le commit d'où est partie la première passe : lu avant toute session, lui aussi.
+    const origin = stepOrigin(tree.commit, step.pass, startingTree);
+    if (origin === undefined) throw new Refusal('STEP_ORIGIN_UNREADABLE');
+    // Listé lui aussi avant toute session : une ligne retirée par une passe d'avant n'est plus que là.
+    const originTree = origin === tree.commit ? noTree : readStartingTree(deps, origin);
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1127,17 +1259,23 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Les contrôles, l'un après l'autre ; le premier qui ne passe pas met fin à la phase.
     const played: CheckReport[] = [];
     // Until publication, take observations in a throwaway object store.
-    const checkedTree = built && step.acceptanceChecks ? deps.fingerprint().tree : undefined;
+    // Le changement que les contrôles jugent et que les revues reçoivent, depuis la première passe : ce qu'une passe
+    // refusée a laissé est livré avec celle-ci. La passe ne commite que cet arbre-là.
+    const change = built ? deps.change(origin) : undefined;
+    // Un contrôle et une revue reçoivent ces chemins.
+    for (const { path } of change?.files ?? []) refuseNamedCredential(path);
+    const checkedTree = step.acceptanceChecks ? change?.tree : undefined;
+    // Aucun contrôle n'est joué sans changement.
+    const outcomeOf = (report: CheckReport) => checkOutcome(report, change!.tree);
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config);
-        if (checkedTree !== undefined && deps.fingerprint().tree !== checkedTree)
-          throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+        const report = await playCheck(deps, outputs, config, 'check', undefined, change);
+        if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
-        if (!passed(report)) break;
+        if (outcomeOf(report) !== 'passed') break;
       }
     }
-    const checked = played.every(passed);
+    const checked = played.every((report) => outcomeOf(report) === 'passed');
     const freshConfig = step.freshInputs?.enabled === true ? step.freshInputs : undefined;
     const fresh =
       built && checked && freshConfig !== undefined
@@ -1162,6 +1300,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
+      change && { ...change, pass: step.pass?.number, checked: step.checks.length > 0 },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
@@ -1170,6 +1309,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       read: deps.readSource,
       // Le commit que l'empreinte de départ a pris, que l'admission lie : jamais un `HEAD` relu après les sessions.
       base: startingTree,
+      origin: originTree,
       locate: deps.locateSource,
       // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
       cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
@@ -1177,7 +1317,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     };
     const outcomes = verified
       ? await playBounded(step.reviews, step.parallel, (config) =>
-          review(deps, outputs, config, forReviews, rubrics.get(config.name), context),
+          review(deps, outputs, config, forReviews, rubrics.get(config.name), context, launcher),
         )
       : [];
     const checks = Object.fromEntries(
@@ -1187,7 +1327,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           exitCode: report.exitCode,
           stopped: report.stopped,
           durationSeconds: report.durationSeconds,
-          passed: passed(report),
+          ...saidBy(outcomeOf(report)),
         },
       ]),
     );
@@ -1241,6 +1381,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           provider: build.provider,
           ...(build.provider === 'openai'
             ? {
+                ...(build.backend ? { backend: build.backend } : {}),
                 client: build.client,
                 usage: {
                   inputTokens: observedTokens(build.receipts, 'inputTokens'),
@@ -1251,11 +1392,24 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             : {}),
         },
         ...(fresh?.session === undefined ? [] : [recorded('fresh', fresh.config, fresh.session)]),
-        ...outcomes.map((review) => recorded('review', review.config, review, review.config.name)),
+        ...outcomes.map((review) => ({
+          ...recorded('review', review.config, review, review.config.name),
+          ...(review.native && {
+            provider: review.native.provider,
+            ...(review.native.backend ? { backend: review.native.backend } : {}),
+            client: review.native.client,
+            ...(review.native.sessionId === undefined ? {} : { sessionId: review.native.sessionId }),
+            usage: {
+              inputTokens: observedTokens(review.native.receipts, 'inputTokens'),
+              outputTokens: observedTokens(review.native.receipts, 'outputTokens'),
+            },
+            responses: review.native.receipts,
+          }),
+        })),
       ],
       checks: played.map((report) => ({
         name: report.name,
-        passed: passed(report),
+        ...saidBy(outcomeOf(report)),
         stopped: report.stopped,
         durationSeconds: report.durationSeconds,
       })),
@@ -1283,8 +1437,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
         ...reviewStatuses(verdict),
       })),
-      outcome:
-        verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      outcome: passOutcome(
+        played.map(outcomeOf),
+        !verified || unreviewed || outcomes.some(({ verdict }) => verdict.blocks),
+      ),
       kept: {
         run: deps.run(name),
         files: {
@@ -1315,9 +1471,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
-      based: outcomes
-        .map(({ verdict }) => verdict.base)
-        .filter((base) => base !== undefined)
+      committed: outcomes
+        .map(({ verdict }) => verdict.committed)
+        .filter((lines) => lines !== undefined)
         .flat(),
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
@@ -1325,7 +1481,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const published = { ...inputs, 'record.json': recordText, [REPORT_DOCUMENT]: reportText };
     // Save the witnessed tree for comparison with the final Git object. Reviews
     // and fresh-input sessions cannot substitute a different candidate either.
-    if (checkedTree !== undefined && deps.fingerprint(true).tree !== checkedTree)
+    if (change !== undefined && deps.fingerprint(true).tree !== change.tree)
       throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
@@ -1334,7 +1490,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
-      checkedTree,
+      checkedTree: change?.tree,
       published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
@@ -1344,7 +1500,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
         const keepProof =
           checkedTree !== undefined ||
-          record.outcome === 'refused' ||
+          record.outcome !== 'passed' ||
           record.reviews.some(({ criteria }) => criteria !== undefined);
         if (!keepProof) return;
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
@@ -1393,9 +1549,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
     };
     if (unreviewed) deps.stderr.write('architect-os step: STEP_CLAIMS_UNREVIEWED\n');
+    if (record.outcome === 'not_established')
+      deps.stderr.write(
+        `architect-os step: the check ${played.at(-1)!.name} ended before it could judge the change: the pass is neither accepted nor refused, and no review read it.\n`,
+      );
     // Des nombres, des noms de l'hôte et des codes : aucun texte d'un modèle n'est dans cette ligne (journal §285).
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
-    return record.outcome === 'passed' ? 0 : 1;
+    return exitOf(record.outcome);
   } catch (error) {
     if (
       error instanceof Refusal ||
@@ -1443,7 +1603,7 @@ export function codeToolSession(
 }
 
 /**
- * Un contrôle réel, sur un `SandboxRunner` : le profil `checker` dans `cwd`, l'entrée fermée aussitôt, les deux sorties
+ * Un contrôle réel, sur un `SandboxRunner` : le profil `checker` dans `cwd`, l'entrée close après `input`, les deux sorties
  * mêlées dans l'ordre d'arrivée et gardées par leur fin (`outputTail`) ; rendu quand le processus a fini et que ses
  * sorties sont closes. La limite borne les deux : elle arrête le groupe et ferme les sorties, qu'un descendant sorti du
  * groupe (sa propre session) tiendrait ouvertes après la fin du processus. Le minuteur est annulé quand tout a fini
@@ -1453,10 +1613,11 @@ export function sandboxCheck(
   runner: SandboxRunner,
   cwd: string,
   schedule: (fire: () => void, ms: number) => () => void = timer,
+  input = '',
 ): StepCheck {
   return async (command, limitSeconds) => {
     const sandbox = await runner.start({ profile: 'checker', cwd, command });
-    sandbox.stdin.end();
+    sandbox.stdin.end(input);
     const tail = outputTail(outputBound());
     sandbox.stdout.on('data', tail.push);
     sandbox.stderr.on('data', tail.push);
@@ -1586,11 +1747,31 @@ export function rootOf(cwd: string): string {
 }
 
 /**
- * Les variables du lanceur pour un contrôle : `inputs` quand il lit la pose des entrées inventées, aucune sinon (le
- * profil `checker` lit alors le worktree par `${inputs}`).
+ * Les variables du lanceur pour un contrôle : `inputs` quand il lit la pose des entrées inventées (sans elle, le profil
+ * `checker` lit le worktree par `${inputs}`), `launcher`, le dossier figé à l'admission, quand il joue un de ses programmes.
  */
-export function checkVariables(inputs: string | undefined): Record<string, string> {
-  return inputs === undefined ? {} : { inputs };
+export function checkVariables(inputs: string | undefined, launcher?: string): Record<string, string> {
+  return { ...(inputs === undefined ? {} : { inputs }), ...(launcher === undefined ? {} : { launcher }) };
+}
+
+/**
+ * Ce que l'hôte écrit sur l'entrée d'un contrôle commencé à `now` : le changement et ce qu'il lui accorde, pour le
+ * programme du lanceur qui le juge ; rien pour tout autre.
+ */
+export function checkInput(
+  command: readonly string[],
+  limitSeconds: number,
+  change: TreeChange | undefined,
+  now: number,
+): string {
+  if (change === undefined || !readsChange(command)) return '';
+  const facts: ChangeFacts = {
+    ...change,
+    deadline: now + limitSeconds * 1000,
+    modules: resolve(PKG, '..', '..', 'node_modules'),
+    outputBytes: outputBound(),
+  };
+  return JSON.stringify(facts);
 }
 
 /** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
@@ -1639,15 +1820,21 @@ export function stepDependencies(
           ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
           : new ClaudeBuilder(launch).build(request),
     },
-    check: (command, limitSeconds, inputs) =>
-      sandboxCheck(new SrtSandboxRunner(srtOptions(proc, checkVariables(inputs), admittedRoot())), cwd)(
-        command,
-        limitSeconds,
-      ),
+    reviewNativeReady: (config) =>
+      sbxReviewReady(config, admittedRoot(), proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
+    reviewNative: (request) =>
+      reviewSbxStep(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
+    check: (command, limitSeconds, inputs, change) => {
+      const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
+      const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));
+      const input = checkInput(command, limitSeconds, change, Date.now());
+      return sandboxCheck(runner, cwd, undefined, input)(command, limitSeconds);
+    },
     now: () => Date.now(),
     date: () => new Date(),
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
+    change: (start) => readChange(root(), start),
     readLauncher,
     planForm: () => readPlanFormText(),
     deliveryDemands: () => {

@@ -399,16 +399,27 @@ Given('the delivery target requires the checks {string} of the step', function (
 
 Given('the record of the step holds the checks {string}', function (checks: string) {
   const { repository, commit, parent } = scene(this);
-  // `name passed` or `name failed`; a record with a failed check is the record of a refused pass.
+  // `name passed`, `name failed` or `name unjudged`; a record with a failed check is the record of a refused pass, and one
+  // with a check that could not judge the change is the record of a pass that is neither accepted nor refused.
   const recorded = checks.split(', ').map((check) => {
     const [name, state] = check.split(' ');
-    assert.ok(state === 'passed' || state === 'failed', check);
-    return { name: name as string, passed: state === 'passed', stopped: false, durationSeconds: 1 };
+    assert.ok(state === 'passed' || state === 'failed' || state === 'unjudged', check);
+    const unjudged = state === 'unjudged' && { established: false };
+    return {
+      name: name as string,
+      passed: state === 'passed',
+      ...unjudged,
+      stopped: false,
+      durationSeconds: 1,
+    };
   });
-  const outcome = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  const judged = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  const unjudged = recorded.some((check) => 'established' in check);
+  // No review reads a change that a check could not judge.
+  const ended = unjudged ? { outcome: 'not_established', reviews: [] } : { outcome: judged };
   repository.files.set(
     `${commit} ${RECORD}`,
-    Buffer.from(JSON.stringify({ ...recordFor(parent), checks: recorded, outcome })),
+    Buffer.from(JSON.stringify({ ...recordFor(parent), checks: recorded, ...ended })),
   );
 });
 

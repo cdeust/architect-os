@@ -1,5 +1,6 @@
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
 
 const repository = 'cdeust/architect-os';
@@ -7,11 +8,20 @@ const api = 'https://api.github.com/repos/' + repository;
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
+const unavailable = 'SPEC_PROVIDER_RUNNER_UNAVAILABLE';
 
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
+  // A new provider must be admitted on an actual trusted runner before reserving the only generation.
+  // Do not spend the reservation or invoke the existing Claude jobs merely because another route was requested.
+  const configured = (env.AOS_STAGE_PROVIDER ?? 'anthropic') === 'anthropic';
+  if (
+    provedIn('planning_route')('selection', { configured, billingMatches: true, routeMatches: true }) !==
+    'selected'
+  )
+    throw Error(unavailable);
   if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
   if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
     throw Error(stale);
@@ -109,7 +119,7 @@ if (import.meta.main) {
     appendFileSync(process.env.GITHUB_OUTPUT, 'stage_attempt=' + attempt + '\n');
   } catch (error) {
     const code = error?.message;
-    console.error(code === occupied || code === stale ? code : invalid);
+    console.error(code === occupied || code === stale || code === unavailable ? code : invalid);
     process.exitCode = 1;
   }
 }

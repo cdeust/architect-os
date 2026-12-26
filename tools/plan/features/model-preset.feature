@@ -1,4 +1,4 @@
-Feature: Configurable Anthropic default model preset
+Feature: Configurable model preset with an unchanged Anthropic default
 
   Scenario: the committed model preset routes Fable 5.2, Sonnet/Haiku, and Opus 5.5
     When I load the default model preset
@@ -9,6 +9,12 @@ Feature: Configurable Anthropic default model preset
     When I load the model preset from the override path
     Then the loaded model preset matches the custom override
     And the Anthropic preset accepts the full supported effort range
+
+  Scenario: The host may configure OpenAI for independent planning roles
+    Then a custom preset can select three independently named OpenAI planning models without changing execution
+
+  Scenario: An alternative preset explicitly selects independent Codex Step models
+    Then the host accepts OpenAI execution roles with their pinned models and effort
 
   Scenario Outline: malformed or missing model presets are rejected
     Given a broken model preset "<defect>"
@@ -38,3 +44,14 @@ Feature: Configurable Anthropic default model preset
     Given a broken model preset "invalid utf8"
     When I attempt to load that model preset
     Then the model loader refuses to repair the invalid UTF-8
+
+  Scenario Outline: A hosted route cannot fall back to the default provider
+    Then the hosted preset enforces exclusive provider case "<case>"
+
+    Examples:
+      | case |
+      | legacy |
+      | dedicated |
+      | missing |
+      | wrong provider |
+      | unavailable |

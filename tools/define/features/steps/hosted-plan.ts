@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
 import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
-import { withStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
+import { withHostedStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
 import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
 
@@ -39,7 +39,7 @@ function mergedIntent() {
 }
 
 Then<PlanningWorld>('the hosted entry binds the Define packet before reading the intent', async function () {
-  await withStartupFixture(this, async (p, directory, _run, model) => {
+  await withHostedStartupFixture(this, async (p, directory, _run, model) => {
     const { decision, reader } = mergedIntent();
     const reserved = reservedGrounding(decision.execution_sha);
     const { grounding, define_grounding_sha256 } = reserved;
@@ -83,9 +83,9 @@ Then<PlanningWorld>('the hosted entry binds the Define packet before reading the
 Then<PlanningWorld>(
   'hosted Plan starts with a new run and no interactive or Define stage',
   async function () {
-    await withStartupFixture(this, async (p, directory, _run, model) => {
+    await withHostedStartupFixture(this, async (p, directory, _run, model) => {
       const { feature, intent, accepted, decision, reader } = mergedIntent();
-      const { define, receipt, binding } = passedProducer(p.config, '');
+      const { define, receipt, binding } = passedProducer(p.config, '', undefined, 'anthropic');
       p.config.drafter.route.model = receipt.define_review.drafter.model;
       p.config.reviewer.route.model = receipt.define_review.reviewer.model;
       p.config.prd_context = 'feature';
@@ -152,9 +152,21 @@ Then<PlanningWorld>(
   },
 );
 
-function exchange(change: string) {
+function exchange(change: string, hostedProvider?: 'anthropic') {
   const { host, files, config } = fixture();
-  const { define, receipt, binding } = passedProducer(config, '');
+  if (hostedProvider) {
+    config.drafter = {
+      ...config.drafter,
+      account: hostedProvider,
+      route: { ...config.drafter.route, provider: hostedProvider },
+    };
+    config.reviewer = {
+      ...config.reviewer,
+      account: hostedProvider,
+      route: { ...config.reviewer.route, provider: hostedProvider },
+    };
+  }
+  const { define, receipt, binding } = passedProducer(config, '', undefined, hostedProvider);
   const sourceRun = binding.run_id;
   const run_id = change === 'source run reused' ? sourceRun : 'run_plan_transport';
   const accepted = { source_sha256: sha('approved'), feature_sha256: sha(config.feature_description) };
@@ -315,9 +327,9 @@ function exchange(change: string) {
 Then<PlanningWorld>(
   'hosted Plan reconnects after losing only its final projection without another model turn',
   async function () {
-    await withStartupFixture(this, async (p, directory) => {
+    await withHostedStartupFixture(this, async (p, directory) => {
       const { decision, reader } = mergedIntent();
-      const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('');
+      const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('', 'anthropic');
       const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
       config.bundle_sha256 = p.config.bundle_sha256;
       delete config.intent_source;

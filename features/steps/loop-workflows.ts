@@ -162,6 +162,7 @@ function assertStage(text: string, entry: string): void {
         DEFINE_GROUNDING_SHA256: '${{ steps.ground.outputs.digest }}',
         INTENT_FEATURE_SHA256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
         STEP: '${{ steps.decision.outputs.step_name }}',
+        AOS_STAGE_PROVIDER: '${{ steps.decision.outputs.provider }}',
       },
       run: './aos -- node --import tsx scripts/spec-attempt.mjs',
     },
@@ -173,6 +174,7 @@ function assertStage(text: string, entry: string): void {
     base_sha: '${{ steps.decision.outputs.base_sha }}',
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
+    provider: '${{ steps.decision.outputs.provider }}',
     stage_attempt: '${{ steps.reserve.outputs.stage_attempt }}',
     define_grounding: '${{ steps.ground.outputs.packet }}',
     define_grounding_sha256: '${{ steps.ground.outputs.digest }}',
@@ -225,7 +227,12 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
   'that reuses a Build attempt': (yaml) =>
     at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
-  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/build.bundle', '/'),
+  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/', '/'),
+  'whose refused Build is not kept': (yaml) =>
+    at(yaml, '          path: ${{ runner.temp }}/refused-build/\n', ''),
+  'whose Build has the whole time of its job': (yaml) => at(yaml, '        timeout-minutes: 350\n', ''),
+  'whose Build is not kept when its run is cancelled': (yaml) =>
+    at(yaml, '        if: failure() || cancelled()\n', '        if: failure()\n'),
   'that selects a different Build workflow': (yaml) =>
     at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),

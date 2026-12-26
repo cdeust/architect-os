@@ -112,7 +112,7 @@ Feature: the cost of an accepted Step, from the published records
         | case                                       | first   | after | number | link  | third | reflection | code                          | step |
         | a pass after a Step that is not published  | refused | x     | 2      | ok    | -     | -          | STEP_COST_PASS_UNLINKED       | b    |
         | a pass that cites another record           | refused | a     | 2      | wrong | -     | -          | STEP_COST_PASS_MISMATCH       | b    |
-        | a pass after a Step that passed            | passed  | a     | 2      | ok    | -     | -          | STEP_COST_PASS_AFTER_PASSED   | b    |
+        | a pass after a Step that passed            | passed  | a     | 2      | ok    | -     | -          | STEP_COST_PASS_NOT_AFTER_REFUSED   | b    |
         | a second pass numbered 3                   | refused | a     | 3      | ok    | -     | -          | STEP_COST_PASS_NUMBER         | b    |
         | a third pass numbered 2                    | refused | a     | 2      | ok    | b     | -          | STEP_COST_PASS_NUMBER         | c    |
         | two passes after the same refused Step     | refused | a     | 2      | ok    | a     | -          | STEP_COST_PASS_FORK           | c    |

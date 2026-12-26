@@ -14,8 +14,10 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Then hosted delivery with "<case>" leaves "<effect>"
 
     Examples:
-      | case                  | effect    |
-      | previous failed trial | published |
+      | case                          | effect    |
+      | accepted after a refused pass | published |
+      | other start                   | refused   |
+      | previous failed trial         | published |
       | occupied work branch  | stopped   |
       | ready response        | stopped   |
       | occupied trial        | trial     |

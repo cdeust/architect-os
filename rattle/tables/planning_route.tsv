@@ -1,0 +1,122 @@
+selection	configured	billing_matches	route_matches	answer
+selection	0	0	0	unsupported
+selection	0	0	1	unsupported
+selection	0	1	0	unsupported
+selection	0	1	1	unsupported
+selection	1	0	0	billing_mismatch
+selection	1	0	1	billing_mismatch
+selection	1	1	0	route_refused
+selection	1	1	1	selected
+admission	selected	account_ready	answer
+admission	0	0	denied
+admission	0	1	denied
+admission	1	0	denied
+admission	1	1	admitted
+account	provider_matches	account_matches	billing_matches	model_named	answer
+account	0	0	0	0	ineligible
+account	0	0	0	1	ineligible
+account	0	0	1	0	ineligible
+account	0	0	1	1	ineligible
+account	0	1	0	0	ineligible
+account	0	1	0	1	ineligible
+account	0	1	1	0	ineligible
+account	0	1	1	1	ineligible
+account	1	0	0	0	ineligible
+account	1	0	0	1	ineligible
+account	1	0	1	0	ineligible
+account	1	0	1	1	ineligible
+account	1	1	0	0	ineligible
+account	1	1	0	1	ineligible
+account	1	1	1	0	ineligible
+account	1	1	1	1	eligible
+answer	model_matches	session_observed	text_present	answer
+answer	0	0	0	rejected
+answer	0	0	1	rejected
+answer	0	1	0	rejected
+answer	0	1	1	rejected
+answer	1	0	0	rejected
+answer	1	0	1	rejected
+answer	1	1	0	rejected
+answer	1	1	1	accepted
+step_review	correctness	same_provider	openai_reviewer	same_model	answer
+step_review	0	0	0	0	review_admitted
+step_review	0	0	0	1	review_admitted
+step_review	0	0	1	0	review_admitted
+step_review	0	0	1	1	review_admitted
+step_review	0	1	0	0	review_admitted
+step_review	0	1	0	1	review_admitted
+step_review	0	1	1	0	review_admitted
+step_review	0	1	1	1	independent_model_required
+step_review	1	0	0	0	review_admitted
+step_review	1	0	0	1	review_admitted
+step_review	1	0	1	0	review_admitted
+step_review	1	0	1	1	review_admitted
+step_review	1	1	0	0	cross_provider_required
+step_review	1	1	0	1	cross_provider_required
+step_review	1	1	1	0	cross_provider_required
+step_review	1	1	1	1	cross_provider_required
+container	image	network	process	mounts	limits	client	answer
+container	0	0	0	0	0	0	refused
+container	0	0	0	0	0	1	refused
+container	0	0	0	0	1	0	refused
+container	0	0	0	0	1	1	refused
+container	0	0	0	1	0	0	refused
+container	0	0	0	1	0	1	refused
+container	0	0	0	1	1	0	refused
+container	0	0	0	1	1	1	refused
+container	0	0	1	0	0	0	refused
+container	0	0	1	0	0	1	refused
+container	0	0	1	0	1	0	refused
+container	0	0	1	0	1	1	refused
+container	0	0	1	1	0	0	refused
+container	0	0	1	1	0	1	refused
+container	0	0	1	1	1	0	refused
+container	0	0	1	1	1	1	refused
+container	0	1	0	0	0	0	refused
+container	0	1	0	0	0	1	refused
+container	0	1	0	0	1	0	refused
+container	0	1	0	0	1	1	refused
+container	0	1	0	1	0	0	refused
+container	0	1	0	1	0	1	refused
+container	0	1	0	1	1	0	refused
+container	0	1	0	1	1	1	refused
+container	0	1	1	0	0	0	refused
+container	0	1	1	0	0	1	refused
+container	0	1	1	0	1	0	refused
+container	0	1	1	0	1	1	refused
+container	0	1	1	1	0	0	refused
+container	0	1	1	1	0	1	refused
+container	0	1	1	1	1	0	refused
+container	0	1	1	1	1	1	refused
+container	1	0	0	0	0	0	refused
+container	1	0	0	0	0	1	refused
+container	1	0	0	0	1	0	refused
+container	1	0	0	0	1	1	refused
+container	1	0	0	1	0	0	refused
+container	1	0	0	1	0	1	refused
+container	1	0	0	1	1	0	refused
+container	1	0	0	1	1	1	refused
+container	1	0	1	0	0	0	refused
+container	1	0	1	0	0	1	refused
+container	1	0	1	0	1	0	refused
+container	1	0	1	0	1	1	refused
+container	1	0	1	1	0	0	refused
+container	1	0	1	1	0	1	refused
+container	1	0	1	1	1	0	refused
+container	1	0	1	1	1	1	refused
+container	1	1	0	0	0	0	refused
+container	1	1	0	0	0	1	refused
+container	1	1	0	0	1	0	refused
+container	1	1	0	0	1	1	refused
+container	1	1	0	1	0	0	refused
+container	1	1	0	1	0	1	refused
+container	1	1	0	1	1	0	refused
+container	1	1	0	1	1	1	refused
+container	1	1	1	0	0	0	refused
+container	1	1	1	0	0	1	refused
+container	1	1	1	0	1	0	refused
+container	1	1	1	0	1	1	refused
+container	1	1	1	1	0	0	refused
+container	1	1	1	1	0	1	refused
+container	1	1	1	1	1	0	refused
+container	1	1	1	1	1	1	admitted

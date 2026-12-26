@@ -52,7 +52,14 @@ export interface DeliverOptions {
   readonly name: string;
   readonly until: 'end' | 'ci';
   /** Verified by the protected Build job. The workstation command has no such option. */
-  readonly hosted?: { run: number; attempt: number };
+  readonly hosted?: {
+    readonly run: number;
+    readonly attempt: number;
+    /** The Step the branches and the title name; `name` is its accepted pass. */
+    readonly step: string;
+    /** The commit the first pass started from. */
+    readonly start: string;
+  };
   /** SHA-256 of the target description bytes applied by this delivery. */
   readonly targetSha256: string;
 }
@@ -125,9 +132,10 @@ function branchesOf(
   hash: string,
 ): { trial: string; work: string } | { reason: Reason } {
   const prefix = options.hosted ? `${target.trialPrefix}${hash}-` : target.trialPrefix;
-  const trial = trialBranch(prefix, options.name);
+  const name = options.hosted?.step ?? options.name;
+  const trial = trialBranch(prefix, name);
   // The name passed the expression of the trial branch: the work branch is the other prefix and the same name.
-  const work = `${target.workPrefix}${options.name}`;
+  const work = `${target.workPrefix}${name}`;
   if (trial === undefined || trial === work) return { reason: "nom de branche d'essai refusé" };
   // A push to the destination is what its ruleset refuses outside a pull request: the delivery never asks for one.
   if (trial === target.destination || work === target.destination) {
@@ -231,7 +239,8 @@ function prerequisites(
     .map((entry) => entry.path)
     .sort();
   // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
-  const delta = repository.changedPaths(record.tree.commit, hash);
+  // A hosted Build that refused passes delivers them too: their paths are read from the commit the first started from.
+  const delta = repository.changedPaths(options.hosted?.start ?? record.tree.commit, hash);
   const changedFiles = delta.filter((path) => !path.startsWith(`steps/${record.step}/`)).sort();
   const body = pullRequestBody(report.report, record, {
     repository: target.repository,
@@ -290,7 +299,7 @@ function prerequisites(
     remote: work,
     push: plan.push,
     hosted: options.hosted ? true : undefined,
-    title: pullRequestTitle(target.pullRequestTitle, record.step),
+    title: pullRequestTitle(target.pullRequestTitle, options.hosted?.step ?? record.step),
     body,
     ci: awaited,
     intend: (effect) =>

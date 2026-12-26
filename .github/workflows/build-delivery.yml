@@ -21,6 +21,9 @@ on:
       intent_feature_sha256:
         type: string
         required: true
+      provider:
+        type: string
+        required: true
       define_grounding_sha256:
         type: string
         required: true
@@ -90,7 +93,7 @@ jobs:
           artifact-ids: ${{ inputs.artifact_id }}
           path: ${{ runner.temp }}/candidate
           digest-mismatch: error
-      - name: Run the Gate on the exact child of the reviewed Plan
+      - name: Run the Gate on the last pass of the reviewed Plan
         env:
           STEP: ${{ inputs.step }}
           STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
@@ -158,6 +161,7 @@ jobs:
           BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}
           INTENT_SOURCE_SHA256: ${{ inputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ inputs.intent_feature_sha256 }}
+          AOS_STAGE_PROVIDER: ${{ inputs.provider }}
           DEFINE_GROUNDING_SHA256: ${{ inputs.define_grounding_sha256 }}
           GITHUB_TOKEN: ${{ github.token }}
           GATE_RESULT: ${{ needs.gate.result }}

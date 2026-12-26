@@ -29,7 +29,7 @@ export function assertSpecJob(job: Job, decision: Job) {
   assert.deepEqual(job, {
     name: 'loop / generate and review ${{ needs.decide.outputs.stage }}',
     needs: 'decide',
-    if: "${{ !cancelled() && needs.decide.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
+    if: "${{ !cancelled() && needs.decide.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' && needs.decide.outputs.provider == 'anthropic' }}",
     'runs-on': 'ubuntu-24.04',
     environment: 'claude-bot',
     'timeout-minutes': 360,
@@ -65,6 +65,7 @@ export function assertSpecJob(job: Job, decision: Job) {
   assert.deepEqual(generate, {
     name: 'Generate the reviewed package from the accepted merge',
     env: {
+      AOS_STAGE_PROVIDER: '${{ needs.decide.outputs.provider }}',
       CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
       GITHUB_TOKEN: '${{ github.token }}',
       STAGE: '${{ needs.decide.outputs.stage }}',

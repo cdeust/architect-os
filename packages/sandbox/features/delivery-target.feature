@@ -23,10 +23,10 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Then the planning read says the gate is <gated>, with the declared checks "<declared>" and the names alone "<alone>"
 
       Examples:
-        | target                                          | gated  | declared | alone |
-        | the launcher's own target                       | judged | none     | none  |
-        | a host description declaring "test" naming "lint" | absent | test     | lint  |
-        | a host description requiring no check           | absent | none     | none  |
+        | target                                            | gated  | declared                    | alone |
+        | the launcher's own target                         | judged | compile, scenarios, witness | none  |
+        | a host description declaring "test" naming "lint" | absent | test                        | lint  |
+        | a host description requiring no check             | absent | none                        | none  |
 
   Rule: what a description demands of the delivery is read from its fields, never its gate command (journal, §287)
 

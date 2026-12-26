@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "plan:spec, Spec on read-only sessions",
   "status": "ready",
-  "text": "Each model request is one read-only Claude session, billed as the host pays; a second model reviews the plan; each run ends with its cost at the public API price.",
+  "text": "The local launcher selects an admitted Claude or OpenAI planning route; a second model judges independently. Hosted jobs still use Claude. Native OpenAI end-to-end evidence is pending.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
@@ -12,6 +12,8 @@
   "evidence": [
     "tools/define/features/plan-spec.feature",
     "tools/define/features/spec-planning.feature",
-    "tools/define/features/planning-cost.feature"
+    "tools/define/features/planning-cost.feature",
+    "tools/define/features/provider-sessions.feature",
+    "packages/sandbox/features/sbx-planning.feature"
   ]
 }

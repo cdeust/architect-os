@@ -57,3 +57,13 @@ Feature: A merged intent starts one reviewed Define independently of Plan
 
   Scenario: A lost review reply can only be recovered with the original producer
     Then hosted Define refuses a different producer before recovering the original review
+
+  Scenario Outline: The accepted intent's provider is checked before the model route
+    Then the host binds the accepted provider for case "<case>"
+
+    Examples:
+      | case |
+      | legacy |
+      | accepted OpenAI |
+      | substituted dispatch |
+      | wrong preset |

@@ -4,7 +4,7 @@
 // le schéma, la forme écrite, la sélection pour le brief d'une phase et ce que la porte refuse.
 import { z } from 'zod';
 import { checkSchema, tagSchema } from './step-file.js';
-import { isStepName } from './step-record.js';
+import { isStepName, type StepRecord } from './step-record.js';
 import { quoted } from './quoted.js';
 
 /** Le chemin de la base, depuis la racine du worktree. */
@@ -208,14 +208,14 @@ export function renderErrors(base: ErrorBase, phase: Phase, tags: readonly strin
  */
 export function baseDefects(
   base: ErrorBase,
-  outcome: (step: string) => 'passed' | 'refused' | undefined,
+  outcome: (step: string) => StepRecord['outcome'] | undefined,
   runsCheck: (command: readonly string[]) => boolean,
 ): string[] {
   return [
     ...base.reflected.flatMap((step) => {
       const found = outcome(step);
       if (found === undefined) return [`${step} has no step folder`];
-      return found === 'refused' ? [] : [`${step} is a step that passed`];
+      return found === 'refused' ? [] : [`${step} is not a refused step`];
     }),
     ...base.entries.flatMap((entry) => {
       if (entry.seen.length < 2) return [];

@@ -121,8 +121,8 @@ Given('the final tree stores a second newline in {string}', function (file: stri
   repository.snapshot = () => {
     const key = 'steps/demo/' + file;
     const value = repository.files.get(key);
-    assert.ok(value);
-    repository.files.set(key, value + '\n');
+    // The change is read before the folder of the pass is published.
+    if (value !== undefined) repository.files.set(key, value + '\n');
     return snapshot();
   };
 });
@@ -876,6 +876,22 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
       break;
     case 'review role':
       session['role'] = 'review';
+      break;
+    case 'native review':
+      session['role'] = 'review';
+      session['sessionId'] = 'thread-distinct';
+      break;
+    case 'invalid review id':
+      session['role'] = 'review';
+      session['sessionId'] = 'bad id';
+      break;
+    case 'build with review id':
+      session['sessionId'] = 'thread-distinct';
+      break;
+    case 'duplicate review id':
+      session['role'] = 'review';
+      session['sessionId'] = 'thread-distinct';
+      (record['sessions'] as Record<string, unknown>[]).push({ ...session });
       break;
     case 'with tokens':
       // Keys equal to its empty costs and a share they give: only the provider refuses them.

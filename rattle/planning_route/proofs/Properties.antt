@@ -1,0 +1,58 @@
+-- These implications verify the policy, not just equality of the Rust-like program and its specification.
+
+from Rattle.planning_route.specs use selection, admission, account, answer, step_review, container
+from Rattle.planning_route.types use
+    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted, ContainerFacts, ContainerAdmitted, ContainerRefused
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+pub selection_requires_all : (it : Selection) → selection it ≡ Selected
+    → (it.configured ≡ true) × (it.billing_matches ≡ true) × (it.route_matches ≡ true)
+selection_requires_all it is = grind_qf
+
+pub all_selection : (it : Selection)
+    → it.configured ≡ true → it.billing_matches ≡ true → it.route_matches ≡ true → selection it ≡ Selected
+all_selection it f0 f1 f2 = grind_qf
+
+pub no_provider_is_unsupported : (it : Selection) → it.configured ≡ false → selection it ≡ Unsupported
+no_provider_is_unsupported it f0 = grind_qf
+
+pub admission_requires_all : (it : AdmissionFacts) → admission it ≡ Admitted
+    → (it.selected ≡ true) × (it.account_ready ≡ true)
+admission_requires_all it is = grind_qf
+
+pub all_admission : (it : AdmissionFacts)
+    → it.selected ≡ true → it.account_ready ≡ true → admission it ≡ Admitted
+all_admission it f0 f1 = grind_qf
+
+pub account_requires_all : (it : AccountFacts) → account it ≡ Eligible
+    → (it.provider_matches ≡ true) × (it.account_matches ≡ true) × (it.billing_matches ≡ true) × (it.model_named ≡ true)
+account_requires_all it is = grind_qf
+
+pub all_account : (it : AccountFacts)
+    → it.provider_matches ≡ true → it.account_matches ≡ true → it.billing_matches ≡ true → it.model_named ≡ true → account it ≡ Eligible
+all_account it f0 f1 f2 f3 = grind_qf
+
+pub answer_requires_all : (it : AnswerFacts) → answer it ≡ Accepted
+    → (it.model_matches ≡ true) × (it.session_observed ≡ true) × (it.text_present ≡ true)
+answer_requires_all it is = grind_qf
+
+pub all_answer : (it : AnswerFacts)
+    → it.model_matches ≡ true → it.session_observed ≡ true → it.text_present ≡ true → answer it ≡ Accepted
+all_answer it f0 f1 f2 = grind_qf
+
+pub correctness_needs_another_provider : (it : ReviewFacts) → it.correctness ≡ true → it.same_provider ≡ true → step_review it ≡ CrossProviderRequired
+correctness_needs_another_provider it a b = grind_qf
+
+pub openai_needs_another_model : (it : ReviewFacts) → it.correctness ≡ false → it.same_provider ≡ true → it.openai_reviewer ≡ true → it.same_model ≡ true → step_review it ≡ IndependentModelRequired
+openai_needs_another_model it a b c d = grind_qf
+
+pub different_provider_is_admitted : (it : ReviewFacts) → it.same_provider ≡ false → step_review it ≡ ReviewAdmitted
+different_provider_is_admitted it is = grind_qf
+
+pub container_admitted_requires_all : (it : ContainerFacts) → container it ≡ ContainerAdmitted
+    → (it.image ≡ true) × (it.network ≡ true) × (it.process ≡ true) × (it.mounts ≡ true) × (it.limits ≡ true) × (it.client ≡ true)
+container_admitted_requires_all it witness = grind_qf
+
+pub container_network_closed : (it : ContainerFacts) → it.network ≡ false → container it ≡ ContainerRefused
+container_network_closed it f0 = grind_qf

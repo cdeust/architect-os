@@ -1,8 +1,11 @@
 // What a target requires of the Step record and of the remote of the delivered commit.
 
-/** Whether the recorded Step outcome satisfies the target requirement (`'any'` accepts every outcome; `'passed'` requires `'passed'`). */
+/**
+ * Whether the recorded Step outcome satisfies the target requirement: `'passed'` requires `'passed'`, and `'any'` accepts a
+ * refused Step too. A Step one of whose checks established nothing was not judged: no target can accept it.
+ */
 export function outcomeHeld(recorded: string, required: 'passed' | 'any'): boolean {
-  return required === 'any' || recorded === 'passed';
+  return recorded === 'passed' || (required === 'any' && recorded === 'refused');
 }
 
 /** Every required check is in the record and passed there. */

@@ -82,7 +82,17 @@ def reserved_binds(work, empty):
     return binds
 
 
-def build():
+def role_policy(role):
+    # The host names a role, never an arbitrary native sandbox or mount option.
+    if role == "build":
+        return ("--bind", "workspace-write")
+    if role == "review":
+        return ("--ro-bind", "read-only")
+    raise ValueError("guest role")
+
+
+def build(role="build"):
+    mount_mode, sandbox_mode = role_policy(role)
     if os.getuid() != 65534 or os.getgid() != 65534 or os.getgroups():
         raise ValueError("guest uid")
     spec = read()
@@ -122,6 +132,10 @@ def build():
             raise ValueError("client version")
         prompt = Path(home) / "instructions.md"
         prompt.write_text(spec["systemPrompt"])
+        schema = Path(home) / "review.schema.json"
+        if role == "review":
+            # This file is the trusted host's review schema, not the proposed tree's.
+            schema.write_text(json.dumps(json.loads(spec["schema"]), separators=(",", ":")))
         work = Path.cwd()
         # The outer mount namespace protects Step evidence independently of the client's own tool sandbox.
         command = [
@@ -136,7 +150,7 @@ def build():
             "/proc",
             "--tmpfs",
             "/tmp",
-            "--bind",
+            mount_mode,
             str(work),
             str(work),
             "--bind",
@@ -149,6 +163,8 @@ def build():
         command += reserved_binds(
             work, "/var/empty" if Path("/var/empty").is_dir() else str(KIT / "empty")
         )
+        if role == "review":
+            command += ["--ro-bind", str(schema), str(schema)]
         command += [
             "--chdir",
             str(work),
@@ -156,7 +172,7 @@ def build():
             str(CLIENT),
             "exec",
             "--sandbox",
-            "workspace-write",
+            sandbox_mode,
             "--skip-git-repo-check",
             "--ignore-user-config",
             "--ignore-rules",
@@ -165,6 +181,8 @@ def build():
             "-m",
             spec["model"],
         ]
+        if role == "review":
+            command += ["--output-schema", str(schema)]
         for feature in (
             "plugins",
             "apps",
@@ -207,6 +225,9 @@ def build():
             command += ["-c", setting]
         completed = False
         report = ""
+        threads = []
+        terminal_count = 0
+        terminal_failed = False
         with os.fdopen(
             os.open(capability, os.O_RDWR | os.O_NONBLOCK), "wb", buffering=0
         ) as writer:
@@ -227,11 +248,19 @@ def build():
                         item = event.get("item", {})
                         if item.get("type") == "agent_message":
                             report = item["text"]
+                    if event.get("type") == "thread.started":
+                        threads.append(event.get("thread_id"))
                     if event.get("type") == "turn.completed":
                         completed = True
+                        terminal_count += 1
                     if event.get("type") == "turn.failed":
                         completed = False
+                        terminal_failed = True
                 code = client.wait()
+        if role == "review":
+            if len(threads) != 1 or not isinstance(threads[0], str) or not threads[0]:
+                raise ValueError("review thread identity")
+            completed = completed and terminal_count == 1 and not terminal_failed
         emit(
             {
                 "kind": "result",
@@ -241,6 +270,7 @@ def build():
                     "version": version,
                     "uid": os.getuid(),
                     "report": report,
+                    **({"threadId": threads[0]} if role == "review" else {}),
                 },
             }
         )
@@ -251,4 +281,4 @@ if __name__ == "__main__":
         install(sys.argv[2])
         (KIT / "empty").mkdir(mode=0o555)
     else:
-        build()
+        build(sys.argv[1])

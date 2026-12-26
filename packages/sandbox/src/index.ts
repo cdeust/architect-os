@@ -26,3 +26,7 @@ export * from './step-series.js';
 export { cacheReadShare, type ModelTokens } from './measure.js';
 export * from './committed-tree.js';
 export { quoted } from './quoted.js';
+export { responsesText, type TextResponseSettings } from './responses-text.js';
+export { subscriptionPlanningSession, subscriptionReviewSession } from './sbx-planning.js';
+
+export { produceNativeReviewPart } from './native-pr-review.js';

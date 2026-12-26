@@ -61,6 +61,14 @@
               "to": "whether aos may start for this account of the machine"
             },
             {
+              "program": "change_check",
+              "to": "what the checks say of a change, before anybody pays for its review"
+            },
+            {
+              "program": "pass_end",
+              "to": "whether a pass is accepted, refused or not judged, and what follows"
+            },
+            {
               "program": "review_request",
               "to": "which pull request is reviewed, and for which authors"
             },
@@ -79,15 +87,22 @@
             {
               "program": "scan_report",
               "to": "which flaw becomes an alert, and how grave it is"
+            },
+            {
+              "program": "planning_route",
+              "to": "which explicit planning route and native OpenAI answer are admitted"
             }
           ]
         }
       ],
       "paths": [
         "tools/runtime/account.sh#launch_account.tsv",
+        "packages/sandbox/src/change-check.ts#playCheck",
+        "packages/sandbox/src/pass-end.ts#passOutcome",
         "scripts/ci_review_runs.py#review_request",
         ".github/claude-review/publish.py#pull_review",
-        "rattle/tables"
+        "rattle/tables",
+        "tools/define/src/infrastructure/provider-sessions.ts"
       ]
     },
     {
