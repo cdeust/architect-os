@@ -1,0 +1,37 @@
+name: OpenAI native runner capability probe
+
+# Isolated, no checkout, no secret, no model, no write token.
+# This only measures the public standard GitHub ARM runner prerequisites.
+on:
+  push:
+    branches: [dot/openai-runner-probe]
+    paths: [.github/workflows/openai-runner-probe.yml]
+
+permissions: {}
+
+jobs:
+  capability:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-runner-probe'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    steps:
+      - name: Observe CPU architecture and KVM device
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'architecture=%s\n' "$(uname -m)"
+          if test -c /dev/kvm; then
+            echo kvm_device=present
+          else
+            echo kvm_device=absent
+          fi
+          if test -r /dev/kvm && test -w /dev/kvm; then
+            echo kvm_access=read_write
+          else
+            echo kvm_access=unavailable
+          fi
+          if command -v sbx >/dev/null; then
+            echo sbx_cli=present
+          else
+            echo sbx_cli=absent
+          fi
