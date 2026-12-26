@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { parseModelPreset, type ModelPreset } from '@architect-os/contracts';
-import { defaultModelPresetPath, loadModelPreset } from '../../src/infrastructure/model-preset.js';
+import {
+  defaultModelPresetPath,
+  loadHostedModelPreset,
+  loadModelPreset,
+} from '../../src/infrastructure/model-preset.js';
 
 interface World {
   state: Record<string, unknown>;
@@ -235,4 +239,44 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
       execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-5' } },
     }),
   );
+});
+
+Then('the hosted preset enforces exclusive provider case {string}', (kind: string) => {
+  const initial = loadModelPreset();
+  const dedicated = parseModelPreset({
+    ...initial,
+    planning: {
+      drafter: { provider: 'openai', model: 'fixture-drafter' },
+      reviewer: { provider: 'openai', model: 'fixture-reviewer' },
+      panel_reviewer: { provider: 'openai', model: 'fixture-panel' },
+    },
+    execution: {
+      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
+      build_fast: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'low' },
+      review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
+    },
+  });
+  const requested = kind === 'legacy' ? 'anthropic' : kind === 'unavailable' ? 'google' : 'openai';
+  let calls = 0;
+  const load = (path?: string) => {
+    calls++;
+    assert.ok(
+      path?.endsWith(kind === 'legacy' ? '/models.json' : '/models-openai.json') ||
+        path?.endsWith(kind === 'legacy' ? '\\models.json' : '\\models-openai.json'),
+    );
+    if (kind === 'missing') throw Error('missing');
+    return kind === 'dedicated' ? dedicated : initial;
+  };
+  if (kind === 'dedicated' || kind === 'legacy')
+    assert.deepEqual(loadHostedModelPreset(requested, load), kind === 'dedicated' ? dedicated : initial);
+  else
+    assert.throws(() => loadHostedModelPreset(requested, load), {
+      message:
+        kind === 'missing'
+          ? 'HOSTED_PROVIDER_PRESET_UNAVAILABLE'
+          : kind === 'unavailable'
+            ? 'HOSTED_PROVIDER_UNAVAILABLE'
+            : 'HOSTED_PROVIDER_PRESET_MISMATCH',
+    });
+  assert.equal(calls, kind === 'unavailable' ? 0 : 1);
 });

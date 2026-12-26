@@ -44,3 +44,14 @@ Feature: Configurable model preset with an unchanged Anthropic default
     Given a broken model preset "invalid utf8"
     When I attempt to load that model preset
     Then the model loader refuses to repair the invalid UTF-8
+
+  Scenario Outline: A hosted route cannot fall back to the default provider
+    Then the hosted preset enforces exclusive provider case "<case>"
+
+    Examples:
+      | case |
+      | legacy |
+      | dedicated |
+      | missing |
+      | wrong provider |
+      | unavailable |

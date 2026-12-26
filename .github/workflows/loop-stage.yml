@@ -39,6 +39,7 @@ jobs:
       base_sha: ${{ steps.decision.outputs.base_sha }}
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
+      provider: ${{ steps.decision.outputs.provider }}
       stage_attempt: ${{ steps.reserve.outputs.stage_attempt }}
       define_grounding: ${{ steps.ground.outputs.packet }}
       define_grounding_sha256: ${{ steps.ground.outputs.digest }}
@@ -132,6 +133,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           STAGE: ${{ steps.decision.outputs.stage }}
           EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+          AOS_STAGE_PROVIDER: ${{ steps.decision.outputs.provider }}
         run: ./aos -- node --import tsx scripts/spec-attempt.mjs
 
   generate-spec:
@@ -139,7 +141,8 @@ jobs:
     needs: decide
     if: >-
       ${{ !cancelled() && needs.decide.result == 'success'
-      && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}
+      && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != ''
+      && needs.decide.outputs.provider == 'anthropic' }}
     runs-on: ubuntu-24.04
     environment: claude-bot
     # source: "Actions limits", docs.github.com: GitHub ends a job of its own runners after 6 hours. The producer bounds
@@ -187,6 +190,7 @@ jobs:
           STAGE_ATTEMPT: ${{ needs.decide.outputs.stage_attempt }}
           INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          AOS_STAGE_PROVIDER: ${{ needs.decide.outputs.provider }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DEFINE_GROUNDING: ${{ needs.decide.outputs.define_grounding }}
           DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
@@ -248,7 +252,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.decide.result == 'success'
       && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
-      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+      && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == 'anthropic' }}
     runs-on: ubuntu-24.04
     environment: claude-bot
     permissions:
@@ -290,6 +294,7 @@ jobs:
           EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
           INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          AOS_STAGE_PROVIDER: ${{ needs.decide.outputs.provider }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
         run: ./aos -- node --import tsx scripts/run-hosted-build.mjs
@@ -332,6 +337,7 @@ jobs:
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
       intent_source_sha256: ${{ needs.decide.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+      provider: ${{ needs.decide.outputs.provider }}
       define_grounding_sha256: ${{ needs.decide.outputs.define_grounding_sha256 }}
       build_result: ${{ needs.build.result }}
       build_sha: ${{ needs.build.outputs.build_sha }}

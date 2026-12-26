@@ -1,7 +1,7 @@
 // @ts-check
 import './require-sandbox-room.mjs';
 import { appendFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { afterPass, outcomeOf } from '../packages/sandbox/dist/src/pass-end.js';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
@@ -75,7 +75,7 @@ const say = (entry) => console.error(JSON.stringify(entry));
  * @param {ReturnType<typeof context>} at @param {string} PATH @param {ReturnType<typeof takeSubscription>} subscription
  */
 const player =
-  (at, PATH, subscription) =>
+  (at, PATH, subscription, provider = 'anthropic') =>
   async (/** @type {Admission} */ { worktree, path, folder }) => {
     const base = sessionProcess({ root: at.root, run: at.run, PATH, worktree });
     const proc = {
@@ -92,14 +92,16 @@ const player =
     const unavailable = async () => {
       throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
     };
-    const step = stepDependencies(proc, unavailable, subscription);
+    const step = stepDependencies(proc, provider === 'openai' ? undefined : unavailable, subscription);
     return { status: await runStep({ ...step, stderr }), named };
   };
 
 /** Only a named refusal may reach the job log: network and Git errors can carry request data. @param {unknown} error */
 function publicReason(error) {
   const reason = error instanceof Error ? error.message : '';
-  return /^(?:ADMIT|BUILD|LOOP|PLAN|SPEC|STEP)_[A-Z_]+$/.test(reason) ? reason : 'BUILD_PREPARATION_FAILED';
+  return /^(?:ADMIT|BUILD|LOOP|PLAN|SPEC|STEP|HOSTED)_[A-Z_]+$/.test(reason)
+    ? reason
+    : 'BUILD_PREPARATION_FAILED';
 }
 
 /**
@@ -148,14 +150,27 @@ async function playPasses(first, play, { temp, output }, evidence) {
 /** The same launcher owns admission and execution, of the first pass and of those its refusals call for. */
 export async function runHostedBuild() {
   const at = context();
-  const subscription = takeSubscription();
-  const PATH = executionPath();
+  const provider = process.env.AOS_STAGE_PROVIDER ?? 'anthropic';
+  if (provider !== 'anthropic' && provider !== 'openai') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
+  if (provider === 'openai' && process.env.CLAUDE_CODE_OAUTH_TOKEN)
+    throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
+  const subscription = provider === 'anthropic' ? takeSubscription() : undefined;
+  const PATH =
+    provider === 'anthropic'
+      ? executionPath()
+      : [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter);
+  // This independently reconstructs the provider from the exact bytes of the accepted Intent and the complete policy.
   const first = await admitHostedBuild();
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
   const evidence = join(at.temp, 'refused-build');
   try {
-    const { status, reason } = await playPasses(first, player(at, PATH, subscription), at, evidence);
+    const { status, reason } = await playPasses(
+      first,
+      player(at, PATH, subscription, provider),
+      at,
+      evidence,
+    );
     if (reason !== undefined) nameTheStop(evidence, reason);
     return status;
   } catch (error) {

@@ -98,7 +98,7 @@ export async function admitHostedBuild() {
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
   if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
   const forge = new GitHubForge(access);
-  const { settings, policy } = settingsForLauncher();
+  const { settings, policy } = settingsForLauncher(decision.provider);
   const stage = await readBuildStage(
     {
       ...decision,

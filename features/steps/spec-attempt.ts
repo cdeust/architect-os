@@ -23,6 +23,7 @@ const env = {
   EXECUTION_SHA: sha,
   DEFINE_GROUNDING_SHA256: 'c'.repeat(64),
   INTENT_FEATURE_SHA256: 'd'.repeat(64),
+  AOS_STAGE_PROVIDER: 'anthropic',
 };
 
 async function guard() {
@@ -78,6 +79,8 @@ Then(
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
     if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdef';
+    if (trial === 'openai without runner') settings.AOS_STAGE_PROVIDER = 'openai';
+    if (trial === 'google without runner') settings.AOS_STAGE_PROVIDER = 'google';
     if (trial === 'unknown stage') settings.STAGE = 'other';
     const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';
