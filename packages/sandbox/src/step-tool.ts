@@ -1028,7 +1028,15 @@ export function launcherFiles(
     }
   }
   if (step.build.provider === 'openai' || step.reviews.some((reviewer) => reviewer.provider === 'openai')) {
-    for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
+    for (const asset of [
+      'sbx/isolation.json',
+      'sbx/codex-guest.py',
+      'docker/isolation.json',
+      'docker/codex-guest.py',
+      'docker/install-kit.py',
+      'docker/delta.py',
+    ])
+      files.set(asset, readLauncher(asset));
   }
   // La grille de chaque dimension que les revues nomment (O.3d).
   for (const { dimension } of step.reviews) {
@@ -1372,6 +1380,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           provider: build.provider,
           ...(build.provider === 'openai'
             ? {
+                ...(build.backend ? { backend: build.backend } : {}),
                 client: build.client,
                 usage: {
                   inputTokens: observedTokens(build.receipts, 'inputTokens'),
@@ -1386,6 +1395,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...recorded('review', review.config, review, review.config.name),
           ...(review.native && {
             provider: review.native.provider,
+            ...(review.native.backend ? { backend: review.native.backend } : {}),
             client: review.native.client,
             ...(review.native.sessionId === undefined ? {} : { sessionId: review.native.sessionId }),
             usage: {

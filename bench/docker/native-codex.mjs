@@ -1,0 +1,71 @@
+// Operator-run, never a real account/model. Uses the production builder and review adapter on a rootless daemon.
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,realpathSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {SbxBuilder,SbxReviewer} from '../../packages/sandbox/src/sbx-builder.ts';
+import {dockerPolicySchema} from '../../packages/sandbox/src/docker-contract.ts';
+import {sbxPolicySchema} from '../../packages/sandbox/src/sbx-vm.ts';
+import {requireAdmittedRun} from '../../packages/sandbox/src/runtime-context.ts';
+
+requireAdmittedRun();
+const root=resolve(import.meta.dirname,'../..');
+const PKG=join(root,'packages/sandbox');
+const policy=sbxPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'sbx/isolation.json'),'utf8')));
+const pinned=dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8')));
+const archive=realpathSync(process.argv[2]);
+const assets={policy:pinned,archive,bootstrap:join(PKG,'sbx/codex-guest.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
+const source=realpathSync(mkdtempSync(join(tmpdir(),'aos-docker-native-fixture-')));
+const workspace=join(source,'work');
+mkdirSync(workspace);
+for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(workspace,name));
+writeFileSync(join(workspace,'.git'),'fixture metadata');
+writeFileSync(join(workspace,'existing.txt'),'original');
+const model='gpt-6.2-astra';
+const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:()=>{}};
+function settings(role){
+  let calls=0;const receipts=[];
+  const value={
+    allowRegistry:false,policy,archive,guestSource:assets.bootstrap,docker:assets,budget:{requests:4,tokens:500,bytes:64*1024*1024},
+    access:async()=> 'fixture-only-host-account',
+    record:r=>receipts.push(r),
+    upstream:async(url,init)=>{
+      assert.equal(String(url),'https://api.openai.com/v1/responses');
+      assert.equal(new Headers(init.headers).get('authorization'),'Bearer fixture-only-host-account');
+      const input=JSON.parse(Buffer.from(init.body).toString());
+      assert.equal(input.model,model);assert.equal(input.store,false);
+      calls++;
+      const reply=input.input.find(i=>i.type==='function_call_output'&&i.call_id==='docker-write');
+      if(role==='build'&&calls===2) assert.ok(reply,'second response must follow native tool output');
+      assert.ok(calls<=(role==='build'?2:1));
+      const item=role==='build'&&calls===1?{
+        type:'function_call',name:'exec_command',call_id:'docker-write',id:'fc_1',arguments:JSON.stringify({cmd:"printf 'native docker patch' > result.txt"}),
+      }:{type:'message',role:'assistant',id:'msg_1',content:[{type:'output_text',text:role==='review'?'{"verdict":"accept"}':'Done.',annotations:[]}]};
+      const id='resp_fixture_'+calls;
+      const response={id,object:'response',model};
+      return new Response([
+        {type:'response.created',response:{...response,status:'in_progress'}},
+        {type:'response.output_item.done',output_index:0,item},
+        {type:'response.completed',response:{...response,status:'completed',output:[item],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}},
+      ].map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
+    },
+  };
+  return {value,receipts,count:()=>calls};
+}
+try {
+  const b=settings('build');
+  const built=await new SbxBuilder(b.value).build(request);
+  assert.equal(built.provider,'openai');assert.equal(built.backend,'docker');
+  assert.equal(built.measure.completed,true,JSON.stringify({exitCode:built.exitCode,stopped:built.stopped,requests:b.count()}));
+  assert.equal(b.count(),2);
+  assert.equal(readFileSync(join(workspace,'result.txt'),'utf8'),'native docker patch');
+  assert.equal(readFileSync(join(workspace,'existing.txt'),'utf8'),'original');
+  assert.equal(readFileSync(join(workspace,'.git'),'utf8'),'fixture metadata');
+  const r=settings('review');
+  const reviewed=await new SbxReviewer(r.value).review({...request,brief:'Return the fixture verdict only',reviewSchema:JSON.stringify({type:'object',required:['verdict'],properties:{verdict:{const:'accept'}},additionalProperties:false})});
+  assert.equal(reviewed.backend,'docker');
+  assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
+  assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});
+  assert.ok(reviewed.sessionId);assert.equal(r.count(),1);
+  console.log(JSON.stringify({backend:'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
+}finally{rmSync(source,{recursive:true,force:true});}

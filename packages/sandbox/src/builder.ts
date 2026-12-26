@@ -32,6 +32,7 @@ export type BuildOutcome = {
     }
   | {
       readonly provider: 'openai';
+      readonly backend?: 'docker';
       readonly client: { version: string; sha256: string };
       readonly receipts: readonly import('./responses-proxy.js').ResponseReceipt[];
     }

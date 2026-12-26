@@ -117,6 +117,7 @@ export function stepRecordSchema() {
         .strictObject({
           role: z.enum(['scout', 'build', 'fresh', 'review']),
           provider: z.enum(['anthropic', 'openai']).optional(),
+          backend: z.literal('docker').optional(),
           sessionId: z
             .string()
             .min(1)
@@ -165,6 +166,7 @@ export function stepRecordSchema() {
           if (session.provider !== 'openai')
             return (
               (session.costUsd !== null || !session.completed) &&
+              !session.backend &&
               !session.sessionId &&
               !session.client &&
               !session.usage &&
@@ -305,6 +307,14 @@ export function stepRecordSchema() {
   });
   return record
     .refine(coherent)
+    .refine(
+      ({ sessions, launcher }) =>
+        !sessions.some((s) => s.backend === 'docker') ||
+        ['docker/isolation.json', 'docker/codex-guest.py', 'docker/install-kit.py', 'docker/delta.py'].every(
+          (file) => Object.hasOwn(launcher, file),
+        ),
+      { error: 'Docker backend requires frozen launcher assets', path: ['launcher'] },
+    )
     .refine(
       ({ sessions }) => {
         const ids = sessions.flatMap((session) =>
@@ -469,6 +479,7 @@ const zeroTokens = (): ModelTokens => ({ input: 0, cacheCreation: 0, cacheRead: 
 export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
   provider?: 'anthropic' | 'openai';
+  backend?: 'docker';
   sessionId?: string;
   client?: { version: string; sha256: string };
   usage?: { inputTokens: number | null; outputTokens: number | null };
@@ -537,6 +548,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     sessions: parts.sessions.map((session) => ({
       role: session.role,
       ...(session.provider ? { provider: session.provider } : {}),
+      ...(session.backend ? { backend: session.backend } : {}),
       ...(session.client
         ? {
             client: session.client,

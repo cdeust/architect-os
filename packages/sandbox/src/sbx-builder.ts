@@ -6,6 +6,8 @@ import { relative, sep } from 'node:path';
 import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome } from './builder.js';
 import { measureSession, type SessionMeasure } from './measure.js';
+import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
+import { applyDockerDelta, dockerDeltaSchema } from './docker-worktree.js';
 import { withResponsesHttp, type SbxNetwork } from './responses-http.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 import {
@@ -21,8 +23,9 @@ const guestSchema = z.strictObject({
   exitCode: z.int().nonnegative(),
   completed: z.boolean(),
   version: z.string(),
-  uid: z.literal(65534),
+  uid: z.int().positive(),
   report: z.string(),
+  delta: dockerDeltaSchema.optional(),
 });
 const resultSchema = z.strictObject({ kind: z.literal('result'), guest: guestSchema });
 const reviewResultSchema = resultSchema.extend({
@@ -47,6 +50,7 @@ export interface SbxReviewRequest extends Omit<BuildRequest, 'config'> {
 }
 export interface SbxReviewOutcome {
   readonly provider: 'openai';
+  readonly backend?: 'docker';
   readonly exitCode: number;
   readonly stopped: boolean;
   readonly measure: SessionMeasure;
@@ -83,12 +87,13 @@ async function* frames(stream: NodeJS.ReadableStream, limit: number) {
   if (bytes) throw Error('SBX_FRAME_INCOMPLETE');
 }
 async function nativeTurn(
-  vm: SbxVm,
+  vm: Pick<SbxVm, 'pipes'>,
   endpoint: { port: number; token: string },
   role: Role,
   request: NativeRequest,
-  policy: SbxPolicy,
+  policy: Pick<SbxPolicy, 'clientVersion' | 'clientSha256'>,
   wireLimit: number,
+  expectedUid = 65534,
 ) {
   const review = role === 'review';
   const child = vm.pipes([
@@ -124,7 +129,7 @@ async function nativeTurn(
     for await (const frame of frames(child.stdout, wireLimit)) {
       if (guest) throw Error('SBX_EXTRA_FRAME');
       const parsed = (review ? reviewResultSchema : resultSchema).safeParse(frame);
-      if (!parsed.success) throw Error('SBX_RESULT_INVALID');
+      if (!parsed.success || parsed.data.guest.uid !== expectedUid) throw Error('SBX_RESULT_INVALID');
       guest = parsed.data.guest;
       child.stdin.end();
     }
@@ -146,11 +151,14 @@ export interface SbxSettings {
   access: (signal: AbortSignal) => Promise<string>;
   record: (r: ResponseReceipt) => void;
   upstream?: typeof fetch;
+  /** Explicit trusted host backend; absent keeps the SBX path. */
+  docker?: DockerAssets;
 }
 type NativeOutcome = {
   name: string;
   guest?: NativeGuest;
   stopped: boolean;
+  dockerBase?: string;
 };
 async function runNative(
   { policy, archive, guestSource, budget, allowRegistry }: SbxSettings,
@@ -205,6 +213,50 @@ async function runNative(
     throw error;
   }
 }
+async function runDockerNative(
+  assets: DockerAssets,
+  role: Role,
+  request: NativeRequest,
+  proxy: ResponsesProxy,
+  endpoint: SbxNetwork,
+  bytes: number,
+): Promise<NativeOutcome> {
+  try {
+    const {
+      name,
+      result: guest,
+      base,
+    } = await withDockerContainer(
+      request.worktree,
+      role,
+      assets,
+      request.config.limitSeconds,
+      endpoint.port,
+      async (container) => {
+        const revoke = () => proxy.revoke();
+        container.signal.addEventListener('abort', revoke);
+        try {
+          return await nativeTurn(
+            { pipes: () => container.pipes() },
+            { port: endpoint.port, token: proxy.token },
+            role,
+            request,
+            assets.policy,
+            Math.min(64 * 1024 * 1024, bytes),
+            container.uid,
+          );
+        } finally {
+          container.signal.removeEventListener('abort', revoke);
+        }
+      },
+    );
+    return { name, guest, stopped: false, dockerBase: base };
+  } catch (error) {
+    if (error instanceof DockerInterrupted) return { name: error.container, stopped: true };
+    throw error;
+  }
+}
+
 /** The two roles share the pinned VM, proxy, lifecycle and host-only receipt collector. The reviewer has no registry
  * egress and the trusted guest binds the entire worktree read-only, regardless of the requested model's answer. */
 async function executeSbx(
@@ -222,10 +274,16 @@ async function executeSbx(
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
       throw Error('SBX_REVIEW_SCHEMA');
   }
-  const { policy, archive, guestSource, budget, access, record, upstream } = settings;
+  const { policy, archive, guestSource, budget, access, record, upstream, docker } = settings;
+  const admittedPolicy = docker?.policy ?? policy;
   if (request.config.provider !== 'openai') throw Error('BUILDER_PROVIDER');
   const model = codexModelSchema.parse(request.config.model);
-  for (const outside of [archive, guestSource, process.env.ARCHITECT_OS_RUNTIME_ROOT!]) {
+  for (const outside of [
+    archive,
+    guestSource,
+    process.env.ARCHITECT_OS_RUNTIME_ROOT!,
+    ...(docker ? [docker.guest, docker.install, docker.bootstrap, docker.delta] : []),
+  ]) {
     const path = relative(request.worktree, realpathSync(outside));
     if (path.split(sep)[0] !== '..') throw Error('SBX_HOST_ASSET_IN_WORKTREE');
   }
@@ -233,7 +291,7 @@ async function executeSbx(
   if (!lstatSync(archive).isFile()) throw Error('SBX_ARCHIVE_REQUIRED');
   const hasher = createHash('sha512');
   for await (const chunk of createReadStream(archive)) hasher.update(chunk);
-  if (hasher.digest('base64') !== policy.archiveSha512) throw Error('SBX_ARCHIVE_DIGEST');
+  if (hasher.digest('base64') !== admittedPolicy.archiveSha512) throw Error('SBX_ARCHIVE_DIGEST');
   const receipts: ResponseReceipt[] = [];
   const proxy = new ResponsesProxy(
     model,
@@ -247,10 +305,12 @@ async function executeSbx(
   );
   const start = now();
   const {
-    result: { name, guest, stopped },
+    result: { name, guest, stopped, dockerBase },
     refused,
   } = await withResponsesHttp(proxy, budget.bytes, (port) =>
-    runNative(review ? { ...settings, allowRegistry: false } : settings, role, request, proxy, vm, port),
+    docker === undefined
+      ? runNative(review ? { ...settings, allowRegistry: false } : settings, role, request, proxy, vm, port)
+      : runDockerNative(docker, role, request, proxy, port, budget.bytes),
   );
   const accepted =
     !refused &&
@@ -258,14 +318,22 @@ async function executeSbx(
     guest.exitCode === 0 &&
     receipts.length > 0 &&
     receipts.every((r) => r.terminal === 'completed');
+  // Only the complete, unrefused native turn may change the real worktree. The container only wrote its private copy.
+  let dockerDelta;
+  if (docker && accepted && !review) {
+    if (!dockerBase || !guest?.delta) throw Error('DOCKER_DELTA_REQUIRED');
+    dockerDelta = applyDockerDelta(request.worktree, dockerBase, guest.delta);
+  }
+  if (guest?.delta && (!docker || review)) throw Error('DOCKER_DELTA_UNEXPECTED');
   const inputTokens = receipts.reduce((n, r) => n + (r.inputTokens ?? 0), 0);
   const outputTokens = receipts.reduce((n, r) => n + (r.outputTokens ?? 0), 0);
   const evidence = {
     vm: name,
     removed: true,
     model,
-    clientVersion: policy.clientVersion,
-    clientSha256: policy.clientSha256,
+    clientVersion: admittedPolicy.clientVersion,
+    clientSha256: admittedPolicy.clientSha256,
+    ...(docker ? { backend: 'docker', ...(dockerDelta ? { dockerDelta } : {}) } : {}),
     requests: receipts.length,
     inputTokens,
     outputTokens,
@@ -285,6 +353,7 @@ async function executeSbx(
   return {
     guest,
     provider: 'openai' as const,
+    ...(docker ? { backend: 'docker' as const } : {}),
     exitCode: guest?.exitCode ?? 1,
     stopped,
     measure: {
@@ -298,7 +367,7 @@ async function executeSbx(
       inputTokens,
       outputTokens,
     },
-    client: { version: policy.clientVersion, sha256: policy.clientSha256 },
+    client: { version: admittedPolicy.clientVersion, sha256: admittedPolicy.clientSha256 },
     receipts,
   };
 }

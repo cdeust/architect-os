@@ -91,36 +91,60 @@ def role_policy(role):
     raise ValueError("guest role")
 
 
-def build(role="build"):
+def build(
+    role="build",
+    *,
+    outer="sbx",
+    expected_uid=65534,
+    expected_gid=65534,
+    received=None,
+    snapshot_delta=None,
+):
     mount_mode, sandbox_mode = role_policy(role)
-    if os.getuid() != 65534 or os.getgid() != 65534 or os.getgroups():
+    if outer not in ("sbx", "docker"):
+        raise ValueError("guest outer runtime")
+    groups = os.getgroups()
+    if (
+        os.getuid() != expected_uid
+        or os.getgid() != expected_gid
+        or (
+            bool(groups) if outer == "sbx" else not set(groups).issubset({expected_gid})
+        )
+    ):
         raise ValueError("guest uid")
-    spec = read()
+    spec = read() if received is None else received
     with CLIENT.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != spec["digest"]:
             raise ValueError("client digest")
     with tempfile.TemporaryDirectory(dir="/tmp") as home:
-        # Only the public SBX egress proxy crosses into the native client environment.
-        egress = os.environ["HTTP_PROXY"]
-        proxy = urlsplit(egress)
-        if (
-            proxy.scheme != "http"
-            or proxy.hostname != spec["gateway"]
-            or proxy.username
-            or proxy.password
-        ):
-            raise ValueError("guest proxy")
         env = {
             "HOME": home,
-            "HTTP_PROXY": egress,
-            "HTTPS_PROXY": egress,
-            "http_proxy": egress,
-            "https_proxy": egress,
             "TMPDIR": home,
             "CODEX_HOME": home,
             "LANG": "C.UTF-8",
             "PATH": "/usr/local/bin:/usr/bin:/bin",
         }
+        if outer == "sbx":
+            # Only the public SBX egress proxy crosses into the native client environment.
+            egress = os.environ["HTTP_PROXY"]
+            proxy = urlsplit(egress)
+            if (
+                proxy.scheme != "http"
+                or proxy.hostname != spec["gateway"]
+                or proxy.username
+                or proxy.password
+            ):
+                raise ValueError("guest proxy")
+            env.update(
+                dict(
+                    HTTP_PROXY=egress,
+                    HTTPS_PROXY=egress,
+                    http_proxy=egress,
+                    https_proxy=egress,
+                )
+            )
+        elif spec["host"] != "127.0.0.1" or not isinstance(spec["port"], int):
+            raise ValueError("guest local relay")
         version = (
             subprocess.check_output(
                 [str(CLIENT), "--version"], env=env, stdin=subprocess.DEVNULL
@@ -135,40 +159,44 @@ def build(role="build"):
         schema = Path(home) / "review.schema.json"
         if role == "review":
             # This file is the trusted host's review schema, not the proposed tree's.
-            schema.write_text(json.dumps(json.loads(spec["schema"]), separators=(",", ":")))
+            schema.write_text(
+                json.dumps(json.loads(spec["schema"]), separators=(",", ":"))
+            )
         work = Path.cwd()
-        # The outer mount namespace protects Step evidence independently of the client's own tool sandbox.
-        command = [
-            str(KIT / "codex-resources/bwrap"),
-            "--die-with-parent",
-            "--ro-bind",
-            "/",
-            "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--tmpfs",
-            "/tmp",
-            mount_mode,
-            str(work),
-            str(work),
-            "--bind",
-            home,
-            home,
-            "--ro-bind",
-            str(prompt),
-            str(prompt),
-        ]
-        command += reserved_binds(
-            work, "/var/empty" if Path("/var/empty").is_dir() else str(KIT / "empty")
-        )
-        if role == "review":
-            command += ["--ro-bind", str(schema), str(schema)]
+        # SBX supplies an independent outer bwrap namespace. Docker supplies verified outer bind mounts
+        # and a closed container network instead; the Codex native sandbox remains selected in both.
+        command = []
+        if outer == "sbx":
+            command = [
+                str(KIT / "codex-resources/bwrap"),
+                "--die-with-parent",
+                "--ro-bind",
+                "/",
+                "/",
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
+                "--tmpfs",
+                "/tmp",
+                mount_mode,
+                str(work),
+                str(work),
+                "--bind",
+                home,
+                home,
+                "--ro-bind",
+                str(prompt),
+                str(prompt),
+            ]
+            command += reserved_binds(
+                work,
+                "/var/empty" if Path("/var/empty").is_dir() else str(KIT / "empty"),
+            )
+            if role == "review":
+                command += ["--ro-bind", str(schema), str(schema)]
+            command += ["--chdir", str(work), "--"]
         command += [
-            "--chdir",
-            str(work),
-            "--",
             str(CLIENT),
             "exec",
             "--sandbox",
@@ -271,6 +299,11 @@ def build(role="build"):
                     "uid": os.getuid(),
                     "report": report,
                     **({"threadId": threads[0]} if role == "review" else {}),
+                    **(
+                        {"delta": snapshot_delta()}
+                        if snapshot_delta is not None and completed and code == 0
+                        else {}
+                    ),
                 },
             }
         )

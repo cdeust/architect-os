@@ -11,6 +11,8 @@ import {
   type SbxSettings,
 } from './sbx-builder.js';
 import { sbxPolicySchema } from './sbx-vm.js';
+import { dockerPolicySchema } from './docker-contract.js';
+import type { DockerAssets } from './docker-runtime.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
@@ -115,6 +117,23 @@ type Account = (
   dir: string,
 ) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'>;
 
+/** Trusted host choice; absence preserves the SBX route, malformed values never fall back. */
+function nativeBackend(dir: string, snapshot: string, runtime: string): DockerAssets | undefined {
+  const raw = optionalSetting(join(dir, 'backend.json'));
+  if (raw === undefined) return undefined;
+  const { backend } = z.strictObject({ backend: z.enum(['sbx', 'docker']) }).parse(settingJson(raw));
+  if (backend === 'sbx') return undefined;
+  const policy = dockerPolicySchema.parse(settingJson(readSetting(join(snapshot, 'docker/isolation.json'))));
+  return {
+    policy,
+    archive: join(runtime, 'cache', 'sbx', policy.archive),
+    bootstrap: join(snapshot, 'sbx/codex-guest.py'),
+    guest: join(snapshot, 'docker/codex-guest.py'),
+    install: join(snapshot, 'docker/install-kit.py'),
+    delta: join(snapshot, 'docker/delta.py'),
+  };
+}
+
 async function runSbxStep<T>(
   request: BuildRequest | SbxReviewRequest,
   snapshot: string,
@@ -129,7 +148,9 @@ async function runSbxStep<T>(
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   const policy = sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
+  const docker = nativeBackend(dir, snapshot, runtime);
   const allowRegistry =
+    docker === undefined &&
     role === 'build' &&
     builderNetwork
       .parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))))
@@ -143,7 +164,8 @@ async function runSbxStep<T>(
     const outcome = await use({
       allowRegistry,
       policy,
-      archive: join(runtime, 'cache', 'sbx', policy.archive),
+      archive: docker?.archive ?? join(runtime, 'cache', 'sbx', policy.archive),
+      ...(docker ? { docker } : {}),
       guestSource: join(snapshot, 'sbx/codex-guest.py'),
       budget,
       access: async (signal) => {
@@ -204,6 +226,7 @@ export async function sbxReviewReady(
     const dir = privateStateDirectory(runtime, ['sbx']);
     budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
     sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
+    nativeBackend(dir, snapshot, runtime);
     const host = accountHost(dir);
     if (!host.previous) return false;
     const session = open(host, codexModelSchema.parse(config.model), dir);

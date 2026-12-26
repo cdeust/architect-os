@@ -299,6 +299,64 @@ impl Decision for StepReviewTable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum ContainerDecision {
+    ContainerAdmitted,
+    ContainerRefused,
+}
+
+#[derive(Clone, Copy)]
+pub struct ContainerFacts {
+    image: bool,
+    network: bool,
+    process: bool,
+    mounts: bool,
+    limits: bool,
+    client: bool,
+}
+#[total]
+pub fn container(it: ContainerFacts) -> ContainerDecision
+    ensures { result ≡ specs.container it }
+{
+    if it.image && it.network && it.process && it.mounts && it.limits && it.client { ContainerDecision::ContainerAdmitted } else { ContainerDecision::ContainerRefused }
+}
+
+#[total]
+fn container_name(it: ContainerDecision) -> &'static str
+    ensures { result.now ≡ specs.container_name it }
+{
+    match it {
+        ContainerDecision::ContainerAdmitted => "admitted",
+        ContainerDecision::ContainerRefused => "refused",
+    }
+}
+
+struct ContainerTable;
+impl Decision for ContainerTable {
+    ghost name = { specs.container_section.name };
+    ghost title = { specs.container_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.container_answer };
+
+    #[total]
+    fn name() -> &'static str { "container\t" }
+    #[total]
+    fn title() -> &'static str { "image\tnetwork\tprocess\tmounts\tlimits\tclient\tanswer" }
+    #[total]
+    fn columns() -> usize { 6 }
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        container_name(container(ContainerFacts {
+            image: cells[0],
+            network: cells[1],
+            process: cells[2],
+            mounts: cells[3],
+            limits: cells[4],
+            client: cells[5],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -309,6 +367,7 @@ fn table() -> Vec<u8>
     push_table::<AccountTable>(&mut text);
     push_table::<AnswerTable>(&mut text);
     push_table::<StepReviewTable>(&mut text);
+    push_table::<ContainerTable>(&mut text);
     text
 }
 
