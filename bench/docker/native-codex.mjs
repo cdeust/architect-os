@@ -14,7 +14,7 @@ const PKG=join(root,'packages/sandbox');
 const policy=sbxPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'sbx/isolation.json'),'utf8')));
 const pinned=dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8')));
 const archive=realpathSync(process.argv[2]);
-const assets={policy:pinned,archive,bootstrap:join(PKG,'sbx/codex-guest.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
+const assets={policy:pinned,archive,bootstrap:process.argv[3]==='external-fixture'?join(root,'bench/docker/external-bootstrap.py'):join(PKG,'sbx/codex-guest.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
 const source=realpathSync(mkdtempSync(join(tmpdir(),'aos-docker-native-fixture-')));
 const workspace=join(source,'work');
 mkdirSync(workspace);
