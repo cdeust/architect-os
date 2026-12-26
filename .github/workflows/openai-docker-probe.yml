@@ -1,0 +1,50 @@
+name: OpenAI Docker capability probe
+
+on:
+  push:
+    branches: [dot/openai-docker-probe]
+    paths: [.github/workflows/openai-docker-probe.yml]
+
+permissions: {}
+
+jobs:
+  capability:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-docker-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify pinned image and native x64 client without inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='docker.io/library/node@sha256:253729d3f2b77dbab6a5694aa20da4b484bc759bfb7004aa2e0b683c390e825e'
+          docker version --format '{{.Server.Version}}'
+          docker pull --platform linux/amd64 "$image"
+          w="$(mktemp -d)"
+          chmod 755 "$w"
+          cid=
+          clean() { if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null; fi; rm -rf "$w"; }
+          trap clean EXIT
+          curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.170.0-linux-x64.tgz -o "$w/client.tgz"
+          python3 -I - "$w" <<'PY'
+          import base64, hashlib, pathlib, sys, tarfile
+          out = pathlib.Path(sys.argv[1])
+          with (out / "client.tgz").open("rb") as f:
+              assert base64.b64encode(hashlib.file_digest(f, "sha512").digest()).decode() == "6cCZJaZL17tiTAvhd1Pirt8vsV1dP8CfG94+IHygUO4m24oYLQrIInJJLyKzcMv/uUonbu1dF2JmcXhA/s5bsg=="
+          with tarfile.open(out / "client.tgz") as tf:
+              m = tf.getmember("package/vendor/x86_64-unknown-linux-musl/bin/codex")
+              assert m.isfile()
+              with tf.extractfile(m) as src, (out / "codex").open("xb") as dst:
+                  import shutil
+                  shutil.copyfileobj(src, dst)
+          with (out / "codex").open("rb") as f:
+              assert hashlib.file_digest(f, "sha256").hexdigest() == "880819aab735adcf16f36cd628940b9f1e652a36c01d10a5d32f83cc84902971"
+          (out / "codex").chmod(0o555)
+          PY
+          mkdir "$w/work"
+          chmod 755 "$w/work"
+          printf 'fixture\n' > "$w/work/pinned.txt"
+          cid="$(docker create --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 64 --memory 512m --cpus 1 --tmpfs /tmp:rw,nosuid,nodev,size=64m --mount "type=bind,src=$w/codex,dst=/opt/codex,readonly" --mount "type=bind,src=$w/work,dst=/work,readonly" --entrypoint /bin/sh "$image" -eu -c 'id; node --version; /usr/bin/python3 --version; git --version; /opt/codex --version; test ! -e /var/run/docker.sock; test ! -w /work/pinned.txt; test "$(cat /work/pinned.txt)" = fixture; echo review_mount_read_only=confirmed')"
+          docker inspect --format='network={{.HostConfig.NetworkMode}} root_read_only={{.HostConfig.ReadonlyRootfs}} privileged={{.HostConfig.Privileged}} capabilities_dropped={{json .HostConfig.CapDrop}} user={{.Config.User}} pids={{.HostConfig.PidsLimit}}' "$cid"
+          docker start --attach "$cid"
+          test "$(docker inspect --format='{{.State.ExitCode}}' "$cid")" = 0
