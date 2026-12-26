@@ -22,3 +22,82 @@ Feature: the host compares the bytes it measured to the bytes it attributes a re
     Given a source tree already containing a package and a top-level module
     When its compiler emits into a new nested output and alongside the top-level source
     Then the measured output roots are the new output directory and the project root
+
+  Scenario: the manifest identifies the bytes, the executable mode, and the link itself
+    Given a project with binary data, executable code, links and Git metadata
+    Then its evidence includes exactly the file fingerprints and symbolic link targets
+
+  Scenario: selecting a subtree and files reads only the requested observations
+    Given a project with binary data, executable code, links and Git metadata
+    Then selecting a subtree and one file from its evidence excludes other entries
+
+  Scenario Outline: discover compiled JavaScript output by actual file kind
+    Given an input tree with earlier JavaScript and a package directory
+    When the compiler also produces the file "<file>"
+    Then the new compiler output root is "<root>"
+
+    Examples:
+      | file                     | root        |
+      | build/output.js          | build       |
+      | build/output.mjs         | build       |
+      | build/output.cjs         | build       |
+      | build/output.jsx         | build       |
+      | build/output.mjsx        | build       |
+      | build/output.cjsx        | build       |
+      | pkg/nested/code.js       | pkg/nested  |
+      | earlier.js               | none        |
+      | output.js                | .           |
+      | build/output.map         | none        |
+      | build/output.js.map      | none        |
+      | build/output.ts          | none        |
+      | build/outputjs           | none        |
+      | build/output.jsz         | none        |
+
+  Scenario Outline: compare a copy after an in-place compiler has emitted at the project root
+    Given two copies of a project with a tracked source, compiled module and configuration
+    When the second copy adds "<file>"
+    Then the comparison with the root and dist as compiler outputs says "<verdict>"
+
+    Examples:
+      | file                   | verdict                |
+      | scratch/report.txt     | unchanged              |
+      | scratch/output.mjs     | the tested copy gained |
+      | scratch/output.cjs     | the tested copy gained |
+      | scratch/output.jsx     | the tested copy gained |
+      | scratch/output.mjsx    | the tested copy gained |
+      | scratch/output.cjsx    | the tested copy gained |
+      | scratch/output.js      | the tested copy gained |
+      | scratch/output.ts      | unchanged              |
+      | scratch/outputjs       | unchanged              |
+      | scratch/output.js.map  | unchanged              |
+      | dist/nested/report.txt | the tested copy gained |
+
+  Scenario: compare the declared files without treating fresh scratch as compiler output
+    Given two copies of a project with a tracked source, compiled module and configuration
+    When the second copy adds "scratch/output.js"
+    Then the evidence comparison of the two project copies says "unchanged"
+
+  Scenario: a further file directly in a compiler output directory changes the copy
+    Given two copies of a project with a tracked source, compiled module and configuration
+    When the second copy adds "dist/compiler-report.txt"
+    Then the evidence comparison of the two project copies says "the tested copy gained"
+
+  Scenario Outline: attributing compiler output requires preservation of all input bytes
+    Given an input tree with earlier JavaScript and a package directory
+    When the post-compilation snapshot "<difference>"
+    Then compiler observation "<expected>"
+
+    Examples:
+      | difference          | expected                  |
+      | preserves inputs    | identifies the new output |
+      | changes a source    | refuses the observation   |
+      | is missing a source | refuses the observation   |
+
+  Scenario: a pipe is not a finite file whose bytes establish an observation
+    Given a copy containing a named pipe instead of a regular document
+    Then the manifest cannot establish its evidence and does not read the pipe
+
+  Scenario: a snapshot without files still has the project root
+    Given an empty input snapshot
+    When the compiler also produces the file "build/nested/main.js"
+    Then the new compiler output root is "build"

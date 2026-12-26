@@ -270,3 +270,7 @@ rm gateway/src/application/zz-tmp.ts && ./aos -- npm run arch                   
 5. A load-and-schema scenario with a broken copy for each descriptive file.
 6. 0 surviving mutant on the changed production lines.
 7. `./aos -- npm run check` green.
+
+### Observations of the early Build checks
+
+The five focused features under `packages/sandbox/features/change-{facts,copy,parser,run,report}.feature` exercise the same functions as the three checks, separately from the costly copies of real projects: the proved table's columns and omitted observations, the fingerprints and output roots, scenario identity and recorded messages, the outcomes of a selected runner and its progress, and the information retained in a bounded report. This complements, rather than replaces, the scenarios in `change-check.feature` and the real sandbox. The delivery fixture in `features/repository/hosted-passes.feature` follows each producer family of the committed destination target. See [journal §457](design/journal/457.md): testing the observations is not a substitute for the mutation rule or the signed proof of the final Gate.

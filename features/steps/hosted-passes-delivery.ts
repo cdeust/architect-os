@@ -84,7 +84,7 @@ Then('the Gate judges the last commit of the passes {string}', JOB, async functi
 /** The jobs an aggregate of the target waits for (tools/deliver/targets/architect-os.json). */
 interface Producers {
   readonly producers: string[];
-  readonly plannedProducers: { readonly prefix: string; readonly suffixes: string[] };
+  readonly plannedProducers: readonly { readonly prefix: string; readonly suffixes: string[] }[];
 }
 
 /** What GitHub answers the publisher: the two jobs of this run, the CI of the trial branch, and the new draft. */
@@ -118,12 +118,12 @@ function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhFor
       requires: { ci: { jobs: string[]; dependencies: Record<string, Producers> } };
     }
   ).requires;
-  // A green run shows every job the target requires, with one lane of mutation at least.
+  // A green fixture names every required job and one complete member of each planned job family.
   const names = [
     ...ci.jobs,
-    ...Object.values(ci.dependencies).flatMap(({ producers, plannedProducers: { prefix, suffixes } }) => [
+    ...Object.values(ci.dependencies).flatMap(({ producers, plannedProducers }) => [
       ...producers,
-      ...suffixes.map((suffix) => prefix + '1' + suffix),
+      ...plannedProducers.flatMap(({ prefix, suffixes }) => suffixes.map((suffix) => prefix + '1' + suffix)),
     ]),
   ];
   gh.hasRun(commit, {

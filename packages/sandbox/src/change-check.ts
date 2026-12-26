@@ -133,7 +133,7 @@ type Verdict = 'holds' | 'told' | 'refuses' | 'not_established';
 type Outcome = 'accepted' | 'refused' | 'not_established';
 
 /** An answer proved for every combination (rattle/change_check), read from the table beside the launcher's packages. */
-function answerOf(facts: ChangeFacts, section: string, known: object): string {
+export function answerOf(facts: ChangeFacts, section: string, known: object): string {
   const lines = readFileSync(join(facts.modules, '..', 'rattle/tables/change_check.tsv'), 'utf8').split('\n');
   const after = (start: string) => lines.find((line) => line.startsWith(start))?.slice(start.length);
   const cells = Object.values(known).map((fact) => `${Number(fact)}\t`);
@@ -144,21 +144,18 @@ function answerOf(facts: ChangeFacts, section: string, known: object): string {
 }
 
 /** What a scenario says of the change. A compilation has the facts of a scenario that the change adds. */
-function verdictOf(facts: ChangeFacts, known: Known): Verdict {
-  const unseen = {
-    passes: false,
-    unplayable: false,
-    added: false,
-    fails: false,
-    hangs: false,
-    killed: false,
-    passes_at_start: false,
-  };
-  return answerOf(facts, 'scenario', { ...unseen, ...known }) as Verdict;
+export function verdictOf(facts: ChangeFacts, known: Known): Verdict {
+  // The proved TSV fixes this order. Omitted observations are unseen; no per-fact default can drift independently.
+  const names = ['passes', 'unplayable', 'added', 'fails', 'hangs', 'killed', 'passes_at_start'] as const;
+  return answerOf(
+    facts,
+    'scenario',
+    Object.fromEntries(names.map((name) => [name, Boolean(known[name])])),
+  ) as Verdict;
 }
 
 /** What a check says of the change, from what each scenario says of it. */
-const outcomeOf = (facts: ChangeFacts, verdicts: readonly Verdict[]) =>
+export const outcomeOf = (facts: ChangeFacts, verdicts: readonly Verdict[]) =>
   answerOf(facts, 'check', {
     one_refuses: verdicts.includes('refuses'),
     one_is_unseen: verdicts.includes('not_established'),
@@ -172,10 +169,11 @@ const isFeature = (path: string) => isTest(path) && path.endsWith('.feature');
 const startsSandboxes = (path: string) => path.startsWith('features/sandbox/');
 const database = () => '@postgres';
 /** What `aos`, the entry of the repository, reads before it starts a program. */
-const isEntry = (path: string) =>
-  ['aos', '.nvmrc', 'tools/runtime/', 'rattle/tables/launch_account.tsv'].some((read) =>
-    path.startsWith(read),
+export function isEntry(path: string): boolean {
+  return (
+    ['aos', '.nvmrc', 'rattle/tables/launch_account.tsv'].includes(path) || path.startsWith('tools/runtime/')
   );
+}
 
 /** A text without the folder of the copy, which no reader has: a mark stands for it, as a value can be that folder. */
 const marked = (text: string, root: string) => text.replaceAll(root, '<copy>');
@@ -183,7 +181,7 @@ const marked = (text: string, root: string) => text.replaceAll(root, '<copy>');
 const told = (file: string, root: string) => marked(readFileSync(file, 'utf8'), root);
 
 /** A program in `cwd`, stopped at `until`; what it prints goes to a file, which no process it leaves can hold open. */
-function run(place: Place, cwd: string, command: readonly string[], until: number): Run {
+export function run(place: Place, cwd: string, command: readonly string[], until: number): Run {
   const folder = mkdtempSync(join(place.folder, 'run-'));
   const output = openSync(join(folder, 'log'), 'w');
   try {
@@ -195,7 +193,7 @@ function run(place: Place, cwd: string, command: readonly string[], until: numbe
       killSignal: 'SIGKILL',
     });
     // A disk that is full makes the change fail for a reason that is not its own: this throws then.
-    writeFileSync(join(folder, 'room'), 'a byte');
+    writeFileSync(join(folder, 'room'), Buffer.alloc(1));
     const said = told(join(folder, 'log'), cwd);
     const ended = { code: status, signal, stopped: false };
     if (!error) return { ...ended, ending: signal ? `ended by ${signal}` : `exit ${status}`, said };
@@ -308,24 +306,27 @@ function unchanged(before: ReadonlyMap<string, string>, after: ReadonlyMap<strin
 
 /** Directories that must already exist for the given files. */
 function directories(files: Iterable<string>): Set<string> {
-  const found = new Set(['.']);
+  const found = new Set<string>();
   for (const path of files) {
-    for (let dir = dirname(path); !found.has(dir); dir = dirname(dir)) found.add(dir);
+    for (let dir = dirname(path); dir !== '.' && !found.has(dir); dir = dirname(dir)) found.add(dir);
   }
   return found;
 }
 
-/** The top of each new output directory; an in-place compiler instead owns the directory where it emitted JS. */
+const emittedJavaScript = (path: string) => /\.[cm]?jsx?$/.test(path);
+
+/** Validate the inputs still name the compiled tree and find the top of each new output directory. */
 export function emittedIn(
   before: ReadonlyMap<string, string>,
   after: ReadonlyMap<string, string>,
 ): Set<string> {
+  unchanged(before, after);
   const existing = directories(before.keys());
   const output = new Set<string>();
   for (const path of after.keys()) {
-    if (before.has(path) || !/\.[cm]?jsx?$/.test(path)) continue;
+    if (before.has(path) || !emittedJavaScript(path)) continue;
     let dir = dirname(path);
-    while (!existing.has(dirname(dir))) dir = dirname(dir);
+    while (dirname(dir) !== '.' && !existing.has(dirname(dir))) dir = dirname(dir);
     output.add(dir);
   }
   return output;
@@ -334,14 +335,16 @@ export function emittedIn(
 /** Leave unrelated fixture scratch alone, including fresh directories. Extra files under an emitted root are not scratch. */
 export function verifyCopy(copy: Pick<Copy, 'root' | 'files' | 'outputDirs'>): void {
   const known = directories(copy.files.keys());
-  const inOutput = (path: string): boolean => {
-    for (let dir = dirname(path); dir !== '.'; dir = dirname(dir)) if (copy.outputDirs.has(dir)) return true;
-    return copy.outputDirs.has('.') && /\.[cm]?jsx?$/.test(path);
+  // A root output covers JavaScript anywhere, while a more specific output covers all of its contents.
+  const insideOutput = (folder: string): boolean => {
+    for (let dir = folder; dir !== '.'; dir = dirname(dir)) if (copy.outputDirs.has(dir)) return true;
+    return false;
   };
+  const rootOutput = copy.outputDirs.has('.');
   const actual = contents(
     copy.root,
-    (path) => copy.files.has(path) || inOutput(path),
-    (dir) => known.has(dir) || inOutput(join(dir, 'module.js')),
+    (path) => copy.files.has(path) || insideOutput(dirname(path)) || (rootOutput && emittedJavaScript(path)),
+    (dir) => known.has(dir) || rootOutput || insideOutput(dir),
   );
   unchanged(copy.files, actual);
   for (const path of actual.keys())
@@ -384,7 +387,6 @@ function copyOf(place: Place, facts: ChangeFacts, taken: readonly ChangedFile[])
   const inputs = contents(root);
   const compiled = run(place, root, command, facts.deadline - (place.now() - began));
   const files = contents(root);
-  unchanged(inputs, files);
   const outputDirs = emittedIn(inputs, files);
   if (compiled.code !== 0 && !compiled.stopped && !isDiagnosed(compiled))
     throw Error(`${compiledLine(compiled)}\n${compiled.said}`);
@@ -413,32 +415,38 @@ interface Message {
 }
 
 /** The steps of each `Background` of a feature, those of its rules with them. */
-const backgroundSteps = (blocks: readonly Section[]): string[] =>
-  blocks.flatMap(({ background, rule }) => [
-    ...(background?.steps ?? []).map(({ id }) => id),
-    ...backgroundSteps(rule?.children ?? []),
-  ]);
+function backgroundSteps(blocks: readonly Section[], shared: Set<string>): void {
+  for (const { background, rule } of blocks) {
+    if (background) for (const { id } of background.steps) shared.add(id);
+    if (rule) backgroundSteps(rule.children, shared);
+  }
+}
 
 /** What `text`, the feature file `path`, holds, as the parser of the runner reads it. */
-function featureOf(facts: ChangeFacts, path: string, text: string): Feature {
-  const { generateMessages } = createRequire(join(facts.modules, 'check.js'))('@cucumber/gherkin') as {
+export function featureOf(facts: Pick<ChangeFacts, 'modules'>, path: string, text: string): Feature {
+  const require = createRequire(join(facts.modules, 'check.js'));
+  const { generateMessages } = require('@cucumber/gherkin') as {
     generateMessages: (...given: unknown[]) => Message[];
   };
-  let made = 0;
+  const { IdGenerator } = require('@cucumber/messages') as {
+    IdGenerator: { incrementing: () => () => string };
+  };
   const options = {
     defaultDialect: 'en',
     includeGherkinDocument: true,
     includePickles: true,
-    newId: () => String((made += 1)),
+    newId: IdGenerator.incrementing(),
   };
   const messages = generateMessages(text, path, 'text/x.cucumber.gherkin+plain', options);
-  const blocks = messages.flatMap(({ gherkinDocument }) => gherkinDocument?.feature?.children ?? []);
-  const shared = new Set(backgroundSteps(blocks));
+  const shared = new Set<string>();
+  for (const { gherkinDocument } of messages)
+    if (gherkinDocument?.feature) backgroundSteps(gherkinDocument.feature.children, shared);
   const texts = (steps: readonly Step[]) =>
     JSON.stringify(steps.map(({ text, argument }) => [text, argument]));
   const known = ({ steps, tags }: Pickle): Result | undefined => {
-    if (startsSandboxes(path)) return { status: 'sandbox', why: '' };
-    if (tags.some(({ name }) => name === database())) return { status: 'database', why: '' };
+    if (startsSandboxes(path)) return { status: 'sandbox', why: 'requires an independent sandbox' };
+    if (tags.some(({ name }) => name === database()))
+      return { status: 'database', why: 'requires PostgreSQL' };
     return steps.length === 0 ? { status: 'failed', why: 'it has no step' } : undefined;
   };
   const scenarios = messages
@@ -485,6 +493,15 @@ function pairUp(place: Place, facts: ChangeFacts, own: readonly Feature[]) {
       ({ path }) => [path, git(place, place.worktree, 'cat-file', 'blob', `${facts.start}:${path}`)] as const,
     )
     .flatMap(([path, text]) => featureOf(facts, path, text).scenarios);
+  return pairScenarios(
+    left,
+    own.flatMap(({ scenarios }) => scenarios),
+  );
+}
+
+/** Match without using a prior scenario twice. Only an edited scenario in its original file is not a removal. */
+export function pairScenarios(previous: readonly Scenario[], current: readonly Scenario[]) {
+  const left = [...previous];
   const kept: Kept[] = [];
   const pair = (scenarios: readonly Scenario[], same: (now: Scenario, then: Scenario) => boolean) =>
     scenarios.filter((now) => {
@@ -492,15 +509,10 @@ function pairUp(place: Place, facts: ChangeFacts, own: readonly Feature[]) {
       if (found >= 0) kept.push({ now, then: left.splice(found, 1)[0]! });
       return found < 0;
     });
-  const unlike = pair(
-    own.flatMap(({ scenarios }) => scenarios),
-    (now, then) => now.path === then.path && now.steps === then.steps,
-  );
+  const unlike = pair(current, (now, then) => now.path === then.path && now.steps === then.steps);
   const added = pair(unlike, (now, then) => now.own === then.own);
-  // Edited: another of this title is in the same file.
-  const removed = left.filter(
-    ({ path, title }) => !added.some((scenario) => scenario.path === path && scenario.title === title),
-  );
+  const edited = new Set(added.map(({ path, title }) => JSON.stringify([path, title])));
+  const removed = left.filter(({ path, title }) => !edited.has(JSON.stringify([path, title])));
   return { added, kept, removed };
 }
 
@@ -514,8 +526,9 @@ export function readRecord(file: string, root: string) {
   const unloaded: Fault[] = [];
   let current: { path: string; key: string; startedAt: number; result: Result } | undefined;
   const starts: (string | undefined)[] = [];
-  const finishes: { testRunStartedId?: string; success: boolean }[] = [];
+  let finishCount = 0;
   const hookFailures: string[] = [];
+  let lastFinish: { testRunStartedId?: string; success: boolean } | undefined;
   // After the last line there is nothing, or the start of the message that a signal cut.
   const text = told(file, root);
   const lines = text.split('\n').slice(0, -1);
@@ -534,7 +547,8 @@ export function readRecord(file: string, root: string) {
       missing,
     } = JSON.parse(line);
     if (testRunStarted) starts.push(testRunStarted.id);
-    if (testRunFinished) finishes.push(testRunFinished);
+    lastFinish = testRunFinished;
+    if (testRunFinished) finishCount += 1;
     if (testRunHookFinished?.result.status === 'FAILED')
       hookFailures.push(testRunHookFinished.result.message ?? 'FAILED');
     if (missing) unloaded.push(missing);
@@ -544,7 +558,12 @@ export function readRecord(file: string, root: string) {
       const at = byCase.get(testCaseStarted.testCaseId)!;
       const { seconds, nanos } = testCaseStarted.timestamp;
       const startedAt = seconds * 1000 + nanos / 1_000_000;
-      current = { path: at.path, key: keyOf(at), startedAt, result: { status: 'passed', why: '' } };
+      current = {
+        path: at.path,
+        key: keyOf(at),
+        startedAt,
+        result: { status: 'passed', why: 'all observed steps passed' },
+      };
     }
     if (testStepFinished) {
       const { status, message } = testStepFinished.testStepResult;
@@ -560,20 +579,16 @@ export function readRecord(file: string, root: string) {
       current = undefined;
     }
   }
-  const finish = finishes[0];
-  const finalMessage = lines.at(-1);
   const success =
     starts.length === 1 &&
     typeof starts[0] === 'string' &&
     starts[0] !== '' &&
-    finishes.length === 1 &&
-    finish !== undefined &&
+    finishCount === 1 &&
+    lastFinish !== undefined &&
     text.endsWith('\n') &&
-    finish.testRunStartedId === starts[0] &&
-    typeof finish.success === 'boolean' &&
-    finalMessage !== undefined &&
-    JSON.parse(finalMessage).testRunFinished !== undefined
-      ? finish.success
+    lastFinish.testRunStartedId === starts[0] &&
+    typeof lastFinish.success === 'boolean'
+      ? lastFinish.success
       : undefined;
   return { results, unloaded, current, success, hookFailures };
 }
@@ -634,6 +649,74 @@ function stepFiles(copy: Copy, folder: string, record: string, leavesOut: boolea
   return ['--config', relative(copy.root, config)];
 }
 
+/** Interpret the observations of one runner before scheduling its remaining files. This calculation
+ * does not start a process, and it preserves the case-level observations of an incomplete batch. */
+export function interpretBatch(
+  scenarios: readonly Pick<Scenario, 'path' | 'line'>[],
+  left: readonly string[],
+  read: ReturnType<typeof readRecord>,
+  { code, stopped, signal, ending, said }: Run,
+  began: number,
+  lasted: number,
+): { results: Map<string, Result>; reached: number } {
+  const { current } = read;
+  const results = new Map<string, Result>();
+  /** What became of a scenario that did not end. */
+  const unended = (key: string): Result => {
+    const isCurrent = key === current?.key;
+    if (stopped && isCurrent && lasted > 2 * (current.startedAt - began))
+      return {
+        status: 'hung',
+        why: 'it was still running when the time ended, after more of it than all that was played before it',
+      };
+    if (stopped) return { status: 'late', why: '' };
+    // Node ends itself with SIGABRT when it has no memory left: any other signal comes from outside.
+    if (signal !== null && signal !== 'SIGABRT')
+      return { status: 'killed', why: `something outside the check ended its runner (${ending})` };
+    return isCurrent
+      ? { status: 'failed', why: `it ended its runner (${ending})\n${said}` }
+      : { status: 'unreached', why: `its runner ended before it began (${ending})\n${said}` };
+  };
+  // Up to the file of the scenario it ended in, when it ended in one; all of them otherwise.
+  const reached = current && !stopped ? left.indexOf(current.path) + 1 : left.length;
+  if (reached === 0) throw Error('no file of the selection matches the last case of the runner');
+  const done = left.slice(0, reached);
+  const played = scenarios.filter(({ path }) => done.includes(path));
+  // A normal mixed batch exits 1 because a case failed. Its other cases can still establish a pass.
+  // In contrast, AfterAll may throw after every case passed, before testRunFinished is emitted.
+  const explained = [...read.results.values()].some(({ status }) => status === 'failed');
+  const complete = consistentRun({ code, stopped, signal }, read.success, explained);
+  // If a case itself was interrupted, preserve earlier observations; the interrupted case already
+  // names the missing result. Do not lose that information in a batch whose runner has no finish.
+  const partial =
+    read.success === undefined &&
+    current !== undefined &&
+    played.some((scenario) => keyOf(scenario) === current.key);
+  for (const scenario of played) {
+    const key = keyOf(scenario);
+    const observed = read.results.get(key);
+    const result = observed ?? unended(key);
+    if (read.hookFailures.length > 0) {
+      const hook = `A test-run hook failed${observed?.status === 'passed' ? ' after this scenario passed' : ''}:\n${read.hookFailures.join('\n')}`;
+      results.set(
+        key,
+        observed && result.status !== 'passed'
+          ? { ...result, why: `${result.why}\n${hook}` }
+          : { status: 'run_failed', why: hook },
+      );
+    } else if (observed && !complete && !partial) {
+      const why = `the runner has no consistent terminal result (${ending}).`;
+      results.set(
+        key,
+        result.status === 'passed'
+          ? { status: 'unfinished', why: `Its steps passed, but ${why}` }
+          : { ...result, uncertain: true, why: `${result.why}\nAlso, ${why}` },
+      );
+    } else results.set(key, result);
+  }
+  return { results, reached };
+}
+
 /**
  * What became of each of `scenarios`, their files played by the entry of the repository until `until`. A runner that
  * ends in the middle of one leaves the others of its file, and another starts with the files after it. Throws when the
@@ -670,7 +753,8 @@ function play(
     const recording = lstatSync(record);
     const began = place.now();
     const command = ['./aos', '--', ...runner, ...steps, ...asked, ...left.map(literal)];
-    const { code, stopped, signal, ending, said } = run(place, copy.root, command, until);
+    const ended = run(place, copy.root, command, until);
+    const { said } = ended;
     const lasted = place.now() - began;
     verifyCopy(copy);
     unchanged(
@@ -682,62 +766,12 @@ function play(
       throw Error('the runner recording was replaced');
     if (/^(?:\.\/)?aos: .*\n$/.test(said) && !copy.taken.some(({ path }) => isEntry(path)))
       throw Error(`the entry of the repository started no runner: ${said}`);
-    const { current, ...read } = readRecord(record, copy.root);
+    const read = readRecord(record, copy.root);
     // Each runner loads them all again.
     if (read.unloaded.length > 0) unloaded = read.unloaded;
-    /** What became of a scenario that did not end. */
-    const unended = (key: string): Result => {
-      const isCurrent = key === current?.key;
-      if (stopped && isCurrent && lasted > 2 * (current.startedAt - began))
-        return {
-          status: 'hung',
-          why: 'it was still running when the time ended, after more of it than all that was played before it',
-        };
-      if (stopped) return { status: 'late', why: '' };
-      // Node ends itself with SIGABRT when it has no memory left: any other signal comes from outside.
-      if (signal !== null && signal !== 'SIGABRT')
-        return { status: 'killed', why: `something outside the check ended its runner (${ending})` };
-      return isCurrent
-        ? { status: 'failed', why: `it ended its runner (${ending})\n${said}` }
-        : { status: 'unreached', why: `its runner ended before it began (${ending})\n${said}` };
-    };
-    // Up to the file of the scenario it ended in, when it ended in one; all of them otherwise.
-    const reached = current && !stopped ? left.indexOf(current.path) + 1 : left.length;
-    const done = left.slice(0, reached);
-    const played = unplayed.filter(({ path }) => done.includes(path));
-    // A normal mixed batch exits 1 because a case failed. Its other cases can still establish a pass.
-    // In contrast, AfterAll may throw after every case passed, before testRunFinished is emitted.
-    const explained = [...read.results.values()].some(({ status }) => status === 'failed');
-    const complete = consistentRun({ code, stopped, signal }, read.success, explained);
-    // If a case itself was interrupted, preserve earlier observations; the interrupted case already
-    // names the missing result. Do not lose that information in a batch whose runner has no finish.
-    const partial =
-      read.success === undefined &&
-      current !== undefined &&
-      played.some((scenario) => keyOf(scenario) === current.key);
-    for (const scenario of played) {
-      const key = keyOf(scenario);
-      const observed = read.results.get(key);
-      const result = observed ?? unended(key);
-      if (read.hookFailures.length > 0) {
-        const hook = `A test-run hook failed${observed?.status === 'passed' ? ' after this scenario passed' : ''}:\n${read.hookFailures.join('\n')}`;
-        results.set(
-          key,
-          observed && result.status !== 'passed'
-            ? { ...result, why: `${result.why}\n${hook}` }
-            : { status: 'run_failed', why: hook },
-        );
-      } else if (observed && !complete && !partial) {
-        const why = `the runner has no consistent terminal result (${ending}).`;
-        results.set(
-          key,
-          result.status === 'passed'
-            ? { status: 'unfinished', why: `Its steps passed, but ${why}` }
-            : { ...result, uncertain: true, why: `${result.why}\nAlso, ${why}` },
-        );
-      } else results.set(key, result);
-    }
-    left = left.slice(reached);
+    const batch = interpretBatch(unplayed, left, read, ended, began, lasted);
+    for (const [key, result] of batch.results) results.set(key, result);
+    left = left.slice(batch.reached);
   }
   return { results, unloaded };
 }
@@ -819,7 +853,11 @@ const pieces = ({ what, places, why }: Part): Piece[] =>
  * Each reason is there once, under the first failure that has it; where the page cannot hold the start of them all, the
  * last ones are left out and counted. What is left goes to the pieces that are cut, in equal shares, the shortest first.
  */
-function page(facts: ChangeFacts, summary: readonly string[], parts: readonly Part[]): string {
+export function page(
+  facts: Pick<ChangeFacts, 'outputBytes'>,
+  summary: readonly string[],
+  parts: readonly Part[],
+): string {
   const top = summary.join('\n') + '\n';
   const failures = parts.filter(({ why }) => why !== undefined);
   const laid = (kept: number) => {
@@ -986,18 +1024,18 @@ function compare(
 ): Compared {
   const firstOf = ({ now }: Kept) => first.get(keyOf(now))!;
   const asked = kept.filter((each) => factsOf(firstOf(each)).fails || factsOf(firstOf(each)).killed);
-  const verdicts: Verdict[] = [];
   const [broken, already, open]: [Fault[], string[], Fault[]] = [[], [], []];
   const passed = kept.filter((each) => factsOf(firstOf(each)).passes).length;
   let held = 0;
-  if (asked.length > 0) {
+  const verdicts = asked.length === 0 ? [] : judgeAsked();
+  function judgeAsked(): Verdict[] {
     const thenIn = asked.map(({ then }) => then);
     const start = play(place, copyOf(place, facts, []), thenIn, until).results;
     const thenOf = ({ then }: Kept) => factsOf(start.get(keyOf(then))!);
     const unsettled = asked.filter((each) => thenOf(each).passes || factsOf(firstOf(each)).killed);
     const nowIn = unsettled.map(({ now }) => now);
     const again = play(place, copy, nowIn, until).results;
-    for (const each of asked) {
+    return asked.map((each) => {
       const result = again.get(keyOf(each.now)) ?? firstOf(each);
       const [before, second, then] = [factsOf(firstOf(each)), factsOf(result), thenOf(each)];
       const verdict = verdictOf(facts, {
@@ -1007,7 +1045,6 @@ function compare(
         killed: second.killed || then.killed,
         passes_at_start: then.passes,
       });
-      verdicts.push(verdict);
       const where = at(each.now);
       if (verdict === 'holds') held += 1;
       else if (verdict === 'refuses')
@@ -1018,7 +1055,8 @@ function compare(
         });
       else if (verdict === 'told' && second.fails && then.fails) already.push(where);
       else open.push({ what: 'Not settled:', place: where, why: firstOf(each).why });
-    }
+      return verdict;
+    });
   }
   return { outcome: outcomeOf(facts, verdicts), passed: passed + held, broken, already, open };
 }
@@ -1153,6 +1191,7 @@ function witness(facts: ChangeFacts, place: Place): Played {
   const needsOne = ({ result }: Seen) => unloaded.length > 0 && result.why === 'UNDEFINED';
   const seen = seenIn(results, added);
   const before = seenIn(results, now);
+  const observations = [...seen, ...before];
   const red = (of: readonly Seen[]) => those(of, 'failed').filter((one) => !needsOne(one));
   const green = those(seen, 'passed');
   const colours = (of: readonly Seen[]) => {
@@ -1169,18 +1208,14 @@ function witness(facts: ChangeFacts, place: Place): Played {
   const nothing = red(seen).length + green.length === 0;
   const outcome = outcomeOf(
     facts,
-    [...seen, ...before]
-      .filter(({ result }) => factsOf(result).killed)
-      .map(() => verdictOf(facts, { killed: true })),
+    observations.filter(({ result }) => factsOf(result).killed).map(() => verdictOf(facts, { killed: true })),
   );
   return ends(
     facts,
     outcome,
     {
       accepted: nothing ? `This check establishes nothing of the change: ${why()}.\n${played}` : played,
-      not_established: [...seen, ...before].some(
-        ({ result }) => result.status === 'unfinished' || result.uncertain,
-      )
+      not_established: observations.some(({ result }) => result.status === 'unfinished' || result.uncertain)
         ? `Not established: a runner has no consistent terminal result.\n${played}`
         : `Not established: something outside the check ended a runner.\n${played}`,
     },
@@ -1196,17 +1231,17 @@ function witness(facts: ChangeFacts, place: Place): Played {
       ...together([
         ...unloaded,
         ...unreadable(own.filter(({ fault }) => fault !== undefined)),
-        ...faults('Not played:', those([...seen, ...before], 'unreached', 'skipped', 'hung')),
-        ...faults('Run did not establish a pass:', those([...seen, ...before], 'run_failed', 'unfinished')),
+        ...faults('Not played:', those(observations, 'unreached', 'skipped', 'hung')),
+        ...faults('Run did not establish a pass:', those(observations, 'run_failed', 'unfinished')),
         ...faults('Red, of the change:', red(seen)),
       ]),
       { what: 'Green, of the change:', places: green.map(({ scenario }) => at(scenario)) },
       ...together(faults('Red, already there:', red(before))),
       unplayed(
         'a step of theirs is not written, or is in a file that does not load there',
-        [...seen, ...before].filter(needsOne).map(({ scenario }) => at(scenario)),
+        observations.filter(needsOne).map(({ scenario }) => at(scenario)),
       ),
-      ...notPlayed([...seen, ...before], []),
+      ...notPlayed(observations, []),
     ],
   );
 }
