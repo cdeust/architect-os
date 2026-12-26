@@ -1,0 +1,73 @@
+name: OpenAI rootless Docker probe
+
+on:
+  push:
+    branches: [dot/openai-rootless-probe]
+    paths: [.github/workflows/openai-rootless-probe.yml]
+
+permissions: {}
+
+jobs:
+  rootless:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-rootless-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Reuses the pinned tools and disposable-runner provisioning of rootless.yml at 78fb6da6.
+      - name: Start rootless daemon with no bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends uidmap slirp4netns dbus-user-session
+          curl -fsSL -o /tmp/rootless-extras.tgz https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-28.0.4.tgz
+          echo '0d0c2680d924671df0ac33d53dd71f410dfb253fb4fa5e8a0a231951234781c9  /tmp/rootless-extras.tgz' | sha256sum -c -
+          mkdir -p "$HOME/.local/rootless"
+          tar -xzf /tmp/rootless-extras.tgz -C "$HOME/.local/rootless" --strip-components 1
+          grep -q "^$USER:" /etc/subuid || echo "$USER:100000:65536" | sudo tee -a /etc/subuid
+          grep -q "^$USER:" /etc/subgid || echo "$USER:100000:65536" | sudo tee -a /etc/subgid
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          systemd-run --user --unit aos-dockerd --property Delegate=yes --setenv=PATH="$HOME/.local/rootless:$PATH" "$HOME/.local/rootless/dockerd-rootless.sh" --iptables=false --ip6tables=false --bridge=none
+          ROOTLESS="unix://$XDG_RUNTIME_DIR/docker.sock"
+          for i in $(seq 1 60); do docker -H "$ROOTLESS" info >/dev/null 2>&1 && break; sleep 1; done
+          docker -H "$ROOTLESS" info --format 'rootless security={{json .SecurityOptions}} cgroup={{.CgroupDriver}}/{{.CgroupVersion}}'
+          docker -H "$ROOTLESS" info --format '{{json .SecurityOptions}}' | grep -q name=rootless
+          test "$(docker -H "$ROOTLESS" info --format '{{.CgroupDriver}}/{{.CgroupVersion}}')" = systemd/2
+          echo "DOCKER_HOST=$ROOTLESS" >> "$GITHUB_ENV"
+      - name: Probe the staged mounts and one private relay with synthetic bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='docker.io/library/node@sha256:253729d3f2b77dbab6a5694aa20da4b484bc759bfb7004aa2e0b683c390e825e'
+          docker pull --platform linux/amd64 "$image"
+          p="$(mktemp -d)"
+          chmod 700 "$p"
+          mkdir "$p/stage" && chmod 777 "$p/stage"
+          echo fixture > "$p/stage/witness" && chmod 666 "$p/stage/witness"
+          echo original > "$p/original"
+          relay_pid=
+          clean() { if [ -n "$relay_pid" ]; then kill "$relay_pid" 2>/dev/null || true; fi; rm -rf "$p"; }
+          trap clean EXIT
+          python3 -I - "$p/relay.sock" <<'PY' &
+          import socket,sys,os
+          with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+              s.bind(sys.argv[1]); os.chmod(sys.argv[1],0o666); s.listen(1)
+              c,_=s.accept()
+              with c:
+                  assert c.recv(20)==b'fixture'
+                  assert c.recv(20)==b''
+                  c.sendall(b'complete witness tail')
+          PY
+          relay_pid=$!
+          for i in $(seq 1 20); do [ -S "$p/relay.sock" ] && break; sleep 1; done
+          common=(--rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --security-opt apparmor=unconfined --user 10001:10001 --pids-limit 64 --memory 512m --memory-swap 512m --cpus 1 --tmpfs /tmp:rw,nosuid,nodev,size=64m --log-driver none --entrypoint /usr/bin/python3)
+          docker run "${common[@]}" --mount "type=bind,source=$p/stage,target=/work,bind-recursive=disabled,bind-propagation=rprivate" --mount "type=bind,source=$p/relay.sock,target=/run/relay.sock,readonly,bind-recursive=disabled" "$image" -I -c 'import os,socket,pathlib; assert os.getuid()==10001; assert set(os.listdir("/sys/class/net"))=={"lo"}; assert not pathlib.Path("/var/run/docker.sock").exists(); s=socket.socket(socket.AF_UNIX); s.connect("/run/relay.sock"); s.sendall(b"fixture"); s.shutdown(socket.SHUT_WR); assert s.recv(100)==b"complete witness tail"; s.close(); pathlib.Path("/work/witness").write_text("build")'
+          wait "$relay_pid"; relay_pid=
+          test "$(cat "$p/stage/witness")" = build
+          test "$(cat "$p/original")" = original
+          docker run "${common[@]}" --mount "type=bind,source=$p/stage,target=/work,readonly,bind-recursive=disabled" "$image" -I -c 'import os; assert os.statvfs("/work").f_flag & os.ST_RDONLY; print("review_mount=readonly")'
+          echo 'rootless staged build, half-close relay and readonly review verified'
