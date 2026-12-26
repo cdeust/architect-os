@@ -43,7 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           image='docker.io/library/node@sha256:253729d3f2b77dbab6a5694aa20da4b484bc759bfb7004aa2e0b683c390e825e'
-          docker pull --platform linux/amd64 "$image"
+          for i in 1 2 3 4; do docker pull --platform linux/amd64 "$image" && break; sleep "$((i*10))"; done
+          docker image inspect "$image" >/dev/null
           p="$(mktemp -d)"
           chmod 700 "$p"
           mkdir "$p/stage" && chmod 777 "$p/stage"
