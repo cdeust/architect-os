@@ -30,6 +30,11 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   each other what they found in files, cucumber-js runs from a module that is named by its address, and the verdict is
   read from a report. No import shows any of these, and each gives a fact of `rattle/mutant_finding` or applies its answer.
 
+  The change check and the end of a pass also decide together with their callers (journal §451–452): Step reads the verdict
+  and the launcher fact; hosted Build applies the turn, and its workflow sends an accepted pass onward. The tree
+  fingerprint is the fact the change check judges; its Git and input adapters are followed transitively, even beyond
+  the imports that ask a table directly. The checker entry, its profile and the committed target are also held.
+
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
 
@@ -55,6 +60,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/model.py                                     |
       | .github/claude/models.json                                  |
       | .github/workflows/bands.yml                                 |
+      | .github/workflows/build-delivery.yml                        |
       | .github/workflows/claude-review-retry.yml                   |
       | .github/workflows/claude-review.yml                         |
       | .github/workflows/claude-security-review.yml                |
@@ -67,9 +73,13 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/gate-push.yml                             |
       | .github/workflows/gate-run.yml                              |
       | .github/workflows/gate.yml                                  |
+      | .github/workflows/intent-delivery.yml                       |
+      | .github/workflows/loop-entry.yml                            |
+      | .github/workflows/loop-stage.yml                            |
       | .github/workflows/owner-approval.yml                        |
       | .github/workflows/pipeline-after-merge.yml                  |
       | .github/workflows/pull-request-delivery.yml                 |
+      | .github/workflows/stage-delivery.yml                        |
       | .github/workflows/watch.yml                                 |
       | REVIEW.md                                                   |
       | aos                                                         |
@@ -78,9 +88,46 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | features/tsconfig.json                                      |
       | package.json                                                |
       | packages/contracts/src/decision-table.ts                    |
+      | packages/sandbox/change-check.mjs                           |
+      | packages/sandbox/code.json                                  |
+      | packages/sandbox/fresh.json                                 |
+      | packages/sandbox/git-closed.json                            |
+      | packages/sandbox/profiles/checker.json                      |
+      | packages/sandbox/prompts/fresh-inputs.schema.json           |
+      | packages/sandbox/review.json                                |
+      | packages/sandbox/sbx/codex-guest.py                         |
+      | packages/sandbox/sbx/isolation.json                         |
+      | packages/sandbox/scout.json                                 |
       | packages/sandbox/specimens/specimens.json                   |
+      | packages/sandbox/src/build-claims.ts                        |
+      | packages/sandbox/src/change-check.ts                        |
+      | packages/sandbox/src/child-input.ts                         |
+      | packages/sandbox/src/cited-trees.ts                         |
+      | packages/sandbox/src/code-tool.ts                           |
+      | packages/sandbox/src/error-base.ts                          |
+      | packages/sandbox/src/git-closed.ts                          |
+      | packages/sandbox/src/git-worktree.ts                        |
+      | packages/sandbox/src/measure.ts                             |
+      | packages/sandbox/src/pass-commit.ts                         |
+      | packages/sandbox/src/pass-end.ts                            |
       | packages/sandbox/src/proved-decisions.ts                    |
+      | packages/sandbox/src/review-policy.ts                       |
+      | packages/sandbox/src/review-verdict.ts                      |
+      | packages/sandbox/src/step-change.ts                         |
+      | packages/sandbox/src/step-checks.ts                         |
+      | packages/sandbox/src/step-file.ts                           |
+      | packages/sandbox/src/step-origin.ts                         |
+      | packages/sandbox/src/step-record.ts                         |
+      | packages/sandbox/src/step-report.ts                         |
+      | packages/sandbox/src/step-tool.ts                           |
+      | packages/sandbox/src/target-skills.ts                       |
+      | packages/sandbox/src/tool.ts                                |
+      | packages/sandbox/src/tree-fingerprint.ts                    |
       | rattle                                                      |
+      | scripts/build-bundle.mjs                                    |
+      | scripts/build-passes.mjs                                    |
+      | scripts/check-build-artifact.mjs                            |
+      | scripts/check-spec-base.mjs                                 |
       | scripts/ci_review_budget.py                                 |
       | scripts/ci_review_git.py                                    |
       | scripts/ci_review_input.py                                  |
@@ -88,12 +135,26 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_retry.py                                  |
       | scripts/ci_review_runs.py                                   |
       | scripts/ci_review_shown.py                                  |
+      | scripts/gate-hosted-build.mjs                               |
+      | scripts/hosted-build-result.mjs                             |
+      | scripts/hosted-grounding.mjs                                |
+      | scripts/hosted-spec.mjs                                     |
+      | scripts/prepare-intent.mjs                                  |
       | scripts/prepare-revert.mjs                                  |
+      | scripts/prepare-spec.mjs                                    |
+      | scripts/provision-spec.mjs                                  |
+      | scripts/publish-hosted-build.mjs                            |
+      | scripts/refused-build.mjs                                   |
+      | scripts/run-hosted-build.mjs                                |
+      | scripts/spec-attempt.mjs                                    |
       | stryker.config.mjs                                          |
+      | tools/deliver/targets/architect-os.json                     |
+      | tools/loop/src/cli.ts                                       |
       | tools/runtime/account.sh                                    |
       | tools/runtime/gate-job.mjs                                  |
       | tools/runtime/gate-job.sh                                   |
       | tools/runtime/install-host-packages.sh                      |
+      | tools/runtime/provision-codebase.sh                         |
       | tools/runtime/provision-hosted.sh                           |
       | tools/test-gate/canary/canary.ts                            |
       | tools/test-gate/fetch-ci-artifacts.sh                       |
@@ -135,6 +196,17 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     And a commit adds "tools/plan/src/new.ts" with the line "const command = ['node', '${launcher}/new.mjs', 'compile'];"
     Then rattle/surface.json leaves out "scripts/new.mjs, tools/plan/src/new.ts"
 
+  Scenario: a table consumer supplies a fact from a separate script
+    When a commit adds "scripts/spend-fixture.mjs" with the line "export const spend = () => 1;"
+    And a commit adds "scripts/new.mjs" with the line "import { provedIn } from '../packages/sandbox/dist/src/proved-decisions.js'; import { spend } from './spend-fixture.mjs'; const end = () => provedIn('pass')('end', spend());"
+    Then rattle/surface.json leaves out "scripts/spend-fixture.mjs, scripts/new.mjs"
+
+  Scenario: the fingerprint's transitive fact adapters are found
+    When a commit adds "packages/sandbox/src/git-worktree.ts" with the line "import { hashFacts } from './hash-facts.js';"
+    And a commit adds "packages/sandbox/src/hash-facts.ts" with the line "import { bytes } from './fact-bytes.js'; export const hashFacts = bytes;"
+    And a commit adds "packages/sandbox/src/fact-bytes.ts" with the line "export const bytes = 'tree';"
+    Then rattle/surface.json leaves out "packages/sandbox/src/hash-facts.ts, packages/sandbox/src/fact-bytes.ts"
+
   Scenario Outline: a file that is added: <file>, with the line <line>
     When a commit adds "<file>" with the line "<line>"
     Then rattle/surface.json leaves out "<left out>"
@@ -160,42 +232,47 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml       | run: node tools/workflow-programs/src/cli.ts resolve                         | .github/workflows/new.yml       |
       | .github/workflows/new.yml       | run: node --import tsx tools/watch/src/bands-hosted.ts detect                | .github/workflows/new.yml       |
       | .github/workflows/new.yml       | run: python3 -I scripts/ci_review_retry.py                                   | .github/workflows/new.yml       |
+      | packages/sandbox/src/new.ts     | import { checkOutcome } from './pass-end.js';                                | packages/sandbox/src/new.ts     |
+      | scripts/new.mjs                 | import { afterPass } from '../packages/sandbox/dist/src/pass-end.js';        | scripts/new.mjs                 |
+      | packages/sandbox/new.mjs        | const { playCheck } = await import('./src/change-check.ts');                 | packages/sandbox/new.mjs        |
+      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/run-hosted-build.mjs                 | .github/workflows/new.yml       |
+      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/hosted-grounding.mjs                 | .github/workflows/new.yml       |
 
     Examples: a program of the list takes it as evidence, or a workflow of the list names it
-      | file                                               | line                                                              | left out                                                       |
-      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/delivery-witness.yml';             | .github/workflows/delivery-witness.yml                         |
-      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/mention.py                         | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/mention.py           | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')        | scripts/test-files-plugin.mjs                                  |
-      | .github/claude/admit.py                            | import mention                                                    | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude' / 'mention.py'                     | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                        | CONTRIBUTING.md                                                |
-      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                          | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
-      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                      | .github/workflows/preview-bundle.yml, tools/plan/src/cli.ts    |
-      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py        | tools/test-gate/fixtures/checkout-lease.py                     |
-      | .github/workflows/gate-run.yml                     | run: sh \"$GITHUB_WORKSPACE/tools/runtime/provision-codebase.sh\" | tools/runtime/provision-codebase.sh                            |
-      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run step:next            | packages/sandbox/src/step-next.ts                              |
-      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run --silent step:next   | packages/sandbox/src/step-next.ts                              |
-      | .github/workflows/gate-run.yml                     | run: test -f tools/test-gate/fixtures/gate.json                   | tools/test-gate/fixtures/gate.json                             |
+      | file                                               | line                                                            | left out                                                       |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/delivery-witness.yml';           | .github/workflows/delivery-witness.yml                         |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/mention.py                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/mention.py         | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')      | scripts/test-files-plugin.mjs                                  |
+      | .github/claude/admit.py                            | import mention                                                  | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude' / 'mention.py'                   | .github/claude/mention.py, .github/claude/proposal.schema.json |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                      | CONTRIBUTING.md                                                |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                        | scripts/__pycache__/ci_review_runs.cpython-312.pyc             |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/preview-bundle.yml                    | .github/workflows/preview-bundle.yml, tools/plan/src/cli.ts    |
+      | .github/workflows/gate-run.yml                     | run: python3 -I tools/test-gate/fixtures/checkout-lease.py      | tools/test-gate/fixtures/checkout-lease.py                     |
+      | .github/workflows/gate-run.yml                     | run: sh \"$GITHUB_WORKSPACE/tools/runtime/bundled-node.sh\"     | tools/runtime/bundled-node.sh                                  |
+      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run step:next          | packages/sandbox/src/step-next.ts                              |
+      | .github/workflows/gate-run.yml                     | run: sh tools/runtime/gate-job.sh -- npm run --silent step:next | packages/sandbox/src/step-next.ts                              |
+      | .github/workflows/gate-run.yml                     | run: test -f tools/test-gate/fixtures/gate.json                 | tools/test-gate/fixtures/gate.json                             |
 
     Examples: what reads a table names it, or the function or the class that asks
-      | file                                                | line                                                                                                                                                                            | left out                                  |
-      | packages/sandbox/src/proved-decisions.ts            | import { quoted } from './quoted.js'; // read in rattle/tables/mutant_finding.tsv                                                                                               | packages/sandbox/src/quoted.ts            |
-      | packages/sandbox/src/proved-decisions.ts            | import type { Rubric } from './review-rubric.js'; // read in rattle/tables/mutant_finding.tsv                                                                                   | packages/sandbox/src/review-rubric.ts     |
-      | scripts/new.mjs                                     | import { provedIn } from '../packages/sandbox/dist/src/proved-decisions.js'; import { spend } from './spec-attempt.mjs'; const end = () => provedIn('pass')('end', spend());    | scripts/spec-attempt.mjs, scripts/new.mjs |
-      | tools/test-gate/src/infrastructure/new.ts           | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = (run) => lookAnswer(said(run));                       | tools/plan/src/draft.ts                   |
-      | tools/test-gate/src/infrastructure/mutant-judge.ts  | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export class MutantJudge { judge(run) { return lookAnswer(said(run)); } } | tools/plan/src/draft.ts                   |
-      | tools/test-gate/src/infrastructure/mutant-report.ts | import type { Finding } from '../domain/finding.js'; import { told } from '@architect-os/sandbox/quoted'; export const status = (finding: Finding) => told(finding);            | packages/sandbox/src/quoted.ts            |
+      | file                                                | line                                                                                                                                                                            | left out                              |
+      | packages/sandbox/src/proved-decisions.ts            | import { quoted } from './quoted.js'; // read in rattle/tables/mutant_finding.tsv                                                                                               | packages/sandbox/src/quoted.ts        |
+      | packages/sandbox/src/proved-decisions.ts            | import type { Rubric } from './review-rubric.js'; // read in rattle/tables/mutant_finding.tsv                                                                                   | packages/sandbox/src/review-rubric.ts |
+      | scripts/new.mjs                                     | import { provedIn } from '../packages/sandbox/dist/src/proved-decisions.js'; import { spend } from './spec-attempt.mjs'; const end = () => provedIn('pass')('end', spend());    | scripts/new.mjs                       |
+      | tools/test-gate/src/infrastructure/new.ts           | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = (run) => lookAnswer(said(run));                       | tools/plan/src/draft.ts               |
+      | tools/test-gate/src/infrastructure/mutant-judge.ts  | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export class MutantJudge { judge(run) { return lookAnswer(said(run)); } } | tools/plan/src/draft.ts               |
+      | tools/test-gate/src/infrastructure/mutant-report.ts | import type { Finding } from '../domain/finding.js'; import { told } from '@architect-os/sandbox/quoted'; export const status = (finding: Finding) => told(finding);            | packages/sandbox/src/quoted.ts        |
 
     Examples: a module of the list starts it, or reads it, by its file name
-      | file                                      | line                                                                                                  | left out                                    |
-      | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');                                            | tools/test-gate/fixtures/checkout-lease.py  |
-      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                                                   | scripts/test-files.mjs                      |
-      | tools/test-gate/src/infrastructure/new.ts | export const BOUNDS = 'tools/test-gate/fixtures/gate.json';                                           | tools/test-gate/fixtures/gate.json          |
-      | tools/test-gate/src/infrastructure/new.ts | export const JOBS = join(ROOT, 'fixtures/base/linux.json');                                           | tools/test-gate/fixtures/base/linux.json    |
+      | file                                      | line                                                                                                 | left out                                    |
+      | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');                                           | tools/test-gate/fixtures/checkout-lease.py  |
+      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                                                  | scripts/test-files.mjs                      |
+      | tools/test-gate/src/infrastructure/new.ts | export const BOUNDS = 'tools/test-gate/fixtures/gate.json';                                          | tools/test-gate/fixtures/gate.json          |
+      | tools/test-gate/src/infrastructure/new.ts | export const JOBS = join(ROOT, 'fixtures/base/linux.json');                                          | tools/test-gate/fixtures/base/linux.json    |
       | tools/watch/src/infrastructure/new.ts     | import { decisionsOf } from './decision-table.js'; const text = files.read('topology/catalog.json'); | topology/catalog.json                       |
-      | tools/test-gate/gate.json                 | \"canary\": { \"file\": \"tools/test-gate/fixtures/suite/src/math.mjs\" }                             | tools/test-gate/fixtures/suite/src/math.mjs |
-      | tools/test-gate/first-run.config.mjs      | import { profiles } from '../../scripts/test-files-plugin.mjs';                                       | scripts/test-files-plugin.mjs               |
+      | tools/test-gate/gate.json                 | \"canary\": { \"file\": \"tools/test-gate/fixtures/suite/src/math.mjs\" }                            | tools/test-gate/fixtures/suite/src/math.mjs |
+      | tools/test-gate/first-run.config.mjs      | import { profiles } from '../../scripts/test-files-plugin.mjs';                                      | scripts/test-files-plugin.mjs               |
 
     Examples: it has none
       | file                                               | line                                                                                                                                                                                | left out |
@@ -209,7 +286,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/mutant-judge.ts | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = () => lookAnswer({}); export const page = () => said(''); | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I .github/claude/model.py bot                                                                                                                                         | nothing  |
       | tools/watch/src/application/new.ts                 | const REGISTER = 'tools/watch/watch.json';                                                                                                                                          | nothing  |
-      | .github/workflows/new.yml                          | run: ./aos -- node --import tsx scripts/hosted-grounding.mjs                                                                                                                        | nothing  |
+      | .github/workflows/new.yml                          | run: ./aos -- node --import tsx scripts/prepare-project.mjs                                                                                                                         | nothing  |
       | .github/workflows/gate-run.yml                     | # run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
@@ -254,6 +331,18 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/test-gate/src/infrastructure/workspace.ts       | another  |
       | tools/test-gate/with-tree-lock.py                     | another  |
       | package.json                                          | another  |
+      | .github/workflows/loop-stage.yml                      | another  |
+      | packages/sandbox/change-check.mjs                     | another  |
+      | packages/sandbox/src/change-check.ts                  | another  |
+      | packages/sandbox/src/pass-end.ts                      | another  |
+      | packages/sandbox/src/step-tool.ts                     | another  |
+      | packages/sandbox/src/step-file.ts                     | another  |
+      | packages/sandbox/src/tree-fingerprint.ts              | another  |
+      | packages/sandbox/src/git-closed.ts                    | another  |
+      | packages/sandbox/src/git-worktree.ts                  | another  |
+      | packages/sandbox/src/child-input.ts                   | another  |
+      | scripts/run-hosted-build.mjs                          | another  |
+      | tools/deliver/targets/architect-os.json               | another  |
       | package-lock.json                                     | the same |
       | .nvmrc                                                | the same |
       | tools/test-gate/features/mutant-judge.feature         | the same |

@@ -64,6 +64,11 @@ Feature: A hosted Define starts only for a new proposal
   Scenario: A session has the longest time a Step allows
     Then every session of the launcher may last 7200 seconds, and a Step admits no longer one
 
+  # journal 452: the document said that two passes with a long build and a long review could end within the limit
+  Scenario: The documentation says how long one pass of a hosted Build can take
+    Then the limits of the launcher and of the checks of the target add up to the time docs/infrastructure.md gives one pass
+    And a copy of the launcher whose checks have one more minute does not
+
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
 

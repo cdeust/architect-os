@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { copy, views } from '../support/architecture-copy.js';
 import { COMMIT_HASH, MOVING_COUNT } from '../support/architecture-image.js';
@@ -80,38 +80,57 @@ function contrastDefects(svg: string): string[] {
   return defects;
 }
 
-Then(
-  'every text of the committed file {string} reads at 4.5:1 on each ground it lays',
-  function (path: string) {
-    assert.deepEqual(contrastDefects(readFileSync(join(ROOT, path), 'utf8')), []);
-  },
-);
+/** The views a folder of the tree holds, at any depth: a new one is held like the others from its first commit. */
+function viewsOf(folder: string): { path: string; svg: string }[] {
+  const views = readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith('.svg'))
+    .sort()
+    .map((path) => ({ path, svg: readFileSync(join(ROOT, folder, path), 'utf8') }));
+  assert.ok(views.length > 0, `${folder} holds no view`);
+  return views;
+}
+
+Then('every text of every view of {string} reads at 4.5:1 on each ground it lays', function (folder: string) {
+  const defects = viewsOf(folder).flatMap(({ path, svg }) =>
+    contrastDefects(svg).map((d) => `${path}: ${d}`),
+  );
+  assert.deepEqual(defects, []);
+});
 
 // The lockup of a paper view: its first text, the kicker; its title; then the first path that is one straight rule, and
 // the first circle after it. Read from the committed file, whatever generator or hand drew it.
+function lockupOf(svg: string) {
+  const texts = drawnTexts(svg);
+  const title = texts.find((t) => t.role === 'diagram-title');
+  const after = svg.slice(svg.indexOf('data-type-role="diagram-title"'));
+  const rule = /<path d="M([\d.]+) ([\d.]+)H([\d.]+)" fill="none"/.exec(after);
+  const dot = /<circle cx="([\d.]+)" cy="([\d.]+)"/.exec(after.slice(rule?.index ?? 0));
+  return {
+    kicker: { role: texts[0]?.role, x: texts[0]?.x },
+    title: title?.x,
+    rule: rule && { from: Number(rule[1]), length: Number(rule[3]) - Number(rule[1]) },
+    dot: rule && dot && { past: Number(dot[1]) - Number(rule[3]), on: Number(dot[2]) === Number(rule[2]) },
+  };
+}
+
 Then(
-  'the lockup of the committed file {string} starts at {int}, its accent rule {int} long and its dot {int} past its end',
-  function (path: string, left: number, length: number, past: number) {
-    const svg = readFileSync(join(ROOT, path), 'utf8');
-    const texts = drawnTexts(svg);
-    const title = texts.find((t) => t.role === 'diagram-title');
-    const after = svg.slice(svg.indexOf('data-type-role="diagram-title"'));
-    const rule = /<path d="M([\d.]+) ([\d.]+)H([\d.]+)" fill="none"/.exec(after);
-    const dot = /<circle cx="([\d.]+)" cy="([\d.]+)"/.exec(after.slice(rule?.index ?? 0));
+  'the lockup of every view of {string} but {string} starts at {int}, its accent rule {int} long and its dot {int} past its end',
+  function (folder: string, other: string, left: number, length: number, past: number) {
+    const views = viewsOf(folder);
+    assert.ok(
+      views.some(({ path }) => path === other),
+      `${folder} holds no view ${other}`,
+    );
+    const held = views.filter(({ path }) => path !== other);
+    const lockup = {
+      kicker: { role: 'label', x: left },
+      title: left,
+      rule: { from: left, length },
+      dot: { past, on: true },
+    };
     assert.deepEqual(
-      {
-        kicker: { role: texts[0]?.role, x: texts[0]?.x },
-        title: title?.x,
-        rule: rule && { from: Number(rule[1]), length: Number(rule[3]) - Number(rule[1]) },
-        dot: rule &&
-          dot && { past: Number(dot[1]) - Number(rule[3]), on: Number(dot[2]) === Number(rule[2]) },
-      },
-      {
-        kicker: { role: 'label', x: left },
-        title: left,
-        rule: { from: left, length },
-        dot: { past, on: true },
-      },
+      held.map(({ path, svg }) => ({ path, ...lockupOf(svg) })),
+      held.map(({ path }) => ({ path, ...lockup })),
     );
   },
 );

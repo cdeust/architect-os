@@ -1,3 +1,4 @@
+import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,10 @@ import type { CiRequirement, PlannedFamily, Target } from '../../src/domain/targ
 import { hostTarget } from '../../src/infrastructure/host-target.js';
 import type { LoadedTarget } from '../../src/infrastructure/launcher-target.js';
 import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
-import { parseLauncherDeliveryTarget } from '@architect-os/sandbox/launcher-delivery-target';
+import {
+  parseLauncherDeliveryTarget,
+  requiredStepChecks,
+} from '@architect-os/sandbox/launcher-delivery-target';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 
@@ -192,13 +196,42 @@ Then(
   },
 );
 
+Then('the accepted target description declares a gate and a CI', function () {
+  const { gate, ci } = accepted(this).requires;
+  assert.notEqual(gate, 'none');
+  assert.notEqual(ci, 'none');
+});
+
+/** The checks a description requires with their commands: none is a name alone here. */
+const requiredChecks = (world: DeliverWorld) => {
+  const checks = requiredStepChecks(scene(world).raw);
+  assert.ok(checks !== 'none', 'the description requires no check');
+  assert.deepEqual(
+    accepted(world).requires.step.checks,
+    checks.map((check) => (typeof check === 'object' ? check.name : check)),
+  );
+  return checks.map((check) => {
+    assert.ok(typeof check === 'object', `the check ${String(check)} is a name alone`);
+    return check;
+  });
+};
+
 Then(
-  'the accepted target description requires no check of the step, and declares a gate and a CI',
-  function () {
-    const { step, gate, ci } = accepted(this).requires;
-    assert.equal(step.checks, 'none');
-    assert.notEqual(gate, 'none');
-    assert.notEqual(ci, 'none');
+  'the accepted target description requires the checks of the step, in this order:',
+  function (table: DataTable) {
+    assert.deepEqual(
+      requiredChecks(this).map(({ name, command }) => ({ name, command: command.join(' ') })),
+      table.hashes(),
+    );
+  },
+);
+
+Then(
+  'each check the accepted target description requires is limited to {int} seconds',
+  function (limit: number) {
+    const checks = requiredChecks(this);
+    assert.ok(checks.length > 0);
+    for (const check of checks) assert.equal(check.limitSeconds, limit);
   },
 );
 

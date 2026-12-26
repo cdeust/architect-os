@@ -5,6 +5,6 @@ Feature: plan feature-request reads the launcher's own target from this checkout
   real path and equal to HEAD (§152), is the launcher's, whose gate judges the change. It needs the checkout itself,
   so it lives in features/repository, outside the mutation profile (cucumber.mjs).
 
-  Scenario: the committed target of this checkout needs no check of the Step, its gate judges the change
+  Scenario: the policy takes the checks the committed target of this checkout asks of the Step
     When plan feature-request runs from its entry on the committed target of this checkout
-    Then plan feature-request from its entry writes a policy without a check, sourced from that target
+    Then plan feature-request from its entry writes a policy with the checks of that target, in its order

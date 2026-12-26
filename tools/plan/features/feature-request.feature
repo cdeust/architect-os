@@ -37,9 +37,13 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | oauth   | subscription |
       | api-key | api-key      |
 
-  Scenario: the launcher's own target, whose gate judges the change, needs no check of the Step
+  Scenario: the policy of the launcher's own target holds the checks it asks of the Step, as they are written there
+    When Plan feature intake is invoked with "launcher target"
+    Then Plan feature intake writes a policy with the checks of the committed target, read from the launcher's own
+
+  Scenario: a target of the launcher that asks no check of the Step needs none, since its gate judges the change
     When Plan feature intake is invoked with "gated launcher target"
-    Then Plan feature intake writes a policy without a check
+    Then Plan feature intake writes a policy without a check, read from the launcher's own target
 
   Scenario Outline: Plan feature intake refuses before returning files or preserves occupied paths
     When Plan feature intake is invoked with "<case>"

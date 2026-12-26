@@ -9,6 +9,16 @@ Feature: a hostile child under the srt adapter (platform-v3-srt.md, §6)
     And I read the pid the hostile script printed, then stop the sandbox
     Then the descendant is gone
 
+  Scenario: a build session whose srt is killed leaves nothing of its sandbox in the worktree
+    To keep a forbidden path that is absent from being created, srt puts an empty file or folder there on Linux. It removes
+    them when it ends. Killed, by the host at the end of its grace or by a machine short of memory, it cannot.
+    Given an srt runner over a throwaway git repository
+    And I note every file and folder of the worktree
+    When I start profile "builder" with the hostile script "a descendant that ignores SIGTERM"
+    And I wait for the hostile script, then kill srt and its command
+    Then the sandbox was killed
+    And the worktree holds what I noted, and nothing else
+
   Scenario: an output beyond the bound is refused and the sandbox stopped
     Given an srt runner over a throwaway git repository
     When I start profile "builder" with the hostile script "five megabytes on stdout, then wait"

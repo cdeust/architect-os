@@ -33,7 +33,7 @@
             {
               "name": "record.json",
               "lines": [
-                "the outcome, passed or refused",
+                "the outcome: passed, refused or not judged",
                 "each check, passed or not",
                 "each review and its verdict",
                 "each session and its cost"
@@ -74,7 +74,7 @@
         },
         {
           "kind": "text",
-          "text": "The next brief is the one you approved, byte for byte, then what refused it, as data."
+          "text": "The next brief is the one you approved, byte for byte, then what refused it, as data. The checks and the reviews judge what all the passes change."
         }
       ],
       "stop": "the brief holds the shape of a key",
@@ -82,6 +82,7 @@
         "plugins/architect-os/lib/deliver.mjs#handleRunStep",
         "packages/sandbox/src/step-next-tool.ts#runStepNext",
         "packages/sandbox/src/refusal-brief.ts#nextPass",
+        "packages/sandbox/src/step-origin.ts#stepOrigin",
         "tools/plan/src/main.ts#admitNext"
       ]
     },
@@ -115,12 +116,19 @@
         },
         {
           "kind": "text",
-          "text": "On GitHub, a refused build ends the run. Nothing relaunches it."
+          "text": "On GitHub, one job plays them all, by the same rule. When none is accepted, its run keeps the commits and what refused them. It pays no other builder when the machine stopped a check."
+        },
+        {
+          "kind": "text",
+          "while": "loop-stage-jobs",
+          "text": "GitHub has not relaunched a refused Build yet."
         }
       ],
       "paths": [
         "packages/sandbox/src/refusal-brief.ts#LAST_PASS",
-        "scripts/run-hosted-build.mjs#runHostedBuild"
+        "packages/sandbox/src/pass-end.ts#afterPass",
+        "scripts/run-hosted-build.mjs#runHostedBuild",
+        "scripts/build-passes.mjs#relaunch"
       ]
     },
     {

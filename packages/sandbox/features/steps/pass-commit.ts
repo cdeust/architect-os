@@ -33,7 +33,12 @@ import { requireStepAdmission } from '../../src/step-admission.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
-import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
+import {
+  fingerprintTree,
+  readChange,
+  writeTreeFingerprint,
+  type TreeFingerprint,
+} from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
 import { inMemoryDestinationTree, readReviewPolicy } from '../../src/review-policy.js';
@@ -437,6 +442,7 @@ async function play(
     date: () => new Date(SECONDS * 1000),
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
+    change: (start) => readChange(root(), start),
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
     planForm: () => readPlanFormText(),
     // A target that asks nothing of the delivery: these passes are about the commit.

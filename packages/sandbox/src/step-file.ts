@@ -3,6 +3,7 @@ import { acceptanceIdSchema, coversAcceptance, ticketsSchema } from '@architect-
 import { reviewDimensionSchema } from './review-rubric.js';
 import { freshInputsMax } from './fresh-inputs.js';
 import { refusedPath } from './scout-facts.js';
+import { changeChecks } from './change-check.js';
 
 export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
 export type CodexModel = z.infer<typeof codexModelSchema>;
@@ -51,11 +52,35 @@ const argumentSchema = () =>
     .max(300)
     .regex(/^[^\0\n\r]*$/);
 
+/** Le programme du lanceur qui juge un changement (docs/design/journal/451.md), relatif à `packages/sandbox`. */
+export const changeCheck = () => 'change-check.mjs';
+
+/** Ce qu'un contrôle écrit pour jouer une copie du lanceur, et jamais un fichier de l'arbre que l'étape a écrit. */
+const launcher = () => '${launcher}';
+
+/** Vrai si un contrôle joue `change-check.mjs` : l'hôte lui donne alors le changement sur son entrée. */
+export const readsChange = (command: readonly string[]): boolean =>
+  command[1] === `${launcher()}/${changeCheck()}`;
+
+/** Un contrôle ne nomme le lanceur que pour y jouer, par Node, un des contrôles d'un changement, sans autre argument. */
+const launcherOnlyForChange = (command: readonly string[]): boolean =>
+  !command.some((argument) => argument.includes(launcher())) ||
+  (readsChange(command) &&
+    command.length === 3 &&
+    command[0] === 'node' &&
+    changeChecks().includes(command[2]!));
+
 /** Un contrôle : un nom, un argv et une limite ; celui d'une étape, et celui qu'une erreur vue deux fois porte. */
 export const checkSchema = () =>
   z.strictObject({
     name: nameSchema(),
-    command: z.array(argumentSchema()).min(1).max(32),
+    command: z
+      .array(argumentSchema())
+      .min(1)
+      .max(32)
+      .refine(launcherOnlyForChange, {
+        error: `${launcher()} is only for: node ${launcher()}/${changeCheck()} ${changeChecks().join(' | ')}`,
+      }),
     limitSeconds: z.number().int().min(1).max(7200),
   });
 

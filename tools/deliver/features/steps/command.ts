@@ -1,5 +1,6 @@
 import { FileLog } from '../../src/infrastructure/file-log.js';
 import { gateRuntime } from './gate-runtime.js';
+import { requiredStepChecks } from '@architect-os/sandbox/launcher-delivery-target';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
 import {
@@ -200,6 +201,7 @@ export function rebindReceiptTarget(
   command.admittedTargetSha = targetSha;
   command.record = {
     ...stepRecord(),
+    checks: requiredNames().map((name) => ({ name, passed: true, stopped: false, durationSeconds: 1 })),
     tree: { commit: parentHash, tree: parentTree, clean: true },
     admission_sha256: digest,
   };
@@ -214,6 +216,13 @@ export function rebindReceiptTarget(
   };
   planGreenRun(command);
   assert.ok(committed.requires.ci.workflow);
+}
+
+/** The names of the checks the committed target asks of a Step, which the record of the scenario holds, each passed. */
+function requiredNames(): string[] {
+  const required = requiredStepChecks(JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')));
+  assert.ok(required !== 'none', 'the committed target asks no check');
+  return required.map((check) => (typeof check === 'string' ? check : check.name));
 }
 
 /** Commits `content` as the target description of the launcher of the command. */
@@ -774,12 +783,13 @@ When(
 /** What the body of the pull request of the commit `h1` names besides its record: what the scenario's target requires. */
 const delivered = (command: Command): Delivered => {
   const target = targetOf(command);
+  const requires = target['requires'] as Delivered['requires'];
   const applied = appliedTargetShaOf(command);
   return {
     repository: REPO,
     hash: command.git.hashOf('h1'),
     name: 'step',
-    requires: target['requires'] as Delivered['requires'],
+    requires: { ...requires, step: { ...requires.step, checks: requiredNames() } },
     appendOnly: (target['appendOnly'] as readonly string[] | undefined) ?? [],
     targetDigests: {
       admittedSha256: command.admittedTargetSha,

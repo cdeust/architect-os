@@ -1,15 +1,25 @@
 Every program reports success, whatever it wrote.
 
+Refused: change_check/proofs/Lib.antt
 Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: launch_account/proofs/Lib.antt
 Refused: mutant_finding/proofs/Lib.antt
+Refused: pass_end/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
 Refused: review_request/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
 
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -199,3 +199,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
 @@ -326,3 +326,4 @@
@@ -39,6 +49,14 @@ Refused: scan_rhythm/proofs/Lib.antt
 --- a/mutant_finding/src/main.rt
 +++ b/mutant_finding/src/main.rt
 @@ -391,3 +391,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -252,3 +252,4 @@
  {
 -    print(&table())
 +    print(&table());

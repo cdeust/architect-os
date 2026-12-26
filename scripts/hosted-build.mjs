@@ -76,9 +76,18 @@ function buildContext() {
 }
 
 /**
+ * What this runner issued for one pass of a Build. The first pass has the name of its Step and starts from the reviewed
+ * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
+ * `pass` is the number in that name.
+ * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
+ *   approved_sha256: string }} Admission
+ */
+
+/**
  * The runner supplies coordinates, never a decision or a receipt. A trusted main launcher checks the
  * developer's review twice, on either side of the remote reads, before recording the exact reviewed page.
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
+ * @returns {Promise<Admission>} the first pass
  */
 export async function admitHostedBuild() {
   const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
@@ -138,5 +147,6 @@ export async function admitHostedBuild() {
   if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
   productionIssuers.approve(plan.approval);
   const specimens = productionIssuers.proof(request);
-  return { step, worktree, folder, ...productionIssuers.step({ ...request, specimens }) };
+  const receipt = productionIssuers.step({ ...request, specimens });
+  return { step, base: step, pass: 1, parent: execution_sha, worktree, folder, ...receipt };
 }
