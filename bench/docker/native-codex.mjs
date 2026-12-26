@@ -22,7 +22,7 @@ for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(works
 writeFileSync(join(workspace,'.git'),'fixture metadata');
 writeFileSync(join(workspace,'existing.txt'),'original');
 const model='gpt-6.2-astra';
-const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:()=>{}};
+const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:bytes=>{const evidence=JSON.parse(String(bytes));console.log(JSON.stringify({fixture_backend:evidence.backend,requests:evidence.requests,guest_completed:evidence.guest?.completed,guest_exit:evidence.guest?.exitCode,delta_changes:evidence.dockerDelta?.changes}));}};
 function settings(role){
   let calls=0;const receipts=[];
   const value={
@@ -36,7 +36,14 @@ function settings(role){
       assert.equal(input.model,model);assert.equal(input.store,false);
       calls++;
       const reply=input.input.find(i=>i.type==='function_call_output'&&i.call_id==='docker-write');
-      if(role==='build'&&calls===2) assert.ok(reply,'second response must follow native tool output');
+      if(role==='build'&&calls===2){
+        assert.ok(reply,'second response must follow native tool output');
+        // This is a synthetic request and a fixed harmless shell command. Only log named diagnostics,
+        // not account material, response headers, arbitrary content or filesystem paths.
+        const out=String(reply.output ?? '');
+        const known=['bwrap','Operation not permitted','Permission denied','Read-only file system','No such file','sandbox','namespace','exit code 0','exit code 1','exit code 101','Exit code: 0','Exit code: 1','Exit code: 101'];
+        console.log(JSON.stringify({fixture_tool_output:{length:out.length,markers:known.filter(marker=>out.toLowerCase().includes(marker.toLowerCase())),outputType:typeof reply.output}}));
+      }
       assert.ok(calls<=(role==='build'?2:1));
       const item=role==='build'&&calls===1?{
         type:'function_call',name:'exec_command',call_id:'docker-write',id:'fc_1',arguments:JSON.stringify({cmd:"printf 'native docker patch' > result.txt"}),
