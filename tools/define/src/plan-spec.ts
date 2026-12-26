@@ -76,6 +76,7 @@ export async function runPlanSpec(
     ...(request.panel_reviewer ? [request.panel_reviewer] : []),
   ];
   if (accounts.some((account) => account.billing !== host.billing)) return refuse('SPEC_BILLING_MISMATCH', 2);
+  if (host.preflight && !(await host.preflight(accounts))) return refuse('SPEC_ROUTE_REFUSED', 2);
   let answered: () => readonly string[];
   try {
     answered = meter.begin();

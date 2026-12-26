@@ -1,0 +1,40 @@
+selection	configured	billing_matches	route_matches	answer
+selection	0	0	0	unsupported
+selection	0	0	1	unsupported
+selection	0	1	0	unsupported
+selection	0	1	1	unsupported
+selection	1	0	0	billing_mismatch
+selection	1	0	1	billing_mismatch
+selection	1	1	0	route_refused
+selection	1	1	1	selected
+admission	selected	account_ready	answer
+admission	0	0	denied
+admission	0	1	denied
+admission	1	0	denied
+admission	1	1	admitted
+account	provider_matches	account_matches	billing_matches	model_named	answer
+account	0	0	0	0	ineligible
+account	0	0	0	1	ineligible
+account	0	0	1	0	ineligible
+account	0	0	1	1	ineligible
+account	0	1	0	0	ineligible
+account	0	1	0	1	ineligible
+account	0	1	1	0	ineligible
+account	0	1	1	1	ineligible
+account	1	0	0	0	ineligible
+account	1	0	0	1	ineligible
+account	1	0	1	0	ineligible
+account	1	0	1	1	ineligible
+account	1	1	0	0	ineligible
+account	1	1	0	1	ineligible
+account	1	1	1	0	ineligible
+account	1	1	1	1	eligible
+answer	model_matches	session_observed	text_present	answer
+answer	0	0	0	rejected
+answer	0	0	1	rejected
+answer	0	1	0	rejected
+answer	0	1	1	rejected
+answer	1	0	0	rejected
+answer	1	0	1	rejected
+answer	1	1	0	rejected
+answer	1	1	1	accepted

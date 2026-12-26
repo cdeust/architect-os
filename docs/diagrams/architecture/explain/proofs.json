@@ -87,6 +87,10 @@
             {
               "program": "scan_report",
               "to": "which flaw becomes an alert, and how grave it is"
+            },
+            {
+              "program": "planning_route",
+              "to": "which explicit planning route and native OpenAI answer are admitted"
             }
           ]
         }
@@ -97,7 +101,8 @@
         "packages/sandbox/src/pass-end.ts#passOutcome",
         "scripts/ci_review_runs.py#review_request",
         ".github/claude-review/publish.py#pull_review",
-        "rattle/tables"
+        "rattle/tables",
+        "tools/define/src/infrastructure/provider-sessions.ts"
       ]
     },
     {

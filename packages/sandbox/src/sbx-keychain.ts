@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hostAccountSession, savedGrantSchema, type HostAccount } from './sbx-account.js';
-import type { CodexModel } from './step-file.js';
 
 export function keychainEntry(id: string): Pick<Entry, 'getPassword' | 'setPassword' | 'deletePassword'> {
   const { Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as typeof import('@napi-rs/keyring');
@@ -44,7 +43,7 @@ async function exclusive<T>(dir: string, signal: AbortSignal, operation: () => P
 /** Each operation reads the latest OS item after acquiring the interprocess lock. */
 export function storedAccount(
   host: HostAccount,
-  model: CodexModel,
+  model: string,
   dir: string,
   entry = keychainEntry,
   io: typeof fetch = fetch,
@@ -79,6 +78,22 @@ export function storedAccount(
   }
   return {
     close: () => life.abort(),
+    // A planning batch must not start other paid turns just because a route has a syntactically valid account name.
+    // Read the bound credential locally; don't refresh, sign in, or contact the provider during preflight.
+    ready: (signal: AbortSignal) =>
+      exclusive(dir, AbortSignal.any([life.signal, signal]), async () => {
+        try {
+          const value = entry(host.hostId).getPassword();
+          const grant = value === null ? undefined : savedGrantSchema.parse(JSON.parse(value));
+          return (
+            grant !== undefined &&
+            grant.binding.id === host.previous?.client_id &&
+            grant.binding.subject === host.previous.accountHash
+          );
+        } catch {
+          return false;
+        }
+      }),
     access: (signal: AbortSignal) => use(signal, false),
     signIn: async (signal: AbortSignal) => {
       await use(signal, true);

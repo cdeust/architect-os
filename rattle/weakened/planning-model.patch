@@ -1,0 +1,21 @@
+A planning account whose model is not named would become eligible. Weakening the implementation and its specification
+must still fail the independent policy theorem.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -69,4 +69,4 @@
+ abbrev pub account : AccountFacts → AccountDecision
+-account it = cond it.provider_matches (cond it.account_matches (cond it.billing_matches (cond it.model_named Eligible Ineligible) Ineligible) Ineligible) Ineligible
++account it = cond it.provider_matches (cond it.account_matches (cond it.billing_matches Eligible Ineligible) Ineligible) Ineligible
+
+ abbrev pub account_name : AccountDecision → List ℕ
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -141,4 +141,4 @@
+     ensures { result ≡ specs.account it }
+ {
+-    if it.provider_matches && it.account_matches && it.billing_matches && it.model_named { AccountDecision::Eligible } else { AccountDecision::Ineligible }
++    if it.provider_matches && it.account_matches && it.billing_matches { AccountDecision::Eligible } else { AccountDecision::Ineligible }
+ }

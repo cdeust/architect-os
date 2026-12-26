@@ -127,7 +127,7 @@ Given('a broken model preset {string}', function (this: World, defect: string) {
       copy.extra = true;
       break;
     case 'invalid provider':
-      copy.planning.drafter.provider = 'openai';
+      copy.planning.drafter.provider = 'not-provider';
       break;
     case 'wrong id prefix':
       copy.execution.build.model = '_model';
@@ -157,7 +157,7 @@ Given('a broken model preset {string}', function (this: World, defect: string) {
       copy.planning.panel_reviewer.model = copy.planning.reviewer.model;
       break;
     case 'other provider panel':
-      copy.planning.panel_reviewer.provider = 'openai';
+      copy.planning.panel_reviewer.provider = 'google';
       break;
     default:
       assert.fail(defect);
@@ -196,3 +196,19 @@ Then('the model loader refuses to repair the invalid UTF-8', function (this: Wor
   assert.ok(error instanceof TypeError);
   assert.equal((error as NodeJS.ErrnoException).code, 'ERR_ENCODING_INVALID_ENCODED_DATA');
 });
+
+Then(
+  'a custom preset can select three independently named OpenAI planning models without changing execution',
+  () => {
+    const base = loadModelPreset();
+    const candidate = {
+      ...base,
+      planning: {
+        drafter: { provider: 'openai', model: 'fixture-drafter' },
+        reviewer: { provider: 'openai', model: 'fixture-reviewer' },
+        panel_reviewer: { provider: 'openai', model: 'fixture-panel' },
+      },
+    };
+    assert.deepEqual(parseModelPreset(candidate), candidate);
+  },
+);

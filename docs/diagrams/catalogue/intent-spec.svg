@@ -58,15 +58,15 @@ label = 19 mono
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-plan-spec" role="group" aria-label="plan:spec, Spec on read-only sessions · ready" data-status="ready">
 <title>plan:spec, Spec on read-only sessions · ready</title>
-<desc>Each model request is one read-only Claude session, billed as the host pays; a second model reviews the plan; each run ends with its cost at the public API price.</desc>
+<desc>The local launcher selects an admitted Claude or OpenAI planning route; a second model judges independently. Hosted jobs still use Claude. Native OpenAI end-to-end evidence is pending.</desc>
 <rect x="35" y="870" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="887" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="904" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">plan:spec, Spec on read-only sessions</text>
-<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">Each model request is one read-only Claude session, billed as the</text>
-<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">host pays; a second model reviews the plan; each run ends with its</text>
-<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">cost at the public API price.</text>
+<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The local launcher selects an admitted Claude or OpenAI planning</text>
+<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">route; a second model judges independently. Hosted jobs still use</text>
+<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">Claude. Native OpenAI end-to-end evidence is pending.</text>
 <text x="56" y="1120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 3 -->

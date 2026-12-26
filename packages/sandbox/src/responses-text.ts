@@ -1,0 +1,97 @@
+import { createParser } from 'eventsource-parser';
+import { z } from 'zod';
+import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
+
+const outputItem = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('reasoning') }),
+  z.object({
+    type: z.literal('message'),
+    role: z.literal('assistant'),
+    status: z.literal('completed'),
+    content: z.array(z.object({ type: z.literal('output_text'), text: z.string() })).min(1),
+  }),
+]);
+const completed = z.object({
+  type: z.literal('response.completed'),
+  response: z.object({
+    id: z.string().regex(/^resp_[a-zA-Z0-9_-]{1,200}$/),
+    model: z.string(),
+    status: z.literal('completed'),
+    output: z.array(outputItem).min(1),
+  }),
+});
+
+export interface TextResponseSettings {
+  readonly model: string;
+  readonly instructions: string;
+  readonly budget: Omit<ProxyBudget, 'requests'>;
+  readonly access: (signal: AbortSignal) => Promise<string>;
+  readonly record: (receipt: ResponseReceipt<string>) => void;
+  readonly upstream?: typeof fetch;
+}
+
+/** A host-only, bounded, one-turn Responses call. No guest or model tool receives a credential. */
+export async function responsesText(
+  { model, instructions, budget, access, record, upstream }: TextResponseSettings,
+  prompt: string,
+  effort?: 'low' | 'medium' | 'high',
+) {
+  const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream);
+  const chunks: Buffer[] = [];
+  let answer: z.infer<typeof completed>['response'] | undefined;
+  const parser = createParser({
+    onEvent(event) {
+      if (event.event && event.event !== 'response.completed') return;
+      let payload: unknown;
+      try {
+        payload = JSON.parse(event.data);
+      } catch {
+        if (event.event === 'response.completed') throw Error('OPENAI_TEXT_REPLY');
+        return;
+      }
+      if (!event.event && !z.object({ type: z.literal('response.completed') }).safeParse(payload).success)
+        return;
+      if (answer) throw Error('OPENAI_TEXT_REPLY');
+      answer = completed.parse(payload).response;
+    },
+  });
+  try {
+    const receipt = await proxy.relay(
+      {
+        method: 'POST',
+        path: '/v1/responses',
+        token: proxy.token,
+        headers: {},
+        body: Buffer.from(
+          JSON.stringify({
+            model,
+            instructions,
+            input: [{ role: 'user', content: prompt }],
+            store: false,
+            stream: true,
+            tools: [],
+            max_output_tokens: budget.tokens,
+            ...(effort === undefined ? {} : { reasoning: { effort } }),
+          }),
+        ),
+      },
+      {
+        start: async () => {},
+        write: async (bytes) => {
+          chunks.push(Buffer.from(bytes));
+        },
+      },
+    );
+    if (receipt.terminal !== 'completed') throw Error('OPENAI_TEXT_REPLY');
+    // Interpret the bounded bytes only after the proxy has recorded the provider's usage, even on a refusal.
+    parser.feed(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+    if (!answer || answer.model !== model) throw Error('OPENAI_TEXT_REPLY');
+    const text = answer.output
+      .flatMap((item) => (item.type === 'message' ? item.content.map((part) => part.text) : []))
+      .join('');
+    if (!text.trim()) throw Error('OPENAI_TEXT_REPLY');
+    return { text, model: answer.model, session_id: answer.id, receipt };
+  } finally {
+    proxy.revoke();
+  }
+}

@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Then } from '@cucumber/cucumber';
+import { subscriptionPlanningSession } from '../../src/sbx-planning.js';
+import { usageJournal } from '../../src/tool.js';
+import { responsesText } from '../../src/responses-text.js';
+import { storedAccount } from '../../src/sbx-keychain.js';
+
+function fixture(kind: string) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-sbx-planning-')));
+  const dir = join(root, 'state', 'sbx');
+  mkdirSync(join(root, 'state'), { mode: 0o700 });
+  mkdirSync(dir, { mode: 0o700 });
+  const model = 'fixture-native-model';
+  const policy = { models: [model], bytes: 8192, tokens: 1000 };
+  if (kind !== 'missing policy')
+    writeFileSync(
+      join(dir, 'planning.json'),
+      JSON.stringify({
+        ...policy,
+        ...(kind === 'invalid policy' && { bytes: 0 }),
+        ...(kind === 'duplicate model' && { models: [model, model] }),
+      }),
+      { mode: kind === 'wrong mode' ? 0o644 : 0o600 },
+    );
+  if (kind !== 'missing registration')
+    writeFileSync(
+      join(dir, 'registration.json'),
+      JSON.stringify({
+        issuer: 'https://auth.openai.com',
+        client_id: 'oaiapp_fixture',
+        accountHash: 'a'.repeat(64),
+      }),
+      { mode: 0o600 },
+    );
+  let opens = 0,
+    closes = 0,
+    reads = 0,
+    inferences = 0;
+  const session = subscriptionPlanningSession(
+    root,
+    (host, name, path) => {
+      opens++;
+      assert.equal(path, dir);
+      assert.equal(name, model);
+      assert.equal(host.previous?.client_id, 'oaiapp_fixture');
+      return {
+        close: () => {
+          closes++;
+        },
+        ready: async () => {
+          reads++;
+          return kind !== 'no usable grant';
+        },
+        access: async () => 'fixture-host-only',
+      };
+    },
+    (settings, prompt, effort) =>
+      responsesText(
+        {
+          ...settings,
+          upstream: async (url, init) => {
+            inferences++;
+            assert.equal(url, 'https://api.openai.com/v1/responses');
+            assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-host-only');
+            const body = JSON.parse(Buffer.from(init!.body as Uint8Array).toString());
+            assert.equal(body.model, model);
+            assert.ok(body.instructions.startsWith('# Spec planning session'));
+            assert.equal(body.input[0].content, 'Spec request');
+            assert.deepEqual(body.tools, []);
+            assert.equal(body.max_output_tokens, 1000);
+            return new Response(
+              'data: ' +
+                JSON.stringify({
+                  type: 'response.completed',
+                  response: {
+                    id: 'resp_fixture_1',
+                    model,
+                    status: 'completed',
+                    usage: { input_tokens: 4, output_tokens: 5, total_tokens: 9 },
+                    output: [
+                      {
+                        type: 'message',
+                        role: 'assistant',
+                        status: 'completed',
+                        content: [{ type: 'output_text', text: 'Native answer' }],
+                      },
+                    ],
+                  },
+                }) +
+                '\n\n',
+              { headers: { 'content-type': 'text/event-stream' } },
+            );
+          },
+        },
+        prompt,
+        effort,
+      ),
+  );
+  return { root, dir, session, model, counters: () => ({ opens, closes, reads, inferences }) };
+}
+
+Then('the OpenAI planning host uses the admitted account and a private usage journal', async () => {
+  const f = fixture('normal');
+  try {
+    assert.equal(f.session.account, 'openai-subscription');
+    assert.equal(await f.session.ready(f.model, 10), true);
+    assert.deepEqual(f.counters(), { opens: 1, closes: 1, reads: 1, inferences: 0 });
+    // The policy already admitted to this command cannot be replaced between preflight and inference.
+    writeFileSync(
+      join(f.dir, 'planning.json'),
+      JSON.stringify({ models: ['changed'], bytes: 1, tokens: 1 }),
+      { mode: 0o600 },
+    );
+    assert.equal(await f.session.ready('changed', 10), false);
+    const reply = await f.session.answer(f.model, 'Spec request', 10, 'high');
+    assert.equal(reply.text, 'Native answer');
+    assert.equal(reply.session_id, 'resp_fixture_1');
+    assert.deepEqual(f.counters(), { opens: 2, closes: 2, reads: 1, inferences: 1 });
+    const text = usageJournal('spec.json', f.root).read().toString('utf8');
+    assert.equal(text.includes('fixture-host-only'), false);
+    assert.equal(text.includes('Spec request'), false);
+    const { at, ...record } = JSON.parse(text);
+    assert.ok(Number.isFinite(Date.parse(at)));
+    assert.deepEqual(record, {
+      provider: 'openai',
+      billing: 'subscription',
+      route: '/v1/responses',
+      model: f.model,
+      terminal: 'completed',
+      input_tokens: 4,
+      output_tokens: 5,
+    });
+    writeFileSync(
+      join(f.dir, 'registration.json'),
+      JSON.stringify({
+        issuer: 'https://auth.openai.com',
+        client_id: 'oaiapp_changed',
+        accountHash: 'b'.repeat(64),
+      }),
+      { mode: 0o600 },
+    );
+    assert.equal(await f.session.ready(f.model, 10), false);
+    await assert.rejects(f.session.answer(f.model, 'Spec request', 10, 'high'), /SBX_ACCOUNT_CHANGED/);
+    assert.equal(f.counters().inferences, 1);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+Then('the OpenAI planning host refuses {string} without inference', async (kind: string) => {
+  const f = fixture(kind);
+  try {
+    assert.equal(await f.session.ready(kind === 'disallowed model' ? 'other' : f.model, 10), false);
+    assert.deepEqual(f.counters(), {
+      opens: kind === 'no usable grant' ? 1 : 0,
+      closes: kind === 'no usable grant' ? 1 : 0,
+      reads: kind === 'no usable grant' ? 1 : 0,
+      inferences: 0,
+    });
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+Then('the native subscription preflight accepts only the bound grant: {string}', async (kind: string) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-plan-keyring-')));
+  const host = {
+    hostId: 'fixture',
+    previous:
+      kind === 'missing registration'
+        ? undefined
+        : {
+            issuer: 'https://auth.openai.com' as const,
+            client_id: 'oaiapp_fixture',
+            accountHash: 'a'.repeat(64),
+          },
+    registered: () => assert.fail(),
+  };
+  const grant = {
+    binding: {
+      id: kind === 'wrong client' ? 'oaiapp_other' : 'oaiapp_fixture',
+      subject: (kind === 'wrong account' ? 'b' : 'a').repeat(64),
+      nonce: 'fixture',
+      iat: 1,
+    },
+    access: 'fixture-access',
+    refresh: 'fixture-refresh',
+    idToken: 'fixture-id',
+    expires: 1,
+    scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
+    verifiedModel: 'fixture-native-model',
+  };
+  const session = storedAccount(
+    host,
+    'fixture-native-model',
+    dir,
+    () => ({
+      getPassword: () => {
+        if (kind === 'keyring unavailable') throw Error('unavailable');
+        return kind === 'missing grant' ? null : kind === 'malformed grant' ? '{' : JSON.stringify(grant);
+      },
+      setPassword: () => assert.fail('readiness wrote a credential'),
+      deletePassword: () => assert.fail('readiness revoked a credential'),
+    }),
+    async () => assert.fail('readiness made a network request'),
+  );
+  try {
+    assert.equal(await session.ready(AbortSignal.timeout(1000)), kind === 'bound');
+  } finally {
+    session.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

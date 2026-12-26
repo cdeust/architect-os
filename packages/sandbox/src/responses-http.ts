@@ -9,7 +9,7 @@ export interface SbxNetwork {
   deniedPort: number;
 }
 export async function withResponsesHttp<T>(
-  proxy: ResponsesProxy,
+  proxy: Pick<ResponsesProxy<string>, 'authorize' | 'relay' | 'revoke'>,
   bytes: number,
   use: (network: SbxNetwork) => Promise<T>,
 ) {

@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { specRoute } from './spec-pipeline.js';
 
-// An Anthropic preset is data for the existing Claude roles, not a provider router.
+// Planning names a provider explicitly; the trusted host separately admits its account and models.
+// Execution presets remain on their existing Claude contract until all Step review routes are supported.
 const providerSchema = () => z.literal('anthropic');
 const effortSchema = () => z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const planningRoleSchema = () =>
   z.strictObject({
-    provider: providerSchema(),
+    provider: z.enum(['anthropic', 'openai']),
     model: specRoute.shape.model,
   });
 

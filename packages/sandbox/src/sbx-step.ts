@@ -67,7 +67,9 @@ export function accountHost(dir: string, notice?: (url: string) => void): HostAc
 /** Only the explicit installation entry can offer a consent link. */
 export async function signInCommand(
   proc: Pick<NodeJS.Process, 'argv' | 'env' | 'stdout' | 'stderr'>,
-  open: typeof storedAccount = storedAccount,
+  open: (
+    ...args: Parameters<typeof storedAccount>
+  ) => Pick<ReturnType<typeof storedAccount>, 'signIn' | 'close'> = storedAccount,
 ) {
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));

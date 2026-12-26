@@ -1,0 +1,129 @@
+-- The facts used by the host for the planning provider selection and its observed answer.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from Rattle.planning_route.types use
+    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, Denied, Eligible, Ineligible, Rejected, RouteRefused, Selected, Selection, Unsupported
+
+abbrev pub selection : Selection → Chosen
+selection it = cond it.configured (cond it.billing_matches (cond it.route_matches Selected RouteRefused) BillingMismatch) Unsupported
+
+abbrev pub selection_name : Chosen → List ℕ
+selection_name Unsupported = ascii "unsupported"
+selection_name BillingMismatch = ascii "billing_mismatch"
+selection_name RouteRefused = ascii "route_refused"
+selection_name Selected = ascii "selected"
+
+abbrev pub selection_cells : Selection → List Bool
+selection_cells it = [ it.configured, it.billing_matches, it.route_matches ]
+
+abbrev pub selection_of : (cells : List Bool) → Selection
+selection_of cells = record {
+  configured = get_or cells 0 false;
+  billing_matches = get_or cells 1 false;
+  route_matches = get_or cells 2 false;
+}
+
+abbrev pub selection_answer : (cells : List Bool) → List ℕ
+selection_answer cells = selection_name (selection (selection_of cells))
+
+abbrev pub selection_section : Section
+selection_section = record {
+  name = ascii "selection\t";
+  title = ascii "configured\tbilling_matches\troute_matches\tanswer";
+  columns = 3;
+  answer = selection_answer;
+}
+
+abbrev pub admission : AdmissionFacts → Admission
+admission it = cond it.selected (cond it.account_ready Admitted Denied) Denied
+
+abbrev pub admission_name : Admission → List ℕ
+admission_name Admitted = ascii "admitted"
+admission_name Denied = ascii "denied"
+
+abbrev pub admission_cells : AdmissionFacts → List Bool
+admission_cells it = [ it.selected, it.account_ready ]
+
+abbrev pub admission_of : (cells : List Bool) → AdmissionFacts
+admission_of cells = record {
+  selected = get_or cells 0 false;
+  account_ready = get_or cells 1 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = admission_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "selected\taccount_ready\tanswer";
+  columns = 2;
+  answer = admission_answer;
+}
+
+abbrev pub account : AccountFacts → AccountDecision
+account it = cond it.provider_matches (cond it.account_matches (cond it.billing_matches (cond it.model_named Eligible Ineligible) Ineligible) Ineligible) Ineligible
+
+abbrev pub account_name : AccountDecision → List ℕ
+account_name Eligible = ascii "eligible"
+account_name Ineligible = ascii "ineligible"
+
+abbrev pub account_cells : AccountFacts → List Bool
+account_cells it = [ it.provider_matches, it.account_matches, it.billing_matches, it.model_named ]
+
+abbrev pub account_of : (cells : List Bool) → AccountFacts
+account_of cells = record {
+  provider_matches = get_or cells 0 false;
+  account_matches = get_or cells 1 false;
+  billing_matches = get_or cells 2 false;
+  model_named = get_or cells 3 false;
+}
+
+abbrev pub account_answer : (cells : List Bool) → List ℕ
+account_answer cells = account_name (account (account_of cells))
+
+abbrev pub account_section : Section
+account_section = record {
+  name = ascii "account\t";
+  title = ascii "provider_matches\taccount_matches\tbilling_matches\tmodel_named\tanswer";
+  columns = 4;
+  answer = account_answer;
+}
+
+abbrev pub answer : AnswerFacts → AnswerDecision
+answer it = cond it.model_matches (cond it.session_observed (cond it.text_present Accepted Rejected) Rejected) Rejected
+
+abbrev pub answer_name : AnswerDecision → List ℕ
+answer_name Accepted = ascii "accepted"
+answer_name Rejected = ascii "rejected"
+
+abbrev pub answer_cells : AnswerFacts → List Bool
+answer_cells it = [ it.model_matches, it.session_observed, it.text_present ]
+
+abbrev pub answer_of : (cells : List Bool) → AnswerFacts
+answer_of cells = record {
+  model_matches = get_or cells 0 false;
+  session_observed = get_or cells 1 false;
+  text_present = get_or cells 2 false;
+}
+
+abbrev pub answer_answer : (cells : List Bool) → List ℕ
+answer_answer cells = answer_name (answer (answer_of cells))
+
+abbrev pub answer_section : Section
+answer_section = record {
+  name = ascii "answer\t";
+  title = ascii "model_matches\tsession_observed\ttext_present\tanswer";
+  columns = 3;
+  answer = answer_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ selection_section, admission_section, account_section, answer_section ]
