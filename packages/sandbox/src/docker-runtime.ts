@@ -10,7 +10,6 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
-  rmSync,
   readdirSync,
 } from 'node:fs';
 import { createServer, connect, type Socket } from 'node:net';
@@ -28,7 +27,7 @@ import {
 } from './docker-contract.js';
 import { requireAdmittedRun } from './runtime-context.js';
 import { checkSbxWorktree } from './sbx-vm.js';
-import { stageDockerWorktree } from './docker-worktree.js';
+import { removeDockerStage, stageDockerWorktree } from './docker-worktree.js';
 
 const reserved = ['.git', '.claude', '.codex', 'steps', 'reflection'] as const;
 const docker = () =>
@@ -151,6 +150,7 @@ export async function withDockerContainer<T>(
     signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
   let created: string | undefined,
     requested = false;
+  let primary: unknown;
   const interrupt = () => stop.abort(),
     signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
   for (const sig of signals) process.on(sig, interrupt);
@@ -259,8 +259,8 @@ export async function withDockerContainer<T>(
       return { name, result, base: staged.sha256 };
     });
   } catch (e) {
-    if (created && signal.aborted) throw new DockerInterrupted(name);
-    throw e;
+    primary = created && signal.aborted ? new DockerInterrupted(name) : e;
+    throw primary;
   } finally {
     try {
       stop.abort();
@@ -277,9 +277,26 @@ export async function withDockerContainer<T>(
         if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
           throw Error('DOCKER_CLEANUP_INCOMPLETE');
       }
+      // Only unseal the private worktree after the unique container was removed.
+      removeDockerStage(root, hostUid);
+    } catch (cleanupError) {
+      if (primary !== undefined) {
+        const name =
+          primary instanceof Error &&
+          /^(?:DOCKER|SBX)_[A-Z_]+(?::(?:image|network|process|mounts|limits|client)(?:,(?:image|network|process|mounts|limits|client))*)?$/.test(
+            primary.message,
+          )
+            ? primary.message
+            : 'DOCKER_PRIMARY_FAILURE';
+        const cleanupCode =
+          cleanupError instanceof Error && /^DOCKER_[A-Z_]+$/.test(cleanupError.message)
+            ? cleanupError.message
+            : 'DOCKER_STAGE_CLEANUP_FAILED';
+        throw new Error(cleanupCode, { cause: new Error(name) });
+      }
+      throw cleanupError;
     } finally {
       for (const sig of signals) process.off(sig, interrupt);
-      rmSync(root, { recursive: true, force: true });
     }
   }
 }

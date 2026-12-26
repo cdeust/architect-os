@@ -276,5 +276,11 @@ export function requireDockerInspection(
   const facts = inspectedDocker(launch, imageId, raw, rootless);
   // A container must not start unless the table proves every observed prerequisite.
   if (provedIn('planning_route')('container', { ...facts }) !== 'admitted')
-    throw Error('DOCKER_INSPECTION_REFUSED');
+    throw Error(
+      'DOCKER_INSPECTION_REFUSED:' +
+        Object.entries(facts)
+          .filter(([, value]) => !value)
+          .map(([key]) => key)
+          .join(','),
+    );
 }
