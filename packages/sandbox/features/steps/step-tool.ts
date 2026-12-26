@@ -1799,6 +1799,18 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       .sort(),
     ['sbx/codex-guest.py', 'sbx/isolation.json'],
   );
+  assert.deepEqual(
+    Object.keys(record.launcher)
+      .filter((k) => k.startsWith('docker/'))
+      .sort(),
+    [
+      'docker/app-server.py',
+      'docker/codex-guest.py',
+      'docker/delta.py',
+      'docker/install-kit.py',
+      'docker/isolation.json',
+    ],
+  );
   assert.deepEqual(s.checkCalls, [{ command: ['test', '-f', 'patch'], limitSeconds: 17 }]);
   assert.equal(JSON.parse(s.stdout).costUsd, null);
   assert.equal(JSON.parse(s.stdout).build.costUsd, null);

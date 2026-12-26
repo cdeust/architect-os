@@ -287,3 +287,36 @@ Then('the stopped private Docker stage can be removed without following a symlin
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+Then('guest-owned staging cleanup ignores protected mounts and symbolic links', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'aos-docker-guest-release-'));
+  const stage = join(parent, 'stage'),
+    original = join(parent, 'original');
+  mkdirSync(stage, { mode: 0o700 });
+  mkdirSync(original, { mode: 0o700 });
+  mkdirSync(join(stage, 'nested'), { mode: 0o755 });
+  mkdirSync(join(stage, 'steps'), { mode: 0o555 });
+  symlinkSync(original, join(stage, 'link'));
+  try {
+    const source = new URL('../../docker/delta.py', import.meta.url).pathname;
+    const py = spawnSync(
+      'python3',
+      [
+        '-I',
+        '-c',
+        'import importlib.util, sys, os; from pathlib import Path; s=importlib.util.spec_from_file_location("delta",sys.argv[1]); d=importlib.util.module_from_spec(s); s.loader.exec_module(d); d.release_owned_directories(Path(sys.argv[2]),os.getuid())',
+        source,
+        stage,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(py.status, 0, py.stderr);
+    assert.equal(statSync(join(stage, 'nested')).mode & 0o777, 0o777);
+    assert.equal(statSync(join(stage, 'steps')).mode & 0o777, 0o555);
+    assert.equal(statSync(original).mode & 0o777, 0o700);
+    assert.equal(statSync(stage).mode & 0o777, 0o700);
+  } finally {
+    chmodSync(join(stage, 'steps'), 0o700);
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

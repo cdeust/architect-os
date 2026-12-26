@@ -310,9 +310,13 @@ export function stepRecordSchema() {
     .refine(
       ({ sessions, launcher }) =>
         !sessions.some((s) => s.backend === 'docker') ||
-        ['docker/isolation.json', 'docker/codex-guest.py', 'docker/install-kit.py', 'docker/delta.py'].every(
-          (file) => Object.hasOwn(launcher, file),
-        ),
+        [
+          'docker/isolation.json',
+          'docker/app-server.py',
+          'docker/codex-guest.py',
+          'docker/install-kit.py',
+          'docker/delta.py',
+        ].every((file) => Object.hasOwn(launcher, file)),
       { error: 'Docker backend requires frozen launcher assets', path: ['launcher'] },
     )
     .refine(

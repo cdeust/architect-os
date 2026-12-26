@@ -14,17 +14,17 @@ const PKG=join(root,'packages/sandbox');
 const policy=sbxPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'sbx/isolation.json'),'utf8')));
 const pinned=dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8')));
 const archive=realpathSync(process.argv[2]);
-const assets={policy:pinned,archive,bootstrap:process.argv[3]==='external-fixture'?join(root,'bench/docker/external-bootstrap.py'):join(PKG,'sbx/codex-guest.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
+const assets={policy:pinned,archive,bootstrap:join(PKG,'docker/app-server.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
 const source=realpathSync(mkdtempSync(join(tmpdir(),'aos-docker-native-fixture-')));
 const workspace=join(source,'work');
 mkdirSync(workspace);
 for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(workspace,name));
 writeFileSync(join(workspace,'.git'),'fixture metadata');
 writeFileSync(join(workspace,'existing.txt'),'original');
-const model='gpt-6.2-astra';
+const model='gpt-6.2-astra', reviewModel='gpt-6.2-sol';
 const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:bytes=>{const evidence=JSON.parse(String(bytes));console.log(JSON.stringify({fixture_backend:evidence.backend,requests:evidence.requests,guest_completed:evidence.guest?.completed,guest_exit:evidence.guest?.exitCode,delta_changes:evidence.dockerDelta?.changes}));}};
 function settings(role){
-  let calls=0;const receipts=[];
+  let calls=0;const receipts=[];const selected=role==='build'?model:reviewModel,callId=role==='build'?'docker-write':'docker-read';
   const value={
     allowRegistry:false,policy,archive,guestSource:assets.bootstrap,docker:assets,budget:{requests:4,tokens:500,bytes:64*1024*1024},
     access:async()=> 'fixture-only-host-account',
@@ -33,23 +33,24 @@ function settings(role){
       assert.equal(String(url),'https://api.openai.com/v1/responses');
       assert.equal(new Headers(init.headers).get('authorization'),'Bearer fixture-only-host-account');
       const input=JSON.parse(Buffer.from(init.body).toString());
-      assert.equal(input.model,model);assert.equal(input.store,false);
+      assert.equal(input.model,selected);assert.equal(input.store,false);
       calls++;
-      const reply=input.input.find(i=>i.type==='function_call_output'&&i.call_id==='docker-write');
-      if(role==='build'&&calls===2){
+      const reply=input.input.find(i=>i.type==='function_call_output'&&i.call_id===callId);
+      if(calls===2){
         assert.ok(reply,'second response must follow native tool output');
         // This is a synthetic request and a fixed harmless shell command. Only log named diagnostics,
         // not account material, response headers, arbitrary content or filesystem paths.
         const out=String(reply.output ?? '');
+        assert.ok(out.includes(role==='build'?'build-write-ok':'review-readonly-ok'),'native tool did not return the expected witness');
         const known=['bwrap','Operation not permitted','Permission denied','Read-only file system','No such file','sandbox','namespace','exit code 0','exit code 1','exit code 101','Exit code: 0','Exit code: 1','Exit code: 101'];
         console.log(JSON.stringify({fixture_tool_output:{length:out.length,markers:known.filter(marker=>out.toLowerCase().includes(marker.toLowerCase())),outputType:typeof reply.output}}));
       }
-      assert.ok(calls<=(role==='build'?2:1));
-      const item=role==='build'&&calls===1?{
-        type:'function_call',name:'exec_command',call_id:'docker-write',id:'fc_1',arguments:JSON.stringify({cmd:"printf 'native docker patch' > result.txt"}),
+      assert.ok(calls<=2);
+      const item=calls===1?{
+        type:'function_call',name:'exec_command',call_id:callId,id:'fc_1',arguments:JSON.stringify({cmd:role==='build'?"mkdir -p nested && printf 'native docker patch' > nested/result.txt && printf 'build-write-ok'":"test \"$(cat nested/result.txt)\" = 'native docker patch' && test ! -w nested/result.txt && printf 'review-readonly-ok'"}),
       }:{type:'message',role:'assistant',id:'msg_1',content:[{type:'output_text',text:role==='review'?'{"verdict":"accept"}':'Done.',annotations:[]}]};
       const id='resp_fixture_'+calls;
-      const response={id,object:'response',model};
+      const response={id,object:'response',model:selected};
       return new Response([
         {type:'response.created',response:{...response,status:'in_progress'}},
         {type:'response.output_item.done',output_index:0,item},
@@ -65,14 +66,14 @@ try {
   assert.equal(built.provider,'openai');assert.equal(built.backend,'docker');
   assert.equal(built.measure.completed,true,JSON.stringify({exitCode:built.exitCode,stopped:built.stopped,requests:b.count()}));
   assert.equal(b.count(),2);
-  assert.equal(readFileSync(join(workspace,'result.txt'),'utf8'),'native docker patch');
+  assert.equal(readFileSync(join(workspace,'nested/result.txt'),'utf8'),'native docker patch');
   assert.equal(readFileSync(join(workspace,'existing.txt'),'utf8'),'original');
   assert.equal(readFileSync(join(workspace,'.git'),'utf8'),'fixture metadata');
   const r=settings('review');
-  const reviewed=await new SbxReviewer(r.value).review({...request,brief:'Return the fixture verdict only',reviewSchema:JSON.stringify({type:'object',required:['verdict'],properties:{verdict:{const:'accept'}},additionalProperties:false})});
+  const reviewed=await new SbxReviewer(r.value).review({...request,config:{...request.config,model:reviewModel},brief:'Return the fixture verdict only',reviewSchema:JSON.stringify({type:'object',required:['verdict'],properties:{verdict:{const:'accept'}},additionalProperties:false})});
   assert.equal(reviewed.backend,'docker');
   assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
   assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});
-  assert.ok(reviewed.sessionId);assert.equal(r.count(),1);
-  console.log(JSON.stringify({backend:'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
+  assert.ok(reviewed.sessionId);assert.equal(r.count(),2);
+  console.log(JSON.stringify({backend:'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,distinct_models:true,nested_stage_cleanup:true,review_readonly_tool:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
 }finally{rmSync(source,{recursive:true,force:true});}

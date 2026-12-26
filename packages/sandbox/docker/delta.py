@@ -81,3 +81,31 @@ def delta(root, before, base):
         if len(changes) > 512:
             raise ValueError("docker delta limit")
     return {"base_sha256": base, "changes": changes}
+
+
+def release_owned_directories(root, uid):
+    """After the native client exits, expose only guest-owned staging directories
+    for host cleanup. The host-only stage parent remains private; original is unmounted.
+    Never follow links, touch protected mounts, or chmod another owner's directory.
+    """
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    def walk(fd, top=False):
+        if not top and os.fstat(fd).st_uid == uid:
+            os.fchmod(fd, 0o777)
+        for name in os.listdir(fd):
+            if name == 'node_modules' or (top and name in EXCLUDED):
+                continue
+            st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if not stat.S_ISDIR(st.st_mode):
+                continue
+            # O_NOFOLLOW also refuses a child swapped for a symlink between stat/open.
+            child = os.open(name, flags, dir_fd=fd)
+            try:
+                walk(child)
+            finally:
+                os.close(child)
+    fd = os.open(root, flags)
+    try:
+        walk(fd, top=True)
+    finally:
+        os.close(fd)

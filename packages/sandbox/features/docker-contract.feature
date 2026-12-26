@@ -36,3 +36,6 @@ Feature: Docker is an explicit confined alternative to the native SBX VM
 
   Scenario: Closed private staging can be removed without modifying the original
     Then the stopped private Docker stage can be removed without following a symlink
+
+  Scenario: Guest directories can be released without touching protected mounts or symlinks
+    Then guest-owned staging cleanup ignores protected mounts and symbolic links
