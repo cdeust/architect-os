@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync } from 'node:fs';
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  statSync,
+  chmodSync,
+  existsSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -15,7 +25,7 @@ import {
   dockerRootless,
   type DockerLaunch,
 } from '../../src/docker-contract.js';
-import { applyDockerDelta, stageDockerWorktree } from '../../src/docker-worktree.js';
+import { applyDockerDelta, removeDockerStage, stageDockerWorktree } from '../../src/docker-worktree.js';
 import { withDockerRelay } from '../../src/docker-runtime.js';
 
 const policy = dockerPolicySchema.parse(
@@ -253,5 +263,27 @@ Then('the isolated Docker relay preserves a half-closed response and removes its
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then('the stopped private Docker stage can be removed without following a symlink', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'aos-docker-cleanup-fixture-'));
+  const stage = join(parent, 'private');
+  const outside = join(parent, 'original');
+  mkdirSync(stage, { mode: 0o700 });
+  mkdirSync(outside, { mode: 0o700 });
+  writeFileSync(join(outside, 'witness'), 'original');
+  mkdirSync(join(stage, 'kit'), { mode: 0o700 });
+  writeFileSync(join(stage, 'kit', 'witness'), 'pinned');
+  chmodSync(join(stage, 'kit'), 0o555);
+  symlinkSync(outside, join(stage, 'elsewhere'));
+  try {
+    removeDockerStage(stage, process.getuid!());
+    assert.equal(existsSync(stage), false);
+    assert.equal(readFileSync(join(outside, 'witness'), 'utf8'), 'original');
+    assert.equal(statSync(outside).mode & 0o777, 0o700);
+  } finally {
+    if (existsSync(join(stage, 'kit'))) chmodSync(join(stage, 'kit'), 0o700);
+    rmSync(parent, { recursive: true, force: true });
   }
 });

@@ -33,3 +33,6 @@ Feature: Docker is an explicit confined alternative to the native SBX VM
 
   Scenario: Scoped relay delivers the complete half-closed response
     Then the isolated Docker relay preserves a half-closed response and removes its socket
+
+  Scenario: Closed private staging can be removed without modifying the original
+    Then the stopped private Docker stage can be removed without following a symlink

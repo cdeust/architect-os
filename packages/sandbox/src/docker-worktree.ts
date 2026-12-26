@@ -127,6 +127,24 @@ export function stageDockerWorktree(original: string, staging: string, review: b
   }
   return before;
 }
+/** Only after the container has stopped: unseal host-owned directories in the private copy,
+ * without following symlinks or changing the permissions of the original or other owners. */
+export function removeDockerStage(root: string, hostUid: number) {
+  const top = lstatSync(root);
+  if (!top.isDirectory() || top.uid !== hostUid || (top.mode & 0o077) !== 0)
+    throw Error('DOCKER_CLEANUP_ROOT');
+  function unseal(directory: string) {
+    const stat = lstatSync(directory);
+    if (!stat.isDirectory()) return;
+    if (stat.uid === hostUid) chmodSync(directory, 0o700);
+    for (const name of readdirSync(directory)) {
+      const child = join(directory, name);
+      if (lstatSync(child).isDirectory()) unseal(child);
+    }
+  }
+  unseal(root);
+  rmSync(root, { recursive: true, force: true });
+}
 function parents(root: string, path: string, create: boolean, created: string[]) {
   const names = path.split('/').slice(0, -1);
   let here = root;
