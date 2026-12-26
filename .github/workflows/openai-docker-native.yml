@@ -1,0 +1,62 @@
+name: OpenAI Docker native fixture
+
+on:
+  push:
+    branches: [dot/openai-docker-native-probe]
+    paths: [.github/workflows/openai-docker-native.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-docker-native-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Start rootless daemon with no bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends uidmap slirp4netns dbus-user-session
+          curl -fsSL -o /tmp/rootless-extras.tgz https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-28.0.4.tgz
+          echo '0d0c2680d924671df0ac33d53dd71f410dfb253fb4fa5e8a0a231951234781c9  /tmp/rootless-extras.tgz' | sha256sum -c -
+          mkdir -p "$HOME/.local/rootless"
+          tar -xzf /tmp/rootless-extras.tgz -C "$HOME/.local/rootless" --strip-components 1
+          grep -q "^$USER:" /etc/subuid || echo "$USER:100000:65536" | sudo tee -a /etc/subuid
+          grep -q "^$USER:" /etc/subgid || echo "$USER:100000:65536" | sudo tee -a /etc/subgid
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          systemd-run --user --unit aos-dockerd --property Delegate=yes --setenv=PATH="$HOME/.local/rootless:$PATH" "$HOME/.local/rootless/dockerd-rootless.sh" --iptables=false --ip6tables=false --bridge=none
+          ROOTLESS="unix://$XDG_RUNTIME_DIR/docker.sock"
+          for i in $(seq 1 60); do docker -H "$ROOTLESS" info >/dev/null 2>&1 && break; sleep 1; done
+          docker -H "$ROOTLESS" info --format 'rootless security={{json .SecurityOptions}} cgroup={{.CgroupDriver}}/{{.CgroupVersion}}'
+          docker -H "$ROOTLESS" info --format '{{json .SecurityOptions}}' | grep -q name=rootless
+          test "$(docker -H "$ROOTLESS" info --format '{{.CgroupDriver}}/{{.CgroupVersion}}')" = systemd/2
+          echo "DOCKER_HOST=$ROOTLESS" >> "$GITHUB_ENV"
+      - name: Fetch pinned native assets on the rootless host before sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='docker.io/library/node@sha256:253729d3f2b77dbab6a5694aa20da4b484bc759bfb7004aa2e0b683c390e825e'
+          for i in 1 2 3 4; do docker pull --platform linux/amd64 "$image" && break; sleep "$((i*10))"; done
+          docker image inspect "$image" >/dev/null
+          curl --retry 3 --retry-all-errors -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.170.0-linux-x64.tgz -o "$RUNNER_TEMP/codex-0.170.0-linux-x64.tgz"
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b packages/contracts packages/sandbox
+      - name: Play native Build and read-only Review against an in-memory fixture only
+        run: ./aos -- node --import tsx bench/docker/native-codex.mjs "$RUNNER_TEMP/codex-0.170.0-linux-x64.tgz"
