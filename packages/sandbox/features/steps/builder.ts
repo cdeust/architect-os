@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { linkSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { SbxPolicy } from '../../src/sbx-vm.js';
-import { SbxBuilder } from '../../src/sbx-builder.js';
+import { SbxBuilder, SbxReviewer, type SbxReviewRequest } from '../../src/sbx-builder.js';
 import { PKG } from '../../src/code-tool.js';
 import { After } from '@cucumber/cucumber';
 import { Given, Then, type SandboxWorld } from './helpers.js';
@@ -297,3 +297,70 @@ Then('the native builder run finishes with {string}', async function (outcome: s
   }
   (this.state['verifyRun'] as () => void)();
 });
+
+Then(
+  'the Codex reviewer preserves its native verdict and refuses case {string}',
+  async function (this: SandboxWorld, kind: string) {
+    const files = codexFiles(this, 'completed');
+    const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
+    process.env.ARCHITECT_OS_RUNTIME_ROOT = files.root;
+    const output: Buffer[] = [];
+    const request: SbxReviewRequest = {
+      config: { provider: 'openai', model: CODEX_MODEL, effort: 'high', limitSeconds: 31 },
+      worktree: files.worktree,
+      systemPrompt: 'trusted',
+      brief: 'review task',
+      maxBytes: 4096,
+      reviewSchema: JSON.stringify({ type: 'object' }),
+      onOutput: (b) => output.push(Buffer.from(b)),
+    };
+    let journaled = 0;
+    const reviewer = new SbxReviewer(
+      {
+        allowRegistry: true,
+        policy: files.policy,
+        archive: files.offered,
+        guestSource: join(PKG, 'sbx/codex-guest.py'),
+        budget: { requests: 2, bytes: 4096, tokens: 14 },
+        access: async () => 'fixture',
+        record: () => {
+          journaled++;
+        },
+        upstream: async () => eventStream(terminalEvent('completed')),
+      },
+      fixtureVm(request, files.policy, files.archive, kind),
+    );
+    try {
+      if (kind === 'missing schema') {
+        await assert.rejects(
+          reviewer.review({ ...request, reviewSchema: undefined } as unknown as SbxReviewRequest),
+          /SBX_REVIEW_SCHEMA/,
+        );
+        assert.equal(journaled, 0);
+        return;
+      }
+      if (kind === 'missing thread') {
+        await assert.rejects(reviewer.review(request), /SBX_RESULT_INVALID/);
+        assert.equal(journaled, 1);
+        return;
+      }
+      const result = await reviewer.review(request);
+      assert.equal(journaled, 1);
+      assert.equal(result.provider, 'openai');
+      assert.equal(result.sessionId, 'fixture-thread-42');
+      assert.deepEqual(result.receipts, [RECEIPT]);
+      assert.equal(result.measure.completed, kind === 'completed');
+      assert.deepEqual(
+        result.measure.structuredOutput,
+        kind === 'completed' ? { verdict: 'approve' } : undefined,
+      );
+      const evidence = JSON.parse(Buffer.concat(output).toString());
+      assert.equal(evidence.guest.threadId, 'fixture-thread-42');
+      assert.equal(evidence.model, CODEX_MODEL);
+      assert.equal(evidence.removed, true);
+    } finally {
+      if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
+      else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
+    }
+  },
+);

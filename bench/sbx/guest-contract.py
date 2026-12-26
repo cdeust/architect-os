@@ -95,9 +95,9 @@ def assert_kit(guest):
         assert target.read_text() == member and target.stat().st_mode & 0o777 == 0o555
 
 
-def native_options(guest, command, work, home):
+def native_options(guest, command, work, home, role):
     """Read the actual native CLI arguments and TOML configuration."""
-    assert_command_frame(guest, command, work)
+    assert_command_frame(guest, command, work, home, role)
     disabled, entries = disabled_and_settings(command)
     assert sorted(disabled) == [
         "apps",
@@ -110,7 +110,7 @@ def native_options(guest, command, work, home):
     assert tomllib.loads("\n".join(entries)) == expected_settings(home)
 
 
-def assert_command_frame(guest, command, work):
+def assert_command_frame(guest, command, work, home, role):
     """The command starts the client under bwrap, in the work tree, with the fixed flags of a native turn."""
     cwd = command.index("--chdir")
     assert command[:2] == [
@@ -127,7 +127,7 @@ def assert_command_frame(guest, command, work):
     flags = command[cwd + 5 : command.index("--disable")]
     assert flags == [
         "--sandbox",
-        "workspace-write",
+        "read-only" if role == "review" else "workspace-write",
         "--skip-git-repo-check",
         "--ignore-user-config",
         "--ignore-rules",
@@ -135,7 +135,7 @@ def assert_command_frame(guest, command, work):
         "--json",
         "-m",
         "fixture-model",
-    ]
+    ] + (["--output-schema", str(home / "review.schema.json")] if role == "review" else [])
 
 
 def disabled_and_settings(command):
@@ -190,6 +190,7 @@ CASES = {
     "normal": None,
     "failed turn": None,
     "no terminal": None,
+    "missing thread": None,
     "missing settings": None,
     "uid": "guest uid",
     "gid": "guest uid",
@@ -217,10 +218,14 @@ MAKE_TEMP = tempfile.TemporaryDirectory
 
 
 def construction(guest):
-    for kind, expected in CASES.items():
+    cases = [("build", kind, expected) for kind, expected in CASES.items()]
+    cases += [("review", kind, None) for kind in ("normal", "failed turn", "no terminal", "duplicate terminal")]
+    cases += [("review", kind, "review thread identity") for kind in ("missing thread", "duplicate thread", "invalid thread", "blank thread")]
+    for role, kind, expected in cases:
         with MAKE_TEMP() as folder, ExitStack() as mocks:
             # Resolved: the guest compares its work tree with Path.cwd(), which resolves a linked temporary folder.
             case = SimpleNamespace(
+                role=role,
                 kind=kind,
                 expected=expected,
                 root=Path(folder).resolve(),
@@ -237,6 +242,8 @@ def construct(guest, case, mocks):
     guest.CLIENT = case.root / "fixture-native"
     guest.CLIENT.write_bytes(b"fixture")
     spec = construction_spec(case.kind)
+    if case.role == "review":
+        spec["schema"] = '{"type":"object"}'
     reserve_paths(guest, case.work, case.kind)
     doubles = SimpleNamespace(version=enter_doubles(guest, case, spec, mocks))
     doubles.process = mocks.enter_context(patch.object(guest.subprocess, "Popen"))
@@ -244,10 +251,13 @@ def construct(guest, case, mocks):
     doubles.process.side_effect = spawn_double(guest, case, doubles.client)
     with chdir(case.work), redirect_stdout(io.StringIO()) as output:
         if case.expected:
-            refusal(case.expected, guest.build)
-            doubles.process.assert_not_called()
+            refusal(case.expected, lambda: guest.build(case.role))
+            if case.role == "review" and case.expected == "review thread identity":
+                assert doubles.process.call_count == 1
+            else:
+                doubles.process.assert_not_called()
             return
-        guest.build()
+        guest.build(case.role)
         assert_built(case, doubles, output)
 
 
@@ -333,6 +343,13 @@ def client_double(kind):
     ]
     if kind == "no terminal":
         events.pop()
+    elif kind == "duplicate terminal":
+        events.append({"type": "turn.completed"})
+    if kind != "missing thread":
+        thread = {"type": "thread.started", "thread_id": 3 if kind == "invalid thread" else "" if kind == "blank thread" else "fixture-thread"}
+        events.insert(0, thread)
+        if kind == "duplicate thread":
+            events.insert(0, thread)
     if kind == "failed turn":
         events.append({"type": "turn.failed"})
     client.stdout = [json.dumps(event).encode() for event in events]
@@ -369,8 +386,8 @@ def assert_launch(guest, case, command, options):
     )
     assert (home / "instructions.md").read_text() == "trusted"
     assert all(isinstance(arg, str) for arg in command)
-    assert_mounts(guest, command, case.work, home)
-    native_options(guest, command, case.work, home)
+    assert_mounts(guest, command, case.work, home, case.role)
+    native_options(guest, command, case.work, home, case.role)
     assert (options["stdin"], options["stdout"], options["stderr"]) == (
         guest.subprocess.PIPE,
         guest.subprocess.PIPE,
@@ -386,7 +403,7 @@ def assert_run_fifo(home):
         assert reader.readline() == b"fixture-run-only\n"
 
 
-def assert_mounts(guest, command, work, home):
+def assert_mounts(guest, command, work, home, role):
     """Every reserved path, the root and the instructions are bound read-only."""
     mounts = [
         tuple(command[i + 1 : i + 3])
@@ -395,6 +412,15 @@ def assert_mounts(guest, command, work, home):
     ]
     for name in guest.RESERVED:
         assert str(work / name) in [dest for _, dest in mounts]
+    writable = [tuple(command[i+1:i+3]) for i, word in enumerate(command) if word == "--bind"]
+    assert (str(work), str(work)) in (mounts if role == "review" else writable)
+    if role == "review":
+        assert (str(work), str(work)) not in writable
+        assert (str(home / "review.schema.json"), str(home / "review.schema.json")) in mounts
+        assert json.loads((home / "review.schema.json").read_text()) == {"type": "object"}
+    else:
+        assert (str(home / "review.schema.json"), str(home / "review.schema.json")) not in mounts
+        assert not (home / "review.schema.json").exists()
     assert ("/", "/") in mounts and (
         str(home / "instructions.md"),
         str(home / "instructions.md"),
@@ -411,15 +437,24 @@ def assert_built(case, doubles, output):
         "kind": "result",
         "guest": {
             "exitCode": client.wait.return_value,
-            "completed": case.kind not in ("failed turn", "no terminal"),
+            "completed": case.kind not in ("failed turn", "no terminal", "duplicate terminal"),
             "version": "fixture 1",
             "uid": 65534,
             "report": "reply",
+            **({"threadId": "fixture-thread"} if case.role == "review" else {}),
         },
     }
 
 
-SUITES = {"read": framing, "install": installation, "build": construction}
+
+
+def roles(guest):
+    assert guest.role_policy("build") == ("--bind", "workspace-write")
+    assert guest.role_policy("review") == ("--ro-bind", "read-only")
+    refusal("guest role", lambda: guest.role_policy("other"))
+
+
+SUITES = {"read": framing, "install": installation, "build": construction, "role_policy": roles}
 
 
 def module(tree):
