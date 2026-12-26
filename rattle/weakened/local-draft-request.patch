@@ -1,0 +1,24 @@
+A local explicit draft request would become ready and could trigger provider review. The independent property must refuse it.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -432,5 +432,5 @@
+     ensures { result ≡ specs.draft_publication it }
+ {
+-    if it.hosted || it.draft_requested { PublicationMode::MustDraft } else { PublicationMode::ReadyAllowed }
++    if it.hosted { PublicationMode::MustDraft } else { PublicationMode::ReadyAllowed }
+ }
+ 
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -217,5 +217,5 @@
+ 
+ abbrev pub draft_publication : PublicationFacts → PublicationMode
+-draft_publication it = cond it.hosted MustDraft (cond it.draft_requested MustDraft ReadyAllowed)
++draft_publication it = cond it.hosted MustDraft ReadyAllowed
+ 
+ abbrev pub publication_name : PublicationMode → List ℕ
+

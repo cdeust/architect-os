@@ -185,3 +185,8 @@ native_replay	1	1	1	1	0	0	refused
 native_replay	1	1	1	1	0	1	refused
 native_replay	1	1	1	1	1	0	refused
 native_replay	1	1	1	1	1	1	held
+draft_publication	hosted	draft_requested	answer
+draft_publication	0	0	ready_allowed
+draft_publication	0	1	draft
+draft_publication	1	0	draft
+draft_publication	1	1	draft

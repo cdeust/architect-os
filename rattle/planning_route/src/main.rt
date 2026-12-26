@@ -415,6 +415,57 @@ impl Decision for NativeReplayTable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum PublicationMode {
+    MustDraft,
+    ReadyAllowed,
+}
+
+#[derive(Clone, Copy)]
+pub struct PublicationFacts {
+    hosted: bool,
+    draft_requested: bool,
+}
+
+#[total]
+pub fn draft_publication(it: PublicationFacts) -> PublicationMode
+    ensures { result ≡ specs.draft_publication it }
+{
+    if it.hosted || it.draft_requested { PublicationMode::MustDraft } else { PublicationMode::ReadyAllowed }
+}
+
+#[total]
+fn publication_name(it: PublicationMode) -> &'static str
+    ensures { result.now ≡ specs.publication_name it }
+{
+    match it {
+        PublicationMode::MustDraft => "draft",
+        PublicationMode::ReadyAllowed => "ready_allowed",
+    }
+}
+
+struct PublicationTable;
+impl Decision for PublicationTable {
+    ghost name = { specs.publication_section.name };
+    ghost title = { specs.publication_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.publication_answer };
+
+    #[total]
+    fn name() -> &'static str { "draft_publication\t" }
+    #[total]
+    fn title() -> &'static str { "hosted\tdraft_requested\tanswer" }
+    #[total]
+    fn columns() -> usize { 2 }
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        publication_name(draft_publication(PublicationFacts {
+            hosted: cells[0],
+            draft_requested: cells[1],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -427,6 +478,7 @@ fn table() -> Vec<u8>
     push_table::<StepReviewTable>(&mut text);
     push_table::<ContainerTable>(&mut text);
     push_table::<NativeReplayTable>(&mut text);
+    push_table::<PublicationTable>(&mut text);
     text
 }
 

@@ -997,7 +997,10 @@ When('I start cli.ts of the delivery command with no argument', function () {
     REPOSITORY,
     env,
   );
-  assert.equal(readFileSync(stderr, 'utf8'), 'architect-os deliver: usage: deliver <name> [--until ci]\n');
+  assert.equal(
+    readFileSync(stderr, 'utf8'),
+    'architect-os deliver: usage: deliver <name> [--until ci | --draft]\n',
+  );
 });
 
 Then(
@@ -1240,3 +1243,55 @@ Then(
     for (const names of received) assert.equal(names, [...set].sort().join(' '));
   },
 );
+
+Given('the scripted forge of the delivery command expects a local draft', function () {
+  const { gh, git } = commandOf(this);
+  const hash = git.hashOf('h1');
+  const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
+    requires: { ci: { workflow: string } };
+  };
+  gh.answers('runs', hash, {
+    stdout: JSON.stringify({
+      workflow_runs: [
+        {
+          id: 42,
+          name: target.requires.ci.workflow,
+          head_sha: hash,
+          event: 'push',
+          head_branch: `sentinel/gate-1a-${hash}-step`,
+          status: 'completed',
+        },
+      ],
+    }),
+  });
+  const draft = pullText(1, 'deliver/step', hash, true);
+  gh.answers('open', '', {
+    stdout: JSON.stringify(draft),
+    then: { [keyOf('pulls', 'deliver/step')]: { stdout: JSON.stringify([draft]) } },
+  });
+});
+
+Then('the delivery command has delivered a local draft after its Gate and CI', function () {
+  const c = commandOf(this);
+  const entry = JSON.parse(c.stdout) as {
+    outcome: string;
+    gate: string;
+    ci: { run: number };
+    trial: string;
+    pullRequest: { number: number };
+  };
+  assert.equal(entry.outcome, 'delivered');
+  assert.equal(entry.gate, 'ran');
+  assert.equal(entry.ci.run, 42);
+  assert.equal(entry.trial, `sentinel/gate-1a-${c.git.hashOf('h1')}-step`);
+  assert.equal(entry.pullRequest.number, 1);
+  const args = c.gh.createdArguments();
+  assert.deepEqual(
+    args.filter((arg) => arg.startsWith('draft=')),
+    ['draft=true'],
+  );
+  assert.equal(args[args.indexOf('draft=true') - 1], '-F');
+  const body = args.find((arg) => arg.startsWith('body=')) ?? '';
+  assert.ok(body.includes('requested a draft on the workstation'));
+  assert.ok(!body.includes('hosted Build and Step review'));
+});

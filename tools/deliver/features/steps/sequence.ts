@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { parseArguments } from '../../src/main.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -1074,4 +1075,46 @@ Then('the delivery keeps the edited report without recording a published pull re
     ['Edited by the author'],
   );
   assert.ok(result && !('pullRequest' in result));
+});
+
+Given('the local draft CI answers {string}', function (kinds: string) {
+  const { forge, commit } = scene(this);
+  forge.script(commit, `sentinel/gate-1a-${commit}-step`, kinds.split(', ').map(ciRun));
+});
+
+Given('a ready pull request for the work branch is open', function () {
+  const { forge } = scene(this);
+  forge.openAs('cdeust', WORK, 'main', STEP_REPORT);
+});
+
+When('I deliver {string} as a local draft', async function (name: string) {
+  const s = scene(this);
+  const options = parseArguments([name, '--draft']);
+  assert.ok(options);
+  s.result = await deliver({ ...options, targetSha256: s.targetSha256 }, s.target, s.config, {
+    ...s,
+    gate: () => s.gate,
+  });
+});
+
+Then('the local draft parser accepts {string}', function (argv: string) {
+  assert.deepEqual(parseArguments(argv.split(' ')), { name: 'step', until: 'end', draft: true });
+});
+
+Then('the local draft parser refuses {string}', function (argv: string) {
+  assert.equal(parseArguments(argv.split(' ')), undefined);
+});
+
+Then('the draft delivery has a green Gate and exact CI', function () {
+  const r = result(this);
+  assert.ok('target' in r);
+  assert.equal(r.outcome, 'delivered');
+  assert.equal(r.gate, 'ran');
+  assert.deepEqual(r.ci, { run: 42, attempts: 1, polls: 1 });
+  assert.equal(r.trial, `sentinel/gate-1a-${scene(this).commit}-step`);
+  assert.equal(scene(this).repository.remotes.has(r.trial), false);
+  assert.equal(scene(this).forge.pulls[0]?.draft, true);
+  assert.equal(scene(this).forge.requests[0]?.draft, true);
+  assert.equal(scene(this).forge.pulls.length, 1);
+  assert.equal(scene(this).repository.remotes.get('main'), scene(this).parent);
 });
