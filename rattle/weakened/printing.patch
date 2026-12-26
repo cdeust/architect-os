@@ -12,6 +12,8 @@ Refused: review_request/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
 
+Refused: planning_route/proofs/Lib.antt
+
 --- a/change_check/src/main.rt
 +++ b/change_check/src/main.rt
 @@ -199,3 +199,4 @@
@@ -101,6 +103,15 @@ Refused: scan_rhythm/proofs/Lib.antt
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
 @@ -581,3 +581,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -319,3 +319,4 @@
  {
 -    print(&table())
 -}

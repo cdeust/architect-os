@@ -12,6 +12,8 @@ Refused: review_request/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
 
+Refused: planning_route/src/main.rt
+
 --- a/change_check/src/main.rt
 +++ b/change_check/src/main.rt
 @@ -65,3 +65,3 @@
@@ -89,4 +91,11 @@ Refused: scan_rhythm/src/main.rt
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
+ }
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -27,3 +27,3 @@
+ {
+-    if !it.configured { Chosen::Unsupported } else if !it.billing_matches { Chosen::BillingMismatch } else if !it.route_matches { Chosen::RouteRefused } else { Chosen::Selected }
++    if !it.configured { Chosen::Unsupported } else if !it.billing_matches { Chosen::BillingMismatch } else { Chosen::Selected }
  }

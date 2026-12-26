@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
@@ -23,8 +23,10 @@ function fixture(kind: string) {
         ...(kind === 'invalid policy' && { bytes: 0 }),
         ...(kind === 'duplicate model' && { models: [model, model] }),
       }),
-      { mode: kind === 'wrong mode' ? 0o644 : 0o600 },
+      { mode: 0o600 },
     );
+  // The runtime sets umask 077; explicitly change this fixture's bits rather than relying on creation mode.
+  if (kind === 'wrong mode') chmodSync(join(dir, 'planning.json'), 0o644);
   if (kind !== 'missing registration')
     writeFileSync(
       join(dir, 'registration.json'),

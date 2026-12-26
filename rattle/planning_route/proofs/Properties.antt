@@ -15,7 +15,7 @@ pub all_selection : (it : Selection)
 all_selection it f0 f1 f2 = grind_qf
 
 pub no_provider_is_unsupported : (it : Selection) → it.configured ≡ false → selection it ≡ Unsupported
-no_provider_is_unsupported it no = grind_qf
+no_provider_is_unsupported it f0 = grind_qf
 
 pub admission_requires_all : (it : AdmissionFacts) → admission it ≡ Admitted
     → (it.selected ≡ true) × (it.account_ready ≡ true)
