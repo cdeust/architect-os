@@ -4,7 +4,12 @@ import { closeSync, constants, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { hostAccountSession, savedGrantSchema, type HostAccount } from './sbx-account.js';
+import {
+  hostAccountSession,
+  savedGrantSchema,
+  visibleSubscriptionModels,
+  type HostAccount,
+} from './sbx-account.js';
 
 export function keychainEntry(id: string): Pick<Entry, 'getPassword' | 'setPassword' | 'deletePassword'> {
   const { Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as typeof import('@napi-rs/keyring');
@@ -49,7 +54,11 @@ export function storedAccount(
   io: typeof fetch = fetch,
 ) {
   const life = new AbortController();
-  async function use(signal: AbortSignal, signIn: boolean) {
+  async function use<T>(
+    signal: AbortSignal,
+    signIn: boolean,
+    consume: (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) => Promise<T>,
+  ) {
     const active = AbortSignal.any([life.signal, signal]);
     return exclusive(dir, active, async () => {
       let item, grant;
@@ -70,7 +79,7 @@ export function storedAccount(
       });
       try {
         if (signIn) await session.signIn(active);
-        return await session.access(active);
+        return await consume(session, active);
       } finally {
         session.close();
       }
@@ -94,9 +103,14 @@ export function storedAccount(
           return false;
         }
       }),
-    access: (signal: AbortSignal) => use(signal, false),
+    access: (signal: AbortSignal) => use(signal, false, (session, active) => session.access(active)),
+    // Scope and identity are checked by the same installed host transaction before the read-only catalogue call.
+    catalogue: (signal: AbortSignal) =>
+      use(signal, false, async (session, active) =>
+        visibleSubscriptionModels(await session.access(active), io, active),
+      ),
     signIn: async (signal: AbortSignal) => {
-      await use(signal, true);
+      await use(signal, true, (session, active) => session.access(active));
     },
   };
 }

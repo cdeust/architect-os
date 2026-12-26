@@ -204,10 +204,10 @@ export function promptRoutes(subject: Pick<StepAdmissionSubject, 'step' | 'launc
   ];
   for (const { name, model } of subject.step.scouts)
     required.push(route('scout:' + name, 'scout.json', model));
-  for (const { name, model, dimension } of subject.step.reviews) {
+  for (const { name, model, dimension, provider } of subject.step.reviews) {
     const rubric = rubricDimension(dimension);
     required.push({
-      ...route('review:' + name, 'review.json', model),
+      ...route('review:' + name, 'review.json', model, provider),
       ...(rubric === undefined
         ? {}
         : { rubric_sha256: admissionDigest(subject.launcher[rubricFile(rubric)]!) }),

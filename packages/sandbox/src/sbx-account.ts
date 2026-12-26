@@ -161,6 +161,29 @@ async function replyJson(response: Response) {
     throw new AccountFailure('SBX_ACCOUNT_BODY');
   }
 }
+/** A metadata-only catalogue observation. It never invokes a model or returns the grant. */
+export async function visibleSubscriptionModels(access: string, io: typeof fetch, signal: AbortSignal) {
+  const data = await replyJson(
+    await io(resource + '/models', {
+      method: 'GET',
+      redirect: 'error',
+      cache: 'no-store',
+      signal,
+      headers: { authorization: 'Bearer ' + access },
+    }),
+  );
+  if (!Array.isArray(data.models)) throw new AccountFailure('SBX_ACCOUNT_MODEL');
+  const visible = new Set<string>();
+  for (const entry of data.models) {
+    if (entry?.visibility !== 'list') continue;
+    const model = planningModelName.safeParse(entry.slug);
+    if (!model.success) throw new AccountFailure('SBX_ACCOUNT_MODEL');
+    visible.add(model.data);
+  }
+  signal.throwIfAborted();
+  return [...visible].sort();
+}
+
 const tokenSchema = z.object({
   token_type: z.string().regex(/^bearer$/i),
   access_token: z.string().regex(/^[A-Za-z0-9._~+/-]+=*$/),
