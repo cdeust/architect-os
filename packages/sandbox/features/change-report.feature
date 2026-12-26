@@ -68,3 +68,46 @@ Feature: the host's report preserves the evidence it can actually present
         Red, of the change: "features/answer.feature" line 2 "it fails"
             | the answer is 41
         """
+
+    Scenario: a witness names an unfinished run amid observations that need a database
+      When the step of the project writes "features/answer.feature":
+        """
+        Feature: answer
+          Scenario: it is 41
+            Then the answer is 41
+          @postgres
+          Scenario: it requires a database
+            Given nothing
+        """
+      And the host plays the check "witness" of the project, the runner returning a contradictory exit
+      Then the check of the project exits with 75 and prints, among its lines and in this order:
+        """
+        Not established: a runner has no consistent terminal result.
+        Scenarios the change adds or edits: 0 red, 0 green, 2 not played.
+        Run did not establish a pass: "features/answer.feature" line 2 "it is 41"
+        Not played, wholly or in part, since their tag @postgres asks for a database this check does not have:
+            "features/answer.feature" line 5 "it requires a database"
+        """
+
+    Scenario: a witness explains a case still running when time expires without declaring it red
+      When the step of the project writes "features/slow.feature":
+        """
+        Feature: slow
+          Scenario: it passes
+            Given nothing
+          Scenario: it does not end
+            Given a step the limit stops
+          Scenario: it is not reached
+            Given nothing
+        """
+      And the host plays the check "witness" of the project, its last scenario running as long as all that was before it, and 1 ms
+      Then the check of the project exits with 0 and prints, among its lines and in this order:
+        """
+        Scenarios the change adds or edits: 0 red, 1 green, 2 not played.
+        Not played: "features/slow.feature" line 4 "it does not end"
+            | it was still running when the time ended, after more of it than all that was played before it
+        Green, of the change:
+            "features/slow.feature" line 2 "it passes"
+        Not played, wholly or in part, since no time was left:
+            "features/slow.feature" line 6 "it is not reached"
+        """

@@ -210,3 +210,31 @@ Then('the manifest cannot establish its evidence and does not read the pipe', fu
 Given('an empty input snapshot', function () {
   this.state['emissionInputs'] = new Map<string, string>();
 });
+
+Then('verification visits only the tracked and emitted directory trees', function () {
+  const root = this.state['copyComparison'] as string;
+  const before = contents(join(root, 'before'));
+  const after = join(root, 'after');
+  // An ordinary report in an unrelated fixture directory need not be read or visited.
+  // Measure the scope of the real directory traversal rather than imposing artificial failures on it.
+  const read = mock.method(fs, 'readdirSync');
+  syncBuiltinESMExports();
+  try {
+    verifyCopy({ root: after, files: before, outputDirs: new Set(['dist']) });
+    const visited = read.mock.calls.map(({ arguments: [path] }) => path);
+    assert.deepEqual(new Set(visited), new Set([after, join(after, 'src'), join(after, 'dist')]));
+  } finally {
+    read.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+Given('an input tree with shared ancestors and a top-level file', function () {
+  this.state['emissionInputs'] = new Map([
+    ['pkg/src/lib/a.ts', 'a'],
+    ['pkg/src/lib/b.ts', 'b'],
+    ['pkg/src/tools/c.ts', 'c'],
+    ['pkg/readme.txt', 'r'],
+    ['top.ts', 't'],
+  ]);
+});

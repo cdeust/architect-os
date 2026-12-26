@@ -26,7 +26,7 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ChangeFacts } from './step-change.js';
 import type { ChangedFile } from './tree-fingerprint.js';
@@ -134,7 +134,16 @@ type Outcome = 'accepted' | 'refused' | 'not_established';
 
 /** An answer proved for every combination (rattle/change_check), read from the table beside the launcher's packages. */
 export function answerOf(facts: ChangeFacts, section: string, known: object): string {
-  const lines = readFileSync(join(facts.modules, '..', 'rattle/tables/change_check.tsv'), 'utf8').split('\n');
+  return readAnswer(
+    readFileSync(join(facts.modules, '..', 'rattle/tables/change_check.tsv'), 'utf8'),
+    section,
+    known,
+  );
+}
+
+/** Decode a table by its own column names. A matching title alone is not an answer. */
+export function readAnswer(table: string, section: string, known: object): string {
+  const lines = table.split('\n');
   const after = (start: string) => lines.find((line) => line.startsWith(start))?.slice(start.length);
   const cells = Object.values(known).map((fact) => `${Number(fact)}\t`);
   const answer = after(`${section}\t${cells.join('')}`);
@@ -304,11 +313,19 @@ function unchanged(before: ReadonlyMap<string, string>, after: ReadonlyMap<strin
   }
 }
 
-/** Directories that must already exist for the given files. */
+/** Directories that must already exist for the given files, whose paths are relative to the copied project root. */
 function directories(files: Iterable<string>): Set<string> {
   const found = new Set<string>();
   for (const path of files) {
-    for (let dir = dirname(path); dir !== '.' && !found.has(dir); dir = dirname(dir)) found.add(dir);
+    // A path from contents() is joined relative to the copy, so its components are already normalized.
+    path
+      .split(sep)
+      .slice(0, -1)
+      .reduce((parent, name) => {
+        const dir = join(parent, name);
+        found.add(dir);
+        return dir;
+      }, '');
   }
   return found;
 }
@@ -424,7 +441,8 @@ function backgroundSteps(blocks: readonly Section[], shared: Set<string>): void 
 
 /** What `text`, the feature file `path`, holds, as the parser of the runner reads it. */
 export function featureOf(facts: Pick<ChangeFacts, 'modules'>, path: string, text: string): Feature {
-  const require = createRequire(join(facts.modules, 'check.js'));
+  // Node accepts a directory URL as the resolution base; no fictitious filename is needed.
+  const require = createRequire(pathToFileURL(facts.modules + sep));
   const { generateMessages } = require('@cucumber/gherkin') as {
     generateMessages: (...given: unknown[]) => Message[];
   };
@@ -717,22 +735,64 @@ export function interpretBatch(
   return { results, reached };
 }
 
+/** Separate known scenario facts from the cases that still need to be played. */
+export function plannedScenarios(scenarios: readonly Scenario[]): {
+  results: Map<string, Result>;
+  unplayed: Scenario[];
+} {
+  const results = new Map<string, Result>();
+  const unplayed: Scenario[] = [];
+  for (const scenario of scenarios) {
+    const { result } = scenario;
+    if (result === undefined) unplayed.push(scenario);
+    else results.set(keyOf(scenario), result);
+  }
+  return { results, unplayed };
+}
+
+/** The Cucumber options describe both the supported tags and the format the host reads. */
+export function runnerOptions(folder: string, format: string): string[] {
+  return ['--tags', 'not ' + database(), '--format', `"${pathToFileURL(format).href}":"${folder}/unused"`];
+}
+
+/** The recording grows during a run; the immutable helpers do not. */
+export const runnerHelpers = (folder: string) => contents(folder, (path) => path !== 'messages.ndjson');
+
+type Recording = Pick<import('node:fs').Stats, 'dev' | 'ino' | 'isFile'>;
+
+/** A recording's identity is independent of the text that is appended to it. */
+export function withRecording<T>(before: Recording, after: Recording, read: () => T): T {
+  if (!after.isFile() || before.dev !== after.dev || before.ino !== after.ino)
+    throw Error('the runner recording was replaced');
+  return read();
+}
+
+/** A single entry diagnostic of an unchanged launcher is a problem of the machine, not a change refusal. */
+export function withEntryDiagnostic<T>(said: string, taken: readonly ChangedFile[], read: () => T): T {
+  if (/^(?:\.\/)?aos: .*\n$/.test(said) && !taken.some(({ path }) => isEntry(path)))
+    throw Error(`the entry of the repository started no runner: ${said}`);
+  return read();
+}
+
+/** Each new runner loads all the files again; retain the last available observations. */
+export function latestUnloaded(previous: Fault[], next: Fault[]): Fault[] {
+  return next.length === 0 ? previous : next;
+}
+
 /**
  * What became of each of `scenarios`, their files played by the entry of the repository until `until`. A runner that
  * ends in the middle of one leaves the others of its file, and another starts with the files after it. Throws when the
  * entry starts no runner, unless the change edits what it reads.
  */
-function play(
+export function play(
   place: Place,
   copy: Copy,
   scenarios: readonly Scenario[],
   until: number,
   leavesOut = false,
 ): { results: Map<string, Result>; unloaded: Fault[] } {
-  const results = new Map<string, Result>();
+  const { results, unplayed } = plannedScenarios(scenarios);
   let unloaded: Fault[] = [];
-  for (const scenario of scenarios) if (scenario.result) results.set(keyOf(scenario), scenario.result);
-  const unplayed = scenarios.filter(({ result }) => result === undefined);
   let left = [...new Set(unplayed.map(({ path }) => path))];
   while (left.length > 0) {
     const folder = mkdtempSync(join(place.folder, 'played-'));
@@ -741,15 +801,10 @@ function play(
     writeFileSync(record, '');
     writeFileSync(format, recorder(record));
     const runner = ['node', 'node_modules/@cucumber/cucumber/bin/cucumber.js'];
-    const asked = [
-      '--tags',
-      'not ' + database(),
-      '--format',
-      `"${pathToFileURL(format).href}":"${folder}/unused"`,
-    ];
+    const asked = runnerOptions(folder, format);
     verifyCopy(copy);
     const steps = stepFiles(copy, folder, record, leavesOut);
-    const helpers = contents(folder, (path) => path !== 'messages.ndjson');
+    const helpers = runnerHelpers(folder);
     const recording = lstatSync(record);
     const began = place.now();
     const command = ['./aos', '--', ...runner, ...steps, ...asked, ...left.map(literal)];
@@ -761,14 +816,10 @@ function play(
       helpers,
       contents(folder, (path) => helpers.has(path)),
     );
-    const written = lstatSync(record);
-    if (!written.isFile() || written.dev !== recording.dev || written.ino !== recording.ino)
-      throw Error('the runner recording was replaced');
-    if (/^(?:\.\/)?aos: .*\n$/.test(said) && !copy.taken.some(({ path }) => isEntry(path)))
-      throw Error(`the entry of the repository started no runner: ${said}`);
-    const read = readRecord(record, copy.root);
-    // Each runner loads them all again.
-    if (read.unloaded.length > 0) unloaded = read.unloaded;
+    const read = withRecording(recording, lstatSync(record), () =>
+      withEntryDiagnostic(said, copy.taken, () => readRecord(record, copy.root)),
+    );
+    unloaded = latestUnloaded(unloaded, read.unloaded);
     const batch = interpretBatch(unplayed, left, read, ended, began, lasted);
     for (const [key, result] of batch.results) results.set(key, result);
     left = left.slice(batch.reached);
@@ -831,7 +882,9 @@ function names(what: string, places: readonly string[]): Piece[] {
     const first = (kept: number) => what + '\n' + all.slice(0, kept).join('');
     if (size(first(all.length)) <= bytes) return first(all.length);
     const counted = (kept: number) => `${first(kept)}    and ${all.length - kept} more, not named here\n`;
-    let kept = all.length - 1;
+    // The whole list has already been considered. Even with zero omissions, its counted
+    // form is too large. Decrease the count until the next complete prefix fits.
+    let kept = all.length;
     while (kept > 0 && size(counted(kept)) > bytes) kept -= 1;
     return counted(kept);
   };
@@ -1027,15 +1080,17 @@ function compare(
   const [broken, already, open]: [Fault[], string[], Fault[]] = [[], [], []];
   const passed = kept.filter((each) => factsOf(firstOf(each)).passes).length;
   let held = 0;
-  const verdicts = asked.length === 0 ? [] : judgeAsked();
-  function judgeAsked(): Verdict[] {
+  // The table only asks whether a refusal or unseen case exists, not how many.
+  const verdicts = new Set<Verdict>();
+  if (asked.length > 0) judgeAsked();
+  function judgeAsked(): void {
     const thenIn = asked.map(({ then }) => then);
     const start = play(place, copyOf(place, facts, []), thenIn, until).results;
     const thenOf = ({ then }: Kept) => factsOf(start.get(keyOf(then))!);
     const unsettled = asked.filter((each) => thenOf(each).passes || factsOf(firstOf(each)).killed);
     const nowIn = unsettled.map(({ now }) => now);
     const again = play(place, copy, nowIn, until).results;
-    return asked.map((each) => {
+    for (const each of asked) {
       const result = again.get(keyOf(each.now)) ?? firstOf(each);
       const [before, second, then] = [factsOf(firstOf(each)), factsOf(result), thenOf(each)];
       const verdict = verdictOf(facts, {
@@ -1055,10 +1110,10 @@ function compare(
         });
       else if (verdict === 'told' && second.fails && then.fails) already.push(where);
       else open.push({ what: 'Not settled:', place: where, why: firstOf(each).why });
-      return verdict;
-    });
+      verdicts.add(verdict);
+    }
   }
-  return { outcome: outcomeOf(facts, verdicts), passed: passed + held, broken, already, open };
+  return { outcome: outcomeOf(facts, [...verdicts]), passed: passed + held, broken, already, open };
 }
 
 /**

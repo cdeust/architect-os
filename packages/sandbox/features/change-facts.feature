@@ -13,6 +13,11 @@ Feature: observed facts have exactly the meaning of the proved decision table
     And the reader refuses a question with an incompatible column
     And the reader refuses a question naming otherwise valid columns in the wrong order
 
+  Scenario: a table title does not imply that it records every observation
+    Given an ordinary two-column observation table that records only the outcome of both facts false
+    Then the reader can retrieve that recorded observation
+    And the reader refuses a different combination with the same valid columns
+
   Scenario Outline: identify the files that govern whether the entry starts
     Given the check entry file "<file>"
     Then the check identifies the file as "<kind>"

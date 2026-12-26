@@ -101,3 +101,21 @@ Feature: the host compares the bytes it measured to the bytes it attributes a re
     Given an empty input snapshot
     When the compiler also produces the file "build/nested/main.js"
     Then the new compiler output root is "build"
+
+  Scenario: comparison visits no unrelated fixture directory
+    Given two copies of a project with a tracked source, compiled module and configuration
+    When the second copy adds "scratch/nested/report.txt"
+    Then verification visits only the tracked and emitted directory trees
+
+  Scenario Outline: discovered output roots stop at the nearest established parent directory
+    Given an input tree with shared ancestors and a top-level file
+    When the compiler also produces the file "<file>"
+    Then the new compiler output root is "<root>"
+
+    Examples:
+      | file                     | root          |
+      | pkg/src/lib/b.js         | pkg/src/lib   |
+      | pkg/src/output/n/main.js | pkg/src/output |
+      | pkg/other/new/mod.js     | pkg/other     |
+      | new/nested/main.js       | new           |
+      | top.js                   | .             |

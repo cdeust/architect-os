@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { answerOf, isEntry, outcomeOf, run, verdictOf } from '../../src/change-check.js';
+import { answerOf, isEntry, outcomeOf, readAnswer, run, verdictOf } from '../../src/change-check.js';
 import type { ChangeFacts } from '../../src/step-change.js';
 import { Given, ROOT, Then, When } from './helpers.js';
 
@@ -102,4 +102,21 @@ Then('the check records a successful command, the printed message and a nonempty
   const [written] = readdirSync(folder);
   assert.equal(readdirSync(folder).length, 1);
   assert.ok(statSync(join(folder, written!, 'room')).size > 0);
+});
+
+Given(
+  'an ordinary two-column observation table that records only the outcome of both facts false',
+  function () {
+    this.state['sampleObservations'] = 'sample\tleft\tright\tanswer\nsample\t0\t0\tnot observed\n';
+  },
+);
+
+Then('the reader can retrieve that recorded observation', function () {
+  const table = this.state['sampleObservations'] as string;
+  assert.equal(readAnswer(table, 'sample', { left: false, right: false }), 'not observed');
+});
+
+Then('the reader refuses a different combination with the same valid columns', function () {
+  const table = this.state['sampleObservations'] as string;
+  assert.throws(() => readAnswer(table, 'sample', { left: true, right: false }));
 });

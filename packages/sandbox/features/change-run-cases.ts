@@ -70,7 +70,14 @@ export function assertBatch(
       assert.ok(result.why.includes(original.why), 'a failure keeps its own cause');
     }
     if (read.hookFailures.length > 0) {
-      for (const reason of read.hookFailures) assert.ok(result.why.includes(reason));
+      const lines = result.why.split('\n');
+      assert.deepEqual(
+        lines.slice(-read.hookFailures.length),
+        read.hookFailures,
+        'distinct cleanup observations remain on distinct lines of the diagnostic',
+      );
+      const heading = lines.at(-read.hookFailures.length - 1);
+      assert.match(heading!, /^A test-run hook failed(?: after this scenario passed)?:$/);
       assert.equal(
         result.why.includes('after this scenario passed'),
         original?.status === 'passed',
