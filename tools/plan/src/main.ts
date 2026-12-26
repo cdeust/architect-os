@@ -1,3 +1,4 @@
+import { nativeSpecimenRouteSchema } from '@architect-os/sandbox/step-admission';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -397,20 +398,32 @@ export function runAdmit(
   if (args.length === 8 || (args.length === 9 && args[0] === 'proof' && !proofOut))
     return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const specimen = args.length === 2 && args[0] === 'specimen';
+  const nativeSpecimen = args.length === 4 && args[0] === 'native-specimen';
   const next = args.length === 6 && args[0] === 'next';
   // Seven arguments select the manual Step, proof or auto form, never the next pass.
   const step = args.length === 7 && args[0] !== 'next';
-  if (!(specimen || next || step || proofOut) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  if (!(specimen || nativeSpecimen || next || step || proofOut) || args.some((arg) => arg === ''))
+    return fail(ADMIT_USAGE);
   // The output of the proof form: a new file the host writes where no session writes (`requirePrivateOutputs`).
   const output = proofOut ? args[8]! : undefined;
   try {
     // A refusal of where the proof would be kept comes before the derivation, and nothing is printed.
     if (output !== undefined) checkSpecimensOutput(output);
-    const printed = specimen
-      ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
-      : next
-        ? admitNext(args.slice(1), issuers.next)
-        : admitStep(args, issuers, readForm);
+    const printed =
+      specimen || nativeSpecimen
+        ? {
+            status: 'issued',
+            specimen: args[1],
+            ...issuers.specimen(
+              args[1]!,
+              nativeSpecimen
+                ? nativeSpecimenRouteSchema.parse({ provider: 'openai', model: args[2], backend: args[3] })
+                : undefined,
+            ),
+          }
+        : next
+          ? admitNext(args.slice(1), issuers.next)
+          : admitStep(args, issuers, readForm);
     const line = `${JSON.stringify(printed)}\n`;
     if (output !== undefined) keepSpecimensOutput(output, line);
     proc.stdout.write(line);

@@ -46,6 +46,7 @@ import { boundTargetSkills } from './git-destination-tree.js';
 import { readBoundedFile, readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
+import { nativeSpecimenBinding } from './native-specimen-evidence.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -72,6 +73,8 @@ import {
   type StepAdmissionAuthority,
   type Specimens,
   type StepAdmissionSubject,
+  nativeSpecimenRouteSchema,
+  type NativeSpecimenRoute,
 } from './step-admission.js';
 import type { StepFile } from './step-file.js';
 import { readPublished, readRetainedText, retainedOf } from './step-next-tool.js';
@@ -663,6 +666,7 @@ export function issueStepAdmission(
 export function issueSpecimenAdmission(
   id: string,
   host: AdmissionHost = productionAdmissionHost(),
+  native?: NativeSpecimenRoute,
 ): IssuedAdmission {
   const committed = committedSpecimens(host);
   let specimen: Specimen | undefined;
@@ -677,10 +681,17 @@ export function issueSpecimenAdmission(
   if (specimen.tool !== 'code.json') refuse('ADMIT_SPECIMEN_NOT_BUILD');
   let read: { brief: string; patch: string | undefined; launcher: Record<string, string> } | undefined;
   try {
-    read = {
+    const inputs = {
       brief: committed.readInput(specimen.brief),
       patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
-      launcher: launcherFilesOf(specimen, host.readLauncher),
+    };
+    const chosen = native === undefined ? undefined : nativeSpecimenRouteSchema.parse(native);
+    read = {
+      ...inputs,
+      launcher:
+        chosen === undefined
+          ? launcherFilesOf(specimen, host.readLauncher)
+          : nativeSpecimenBinding(specimen, inputs, host.readLauncher, chosen.model, chosen.backend).launcher,
     };
   } catch {
     // Une entrée ou un fichier du lanceur manque : le rejeu ne pourrait pas le lire non plus.
@@ -692,6 +703,7 @@ export function issueSpecimenAdmission(
     brief_sha256: sha256(read.brief),
     patch_sha256: read.patch === undefined ? null : sha256(read.patch),
     launcher_sha256: sha256(JSON.stringify(digestFiles(read.launcher))),
+    ...(native === undefined ? {} : { native: nativeSpecimenRouteSchema.parse(native) }),
   };
   const approved_sha256 = sha256(JSON.stringify(payload));
   // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : le plancher l'y exige (`authorityFloor`).

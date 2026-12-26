@@ -16,7 +16,7 @@ import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
 import { sha256 as admissionDigest } from './step-record.js';
-import type { StepFile } from './step-file.js';
+import { codexModelSchema, type StepFile } from './step-file.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/);
@@ -108,6 +108,12 @@ const authority = z.strictObject({
 // Le reçu d'un spécimen (docs/design/journal.md, §122) : une sorte étroite, distincte du reçu d'une étape. Il lie un
 // spécimen, sa base, son brief, son changement et les octets du lanceur ; seul le rejeu d'un spécimen l'accepte, dans
 // le worktree jetable du spécimen ; une étape le refuse par son nom, et il n'exige lui-même aucune preuve de spécimen.
+export const nativeSpecimenRouteSchema = z.strictObject({
+  provider: z.literal('openai'),
+  model: codexModelSchema,
+  backend: z.enum(['sbx', 'docker']),
+});
+export type NativeSpecimenRoute = z.infer<typeof nativeSpecimenRouteSchema>;
 const specimenAuthority = z.strictObject({
   version: z.literal(1),
   kind: z.literal('specimen'),
@@ -118,6 +124,7 @@ const specimenAuthority = z.strictObject({
     brief_sha256: sha,
     patch_sha256: sha.nullable(),
     launcher_sha256: sha,
+    native: nativeSpecimenRouteSchema.optional(),
   }),
 });
 
@@ -127,6 +134,7 @@ export interface SpecimenAdmissionSubject {
   readonly brief: string;
   readonly patch: string | undefined;
   readonly launcher: Readonly<Record<string, string>>;
+  readonly native?: NativeSpecimenRoute;
 }
 
 /** Le reçu d'un spécimen, revalidé avant la session de construction de son rejeu ; rend son empreinte approuvée. */
@@ -140,7 +148,8 @@ export function requireSpecimenAdmission(value: unknown, subject: SpecimenAdmiss
     payload.base !== subject.base ||
     payload.brief_sha256 !== admissionDigest(subject.brief) ||
     payload.patch_sha256 !== (subject.patch === undefined ? null : admissionDigest(subject.patch)) ||
-    payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher)))
+    payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher))) ||
+    JSON.stringify(payload.native) !== JSON.stringify(subject.native)
   )
     throw new Error('SPECIMEN_ADMISSION_MISMATCH');
   return approved_sha256;

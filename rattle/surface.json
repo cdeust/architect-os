@@ -81,6 +81,7 @@
   "packages/sandbox/src/git-worktree.ts",
   "packages/sandbox/src/measure.ts",
   "packages/sandbox/src/native-pr-review.ts",
+  "packages/sandbox/src/native-specimen-evidence.ts",
   "packages/sandbox/src/pass-commit.ts",
   "packages/sandbox/src/pass-end.ts",
   "packages/sandbox/src/private-text.ts",

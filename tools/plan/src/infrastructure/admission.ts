@@ -1,3 +1,4 @@
+import type { NativeSpecimenRoute } from '@architect-os/sandbox/step-admission';
 // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
 // `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`). `plan approve` y enregistre
 // l'approbation tapée au terminal et `plan materialize` l'y lit ; pour `admit` et `admit -- proof`, l'émetteur la lit
@@ -33,7 +34,7 @@ export type Issue = (request: AdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu d'une passe suivante écrite par `npm run step:next`. */
 export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */
-export type IssueSpecimen = (specimen: string) => IssuedAdmission;
+export type IssueSpecimen = (specimen: string, native?: NativeSpecimenRoute) => IssuedAdmission;
 /**
  * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis ;
  * l'approbation est lue par l'émetteur dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`,
@@ -86,7 +87,7 @@ export function launcherIssuers(root?: string): AdmissionIssuers {
   return {
     step: (request) => issueStepAdmission(request, productionAdmissionHost(root)),
     next: (request) => issueNextStepAdmission(request, productionAdmissionHost(root)),
-    specimen: (specimen) => issueSpecimenAdmission(specimen, productionAdmissionHost(root)),
+    specimen: (specimen, native) => issueSpecimenAdmission(specimen, productionAdmissionHost(root), native),
     proof: (request) => proveStepSpecimens(request, productionAdmissionHost(root)),
     approval: (approval_sha256) => readPlanApproval(approval_sha256, productionAdmissionHost(root)),
     approve: (decision) => writePlanApproval(decision, productionAdmissionHost(root)),
