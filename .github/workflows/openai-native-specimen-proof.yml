@@ -1,0 +1,12 @@
+name: Native subscription specimen Rattle witness
+on:
+  push:
+    branches: [dot/openai-native-specimen-proof]
+    paths: [.github/workflows/openai-native-specimen-proof.yml]
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  proof:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-native-specimen-proof'
+    uses: ./.github/workflows/gate-proof.yml
