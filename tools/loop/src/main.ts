@@ -10,10 +10,12 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
   canonicalIntent,
+  intentProvider,
   parseIntent,
   parseIntentForm,
   INTENT_MAX_BYTES,
   type AcceptedIntent,
+  type SpecRoute,
 } from '@architect-os/contracts';
 import { documentPath } from './domain/chain.js';
 import { parseLoopTarget } from '@architect-os/sandbox/delivery-target';
@@ -103,17 +105,25 @@ async function bindIntent(
   name: string,
   commit: string,
   inputs: LoopInputs,
-): Promise<AcceptedIntent | 'LOOP_INTENT_FILE_INVALID' | 'LOOP_INTENT_INVALID'> {
+): Promise<
+  | { accepted: AcceptedIntent; provider: SpecRoute['provider'] }
+  | 'LOOP_INTENT_FILE_INVALID'
+  | 'LOOP_INTENT_INVALID'
+> {
   const form = parseIntentForm(readJson(inputs, 'tools/plan/intent-form.json'));
   const bytes = await reader.file(commit, documentPath(name, 'intent'), INTENT_MAX_BYTES);
   if (!bytes) return 'LOOP_INTENT_FILE_INVALID';
   if (!isUtf8(bytes)) return 'LOOP_INTENT_INVALID';
   try {
     const text = Buffer.from(bytes).toString('utf8');
-    const feature = canonicalIntent(form, parseIntent(form, text)).trim();
+    const intent = parseIntent(form, text);
+    const feature = canonicalIntent(form, intent).trim();
     return {
-      source_sha256: createHash('sha256').update(bytes).digest('hex'),
-      feature_sha256: createHash('sha256').update(feature).digest('hex'),
+      accepted: {
+        source_sha256: createHash('sha256').update(bytes).digest('hex'),
+        feature_sha256: createHash('sha256').update(feature).digest('hex'),
+      },
+      provider: intentProvider(intent) ?? 'anthropic',
     };
   } catch {
     return 'LOOP_INTENT_INVALID';
@@ -126,6 +136,7 @@ export interface BuildDispatch {
   readonly execution_sha: string;
   readonly base_sha: string;
   readonly accepted_intent_v1: AcceptedIntent;
+  readonly provider: SpecRoute['provider'];
 }
 
 /**
@@ -149,7 +160,8 @@ export async function verifyBuildDispatch(
     step,
     execution_sha: decision.since,
     base_sha: decision.base_sha,
-    accepted_intent_v1: binding,
+    accepted_intent_v1: binding.accepted,
+    provider: binding.provider,
   };
   if (!isDeepStrictEqual(actual, expected)) throw Error('LOOP_BUILD_DISPATCH_MISMATCH');
   return actual;
@@ -175,7 +187,7 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
       else
         dispatch =
           `stage=${decision.stage}\nstep_name=${found.context.name}\nexecution_sha=${decision.since}\n` +
-          `intent_source_sha256=${binding.source_sha256}\nintent_feature_sha256=${binding.feature_sha256}\n` +
+          `intent_source_sha256=${binding.accepted.source_sha256}\nintent_feature_sha256=${binding.accepted.feature_sha256}\nprovider=${binding.provider}\n` +
           (decision.stage === 'build' ? `base_sha=${decision.base_sha}\n` : '');
     }
     await publisher.publish(found.context.head, decision);

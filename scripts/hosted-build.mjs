@@ -52,6 +52,7 @@ function buildContext() {
     !env.EXECUTION_SHA ||
     !env.BASE_SHA ||
     !env.INTENT_SOURCE_SHA256 ||
+    !['anthropic', 'openai', 'google'].includes(env.AOS_STAGE_PROVIDER ?? 'anthropic') ||
     (env.DEFINE_GROUNDING_SHA256 !== 'legacy' && !/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256 ?? '')) ||
     !env.INTENT_FEATURE_SHA256
   )
@@ -67,6 +68,7 @@ function buildContext() {
       step: env.STEP,
       execution_sha: env.EXECUTION_SHA,
       base_sha: env.BASE_SHA,
+      provider: env.AOS_STAGE_PROVIDER ?? 'anthropic',
       accepted_intent_v1: {
         source_sha256: env.INTENT_SOURCE_SHA256,
         feature_sha256: env.INTENT_FEATURE_SHA256,

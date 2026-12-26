@@ -147,7 +147,13 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
   const at = story.lastDocument!;
   const paths = story.commits[at]!.tree;
   assert.ok(Array.isArray(paths) && paths.includes(documentPath('intent')));
-  const bytes = Buffer.from(problem === 'draft' ? source.replace('ready', 'draft') : source);
+  const bytes = Buffer.from(
+    problem === 'draft'
+      ? source.replace('ready', 'draft')
+      : problem?.startsWith('provider ')
+        ? source.replace('Status: ready', 'Status: ready\nProvider: ' + problem.slice(9))
+        : source,
+  );
   if (problem === 'invalid UTF-8') bytes[bytes.length - 2] = 255;
   const sha = createHash('sha1')
     .update('blob ' + bytes.length + '\0')
@@ -322,6 +328,7 @@ Then(
       base_sha: found.base!,
       execution_sha: story.lastDocument!,
       accepted_intent_v1: { source_sha256: digest(source), feature_sha256: digest(feature) },
+      provider: 'anthropic' as 'anthropic' | 'openai' | 'google',
     };
     const expected = structuredClone(original);
     const changes: Record<string, () => void> = {
@@ -359,6 +366,9 @@ Then(
       },
       'another source digest': () => {
         expected.accepted_intent_v1.source_sha256 = digest(feature);
+      },
+      'another provider': () => {
+        expected.provider = 'openai';
       },
       'another feature digest': () => {
         expected.accepted_intent_v1.feature_sha256 = digest(source);
@@ -438,11 +448,21 @@ Then('the job exports the stage {string} at the validated merge', function (stag
   assert.equal(
     found.outputs,
     `stage=${stage}\nstep_name=demo\nexecution_sha=${found.story!.lastDocument}\n` +
-      `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n` +
+      `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\nprovider=anthropic\n` +
       (stage === 'build' ? `base_sha=${found.base}\n` : ''),
   );
 });
 
 Then('the job exports no stage or commit', function () {
   assert.equal(scene(this).outputs, '');
+});
+
+Then('the job exports the accepted provider {string} and its bound intent', function (provider: string) {
+  const found = scene(this),
+    approved = source.replace('Status: ready', 'Status: ready\nProvider: ' + provider),
+    canonical = feature.replace('Status: ready', 'Status: ready\nProvider: ' + provider);
+  assert.equal(
+    found.outputs,
+    `stage=spec\nstep_name=demo\nexecution_sha=${found.story!.lastDocument}\nintent_source_sha256=${digest(approved)}\nintent_feature_sha256=${digest(canonical)}\nprovider=${provider}\n`,
+  );
 });

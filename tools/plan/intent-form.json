@@ -24,6 +24,28 @@
           "prompt": "once the originator agrees it is right"
         }
       ]
+    },
+    {
+      "label": "Provider",
+      "required": false,
+      "prompt": "Optional. Select one inference provider for the complete hosted route. Omit for the existing Claude route.",
+      "values": [
+        {
+          "value": "anthropic",
+          "accepted": true,
+          "prompt": "use Claude for every model turn"
+        },
+        {
+          "value": "openai",
+          "accepted": true,
+          "prompt": "use OpenAI for every model turn"
+        },
+        {
+          "value": "google",
+          "accepted": true,
+          "prompt": "use Gemini when the host has an admitted route"
+        }
+      ]
     }
   ],
   "sections": [

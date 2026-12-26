@@ -3,11 +3,12 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
 import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs } from './infrastructure/private-output.js';
-import { canonicalIntent, parseIntent } from '@architect-os/contracts';
+import { canonicalIntent, intentProvider, parseIntent } from '@architect-os/contracts';
 
 interface RequestProcess {
   readonly argv: readonly string[];
@@ -114,8 +115,24 @@ export function runFeatureRequest(
       return fail(error instanceof IntentFileRefusal ? error.message : 'INTENT_FILE_REFUSED');
     }
     try {
+      const approved = parseIntent(form, text);
+      const provider = intentProvider(approved);
+      const routeMatches =
+        provider === undefined ||
+        [
+          preset.planning.drafter,
+          preset.planning.reviewer,
+          preset.planning.panel_reviewer,
+          selected,
+          preset.execution.review,
+        ].every((role) => role.provider === provider);
+      if (
+        provedIn('planning_route')('selection', { configured: true, billingMatches: true, routeMatches }) !==
+        'selected'
+      )
+        return fail('FEATURE_INTENT_PROVIDER_MISMATCH');
       described = {
-        feature_description: canonicalIntent(form, parseIntent(form, text)),
+        feature_description: canonicalIntent(form, approved),
         intent_source: { path: intent, source_sha256: createHash('sha256').update(text).digest('hex') },
       };
     } catch (error) {
