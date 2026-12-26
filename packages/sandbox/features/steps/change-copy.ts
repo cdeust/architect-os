@@ -6,7 +6,7 @@ import { mock } from 'node:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { contents, emittedIn, verifyCopy } from '../../src/change-check.js';
+import { contents, directories, emittedIn, verifyCopy } from '../../src/change-check.js';
 import { Given, Then, When } from './helpers.js';
 
 const put = (root: string, file: string, bytes: string) => {
@@ -238,3 +238,26 @@ Given('an input tree with shared ancestors and a top-level file', function () {
     ['top.ts', 't'],
   ]);
 });
+
+Given('an ordinary nested project with shared ancestors and a top-level document', function () {
+  const root = mkdtempSync(join(tmpdir(), 'change-ancestors-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of [
+    'pkg/src/lib/a.ts',
+    'pkg/src/lib/b.ts',
+    'pkg/src/tools/c.ts',
+    'pkg/readme.txt',
+    'top.ts',
+  ])
+    put(root, file, 'ordinary file');
+  this.state['ancestorRoot'] = root;
+});
+
+Then(
+  'the known directories include the shared ancestors exactly once and none of the file paths',
+  function () {
+    const root = this.state['ancestorRoot'] as string;
+    const known = directories(contents(root).keys());
+    assert.deepEqual(known, new Set(['pkg', 'pkg/src', 'pkg/src/lib', 'pkg/src/tools']));
+  },
+);

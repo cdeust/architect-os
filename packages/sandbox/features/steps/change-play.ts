@@ -64,7 +64,11 @@ When('the driver observes a real run of the ordinary case', function () {
       '--tags',
       'not @postgres',
     ]);
-    return spawnSync(command, args, opts);
+    // This fixture observes the actual driver contract. Keep all the named options and never
+    // forward an opaque options object to a synchronous launch (journal §417).
+    assert.deepEqual(Object.keys(opts).sort(), ['cwd', 'env', 'killSignal', 'stdio', 'timeout']);
+    const { cwd, env, stdio, killSignal, timeout } = opts;
+    return spawnSync(command, args, { cwd, env, stdio, killSignal, timeout });
   }) as typeof spawnSync;
   const common = { path: 'features/ordinary.feature', steps: '[]', own: '[]' };
   const cases = [

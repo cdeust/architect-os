@@ -119,3 +119,7 @@ Feature: the host compares the bytes it measured to the bytes it attributes a re
       | pkg/other/new/mod.js     | pkg/other     |
       | new/nested/main.js       | new           |
       | top.js                   | .             |
+
+  Scenario: the known directories are precisely the ancestors of ordinary files
+    Given an ordinary nested project with shared ancestors and a top-level document
+    Then the known directories include the shared ancestors exactly once and none of the file paths

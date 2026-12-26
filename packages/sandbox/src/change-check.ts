@@ -314,7 +314,7 @@ function unchanged(before: ReadonlyMap<string, string>, after: ReadonlyMap<strin
 }
 
 /** Directories that must already exist for the given files, whose paths are relative to the copied project root. */
-function directories(files: Iterable<string>): Set<string> {
+export function directories(files: Iterable<string>): Set<string> {
   const found = new Set<string>();
   for (const path of files) {
     // A path from contents() is joined relative to the copy, so its components are already normalized.
