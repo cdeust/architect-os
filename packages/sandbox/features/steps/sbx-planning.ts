@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
-import { subscriptionPlanningSession } from '../../src/sbx-planning.js';
+import { subscriptionPlanningSession, subscriptionReviewSession } from '../../src/sbx-planning.js';
 import { usageJournal } from '../../src/tool.js';
 import { responsesText } from '../../src/responses-text.js';
 import { storedAccount } from '../../src/sbx-keychain.js';
@@ -41,7 +41,9 @@ function fixture(kind: string) {
     closes = 0,
     reads = 0,
     inferences = 0;
-  const session = subscriptionPlanningSession(
+  const review = kind === 'review';
+  if (review) writeFileSync(join(dir, 'ci-review.json'), JSON.stringify(policy), { mode: 0o600 });
+  const session = (review ? subscriptionReviewSession : subscriptionPlanningSession)(
     root,
     (host, name, path) => {
       opens++;
@@ -69,7 +71,11 @@ function fixture(kind: string) {
             assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-host-only');
             const body = JSON.parse(Buffer.from(init!.body as Uint8Array).toString());
             assert.equal(body.model, model);
-            assert.ok(body.instructions.startsWith('# Spec planning session'));
+            assert.ok(
+              body.instructions.startsWith(
+                review ? '# Native independent PR review' : '# Spec planning session',
+              ),
+            );
             assert.equal(body.input[0].content, 'Spec request');
             assert.deepEqual(body.tools, []);
             assert.equal(body.max_output_tokens, 1000);
@@ -214,5 +220,28 @@ Then('the native subscription preflight accepts only the bound grant: {string}',
   } finally {
     session.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then('the native review account requires its own policy and retains native evidence', async () => {
+  const f = fixture('review');
+  try {
+    const { dir, model } = f;
+    assert.equal(await f.session.ready(model, 10), true);
+    const answer = await f.session.answer(model, 'Spec request', 10, 'high');
+    assert.equal(answer.session_id, 'resp_fixture_1');
+    assert.equal(answer.receipt.terminal, 'completed');
+    assert.equal(answer.receipt.model, model);
+    const journal = JSON.parse(usageJournal('ci-review.json', f.root).read().toString('utf8'));
+    assert.equal(journal.purpose, 'ci-review');
+    const fresh = subscriptionReviewSession(f.root, () => {
+      throw Error('account must not be opened');
+    });
+    rmSync(join(dir, 'ci-review.json'));
+    assert.equal(await fresh.ready(model, 10), false);
+    await assert.rejects(fresh.answer(model, 'other', 10));
+    assert.equal(f.counters().inferences, 1);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
   }
 });

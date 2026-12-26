@@ -24,8 +24,9 @@ const policySchema = z.strictObject({
  * Only the owner's private runtime allowlist can admit planning models; the account verifies the native catalogue.
  * The configuration is loaded once per planning command, and never read out of the candidate worktree.
  */
-export function subscriptionPlanningSession(
+function subscriptionTextSession(
   runtime: string,
+  purpose: 'planning' | 'ci-review',
   open: (
     ...args: Parameters<typeof storedAccount>
   ) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'access' | 'close'> = storedAccount,
@@ -54,7 +55,13 @@ export function subscriptionPlanningSession(
   function load() {
     const dir = privateStateDirectory(runtime, ['sbx']);
     policy ??= policySchema.parse(
-      JSON.parse(readPrivateText(join(dir, 'planning.json'), process.getuid!(), 'SBX_PLANNING_POLICY')),
+      JSON.parse(
+        readPrivateText(
+          join(dir, purpose + '.json'),
+          process.getuid!(),
+          purpose === 'planning' ? 'SBX_PLANNING_POLICY' : 'SBX_REVIEW_POLICY',
+        ),
+      ),
     );
     return { dir, policy };
   }
@@ -80,10 +87,13 @@ export function subscriptionPlanningSession(
       if (!policy.models.includes(model)) throw Error('SPEC_ROUTE_REFUSED');
       const host = registered(dir);
       const session = open(host, model, dir);
-      const journal = usageJournal('spec.json', runtime);
+      const journal = usageJournal(purpose === 'planning' ? 'spec.json' : 'ci-review.json', runtime);
       try {
         const instructions = readFileSync(
-          join(dirname(findPackageJSON(import.meta.url)!), 'prompts/spec.md'),
+          join(
+            dirname(findPackageJSON(import.meta.url)!),
+            purpose === 'planning' ? 'prompts/spec.md' : 'prompts/ci-openai.md',
+          ),
           'utf8',
         );
         return await call(
@@ -97,6 +107,7 @@ export function subscriptionPlanningSession(
                 JSON.stringify({
                   at: new Date().toISOString(),
                   provider: 'openai',
+                  ...(purpose === 'ci-review' ? { purpose } : {}),
                   billing: 'subscription',
                   route: '/v1/responses',
                   model: receipt.model,
@@ -114,4 +125,21 @@ export function subscriptionPlanningSession(
       }
     },
   };
+}
+
+/** The private policy and trusted prompt of each role are distinct. A review never borrows the planning allowlist. */
+export function subscriptionPlanningSession(
+  runtime: string,
+  open: Parameters<typeof subscriptionTextSession>[2] = storedAccount,
+  call: typeof responsesText = responsesText,
+) {
+  return subscriptionTextSession(runtime, 'planning', open, call);
+}
+
+export function subscriptionReviewSession(
+  runtime: string,
+  open: Parameters<typeof subscriptionTextSession>[2] = storedAccount,
+  call: typeof responsesText = responsesText,
+) {
+  return subscriptionTextSession(runtime, 'ci-review', open, call);
 }

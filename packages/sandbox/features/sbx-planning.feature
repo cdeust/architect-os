@@ -28,3 +28,6 @@ Feature: Only the host's private OpenAI planning policy can select subscription 
       | malformed grant      |
       | keyring unavailable  |
       | missing registration |
+
+  Scenario: Native PR review has a separate host policy and prompt
+    Then the native review account requires its own policy and retains native evidence
