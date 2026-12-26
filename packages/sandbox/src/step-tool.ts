@@ -31,7 +31,9 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import { buildSbxStep } from './sbx-step.js';
+import { buildSbxStep, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
+import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import { provedIn } from './proved-decisions.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
@@ -195,6 +197,8 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
+  readonly reviewNative?: (request: SbxReviewRequest) => Promise<SbxReviewOutcome>;
+  readonly reviewNativeReady?: (config: SbxReviewRequest['config']) => Promise<boolean>;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
   readonly now: () => number;
@@ -261,13 +265,22 @@ function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & {
 
 /** Règle de routes commune au pré-vol, à l’admission et à l’entrée Step. */
 export function requireStepReviewProvider(step: StepFile): void {
-  if (
-    (step.build.provider ?? DEFAULT_SESSION_PROVIDER) === 'anthropic' &&
-    step.reviews.some(
-      (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
-    )
-  )
-    throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+  const decide = provedIn('planning_route');
+  const builder = step.build.provider ?? DEFAULT_SESSION_PROVIDER;
+  for (const reviewer of step.reviews) {
+    const provider = reviewer.provider ?? DEFAULT_SESSION_PROVIDER;
+    const result = decide('step_review', {
+      correctness:
+        reviewer.name === 'correctness' ||
+        reviewer.name === 'justesse' ||
+        reviewer.dimension === 'correctness',
+      sameProvider: builder === provider,
+      openaiReviewer: provider === 'openai',
+      sameModel: step.build.model === reviewer.model,
+    });
+    if (result === 'cross_provider_required') throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+    if (result !== 'review_admitted') throw new Refusal('STEP_REVIEW_INDEPENDENCE');
+  }
 }
 
 /**
@@ -482,6 +495,7 @@ type ScoutConfig = StepFile['scouts'][number];
 interface ReviewOutcome extends PlayedSession {
   config: ReviewConfig;
   verdict: Awaited<ReturnType<typeof verdictOf>>;
+  native?: SbxReviewOutcome;
 }
 
 /**
@@ -501,6 +515,50 @@ interface VerdictContext {
     ((target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }>) | undefined;
 }
 
+/** A native read-only review retains observed identity and usage; the same host verdict verifier judges its answer. */
+async function playOpenAIReview(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  config: Extract<ReviewConfig, { provider: 'openai' }>,
+  brief: string,
+  launcher: Readonly<Record<string, string>>,
+): Promise<SbxReviewOutcome> {
+  if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
+  const definition = parseTool(JSON.parse(launcher['review.json']!));
+  const stream = join(outputs.streams, `review.${config.name}.stream.jsonl`);
+  deps.writeFile(stream, '');
+  const result = await deps.reviewNative({
+    config,
+    systemPrompt: launcher[definition.launcherPromptFile]!,
+    worktree: deps.root(),
+    brief,
+    maxBytes: definition.authProxy.policy.maxBodyBytes,
+    reviewSchema: verdictJsonSchema(),
+    onOutput: (chunk) => deps.appendFile(stream, chunk),
+  });
+  if (
+    result.provider !== 'openai' ||
+    result.receipts.some(
+      (receipt, index) => receipt.model !== config.model || receipt.request !== index + 1,
+    ) ||
+    (result.measure.completed &&
+      (!result.sessionId ||
+        !/^[A-Za-z0-9_-]{1,200}$/.test(result.sessionId) ||
+        result.receipts.length === 0 ||
+        result.receipts.some((receipt) => receipt.terminal !== 'completed')))
+  )
+    throw Error('STEP_REVIEW_PROVIDER_EVIDENCE');
+  const { report: _report, structuredOutput: _structured, ...metrics } = result.measure;
+  retain(
+    deps,
+    outputs,
+    'review.measure',
+    config.name,
+    json({ ...metrics, costUsd: sessionCost(metrics), exitCode: result.exitCode, stopped: result.stopped }),
+  );
+  return result;
+}
+
 /**
  * Une revue : sa session, puis son verdict écrit dans son fichier. Une revue qui a une grille la reçoit à la fin du
  * brief commun, gardé dans `review.<nom>.brief.md`, et ne peut rendre que les niveaux qu'elle admet.
@@ -512,18 +570,23 @@ async function review(
   common: string,
   rubric: Rubric | undefined,
   context: VerdictContext,
+  launcher: Readonly<Record<string, string>>,
 ): Promise<ReviewOutcome> {
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
-  const session = await play(
-    deps,
-    outputs,
-    { role: 'review', name: config.name },
-    'review.json',
-    config,
-    ['--json-schema', verdictJsonSchema()],
-    brief,
-  );
+  const native =
+    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
+  const session =
+    native ??
+    (await play(
+      deps,
+      outputs,
+      { role: 'review', name: config.name },
+      'review.json',
+      config,
+      ['--json-schema', verdictJsonSchema()],
+      brief,
+    ));
   const recordedReplays: {
     finding: number;
     command: readonly string[];
@@ -548,7 +611,7 @@ async function review(
     : invalid('la session n’a pas abouti');
   if (recordedReplays.length > 0) retain(deps, outputs, 'review.replay', config.name, json(recordedReplays));
   retain(deps, outputs, 'review.verdict', config.name, json(verdict.file));
-  return { config, verdict, ...session };
+  return { config, verdict, ...session, ...(native && { native }) };
 }
 
 /**
@@ -964,7 +1027,7 @@ export function launcherFiles(
       files.set(file, readLauncher(file));
     }
   }
-  if (step.build.provider === 'openai') {
+  if (step.build.provider === 'openai' || step.reviews.some((reviewer) => reviewer.provider === 'openai')) {
     for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
   }
   // La grille de chaque dimension que les revues nomment (O.3d).
@@ -1064,6 +1127,11 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
 export async function runStep(deps: StepDependencies): Promise<number> {
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
+    if (
+      step.reviews.some((config) => config.provider === 'openai') &&
+      (!deps.reviewNative || !deps.reviewNativeReady)
+    )
+      throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
     const worktree = deps.root();
     // `resolve` : le dossier `/x/demo/.` est le dossier `demo`.
@@ -1093,6 +1161,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       // Un reçu de spécimen est refusé par son nom ; tout autre refus de l'admission reste STEP_ADMISSION_REQUIRED.
       const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
       throw new Refusal(kind ? 'STEP_ADMISSION_SPECIMEN_KIND' : 'STEP_ADMISSION_REQUIRED');
+    }
+    // The native review account must be locally present before paying for any session.
+    for (const config of step.reviews) {
+      if (config.provider !== 'openai') continue;
+      const accountReady = await deps.reviewNativeReady!(config);
+      if (provedIn('planning_route')('admission', { selected: true, accountReady }) !== 'admitted')
+        throw new Refusal('STEP_REVIEW_ACCOUNT_UNAVAILABLE');
     }
     // Après l'admission, qui lie la cible, et avant toute session : la barre des revues ne vient jamais d'un arbre que
     // la construction a écrit.
@@ -1233,7 +1308,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     };
     const outcomes = verified
       ? await playBounded(step.reviews, step.parallel, (config) =>
-          review(deps, outputs, config, forReviews, rubrics.get(config.name), context),
+          review(deps, outputs, config, forReviews, rubrics.get(config.name), context, launcher),
         )
       : [];
     const checks = Object.fromEntries(
@@ -1307,7 +1382,19 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             : {}),
         },
         ...(fresh?.session === undefined ? [] : [recorded('fresh', fresh.config, fresh.session)]),
-        ...outcomes.map((review) => recorded('review', review.config, review, review.config.name)),
+        ...outcomes.map((review) => ({
+          ...recorded('review', review.config, review, review.config.name),
+          ...(review.native && {
+            provider: review.native.provider,
+            client: review.native.client,
+            ...(review.native.sessionId === undefined ? {} : { sessionId: review.native.sessionId }),
+            usage: {
+              inputTokens: observedTokens(review.native.receipts, 'inputTokens'),
+              outputTokens: observedTokens(review.native.receipts, 'outputTokens'),
+            },
+            responses: review.native.receipts,
+          }),
+        })),
       ],
       checks: played.map((report) => ({
         name: report.name,
@@ -1722,6 +1809,10 @@ export function stepDependencies(
           ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
           : new ClaudeBuilder(launch).build(request),
     },
+    reviewNativeReady: (config) =>
+      sbxReviewReady(config, admittedRoot(), proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
+    reviewNative: (request) =>
+      reviewSbxStep(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
     check: (command, limitSeconds, inputs, change) => {
       const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
       const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));

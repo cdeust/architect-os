@@ -2,8 +2,7 @@ import { z } from 'zod';
 import { specRoute } from './spec-pipeline.js';
 
 // Planning names a provider explicitly; the trusted host separately admits its account and models.
-// Execution presets remain on their existing Claude contract until all Step review routes are supported.
-const providerSchema = () => z.literal('anthropic');
+export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
 const effortSchema = () => z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const planningRoleSchema = () =>
@@ -13,11 +12,18 @@ const planningRoleSchema = () =>
   });
 
 const executionRoleSchema = () =>
-  z.strictObject({
-    provider: providerSchema(),
-    model: specRoute.shape.model,
-    effort: effortSchema(),
-  });
+  z.union([
+    z.strictObject({
+      provider: z.literal('anthropic'),
+      model: specRoute.shape.model,
+      effort: effortSchema(),
+    }),
+    z.strictObject({
+      provider: z.literal('openai'),
+      model: codexModelSchema,
+      effort: z.enum(['low', 'medium', 'high', 'xhigh']),
+    }),
+  ]);
 
 const modelPresetSchema = () =>
   z.strictObject({

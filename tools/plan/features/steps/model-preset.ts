@@ -212,3 +212,27 @@ Then(
     assert.deepEqual(parseModelPreset(candidate), candidate);
   },
 );
+
+Then('the host accepts OpenAI execution roles with their pinned models and effort', () => {
+  const copy = {
+    ...loadModelPreset(),
+    execution: {
+      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'xhigh' },
+      build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
+      review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
+    },
+  };
+  assert.deepEqual(parseModelPreset(copy), copy);
+  assert.throws(() =>
+    parseModelPreset({
+      ...copy,
+      execution: { ...copy.execution, review: { ...copy.execution.review, effort: 'max' } },
+    }),
+  );
+  assert.throws(() =>
+    parseModelPreset({
+      ...copy,
+      execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-5' } },
+    }),
+  );
+});

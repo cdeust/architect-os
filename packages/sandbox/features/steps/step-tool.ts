@@ -124,6 +124,8 @@ interface StepChange {
 }
 interface Step {
   fixtureBuilder?: Builder;
+  fixtureReviewer?: StepDependencies['reviewNative'];
+  fixtureReviewReady?: StepDependencies['reviewNativeReady'];
   refusedAdmission?: string;
   /** What the destination of the admitted target holds; without it, a commit with no REVIEW.md. */
   destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent';
@@ -860,6 +862,9 @@ const start = (s: Step, args: string): Promise<void> => {
     },
     repository: s.repository,
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
+    ...(s.fixtureReviewer === undefined
+      ? {}
+      : { reviewNative: s.fixtureReviewer, reviewNativeReady: s.fixtureReviewReady ?? (async () => true) }),
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
       const phase = tool === 'review.json' || tool === 'scout.json' ? s.phases[tool] : undefined;
@@ -1801,6 +1806,106 @@ Then('the production Step orchestrates the subscription fixture {string}', async
     JSON.parse(readFileSync(join(s.outputs.retained, 'build.measure.json'), 'utf8')).costUsd,
     null,
   );
+});
+
+Then('the Step admits native review fixture {string}', async function (kind: string) {
+  newStepFolder(this, 'native-review');
+  const s = step(this);
+  const model = kind === 'same model' ? 'gpt-6.2-astra' : 'gpt-6.2-sol';
+  const reviewer = {
+    name: kind === 'same provider correctness' ? 'correctness' : 'acceptance',
+    provider: 'openai',
+    model,
+    effort: 'high',
+    limitSeconds: 30,
+  };
+  writeFileSync(
+    join(s.folder, 'step.json'),
+    JSON.stringify({
+      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 },
+      reviews: [reviewer],
+      checks: [{ name: 'patch', command: ['test', '-f', 'patch'], limitSeconds: 17 }],
+    }),
+  );
+  writeFileSync(join(s.folder, 'brief.md'), 'work');
+  let builds = 0,
+    reviews = 0;
+  if (kind === 'account unavailable') s.fixtureReviewReady = async () => false;
+  const builder = subscriptionBuild();
+  s.fixtureBuilder = {
+    build: async (r) => {
+      builds++;
+      return builder.build(r);
+    },
+  };
+  if (kind !== 'missing port')
+    s.fixtureReviewer = async (request) => {
+      reviews++;
+      assert.deepEqual(request.config, reviewer);
+      assert.equal(request.systemPrompt, 'fixed:prompts/review.md');
+      assert.equal(request.worktree, '/the/worktree');
+      assert.match(request.brief, /work/);
+      assert.ok(JSON.parse(request.reviewSchema));
+      const structuredOutput = measureSession(fixture('review-accept-proposal.jsonl')).structuredOutput;
+      assert.ok(structuredOutput);
+      request.onOutput(Buffer.from('native-review-fixture'));
+      return {
+        provider: 'openai',
+        exitCode: 0,
+        stopped: false,
+        measure: {
+          ...measureSession(''),
+          completed: true,
+          structuredOutput: kind === 'invalid verdict' ? {} : structuredOutput,
+        },
+        client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
+        ...(kind !== 'missing thread' ? { sessionId: 'thread-distinct' } : {}),
+        receipts: [
+          {
+            model: kind === 'wrong model' ? 'gpt-6.2-astra' : model,
+            request: 1,
+            terminal: 'completed',
+            inputTokens: 8,
+            outputTokens: 2,
+          },
+        ],
+      };
+    };
+  await start(s, '<folder>');
+  if (['same model', 'same provider correctness', 'missing port', 'account unavailable'].includes(kind)) {
+    assert.equal(s.code, 2, s.stderr);
+    assert.equal(builds, 0);
+    assert.equal(reviews, 0);
+    const refusal =
+      kind === 'same model'
+        ? 'STEP_REVIEW_INDEPENDENCE'
+        : kind === 'same provider correctness'
+          ? 'STEP_CORRECTNESS_PROVIDER'
+          : kind === 'account unavailable'
+            ? 'STEP_REVIEW_ACCOUNT_UNAVAILABLE'
+            : 'STEP_REVIEW_PROVIDER_UNAVAILABLE';
+    assert.match(s.stderr, new RegExp(refusal));
+    return;
+  }
+  assert.equal(builds, 1);
+  assert.equal(reviews, 1);
+  if (kind === 'missing thread' || kind === 'wrong model') {
+    assert.notEqual(s.code, 0);
+    assert.match(s.stderr, /STEP_REVIEW_PROVIDER_EVIDENCE/);
+    assert.equal(s.published.size, 0);
+    return;
+  }
+  const record = stepRecordSchema().parse(JSON.parse(s.published.get('native-review')!['record.json']!));
+  assert.equal(record.sessions[1]!.provider, 'openai');
+  assert.equal(record.sessions[1]!.sessionId, 'thread-distinct');
+  assert.deepEqual(record.sessions[1]!.usage, { inputTokens: 8, outputTokens: 2 });
+  assert.equal(record.sessions[1]!.costUsd, null);
+  assert.equal(
+    readFileSync(join(s.outputs.streams, 'review.acceptance.stream.jsonl'), 'utf8'),
+    'native-review-fixture',
+  );
+  assert.equal(record.outcome, kind === 'invalid verdict' ? 'refused' : 'passed');
+  assert.equal(s.code, kind === 'invalid verdict' ? 1 : 0, s.stderr);
 });
 
 // R2 (docs/design/exigences-spec.md): the criteria a Step covers, and a review that gives a status for each.

@@ -238,6 +238,67 @@ impl Decision for AnswerTable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum ReviewRoute {
+    CrossProviderRequired,
+    IndependentModelRequired,
+    ReviewAdmitted,
+}
+
+#[derive(Clone, Copy)]
+pub struct ReviewFacts {
+    correctness: bool,
+    same_provider: bool,
+    openai_reviewer: bool,
+    same_model: bool,
+}
+
+#[total]
+pub fn step_review(it: ReviewFacts) -> ReviewRoute
+    ensures { result ≡ specs.step_review it }
+{
+    if it.correctness && it.same_provider { ReviewRoute::CrossProviderRequired } else if it.openai_reviewer && it.same_provider && it.same_model { ReviewRoute::IndependentModelRequired } else { ReviewRoute::ReviewAdmitted }
+}
+
+#[total]
+fn step_review_name(it: ReviewRoute) -> &'static str
+    ensures { result.now ≡ specs.step_review_name it }
+{
+    match it {
+        ReviewRoute::CrossProviderRequired => "cross_provider_required",
+        ReviewRoute::IndependentModelRequired => "independent_model_required",
+        ReviewRoute::ReviewAdmitted => "review_admitted",
+    }
+}
+
+struct StepReviewTable;
+
+impl Decision for StepReviewTable {
+    ghost name = { specs.step_review_section.name };
+    ghost title = { specs.step_review_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.step_review_answer };
+
+    #[total]
+    fn name() -> &'static str { "step_review\t" }
+
+    #[total]
+    fn title() -> &'static str { "correctness\tsame_provider\topenai_reviewer\tsame_model\tanswer" }
+
+    #[total]
+    fn columns() -> usize { 4 }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_review_name(step_review(ReviewFacts {
+            correctness: cells[0],
+            same_provider: cells[1],
+            openai_reviewer: cells[2],
+            same_model: cells[3],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -247,6 +308,7 @@ fn table() -> Vec<u8>
     push_table::<AdmissionTable>(&mut text);
     push_table::<AccountTable>(&mut text);
     push_table::<AnswerTable>(&mut text);
+    push_table::<StepReviewTable>(&mut text);
     text
 }
 

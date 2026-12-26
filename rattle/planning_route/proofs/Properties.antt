@@ -1,8 +1,8 @@
 -- These implications verify the policy, not just equality of the Rust-like program and its specification.
 
-from Rattle.planning_route.specs use selection, admission, account, answer
+from Rattle.planning_route.specs use selection, admission, account, answer, step_review
 from Rattle.planning_route.types use
-    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected
+    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted
 from std.Bool use false, true
 from std.Path use ◌≡◌
 
@@ -40,3 +40,12 @@ answer_requires_all it is = grind_qf
 pub all_answer : (it : AnswerFacts)
     → it.model_matches ≡ true → it.session_observed ≡ true → it.text_present ≡ true → answer it ≡ Accepted
 all_answer it f0 f1 f2 = grind_qf
+
+pub correctness_needs_another_provider : (it : ReviewFacts) → it.correctness ≡ true → it.same_provider ≡ true → step_review it ≡ CrossProviderRequired
+correctness_needs_another_provider it a b = grind_qf
+
+pub openai_needs_another_model : (it : ReviewFacts) → it.correctness ≡ false → it.same_provider ≡ true → it.openai_reviewer ≡ true → it.same_model ≡ true → step_review it ≡ IndependentModelRequired
+openai_needs_another_model it a b c d = grind_qf
+
+pub different_provider_is_admitted : (it : ReviewFacts) → it.same_provider ≡ false → step_review it ≡ ReviewAdmitted
+different_provider_is_admitted it is = grind_qf

@@ -3,7 +3,13 @@ import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { SbxBuilder, type SbxSettings } from './sbx-builder.js';
+import {
+  SbxBuilder,
+  SbxReviewer,
+  type SbxReviewOutcome,
+  type SbxReviewRequest,
+  type SbxSettings,
+} from './sbx-builder.js';
 import { sbxPolicySchema } from './sbx-vm.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
@@ -103,32 +109,39 @@ const budgetSchema = z.strictObject({
   requests: z.int().positive(),
   tokens: z.int().positive(),
 });
-export async function buildSbxStep(
-  request: BuildRequest,
+type Account = (
+  host: HostAccount,
+  model: import('./step-file.js').CodexModel,
+  dir: string,
+) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'>;
+
+async function runSbxStep<T>(
+  request: BuildRequest | SbxReviewRequest,
   snapshot: string,
   launcher: string,
   runtime: string,
-  account: (
-    host: HostAccount,
-    model: import('./step-file.js').CodexModel,
-    dir: string,
-  ) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'> = storedAccount,
-  builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
+  role: 'build' | 'review',
+  account: Account,
+  use: (settings: SbxSettings) => Promise<T>,
 ) {
   const launcherRelative = relative(request.worktree, realpathSync(launcher));
   if (launcherRelative.split(sep)[0] !== '..') throw Error('SBX_SEPARATE_LAUNCHER_REQUIRED');
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   const policy = sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
-  const profile = builderNetwork.parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))));
+  const allowRegistry =
+    role === 'build' &&
+    builderNetwork
+      .parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))))
+      .srt.network.allowedDomains.includes(registry);
   const journal = new StateJournal(runtime, '${state}/sbx/usage.jsonl');
   const model = codexModelSchema.parse(request.config.model);
   const host = accountHost(dir);
   const session = account(host, model, dir);
   try {
     let signInRequired = false;
-    const outcome = await builder({
-      allowRegistry: profile.srt.network.allowedDomains.includes(registry),
+    const outcome = await use({
+      allowRegistry,
       policy,
       archive: join(runtime, 'cache', 'sbx', policy.archive),
       guestSource: join(snapshot, 'sbx/codex-guest.py'),
@@ -142,10 +155,64 @@ export async function buildSbxStep(
         }
       },
       record: (r) => journal.append(JSON.stringify(r) + '\n'),
-    }).build(request);
+    });
     if (signInRequired) throw Error('SBX_SIGN_IN_REQUIRED');
     return outcome;
   } finally {
     session.close();
+  }
+}
+
+export async function buildSbxStep(
+  request: BuildRequest,
+  snapshot: string,
+  launcher: string,
+  runtime: string,
+  account: Account = storedAccount,
+  builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
+) {
+  return runSbxStep(request, snapshot, launcher, runtime, 'build', account, (settings) =>
+    builder(settings).build(request),
+  );
+}
+
+export async function reviewSbxStep(
+  request: SbxReviewRequest,
+  snapshot: string,
+  launcher: string,
+  runtime: string,
+  account: Account = storedAccount,
+  reviewer: (settings: SbxSettings) => { review(request: SbxReviewRequest): Promise<SbxReviewOutcome> } = (
+    settings,
+  ) => new SbxReviewer(settings),
+) {
+  return runSbxStep(request, snapshot, launcher, runtime, 'review', account, (settings) =>
+    reviewer(settings).review(request),
+  );
+}
+
+/** Local preflight of a native reviewer, without contacting the provider or offering sign-in. */
+export async function sbxReviewReady(
+  config: SbxReviewRequest['config'],
+  snapshot: string,
+  runtime: string,
+  open: (
+    ...args: Parameters<typeof storedAccount>
+  ) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'close'> = storedAccount,
+): Promise<boolean> {
+  try {
+    const dir = privateStateDirectory(runtime, ['sbx']);
+    budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
+    sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
+    const host = accountHost(dir);
+    if (!host.previous) return false;
+    const session = open(host, codexModelSchema.parse(config.model), dir);
+    try {
+      return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));
+    } finally {
+      session.close();
+    }
+  } catch {
+    return false;
   }
 }

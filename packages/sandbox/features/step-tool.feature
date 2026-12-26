@@ -1599,6 +1599,20 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | independent | correctness |
         | justesse | general |
 
+    Scenario Outline: OpenAI Step review preserves independent native evidence
+      Then the Step admits native review fixture "<case>"
+
+      Examples:
+        | case                      |
+        | completed                 |
+        | missing port              |
+        | account unavailable       |
+        | same model                |
+        | same provider correctness |
+        | missing thread            |
+        | wrong model               |
+        | invalid verdict           |
+
   Rule: locateSource names a file of the worktree as the file system does (O.3d), on both adapters
 
     Scenario Outline: the <adapter> locator names "<path>" as "<expected>"

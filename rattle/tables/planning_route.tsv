@@ -38,3 +38,20 @@ answer	1	0	0	rejected
 answer	1	0	1	rejected
 answer	1	1	0	rejected
 answer	1	1	1	accepted
+step_review	correctness	same_provider	openai_reviewer	same_model	answer
+step_review	0	0	0	0	review_admitted
+step_review	0	0	0	1	review_admitted
+step_review	0	0	1	0	review_admitted
+step_review	0	0	1	1	review_admitted
+step_review	0	1	0	0	review_admitted
+step_review	0	1	0	1	review_admitted
+step_review	0	1	1	0	review_admitted
+step_review	0	1	1	1	independent_model_required
+step_review	1	0	0	0	review_admitted
+step_review	1	0	0	1	review_admitted
+step_review	1	0	1	0	review_admitted
+step_review	1	0	1	1	review_admitted
+step_review	1	1	0	0	cross_provider_required
+step_review	1	1	0	1	cross_provider_required
+step_review	1	1	1	0	cross_provider_required
+step_review	1	1	1	1	cross_provider_required

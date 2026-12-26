@@ -7,7 +7,7 @@ from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from Rattle.planning_route.types use
-    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, Denied, Eligible, Ineligible, Rejected, RouteRefused, Selected, Selection, Unsupported
+    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
 
 abbrev pub selection : Selection → Chosen
 selection it = cond it.configured (cond it.billing_matches (cond it.route_matches Selected RouteRefused) BillingMismatch) Unsupported
@@ -123,7 +123,37 @@ answer_section = record {
   answer = answer_answer;
 }
 
+abbrev pub step_review : ReviewFacts → ReviewRoute
+step_review it = cond it.same_provider (cond it.correctness CrossProviderRequired (cond it.openai_reviewer (cond it.same_model IndependentModelRequired ReviewAdmitted) ReviewAdmitted)) ReviewAdmitted
+
+abbrev pub step_review_name : ReviewRoute → List ℕ
+step_review_name CrossProviderRequired = ascii "cross_provider_required"
+step_review_name IndependentModelRequired = ascii "independent_model_required"
+step_review_name ReviewAdmitted = ascii "review_admitted"
+
+abbrev pub step_review_cells : ReviewFacts → List Bool
+step_review_cells it = [ it.correctness, it.same_provider, it.openai_reviewer, it.same_model ]
+
+abbrev pub step_review_of : (cells : List Bool) → ReviewFacts
+step_review_of cells = record {
+  correctness = get_or cells 0 false;
+  same_provider = get_or cells 1 false;
+  openai_reviewer = get_or cells 2 false;
+  same_model = get_or cells 3 false;
+}
+
+abbrev pub step_review_answer : (cells : List Bool) → List ℕ
+step_review_answer cells = step_review_name (step_review (step_review_of cells))
+
+abbrev pub step_review_section : Section
+step_review_section = record {
+  name = ascii "step_review\t";
+  title = ascii "correctness\tsame_provider\topenai_reviewer\tsame_model\tanswer";
+  columns = 4;
+  answer = step_review_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ selection_section, admission_section, account_section, answer_section ]
+      [ selection_section, admission_section, account_section, answer_section, step_review_section ]

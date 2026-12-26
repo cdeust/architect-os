@@ -985,6 +985,10 @@ Feature: the step leaves its brief and its record in the worktree
       | completed | accepted |
       | interrupted without usage | accepted |
       | review role | refused |
+      | native review | accepted |
+      | invalid review id | refused |
+      | build with review id | refused |
+      | duplicate review id | refused |
       | mixed provider | refused |
       | missing client | refused |
       | missing usage | refused |

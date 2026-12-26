@@ -117,6 +117,12 @@ export function stepRecordSchema() {
         .strictObject({
           role: z.enum(['scout', 'build', 'fresh', 'review']),
           provider: z.enum(['anthropic', 'openai']).optional(),
+          sessionId: z
+            .string()
+            .min(1)
+            .max(200)
+            .regex(/^[A-Za-z0-9_-]+$/)
+            .optional(),
           client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
           usage: z
             .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
@@ -159,12 +165,15 @@ export function stepRecordSchema() {
           if (session.provider !== 'openai')
             return (
               (session.costUsd !== null || !session.completed) &&
+              !session.sessionId &&
               !session.client &&
               !session.usage &&
               !session.responses
             );
           if (
-            session.role !== 'build' ||
+            (session.role !== 'build' && session.role !== 'review') ||
+            (session.role === 'build' && session.sessionId !== undefined) ||
+            (session.role === 'review' && session.completed && session.sessionId === undefined) ||
             !session.client ||
             !session.usage ||
             !session.responses ||
@@ -296,6 +305,15 @@ export function stepRecordSchema() {
   });
   return record
     .refine(coherent)
+    .refine(
+      ({ sessions }) => {
+        const ids = sessions.flatMap((session) =>
+          session.sessionId === undefined ? [] : [session.sessionId],
+        );
+        return new Set(ids).size === ids.length;
+      },
+      { error: 'duplicate native review session', path: ['sessions'] },
+    )
     .refine(freshConsistent)
     .refine(
       (entry) =>
@@ -451,6 +469,7 @@ const zeroTokens = (): ModelTokens => ({ input: 0, cacheCreation: 0, cacheRead: 
 export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
   provider?: 'anthropic' | 'openai';
+  sessionId?: string;
   client?: { version: string; sha256: string };
   usage?: { inputTokens: number | null; outputTokens: number | null };
   responses?: readonly import('./responses-proxy.js').ResponseReceipt[];
@@ -521,6 +540,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
       ...(session.client
         ? {
             client: session.client,
+            ...(session.sessionId === undefined ? {} : { sessionId: session.sessionId }),
             usage: session.usage,
             responses: session.responses?.slice(),
           }

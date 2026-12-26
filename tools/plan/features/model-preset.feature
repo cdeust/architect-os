@@ -13,6 +13,9 @@ Feature: Configurable model preset with an unchanged Anthropic default
   Scenario: The host may configure OpenAI for independent planning roles
     Then a custom preset can select three independently named OpenAI planning models without changing execution
 
+  Scenario: An alternative preset explicitly selects independent Codex Step models
+    Then the host accepts OpenAI execution roles with their pinned models and effort
+
   Scenario Outline: malformed or missing model presets are rejected
     Given a broken model preset "<defect>"
     When I attempt to load that model preset

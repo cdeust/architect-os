@@ -1,11 +1,16 @@
 import { z } from 'zod';
-import { acceptanceIdSchema, coversAcceptance, ticketsSchema } from '@architect-os/contracts';
+import {
+  acceptanceIdSchema,
+  codexModelSchema,
+  coversAcceptance,
+  ticketsSchema,
+} from '@architect-os/contracts';
 import { reviewDimensionSchema } from './review-rubric.js';
 import { freshInputsMax } from './fresh-inputs.js';
 import { refusedPath } from './scout-facts.js';
 import { changeChecks } from './change-check.js';
 
-export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
+export { codexModelSchema };
 export type CodexModel = z.infer<typeof codexModelSchema>;
 
 // Les schémas sont construits dans des fonctions : un littéral au niveau du module ferait rejouer toute la suite
@@ -169,11 +174,18 @@ const stepPolicySchema = () =>
     freshInputs: freshInputsSchema().optional(),
     reviews: namedSessions(
       'review',
-      namedSession().extend({
-        provider: z.literal('anthropic').optional(),
-        // La grille que la revue reçoit (`rubrics/<dimension>.json`) ; absente ou `general`, aucune.
-        dimension: reviewDimensionSchema().optional(),
-      }),
+      z.union([
+        namedSession().extend({
+          provider: z.literal('anthropic').optional(),
+          dimension: reviewDimensionSchema().optional(),
+        }),
+        namedSession().extend({
+          provider: z.literal('openai'),
+          model: codexModelSchema,
+          effort: z.enum(['low', 'medium', 'high', 'xhigh']),
+          dimension: reviewDimensionSchema().optional(),
+        }),
+      ]),
     ),
     parallel: z.number().int().min(1).max(8).default(2),
     // Les étiquettes de l'étape (au plus 8, chacune une fois) et la session de réflexion (`npm run reflect`), qui lit
