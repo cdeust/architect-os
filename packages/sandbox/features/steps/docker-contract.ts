@@ -295,7 +295,8 @@ Then('guest-owned staging cleanup ignores protected mounts and symbolic links', 
   mkdirSync(stage, { mode: 0o700 });
   mkdirSync(original, { mode: 0o700 });
   mkdirSync(join(stage, 'nested'), { mode: 0o755 });
-  mkdirSync(join(stage, 'steps'), { mode: 0o555 });
+  mkdirSync(join(stage, 'steps'), { mode: 0o700 });
+  chmodSync(join(stage, 'steps'), 0o555);
   symlinkSync(original, join(stage, 'link'));
   try {
     const source = new URL('../../docker/delta.py', import.meta.url).pathname;

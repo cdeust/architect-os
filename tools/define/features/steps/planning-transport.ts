@@ -452,13 +452,33 @@ export async function withStartupFixture(
   }
 }
 
+/** The hosted legacy Intent selects Anthropic; mixed-route fixtures remain local transport cases. */
+export function withHostedStartupFixture(
+  context: PlanningWorld,
+  test: Parameters<typeof withStartupFixture>[1],
+) {
+  return withStartupFixture(context, async (p, directory, run, model) => {
+    p.config.drafter = {
+      ...p.config.drafter,
+      account: 'anthropic',
+      route: { ...p.config.drafter.route, provider: 'anthropic' },
+    };
+    p.config.reviewer = {
+      ...p.config.reviewer,
+      account: 'anthropic',
+      route: { ...p.config.reviewer.route, provider: 'anthropic' },
+    };
+    await test(p, directory, run, model);
+  });
+}
+
 export function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string) {
   writeFileSync(fixture.bundle, source);
   fixture.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
 }
 
 async function exerciseHosted(context: PlanningWorld, change?: string, code?: string) {
-  await withStartupFixture(context, async (p, directory, _run, model) => {
+  await withHostedStartupFixture(context, async (p, directory, _run, model) => {
     const feature =
       '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
     const source = '<!-- note -->\n' + feature + '  \n';
