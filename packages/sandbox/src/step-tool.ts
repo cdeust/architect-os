@@ -1032,6 +1032,7 @@ export function launcherFiles(
       'sbx/isolation.json',
       'sbx/codex-guest.py',
       'docker/isolation.json',
+      'docker/app-server.py',
       'docker/codex-guest.py',
       'docker/install-kit.py',
       'docker/delta.py',

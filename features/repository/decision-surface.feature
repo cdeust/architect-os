@@ -90,6 +90,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/contracts/src/decision-table.ts                    |
       | packages/sandbox/change-check.mjs                           |
       | packages/sandbox/code.json                                  |
+      | packages/sandbox/docker/app-server.py                       |
       | packages/sandbox/fresh.json                                 |
       | packages/sandbox/git-closed.json                            |
       | packages/sandbox/profiles/checker.json                      |

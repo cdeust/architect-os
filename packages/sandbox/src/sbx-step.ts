@@ -127,7 +127,7 @@ function nativeBackend(dir: string, snapshot: string, runtime: string): DockerAs
   return {
     policy,
     archive: join(runtime, 'cache', 'sbx', policy.archive),
-    bootstrap: join(snapshot, 'sbx/codex-guest.py'),
+    bootstrap: join(snapshot, 'docker/app-server.py'),
     guest: join(snapshot, 'docker/codex-guest.py'),
     install: join(snapshot, 'docker/install-kit.py'),
     delta: join(snapshot, 'docker/delta.py'),

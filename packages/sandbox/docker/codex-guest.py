@@ -128,8 +128,12 @@ def main():
                 else None,
             )
         finally:
-            relay.shutdown()
-            thread.join()
+            try:
+                if role == "build":
+                    delta.release_owned_directories(WORK, uid)
+            finally:
+                relay.shutdown()
+                thread.join()
 
 
 if __name__ == "__main__":

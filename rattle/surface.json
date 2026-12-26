@@ -50,6 +50,7 @@
   "packages/sandbox/change-check.mjs",
   "packages/sandbox/ci-review.json",
   "packages/sandbox/code.json",
+  "packages/sandbox/docker/app-server.py",
   "packages/sandbox/docker/codex-guest.py",
   "packages/sandbox/docker/delta.py",
   "packages/sandbox/docker/install-kit.py",

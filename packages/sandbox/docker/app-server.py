@@ -1,5 +1,5 @@
-"""Unactivated witness for Codex 0.170.0 app-server externalSandbox.
-Used only via the rootless Docker fixture with an in-memory synthetic provider.
+"""Native Codex 0.170.0 App Server externalSandbox for the expressly selected Docker route.
+The independently inspected rootless Docker boundary enforces worktree access and network.
 Never invoke outside the audited Docker outer wrapper.
 """
 import hashlib
@@ -17,24 +17,24 @@ WIRE_LIMIT = 64 * 1024 * 1024
 def read():
     raw = sys.stdin.buffer.readline(WIRE_LIMIT + 1)
     if len(raw) > WIRE_LIMIT or not raw.endswith(b'\n'):
-        raise ValueError('fixture framing')
+        raise ValueError('docker app-server framing')
     return json.loads(raw)
 
 
 def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
     if outer != 'docker' or role not in ('build', 'review') or os.getuid() != expected_uid or os.getgid() != expected_gid:
-        raise ValueError('fixture outer contract')
+        raise ValueError('docker app-server outer contract')
     spec = received
     if spec['host'] != '127.0.0.1' or not isinstance(spec['port'], int):
-        raise ValueError('fixture relay')
+        raise ValueError('docker app-server relay')
     with CLIENT.open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != spec['digest']:
-            raise ValueError('fixture client digest')
+            raise ValueError('docker app-server client digest')
     with tempfile.TemporaryDirectory(dir='/tmp') as home:
         env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': home, 'LANG': 'C.UTF-8', 'PATH': '/usr/local/bin:/usr/bin:/bin'}
         version = subprocess.check_output([str(CLIENT), '--version'], env=env, stdin=subprocess.DEVNULL).decode().strip()
         if version != spec['version']:
-            raise ValueError('fixture version')
+            raise ValueError('docker app-server version')
         fifo = Path(home) / 'run.fifo'
         os.mkfifo(fifo, mode=0o600)
         settings = [
@@ -55,7 +55,7 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
             cmd += ['-c', setting]
         for feature in ('plugins', 'apps', 'hooks', 'multi_agent', 'multi_agent_v2', 'memories'):
             cmd += ['--disable', feature]
-        # Only this one-use scoped proxy capability goes into the fixture; no account grant.
+        # Only this one-use scoped proxy capability goes into the container; no account grant.
         with os.fdopen(os.open(fifo, os.O_RDWR | os.O_NONBLOCK), 'wb', buffering=0) as writer:
             writer.write(spec.pop('token').encode('ascii') + b'\n')
             with subprocess.Popen(cmd, cwd=Path.cwd(), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
@@ -72,12 +72,12 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
                     line = proc.stdout.readline(WIRE_LIMIT + 1)
                     seen += 1
                     if not line or not line.endswith(b'\n') or len(line) > WIRE_LIMIT or seen > 10000:
-                        raise ValueError('fixture rpc framing')
+                        raise ValueError('docker app-server rpc framing')
                     value = json.loads(line)
                     if 'id' in value and 'method' in value:
-                        # No approval or dynamic tool RPC is authorized by this witness.
-                        send({'jsonrpc':'2.0','id':value['id'],'error':{'code':-32601,'message':'Fixture request refused'}})
-                        raise ValueError('fixture unsolicited request')
+                        # No approval or dynamic tool RPC is authorized by this runtime.
+                        send({'jsonrpc':'2.0','id':value['id'],'error':{'code':-32601,'message':'External sandbox request refused'}})
+                        raise ValueError('docker app-server unsolicited request')
                     return value
                 def call(identifier, method, params):
                     send({'jsonrpc':'2.0','id':identifier,'method':method,'params':params})
@@ -85,12 +85,12 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
                         value = get()
                         if value.get('id') == identifier:
                             if 'error' in value or 'result' not in value:
-                                raise ValueError('fixture rpc refused ' + method)
+                                raise ValueError('docker app-server rpc refused ' + method)
                             return value['result']
                         if 'method' in value:
                             pending.append(value)
                 try:
-                    call(1, 'initialize', {'clientInfo':{'name':'aos-external-witness','version':'0.1.0'},'capabilities':{'experimentalApi':True}})
+                    call(1, 'initialize', {'clientInfo':{'name':'architect-os-docker','version':'0.1.0'},'capabilities':{'experimentalApi':True}})
                     send({'jsonrpc':'2.0','method':'initialized'})
                     result = call(2, 'thread/start', {'model':spec['model'],'modelProvider':'step','cwd':str(Path.cwd()),'approvalPolicy':'never','sandbox':'read-only','ephemeral':True,'baseInstructions':spec['systemPrompt']})
                     thread = result['thread']['id']
@@ -113,7 +113,7 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
                         if method == 'turn/completed' and payload.get('turn', {}).get('id') == turn:
                             terminal = payload['turn'].get('status')
                             if terminal not in ('completed','failed','interrupted'):
-                                raise ValueError('fixture terminal invalid')
+                                raise ValueError('docker app-server terminal invalid')
                     completed = terminal == 'completed'
                     evidence = {'exitCode':0 if completed else 1,'completed':completed,'uid':os.getuid(),'version':version,'report':report}
                     if role == 'review': evidence['threadId'] = thread
