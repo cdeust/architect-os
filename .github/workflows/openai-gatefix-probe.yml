@@ -1,0 +1,37 @@
+name: OpenAI Gate fixture witness
+on:
+  push:
+    branches: [dot/openai-gatefix-probe]
+    paths: [.github/workflows/openai-gatefix-probe.yml]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/dot/openai-gatefix-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b packages/contracts packages/sandbox tools/define tools/plan
+      - name: Verify previously failing native fixtures with no provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I -B bench/sbx/guest-contract.py --mutate-guards
+          cat > .dot-gatefix.mjs <<'EOF'
+          import {register} from 'tsx/esm/api';
+          process.env.TSX_TSCONFIG_PATH=new URL('./features/tsconfig.json',import.meta.url).pathname;register();
+          export default {paths:['tools/define/features/hosted-plan.feature','tools/define/features/planning-transport.feature','packages/sandbox/features/docker-contract.feature:40'],import:['features/support/world.ts','packages/sandbox/features/steps/runtime-context.ts','tools/define/features/steps/planning-transport.ts','tools/define/features/steps/hosted-plan.ts','packages/sandbox/features/steps/docker-contract.ts'],format:['progress'],strict:true,forceExit:true};
+          EOF
+          ./aos -- npm exec --no -- cucumber-js --config .dot-gatefix.mjs
