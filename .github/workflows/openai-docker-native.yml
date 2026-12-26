@@ -61,4 +61,4 @@ jobs:
       - name: Play native Build and read-only Review against an in-memory fixture only
         run: ./aos -- node --import tsx bench/docker/native-codex.mjs "$RUNNER_TEMP/codex-0.170.0-linux-x64.tgz"
 
-# Repeat the exact native fixture after the sealed-stage cleanup fix.
+# Observe the native tool response and admitted staged delta (fixture only).
