@@ -7,7 +7,7 @@ from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from Rattle.planning_route.types use
-    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
+    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, NativeReplayDecision, NativeReplayFacts, ReplayHeld, ReplayRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
 
 abbrev pub selection : Selection → Chosen
 selection it = cond it.configured (cond it.billing_matches (cond it.route_matches Selected RouteRefused) BillingMismatch) Unsupported
@@ -184,7 +184,38 @@ container_section = record {
   answer = container_answer;
 }
 
+abbrev pub native_replay : NativeReplayFacts → NativeReplayDecision
+native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
+
+abbrev pub native_replay_name : NativeReplayDecision → List ℕ
+native_replay_name ReplayHeld = ascii "held"
+native_replay_name ReplayRefused = ascii "refused"
+
+abbrev pub native_replay_cells : NativeReplayFacts → List Bool
+native_replay_cells it = [ it.binding, it.terminal, it.receipts, it.role, it.distinct, it.oracle ]
+
+abbrev pub native_replay_of : (cells : List Bool) → NativeReplayFacts
+native_replay_of cells = record {
+  binding = get_or cells 0 false;
+  terminal = get_or cells 1 false;
+  receipts = get_or cells 2 false;
+  role = get_or cells 3 false;
+  distinct = get_or cells 4 false;
+  oracle = get_or cells 5 false;
+}
+
+abbrev pub native_replay_answer : (cells : List Bool) → List ℕ
+native_replay_answer cells = native_replay_name (native_replay (native_replay_of cells))
+
+abbrev pub native_replay_section : Section
+native_replay_section = record {
+  name = ascii "native_replay\t";
+  title = ascii "binding\tterminal\treceipts\trole\tdistinct\toracle\tanswer";
+  columns = 6;
+  answer = native_replay_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section ]
+      [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section ]

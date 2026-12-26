@@ -57,6 +57,7 @@ const specimen = z.strictObject({
 const promptProof = z.strictObject({
   role: z.string().min(1),
   model: actor,
+  native_backend: z.enum(['sbx', 'docker']).optional(),
   prompt_sha256: sha,
   // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
   // n'en porte aucune pour une revue sans grille.
@@ -149,7 +150,12 @@ export function requireSpecimenAdmission(value: unknown, subject: SpecimenAdmiss
     payload.brief_sha256 !== admissionDigest(subject.brief) ||
     payload.patch_sha256 !== (subject.patch === undefined ? null : admissionDigest(subject.patch)) ||
     payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher))) ||
-    JSON.stringify(payload.native) !== JSON.stringify(subject.native)
+    (payload.native === undefined
+      ? subject.native !== undefined
+      : subject.native === undefined ||
+        payload.native.provider !== subject.native.provider ||
+        payload.native.model !== subject.native.model ||
+        payload.native.backend !== subject.native.backend)
   )
     throw new Error('SPECIMEN_ADMISSION_MISMATCH');
   return approved_sha256;
@@ -419,6 +425,9 @@ export function specimensAttest(
         evaluated !== undefined &&
         evaluated.model.provider === route.provider &&
         evaluated.model.model === route.model &&
+        (route.provider === 'openai'
+          ? evaluated.native_backend !== undefined
+          : evaluated.native_backend === undefined) &&
         evaluated.prompt_sha256 === route.prompt_sha256 &&
         evaluated.rubric_sha256 === route.rubric_sha256 &&
         successfulReplays(evaluated) &&

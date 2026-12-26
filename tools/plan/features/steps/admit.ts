@@ -56,6 +56,7 @@ interface Admission {
   nextRequests: NextAdmissionRequest[];
   /** The specimens the issuer of a specimen receipt was asked for. */
   specimens: string[];
+  nativeRoutes?: unknown[];
   /** The Steps whose specimen proof the issuer was asked to derive. */
   proofs: ProofRequest[];
   /** What happens on the host while the proof is derived. */
@@ -91,7 +92,7 @@ const admission = (world: World): Admission => {
 const calls = (state: Admission) =>
   state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> <sbx|docker>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -205,8 +206,9 @@ function run(world: World, args: readonly string[]): void {
         if (state.failure) state.failure();
         return ISSUED;
       },
-      specimen: (specimen) => {
+      specimen: (specimen, native) => {
         state.specimens.push(specimen);
+        if (native) (state.nativeRoutes ??= []).push(native);
         if (state.failure) state.failure();
         return ISSUED;
       },
@@ -1007,4 +1009,25 @@ Then(
 
 Given('the directory of the proof is opened to everyone while the proof is derived', function (this: World) {
   admission(this).whileDeriving = () => chmodSync(dirname(this.state['proofOutput'] as string), 0o755);
+});
+
+When(
+  'the host asks admit for a native specimen with model {string} and backend {string}',
+  function (this: World, model: string, backend: string) {
+    run(this, ['native-specimen', 'build-anchor', model, backend]);
+  },
+);
+Then('admit issues the native specimen receipt with the declared model and backend', function (this: World) {
+  const state = admission(this);
+  assert.deepEqual(state.nativeRoutes, [{ provider: 'openai', model: 'gpt-6.2-astra', backend: 'docker' }]);
+  assert.deepEqual(state.specimens, ['build-anchor']);
+  assert.equal(state.code, 0);
+  assert.equal(calls(state), 1);
+});
+Then('admit refuses an invalid native specimen route before issuance', function (this: World) {
+  const state = admission(this);
+  assert.equal(state.code, 2);
+  assert.equal(calls(state), 0);
+  assert.equal(state.out, '');
+  assert.equal(state.err, 'architect-os admit: ADMIT_NATIVE_SPECIMEN_ROUTE_INVALID\n');
 });

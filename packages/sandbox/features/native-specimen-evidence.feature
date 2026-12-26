@@ -33,3 +33,14 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | other model      |
       | other backend    |
       | replaced asset   |
+
+  Scenario Outline: The explicit native specimen replay never bypasses the host
+    Then the native replay command fixture "<case>" keeps subscription evidence and refusal boundaries
+    Examples:
+      | case              |
+      | build held        |
+      | review held       |
+      | missing account   |
+      | wrong backend     |
+      | missing admission |
+      | interrupted slot  |

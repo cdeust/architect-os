@@ -118,11 +118,17 @@ type Account = (
 ) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'>;
 
 /** Trusted host choice; absence preserves the SBX route, malformed values never fall back. */
-function nativeBackend(dir: string, snapshot: string, runtime: string): DockerAssets | undefined {
+function backendChoice(dir: string): 'sbx' | 'docker' {
   const raw = optionalSetting(join(dir, 'backend.json'));
-  if (raw === undefined) return undefined;
-  const { backend } = z.strictObject({ backend: z.enum(['sbx', 'docker']) }).parse(settingJson(raw));
-  if (backend === 'sbx') return undefined;
+  return raw === undefined
+    ? 'sbx'
+    : z.strictObject({ backend: z.enum(['sbx', 'docker']) }).parse(settingJson(raw)).backend;
+}
+export function selectedNativeBackend(runtime: string): 'sbx' | 'docker' {
+  return backendChoice(privateStateDirectory(runtime, ['sbx']));
+}
+function nativeBackend(dir: string, snapshot: string, runtime: string): DockerAssets | undefined {
+  if (backendChoice(dir) === 'sbx') return undefined;
   const policy = dockerPolicySchema.parse(settingJson(readSetting(join(snapshot, 'docker/isolation.json'))));
   return {
     policy,
@@ -142,6 +148,7 @@ async function runSbxStep<T>(
   role: 'build' | 'review',
   account: Account,
   use: (settings: SbxSettings) => Promise<T>,
+  expectedBackend?: 'sbx' | 'docker',
 ) {
   const launcherRelative = relative(request.worktree, realpathSync(launcher));
   if (launcherRelative.split(sep)[0] !== '..') throw Error('SBX_SEPARATE_LAUNCHER_REQUIRED');
@@ -149,6 +156,8 @@ async function runSbxStep<T>(
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   const policy = sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
   const docker = nativeBackend(dir, snapshot, runtime);
+  if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend)
+    throw Error('SBX_BACKEND_NOT_ADMITTED');
   const allowRegistry =
     docker === undefined &&
     role === 'build' &&
@@ -192,9 +201,17 @@ export async function buildSbxStep(
   runtime: string,
   account: Account = storedAccount,
   builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
+  expectedBackend?: 'sbx' | 'docker',
 ) {
-  return runSbxStep(request, snapshot, launcher, runtime, 'build', account, (settings) =>
-    builder(settings).build(request),
+  return runSbxStep(
+    request,
+    snapshot,
+    launcher,
+    runtime,
+    'build',
+    account,
+    (settings) => builder(settings).build(request),
+    expectedBackend,
   );
 }
 
@@ -207,9 +224,17 @@ export async function reviewSbxStep(
   reviewer: (settings: SbxSettings) => { review(request: SbxReviewRequest): Promise<SbxReviewOutcome> } = (
     settings,
   ) => new SbxReviewer(settings),
+  expectedBackend?: 'sbx' | 'docker',
 ) {
-  return runSbxStep(request, snapshot, launcher, runtime, 'review', account, (settings) =>
-    reviewer(settings).review(request),
+  return runSbxStep(
+    request,
+    snapshot,
+    launcher,
+    runtime,
+    'review',
+    account,
+    (settings) => reviewer(settings).review(request),
+    expectedBackend,
   );
 }
 
@@ -221,12 +246,14 @@ export async function sbxReviewReady(
   open: (
     ...args: Parameters<typeof storedAccount>
   ) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'close'> = storedAccount,
+  expectedBackend?: 'sbx' | 'docker',
 ): Promise<boolean> {
   try {
     const dir = privateStateDirectory(runtime, ['sbx']);
     budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
     sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
-    nativeBackend(dir, snapshot, runtime);
+    const docker = nativeBackend(dir, snapshot, runtime);
+    if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend) return false;
     const host = accountHost(dir);
     if (!host.previous) return false;
     const session = open(host, codexModelSchema.parse(config.model), dir);

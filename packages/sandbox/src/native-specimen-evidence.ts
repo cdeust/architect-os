@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { sha256 } from './step-record.js';
+import { provedIn } from './proved-decisions.js';
 import { dockerPolicySchema } from './docker-contract.js';
 import { sbxPolicySchema } from './sbx-vm.js';
 import {
@@ -58,6 +59,7 @@ const evidenceSchema = () =>
   });
 export type NativeSpecimenEvidence = z.infer<ReturnType<typeof evidenceSchema>>;
 const dockerFiles = [
+  'sbx/isolation.json',
   'docker/isolation.json',
   'docker/app-server.py',
   'docker/codex-guest.py',
@@ -65,6 +67,22 @@ const dockerFiles = [
   'docker/delta.py',
 ];
 const sbxFiles = ['sbx/isolation.json', 'sbx/codex-guest.py'];
+const hostFiles = [
+  'src/native-specimens.ts',
+  'src/native-specimen-evidence.ts',
+  'src/specimen-tool.ts',
+  'src/sbx-builder.ts',
+  'src/sbx-step.ts',
+  'src/sbx-account.ts',
+  'src/sbx-keychain.ts',
+  'src/responses-proxy.ts',
+  'src/responses-http.ts',
+  'src/review-verdict.ts',
+  'src/step-tool.ts',
+  'src/proved-decisions.ts',
+];
+const dockerHost = ['src/docker-contract.ts', 'src/docker-runtime.ts', 'src/docker-worktree.ts'];
+const sbxHost = ['src/sbx-vm.ts'];
 
 /** Pin the actual native bootstrap and the existing, independently evaluated case and oracle. */
 export function nativeSpecimenBinding(
@@ -79,8 +97,14 @@ export function nativeSpecimenBinding(
   if ((specimen.tool !== 'code.json' && specimen.tool !== 'review.json') || specimen.retired !== undefined)
     throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
   const launcher = launcherFilesOf(specimen, readLauncher);
-  const assets = backend === 'docker' ? dockerFiles : sbxFiles;
+  const assets = [
+    ...(backend === 'docker' ? [...dockerFiles, ...dockerHost] : [...sbxFiles, ...sbxHost]),
+    ...hostFiles,
+  ];
   for (const file of assets) launcher[file] = readLauncher(file);
+  const table = 'repository/rattle/tables/planning_route.tsv';
+  launcher[table] = readLauncher('../../rattle/tables/planning_route.tsv');
+  assets.push(table);
   const pin =
     backend === 'docker'
       ? dockerPolicySchema.parse(JSON.parse(launcher['docker/isolation.json']!))
@@ -114,13 +138,14 @@ export const nativeSpecimenFile = (
   attempt: number,
 ) => `native-${specimen}-${model}-${backend}-${binding}-${attempt}.json`;
 
-export function verifyNativeSpecimen(
+function verifiedNativeSlots(
   specimen: Specimen,
   inputs: SpecimenInputs,
   sources: SpecimenSources,
   route: PromptRoute,
   backend: NativeSpecimenBackend,
-): Specimens[number] {
+  count: number,
+) {
   const refused = () => Error('ADMIT_SPECIMENS_NOT_HELD');
   if (route.provider !== 'openai' || route.tool !== specimen.tool || route.rubric_sha256 !== undefined)
     throw refused();
@@ -130,64 +155,116 @@ export function verifyNativeSpecimen(
   const runs = new Set<string>(),
     sessions = new Set<string>();
   const hashes: string[] = [];
-  for (let attempt = 1; attempt <= specimen.threshold.replays; attempt++) {
+  for (let attempt = 1; attempt <= count; attempt++) {
     const file = nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, attempt);
     const raw = sources.readEvidence(file);
     if (raw === undefined || evidenceRefusal(raw) !== undefined) throw refused();
-    const parsed = evidenceSchema().safeParse(JSON.parse(raw));
-    if (!parsed.success) throw refused();
-    const e = parsed.data;
-    if (
-      e.specimen !== specimen.id ||
-      e.model !== route.model ||
-      e.backend !== backend ||
-      e.binding_sha256 !== bound.binding_sha256 ||
-      e.attempt !== attempt ||
-      e.client.version !== bound.client.version ||
-      e.client.sha256 !== bound.client.sha256 ||
-      runs.has(e.run) ||
-      !e.completed ||
-      e.exitCode !== 0 ||
-      e.stopped ||
-      e.receipts.some(
-        (receipt, i) =>
-          receipt.model !== route.model || receipt.request !== i + 1 || receipt.terminal !== 'completed',
-      )
-    )
+    let e: NativeSpecimenEvidence;
+    try {
+      e = evidenceSchema().parse(JSON.parse(raw));
+    } catch {
       throw refused();
-    runs.add(e.run);
+    }
+    const binding =
+      e.specimen === specimen.id &&
+      e.model === route.model &&
+      e.backend === backend &&
+      e.binding_sha256 === bound.binding_sha256 &&
+      e.attempt === attempt &&
+      e.client.version === bound.client.version &&
+      e.client.sha256 === bound.client.sha256;
+    const terminal = e.completed && e.exitCode === 0 && !e.stopped;
+    const receipts = e.receipts.every(
+      (receipt, i) =>
+        receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
+    );
     let structuredOutput: unknown;
+    let role =
+      specimen.tool === 'review.json'
+        ? Boolean(e.sessionId) && e.changed === null && Object.keys(e.commands).length === 0
+        : e.changed !== null && e.sessionId === undefined;
+    const distinct = !runs.has(e.run) && (e.sessionId === undefined || !sessions.has(e.sessionId));
     if (specimen.tool === 'review.json') {
-      if (
-        !e.sessionId ||
-        sessions.has(e.sessionId) ||
-        e.changed !== null ||
-        Object.keys(e.commands).length !== 0
-      )
-        throw refused();
-      sessions.add(e.sessionId);
       try {
         structuredOutput = JSON.parse(e.report);
       } catch {
-        throw refused();
+        role = false;
       }
-    } else if (e.changed === null || e.sessionId !== undefined) throw refused();
+    }
     const result = observe(
       specimen,
       { exitCode: e.exitCode, stopped: e.stopped, completed: e.completed, structuredOutput },
       (file) => e.sources[file] ?? undefined,
       { commands: e.commands, changed: e.changed },
     );
-    if (!result.completed || JSON.stringify(result.observed) !== JSON.stringify(expected.expected))
+    const oracle = result.completed && JSON.stringify(result.observed) === JSON.stringify(expected.expected);
+    if (
+      provedIn('planning_route')('native_replay', { binding, terminal, receipts, role, distinct, oracle }) !==
+      'held'
+    )
       throw refused();
+    runs.add(e.run);
+    if (e.sessionId !== undefined) sessions.add(e.sessionId);
     hashes.push(sha256(raw));
   }
+  return { expected, bound, hashes };
+}
+
+export function verifyNativeSpecimen(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  sources: SpecimenSources,
+  route: PromptRoute,
+  backend: NativeSpecimenBackend,
+): Specimens[number] {
+  const { expected, bound, hashes } = verifiedNativeSlots(
+    specimen,
+    inputs,
+    sources,
+    route,
+    backend,
+    specimen.threshold.replays,
+  );
   return {
     role: route.role,
     model: { provider: 'openai', model: route.model },
+    native_backend: backend,
     prompt_sha256: bound.prompt_sha256,
     oracle_sha256: sha256(JSON.stringify({ binding: bound.binding_sha256, evidence: hashes })),
     cases_sha256: sha256(JSON.stringify([expected])),
     results: [{ ...expected, observed: expected.expected }],
   };
+}
+
+/** Only the producer sees the next slot. A failed earlier slot or a hole refuses before another model call. */
+export function nextNativeSpecimenAttempt(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  sources: SpecimenSources,
+  route: PromptRoute,
+  backend: NativeSpecimenBackend,
+) {
+  const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
+  let count = 0,
+    gap = false;
+  for (let i = 1; i <= specimen.threshold.replays; i++) {
+    const present =
+      sources.readEvidence(nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, i)) !==
+      undefined;
+    if (!present) gap = true;
+    else if (gap) throw Error('NATIVE_SPECIMEN_SLOT_GAP');
+    else count++;
+  }
+  verifiedNativeSlots(specimen, inputs, sources, route, backend, count);
+  if (count === specimen.threshold.replays) throw Error('NATIVE_SPECIMEN_ALREADY_HELD');
+  return {
+    attempt: count + 1,
+    bound,
+    filename: nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, count + 1),
+  };
+}
+
+/** Validate the schema before a host publishes even a failed served replay. */
+export function parseNativeSpecimenEvidence(raw: unknown): NativeSpecimenEvidence {
+  return evidenceSchema().parse(raw);
 }

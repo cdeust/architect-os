@@ -91,6 +91,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/change-check.mjs                           |
       | packages/sandbox/code.json                                  |
       | packages/sandbox/docker/app-server.py                       |
+      | packages/sandbox/src/specimen-tool.ts                       |
+      | packages/sandbox/src/step-admission.ts                      |
       | packages/sandbox/fresh.json                                 |
       | packages/sandbox/git-closed.json                            |
       | packages/sandbox/profiles/checker.json                      |

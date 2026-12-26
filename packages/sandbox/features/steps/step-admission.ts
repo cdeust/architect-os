@@ -693,6 +693,10 @@ Then(
     s.step.build = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high', limitSeconds: 90 };
     const receipt = admittedFixture(s);
     assert.equal(requireStepAdmission(receipt, s), receipt.approved_sha256);
+    const missing = structuredClone(receipt);
+    delete missing.payload.specimens.find((row) => row.role === 'build')!.native_backend;
+    missing.approved_sha256 = sha(JSON.stringify(missing.payload));
+    assert.throws(() => requireStepAdmission(missing, s), { message: 'STEP_ADMISSION_SPECIMENS_REQUIRED' });
     for (const row of receipt.payload.specimens) {
       const other = structuredClone(receipt);
       other.payload.specimens.find((x) => x.role === row.role)!.model.provider =

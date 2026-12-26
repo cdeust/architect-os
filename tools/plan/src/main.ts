@@ -272,7 +272,7 @@ export async function runPlan(
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> <sbx|docker>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
 
 const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
 
@@ -404,6 +404,10 @@ export function runAdmit(
   const step = args.length === 7 && args[0] !== 'next';
   if (!(specimen || nativeSpecimen || next || step || proofOut) || args.some((arg) => arg === ''))
     return fail(ADMIT_USAGE);
+  const nativeRoute = nativeSpecimen
+    ? nativeSpecimenRouteSchema.safeParse({ provider: 'openai', model: args[2], backend: args[3] })
+    : undefined;
+  if (nativeRoute && !nativeRoute.success) return fail('ADMIT_NATIVE_SPECIMEN_ROUTE_INVALID');
   // The output of the proof form: a new file the host writes where no session writes (`requirePrivateOutputs`).
   const output = proofOut ? args[8]! : undefined;
   try {
@@ -414,12 +418,7 @@ export function runAdmit(
         ? {
             status: 'issued',
             specimen: args[1],
-            ...issuers.specimen(
-              args[1]!,
-              nativeSpecimen
-                ? nativeSpecimenRouteSchema.parse({ provider: 'openai', model: args[2], backend: args[3] })
-                : undefined,
-            ),
+            ...issuers.specimen(args[1]!, nativeRoute?.data),
           }
         : next
           ? admitNext(args.slice(1), issuers.next)

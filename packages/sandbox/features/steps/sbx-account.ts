@@ -563,6 +563,7 @@ Then(
                   return result;
                 },
               }),
+          kind === 'native backend mismatch' ? 'docker' : undefined,
         );
       if (
         [
@@ -589,6 +590,8 @@ Then(
         await assert.rejects(run(), { message: 'SBX_HOST_SETTING' });
       else if (kind === 'writable launcher')
         await assert.rejects(run(), { message: 'SBX_SEPARATE_LAUNCHER_REQUIRED' });
+      else if (kind === 'native backend mismatch')
+        await assert.rejects(run(), { message: 'SBX_BACKEND_NOT_ADMITTED' });
       else if (kind === 'invalid limits' || kind === 'invalid registration')
         await assert.rejects(run(), { message: 'SBX_INVALID_SETTING' });
       else await assert.rejects(run());

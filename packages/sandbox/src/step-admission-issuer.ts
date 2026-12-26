@@ -46,7 +46,8 @@ import { boundTargetSkills } from './git-destination-tree.js';
 import { readBoundedFile, readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
-import { nativeSpecimenBinding } from './native-specimen-evidence.js';
+import { nativeSpecimenBinding, type NativeSpecimenBackend } from './native-specimen-evidence.js';
+import { selectedNativeBackend } from './sbx-step.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -161,6 +162,7 @@ export interface AdmissionHost {
   readonly authority: () => string;
   readonly uid: () => number | undefined;
   /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
+  readonly nativeBackend?: () => NativeSpecimenBackend;
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
   readonly env?: NodeJS.ProcessEnv;
@@ -177,6 +179,7 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
     launcherTarget: () => committedLauncherTarget(root),
+    nativeBackend: () => selectedNativeBackend(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
     env: process.env,
   };
 }
@@ -466,7 +469,16 @@ function derivedSpecimens(
   const committed = committedSpecimens(host);
   let derived: Specimens;
   try {
-    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, promptRoutes(subject));
+    const routes = promptRoutes(subject);
+    let backend: NativeSpecimenBackend | undefined;
+    if (routes.some((route) => route.provider === 'openai')) {
+      try {
+        backend = host.nativeBackend?.();
+      } catch {
+        throw Error('ADMIT_SPECIMENS_NOT_HELD');
+      }
+    }
+    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, routes, backend);
   } catch (error) {
     return refuse((error as Error).message);
   }

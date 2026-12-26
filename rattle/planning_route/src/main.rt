@@ -357,6 +357,64 @@ impl Decision for ContainerTable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum NativeReplayDecision {
+    ReplayHeld,
+    ReplayRefused,
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeReplayFacts {
+    binding: bool,
+    terminal: bool,
+    receipts: bool,
+    role: bool,
+    distinct: bool,
+    oracle: bool,
+}
+#[total]
+pub fn native_replay(it: NativeReplayFacts) -> NativeReplayDecision
+    ensures { result ≡ specs.native_replay it }
+{
+    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+}
+
+#[total]
+fn native_replay_name(it: NativeReplayDecision) -> &'static str
+    ensures { result.now ≡ specs.native_replay_name it }
+{
+    match it {
+        NativeReplayDecision::ReplayHeld => "held",
+        NativeReplayDecision::ReplayRefused => "refused",
+    }
+}
+
+struct NativeReplayTable;
+impl Decision for NativeReplayTable {
+    ghost name = { specs.native_replay_section.name };
+    ghost title = { specs.native_replay_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.native_replay_answer };
+
+    #[total]
+    fn name() -> &'static str { "native_replay\t" }
+    #[total]
+    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tanswer" }
+    #[total]
+    fn columns() -> usize { 6 }
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        native_replay_name(native_replay(NativeReplayFacts {
+            binding: cells[0],
+            terminal: cells[1],
+            receipts: cells[2],
+            role: cells[3],
+            distinct: cells[4],
+            oracle: cells[5],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -368,6 +426,7 @@ fn table() -> Vec<u8>
     push_table::<AnswerTable>(&mut text);
     push_table::<StepReviewTable>(&mut text);
     push_table::<ContainerTable>(&mut text);
+    push_table::<NativeReplayTable>(&mut text);
     text
 }
 

@@ -31,7 +31,7 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import { buildSbxStep, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
+import { buildSbxStep, reviewSbxStep, sbxReviewReady, selectedNativeBackend } from './sbx-step.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
 import { provedIn } from './proved-decisions.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
@@ -1785,6 +1785,7 @@ export function stepDependencies(
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
   let snapshot: ReturnType<typeof freezeStepLauncher> | undefined;
   let target: AdmittedTarget | undefined;
+  let nativeBackend: 'sbx' | 'docker' | undefined;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -1817,13 +1818,29 @@ export function stepDependencies(
     builder: {
       build: (request) =>
         request.config.provider === 'openai'
-          ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
+          ? buildSubscription(
+              request,
+              admittedRoot(),
+              PKG,
+              proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+              undefined,
+              undefined,
+              nativeBackend,
+            )
           : new ClaudeBuilder(launch).build(request),
     },
     reviewNativeReady: (config) =>
-      sbxReviewReady(config, admittedRoot(), proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
+      sbxReviewReady(config, admittedRoot(), proc.env.ARCHITECT_OS_RUNTIME_ROOT!, undefined, nativeBackend),
     reviewNative: (request) =>
-      reviewSbxStep(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!),
+      reviewSbxStep(
+        request,
+        admittedRoot(),
+        PKG,
+        proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+        undefined,
+        undefined,
+        nativeBackend,
+      ),
     check: (command, limitSeconds, inputs, change) => {
       const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
       const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));
@@ -1848,6 +1865,13 @@ export function stepDependencies(
       const digest = requireStepAdmission(receipt, subject);
       // `requireStepAdmission` vient d'accepter ce reçu par le schéma même de cette lecture.
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
+      const nativeProofs = payload.specimens.filter((s) => s.model.provider === 'openai');
+      if (nativeProofs.length > 0) {
+        const chosen = selectedNativeBackend(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
+        if (nativeProofs.some((s) => s.native_backend !== chosen))
+          throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+        nativeBackend = chosen;
+      }
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;

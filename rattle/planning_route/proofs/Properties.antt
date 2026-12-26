@@ -1,8 +1,8 @@
 -- These implications verify the policy, not just equality of the Rust-like program and its specification.
 
-from Rattle.planning_route.specs use selection, admission, account, answer, step_review, container
+from Rattle.planning_route.specs use selection, admission, account, answer, step_review, container, native_replay
 from Rattle.planning_route.types use
-    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted, ContainerFacts, ContainerAdmitted, ContainerRefused
+    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted, ContainerFacts, ContainerAdmitted, ContainerRefused, NativeReplayFacts, ReplayHeld, ReplayRefused
 from std.Bool use false, true
 from std.Path use ◌≡◌
 
@@ -56,3 +56,10 @@ container_admitted_requires_all it witness = grind_qf
 
 pub container_network_closed : (it : ContainerFacts) → it.network ≡ false → container it ≡ ContainerRefused
 container_network_closed it f0 = grind_qf
+
+pub native_replay_requires_all : (it : NativeReplayFacts) → native_replay it ≡ ReplayHeld
+    → (it.binding ≡ true) × (it.terminal ≡ true) × (it.receipts ≡ true) × (it.role ≡ true) × (it.distinct ≡ true) × (it.oracle ≡ true)
+native_replay_requires_all it witness = grind_qf
+
+pub native_replay_oracle_required : (it : NativeReplayFacts) → it.oracle ≡ false → native_replay it ≡ ReplayRefused
+native_replay_oracle_required it f0 = grind_qf

@@ -11,16 +11,21 @@ import {
 } from './specimen-tool.js';
 import type { PromptRoute, Specimens } from './step-admission.js';
 import { sha256 } from './step-record.js';
+import { verifyNativeSpecimen, type NativeSpecimenBackend } from './native-specimen-evidence.js';
 
 /**
  * La preuve de spécimens des rôles `routes`, dérivée des rejeux commités. Lève une erreur dont le message est le code :
  * `ADMIT_SPECIMENS_REFUSED` quand la vérification refuse ou ne lit pas les fichiers (une ligne forgée, une preuve
  * changée d'un octet, un fichier illisible) ; `ADMIT_SPECIMENS_NOT_HELD` quand un rôle n'a pas de spécimen tenu : aucun
  * spécimen de son outil ne nomme son modèle, l'un d'eux n'est pas `held` (dû, périmé, sous le seuil, incomplet, sans
- * preuve), ou le rôle ne peut pas être rejoué ainsi (un fournisseur autre que Claude, une revue par dimension, dont aucun
- * rejeu ne rend la grille).
+ * preuve), ou le rôle ne peut pas être rejoué ainsi (une route native sans backend/préuve exacte, ou une revue par
+ * dimension dont aucun rejeu ne rend la grille).
  */
-export function provenSpecimens(sources: SpecimenSources, routes: readonly PromptRoute[]): Specimens {
+export function provenSpecimens(
+  sources: SpecimenSources,
+  routes: readonly PromptRoute[],
+  nativeBackend?: NativeSpecimenBackend,
+): Specimens {
   let verified: VerifiedSpecimens | undefined;
   try {
     verified = verifySpecimens(sources);
@@ -34,6 +39,23 @@ export function provenSpecimens(sources: SpecimenSources, routes: readonly Promp
       (status) => status.specimen === specimen && status.model === model && status.state === 'held',
     );
   return routes.map((route) => {
+    if (route.provider === 'openai') {
+      if (!nativeBackend || route.rubric_sha256 !== undefined) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+      const named = specimens.specimens.filter((s) => s.tool === route.tool && s.retired === undefined);
+      if (named.length === 0) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+      const proofs = named.map((s) => verifyNativeSpecimen(s, inputs(s), sources, route, nativeBackend));
+      const results = proofs.flatMap((p) => p.results);
+      const cases = results.map(({ id, input_sha256, expected }) => ({ id, input_sha256, expected }));
+      return {
+        role: route.role,
+        model: { provider: 'openai' as const, model: route.model },
+        native_backend: nativeBackend,
+        prompt_sha256: route.prompt_sha256,
+        oracle_sha256: sha256(JSON.stringify(proofs.map((p) => p.oracle_sha256))),
+        cases_sha256: sha256(JSON.stringify(cases)),
+        results,
+      };
+    }
     // Un spécimen retiré ne prouve plus rien : il mesurait ce que le produit ne prétend plus.
     const named = specimens.specimens.filter(
       ({ tool, models, retired }) =>

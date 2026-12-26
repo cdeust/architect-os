@@ -25,24 +25,38 @@ export function admittedFixture(
   const review = { drafter: author, reviewer, status: 'clear' };
   const define_sha256 = subject.define_sha256 ?? hash('fixture Define');
   const slots = [
-    { role: 'build', model: subject.step.build.model, prompt: 'prompts/build.md' },
+    {
+      role: 'build',
+      model: subject.step.build.model,
+      provider: subject.step.build.provider,
+      prompt: 'prompts/build.md',
+    },
     ...subject.step.scouts.map(({ name, model }) => ({
       role: 'scout:' + name,
       model,
+      provider: 'anthropic',
       prompt: 'prompts/scout.md',
     })),
-    ...subject.step.reviews.map(({ name, model, dimension }) => {
+    ...subject.step.reviews.map(({ name, model, dimension, provider }) => {
       const rubric = rubricDimension(dimension);
       return {
         role: 'review:' + name,
         model,
+        provider,
         prompt: 'prompts/review.md',
         // A review by dimension is proven with the rubric it receives (O.3d).
         ...(rubric === undefined ? {} : { rubric: rubricFile(rubric) }),
       };
     }),
     ...(subject.step.freshInputs?.enabled
-      ? [{ role: 'fresh', model: subject.step.freshInputs.model, prompt: 'prompts/fresh.md' }]
+      ? [
+          {
+            role: 'fresh',
+            model: subject.step.freshInputs.model,
+            provider: 'anthropic',
+            prompt: 'prompts/fresh.md',
+          },
+        ]
       : []),
   ];
   const expected = { verdict: 'pass', findings: [] };
@@ -93,12 +107,13 @@ export function admittedFixture(
       raw_receipt_sha256: subject.reviewed_plan_sha256 ?? hash('fixture proposal receipt'),
       review,
     },
-    specimens: slots.map(({ role, model, prompt, ...slot }) => ({
+    specimens: slots.map(({ role, model, provider, prompt, ...slot }) => ({
       role,
       model: {
-        provider: String(role === 'build' ? (subject.step.build.provider ?? 'anthropic') : 'anthropic'),
+        provider: provider ?? 'anthropic',
         model,
       },
+      ...(provider === 'openai' ? { native_backend: 'sbx' } : {}),
       prompt_sha256: hash(subject.launcher[prompt]!),
       ...('rubric' in slot ? { rubric_sha256: hash(subject.launcher[slot.rubric as string]!) } : {}),
       oracle_sha256: hash('The receipt is named and correctly attributed'),
