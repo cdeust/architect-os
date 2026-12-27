@@ -8,11 +8,7 @@
     "name": "none",
     "reason": "the playbook asks for no proof"
   },
-  "paths": [
-    "rattle/prove.sh",
-    "rattle/tables",
-    "rattle/weakened"
-  ],
+  "paths": ["rattle/prove.sh", "rattle/tables", "rattle/weakened"],
   "evidence": [
     "features/descriptive/rattle-proof.feature",
     "features/repository/decision-surface.feature",

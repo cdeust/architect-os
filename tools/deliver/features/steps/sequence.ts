@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
 import { parseArguments } from '../../src/main.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
@@ -713,6 +714,7 @@ When('I deliver {string} until {string}', async function (name: string, until: s
     s.config,
     {
       ...s,
+      decide: provedIn('planning_route'),
       gate: () => s.gate,
     },
   );
@@ -887,6 +889,7 @@ When(
     await assert.rejects(
       deliver({ name, until: until as 'end' | 'ci', targetSha256: s.targetSha256 }, s.target, s.config, {
         ...s,
+        decide: provedIn('planning_route'),
         gate: () => s.gate,
       }),
       { message },
@@ -1087,12 +1090,30 @@ Given('a ready pull request for the work branch is open', function () {
   forge.openAs('cdeust', WORK, 'main', STEP_REPORT);
 });
 
+Then('delivery refuses an unrecognized publication decision before any push', async function () {
+  const s = scene(this);
+  await assert.rejects(
+    deliver({ name: 'step', until: 'end', draft: true, targetSha256: s.targetSha256 }, s.target, s.config, {
+      ...s,
+      gate: () => s.gate,
+      decide(decision, facts) {
+        assert.equal(decision, 'draft_publication');
+        assert.deepEqual(facts, { hosted: false, draftRequested: true });
+        return 'unknown';
+      },
+    }),
+    { message: 'DELIVERY_MODE_UNPROVEN' },
+  );
+  assert.equal(s.log.entries.length, 0);
+});
+
 When('I deliver {string} as a local draft', async function (name: string) {
   const s = scene(this);
   const options = parseArguments([name, '--draft']);
   assert.ok(options);
   s.result = await deliver({ ...options, targetSha256: s.targetSha256 }, s.target, s.config, {
     ...s,
+    decide: provedIn('planning_route'),
     gate: () => s.gate,
   });
 });

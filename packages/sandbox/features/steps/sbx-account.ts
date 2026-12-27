@@ -387,7 +387,8 @@ import {
   statSync,
 } from 'node:fs';
 import fs from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
+import { accountHome } from '../../src/account-home.js';
 import { join } from 'node:path';
 import { buildSbxStep, signInCommand } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
@@ -897,18 +898,56 @@ Then('the OS credential entry uses the installation identity and the required Li
   const binding = createRequire(import.meta.url)('@napi-rs/keyring');
   const calls: unknown[][] = [];
   const original = binding.Entry;
+  const saved = process.env.HOME;
+  const native = accountHome();
+  let system = 'linux';
+  const platform = mock.method(os, 'platform', () => system);
+  syncBuiltinESMExports();
+  const seen: unknown[] = [];
   class FakeEntry {
     constructor(...args: unknown[]) {
       calls.push(args);
     }
+    getPassword() {
+      seen.push(['get', process.env.HOME]);
+      return 'synthetic';
+    }
+    setPassword(value: string) {
+      seen.push(['set', process.env.HOME, value]);
+    }
+    deletePassword() {
+      seen.push(['delete', process.env.HOME]);
+      throw Error('locked');
+    }
   }
   binding.Entry = FakeEntry;
   try {
+    process.env.HOME = '/isolated';
     assert.ok(keychainEntry('fixture-installation') instanceof FakeEntry);
+    system = 'darwin';
+    const item = keychainEntry('fixture-mac');
+    assert.equal(process.env.HOME, '/isolated');
+    assert.equal(item.getPassword(), 'synthetic');
+    assert.equal(process.env.HOME, '/isolated');
+    item.setPassword('rotation');
+    assert.equal(process.env.HOME, '/isolated');
+    delete process.env.HOME;
+    assert.throws(() => item.deletePassword(), /locked/);
+    assert.equal(process.env.HOME, undefined);
+    assert.deepEqual(seen, [
+      ['get', native],
+      ['set', native, 'rotation'],
+      ['delete', native],
+    ]);
     assert.deepEqual(calls, [
       ['architect-os.siwc', 'fixture-installation', { linux: { store: 'secret-service' } }],
+      ['architect-os.siwc', 'fixture-mac', { linux: { store: 'secret-service' } }],
     ]);
   } finally {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+    platform.mock.restore();
+    syncBuiltinESMExports();
     binding.Entry = original;
   }
 });

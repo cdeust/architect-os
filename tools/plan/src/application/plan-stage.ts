@@ -36,6 +36,8 @@ function checked(expected: PlanStageExpectation, proposal: string, form: PlanFor
   try {
     const { define, step, run_id, receipt } = readSpecStage(expected, expected.spec, form);
     const policy = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(expected.policy);
+    // Workstation observations stay private. Hosted Plan has its own trusted reservation.
+    if (Object.hasOwn(JSON.parse(policy), 'grounding')) return invalid();
     const sources = { define, proposal, policy };
     // preparePlan verifies the reviewed projection, its binding to Define and the order of the criteria.
     // Check the original serialization too, since parsing alone would silently drop duplicate keys.

@@ -45,6 +45,7 @@ Feature: A hosted Define starts only for a new proposal
       | overload             | 529 overloaded_error      |
       | another model        | none                      |
       | cut session          | none                      |
+      | wrong provider       | SPEC_INTENT_PROVIDER_MISMATCH |
 
   # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
   # that refuses its request, with the settings of the reviewer profile and no credential.

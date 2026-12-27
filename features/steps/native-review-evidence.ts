@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { ROOT, Then } from './helpers.js';
 
@@ -73,13 +74,9 @@ Then(
       'data = json.load(sys.stdin)',
       "print(json.dumps(mod.predicate_for(data['subject'], data['pieces'])))",
     ].join('\n');
-    const result = spawnSync('python3', ['-I', '-c', python, modulePath], {
-      encoding: 'utf8',
-      cwd: ROOT,
-      input: JSON.stringify({ subject, pieces }),
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const predicate = JSON.parse(result.stdout);
+    const reading = promisify(execFile)('python3', ['-I', '-c', python, modulePath], { cwd: ROOT });
+    reading.child.stdin!.end(JSON.stringify({ subject, pieces }));
+    const predicate = JSON.parse((await reading).stdout);
     assert.deepEqual(predicate.severity, { blocker: 0, note: 0 });
     // Simulated verifier: no actual GitHub attestation or model is called.
     const observed = await verifyNativeReview(

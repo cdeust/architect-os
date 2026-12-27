@@ -22,6 +22,9 @@ Feature: Local delivery holds a draft without claiming hosted authority
       | step --until ci --draft |
       | step --draft --force |
 
+  Scenario: A missing publication decision cannot release a ready branch
+    Then delivery refuses an unrecognized publication decision before any push
+
   Scenario: a full draft retains the actual local Gate and exact CI
     Given the local draft CI answers "green"
     When I deliver "step" as a local draft

@@ -1,8 +1,12 @@
-import { readPlanningPolicy } from '@architect-os/sandbox';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { DEFAULT_SESSION_PROVIDER, parseStepPolicy, readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import {
   defineGrounding,
+  parsePlanPolicy,
+  type DefineGrounding,
   specHostAnswer,
   specPlanningConfig,
   type SpecPlanningConfig,
@@ -23,7 +27,7 @@ import {
 } from './infrastructure/hosted-request.js';
 import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { openPlanningJournal } from './infrastructure/planning-journal.js';
-import { confirmIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
+import { confirmIntent, verifyIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
 import { withPlanningSpec } from './infrastructure/prd-gen.js';
 
 export type { ClaudeModelDispatcher } from './domain/dispatcher.js';
@@ -61,6 +65,131 @@ export async function runSpecPlanning(
       resume,
       answer,
     ),
+  );
+}
+
+/** The launcher pins both producers. Only committed bytes enter the Codebase sandbox. */
+export interface WorkstationGrounding {
+  readonly policy: unknown;
+  observe(feature: string): Promise<DefineGrounding>;
+  check(): void;
+}
+
+function workstationPolicy(config: SpecPlanningConfig, raw: unknown) {
+  let policy: ReturnType<typeof parsePlanPolicy>;
+  let step: ReturnType<typeof parseStepPolicy>;
+  try {
+    policy = parsePlanPolicy(raw);
+    step = parseStepPolicy(policy.step);
+  } catch {
+    throw Error('SPEC_GROUNDING_POLICY_INVALID');
+  }
+  const provider = config.drafter.route.provider;
+  if (
+    policy.grounding ||
+    config.reviewer.route.provider !== provider ||
+    (config.panel_reviewer && config.panel_reviewer.route.provider !== provider) ||
+    (step.freshInputs?.enabled && provider !== DEFAULT_SESSION_PROVIDER) ||
+    [step.build, ...step.reviews, ...step.scouts].some(
+      (role) => (('provider' in role && role.provider) || DEFAULT_SESSION_PROVIDER) !== provider,
+    )
+  )
+    throw Error('SPEC_GROUNDING_POLICY_INVALID');
+  return policy;
+}
+
+/** One local request and operator decision, two independent producer homes. No hosted approval is inferred. */
+export async function runGroundedPlanning(
+  node: string,
+  specRoot: string,
+  session: string,
+  config: SpecPlanningConfig,
+  model: ClaudeModelDispatcher,
+  terminal: IntentTerminal,
+  grounding: WorkstationGrounding,
+) {
+  admittedSession(session);
+  const target = config.policy_source;
+  if (!target || !config.intent_source || !config.prd_context) throw Error('SPEC_DEFINE_INPUT_REQUIRED');
+  const policy = workstationPolicy(config, grounding.policy);
+  grounding.check();
+  return withSession(
+    node,
+    specRoot,
+    session,
+    config,
+    model,
+    async (host, journal) => {
+      const result = await driveHostedDefine(
+        {
+          ...host,
+          verifyIntent: () => confirmIntent(config, false, terminal),
+          readGrounding: async (feature) => {
+            const packet = defineGrounding.parse(await grounding.observe(feature));
+            if (!packet.matched_symbols.length) throw Error('SPEC_GROUNDING_EMPTY');
+            grounding.check();
+            verifyIntent(config);
+            journal.writeArtifact('grounding.json', JSON.stringify(packet));
+            return packet;
+          },
+        },
+        config,
+      );
+      if (result.status !== 'define_reviewed') return result;
+      const state = journal.load()!;
+      const digest = state.define_grounding_sha256;
+      const packet = defineGrounding.parse(JSON.parse(journal.readArtifact('grounding.json').toString()));
+      if (digest !== actionDigest(packet)) throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
+      journal.writeArtifact('define.json', result.define);
+      journal.writeArtifact('define-review.json', result.review);
+      grounding.check();
+      const plan = await withSession(
+        node,
+        specRoot,
+        session,
+        config,
+        model,
+        (next) =>
+          driveHostedPlan(
+            {
+              ...next,
+              verifyIntent: async () => verifyIntent(config),
+              priorReservations: state.history.flatMap((entry) => entry.reservations),
+            },
+            config,
+            result,
+            false,
+            undefined,
+            digest,
+          ),
+        'plan',
+        join(journal.home, 'plan'),
+      );
+      if (plan.status !== 'plan_reviewed') return plan;
+      grounding.check();
+      verifyIntent(config);
+      const reviewed_plan_sha256 = createHash('sha256').update(plan.reviewed_plan).digest('hex');
+      const evidence = {
+        packet,
+        define_review_v1: result.review,
+        reviewed_plan_sha256,
+        target_sha256: target.proof.target_sha256,
+      };
+      journal.writeArtifact('reviewed-plan.json', plan.reviewed_plan);
+      journal.writeArtifact(
+        'grounded-policy.json',
+        JSON.stringify({ ...policy, grounding: evidence }, null, 2) + '\n',
+      );
+      return {
+        status: 'reviewed' as const,
+        run_id: plan.run_id,
+        transport_run_id: plan.transport_run_id,
+        step: plan.step,
+        define_grounding_sha256: digest,
+        policy: join(journal.home, 'grounded-policy.json'),
+      };
+    },
+    'define',
   );
 }
 
@@ -157,8 +286,9 @@ async function withSession<T>(
   model: ClaudeModelDispatcher,
   drive: (host: SpecHost, journal: ReturnType<typeof openPlanningJournal>) => Promise<T>,
   stage?: 'define' | 'plan',
+  home = planningDirectory(session),
 ) {
-  const journal = openPlanningJournal(planningDirectory(session));
+  const journal = openPlanningJournal(home);
   try {
     return await withPlanningSpec(
       node,

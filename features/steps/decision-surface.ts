@@ -263,6 +263,8 @@ When('a commit revises {string}', function (file: string) {
   const folder = mkdtempSync(join(tmpdir(), 'aos-surface-'));
   this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
   git(folder, 'init', '--quiet', '-b', 'main');
+  // The expanded decision surface can trigger a detached repack during fixture cleanup (§470).
+  git(folder, 'config', 'maintenance.auto', 'false');
   const files = committed();
   const list = listed();
   for (const [path, text] of Object.entries(files))

@@ -15,6 +15,29 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     And the Step authority reads the issued receipt and admits the exact subject
     And the receipt carries the proof derived from the held replays of the launcher
 
+  Scenario: A grounded Plan admits the same clean commit, tree and target bytes
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the Plan was approved with grounding for "this worktree and target"
+    When the host reads the specimen proof of the Step
+    And the operator declares the proof read, saved as JSON and read back
+    And the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+
+  Scenario Outline: Grounding for <binding> stops proof and issuance before specimen derivation
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the Plan was approved with grounding for "<binding>"
+    And the issuance is changed by "uncommitted specimens"
+    When the host reads the specimen proof of the Step
+    Then the proof is refused with "ADMIT_GROUNDING_MISMATCH", no proof is given and nothing is created in the authority directory
+    When the host issues the Step admission receipt
+    Then the issuer refuses with "ADMIT_GROUNDING_MISMATCH" and writes no receipt
+
+    Examples:
+      | binding                |
+      | another commit         |
+      | another tree           |
+      | different target bytes |
+
   Scenario Outline: Folder bytes that Step reads the same way are admitted: <variant>
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the approved folder is varied by "<variant>"

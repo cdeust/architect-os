@@ -123,7 +123,12 @@ Then(
   },
 );
 
-import { digestFiles, requireSpecimenAdmission, type NativeSpecimenRoute } from '../../src/step-admission.js';
+import {
+  digestFiles,
+  freezeStepLauncher,
+  requireSpecimenAdmission,
+  type NativeSpecimenRoute,
+} from '../../src/step-admission.js';
 Then('a native build specimen receipt refuses substitution {string}', (kind: string) => {
   const source = specimenSources();
   const specimen = specimensFileSchema()
@@ -158,6 +163,7 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
     });
 });
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -165,6 +171,8 @@ import { PassThrough } from 'node:stream';
 import { measureSession } from '../../src/measure.js';
 import { specimenDependencies, type SpecimenProcess } from '../../src/specimen-tool.js';
 import { runNativeSpecimens, type NativeSpecimenPorts } from '../../src/native-specimens.js';
+import { buildSbxStep } from '../../src/sbx-step.js';
+import { PKG } from '../../src/code-tool.js';
 Then(
   'the native replay command fixture {string} keeps subscription evidence and refusal boundaries',
   async (kind: string) => {
@@ -172,9 +180,17 @@ Then(
       model: 'gpt-6.2-sol' | 'gpt-6.2-astra' = review ? 'gpt-6.2-sol' : 'gpt-6.2-astra',
       id = review ? 'review-anchor' : 'build-anchor';
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'native-specimen-replay-'))),
-      source = specimenSources(),
+      original = specimenSources(),
       records = new Map<string, string>(),
       reservations = new Set<string>();
+    const archive = 'offline client fixture';
+    const pin = JSON.parse(original.readLauncher('docker/isolation.json'));
+    pin.archiveSha512 = createHash('sha512').update(archive).digest('base64');
+    const source = {
+      ...original,
+      readLauncher: (file: string) =>
+        file === 'docker/isolation.json' ? JSON.stringify(pin) : original.readLauncher(file),
+    };
     let invocations = 0,
       ready = 0,
       admissions = 0,
@@ -323,6 +339,10 @@ Then(
       },
     };
     try {
+      const cache = join(base, 'cache', 'sbx');
+      mkdirSync(cache, { recursive: true });
+      if (kind !== 'missing archive')
+        writeFileSync(join(cache, pin.archive), kind === 'damaged archive' ? 'changed' : archive);
       if (kind === 'build held' || kind === 'review held') {
         for (let i = 0; i < 3; i++) assert.equal(await runNativeSpecimens(proc, ports), 0);
         assert.equal(invocations, 3);
@@ -343,11 +363,89 @@ Then(
       }
       if (kind === 'wrong backend') assert.equal(workspaces, 0);
       if (kind === 'missing admission') assert.equal(ready, 0);
+      if (kind === 'missing archive') assert.match(stderr, /SBX_ARCHIVE_REQUIRED/);
+      if (kind === 'damaged archive') assert.match(stderr, /SBX_ARCHIVE_DIGEST/);
       assert.ok(!stdout.includes('fixture-access') && !stderr.includes('fixture-access'));
     } finally {
       stream.destroy();
       err.destroy();
       rmSync(base, { recursive: true, force: true });
+    }
+  },
+);
+
+Then(
+  'the frozen {string} specimen reaches the archive check and refuses each missing native script',
+  async (backend: NativeSpecimenRoute['backend']) => {
+    const source = specimenSources();
+    const specimen = specimensFileSchema()
+      .parse(JSON.parse(source.readSpecimens()))
+      .specimens.find((s) => s.id === 'build-anchor')!;
+    const model = 'gpt-6.2-astra';
+    const bound = nativeSpecimenBinding(
+      specimen,
+      { brief: source.readInput(specimen.brief), patch: undefined },
+      source.readLauncher,
+      model,
+      backend,
+    );
+    const scripts =
+      backend === 'docker'
+        ? ['docker/app-server.py', 'docker/codex-guest.py', 'docker/delta.py', 'docker/install-kit.py']
+        : ['sbx/codex-guest.py'];
+    assert.deepEqual(
+      Object.keys(bound.launcher)
+        .filter((file) => file.endsWith('.py'))
+        .sort(),
+      scripts,
+    );
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-frozen-')));
+    const worktree = join(root, 'work');
+    const state = join(root, 'state', 'sbx');
+    const cache = join(root, 'cache', 'sbx');
+    try {
+      mkdirSync(worktree);
+      mkdirSync(state, { recursive: true, mode: 0o700 });
+      mkdirSync(cache, { recursive: true });
+      writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend }), { mode: 0o600 });
+      writeFileSync(join(state, 'limits.json'), JSON.stringify({ bytes: 1, tokens: 1, requests: 1 }), {
+        mode: 0o600,
+      });
+      // Stop after the real filesystem checks and before a VM, container or provider can be started.
+      const pin = JSON.parse(source.readLauncher(backend + '/isolation.json'));
+      assert.equal(bound.archive, pin.archive);
+      assert.equal(bound.archiveSha512, pin.archiveSha512);
+      writeFileSync(join(cache, pin.archive), 'wrong client');
+      for (const missing of [undefined, ...scripts]) {
+        const files = { ...bound.launcher };
+        if (missing) delete files[missing];
+        const frozen = freezeStepLauncher(files, worktree);
+        try {
+          await assert.rejects(
+            buildSbxStep(
+              {
+                worktree,
+                config: { provider: 'openai', model, effort: 'medium', limitSeconds: 1 },
+                systemPrompt: 'fixture',
+                brief: 'fixture',
+                maxBytes: 1,
+                onOutput: () => assert.fail(),
+              },
+              frozen.dir,
+              PKG,
+              root,
+              () => ({ access: async () => assert.fail(), close: () => {} }),
+              undefined,
+              backend,
+            ),
+            missing ? { code: 'ENOENT', path: join(frozen.dir, missing) } : { message: 'SBX_ARCHIVE_DIGEST' },
+          );
+        } finally {
+          frozen.dispose();
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   },
 );

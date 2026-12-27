@@ -1,9 +1,11 @@
 import type { Entry } from '@napi-rs/keyring';
 import { createRequire } from 'node:module';
+import { platform } from 'node:os';
 import { closeSync, constants, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { accountHome } from './account-home.js';
 import {
   hostAccountSession,
   savedGrantSchema,
@@ -11,9 +13,28 @@ import {
   type HostAccount,
 } from './sbx-account.js';
 
+// macOS resolves the default Keychain at each synchronous operation (§470). A volume run gives the
+// host a disposable HOME. Restore it before returning to the event loop, including on an OS error.
+function withKeychainHome<T>(operation: () => T): T {
+  const saved = process.env.HOME;
+  try {
+    process.env.HOME = accountHome();
+    return operation();
+  } finally {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+  }
+}
+
 export function keychainEntry(id: string): Pick<Entry, 'getPassword' | 'setPassword' | 'deletePassword'> {
   const { Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as typeof import('@napi-rs/keyring');
-  return new Entry('architect-os.siwc', id, { linux: { store: 'secret-service' } });
+  const entry = new Entry('architect-os.siwc', id, { linux: { store: 'secret-service' } });
+  if (platform() !== 'darwin') return entry;
+  return {
+    getPassword: () => withKeychainHome(() => entry.getPassword()),
+    setPassword: (value) => withKeychainHome(() => entry.setPassword(value)),
+    deletePassword: () => withKeychainHome(() => entry.deletePassword()),
+  };
 }
 
 async function exclusive<T>(dir: string, signal: AbortSignal, operation: () => Promise<T>) {

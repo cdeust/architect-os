@@ -255,6 +255,26 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
   record(item);
 }
 
+Given('the Plan was approved with grounding for {string}', function (binding: string) {
+  const item = issuance(this);
+  const { plan, target } = item.request;
+  const { commit, tree } = fingerprintTree(item.worktree);
+  const bytes = readFileSync(target, 'utf8');
+  const grounding = {
+    commit,
+    tree,
+    target_sha256: hash(bytes),
+    define_grounding_sha256: hash('verified Define grounding'),
+  };
+  if (binding === 'another commit') grounding.commit = 'f'.repeat(commit.length);
+  else if (binding === 'another tree') grounding.tree = 'f'.repeat(tree.length);
+  else if (binding === 'different target bytes') writeFileSync(target, bytes + '\n');
+  else assert.equal(binding, 'this worktree and target');
+  Object.assign(plan, { grounding });
+  Object.assign(plan.manifest.source_sha256, { policy: hash(JSON.stringify({ grounding })) });
+  reapprove(item, {});
+});
+
 /** The Step plays one `lint` check; the target requires it by its declaration, changed by `change`. */
 function declareTargetCheck(
   item: Issuance,

@@ -45,6 +45,14 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "gated launcher target"
     Then Plan feature intake writes a policy without a check, read from the launcher's own target
 
+  Scenario: A local OpenAI Intent selects its subscription for the three planning roles and both Step sessions
+    When Plan feature intake is invoked with "openai intent"
+    Then the prepared subscription request and Step use only OpenAI
+
+  Scenario: An API-billed launcher cannot accept the OpenAI subscription Intent
+    When Plan feature intake is invoked with "openai intent" under the Claude mode "api-key"
+    Then Plan feature intake refuses with "OPENAI_SUBSCRIPTION_REQUIRED" and no files of its own
+
   Scenario Outline: Plan feature intake refuses before returning files or preserves occupied paths
     When Plan feature intake is invoked with "<case>"
     Then Plan feature intake refuses with "<reason>" and no files of its own
@@ -52,6 +60,19 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     Examples:
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
+      | explicit unknown provider | FEATURE_PROVIDER_UNAVAILABLE |
+      | openai feature       | OPENAI_INTENT_REQUIRED |
+      | openai intent missing provider | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent wrong account | OPENAI_SUBSCRIPTION_REQUIRED |
+      | openai intent wrong reviewer | OPENAI_SUBSCRIPTION_REQUIRED |
+      | openai intent no drafter | OPENAI_SUBSCRIPTION_REQUIRED |
+      | openai intent no reviewer | OPENAI_SUBSCRIPTION_REQUIRED |
+      | openai intent with Claude preset | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent with Claude descriptor | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent with mixed panel | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent with mixed build | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent with mixed review | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | claimed Claude intent | FEATURE_INTENT_PROVIDER_MISMATCH |
       | supplied policy     | FEATURE_REQUEST_INVALID  |
       | no size             | FEATURE_REQUEST_SIZE_REQUIRED |
       | no target           | FEATURE_TARGET_REQUIRED  |

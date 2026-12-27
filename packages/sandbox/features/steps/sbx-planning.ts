@@ -76,9 +76,15 @@ function fixture(kind: string) {
                 review ? '# Native independent PR review' : '# Spec planning session',
               ),
             );
-            assert.equal(body.input[0].content, 'Spec request');
-            assert.deepEqual(body.tools, []);
-            assert.equal(body.max_output_tokens, 1000);
+            assert.deepEqual(body, {
+              model,
+              instructions: body.instructions,
+              input: [{ role: 'user', content: [{ type: 'input_text', text: 'Spec request' }] }],
+              store: false,
+              stream: true,
+              tools: [],
+              ...(review && { reasoning: { effort: 'high' } }),
+            });
             return new Response(
               'data: ' +
                 JSON.stringify({
@@ -123,7 +129,7 @@ Then('the OpenAI planning host uses the admitted account and a private usage jou
       { mode: 0o600 },
     );
     assert.equal(await f.session.ready('changed', 10), false);
-    const reply = await f.session.answer(f.model, 'Spec request', 10, 'high');
+    const reply = await f.session.answer(f.model, 'Spec request', 10);
     assert.equal(reply.text, 'Native answer');
     assert.equal(reply.session_id, 'resp_fixture_1');
     assert.deepEqual(f.counters(), { opens: 2, closes: 2, reads: 1, inferences: 1 });

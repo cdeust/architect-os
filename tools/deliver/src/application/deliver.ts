@@ -4,7 +4,7 @@
 // it opens or finds (docs/design/exigences-spec.md, §4). A port that throws is not a reason of the list: the error
 // leaves `deliver` as it is.
 import { createHash } from 'node:crypto';
-import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import type { Decide } from '@architect-os/contracts/decision-table';
 import type { DeliverConfig } from '../domain/config.js';
 import { onlyAppended } from '../domain/append-only.js';
 import { ciState } from '../domain/ci.js';
@@ -68,6 +68,8 @@ export interface DeliverOptions {
 }
 
 export interface DeliverPorts {
+  /** The trusted launcher's publication decision, shared by local and hosted delivery. */
+  readonly decide: Decide;
   readonly repository: Repository;
   readonly forge: Forge;
   /** The gate of a target that declares one: built from its requirement, and only then. */
@@ -190,7 +192,7 @@ function repositoryRefusal(repository: Repository, forge: Forge, target: Target)
 function prerequisites(
   options: DeliverOptions,
   target: Target,
-  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log'>,
+  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log' | 'decide'>,
 ): Start {
   const { repository, forge, admissions, parseRecord, log } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
@@ -198,7 +200,7 @@ function prerequisites(
   const hash = repository.head();
   if (!/^[0-9a-f]{40}$/.test(hash)) return refuse('empreinte de commit invalide');
   // The same proved decision controls the branch lease and the requested PR state.
-  const mode = provedIn('planning_route')('draft_publication', {
+  const mode = ports.decide('draft_publication', {
     hosted: options.hosted !== undefined,
     draftRequested: options.draft === true,
   });

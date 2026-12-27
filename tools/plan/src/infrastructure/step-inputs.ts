@@ -50,10 +50,19 @@ export function readStepInputs(text: string): StepInputs {
   ];
   return {
     behavior: behaviorInputs(policy.modernization_behavior_contract),
+    ...(policy.grounding && { grounding: policy.grounding }),
     step,
-    shown: { ...step, build: withProvider(step.build), reviews: step.reviews.map(withProvider) },
+    shown: {
+      ...step,
+      build: withProvider(step.build),
+      reviews: step.reviews.map(withProvider),
+      ...(policy.grounding && {
+        scouts: step.scouts.map((session) => ({ ...session, provider: DEFAULT_SESSION_PROVIDER })),
+      }),
+    },
     defaults: [
       ...Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
+      ...(policy.grounding ? step.scouts.map((_, index) => `scouts.${index}.provider`) : []),
       ...sessions.filter(([, session]) => session.provider === undefined).map(([at]) => `${at}.provider`),
     ],
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),

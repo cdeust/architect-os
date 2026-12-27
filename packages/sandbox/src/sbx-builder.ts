@@ -257,6 +257,14 @@ async function runDockerNative(
   }
 }
 
+/** Validate before reserving a replay slot and again at execution, even if the cached archive was replaced. */
+export async function requireNativeArchive(archive: string, expectedSha512: string) {
+  if (!lstatSync(archive, { throwIfNoEntry: false })?.isFile()) throw Error('SBX_ARCHIVE_REQUIRED');
+  const hasher = createHash('sha512');
+  for await (const chunk of createReadStream(archive)) hasher.update(chunk);
+  if (hasher.digest('base64') !== expectedSha512) throw Error('SBX_ARCHIVE_DIGEST');
+}
+
 /** The two roles share the pinned VM, proxy, lifecycle and host-only receipt collector. The reviewer has no registry
  * egress and the trusted guest binds the entire worktree read-only, regardless of the requested model's answer. */
 async function executeSbx(
@@ -274,24 +282,21 @@ async function executeSbx(
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
       throw Error('SBX_REVIEW_SCHEMA');
   }
-  const { policy, archive, guestSource, budget, access, record, upstream, docker } = settings;
+  const { policy, guestSource, budget, access, record, upstream, docker } = settings;
   const admittedPolicy = docker?.policy ?? policy;
+  const archive = docker?.archive ?? settings.archive;
   if (request.config.provider !== 'openai') throw Error('BUILDER_PROVIDER');
   const model = codexModelSchema.parse(request.config.model);
   for (const outside of [
     archive,
-    guestSource,
     process.env.ARCHITECT_OS_RUNTIME_ROOT!,
-    ...(docker ? [docker.guest, docker.install, docker.bootstrap, docker.delta] : []),
+    ...(docker ? [docker.guest, docker.install, docker.bootstrap, docker.delta] : [guestSource]),
   ]) {
     const path = relative(request.worktree, realpathSync(outside));
     if (path.split(sep)[0] !== '..') throw Error('SBX_HOST_ASSET_IN_WORKTREE');
   }
   checkSbxWorktree(request.worktree);
-  if (!lstatSync(archive).isFile()) throw Error('SBX_ARCHIVE_REQUIRED');
-  const hasher = createHash('sha512');
-  for await (const chunk of createReadStream(archive)) hasher.update(chunk);
-  if (hasher.digest('base64') !== admittedPolicy.archiveSha512) throw Error('SBX_ARCHIVE_DIGEST');
+  await requireNativeArchive(archive, admittedPolicy.archiveSha512);
   const receipts: ResponseReceipt[] = [];
   const proxy = new ResponsesProxy(
     model,

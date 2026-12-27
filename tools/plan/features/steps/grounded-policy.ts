@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Then } from '@cucumber/cucumber';
+import { parseHostedDefineReview, parsePlanPolicy, type DefineGrounding } from '@architect-os/contracts';
+import { approvedReviewedPlan } from '../../src/application/admit.js';
+import { preparePlan } from '../../src/application/prepare.js';
+import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
+import { loadPlanForm } from '../../src/infrastructure/forms.js';
+import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
+import { reviewedPlanExample } from './plan-stage.js';
+import { laid, type World } from './readable-documents.js';
+
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const json = (value: unknown) => JSON.stringify(value) + '\n';
+const digest = (packet: DefineGrounding) => sha(JSON.stringify(packet));
+const scout = { name: 'scope', model: 'claude-haiku-4-5', effort: 'low', limitSeconds: 60 };
+const question = 'Where does clsx join class names?';
+const freshInputs = (enabled: boolean) => ({
+  enabled,
+  count: 2,
+  model: 'claude-sonnet-5-5',
+  effort: 'medium',
+  limitSeconds: 600,
+  runner: { command: ['npx', 'cucumber-js'], limitSeconds: 60 },
+  runnerFiles: ['cucumber.mjs'],
+});
+
+// Use the committed Define, proposal and verified binding. Neither receipt carries a model session ID.
+// The policy holds the original review text, the digest of the *bytes* of the Plan receipt, and the graph.
+function example(route = 'OpenAI', skills = true) {
+  const { expected, receipt, form } = reviewedPlanExample(skills);
+  const read = (file: string) => Buffer.from(expected.spec['steps/_review/clsx-set/' + file]!).toString();
+  const review = parseHostedDefineReview(read('define-review.json'));
+  const policy = JSON.parse(expected.policy.toString());
+  if (route === 'OpenAI' || route === 'OpenAI, fresh inputs off') {
+    const drafter = { provider: 'openai', model: 'gpt-6.2-astra' } as const;
+    const reviewer = { provider: 'openai', model: 'gpt-6.2-sol' } as const;
+    for (const scope of [receipt.define_review, receipt.reviewed_plan, review.define_review]) {
+      scope.drafter = { ...drafter };
+      scope.reviewer = { ...reviewer };
+    }
+    Object.assign(policy.step.build, drafter);
+    Object.assign(policy.step.reviews[0], reviewer);
+    if (route === 'OpenAI, fresh inputs off') policy.step.freshInputs = freshInputs(false);
+  } else if (route === 'Claude with fresh inputs') {
+    policy.step.freshInputs = freshInputs(true);
+  } else if (route === 'Claude with a scout') {
+    policy.step.scouts = [scout];
+    policy.scout_questions = { scope: question };
+  } else assert.equal(route, 'Claude defaults');
+  const packet: DefineGrounding = {
+    commit: 'a'.repeat(40),
+    tree: 'b'.repeat(40),
+    producer: { version: '0.17.0', binary_sha256: sha('Codebase') },
+    graph_stats: { nodes: 18, edges: 12, communities: 2, processes: 1 },
+    matched_symbols: [
+      { qualified_name: 'src/index.js::clsx', file_path: 'src/index.js', match_mode: 'exact_name' },
+    ],
+  };
+  review.define_grounding_sha256 = digest(packet);
+  const grounding = {
+    packet,
+    define_review_v1: json(review),
+    reviewed_plan_sha256: sha(json(receipt)),
+    target_sha256: sha('target'),
+  };
+  return { form, define: read('define.json'), receipt, review, policy, grounding };
+}
+
+type Example = ReturnType<typeof example>;
+
+function prepare(
+  item: Example,
+  proposal = json(item.receipt),
+  policy = json({ ...item.policy, grounding: item.grounding }),
+) {
+  const sources = { define: item.define, proposal, policy };
+  const inputs = readStepInputs(policy);
+  const draft = preparePlan(sources, inputs, item.form);
+  return { draft, inputs, sources };
+}
+
+Then(
+  /^a grounded Plan for "([^"]+)" (with|without) repository skills binds approval and admission$/,
+  function (route: string, skills: string) {
+    const item = example(route, skills === 'with');
+    const { grounding, form, receipt } = item;
+    const { packet, target_sha256 } = grounding;
+    const { draft, inputs, sources } = prepare(item);
+    assert.deepEqual(parsePlanPolicy(JSON.parse(sources.policy)).grounding, grounding);
+    assert.deepEqual(inputs.grounding, grounding);
+    const binding = {
+      commit: packet.commit,
+      tree: packet.tree,
+      target_sha256,
+      define_grounding_sha256: digest(packet),
+    };
+    assert.deepEqual(draft.grounding, binding);
+    assert.deepEqual(draft.manifest.source_sha256, {
+      define: sha(sources.define),
+      proposal: sha(json(receipt.reviewed_plan.proposal)),
+      reviewed_plan: sha(sources.proposal),
+      policy: sha(sources.policy),
+    });
+    assert.equal(draft.approval_sha256, sha(JSON.stringify(draft.manifest)));
+    const document = renderPlanSummary(draft, form);
+    const summary = [
+      '- `grounding`:',
+      ...Object.entries(binding).map(([field, value]) => '  - `' + field + '`: `' + value + '`'),
+    ].join('\n');
+    assert.ok(document.includes(summary));
+    if (item.policy.step.freshInputs) {
+      const expected = freshInputs(route === 'Claude with fresh inputs');
+      assert.deepEqual(JSON.parse(draft.files['step.json']).freshInputs, expected);
+      assert.ok(document.includes('- `enabled`: ' + expected.enabled));
+    }
+    if (route === 'Claude with a scout') {
+      assert.equal(inputs.shown.scouts[0]?.provider, 'anthropic');
+      assert.ok(inputs.defaults.includes('scouts.0.provider'));
+      assert.ok(document.includes('- `scope`: the model `claude-haiku-4-5` of `anthropic`'));
+      const files: Record<string, string> = draft.files;
+      assert.equal(files['scout.scope.md'], question);
+    }
+    const decision = planApprovalOf(draft, document);
+    assert.deepEqual(decision, {
+      version: 2,
+      decision: 'approve',
+      approval_sha256: draft.approval_sha256,
+      document_sha256: sha(document),
+    });
+    assert.deepEqual(verifiedPlanApproval(draft, decision, form), decision);
+    const admitted = approvedReviewedPlan(draft, form);
+    assert.deepEqual(admitted.grounding, binding);
+    assert.deepEqual(admitted.approval, decision);
+    assert.deepEqual(admitted.manifest, draft.manifest);
+    assert.equal(admitted.plan.raw_receipt_sha256, sha(sources.proposal));
+    assert.deepEqual(admitted.plan.review, draft.independent_reviews!.plan);
+    assert.deepEqual(admitted.define.review, draft.independent_reviews!.define);
+    const visible = json({ draft, document, admitted });
+    for (const privateValue of [
+      'define_review_v1',
+      'matched_symbols',
+      packet.matched_symbols[0]!.qualified_name,
+      packet.producer.binary_sha256,
+      item.review.accepted_intent_v1.feature_sha256,
+    ])
+      assert.equal(visible.includes(privateValue), false, privateValue);
+    // Grounding must not become an executable Step setting or additional model input.
+    const legacy = prepare(item, sources.proposal, json(item.policy));
+    assert.deepEqual(draft.files, legacy.draft.files);
+    assert.deepEqual(
+      legacy.inputs.defaults,
+      inputs.defaults.filter((name) => name !== 'scouts.0.provider'),
+    );
+  },
+);
+
+Then('a previous Plan approval cannot be reused after a private policy change', function () {
+  const item = example('OpenAI', false);
+  const { draft, sources } = prepare(item);
+  const document = renderPlanSummary(draft, item.form);
+  const decision = planApprovalOf(draft, document);
+  const whitespace = prepare(item, sources.proposal, sources.policy + '\n').draft;
+  assert.deepEqual(whitespace.grounding, draft.grounding);
+  item.grounding.target_sha256 = sha('another target');
+  const other = prepare(item).draft;
+  assert.equal(other.grounding!.target_sha256, item.grounding.target_sha256);
+  for (const changed of [whitespace, other]) {
+    assert.deepEqual(changed.files, draft.files);
+    assert.notEqual(changed.manifest.source_sha256.policy, draft.manifest.source_sha256.policy);
+    assert.notEqual(changed.approval_sha256, decision.approval_sha256);
+    assert.equal(verifiedPlanApproval(changed, decision, item.form), undefined);
+    assert.notDeepEqual(approvedReviewedPlan(changed, item.form).approval, decision);
+  }
+});
+
+Then('the reviewed Plan without private grounding retains the original approval', function (this: World) {
+  const { sources } = laid(this);
+  const form = loadPlanForm();
+  const inputs = readStepInputs(sources.policy);
+  const draft = preparePlan(sources, inputs, form);
+  const admitted = approvedReviewedPlan(draft, form);
+  for (const record of [parsePlanPolicy(JSON.parse(sources.policy)), inputs, draft, admitted])
+    assert.equal(Object.hasOwn(record, 'grounding'), false);
+  const original = readFileSync(
+    join(import.meta.dirname, '..', 'fixtures', 'readable', 'clsx-set.plan.md'),
+    'utf8',
+  );
+  assert.equal(renderPlanSummary(draft, form), original);
+  assert.deepEqual(admitted.approval, planApprovalOf(draft, original));
+  assert.deepEqual(admitted.manifest, draft.manifest);
+});
+
+Then('both Plan policy readers refuse grounding with {string}', function (defect: string) {
+  const { policy, grounding } = example();
+  const raw = { ...policy, grounding };
+  const { packet } = grounding;
+  const match = packet.matched_symbols[0]!;
+  const changes: Record<string, () => unknown> = {
+    'a null record': () => (raw.grounding = null),
+    'an extra key': () => Object.assign(grounding, { session_id: 'private' }),
+    'no packet': () => Reflect.deleteProperty(grounding, 'packet'),
+    'no Define review': () => Reflect.deleteProperty(grounding, 'define_review_v1'),
+    'a non-text Define review': () => Object.assign(grounding, { define_review_v1: {} }),
+    'no reviewed Plan digest': () => Reflect.deleteProperty(grounding, 'reviewed_plan_sha256'),
+    'a short reviewed Plan digest': () => (grounding.reviewed_plan_sha256 = 'a'.repeat(63)),
+    'no target digest': () => Reflect.deleteProperty(grounding, 'target_sha256'),
+    'an uppercase target digest': () => (grounding.target_sha256 = 'A'.repeat(64)),
+    'a lexical match': () => Object.assign(match, { match_mode: 'lexical' }),
+    'a private field in a match': () => Object.assign(match, { source: 'private' }),
+    'a repeated declaration': () => packet.matched_symbols.push(match),
+    'an invalid producer digest': () => (packet.producer.binary_sha256 = 'invalid'),
+  };
+  changes[defect]!();
+  assert.throws(() => parsePlanPolicy(raw), { name: 'ZodError' });
+  assert.throws(() => readStepInputs(json(raw)), { name: 'ZodError' });
+});
+
+// Keep all unrelated digests current. In particular a model change in a rehashed receipt must be
+// refused by the route comparison, not because an earlier byte check already failed.
+function changed(change: string) {
+  const item = example();
+  const { grounding, review, receipt, policy } = item;
+  const { packet } = grounding;
+  const { reviewed_plan: plan } = receipt;
+  const scope = review.define_review;
+  const { build, reviews } = policy.step;
+  let body: string | undefined;
+  let approved: string | undefined;
+  let privateReview: string | undefined;
+  const changes: Record<string, () => unknown> = {
+    'an unreviewed proposal': () => (body = json(plan.proposal)),
+    'a valid packet without matches': () => {
+      packet.matched_symbols = [];
+      review.define_grounding_sha256 = digest(packet);
+    },
+    'a different commit': () => (packet.commit = 'c'.repeat(40)),
+    'a different tree': () => (packet.tree = 'c'.repeat(40)),
+    'a different producer': () => (packet.producer.binary_sha256 = sha('other')),
+    'different graph statistics': () => packet.graph_stats.nodes++,
+    'a different verified symbol': () => (packet.matched_symbols[0]!.qualified_name = 'src/index.js::other'),
+    'a missing grounding digest': () => delete review.define_grounding_sha256,
+    'another grounding digest': () => (review.define_grounding_sha256 = sha('other')),
+    'a new reviewed Plan digest': () => (approved = sha('other')),
+    'an extra LF in the Plan receipt': () => {
+      approved = grounding.reviewed_plan_sha256;
+      body = json(receipt) + '\n';
+    },
+    'a different run': () => (review.run_id = 'run_other_test'),
+    'a different Step': () => (review.step = 'another-step'),
+    'different Define bytes': () => (scope.define_sha256 = sha('other')),
+    'different Define inputs': () => (scope.input_sha256 = sha('other')),
+    'different Define citations': () =>
+      scope.axes.scope_creep.citations.push({ source_id: 'FR-1', quote: 'Set' }),
+    'missing repository skills': () => delete review.policy_skills,
+    'changed repository skills': () => (review.policy_skills!.skills[0]!.sha256 = sha('other')),
+    'a different Plan drafter': () => (plan.drafter.model = 'other-drafter'),
+    'a different Plan reviewer': () => (plan.reviewer.model = 'other-reviewer'),
+    'a cross-provider review pair': () => {
+      for (const role of [scope.reviewer, receipt.define_review.reviewer, plan.reviewer]) {
+        Object.assign(role, { provider: 'anthropic', model: 'claude-opus-5-5' });
+      }
+    },
+    'a different builder provider': () =>
+      Object.assign(build, { provider: 'anthropic', model: 'claude-sonnet-5-5' }),
+    'a default builder provider': () => delete build.provider,
+    'a different Step reviewer': () =>
+      Object.assign(reviews[0], { provider: 'anthropic', model: 'claude-opus-5-5' }),
+    'a default second Step reviewer': () => reviews.push({ ...scout, name: 'safety' }),
+    'a Claude scout on OpenAI': () => {
+      policy.step.scouts = [scout];
+      policy.scout_questions = { scope: question };
+    },
+    'Claude fresh inputs on OpenAI': () => (policy.step.freshInputs = freshInputs(true)),
+    'a changed Define document': () => (item.define += '\n'),
+    'an edited reviewed proposal': () => (plan.proposal.objective = 'Change the published package.'),
+    'an unreadable Define review': () => (privateReview = '{'),
+    'a private Define review key': () => Object.assign(review, { session_id: 'private' }),
+    'an uncleared Define review': () => Object.assign(scope.axes.missing_edge_case, { status: 'finding' }),
+  };
+  changes[change]!();
+  const proposal = body ?? json(receipt);
+  grounding.reviewed_plan_sha256 = approved ?? sha(proposal);
+  grounding.define_review_v1 = privateReview ?? json(review);
+  return { item, proposal };
+}
+
+Then('preparing a grounded Plan refuses {string} with {string}', function (change: string, error: string) {
+  const { item, proposal } = changed(change);
+  assert.throws(
+    () => prepare(item, proposal),
+    error.startsWith('PLAN_') ? { message: error } : { name: error },
+  );
+});

@@ -78,13 +78,32 @@ Then(
           fault,
           sha,
         ],
-        { encoding: 'utf8', cwd: ROOT, env: { ...process.env, RUNNER_TEMP: work } },
+        {
+          encoding: 'utf8',
+          cwd: ROOT,
+          env: {
+            ...process.env,
+            RUNNER_TEMP: work,
+            AOS_STAGE_PROVIDER: fault === 'wrong provider' ? 'openai' : 'anthropic',
+          },
+        },
       );
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
+      // The launcher checks the provider against the accepted Intent before creating a worktree.
+      const selected = 'proposal\ntree\nintent\n';
+      if (fault === 'wrong provider') {
+        assert.equal(run.stdout, selected);
+        assert.equal(run.stderr, refusal + '\n');
+        assert.deepEqual(readdirSync(session), []);
+        assert.deepEqual(readdirSync(join(work, 'reviewed-spec')), []);
+        assert.ok(!existsSync(join(work, 'refused-spec')));
+        return;
+      }
       const answered = refusal !== 'none';
+      // Define verifies the same blob again against the selected routes and the original source digest.
       // One send, even after a 401: the subscription has no refresh, so a second would repeat the first.
-      assert.equal(run.stdout, 'proposal\nworktree\ntree\nintent\n' + (answered ? 'messages\n' : ''));
+      assert.equal(run.stdout, selected + 'worktree\nintent\n' + (answered ? 'messages\n' : ''));
       const [status, type] = refusal.split(' ');
       const activity = {
         last_batch: 'draft',

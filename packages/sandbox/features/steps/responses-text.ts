@@ -29,7 +29,7 @@ function fixture(kind: string) {
               ? [{ ...message, content: [{ type: 'output_text', text: ' ' }] }]
               : [{ type: 'reasoning' }, message],
   };
-  const tokens = kind === 'budget exceeded' ? 4 : 10;
+  const tokens = kind === 'budget exceeded' ? 4 : 5;
   const upstream: typeof fetch = async (url, init) => {
     calls++;
     assert.equal(url, 'https://api.openai.com/v1/responses');
@@ -38,11 +38,10 @@ function fixture(kind: string) {
     assert.deepEqual(JSON.parse(Buffer.from(init!.body as Uint8Array).toString()), {
       model,
       instructions: 'Trusted planning instructions',
-      input: [{ role: 'user', content: 'Draft a plan.' }],
+      input: [{ role: 'user', content: [{ type: 'input_text', text: 'Draft a plan.' }] }],
       store: false,
       stream: true,
       tools: [],
-      max_output_tokens: tokens,
       reasoning: { effort: 'high' },
     });
     if (kind === 'rate limit') return new Response('limited', { status: 429 });
@@ -99,7 +98,12 @@ Then('the OpenAI text turn accepts the completed Responses answer and records it
 
 Then('the OpenAI text turn refuses {string} without a second request', async (kind: string) => {
   const f = fixture(kind);
-  await assert.rejects(f.answer());
+  if (kind === 'budget exceeded') {
+    await assert.rejects(f.answer(), { message: 'RESPONSES_BUDGET' });
+    assert.deepEqual(f.receipts, [
+      { model: 'gpt-6.2-sol', request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
+    ]);
+  } else await assert.rejects(f.answer());
   assert.equal(f.calls(), 1);
   assert.equal(f.receipts.length, 1);
   if (['missing id', 'refusal', 'tool output', 'no text', 'blank text'].includes(kind)) {

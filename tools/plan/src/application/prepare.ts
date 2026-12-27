@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   coversAcceptance,
   type AcceptanceCheck,
   parseDefinePlanningReply,
+  parseHostedDefineReview,
+  type parsePlanPolicy,
+  type PlanGrounding,
   parsePlanProposal,
   parseReviewedPlan,
   type ModernizationBehaviorContract,
@@ -31,6 +35,7 @@ export interface SessionView {
  */
 export interface StepPolicyView {
   readonly build: SessionView;
+  readonly freshInputs?: { readonly enabled: boolean } | undefined;
   readonly scouts: readonly (SessionView & { readonly name: string })[];
   readonly acceptanceChecks?: readonly AcceptanceCheck[] | undefined;
   readonly checks: readonly {
@@ -44,6 +49,7 @@ export interface StepPolicyView {
 
 export interface StepInputs {
   readonly step: StepPolicyView;
+  readonly grounding?: ReturnType<typeof parsePlanPolicy>['grounding'];
   readonly questions: Readonly<Record<string, string>>;
   readonly behavior: ModernizationBehaviorContract | undefined;
   /** The settings as the host applies them: `step`, with the provider the host gives a session that names none. */
@@ -73,6 +79,37 @@ export function coveredProposal(
   return proposal;
 }
 
+/** Bind the graph to both independent reviews and the actual providers of the Step before approval. */
+function verifiedGrounding(
+  inputs: StepInputs,
+  receipt: ReturnType<typeof parseReviewedPlan> | undefined,
+  reviewed: string,
+): PlanGrounding | undefined {
+  if (!inputs.grounding) return undefined;
+  const { packet, define_review_v1, reviewed_plan_sha256, target_sha256 } = inputs.grounding;
+  const review = parseHostedDefineReview(define_review_v1);
+  const digest = createHash('sha256').update(JSON.stringify(packet)).digest('hex');
+  const { build, reviews, scouts } = inputs.shown;
+  if (
+    !receipt ||
+    packet.matched_symbols.length === 0 ||
+    review.define_grounding_sha256 !== digest ||
+    reviewed_plan_sha256 !== createHash('sha256').update(reviewed).digest('hex') ||
+    review.run_id !== receipt.reviewed_plan.run_id ||
+    review.step !== receipt.reviewed_plan.proposal.step ||
+    !isDeepStrictEqual(review.define_review, receipt.define_review) ||
+    !isDeepStrictEqual(review.policy_skills, receipt.reviewed_plan.policy_skills) ||
+    !isDeepStrictEqual(review.define_review.drafter, receipt.reviewed_plan.drafter) ||
+    !isDeepStrictEqual(review.define_review.reviewer, receipt.reviewed_plan.reviewer) ||
+    (inputs.shown.freshInputs?.enabled && receipt.reviewed_plan.drafter.provider !== 'anthropic') ||
+    [receipt.reviewed_plan.reviewer, build, ...reviews, ...scouts].some(
+      (role) => role.provider !== receipt.reviewed_plan.drafter.provider,
+    )
+  )
+    throw Error('PLAN_GROUNDING_MISMATCH');
+  return { commit: packet.commit, tree: packet.tree, target_sha256, define_grounding_sha256: digest };
+}
+
 /**
  * The Step bundle of a Plan and the manifest the operator approves. `spec.md`, laid out from the Define in the words of
  * the Plan form (journal, §282), is one of its files: the manifest binds its digest, the approval and the receipt bind
@@ -87,6 +124,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
       : undefined;
   const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
   const candidate = receipt?.reviewed_plan;
+  const grounding = verifiedGrounding(inputs, receipt, sources.proposal);
   if (candidate) {
     const binding = {
       version: candidate.version,
@@ -172,6 +210,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
   };
   return {
     manifest,
+    ...(grounding && { grounding }),
     approval_sha256: sha256(JSON.stringify(manifest)),
     files,
     ...obligations,

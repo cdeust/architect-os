@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "architect-os",
-  "version": "0.1.0",
-  "description": "Get started with Architect OS and review software delivery evidence in Codex.",
+  "version": "0.2.0",
+  "description": "Supervise Architect OS delivery on a trusted workstation and review evidence in Codex.",
   "author": {
     "name": "ai-architect.tools",
     "url": "https://ai-architect.tools"
@@ -15,8 +15,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Architect OS",
-        "shortDescription": "AI SDLC evidence review",
-        "longDescription": "For engineers adopting Architect OS: find the right workstation setup path and review evidence for requirements, plans, checks, and pull requests. This skills-only companion does not install or run the Architect OS host, approve a Plan, or certify an outcome.",
+        "shortDescription": "Supervised delivery and evidence review",
+        "longDescription": "Prepare a private Intent, guide a requested delivery through a separately installed Architect OS host, and review the evidence for a pull request. The operator controls sign-in, Intent acceptance and Plan approval.",
         "developerName": "ai-architect.tools",
         "category": "Developer Tools",
         "websiteURL": "https://github.com/cdeust/architect-os",
@@ -25,6 +25,7 @@
         "logo": "./assets/icon.svg",
         "defaultPrompt": [
           "Help me choose an Architect OS setup path.",
+          "Use $architect-os-start to prepare an OpenAI delivery for a draft PR.",
           "Review the evidence for this delivery without approving it."
         ]
       }

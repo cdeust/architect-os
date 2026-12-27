@@ -25,7 +25,7 @@ import {
   verifyNativeSpecimen,
 } from './native-specimen-evidence.js';
 import type { BuildOutcome } from './builder.js';
-import type { SbxReviewOutcome } from './sbx-builder.js';
+import { requireNativeArchive, type SbxReviewOutcome } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
 
 /** Only the committed launcher definition is eligible, even for a read-only native replay. */
@@ -143,6 +143,7 @@ export async function runNativeSpecimens(
       frozen = freezeStepLauncher(bound.launcher, workspace.root);
       if (!(await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend)))
         throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
+      await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive), bound.archiveSha512);
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
       ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));

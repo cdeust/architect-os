@@ -11,6 +11,7 @@ import {
 } from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier, Decide } from '#workflow-programs/domain/ports.js';
 import { PostMergeError } from '#workflow-programs/domain/refusal.js';
+import signers from './native-review-signers.json' with { type: 'json' };
 
 export const NATIVE_REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/native-review-verdict/v2';
 export type NativeProvider = 'openai' | 'google';
@@ -44,10 +45,11 @@ const sessionId = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-
 const count = (x: unknown): x is number => isInteger(x) && x >= 0;
 const named = (x: Fields, keys: readonly string[]) => same(Object.keys(x).sort(), [...keys].sort());
 
-/** A future signer is a trusted workflow, never a PR author, model token or GitHub comment. */
+// Prospective certificate identities (§465). The resolver must stay disconnected until the
+// corresponding signers are deployed. Never take the identity from a PR or a model response.
+const identities = Object.freeze({ ...signers });
 export function nativeReviewIdentity(repository: string, provider: NativeProvider): string {
-  const path = provider === 'openai' ? 'openai-review.yml' : 'gemini-review.yml';
-  return `https://github.com/${repository}/.github/workflows/${path}@refs/heads/main`;
+  return `https://github.com/${repository}/${identities[provider]}`;
 }
 
 export function nativeReviewSubject(subject: NativeReviewSubject): string {

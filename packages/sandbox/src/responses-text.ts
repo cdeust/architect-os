@@ -66,11 +66,12 @@ export async function responsesText(
           JSON.stringify({
             model,
             instructions,
-            input: [{ role: 'user', content: prompt }],
+            // SIWC rejects max_output_tokens. The proxy checks terminal usage before releasing any text.
+            // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+            input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
             store: false,
             stream: true,
             tools: [],
-            max_output_tokens: budget.tokens,
             ...(effort === undefined ? {} : { reasoning: { effort } }),
           }),
         ),

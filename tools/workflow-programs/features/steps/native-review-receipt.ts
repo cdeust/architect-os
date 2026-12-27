@@ -91,7 +91,11 @@ Then('the native review receipt fixture {string} is decided without a fallback',
         {
           verify: async (bytes, identity, predicateType) => {
             assert.equal(bytes, nativeReviewSubject(subject));
-            assert.equal(identity, nativeReviewIdentity(subject.repository, subject.provider));
+            const file = subject.provider === 'openai' ? 'openai-review.yml' : 'gemini-review.yml';
+            assert.equal(
+              identity,
+              `https://github.com/${subject.repository}/.github/workflows/${file}@refs/heads/main`,
+            );
             assert.equal(predicateType, NATIVE_REVIEW_PREDICATE);
             return [answer];
           },

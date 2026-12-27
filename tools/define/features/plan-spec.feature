@@ -6,9 +6,36 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
   host itself wrote through the recovery harness of spec-host-recovery; a reviewed run from the start is proven against
   the real Spec bundle only (docs/define.md, Drive Spec planning).
 
+  Scenario Outline: Grounded planning has one private start and does not expose host errors
+    Given a bound run for the runtime entry check
+    Then the grounded planning entry rejects "<case>" with "<reason>"
+
+    Examples:
+      | case                | reason                       |
+      | resume              | SPEC_GROUNDING_USAGE         |
+      | an answer on start  | SPEC_GROUNDING_USAGE         |
+      | a public request    | SPEC_REQUEST_INVALID         |
+      | a named refusal     | SPEC_PRODUCER_MISMATCH       |
+      | a prefixed refusal  | SPEC_GROUNDING_INVALID       |
+      | a suffixed refusal  | SPEC_GROUNDING_INVALID       |
+      | an incomplete start | SPEC_DEFINE_INPUT_REQUIRED  |
+
+  Scenario: Only the subscription host constructs the OpenAI adapter
+    Given a bound run for the runtime entry check
+    Then the shared planning entry routes OpenAI only on the subscription and keeps the private cost ledger
+
   Scenario: The operator corrects a material constraint and accepts only the resulting Define input
     Given a bound run for the runtime entry check
     Then the corrected private intent starts once, resumes unchanged and refuses a later edit
+
+  Scenario Outline: An exclusive OpenAI Intent revalidates the roles on start and resume
+    Given a bound run for the runtime entry check
+    Then an OpenAI Intent starts and resumes "<panel>" and refuses an edit
+
+    Examples:
+      | panel           |
+      | with a panel    |
+      | without a panel |
 
   Scenario Outline: An unaccepted input never starts Define
     Given a bound run for the runtime entry check
@@ -24,6 +51,9 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | changed before display | SPEC_INTENT_CHANGED              |
       | changed during display | SPEC_INTENT_CHANGED              |
       | changed request        | SPEC_INTENT_CHANGED              |
+      | substituted reviewer   | SPEC_INTENT_PROVIDER_MISMATCH    |
+      | substituted drafter    | SPEC_INTENT_PROVIDER_MISMATCH    |
+      | substituted panel      | SPEC_INTENT_PROVIDER_MISMATCH    |
       | relative source        | SPEC_REQUEST_INVALID             |
       | missing source         | SPEC_INTENT_CHANGED              |
 

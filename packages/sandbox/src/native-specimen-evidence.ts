@@ -127,7 +127,14 @@ export function nativeSpecimenBinding(
       binding: legacy,
     }),
   );
-  return { client, launcher, binding_sha256, prompt_sha256: legacy.prompt_sha256 };
+  return {
+    client,
+    launcher,
+    binding_sha256,
+    prompt_sha256: legacy.prompt_sha256,
+    archive: pin.archive,
+    archiveSha512: pin.archiveSha512,
+  };
 }
 /** Fixed slots are creation-only under the existing append-only evidence directory. No failed attempt may be skipped. */
 export const nativeSpecimenFile = (

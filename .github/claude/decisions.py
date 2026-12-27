@@ -12,8 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
+from typing import Union
 
-Fact = bool | Callable[[], bool]
+# The isolated workstation admission check runs under /usr/bin/python3 (3.9 on macOS).
+Fact = Union[bool, Callable[[], bool]]
 TABLES = Path(__file__).resolve().parents[2] / "rattle" / "tables"
 
 

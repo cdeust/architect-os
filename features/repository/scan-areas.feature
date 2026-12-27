@@ -24,4 +24,6 @@ Feature: the recurring scan reads every file of the repository, or says it does 
       | plugins/architect-os/skills/plan-preview/SKILL.md | maintain  |
       | agents/memory.md                                  | maintain  |
       | packages/sandbox/prompts/build.md                 | steps     |
+      | packages/sandbox/docker/app-server.py             | isolation |
+      | packages/sandbox/docker/isolation.json            | isolation |
       | tools/evidence/skill/SKILL.md                     | delivery  |

@@ -123,6 +123,7 @@ function policyContent(prepared: PreparedPlan): Said[] {
     say`The exact settings:`,
     say``,
     ...settingLines(policy, say``, prepared.approvalView.defaults),
+    ...(prepared.grounding ? settingLines({ grounding: prepared.grounding }, say``) : []),
     ...(skills ? settingLines({ policy_skills: skills }, say``) : []),
   ];
 }

@@ -607,3 +607,17 @@ Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/
 ### Review
 
 The [journal](../docs/design/journal/420.md) records the decision, the order of the setup and what is not proven yet.
+
+## OpenAI subscription run on the trusted workstation
+
+- [x] Recover the three main revisions, the cloud draft and the failed Gate job.
+- [x] Keep the provider bound to the approved Intent, the preset and the actual sessions. Preserve Claude and refuse unavailable providers before inference.
+- [x] Feed the verified Codebase snapshot to the pinned Spec producer and retain its digest through planning and admission.
+- [x] Exercise the native host, specimen prerequisites and local draft command without using a paid fallback or changing approvals.
+- [x] Check the actual run prerequisites and record the furthest observed stage, the test results and any remaining owner actions.
+
+### Review
+
+The starting point is [draft #423](https://github.com/cdeust/architect-os/pull/423) on top of [#422](https://github.com/cdeust/architect-os/pull/422). The failed [Linux units job](https://github.com/cdeust/architect-os/actions/runs/51962626624/job/160714877794) reported HTTP 502 while fetching the lane artifacts.
+
+The [workstation guide](../docs/grounded-delivery.md) and [journal](../docs/design/journal/470.md) cover the fresh OpenAI Intent for [#307](https://github.com/cdeust/architect-os/issues/307). The installed Codebase and Spec pair passed integration with simulated model responses. Seven offline native SBX scenarios passed. The owner deferred sign-in. Live qualification, both operator decisions, Step and the final draft remain pending. No stage from [#412](https://github.com/cdeust/architect-os/pull/412) was resumed.

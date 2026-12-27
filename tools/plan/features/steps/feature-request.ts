@@ -133,6 +133,25 @@ Then('every account of the written request is billed {string}', function (billin
 
 When('Plan feature intake is invoked with {string}', intakeWith);
 
+Then('the prepared subscription request and Step use only OpenAI', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const config = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.match(config.feature_description, /^Provider: openai$/m);
+  for (const role of [config.drafter, config.reviewer, config.panel_reviewer!]) {
+    assert.equal(role.route.provider, 'openai');
+    assert.equal(role.account, 'openai-subscription');
+    assert.equal(role.billing, 'subscription');
+  }
+  const { step } = JSON.parse(readFileSync(state.policy, 'utf8'));
+  assert.ok(state.observed);
+  assert.deepEqual(step, state.observed);
+  assert.equal(step.build.provider, 'openai');
+  assert.equal(step.build.model, 'gpt-6.2-astra');
+  assert.equal(step.reviews[0]?.provider, 'openai');
+  assert.equal(step.reviews[0]?.model, 'gpt-6.2-sol');
+});
+
 function intakeWith(this: object, variant: string) {
   const env =
     variant === 'unknown Claude mode' ? { ARCHITECT_OS_CLAUDE_AUTH: 'magic' } : (claudeMode.get(this) ?? {});
@@ -285,6 +304,49 @@ function intakeWith(this: object, variant: string) {
       writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
       break;
   }
+  let presetPath = '';
+  if (variant === 'explicit unknown provider') descriptor['provider'] = 'google';
+  if (variant === 'openai feature') descriptor['provider'] = 'openai';
+  if (variant === 'claimed Claude intent') {
+    descriptor['provider'] = 'anthropic';
+    writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
+  }
+  if (variant.startsWith('openai intent')) {
+    if (variant !== 'openai intent missing provider')
+      writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
+    const subscription = { ...account, account: 'openai-subscription' };
+    descriptor.input['drafter'] = variant === 'openai intent wrong account' ? account : subscription;
+    descriptor.input['reviewer'] = variant === 'openai intent wrong reviewer' ? account : subscription;
+    if (variant === 'openai intent no drafter') delete descriptor.input['drafter'];
+    if (variant === 'openai intent no reviewer') delete descriptor.input['reviewer'];
+    descriptor['provider'] = variant === 'openai intent with Claude descriptor' ? 'anthropic' : 'openai';
+    if (variant !== 'openai intent with Claude preset') {
+      const original = loadModelPreset();
+      const planning = (model: string) => ({ provider: 'openai', model });
+      const build = { ...planning('gpt-6.2-astra'), effort: 'medium' };
+      const review = { ...planning('gpt-6.2-sol'), effort: 'high' };
+      presetPath = join(root, 'models.json');
+      writeFileSync(
+        presetPath,
+        JSON.stringify({
+          version: 1,
+          planning: {
+            drafter: planning('fixture-drafter'),
+            reviewer: planning('fixture-reviewer'),
+            panel_reviewer:
+              variant === 'openai intent with mixed panel'
+                ? original.planning.panel_reviewer
+                : planning('fixture-panel'),
+          },
+          execution: {
+            build: variant === 'openai intent with mixed build' ? original.execution.build : build,
+            build_fast: build,
+            review: variant === 'openai intent with mixed review' ? original.execution.review : review,
+          },
+        }),
+      );
+    }
+  }
   const args = [
     'node',
     'plan',
@@ -292,7 +354,7 @@ function intakeWith(this: object, variant: string) {
     variant === 'fast' ? 'fast' : 'normal',
     request,
     policy,
-    '',
+    presetPath,
     variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };

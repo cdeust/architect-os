@@ -1,6 +1,6 @@
 # version target asset asset-sha256 binary-sha256
-# Release of cdeust/ai-architect-mcp-codebase. Each asset was verified on 22 December 2026 by
+# Release of cdeust/ai-architect-mcp-codebase. Each asset was verified on 27 December 2026 by
 # gh attestation verify --signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml
-# --source-ref refs/tags/v0.16.0 (journal §405); tools/runtime/provision-codebase.sh repeats it at each provisioning.
-0.16.0 darwin-arm64 ai-architect-mcp-codebase-macos-aarch64.tar.gz 50e1d7999ad15724b58e5f6f1a00ad194afd1184b5fb1c4ae22038fe0c30eccc cdfd0c4c4cf430729dd1e6dd3175ac684d5d4d1bf673a627d2a18868ec161c75
-0.16.0 linux-x64 ai-architect-mcp-codebase-linux-x86_64.tar.gz be4f9f8e5529f3882cc7f51fdd24c22b8f86efd1196aee2d6eb016d5fab4b51d 5a66b937050a8facb465240840a580c3f76d74cac8097463784e224df07de6a2
+# --source-ref refs/tags/v0.17.0 (journal §470). tools/runtime/provision-codebase.sh repeats it at each provisioning.
+0.17.0 darwin-arm64 ai-architect-mcp-codebase-macos-aarch64.tar.gz 3eaa495cc9dc9bf8bc21aabc1a577442be64c336b806dc625ea81519fef2a4a5 878545d3f807df606fa1fe98a5047134fcb14b3b4b9682cd29b34deb49a49866
+0.17.0 linux-x64 ai-architect-mcp-codebase-linux-x86_64.tar.gz 35ced94eb78226f9d863a62f51729a474b8ae16a089ca6f2b6f30920a29585a7 38d5e586c48ed90ed8d89b152d574c5468b0892d00938ff3ea56fcd2cee131c3

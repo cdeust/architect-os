@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
@@ -206,6 +207,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
       address: httpsAddress(target.repository),
     });
     const result = await deliver({ ...build.delivery, targetSha256: sha256 }, target, loaded.config, {
+      decide: provedIn('planning_route'),
       repository,
       forge: {
         canonicalName: app.canonicalName.bind(app),
@@ -306,6 +308,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     const credential = token === undefined ? undefined : { token, address: httpsAddress(target.repository) };
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
+      decide: provedIn('planning_route'),
       repository: new GitRepository(worktree, target.remote, deps.git, host, credential),
       forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
       gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),

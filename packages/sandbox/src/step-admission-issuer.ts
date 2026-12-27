@@ -28,6 +28,7 @@ import {
   planApprovalReceiptSchema,
   type PlanApprovalDecision,
   type PlanApprovalReceipt,
+  type PlanGrounding,
   type PolicyProof,
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -87,6 +88,7 @@ import { resolveWorktree } from './worktree.js';
 
 /** Ce que Plan a re-dérivé de ses trois sources et que la décision de l'opérateur approuve. */
 export interface ApprovedPlan {
+  readonly grounding?: PlanGrounding;
   readonly manifest: {
     readonly version: 1;
     readonly run_id: string;
@@ -588,6 +590,14 @@ function verifiedStep(
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);
+  const { grounding } = plan;
+  if (
+    grounding !== undefined &&
+    (tree.commit !== grounding.commit ||
+      tree.tree !== grounding.tree ||
+      target.sha256 !== grounding.target_sha256)
+  )
+    refuse('ADMIT_GROUNDING_MISMATCH');
   verifyPlannedSkills(root, target, plan.manifest.policy_skills);
   const launcher = readableLauncher(host, step);
   const subject: StepAdmissionSubject = {

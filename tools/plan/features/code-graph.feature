@@ -19,6 +19,56 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
   Scenario: Define refuses an oversized snapshot and any failed cleanup
     Then the Define projection stops on invalid evidence or a sandbox left behind
 
+  Scenario Outline: Define reads a single prepared bundle across the seven ordered lists of Codebase
+    The match count belongs to the whole bundle. A page may contain only unresolved references and paths, or
+    split verified declarations across pages. The first lexical candidate marks the end of the verified list.
+    Then Define reads Codebase with "<reply>" and reports "<result>"
+    And the graph folder is removed and the sandbox stopped
+
+    Examples:
+      | reply                               | result                        |
+      | an older complete answer            | two matches                   |
+      | all entries on one page             | two matches                   |
+      | three pages                         | two matches                   |
+      | only candidates left                | two matches                   |
+      | no identities                       | no matches                    |
+      | an empty graph                      | no matches                    |
+      | a failed analysis                   | invalid graph                 |
+      | another analysis stage              | invalid graph                 |
+      | another analysis tool               | invalid graph                 |
+      | another graph                       | invalid graph                 |
+      | an unpaged answer on the new pin    | invalid page                  |
+      | another preparer                    | invalid page                  |
+      | a missing cursor                    | invalid page                  |
+      | a missing list                      | invalid page                  |
+      | an empty preparation time           | invalid page                  |
+      | an empty artifact name              | invalid page                  |
+      | a negative count                    | invalid page                  |
+      | a fractional offset                 | invalid page                  |
+      | a lexical identity                  | invalid page                  |
+      | a changed match count               | bundle changed                |
+      | a changed total                     | bundle changed                |
+      | changed graph statistics            | bundle changed                |
+      | a different artifact                | bundle changed                |
+      | a new preparation                   | bundle changed                |
+      | a repeated page                     | wrong offset                  |
+      | a list that resumes too late        | lists out of order            |
+      | an unannounced continuation         | inconsistent truncation       |
+      | a continuation without a cursor     | inconsistent truncation       |
+      | a gap in the cursor                 | inconsistent cursor           |
+      | no progress                         | inconsistent cursor           |
+      | a continuation at the total         | inconsistent cursor           |
+      | a page past the total               | inconsistent cursor           |
+      | a short last page                   | inconsistent cursor           |
+      | a long last page                    | inconsistent cursor           |
+      | missing declared matches            | inconsistent feature response |
+      | more matches than declared          | inconsistent feature response |
+      | an extra identity after the count   | inconsistent feature response |
+      | premature terms                     | inconsistent feature response |
+      | premature candidates                | inconsistent feature response |
+      | the same verified name twice        | invalid Define observations   |
+      | more matches than Spec accepts      | too many matches              |
+
   Scenario Outline: contract: the <adapter> adapter reads the files of a repository, sorted, with their producer
     Given the "<adapter>" code graph over a repository holding "src/index.js, 😀.js, README.md, ａ.js, bin/cli.js"
     When the host reads the code graph of that repository
@@ -149,7 +199,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
 
   Scenario: the committed pin names one archive and one binary for each platform the launcher runs on
     When I read the committed Codebase pin for "darwin-arm64" and "linux-x64"
-    Then each names version "0.16.0", its release archive and two SHA-256
+    Then each names version "0.17.0", its release archive and two SHA-256
 
   Scenario Outline: a broken copy of the committed pin names no pin: <change>
     Given the committed Codebase pin with <change>

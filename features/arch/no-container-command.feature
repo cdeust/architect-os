@@ -1,5 +1,6 @@
 Feature: no file the rule reads holds docker or colima outside a closed list (docs/design/platform-v3-srt.md, decisions 21 and 22)
-  Claude uses SRT. The SBX adapter checks the pinned VM policy. The program that measured the cost of containers was removed with
+  Claude uses SRT. The SBX adapter checks the pinned VM policy. The explicit rootless Linux adapter (§467)
+  has its own closed launch policy and no network. The program that measured the cost of containers was removed with
   its script, because it started a virtual machine and pruned the whole daemon. The question is not which files can
   start a process (that has no closed answer in text), it is which files hold the words:
 
@@ -65,6 +66,33 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
 
     Background:
       Given the closed list of the files that may hold docker or colima
+        | bench/docker/native-codex.mjs                               | offline qualification of the pinned rootless client with the production adapter (§467) |
+        | features/repository/decision-surface.feature                | checks that the decision surface includes the native client entry point |
+        | packages/sandbox/docker/app-server.py                       | runs the native client inside the isolated Linux guest |
+        | packages/sandbox/docker/codex-guest.py                      | validates the guest role and its worktree protocol |
+        | packages/sandbox/docker/delta.py                            | refuses invalid guest deltas and oversized worktrees |
+        | packages/sandbox/docker/isolation.json                      | immutable image reference for the rootless backend |
+        | packages/sandbox/features/docker-contract.feature           | exercises the confined Linux backend and its refusal cases |
+        | packages/sandbox/features/native-specimen-evidence.feature  | names the backend in prompt qualification examples |
+        | packages/sandbox/features/steps/docker-contract.ts          | tests the closed launch arguments, process lifecycle and worktree changes |
+        | packages/sandbox/features/steps/native-specimen-evidence.ts | tests backend, client and prompt bindings of native replays |
+        | packages/sandbox/features/steps/sbx-account.ts              | tests refusal of a selected backend different from the one admitted |
+        | packages/sandbox/features/steps/step-tool.ts                | tests preservation of the launch assets and backend in a Step |
+        | packages/sandbox/src/builder.ts                             | names the backend in the native build result type |
+        | packages/sandbox/src/docker-contract.ts                     | defines the closed rootless launch contract including network denial |
+        | packages/sandbox/src/docker-runtime.ts                      | starts, inspects and removes only the per-run guest under that contract |
+        | packages/sandbox/src/docker-worktree.ts                     | checks the worktree snapshot and the returned delta before applying changes |
+        | packages/sandbox/src/native-specimen-evidence.ts            | binds the role, model, backend, pinned client and reviewed files to qualification evidence |
+        | packages/sandbox/src/sbx-builder.ts                         | selects the admitted guest and checks its role and results |
+        | packages/sandbox/src/sbx-step.ts                            | loads the selected backend and refuses a mismatch with the admission |
+        | packages/sandbox/src/step-admission.ts                      | validates the explicit native backend in receipts |
+        | packages/sandbox/src/step-record.ts                         | checks native backend and client evidence in the recorded session |
+        | packages/sandbox/src/step-tool.ts                           | freezes the native guest assets and checks the backend against the proof |
+        | rattle/surface.json                                         | lists the exact sources included in the decision proof |
+        | rattle/weakened/docker-network.patch                        | negative witness for the proof that a guest has no network |
+        | tools/plan/features/admit.feature                           | exercises the explicit backend argument at native specimen admission |
+        | tools/plan/features/steps/admit.ts                          | checks the native specimen usage and selected backend |
+        | tools/plan/src/main.ts                                      | lists the two supported native backends in the admission usage |
         | docs/diagrams/catalogue/build.svg               | passive illustration of the catalogue, generated from docs/diagrams/architecture/: names Docker SBX in visible and accessible labels; the architecture diagram validator restricts it to static shapes and local marker references |
         | docs/diagrams/overview.svg                      | passive README illustration, generated from docs/diagrams/architecture/: the square of each brick carries the brick's title in its title and accessible label, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
         | docs/diagrams/playbook.svg                      | passive README illustration, generated from docs/diagrams/architecture/: the title and accessible label of each practice name its bricks, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |

@@ -1,9 +1,10 @@
 # Install the Architect OS companion in Codex
 
-The Codex companion has two user-invoked skills: `architect-os-start` to choose the documented setup path and
-`review-sdlc-evidence` to read a Plan, checks, and pull request evidence. It does not install or run the
-Architect OS host, start a Step, or approve a Plan. Installing it does not provision the
-[separate Codex builder runtime](../packages/sandbox/README.md#codex-in-docker-sbx).
+Use `$architect-os-start` for setup, a private Intent or a [supervised delivery](grounded-delivery.md).
+Use `$review-sdlc-evidence` to inspect a Plan, checks and PR evidence without executing a Step.
+Both require explicit invocation. A delivery uses a separately installed trusted host and the
+[Codex builder runtime](../packages/sandbox/README.md#codex-in-docker-sbx). The operator accepts the
+Intent and approves the Plan in a terminal.
 
 ## Install from a trusted repository ref
 
@@ -22,8 +23,8 @@ itself for users. For a CLI-only installation smoke test with an isolated profil
 `sh scripts/test-codex-marketplace` from the checkout. The smoke does not invoke a skill or a model.
 
 The [Claude Code plugin](install-claude-code.md) keeps the existing workstation, intent, Plan, and delivery
-entry points. It requires a separately installed, trusted workstation. Its bundled command-line helpers are
-for Claude Code; this is not a Claude chat or Cowork package.
+entry points. Both interfaces can use the same delivery client in the trusted checkout. The OpenAI route
+can run from Codex without installing Claude Code.
 
 ## Prepare release bundles
 

@@ -84,6 +84,12 @@ Then('packing a Plan result refuses {string}', function (problem: string) {
   if (problem === 'private receipt') Object.assign(candidate.reviewer, { session_id: 'private' });
   if (problem === 'reversed criteria') candidate.proposal.acceptance_ids.reverse();
   if (problem === 'invalid policy') expected.policy = Buffer.from('{}');
+  if (problem === 'workstation evidence') {
+    // Even a permissive policy reader cannot make the private evidence public.
+    const inputs = readStepInputs(expected.policy.toString());
+    expected.readStepInputs = () => inputs;
+    expected.policy = Buffer.from(json({ ...JSON.parse(expected.policy.toString()), grounding: {} }));
+  }
   if (problem === 'policy BOM') expected.policy = Buffer.concat([Buffer.from('\ufeff'), expected.policy]);
   if (problem === 'invalid policy UTF-8') {
     const pos = expected.policy.indexOf('"test"');

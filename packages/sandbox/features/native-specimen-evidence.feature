@@ -41,6 +41,16 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | build held        |
       | review held       |
       | missing account   |
+      | missing archive   |
+      | damaged archive   |
       | wrong backend     |
       | missing admission |
       | interrupted slot  |
+
+  Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
+    Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script
+
+    Examples:
+      | backend |
+      | docker  |
+      | sbx     |
