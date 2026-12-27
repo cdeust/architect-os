@@ -669,7 +669,19 @@ The [GitHub record](../docs/design/journal/475.md) separates the earlier Claude 
 - [x] Exercise the Intent job against an isolated Git remote and check the actual refs for each provider.
 - [x] Apply the same provider decision at initial publication and reservation. Keep the approved provider, the App boundary and the current Claude route intact.
 - [x] Verify the production entry points and record the remaining hosted prerequisites before dispatching any request.
+- [x] Check personal plan credit controls, remote token storage and the separation between Codespaces and Actions.
 
 ### Review
 
 On `64403d92` the real preparation job created both test refs for each unavailable provider. The corrected job left both refs untouched and its output empty. All 84 publication and reservation scenarios passed, including a control where the remote was unreachable. The [deployment record](../docs/design/journal/476.md) explains the hosted access and spending requirements. No live Intent, credential transfer or model call occurred.
+
+## Verify the pinned MCP pair on GitHub
+
+- [x] Prove that the installed Codebase and Spec releases can exchange a real Define packet for a public sample. Stop before inference.
+- [x] Add a dedicated GitHub-hosted pull request job for that check. Keep existing Gate, delivery workflows, production pins and security settings intact.
+- [x] Test invalid acknowledgements, unadmitted execution and job permissions.
+- [ ] Confirm the GitHub job's conclusion for the proposed merge. Keep model access, owner decisions and delivery for [#307](https://github.com/cdeust/architect-os/issues/307) separate.
+
+### Review
+
+The [integration record](../docs/design/journal/477.md) covers the positive exchange, altered inputs and stops before inference. All 14 new scenarios passed on a fresh install. A direct launch now returns the admission refusal with both plain Node and the TypeScript loader. The proposed workflow passed actionlint with ShellCheck and an offline zizmor audit. The pull request check will report the hosted outcome for the merge revision.

@@ -29,6 +29,7 @@ Feature: Repository commands require admission before their payload begins
     Examples:
       | entry                                |
       | gateway/dist/src/serve.js            |
+      | scripts/check-mcp-pair.mjs           |
       | baseline/find-defects.ts             |
       | packages/sandbox/src/code.ts         |
       | packages/sandbox/src/review.ts       |

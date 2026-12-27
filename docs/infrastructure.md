@@ -461,6 +461,8 @@ The [first run](https://github.com/cdeust/architect-os/actions/runs/50533712783)
 
 ### The loop on GitHub
 
+The separate [MCP pair check](../.github/workflows/mcp-pair.yml) verifies the released Codebase binary and Spec bundle together on a GitHub-hosted macOS runner. It checks the proposed merge using a [public example](../scripts/check-mcp-pair.mjs). The job log identifies the commit, tree, binary, bundle and digest acknowledged by Spec. The check has read access only and stops before inference. It neither qualifies a provider nor reserves an attempt. See the [integration record](design/journal/477.md).
+
 The repository owner starts **Intent delivery** on `main` with a step name and the completed Markdown from the [intent template](../plugins/architect-os/templates/intent.md). The owner must also initiate any rerun. [Stage delivery](../.github/workflows/stage-delivery.yml) validates the form. [Preparation](../scripts/prepare-intent.mjs) reads the provider from the parsed Intent and [checks for a hosted job](../scripts/spec-attempt.mjs) before contacting the remote. An unsupported route leaves both refs untouched. The reservation repeats the check after review. This first check needs no model credential and says nothing about the remaining allowance.
 
 For an admitted route, the job checks that the run still names the destination commit and creates `step/<name>` there and `intent/<name>` one commit ahead in one atomic push. The App opens the intent PR into `step/<name>`. Review and approve its exact head before merging it.

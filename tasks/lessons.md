@@ -59,3 +59,9 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Pour un parcours GitHub, vérifier les PR d’Intent, de Spec et de Plan, le Build et sa revue indépendante, puis la PR de livraison en brouillon au commit validé. Les contrôles locaux et la PR du lanceur ne prouvent aucune de ces étapes. Vérifier la route hébergée sur `main` avant de créer la branche Step, car Build exige que sa base corresponde encore au lanceur.
 
 - Vérifier le lieu d’exécution autorisé pour les appels de modèle avant de proposer un transfert de session. Pour la tâche 307, tous les jobs doivent tourner sur des machines hébergées par GitHub et rester dans l’usage ChatGPT inclus. Vérifier cette possibilité avant de fixer la base du Step.
+
+- Vérifier séparément le contrôle de l’hôte, le stockage des jetons et la consommation de crédits. Un compte personnel ne justifie ni la copie de sa session dans les secrets d’une CI publique ni le transfert du jeton d’un Codespace. Le réglage des achats automatiques ne suffit pas à exclure les crédits existants.
+
+- Un refus de lecture de l’inventaire des Codespaces laisse leur état inconnu. Vérifier séparément quelles machines les workflows utilisent. La présence d’un Codespace ne démontre ni sa participation à Actions ni l’accès au compte du modèle.
+
+- Pour un lanceur qui exige une admission, tester aussi un démarrage direct avec Node sans chargeur. Node résout les imports statiques avant d’exécuter le premier module. Différer les dépendances qui nécessitent le chargeur jusqu’après le contrôle d’entrée.

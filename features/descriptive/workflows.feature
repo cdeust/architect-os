@@ -35,6 +35,7 @@ Feature: GitHub workflows
       | owner-approval.yml         |
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
+      | mcp-pair.yml               |
       | pull-request-delivery.yml  |
       | watch.yml                  |
 
