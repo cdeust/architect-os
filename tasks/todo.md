@@ -637,3 +637,5 @@ The [Linux report](https://github.com/cdeust/architect-os/actions/runs/520588954
 All 1,381 focused scenarios passed with the Gate coverage recorder. They reached all 3,685 current mutations in the 25 files. The 370 architecture and repository scenarios also passed. The hosted verdict belongs to the new revision. The draft stays open and the private OpenAI sign-in is still deferred.
 
 The [next local run](../docs/design/journal/472.md) passed 18,769 scenarios, 61,709 steps and all seven offline SBX scenarios on `41359dba`. Its sixth instrumented group exposed a failure in the simulated Gemini CLI. The profile test now serves a static reply from a local executable and records the exit code and signal on failure. All 24 policy and draft scenarios passed with the same limits.
+
+The [next instrumented run](../docs/design/journal/473.md) captured `SIGKILL` during an expected success. The fixture now uses the normal CLI protocol test deadline. The forced timeout test still requires `SIGKILL` at 100 ms. All 1,873 scenarios in that group and the 24 focused scenarios passed locally.

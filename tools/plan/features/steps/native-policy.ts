@@ -32,7 +32,9 @@ const request: DraftRequest = {
     requirements: [{ id: 'FR-1', text: 'Keep records.' }],
     acceptance: [{ id: 'AC-1', text: 'Read.', requirement_ids: ['FR-1'] }],
   },
-  timeoutMs: 1500,
+  // Six successful profile probes share the 30 s step budget (features/support/world.ts).
+  // Match native-protocol.ts for normal completion. The timeout case sets its own deadline.
+  timeoutMs: 5000,
 };
 
 Then('native drafts reject redirected executables and active Google integrations', async function () {
@@ -70,8 +72,14 @@ printf '%s' "$HOME" > "\${0%/*}/called"
     shim();
     const run = (overrides: NodeJS.ProcessEnv = {}) => requestDraft(request, { ...env, ...overrides });
     const ok = async () => {
+      const started = performance.now();
       const { text, failure, exit_code, signal } = await run();
-      assert.equal(text, 'ok', JSON.stringify({ failure, exit_code, signal }));
+      const elapsedMs = Math.round(performance.now() - started);
+      assert.equal(
+        text,
+        'ok',
+        JSON.stringify({ failure, exit_code, signal, elapsedMs, marked: existsSync(marker) }),
+      );
       assert.equal(readFileSync(marker, 'utf8'), profile);
       rmSync(marker);
     };
