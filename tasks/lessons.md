@@ -57,3 +57,5 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Pour rejouer une mutation après modification d’un tableau Gherkin, vérifier les valeurs de l’exemple en plus du numéro de ligne. Deux lignes peuvent couvrir le même contrôle sans provoquer le même refus.
 
 - Pour un parcours GitHub, vérifier les PR d’Intent, de Spec et de Plan, le Build et sa revue indépendante, puis la PR de livraison en brouillon au commit validé. Les contrôles locaux et la PR du lanceur ne prouvent aucune de ces étapes. Vérifier la route hébergée sur `main` avant de créer la branche Step, car Build exige que sa base corresponde encore au lanceur.
+
+- Vérifier le lieu d’exécution autorisé pour les appels de modèle avant de proposer un transfert de session. Pour la tâche 307, tous les jobs doivent tourner sur des machines hébergées par GitHub et rester dans l’usage ChatGPT inclus. Vérifier cette possibilité avant de fixer la base du Step.

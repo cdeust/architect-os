@@ -662,3 +662,14 @@ The [authorization review](../docs/design/journal/474.md) compares 252 simulated
 ### Review
 
 The [GitHub record](../docs/design/journal/475.md) separates the earlier Claude attempt from the new OpenAI request. The hosted jobs still require Anthropic. No new stage has been dispatched.
+
+## Check the hosted provider before opening an Intent
+
+- [x] Verify the approved host boundary for issue 307. All execution belongs on GitHub-hosted runners and only included ChatGPT usage is allowed.
+- [x] Exercise the Intent job against an isolated Git remote and check the actual refs for each provider.
+- [x] Apply the same provider decision at initial publication and reservation. Keep the approved provider, the App boundary and the current Claude route intact.
+- [x] Verify the production entry points and record the remaining hosted prerequisites before dispatching any request.
+
+### Review
+
+On `64403d92` the real preparation job created both test refs for each unavailable provider. The corrected job left both refs untouched and its output empty. All 84 publication and reservation scenarios passed, including a control where the remote was unreachable. The [deployment record](../docs/design/journal/476.md) explains the hosted access and spending requirements. No live Intent, credential transfer or model call occurred.

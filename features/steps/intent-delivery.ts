@@ -58,16 +58,18 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\ntest "$1" != refs/heads/intent/demo\n', {
         mode: 0o700,
       });
-    const intent =
-      trial === 'draft'
-        ? ready.replace('ready', 'draft')
-        : trial === 'oversized'
-          ? ready + 'a'.repeat(INTENT_MAX_BYTES)
-          : ready;
+    let intent = ready;
+    if (trial === 'draft') intent = ready.replace('ready', 'draft');
+    if (trial === 'oversized') intent += 'a'.repeat(INTENT_MAX_BYTES);
+    const [kind, provider] = trial.split(' ');
+    if (kind === 'provider' || kind === 'offline')
+      intent = ready.replace('Status: ready', 'Status: ready\nProvider: ' + provider);
     // Exercise the job's actual entry. Only the local bare repository can be contacted.
     git('config', 'protocol.allow', 'never');
     git('config', 'protocol.file.allow', 'always');
-    git('config', 'url.' + origin + '.insteadOf', 'https://github.com/cdeust/architect-os');
+    // The missing remote distinguishes early rejection from a refusal after the first Git query.
+    const remote = kind === 'offline' ? join(dir, 'missing.git') : origin;
+    git('config', 'url.' + remote + '.insteadOf', 'https://github.com/cdeust/architect-os');
     const event = join(dir, 'event.json');
     const output = join(dir, 'outputs');
     writeFileSync(
@@ -91,6 +93,8 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         encoding: 'utf8',
         env: {
           ...process.env,
+          // Only the parsed Intent can select the route, even with a conflicting job environment.
+          AOS_STAGE_PROVIDER: provider === 'anthropic' ? 'openai' : 'anthropic',
           GITHUB_TOKEN: 'fixture',
           GITHUB_SHA: base,
           GITHUB_EVENT_PATH: event,
@@ -102,8 +106,14 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
     const before = refs();
     const answer = run();
     if (result === 'unchanged') {
+      assert.equal(refs(), before);
       assert.equal(answer.status, 1);
       const failures: Record<string, string> = {
+        'provider openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'provider google': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'provider unknown': 'FIELD_VALUE_UNKNOWN',
+        'offline openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'offline anthropic': 'GIT_FAILED',
         draft: 'FIELD_VALUE_NOT_ACCEPTED',
         'invalid name': 'REF_INVALID',
         'too long to deliver': 'REF_INVALID',
@@ -120,7 +130,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       };
       assert.equal(answer.stderr.trim(), 'INTENT_' + failures[trial]);
       assert.equal(readFileSync(output, 'utf8'), '');
-      assert.equal(refs(), before);
+      assert.equal(answer.stdout, '');
     } else {
       assert.equal(answer.status, 0, answer.stderr);
       const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/demo').split('\t')[0]!;

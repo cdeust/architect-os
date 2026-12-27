@@ -10,18 +10,21 @@ const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
 const unavailable = 'SPEC_PROVIDER_RUNNER_UNAVAILABLE';
 
+// Both the initial branch pair and the single generation need a deployed model job.
+// An omitted provider keeps the historical Claude route. An explicit provider is never replaced.
+export function hasHostedProviderJob(provider = 'anthropic') {
+  const configured = provider === 'anthropic';
+  return (
+    provedIn('planning_route')('selection', { configured, billingMatches: true, routeMatches: true }) ===
+    'selected'
+  );
+}
+
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
-  // A new provider must be admitted on an actual trusted runner before reserving the only generation.
-  // Do not spend the reservation or invoke the existing Claude jobs merely because another route was requested.
-  const configured = (env.AOS_STAGE_PROVIDER ?? 'anthropic') === 'anthropic';
-  if (
-    provedIn('planning_route')('selection', { configured, billingMatches: true, routeMatches: true }) !==
-    'selected'
-  )
-    throw Error(unavailable);
+  if (!hasHostedProviderJob(env.AOS_STAGE_PROVIDER)) throw Error(unavailable);
   if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
   if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
     throw Error(stale);
