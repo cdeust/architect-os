@@ -220,7 +220,14 @@ Then(
     // A person takes the commits of the bundle on top of the public one, and reads why each pass was refused.
     const reader = join(build.lab, 'reader');
     gitInFixture(build.lab, ['clone', '-q', '--no-local', join(build.lab, 'origin'), reader]);
-    gitInFixture(reader, ['fetch', '-q', join(evidence, 'work.bundle'), 'step/' + STEP]);
+    // Detached maintenance can still write objects/info/packs when the scenario removes this reader.
+    gitInFixture(reader, [
+      'fetch',
+      '-q',
+      '--no-auto-maintenance',
+      join(evidence, 'work.bundle'),
+      'step/' + STEP,
+    ]);
     const kept = passes.split(', ').flatMap((name) => {
       const record = JSON.parse(gitInFixture(reader, ['show', `FETCH_HEAD:steps/${name}/record.json`])) as {
         outcome: string;
