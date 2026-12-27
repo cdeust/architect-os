@@ -3,7 +3,7 @@ import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { MODEL_NAME } from '@architect-os/contracts';
-import { accountHost } from './sbx-step.js';
+import { installedAccountHost } from './sbx-step.js';
 import { storedAccount } from './sbx-keychain.js';
 import { readPrivateText } from './private-text.js';
 import { privateStateDirectory } from './state-journal.js';
@@ -37,8 +37,7 @@ function subscriptionTextSession(
   let policy: z.infer<typeof policySchema> | undefined;
   let bound: { hostId: string; client_id: string; accountHash: string } | undefined;
   function registered(dir: string) {
-    const host = accountHost(dir);
-    if (!host.previous) throw Error('SBX_SIGN_IN_REQUIRED');
+    const host = installedAccountHost(dir);
     const identity = {
       hostId: host.hostId,
       client_id: host.previous.client_id,

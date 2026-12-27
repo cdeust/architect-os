@@ -139,6 +139,10 @@ Then('the private catalogue command handles {string} without a new session', asy
       (host, chosen) => {
         opens++;
         assert.equal(host.previous?.client_id, registration.client_id);
+        assert.equal(host.hostId, id);
+        assert.equal(host.consentPage, undefined);
+        if (kind === 'installed')
+          assert.throws(() => host.registered(registration), { message: 'SBX_ACCOUNT_CHANGED' });
         assert.equal(chosen, model);
         return {
           catalogue: async () => {

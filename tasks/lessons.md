@@ -51,3 +51,7 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Quand une PR modifie un chemin, une commande ou un job, mettre à jour ses instructions et les sources de ses schémas dans la même PR. Régénérer les vues avant la revue. Distinguer ce que le code permet des résultats observés sur GitHub.
 
 - Pour une CLI qui consulte le compte système, isoler aussi ce compte dans le processus d’essai. Un `HOME` temporaire ne déplace pas les reçus de `userInfo().homedir`. Contrôler le chemin réel et l’absence de modification du dossier d’autorité de l’opérateur.
+
+- Pour autoriser un lot, exiger un résultat positif à chaque position, y compris si le tableau est creux. Tester le refus explicite, l’exception et l’absence de réponse. Un contrôle de disponibilité ne doit ni recréer l’identité de l’hôte ni proposer une connexion.
+
+- Pour rejouer une mutation après modification d’un tableau Gherkin, vérifier les valeurs de l’exemple en plus du numéro de ligne. Deux lignes peuvent couvrir le même contrôle sans provoquer le même refus.

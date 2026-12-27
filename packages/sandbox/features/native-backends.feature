@@ -46,3 +46,6 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | review | completed        | accepted                |
       | review | review delta     | DOCKER_DELTA_UNEXPECTED |
       | review | abort during run | stopped                 |
+
+  Scenario: Review readiness never creates a replacement host for an existing registration
+    Then native review preflight checks "missing host" on the selected backend before opening a grant

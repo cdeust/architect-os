@@ -212,6 +212,23 @@ Then('the planning host rejects mismatched routes and billing before invoking an
   assert.equal(probes, 3);
 });
 
+Then('planning refuses a batch with a missing account position before any model turn', async () => {
+  const { dispatcher, account, claudeAccount, calls } = fixture('normal');
+  for (const batch of [
+    [account, claudeAccount],
+    [account, claudeAccount, account],
+  ]) {
+    assert.equal(await dispatcher.preflight!(batch), true);
+    for (const position of batch.keys()) {
+      const partial = batch.slice();
+      Reflect.deleteProperty(partial, position);
+      assert.equal(position in partial, false);
+      assert.equal(await dispatcher.preflight!(partial), false);
+    }
+  }
+  assert.deepEqual(calls(), { session: 0, upstream: 0, claude: 0 });
+});
+
 Then('planning waits for every account probe before refusing the batch', async () => {
   const { account } = fixture('normal');
   const events: string[] = [];

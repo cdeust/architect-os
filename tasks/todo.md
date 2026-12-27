@@ -639,3 +639,14 @@ All 1,381 focused scenarios passed with the Gate coverage recorder. They reached
 The [next local run](../docs/design/journal/472.md) passed 18,769 scenarios, 61,709 steps and all seven offline SBX scenarios on `41359dba`. Its sixth instrumented group exposed a failure in the simulated Gemini CLI. The profile test now serves a static reply from a local executable and records the exit code and signal on failure. All 24 policy and draft scenarios passed with the same limits.
 
 The [next instrumented run](../docs/design/journal/473.md) captured `SIGKILL` during an expected success. The fixture now uses the normal CLI protocol test deadline. The forced timeout test still requires `SIGKILL` at 100 ms. All 1,873 scenarios in that group and the 24 focused scenarios passed locally.
+
+## Preserve authorization at the planning and native review boundaries
+
+- [x] Compare the proposed implementation with the last published revision and trace the checks on both sides of each changed contract.
+- [x] Test missing account positions and require every probe to return a positive result.
+- [x] Separate checks for installed accounts from initialization. Verify that missing identities create no host file and start no credential operation.
+- [x] Recheck affected mutations, the private subscription boundary and the production registration paths.
+
+### Review
+
+The [authorization review](../docs/design/journal/474.md) compares 252 simulated account batches with the published commit. It also checks that a missing host identity stops the catalogue, planning and review preflight before opening a grant. No operator credentials, live provider, paid fallback or delivery checkout were used.

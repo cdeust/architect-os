@@ -46,3 +46,6 @@ Feature: A planning dispatcher selects a host-admitted model provider
       | case              |
       | both ready        |
       | missing credential |
+
+  Scenario: Every account in a planning batch needs an affirmative probe
+    Then planning refuses a batch with a missing account position before any model turn

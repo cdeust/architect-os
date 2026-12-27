@@ -72,6 +72,9 @@ Then(
             ? 'sbx'
             : undefined;
     const { root, dir, snapshot } = fixture(this, backend);
+    const identity = join(dir, 'host-id');
+    if (kind !== 'missing host')
+      writeFileSync(identity, 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
     if (kind === 'no registration') rmSync(join(dir, 'registration.json'));
     if (kind === 'missing limits') rmSync(join(dir, 'limits.json'));
     if (kind === 'missing pin') rmSync(join(snapshot, 'sbx/isolation.json'));
@@ -118,6 +121,7 @@ Then(
         admitted,
       );
       assert.equal(ready, ['default', 'explicit docker', 'explicit sbx'].includes(kind));
+      assert.equal(existsSync(identity), kind !== 'missing host');
       assert.deepEqual(events, opened ? ['open', 'ready', 'close'] : []);
       assert.deepEqual(
         timeout.mock.calls.map((c) => c.arguments[0]),

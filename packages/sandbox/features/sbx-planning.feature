@@ -44,3 +44,6 @@ Feature: Only the host's private OpenAI planning policy can select subscription 
 
   Scenario: Native PR review has a separate host policy and prompt
     Then the native review account requires its own policy and retains native evidence
+
+  Scenario: A registration with a missing host identity requires sign-in
+    Then the OpenAI planning host refuses "missing host" without inference

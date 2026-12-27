@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
@@ -16,7 +16,8 @@ function fixture(kind: string) {
   const model = 'fixture-native-model';
   const policy = { models: [model], bytes: 8192, tokens: 1000 };
   const review = kind === 'review' || kind === 'private review required';
-  writeFileSync(join(dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
+  if (kind !== 'missing host')
+    writeFileSync(join(dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
   if (kind !== 'missing policy')
     writeFileSync(
       join(dir, 'planning.json'),
@@ -193,6 +194,7 @@ Then('the OpenAI planning host refuses {string} without inference', async (kind:
     const reasons: Record<string, string> = {
       'wrong mode': 'SBX_PLANNING_POLICY',
       'private review required': 'SBX_REVIEW_POLICY',
+      'missing host': 'SBX_SIGN_IN_REQUIRED',
       'missing registration': 'SBX_SIGN_IN_REQUIRED',
       'disallowed model': 'SPEC_ROUTE_REFUSED',
     };
@@ -200,6 +202,7 @@ Then('the OpenAI planning host refuses {string} without inference', async (kind:
       await assert.rejects(f.session.answer(model, 'Spec request', 10), { message: reasons[kind] });
     if (kind === 'missing model list')
       await assert.rejects(f.session.answer(model, 'Spec request', 10), { name: 'ZodError' });
+    assert.equal(existsSync(join(f.dir, 'host-id')), kind !== 'missing host');
     assert.deepEqual(f.counters(), {
       opens: kind === 'no usable grant' ? 1 : 0,
       closes: kind === 'no usable grant' ? 1 : 0,

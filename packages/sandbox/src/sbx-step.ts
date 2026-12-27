@@ -50,19 +50,37 @@ function publishOnce(path: string, value: string) {
     unlinkSync(temp);
   }
 }
-export function accountHost(dir: string, notice?: (url: string) => void): HostAccount {
-  const hostIdPath = join(dir, 'host-id');
-  if (optionalSetting(hostIdPath) === undefined) publishOnce(hostIdPath, 'urn:uuid:' + randomUUID());
+function readHostSettings(dir: string) {
+  const identity = optionalSetting(join(dir, 'host-id'));
+  if (identity === undefined) throw Error('SBX_SIGN_IN_REQUIRED');
   const hostId = z
     .string()
     .regex(/^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
-    .parse(readSetting(hostIdPath).trim());
-  const reg = join(dir, 'registration.json'),
-    prior = optionalSetting(reg);
+    .parse(identity.trim());
+  const prior = optionalSetting(join(dir, 'registration.json'));
   const previous = prior === undefined ? undefined : registrationSchema.parse(settingJson(prior));
+  return { hostId, previous };
+}
+
+/** A probe cannot initialize a host, offer consent or publish a registration. */
+export function installedAccountHost(dir: string) {
+  const { hostId, previous } = readHostSettings(dir);
+  if (!previous) throw Error('SBX_SIGN_IN_REQUIRED');
   return {
     hostId,
     previous,
+    registered: () => {
+      throw Error('SBX_ACCOUNT_CHANGED');
+    },
+  } satisfies HostAccount;
+}
+
+export function accountHost(dir: string, notice?: (url: string) => void): HostAccount {
+  const hostIdPath = join(dir, 'host-id');
+  if (optionalSetting(hostIdPath) === undefined) publishOnce(hostIdPath, 'urn:uuid:' + randomUUID());
+  const reg = join(dir, 'registration.json');
+  return {
+    ...readHostSettings(dir),
     consentPage: notice,
     registered: (r) => {
       publishOnce(reg, JSON.stringify(r));
@@ -254,8 +272,7 @@ export async function sbxReviewReady(
     sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
     const docker = nativeBackend(dir, snapshot, runtime);
     if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend) return false;
-    const host = accountHost(dir);
-    if (!host.previous) return false;
+    const host = installedAccountHost(dir);
     const session = open(host, codexModelSchema.parse(config.model), dir);
     try {
       return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));

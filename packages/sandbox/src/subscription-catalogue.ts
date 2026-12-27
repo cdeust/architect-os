@@ -1,9 +1,7 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { privateStateDirectory } from './state-journal.js';
-import { accountHost } from './sbx-step.js';
+import { installedAccountHost } from './sbx-step.js';
 import { storedAccount } from './sbx-keychain.js';
 
 /** Explicit metadata-only preflight after owner consent. No auth URL, prompt, grant, inference or API-key fallback. */
@@ -21,11 +19,7 @@ export async function catalogueCommand(
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
     const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
-    // accountHost can initialize a host. A catalogue lookup must never request that initialization.
-    // It reads the registration itself, including when a previously installed file has disappeared.
-    if (!existsSync(join(dir, 'host-id'))) throw Error('SBX_SIGN_IN_REQUIRED');
-    const host = accountHost(dir);
-    if (!host.previous) throw Error('SBX_SIGN_IN_REQUIRED');
+    const host = installedAccountHost(dir);
     const session = open(host, model, dir);
     try {
       const models = await session.catalogue(AbortSignal.timeout(30_000));

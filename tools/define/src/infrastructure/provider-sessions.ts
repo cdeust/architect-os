@@ -35,9 +35,11 @@ export function providerSessions(
     billing,
     authorize,
     async preflight(accounts) {
-      // Let every probe release its account before the caller can close the host.
-      const readiness = await Promise.all(accounts.map((account) => authorize(account).catch(() => false)));
-      return !readiness.includes(false);
+      // Wait for every probe. A rejection or a missing account leaves no positive authorization.
+      const readiness = await Promise.all(
+        accounts.map((account) => authorize(account).catch(() => undefined)),
+      );
+      return readiness.every(Boolean);
     },
     async invoke(invocation, account) {
       const adapter = routes.get(account.route.provider);
