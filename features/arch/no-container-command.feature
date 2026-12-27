@@ -68,6 +68,8 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
       Given the closed list of the files that may hold docker or colima
         | bench/docker/native-codex.mjs                               | offline qualification of the pinned rootless client with the production adapter (§467) |
         | features/repository/decision-surface.feature                | checks that the decision surface includes the native client entry point |
+        | features/repository/scan-areas.feature                      | verifies that the scan reads the guest entry point and the pinned image policy |
+        | tools/watch/scans.json                                      | assigns the rootless backend directory to the isolation scan |
         | packages/sandbox/docker/app-server.py                       | runs the native client inside the isolated Linux guest |
         | packages/sandbox/docker/codex-guest.py                      | validates the guest role and its worktree protocol |
         | packages/sandbox/docker/delta.py                            | refuses invalid guest deltas and oversized worktrees |
