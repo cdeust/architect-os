@@ -55,3 +55,5 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Pour autoriser un lot, exiger un résultat positif à chaque position, y compris si le tableau est creux. Tester le refus explicite, l’exception et l’absence de réponse. Un contrôle de disponibilité ne doit ni recréer l’identité de l’hôte ni proposer une connexion.
 
 - Pour rejouer une mutation après modification d’un tableau Gherkin, vérifier les valeurs de l’exemple en plus du numéro de ligne. Deux lignes peuvent couvrir le même contrôle sans provoquer le même refus.
+
+- Pour un parcours GitHub, vérifier les PR d’Intent, de Spec et de Plan, le Build et sa revue indépendante, puis la PR de livraison en brouillon au commit validé. Les contrôles locaux et la PR du lanceur ne prouvent aucune de ces étapes. Vérifier la route hébergée sur `main` avant de créer la branche Step, car Build exige que sa base corresponde encore au lanceur.

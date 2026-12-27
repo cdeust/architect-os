@@ -650,3 +650,15 @@ The [next instrumented run](../docs/design/journal/473.md) captured `SIGKILL` du
 ### Review
 
 The [authorization review](../docs/design/journal/474.md) compares 252 simulated account batches with the published commit. It also checks that a missing host identity stops the catalogue, planning and review preflight before opening a grant. No operator credentials, live provider, paid fallback or delivery checkout were used.
+
+## Follow issue 307 through GitHub
+
+- [x] Verify the prior Intent, Spec, Plan and Build against their GitHub records and identify the last completed stage.
+- [x] Check the new Intent against the deployed parser and the proposed launcher before sending it.
+- [ ] Admit a protected OpenAI host with an eligible subscription, a verified preset and genuine native qualification on `main`.
+- [ ] Submit the fresh OpenAI Intent once and verify each approved GitHub merge through Spec and Plan.
+- [ ] Verify the independent Step review, the same-attempt Build and Gate, then the delivery App's draft PR at the passed commit.
+
+### Review
+
+The [GitHub record](../docs/design/journal/475.md) separates the earlier Claude attempt from the new OpenAI request. The hosted jobs still require Anthropic. No new stage has been dispatched.

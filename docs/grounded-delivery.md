@@ -2,6 +2,8 @@
 
 Use this route for an existing codebase. Codebase reads the files of the selected Git commit. Spec reads the canonical Intent and observations, produces a reviewed Define, then starts a fresh Plan session. The workstation carries the original digest into approval and Step admission. No hosted stage is dispatched.
 
+For a [GitHub run](../README.md#from-an-intent-to-a-spec-pull-request-on-github), verify that `main` admits the requested provider before opening the Intent. The [hosted jobs](../.github/workflows/loop-stage.yml) currently accept Claude only. An OpenAI sign-in on a workstation cannot enable those jobs. Keep the provider explicit and check the [delivery requirements](design/journal/475.md) before starting a Step.
+
 ## Choose a provider
 
 | Route  | Planning                                                                                                                            | Build and review                                                                      |
