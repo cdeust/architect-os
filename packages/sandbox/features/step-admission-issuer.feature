@@ -408,6 +408,10 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Given a launcher checkout whose specimens are committed
     Then admission reads the committed evidence, nothing for an absent one, and refuses an absent input
 
+  Scenario: A native build receipt includes every approved launcher byte
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    Then the issuer selects the private backend only for native roles and seals the native build assets
+
   Scenario: The receipt of the build specimen is private, new, and accepted by the replay of that specimen alone
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host issues the specimen admission receipt for "build-anchor"

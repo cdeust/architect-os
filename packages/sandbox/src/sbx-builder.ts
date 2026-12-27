@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome } from './builder.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
-import { applyDockerDelta, dockerDeltaSchema } from './docker-worktree.js';
+import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
 import { withResponsesHttp, type SbxNetwork } from './responses-http.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 import {
@@ -92,10 +92,11 @@ async function nativeTurn(
   role: Role,
   request: NativeRequest,
   policy: Pick<SbxPolicy, 'clientVersion' | 'clientSha256'>,
-  wireLimit: number,
+  budgetBytes: number,
   expectedUid = 65534,
 ) {
   const review = role === 'review';
+  const wireLimit = Math.min(64 * 1024 * 1024, budgetBytes);
   const child = vm.pipes([
     '/usr/bin/python3',
     '-I',
@@ -199,7 +200,7 @@ async function runNative(
             role,
             request,
             policy,
-            Math.min(64 * 1024 * 1024, budget.bytes),
+            budget.bytes,
           );
         } finally {
           vm.signal.removeEventListener('abort', revoke);
@@ -214,6 +215,7 @@ async function runNative(
   }
 }
 async function runDockerNative(
+  runContainer: typeof withDockerContainer,
   assets: DockerAssets,
   role: Role,
   request: NativeRequest,
@@ -226,7 +228,7 @@ async function runDockerNative(
       name,
       result: guest,
       base,
-    } = await withDockerContainer(
+    } = await runContainer(
       request.worktree,
       role,
       assets,
@@ -242,7 +244,7 @@ async function runDockerNative(
             role,
             request,
             assets.policy,
-            Math.min(64 * 1024 * 1024, bytes),
+            bytes,
             container.uid,
           );
         } finally {
@@ -273,6 +275,7 @@ async function executeSbx(
   request: NativeRequest,
   vm: typeof withSbxVm,
   now: () => number,
+  runContainer: typeof withDockerContainer,
 ) {
   const review = role === 'review';
   if (review) {
@@ -315,7 +318,7 @@ async function executeSbx(
   } = await withResponsesHttp(proxy, budget.bytes, (port) =>
     docker === undefined
       ? runNative(review ? { ...settings, allowRegistry: false } : settings, role, request, proxy, vm, port)
-      : runDockerNative(docker, role, request, proxy, port, budget.bytes),
+      : runDockerNative(runContainer, docker, role, request, proxy, port, budget.bytes),
   );
   const accepted =
     !refused &&
@@ -323,38 +326,40 @@ async function executeSbx(
     guest.exitCode === 0 &&
     receipts.length > 0 &&
     receipts.every((r) => r.terminal === 'completed');
-  // Only the complete, unrefused native turn may change the real worktree. The container only wrote its private copy.
-  let dockerDelta;
-  if (docker && accepted && !review) {
-    if (!dockerBase || !guest?.delta) throw Error('DOCKER_DELTA_REQUIRED');
-    dockerDelta = applyDockerDelta(request.worktree, dockerBase, guest.delta);
-  }
   if (guest?.delta && (!docker || review)) throw Error('DOCKER_DELTA_UNEXPECTED');
   const inputTokens = receipts.reduce((n, r) => n + (r.inputTokens ?? 0), 0);
   const outputTokens = receipts.reduce((n, r) => n + (r.outputTokens ?? 0), 0);
-  const evidence = {
-    vm: name,
-    removed: true,
-    model,
-    clientVersion: admittedPolicy.clientVersion,
-    clientSha256: admittedPolicy.clientSha256,
-    ...(docker ? { backend: 'docker', ...(dockerDelta ? { dockerDelta } : {}) } : {}),
-    requests: receipts.length,
-    inputTokens,
-    outputTokens,
-    guest: guest && {
-      exitCode: guest.exitCode,
-      completed: guest.completed,
-      version: guest.version,
-      uid: guest.uid,
-      ...(review && { threadId: guest.threadId }),
-    },
-  };
-  const output = Buffer.from(JSON.stringify(evidence) + '\n');
   const report = guest?.report ?? '';
-  if (output.length > request.maxBytes || Buffer.byteLength(report) > request.maxBytes)
-    throw Error(review ? 'REVIEWER_OUTPUT_LIMIT' : 'BUILDER_OUTPUT_LIMIT');
-  request.onOutput(output);
+  function publish(dockerDelta?: DockerDeltaReceipt) {
+    const evidence = {
+      vm: name,
+      removed: true,
+      model,
+      clientVersion: admittedPolicy.clientVersion,
+      clientSha256: admittedPolicy.clientSha256,
+      ...(docker && { backend: 'docker' }),
+      ...(dockerDelta && { dockerDelta }),
+      requests: receipts.length,
+      inputTokens,
+      outputTokens,
+      guest: guest && {
+        exitCode: guest.exitCode,
+        completed: guest.completed,
+        version: guest.version,
+        uid: guest.uid,
+        ...(review && { threadId: guest.threadId }),
+      },
+    };
+    const output = Buffer.from(JSON.stringify(evidence) + '\n');
+    if (output.length > request.maxBytes || Buffer.byteLength(report) > request.maxBytes)
+      throw Error(review ? 'REVIEWER_OUTPUT_LIMIT' : 'BUILDER_OUTPUT_LIMIT');
+    request.onOutput(output);
+  }
+  // Only an accepted build can commit its private copy, together with the bounded receipt.
+  if (docker && accepted && !review) {
+    if (!dockerBase || !guest.delta) throw Error('DOCKER_DELTA_REQUIRED');
+    applyDockerDelta(request.worktree, dockerBase, guest.delta, publish);
+  } else publish();
   return {
     guest,
     provider: 'openai' as const,
@@ -382,6 +387,7 @@ export class SbxBuilder implements Builder {
     private readonly settings: SbxSettings,
     private readonly vm = withSbxVm,
     private readonly now: () => number = Date.now,
+    private readonly runContainer = withDockerContainer,
   ) {}
   async build(request: BuildRequest): Promise<BuildOutcome> {
     const { guest: _guest, ...outcome } = await executeSbx(
@@ -390,6 +396,7 @@ export class SbxBuilder implements Builder {
       request,
       this.vm,
       this.now,
+      this.runContainer,
     );
     return outcome;
   }
@@ -400,9 +407,17 @@ export class SbxReviewer {
     private readonly settings: SbxSettings,
     private readonly vm = withSbxVm,
     private readonly now: () => number = Date.now,
+    private readonly runContainer = withDockerContainer,
   ) {}
   async review(request: SbxReviewRequest): Promise<SbxReviewOutcome> {
-    const { guest, ...outcome } = await executeSbx(this.settings, 'review', request, this.vm, this.now);
+    const { guest, ...outcome } = await executeSbx(
+      this.settings,
+      'review',
+      request,
+      this.vm,
+      this.now,
+      this.runContainer,
+    );
     let structuredOutput: unknown;
     try {
       const parsed: unknown = JSON.parse(outcome.measure.report);
@@ -415,8 +430,8 @@ export class SbxReviewer {
       sessionId: guest?.threadId,
       measure: {
         ...outcome.measure,
-        completed:
-          outcome.measure.completed && structuredOutput !== undefined && guest?.threadId !== undefined,
+        // A completed review already passed reviewResultSchema, including its non-empty native thread.
+        completed: outcome.measure.completed && structuredOutput !== undefined,
         structuredOutput,
       },
     };

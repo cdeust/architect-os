@@ -862,9 +862,10 @@ const start = (s: Step, args: string): Promise<void> => {
     },
     repository: s.repository,
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
-    ...(s.fixtureReviewer === undefined
-      ? {}
-      : { reviewNative: s.fixtureReviewer, reviewNativeReady: s.fixtureReviewReady ?? (async () => true) }),
+    get reviewNative() {
+      return s.fixtureReviewer;
+    },
+    reviewNativeReady: s.fixtureReviewReady,
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
       const phase = tool === 'review.json' || tool === 'scout.json' ? s.phases[tool] : undefined;
@@ -1607,9 +1608,17 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const authority = stepAdmissionAuthority();
     mkdirSync(authority, { recursive: true, mode: 0o700 });
     const receipt = join(authority, 'fixture.json');
+    const state = join(home, 'runtime', 'state', 'sbx');
+    mkdirSync(state, { recursive: true, mode: 0o700 });
+    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
     const proc = {
       ...process,
-      env: { ...process.env, INIT_CWD: worktree, ARCHITECT_OS_STEP_EVIDENCE: receipt },
+      env: {
+        ...process.env,
+        INIT_CWD: worktree,
+        ARCHITECT_OS_STEP_EVIDENCE: receipt,
+        ARCHITECT_OS_RUNTIME_ROOT: join(home, 'runtime'),
+      },
       cwd: () => worktree,
       argv: [],
       stderr: new PassThrough(),
@@ -1624,11 +1633,20 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     });
     // The credential a hosted launcher gives: refused here, so a session that reads it stops before its proxy.
     const hosted = 'the credential of the launcher';
-    const builder: Parameters<typeof stepDependencies>[1] = async (build, snapshot, launcher, runtime) => {
+    const builder: Parameters<typeof stepDependencies>[1] = async (
+      build,
+      snapshot,
+      launcher,
+      runtime,
+      _store,
+      _run,
+      backend,
+    ) => {
       called++;
+      assert.equal(backend, undefined);
       assert.equal(build.brief, 'fixture task');
       assert.equal(launcher, PKG);
-      assert.equal(runtime, process.env.ARCHITECT_OS_RUNTIME_ROOT);
+      assert.equal(runtime, proc.env.ARCHITECT_OS_RUNTIME_ROOT);
       receiptSnapshot = snapshot;
       return {
         provider: 'openai',
@@ -1656,6 +1674,12 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
 
     const request = () => deps.session('never-launch.json' as ToolFile, [], '', 1, () => {});
     await assert.rejects(request, { message: 'STEP_ADMISSION_REQUIRED' });
+    await assert.rejects(async () => deps.reviewNativeReady!(input.config), {
+      message: 'STEP_ADMISSION_REQUIRED',
+    });
+    await assert.rejects(async () => deps.reviewNative!({ ...input, reviewSchema: '{}' }), {
+      message: 'STEP_ADMISSION_REQUIRED',
+    });
     deps.dispose!();
     const step = parseStepFile({ build: { model: 'fixture', effort: 'low', limitSeconds: 1 }, reviews: [] });
     const subject = {
@@ -1667,6 +1691,34 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
+    // Both native roles must agree with the host's private choice before it freezes a launcher.
+    const nativeStep = parseStepFile({
+      build: { ...input.config, model: 'gpt-6.2-astra' },
+      reviews: [{ ...input.config, name: 'acceptance' }],
+    });
+    const nativeSubject = {
+      ...subject,
+      step: nativeStep,
+      inputs: { ...subject.inputs, 'step.json': JSON.stringify(nativeStep) },
+      launcher: launcherFiles(deps.readLauncher, nativeStep),
+    };
+    const native = admittedFixture(nativeSubject);
+    const write = () => {
+      native.approved_sha256 = createHash('sha256').update(JSON.stringify(native.payload)).digest('hex');
+      writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
+    };
+    const nativeHost = stepDependencies(proc);
+    try {
+      native.payload.specimens[0]!.native_backend = 'docker';
+      write();
+      assert.throws(() => nativeHost.admit(nativeSubject), { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' });
+      assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+      native.payload.specimens[1]!.native_backend = 'docker';
+      write();
+      assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256);
+    } finally {
+      nativeHost.dispose!();
+    }
     // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
     // materialized and no target is installed. Same private reader and subject as the control below.
     const retiredPayload = { ...witness.payload, publication: { version: 1 } };
@@ -1823,7 +1875,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
 Then('the Step admits native review fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native-review');
   const s = step(this);
-  const model = kind === 'same model' ? 'gpt-6.2-astra' : 'gpt-6.2-sol';
+  const model: 'gpt-6.2-astra' | 'gpt-6.2-sol' = kind === 'same model' ? 'gpt-6.2-astra' : 'gpt-6.2-sol';
   const reviewer = {
     name: kind === 'same provider correctness' ? 'correctness' : 'acceptance',
     provider: 'openai',
@@ -1834,7 +1886,10 @@ Then('the Step admits native review fixture {string}', async function (kind: str
   writeFileSync(
     join(s.folder, 'step.json'),
     JSON.stringify({
-      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 },
+      build:
+        kind === 'native reviewer only'
+          ? { model: 'claude-sonnet-5-5', effort: 'high', limitSeconds: 90 }
+          : { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 },
       reviews: [reviewer],
       checks: [{ name: 'patch', command: ['test', '-f', 'patch'], limitSeconds: 17 }],
     }),
@@ -1842,12 +1897,24 @@ Then('the Step admits native review fixture {string}', async function (kind: str
   writeFileSync(join(s.folder, 'brief.md'), 'work');
   let builds = 0,
     reviews = 0;
-  if (kind === 'account unavailable') s.fixtureReviewReady = async () => false;
+  if (kind !== 'missing readiness')
+    s.fixtureReviewReady = async () => {
+      if (kind === 'lost review port') s.fixtureReviewer = undefined;
+      return kind !== 'account unavailable';
+    };
+  const docker = kind === 'docker sessions' ? { backend: 'docker' as const } : {};
   const builder = subscriptionBuild();
   s.fixtureBuilder = {
     build: async (r) => {
       builds++;
-      return builder.build(r);
+      if (kind === 'native reviewer only')
+        return {
+          provider: 'anthropic',
+          exitCode: 0,
+          stopped: false,
+          measure: measureSession(fixture('session.jsonl')),
+        };
+      return { ...(await builder.build(r)), ...docker };
     },
   };
   if (kind !== 'missing port')
@@ -1861,8 +1928,20 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       const structuredOutput = measureSession(fixture('review-accept-proposal.jsonl')).structuredOutput;
       assert.ok(structuredOutput);
       request.onOutput(Buffer.from('native-review-fixture'));
+      const sessionId =
+        kind === 'thread prefix' ? '!thread' : kind === 'thread suffix' ? 'thread!' : 'thread-distinct';
+      const first = {
+        model: kind === 'wrong model' ? ('gpt-6.2-astra' as const) : model,
+        request: 1,
+        terminal: 'completed' as const,
+        inputTokens: 8,
+        outputTokens: 2,
+      };
+      const receipts = kind === 'empty receipts' ? [] : [first];
+      if (kind === 'bad sequence') receipts.push({ ...first, request: 3 });
       return {
-        provider: 'openai',
+        provider: (kind === 'wrong provider' ? 'anthropic' : 'openai') as 'openai',
+        ...docker,
         exitCode: 0,
         stopped: false,
         measure: {
@@ -1871,20 +1950,23 @@ Then('the Step admits native review fixture {string}', async function (kind: str
           structuredOutput: kind === 'invalid verdict' ? {} : structuredOutput,
         },
         client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
-        ...(kind !== 'missing thread' ? { sessionId: 'thread-distinct' } : {}),
-        receipts: [
-          {
-            model: kind === 'wrong model' ? 'gpt-6.2-astra' : model,
-            request: 1,
-            terminal: 'completed',
-            inputTokens: 8,
-            outputTokens: 2,
-          },
-        ],
+        ...(kind !== 'missing thread' ? { sessionId } : {}),
+        receipts:
+          kind === 'interrupted second'
+            ? [first, { ...first, request: 2, terminal: 'interrupted' }]
+            : receipts,
       };
     };
   await start(s, '<folder>');
-  if (['same model', 'same provider correctness', 'missing port', 'account unavailable'].includes(kind)) {
+  if (
+    [
+      'same model',
+      'same provider correctness',
+      'missing port',
+      'missing readiness',
+      'account unavailable',
+    ].includes(kind)
+  ) {
     assert.equal(s.code, 2, s.stderr);
     assert.equal(builds, 0);
     assert.equal(reviews, 0);
@@ -1900,14 +1982,42 @@ Then('the Step admits native review fixture {string}', async function (kind: str
     return;
   }
   assert.equal(builds, 1);
+  if (kind === 'lost review port') {
+    assert.equal(reviews, 0);
+    assert.equal(s.code, 2, s.stderr);
+    assert.match(s.stderr, /STEP_REVIEW_PROVIDER_UNAVAILABLE/);
+    assert.equal(s.published.size, 0);
+    return;
+  }
   assert.equal(reviews, 1);
-  if (kind === 'missing thread' || kind === 'wrong model') {
+  if (
+    [
+      'missing thread',
+      'wrong model',
+      'wrong provider',
+      'thread prefix',
+      'thread suffix',
+      'empty receipts',
+      'bad sequence',
+      'interrupted second',
+    ].includes(kind)
+  ) {
     assert.notEqual(s.code, 0);
     assert.match(s.stderr, /STEP_REVIEW_PROVIDER_EVIDENCE/);
     assert.equal(s.published.size, 0);
     return;
   }
   const record = stepRecordSchema().parse(JSON.parse(s.published.get('native-review')!['record.json']!));
+  if (kind === 'native reviewer only') {
+    assert.equal(record.sessions[0]!.provider, 'anthropic');
+    assert.ok(Object.hasOwn(record.launcher, 'sbx/codex-guest.py'));
+    assert.ok(Object.hasOwn(record.launcher, 'docker/app-server.py'));
+  }
+  if (kind === 'docker sessions')
+    assert.deepEqual(
+      record.sessions.map((s) => s.backend),
+      ['docker', 'docker'],
+    );
   assert.equal(record.sessions[1]!.provider, 'openai');
   assert.equal(record.sessions[1]!.sessionId, 'thread-distinct');
   assert.deepEqual(record.sessions[1]!.usage, { inputTokens: 8, outputTokens: 2 });

@@ -74,11 +74,24 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/docker/codex-guest.py                      | validates the guest role and its worktree protocol |
         | packages/sandbox/docker/delta.py                            | refuses invalid guest deltas and oversized worktrees |
         | packages/sandbox/docker/isolation.json                      | immutable image reference for the rootless backend |
+        | packages/sandbox/features/builder.feature                    | names the refusal for an unsolicited container delta on the VM path |
         | packages/sandbox/features/docker-contract.feature           | exercises the confined Linux backend and its refusal cases |
+        | packages/sandbox/features/docker-runtime.feature            | exercises guest inspection, relay and cleanup without starting a daemon |
+        | packages/sandbox/features/docker-worktree.feature           | exercises staging and verification of guest worktree changes |
+        | packages/sandbox/features/native-backends.feature           | tests the admitted backend and the native guest result protocol |
         | packages/sandbox/features/native-specimen-evidence.feature  | names the backend in prompt qualification examples |
+        | packages/sandbox/features/step-record.feature               | exercises recording a container builder with its frozen launch assets |
+        | packages/sandbox/features/step-tool.feature                 | checks that the Step tool keeps the chosen backend for every session |
+        | packages/sandbox/features/steps/builder.ts                  | asserts the exact rejection of an unexpected container delta |
         | packages/sandbox/features/steps/docker-contract.ts          | tests the closed launch arguments, process lifecycle and worktree changes |
+        | packages/sandbox/features/steps/docker-runtime.ts           | supplies the local daemon and process fixtures for the rootless backend |
+        | packages/sandbox/features/steps/docker-worktree.ts          | tests snapshot boundaries and rejected guest deltas |
+        | packages/sandbox/features/steps/native-backends.ts          | exercises the host with a simulated container and real local relay |
         | packages/sandbox/features/steps/native-specimen-evidence.ts | tests backend, client and prompt bindings of native replays |
         | packages/sandbox/features/steps/sbx-account.ts              | tests refusal of a selected backend different from the one admitted |
+        | packages/sandbox/features/steps/step-admission-issuer.ts    | checks the backend selected in the private runtime before issuance |
+        | packages/sandbox/features/steps/step-admission.ts           | verifies the backend field in specimen evidence |
+        | packages/sandbox/features/steps/step-record.ts              | checks container client evidence and the frozen host assets |
         | packages/sandbox/features/steps/step-tool.ts                | tests preservation of the launch assets and backend in a Step |
         | packages/sandbox/src/builder.ts                             | names the backend in the native build result type |
         | packages/sandbox/src/docker-contract.ts                     | defines the closed rootless launch contract including network denial |

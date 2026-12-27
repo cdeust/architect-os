@@ -1,4 +1,7 @@
 Feature: Native prompt specimen proof is bound to real subscription evidence
+  Scenario: The receipt seals the ordered native launcher and original host oracle
+    Then a native specimen binds every host and guest asset to the subscription client
+
   Scenario Outline: Native proof refuses a missing, altered or unsuccessful replay
     Then the native specimen evidence fixture "<case>" is judged by the original host oracle
     Examples:
@@ -6,6 +9,22 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | valid build          |
       | valid review         |
       | missing slot         |
+      | malformed evidence   |
+      | wrong specimen       |
+      | wrong ordinal        |
+      | wrong version        |
+      | nonzero exit         |
+      | stopped              |
+      | unfinished           |
+      | no receipts          |
+      | bad second receipt   |
+      | build session        |
+      | untracked changes    |
+      | review omits session |
+      | review runs command  |
+      | review bad report    |
+      | wrong prompt         |
+      | wrong tool           |
       | duplicate run        |
       | duplicate session    |
       | wrong model          |
@@ -29,23 +48,48 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
     Examples:
       | case             |
       | exact            |
+      | exact sbx        |
       | legacy           |
       | other model      |
       | other backend    |
+      | missing route    |
+      | other provider   |
       | replaced asset   |
+
+  Scenario: The host pins launchers to Git and atomically reserves a slot before service
+    Then native replay reads exact committed files and consumes each private reservation once
 
   Scenario Outline: The explicit native specimen replay never bypasses the host
     Then the native replay command fixture "<case>" keeps subscription evidence and refusal boundaries
     Examples:
-      | case              |
-      | build held        |
-      | review held       |
-      | missing account   |
-      | missing archive   |
-      | damaged archive   |
-      | wrong backend     |
-      | missing admission |
-      | interrupted slot  |
+      | case                  |
+      | build held            |
+      | review held           |
+      | sbx held              |
+      | no commands held      |
+      | review checks held    |
+      | bad arguments         |
+      | unknown               |
+      | scout                 |
+      | retired               |
+      | max effort            |
+      | setup failure         |
+      | bad final slot        |
+      | wrong build provider  |
+      | review wrong provider |
+      | wrong session backend |
+      | empty session         |
+      | review empty session  |
+      | unsafe source         |
+      | unsafe prefix         |
+      | unsafe suffix         |
+      | non error             |
+      | missing account       |
+      | missing archive       |
+      | damaged archive       |
+      | wrong backend         |
+      | missing admission     |
+      | interrupted slot      |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script

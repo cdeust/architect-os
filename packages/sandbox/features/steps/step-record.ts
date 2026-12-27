@@ -877,6 +877,38 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     case 'review role':
       session['role'] = 'review';
       break;
+    case 'native scout':
+      session['role'] = 'scout';
+      break;
+    case 'docker builder': {
+      session['backend'] = 'docker';
+      const assets = [
+        'docker/isolation.json',
+        'docker/app-server.py',
+        'docker/codex-guest.py',
+        'docker/install-kit.py',
+        'docker/delta.py',
+      ];
+      const launcher = record['launcher'] as Record<string, string>;
+      for (const asset of assets) launcher[asset] = DIGEST;
+      for (const asset of assets) {
+        delete launcher[asset];
+        const partial = stepRecordSchema().safeParse(record);
+        assert.deepEqual(
+          partial.error?.issues,
+          [
+            {
+              code: 'custom',
+              message: 'Docker backend requires frozen launcher assets',
+              path: ['launcher'],
+            },
+          ],
+          asset,
+        );
+        launcher[asset] = DIGEST;
+      }
+      break;
+    }
     case 'native review':
       session['role'] = 'review';
       session['sessionId'] = 'thread-distinct';
@@ -934,7 +966,12 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     default:
       assert.fail();
   }
-  assert.equal(stepRecordSchema().safeParse(record).success, result === 'accepted');
+  const parsed = stepRecordSchema().safeParse(record);
+  assert.equal(parsed.success, result === 'accepted');
+  if (kind === 'duplicate review id')
+    assert.deepEqual(parsed.error?.issues, [
+      { code: 'custom', message: 'duplicate native review session', path: ['sessions'] },
+    ]);
 });
 
 import { buildRecord, publicTokens, type RecordedSession } from '../../src/step-record.js';
@@ -981,6 +1018,9 @@ Then('building the Step record snapshots the response list and preserves missing
   // An OpenAI build keeps its tokens in `usage`: the measure of its stream gives none to record.
   assert.equal(Object.hasOwn(record.sessions[0]!, 'tokensByModel'), false);
   assert.equal(Object.hasOwn(record.sessions[0]!, 'cacheReadShare'), false);
+  assert.equal(Object.hasOwn(record.sessions[0]!, 'sessionId'), false);
+  const frozen = buildRecord({ ...parts, sessions: [{ ...builder, backend: 'docker' }] });
+  assert.equal(frozen.sessions[0]!.backend, 'docker');
   collected.pop();
   assert.deepEqual(record.sessions[0]!.responses, [receipt]);
   delete builder.responses;

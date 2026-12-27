@@ -50,6 +50,8 @@ function fixture(kind: string) {
       assert.equal(effort, 'high');
       if (kind === 'wrong native model') return { model: 'other', text: 'x', session_id: 'resp_ok' };
       if (kind === 'wrong native id') return { model, text: 'x', session_id: 'invented' };
+      if (kind === 'prefix on native id') return { model, text: 'x', session_id: '!resp_ok' };
+      if (kind === 'suffix on native id') return { model, text: 'x', session_id: 'resp_ok!' };
       if (kind === 'empty native reply') return { model, text: ' ', session_id: 'resp_ok' };
       return responsesText(
         {
@@ -145,6 +147,8 @@ Then(
       'upstream refused',
       'wrong native model',
       'wrong native id',
+      'prefix on native id',
+      'suffix on native id',
       'empty native reply',
     ].includes(kind)
       ? 1
@@ -158,10 +162,124 @@ Then(
     ].includes(kind);
     assert.equal(await f.dispatcher.authorize(account), authorized);
     assert.equal(await f.dispatcher.preflight!([f.claudeAccount, account]), authorized);
-    await assert.rejects(f.dispatcher.invoke(invocation, account));
+    const message =
+      {
+        'missing provider': 'SPEC_PROVIDER_UNSUPPORTED',
+        'wrong billing': 'SPEC_BILLING_MISMATCH',
+        'upstream refused': 'RESPONSES_STREAM',
+      }[kind] ?? (session ? 'SPEC_NATIVE_RECEIPT_REFUSED' : 'SPEC_ROUTE_REFUSED');
+    await assert.rejects(f.dispatcher.invoke(invocation, account), { message });
     assert.deepEqual(f.calls(), { session, upstream: kind === 'upstream refused' ? 1 : 0, claude: 0 });
   },
 );
+
+Then('the planning host rejects mismatched routes and billing before invoking an adapter', async () => {
+  const { account } = fixture('normal');
+  let probes = 0;
+  const routes = providerSessions('subscription', {
+    openai: {
+      billing: 'subscription',
+      authorize: async (target) => {
+        probes++;
+        if (target.account === 'offline') throw Error('unavailable');
+        return target.account !== 'refused';
+      },
+      invoke: async () => assert.fail('refused route reached an adapter'),
+    },
+  });
+  const wrongBilling: SpecAccount = { ...account, billing: 'api-key' };
+  assert.equal(await routes.authorize(wrongBilling), false);
+  assert.equal(await routes.preflight!([wrongBilling]), false);
+  await assert.rejects(routes.invoke(requested(wrongBilling), wrongBilling), {
+    message: 'SPEC_BILLING_MISMATCH',
+  });
+  const invocation = requested(account);
+  const route = invocation.model_route;
+  for (const change of [
+    { model: 'other' },
+    { model_route: { ...route, model: 'other' } },
+    { model_route: { ...route, provider: 'anthropic' as const } },
+  ])
+    await assert.rejects(routes.invoke({ ...invocation, ...change }, account), {
+      message: 'SPEC_ROUTE_REFUSED',
+    });
+  assert.equal(probes, 0);
+  await assert.rejects(routes.invoke(invocation, { ...account, account: 'refused' }), {
+    message: 'SPEC_ROUTE_REFUSED',
+  });
+  assert.equal(probes, 1);
+  assert.equal(await routes.preflight!([account, { ...account, account: 'offline' }]), false);
+  assert.equal(probes, 3);
+});
+
+Then('planning waits for every account probe before refusing the batch', async () => {
+  const { account } = fixture('normal');
+  const events: string[] = [];
+  const routes = providerSessions('subscription', {
+    openai: {
+      billing: 'subscription',
+      authorize: async (target) => {
+        events.push(target.account);
+        if (target.account === 'offline') throw Error('unavailable');
+        await new Promise<void>((done) => setImmediate(done));
+        events.push('closed');
+        return true;
+      },
+      invoke: async () => assert.fail('preflight started a model turn'),
+    },
+  });
+  assert.equal(await routes.preflight!([{ ...account, account: 'offline' }, account]), false);
+  assert.deepEqual(events, ['offline', account.account, 'closed']);
+});
+
+Then('the OpenAI adapter checks the account and invocation independently of the dispatcher', async () => {
+  const { account } = fixture('normal');
+  let probes = 0,
+    calls = 0;
+  let onReady = () => {};
+  const adapter = openaiSessions({
+    account: account.account,
+    ready: async () => {
+      probes++;
+      onReady();
+      return true;
+    },
+    answer: async () => {
+      calls++;
+      return { model: account.route.model, text: 'answer', session_id: 'resp_ok' };
+    },
+  })(900);
+  const route = account.route;
+  const invocation = requested(account);
+  const refused = { message: 'SPEC_ROUTE_REFUSED' };
+  const ineligible: SpecAccount[] = [
+    { ...account, route: { ...route, provider: 'google' } },
+    { ...account, route: { ...route, model: 'bad name' } },
+    { ...account, account: 'another' },
+    { ...account, billing: 'api-key' },
+  ];
+  for (const candidate of ineligible) {
+    assert.equal(await adapter.authorize(candidate), false);
+    await assert.rejects(adapter.invoke(invocation, candidate), refused);
+  }
+  assert.equal(probes, 0);
+  for (const change of [
+    { model: 'other' },
+    { model_route: { ...route, model: 'other' } },
+    { model_route: { ...route, provider: 'anthropic' as const } },
+  ])
+    await assert.rejects(adapter.invoke({ ...invocation, ...change }, account), refused);
+  // The host may have awaited an account check. Re-evaluate the live selection before handing over the prompt.
+  for (const field of ['provider', 'billing']) {
+    const candidate = structuredClone(account);
+    onReady = () => {
+      if (field === 'provider') candidate.route.provider = 'anthropic';
+      else candidate.billing = 'api-key';
+    };
+    await assert.rejects(adapter.invoke(invocation, candidate), refused);
+  }
+  assert.equal(calls, 0);
+});
 
 Then('a host with different billing is refused before the dispatcher starts', () => {
   const claude = recordedAnswers([], 'api-key');
@@ -182,6 +300,18 @@ Then('the OpenAI planning cost distinguishes unpriced observed tokens from absen
   assert.equal(cost.answers, 2);
   assert.deepEqual(cost.unpriced, { 'gpt-6.2-sol': 1 });
   assert.equal(cost.unreadable, 1);
+});
+
+Then('the OpenAI planning cost accepts zero tokens but refuses invalid counts on either side', () => {
+  const price = loadPricing();
+  const turn = { provider: 'openai', model: 'gpt-6.2-sol', input_tokens: 1, output_tokens: 1 };
+  for (const field of ['input_tokens', 'output_tokens']) {
+    const cost = (value: unknown) => planningCost([JSON.stringify({ ...turn, [field]: value })], price);
+    assert.equal(cost(0).unreadable, 0);
+    assert.deepEqual(cost(0).unpriced, { 'gpt-6.2-sol': 1 });
+    for (const value of [-1, 0.5, '1', null, undefined, Number.MAX_SAFE_INTEGER + 1])
+      assert.deepEqual(cost(value), { low: 0, high: 0, answers: 1, unpriced: {}, unreadable: 1 });
+  }
 });
 
 Then(

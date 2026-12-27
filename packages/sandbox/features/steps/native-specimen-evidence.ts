@@ -2,11 +2,16 @@ import { provenSpecimens } from '../../src/specimen-provenance.js';
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import { parseTool } from '../../src/tool.js';
+import { parseStepFile } from '../../src/step-file.js';
+import { preflightStepPolicy, productionAdmissionHost } from '../../src/step-admission-issuer.js';
+import { heldSpecimens } from './specimen-fixture.js';
 import { sha256 } from '../../src/step-record.js';
-import { specimenSources, specimensFileSchema } from '../../src/specimen-tool.js';
+import { bindingOf, specimenCase, specimenSources, specimensFileSchema } from '../../src/specimen-tool.js';
 import {
   nativeSpecimenBinding,
   nativeSpecimenFile,
+  nextNativeSpecimenAttempt,
+  parseNativeSpecimenEvidence,
   verifyNativeSpecimen,
   type NativeSpecimenEvidence,
 } from '../../src/native-specimen-evidence.js';
@@ -15,9 +20,7 @@ Then(
   'the native specimen evidence fixture {string} is judged by the original host oracle',
   (kind: string) => {
     const source = specimenSources();
-    const review = ['valid review', 'duplicate session', 'wrong review verdict', 'review writes'].includes(
-      kind,
-    );
+    const review = kind.includes('review') || kind === 'duplicate session';
     const specimen = specimensFileSchema()
       .parse(JSON.parse(source.readSpecimens()))
       .specimens.find((s) => s.id === (review ? 'review-anchor' : 'build-anchor'))!;
@@ -32,8 +35,9 @@ Then(
       role: review ? 'review:acceptance' : 'build',
       provider: kind === 'other provider' ? 'anthropic' : 'openai',
       model,
-      tool: specimen.tool,
-      prompt_sha256: sha256(source.readLauncher(tool.launcherPromptFile)),
+      tool: kind === 'wrong tool' ? 'review.json' : specimen.tool,
+      prompt_sha256:
+        kind === 'wrong prompt' ? '0'.repeat(64) : sha256(source.readLauncher(tool.launcherPromptFile)),
       ...(kind === 'dimension absent' ? { rubric_sha256: '0'.repeat(64) } : {}),
     };
     const report = JSON.stringify({
@@ -59,7 +63,9 @@ Then(
       not_checked: [],
     });
     const files = new Map<string, string>();
+    const slots = new Set<string>();
     for (let i = 1; i <= specimen.threshold.replays; i++) {
+      slots.add(`native-${specimen.id}-${model}-docker-${bound.binding_sha256}-${i}.json`);
       const row: NativeSpecimenEvidence = {
         version: 1,
         provider: 'openai',
@@ -85,6 +91,21 @@ Then(
       };
       if (i === 2) {
         if (kind === 'missing slot') continue;
+        if (kind === 'wrong specimen') row.specimen = 'other';
+        if (kind === 'wrong ordinal') row.attempt = 1;
+        if (kind === 'wrong version') row.client = { ...row.client, version: 'unknown' };
+        if (kind === 'nonzero exit') row.exitCode = 1;
+        if (kind === 'stopped') row.stopped = true;
+        if (kind === 'unfinished') row.completed = false;
+        if (kind === 'no receipts') row.receipts = [];
+        if (kind === 'bad second receipt')
+          row.receipts.push({ ...row.receipts[0]!, request: 2, terminal: 'failed' });
+        if (kind === 'valid build') row.receipts.push({ ...row.receipts[0]!, request: 2 });
+        if (kind === 'build session') row.sessionId = 'unexpected';
+        if (kind === 'untracked changes') row.changed = null;
+        if (kind === 'review omits session') delete row.sessionId;
+        if (kind === 'review runs command') row.commands.C1 = { exitCode: 0, stopped: false };
+        if (kind === 'review bad report') row.report = '{';
         if (kind === 'duplicate run') row.run = 'r000001';
         if (kind === 'duplicate session') row.sessionId = 'fixture-1';
         if (kind === 'wrong model') row.model = 'gpt-6.2-sol';
@@ -99,29 +120,197 @@ Then(
         if (kind === 'additional change') row.changed!.push('other.ts');
         if (kind === 'review writes') row.changed = [];
         if (kind === 'unsafe credential') row.report = ['sk', 'ant', 'api03', 'A'.repeat(20)].join('-');
+        if (kind === 'valid review') {
+          for (const terminal of ['failed', 'incomplete'] as const) {
+            const attempt = { ...row, receipts: [{ ...row.receipts[0]!, terminal }] };
+            assert.deepEqual(parseNativeSpecimenEvidence(attempt), attempt);
+          }
+          for (const key of ['binding_sha256', 'run', 'sessionId'] as const) {
+            for (const value of ['!' + row[key], row[key] + '!'])
+              assert.throws(() => parseNativeSpecimenEvidence({ ...row, [key]: value }), {
+                name: 'ZodError',
+              });
+          }
+        }
       }
       files.set(
         nativeSpecimenFile(specimen.id, model, 'docker', bound.binding_sha256, i),
-        JSON.stringify(row),
+        kind === 'malformed evidence' && i === 2 ? '{' : JSON.stringify(row),
       );
     }
     const fixture = {
       ...source,
-      readEvidence: (file: string) => files.get(file) ?? source.readEvidence(file),
+      readEvidence: (file: string) =>
+        file.startsWith('native-') ? files.get(file) : source.readEvidence(file),
     };
+    const next = () =>
+      nextNativeSpecimenAttempt(
+        specimen,
+        inputs,
+        {
+          ...fixture,
+          readEvidence(file) {
+            assert.ok(slots.has(file), 'only inspect the fixed slots of this binding');
+            return fixture.readEvidence(file);
+          },
+        },
+        route,
+        'docker',
+      );
+    const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
     if (kind.startsWith('valid')) {
       const proof = verifyNativeSpecimen(specimen, inputs, fixture, route, 'docker');
-      assert.deepEqual(proof.model, { provider: 'openai', model });
-      assert.equal(proof.results.length, 1);
-      assert.deepEqual(proof.results[0]!.expected, proof.results[0]!.observed);
+      const kase = specimenCase(specimen, inputs);
+      assert.deepEqual(proof, {
+        role: route.role,
+        model: { provider: 'openai', model },
+        native_backend: 'docker',
+        prompt_sha256: route.prompt_sha256,
+        oracle_sha256: sha256(
+          JSON.stringify({
+            binding: bound.binding_sha256,
+            evidence: [...files.values()].map((text) => sha256(text)),
+          }),
+        ),
+        cases_sha256: sha256(JSON.stringify([kase])),
+        results: [{ ...kase, observed: kase.expected }],
+      });
       const admitted = provenSpecimens(fixture, [route], 'docker');
-      assert.equal(admitted[0]?.native_backend, 'docker');
-      assert.deepEqual(admitted[0]?.results, proof.results);
-      assert.throws(() => provenSpecimens(fixture, [route]), { message: 'ADMIT_SPECIMENS_NOT_HELD' });
-      assert.throws(() => provenSpecimens(fixture, [route], 'sbx'), { message: 'ADMIT_SPECIMENS_NOT_HELD' });
-    } else assert.throws(() => verifyNativeSpecimen(specimen, inputs, fixture, route, 'docker'));
+      assert.deepEqual(admitted, [
+        { ...proof, oracle_sha256: sha256(JSON.stringify([proof.oracle_sha256])) },
+      ]);
+      assert.throws(next, { message: 'NATIVE_SPECIMEN_ALREADY_HELD' });
+      assert.throws(() => provenSpecimens(fixture, [route]), refused);
+      assert.throws(() => provenSpecimens(fixture, [route], 'sbx'), refused);
+      assert.throws(() => provenSpecimens(fixture, [{ ...route, tool: 'absent.json' }], 'docker'), refused);
+      const manifest = JSON.parse(source.readSpecimens());
+      manifest.specimens.push({ ...specimen, id: 'retired-case', retired: 'journal §223: old case' });
+      const withRetired = { ...fixture, readSpecimens: () => JSON.stringify(manifest) };
+      assert.deepEqual(provenSpecimens(withRetired, [route], 'docker'), admitted);
+      if (!review) {
+        const legacy = heldSpecimens().sources;
+        const host = {
+          ...productionAdmissionHost(),
+          specimensCommitted: () => true,
+          specimens: () => ({
+            ...legacy,
+            readEvidence: (file: string) => files.get(file) ?? legacy.readEvidence(file),
+          }),
+          nativeBackend: () => 'docker' as const,
+        };
+        const step = parseStepFile({
+          build: { provider: 'openai', model, effort: 'high', limitSeconds: 90 },
+          reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 90 }],
+        });
+        preflightStepPolicy(step, host);
+        assert.throws(() => preflightStepPolicy(step, { ...host, nativeBackend: undefined }), refused);
+        // A host without native support still distinguishes unreadable evidence from a missing proof.
+        assert.throws(
+          () =>
+            preflightStepPolicy(step, {
+              ...host,
+              nativeBackend: undefined,
+              specimens: () => ({ ...legacy, readSpecimens: () => '{' }),
+            }),
+          { message: 'ADMIT_SPECIMENS_REFUSED' },
+        );
+        assert.throws(
+          () =>
+            preflightStepPolicy(step, {
+              ...host,
+              nativeBackend: () => {
+                throw Error('private backend unreadable');
+              },
+              specimens: () => ({
+                ...legacy,
+                readSpecimens: () => assert.fail('read after backend refusal'),
+              }),
+            }),
+          refused,
+        );
+      }
+    } else {
+      assert.throws(() => verifyNativeSpecimen(specimen, inputs, fixture, route, 'docker'), refused);
+      if (kind === 'missing slot') assert.throws(next, { message: 'NATIVE_SPECIMEN_SLOT_GAP' });
+      if (kind === 'dimension absent')
+        assert.throws(() => provenSpecimens(fixture, [route], 'docker'), refused);
+    }
   },
 );
+
+Then('a native specimen binds every host and guest asset to the subscription client', () => {
+  const source = specimenSources();
+  const manifest = specimensFileSchema().parse(JSON.parse(source.readSpecimens()));
+  const specimen = manifest.specimens.find((s) => s.id === 'build-anchor')!;
+  const inputs = { brief: source.readInput(specimen.brief), patch: undefined };
+  const model = 'gpt-6.2-astra';
+  const unavailable = { message: 'NATIVE_SPECIMEN_UNAVAILABLE' };
+  const scout = manifest.specimens.find((s) => s.id === 'scout-anchor')!;
+  assert.throws(
+    () => nativeSpecimenBinding(scout, inputs, source.readLauncher, model, 'docker'),
+    unavailable,
+  );
+  assert.throws(
+    () =>
+      nativeSpecimenBinding(
+        { ...specimen, retired: 'journal §223: old case' },
+        inputs,
+        source.readLauncher,
+        model,
+        'sbx',
+      ),
+    unavailable,
+  );
+  assert.throws(() => nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, 'other' as 'sbx'), {
+    name: 'ZodError',
+  });
+  for (const backend of ['docker', 'sbx'] as const) {
+    const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, backend);
+    const files = [
+      'sbx/isolation.json',
+      ...(backend === 'docker'
+        ? [
+            'docker/isolation.json',
+            'docker/app-server.py',
+            'docker/codex-guest.py',
+            'docker/install-kit.py',
+            'docker/delta.py',
+            'src/docker-contract.ts',
+            'src/docker-runtime.ts',
+            'src/docker-worktree.ts',
+          ]
+        : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
+      'src/native-specimens.ts',
+      'src/native-specimen-evidence.ts',
+      'src/specimen-tool.ts',
+      'src/sbx-builder.ts',
+      'src/sbx-step.ts',
+      'src/sbx-account.ts',
+      'src/sbx-keychain.ts',
+      'src/responses-proxy.ts',
+      'src/responses-http.ts',
+      'src/review-verdict.ts',
+      'src/step-tool.ts',
+      'src/proved-decisions.ts',
+      'repository/rattle/tables/planning_route.tsv',
+    ];
+    const assets = files.map((file) => {
+      const text = source.readLauncher(file.replace(/^repository\//, '../../'));
+      assert.equal(bound.launcher[file], text, file);
+      return [file, sha256(text)];
+    });
+    const pin = JSON.stringify({
+      provider: 'openai',
+      billing: 'subscription',
+      backend,
+      client: bound.client,
+      assets,
+    });
+    const binding = bindingOf(specimen, inputs, bound.launcher, pin);
+    const expected = { provider: 'openai', backend, model, case: specimenCase(specimen, inputs), binding };
+    assert.equal(bound.binding_sha256, sha256(JSON.stringify(expected)));
+  }
+});
 
 import {
   digestFiles,
@@ -135,7 +324,11 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
     .parse(JSON.parse(source.readSpecimens()))
     .specimens.find((s) => s.id === 'build-anchor')!;
   const inputs = { brief: source.readInput(specimen.brief), patch: undefined };
-  const native: NativeSpecimenRoute = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'docker' };
+  const native: NativeSpecimenRoute = {
+    provider: 'openai',
+    model: 'gpt-6.2-astra',
+    backend: kind === 'exact sbx' ? 'sbx' : 'docker',
+  };
   const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, native.model, native.backend);
   const payload = {
     specimen: specimen.id,
@@ -155,8 +348,11 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
   };
   if (kind === 'other model') subject.native.model = 'gpt-6.2-sol';
   if (kind === 'other backend') subject.native.backend = 'sbx';
+  if (kind === 'missing route') Reflect.deleteProperty(subject, 'native');
+  if (kind === 'other provider') Object.assign(subject.native, { provider: 'anthropic' });
   if (kind === 'replaced asset') subject.launcher['docker/app-server.py'] += '\n';
-  if (kind === 'exact') assert.equal(requireSpecimenAdmission(receipt, subject), receipt.approved_sha256);
+  if (kind === 'exact' || kind === 'exact sbx')
+    assert.equal(requireSpecimenAdmission(receipt, subject), receipt.approved_sha256);
   else
     assert.throws(() => requireSpecimenAdmission(receipt, subject), {
       message: 'SPECIMEN_ADMISSION_MISMATCH',
@@ -164,19 +360,67 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
 });
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  existsSync,
+  statSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+} from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { measureSession } from '../../src/measure.js';
 import { specimenDependencies, type SpecimenProcess } from '../../src/specimen-tool.js';
-import { runNativeSpecimens, type NativeSpecimenPorts } from '../../src/native-specimens.js';
+import {
+  nativeSpecimenPorts,
+  runNativeSpecimens,
+  type NativeSpecimenPorts,
+} from '../../src/native-specimens.js';
+import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { buildSbxStep } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
+Then('native replay reads exact committed files and consumes each private reservation once', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-replay-host-')));
+  const { launcher, reserve } = nativeSpecimenPorts();
+  try {
+    gitInFixture(root, ['init', '-q']);
+    mkdirSync(join(root, 'policy'));
+    const text = '{"enabled":true}\n';
+    writeFileSync(join(root, 'policy', 'tool.json'), text);
+    symlinkSync('policy/tool.json', join(root, 'alias'));
+    commitAllInFixture(root, 'host policy');
+    assert.equal(
+      launcher('policy/tool.json', () => text, root),
+      text,
+    );
+    const drift = { message: 'NATIVE_SPECIMEN_LAUNCHER_DRIFT' };
+    assert.throws(() => launcher('policy/tool.json', () => text.trim(), root), drift);
+    assert.throws(() => launcher('policy/unknown', () => text, root), drift);
+    assert.throws(() => launcher('policy', () => text, root), drift);
+    assert.throws(() => launcher('alias', () => 'policy/tool.json', root), drift);
+    mkdirSync(join(root, 'state'), { mode: 0o700 });
+    const slot = 'native-slot.json';
+    const path = join(root, 'state', 'sbx', 'native-specimen-reservations', slot);
+    const subject = { run: 'r000001', attempt: 1, subject: sha256(text) };
+    reserve(root, slot, subject);
+    assert.throws(() => reserve(root, slot, { ...subject, run: 'r000002' }), { code: 'EEXIST' });
+    assert.equal(readFileSync(path, 'utf8'), JSON.stringify(subject) + '\n');
+    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 Then(
   'the native replay command fixture {string} keeps subscription evidence and refusal boundaries',
   async (kind: string) => {
-    const review = kind === 'review held',
+    const review = kind.startsWith('review'),
+      backend = kind === 'sbx held' ? 'sbx' : 'docker',
       model: 'gpt-6.2-sol' | 'gpt-6.2-astra' = review ? 'gpt-6.2-sol' : 'gpt-6.2-astra',
       id = review ? 'review-anchor' : 'build-anchor';
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'native-specimen-replay-'))),
@@ -184,17 +428,38 @@ Then(
       records = new Map<string, string>(),
       reservations = new Set<string>();
     const archive = 'offline client fixture';
-    const pin = JSON.parse(original.readLauncher('docker/isolation.json'));
+    const policy = backend + '/isolation.json';
+    const pin = JSON.parse(original.readLauncher(policy));
     pin.archiveSha512 = createHash('sha512').update(archive).digest('base64');
+    const manifestData = JSON.parse(original.readSpecimens());
+    const selected = manifestData.specimens.find((s: { id: string }) => s.id === id);
+    if (kind === 'max effort') selected.effort = 'max';
+    if (kind === 'retired') selected.retired = 'journal §223: old case';
+    if (kind === 'no commands held') delete selected.expected.commands;
+    if (kind === 'review checks held')
+      selected.checks = [{ name: 'lint', command: ['node', 'lint.mjs'], limitSeconds: 30 }];
+    const errors: Record<string, unknown> = {
+      'unsafe prefix': Error('fixture-access SBX_REFUSED'),
+      'unsafe suffix': Error('SBX_REFUSED fixture-access'),
+      'non error': { message: 'SBX_REFUSED' },
+    };
+    let reads = 0;
     const source = {
       ...original,
-      readLauncher: (file: string) =>
-        file === 'docker/isolation.json' ? JSON.stringify(pin) : original.readLauncher(file),
+      readSpecimens: () => JSON.stringify(manifestData),
+      readInput: (file: string) => {
+        reads++;
+        return original.readInput(file);
+      },
+      readLauncher: (file: string) => (file === policy ? JSON.stringify(pin) : original.readLauncher(file)),
     };
+    const roots: string[] = [],
+      frozen: string[] = [];
     let invocations = 0,
       ready = 0,
       admissions = 0,
       workspaces = 0,
+      disposed = 0,
       runs = 0;
     const stream = new PassThrough();
     let stdout = '';
@@ -205,7 +470,7 @@ Then(
     const proc: SpecimenProcess = {
       ...process,
       env: { ARCHITECT_OS_RUNTIME_ROOT: base },
-      argv: ['node', 'native-specimens', 'replay', id, model, 'docker'],
+      argv: ['node', 'native-specimens', 'replay', id, model, backend],
       execPath: process.execPath,
       cwd: () => base,
       stdin: new PassThrough(),
@@ -215,10 +480,16 @@ Then(
     const manifest = specimensFileSchema().parse(JSON.parse(source.readSpecimens()));
     const spec = manifest.specimens.find((s) => s.id === id)!;
     const inputs = {
-      brief: source.readInput(spec.brief),
-      patch: spec.patch ? source.readInput(spec.patch) : undefined,
+      brief: original.readInput(spec.brief),
+      patch: spec.patch ? original.readInput(spec.patch) : undefined,
     };
-    const bound = nativeSpecimenBinding(spec, inputs, source.readLauncher, model, 'docker');
+    const bound = nativeSpecimenBinding(
+      { ...spec, retired: undefined },
+      inputs,
+      source.readLauncher,
+      model,
+      backend,
+    );
     const verdict = {
       verdict: 'request_changes',
       findings: [
@@ -243,23 +514,26 @@ Then(
     };
     const result = () => ({
       provider: 'openai' as const,
-      backend: 'docker' as const,
+      ...(backend === 'sbx' || kind === 'wrong session backend' ? {} : { backend: 'docker' as const }),
       exitCode: kind === 'interrupted slot' ? 1 : 0,
       stopped: kind === 'interrupted slot',
       client: bound.client,
-      receipts: [
-        {
-          model,
-          request: 1,
-          terminal: kind === 'interrupted slot' ? ('interrupted' as const) : ('completed' as const),
-          inputTokens: 2,
-          outputTokens: 3,
-        },
-      ],
+      receipts:
+        kind === 'empty session'
+          ? []
+          : [
+              {
+                model,
+                request: 1,
+                terminal: kind === 'interrupted slot' ? ('interrupted' as const) : ('completed' as const),
+                inputTokens: 2,
+                outputTokens: 3,
+              },
+            ],
       measure: {
         ...measureSession(''),
         completed: kind !== 'interrupted slot',
-        report: review ? JSON.stringify(verdict) : '',
+        report: review ? JSON.stringify(verdict) : 'not for publication',
         structuredOutput: review ? verdict : undefined,
         durationSeconds: 1,
       },
@@ -276,25 +550,32 @@ Then(
         run: () => 'r' + String(++runs).padStart(6, '0'),
         hostPaths: () => ({ root: base, home: '/fixture-home' }),
         workspace: {
-          open: () => {
+          open: (name, commit, patch) => {
+            assert.deepEqual([name, commit, patch], [id, spec.base, inputs.patch]);
             const root = mkdtempSync(join(base, 'work-'));
+            roots.push(root);
+            if (kind === 'sbx held') mkdirSync(join(root, 'steps'), { mode: 0o700 });
+            if (kind === 'setup failure') rmSync(root, { recursive: true });
             workspaces++;
             return {
               root,
               commit: spec.base,
               changes: () => (review ? [] : ['packages/sandbox/src/clamp.ts']),
-              dispose: () => rmSync(root, { recursive: true, force: true }),
+              dispose: () => {
+                disposed++;
+                rmSync(root, { recursive: true, force: true });
+              },
             };
           },
         },
-        check: () => async () => ({ exitCode: 0, stopped: false, output: '', cut: false }),
+        check: () => async (command) => {
+          if (review) assert.deepEqual(command, ['node', 'lint.mjs']);
+          return { exitCode: 0, stopped: false, output: 'fixture-lint-result', cut: false };
+        },
         admitSpecimen: (subject) => {
           admissions++;
-          assert.deepEqual(subject.native, { provider: 'openai', model, backend: 'docker' });
-          assert.equal(
-            sha256(subject.launcher['docker/app-server.py']!),
-            sha256(bound.launcher['docker/app-server.py']!),
-          );
+          assert.deepEqual(subject.native, { provider: 'openai', model, backend });
+          assert.deepEqual(subject.launcher, bound.launcher);
           if (kind === 'missing admission') throw Error('SPECIMEN_ADMISSION_REQUIRED');
           return 'a'.repeat(64);
         },
@@ -308,26 +589,48 @@ Then(
       }),
       committed: () => source,
       launcher: (file, read) => read(file),
-      backend: () => (kind === 'wrong backend' ? 'sbx' : 'docker'),
-      ready: async () => {
+      backend: () => {
+        if (kind in errors) throw errors[kind];
+        return kind === 'wrong backend' ? 'sbx' : backend;
+      },
+      ready: async (_config, dir) => {
         ready++;
+        frozen.push(dir);
+        for (const name of ['steps', 'reflection']) {
+          const entry = statSync(join(roots.at(-1)!, name));
+          assert.ok(entry.isDirectory());
+          if (process.platform !== 'win32') assert.equal(entry.mode & 0o777, 0o700);
+        }
         return kind !== 'missing account';
       },
-      reserve: (_runtime, file) => {
+      reserve: (runtime, file, subject) => {
+        assert.equal(runtime, base);
+        assert.equal(file, nativeSpecimenFile(id, model, backend, bound.binding_sha256, runs));
+        assert.deepEqual(subject, {
+          run: 'r' + String(runs).padStart(6, '0'),
+          attempt: runs,
+          subject: bound.binding_sha256,
+        });
         assert.ok(!reservations.has(file));
         reservations.add(file);
       },
       build: async (request, _snapshot, _launcher, _runtime, _a, _b, expected) => {
         invocations++;
-        assert.equal(expected, 'docker');
+        assert.equal(expected, backend);
         assert.equal(request.config.provider, 'openai');
         assert.equal(request.config.model, model);
         assert.equal(reservations.size, invocations);
         if (kind !== 'interrupted slot') {
           const path = join(request.worktree, 'packages/sandbox/src/clamp.ts');
           mkdirSync(dirname(path), { recursive: true });
-          writeFileSync(path, 'export function clamp() {}');
+          const code =
+            kind === 'bad final slot' && invocations === spec.threshold.replays
+              ? 'wrong'
+              : 'export function clamp() {}';
+          const unsafe = kind === 'unsafe source' ? ['sk', 'ant', 'api03', 'A'.repeat(20)].join('-') : '';
+          writeFileSync(path, code + unsafe);
         }
+        if (kind === 'wrong build provider') return { ...result(), provider: 'anthropic' };
         return result();
       },
       review: async (request, _snapshot, _launcher, _runtime, _a, _b, expected) => {
@@ -335,7 +638,12 @@ Then(
         assert.equal(expected, 'docker');
         assert.equal(request.config.model, model);
         assert.ok(request.reviewSchema.includes('not_checked'));
-        return { ...result(), sessionId: 'fixture-session-' + invocations };
+        assert.equal(request.brief.includes('fixture-lint-result'), kind === 'review checks held');
+        if (kind === 'review wrong provider') return { ...result(), provider: 'anthropic' as 'openai' };
+        return {
+          ...result(),
+          sessionId: kind === 'review empty session' ? '' : 'fixture-session-' + invocations,
+        };
       },
     };
     try {
@@ -343,14 +651,64 @@ Then(
       mkdirSync(cache, { recursive: true });
       if (kind !== 'missing archive')
         writeFileSync(join(cache, pin.archive), kind === 'damaged archive' ? 'changed' : archive);
-      if (kind === 'build held' || kind === 'review held') {
-        for (let i = 0; i < 3; i++) assert.equal(await runNativeSpecimens(proc, ports), 0);
-        assert.equal(invocations, 3);
-        assert.equal(records.size, 3);
-        assert.equal(JSON.parse(stdout.trim().split('\n').at(-1)!).state, 'held');
+      const refusal = (reason: string) =>
+        assert.equal(stderr, 'architect-os native specimens: ' + reason + '\n');
+      if (kind === 'bad arguments') {
+        for (const args of [
+          ['show', id, model, backend],
+          ['replay', '', model, backend],
+          ['replay', id, model, backend, 'other'],
+          ['replay', id, 'bad', backend],
+        ]) {
+          stderr = '';
+          assert.equal(
+            await runNativeSpecimens({ ...proc, argv: ['node', 'native-specimens', ...args] }, ports),
+            2,
+          );
+          refusal('NATIVE_SPECIMEN_USAGE');
+        }
+        assert.equal(reads, 0);
+      } else if (['unknown', 'scout', 'retired', 'max effort'].includes(kind)) {
+        const name = kind === 'unknown' ? 'absent' : kind === 'scout' ? 'scout-anchor' : id;
+        const argv = ['node', 'native-specimens', 'replay', name, model, backend];
+        assert.equal(await runNativeSpecimens({ ...proc, argv }, ports), 2);
+        refusal('NATIVE_SPECIMEN_UNAVAILABLE');
+        assert.equal(reads, 0);
+      } else if (kind.endsWith(' held') || kind === 'bad final slot') {
+        const threshold = spec.threshold.replays;
+        for (let attempt = 1; attempt <= threshold; attempt++) {
+          const failed = kind === 'bad final slot' && attempt === threshold;
+          // A restrictive caller umask must not be what makes the reserved folders private.
+          const previous = process.umask(0o022);
+          let replay;
+          try {
+            replay = runNativeSpecimens(proc, ports);
+          } finally {
+            process.umask(previous);
+          }
+          assert.equal(await replay, failed ? 1 : 0, stderr);
+          const state = failed ? 'not-held' : attempt === threshold ? 'held' : 'recorded';
+          assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)!), {
+            specimen: id,
+            model,
+            backend,
+            attempt,
+            threshold,
+            state,
+            model_calls: 1,
+            costUsd: null,
+          });
+          const entry = JSON.parse([...records.values()].at(-1)!);
+          assert.equal(entry.report, review ? JSON.stringify(verdict) : '');
+          if (kind === 'no commands held') assert.deepEqual(entry.commands, {});
+        }
+        assert.equal(invocations, threshold);
+        assert.equal(admissions, review ? 0 : threshold);
+        assert.equal(records.size, threshold);
         assert.equal(await runNativeSpecimens(proc, ports), 2);
-        assert.equal(invocations, 3);
-      } else if (kind === 'interrupted slot') {
+        assert.equal(invocations, threshold);
+        if (kind !== 'bad final slot') refusal('NATIVE_SPECIMEN_ALREADY_HELD');
+      } else if (kind === 'interrupted slot' || kind === 'review empty session') {
         assert.equal(await runNativeSpecimens(proc, ports), 1);
         assert.equal(records.size, 1);
         assert.equal(invocations, 1);
@@ -358,13 +716,34 @@ Then(
         assert.equal(invocations, 1);
       } else {
         assert.equal(await runNativeSpecimens(proc, ports), 2);
-        assert.equal(invocations, 0);
-        assert.equal(reservations.size, 0);
+        const served = [
+          'wrong build provider',
+          'review wrong provider',
+          'empty session',
+          'wrong session backend',
+          'unsafe source',
+        ].includes(kind);
+        assert.equal(invocations, served ? 1 : 0);
+        assert.equal(reservations.size, invocations);
+        assert.equal(records.size, 0);
+        const expected: Record<string, string> = {
+          'wrong backend': 'NATIVE_SPECIMEN_BACKEND_MISMATCH',
+          'missing account': 'NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE',
+          'missing archive': 'SBX_ARCHIVE_REQUIRED',
+          'damaged archive': 'SBX_ARCHIVE_DIGEST',
+          'missing admission': 'SPECIMEN_ADMISSION_REQUIRED',
+          'wrong build provider': 'NATIVE_SPECIMEN_PROVIDER',
+          'review wrong provider': 'NATIVE_SPECIMEN_SESSION_NOT_SERVED',
+          'wrong session backend': 'NATIVE_SPECIMEN_SESSION_NOT_SERVED',
+          'empty session': 'NATIVE_SPECIMEN_SESSION_NOT_SERVED',
+          'unsafe source': 'NATIVE_SPECIMEN_EVIDENCE_REFUSED',
+        };
+        refusal(expected[kind] ?? 'NATIVE_SPECIMEN_REFUSED');
       }
+      for (const dir of [...roots, ...frozen]) assert.ok(!existsSync(dir), dir);
+      assert.equal(disposed, workspaces);
       if (kind === 'wrong backend') assert.equal(workspaces, 0);
       if (kind === 'missing admission') assert.equal(ready, 0);
-      if (kind === 'missing archive') assert.match(stderr, /SBX_ARCHIVE_REQUIRED/);
-      if (kind === 'damaged archive') assert.match(stderr, /SBX_ARCHIVE_DIGEST/);
       assert.ok(!stdout.includes('fixture-access') && !stderr.includes('fixture-access'));
     } finally {
       stream.destroy();

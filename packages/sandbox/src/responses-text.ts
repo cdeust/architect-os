@@ -30,14 +30,9 @@ export interface TextResponseSettings {
   readonly upstream?: typeof fetch;
 }
 
-/** A host-only, bounded, one-turn Responses call. No guest or model tool receives a credential. */
-export async function responsesText(
-  { model, instructions, budget, access, record, upstream }: TextResponseSettings,
-  prompt: string,
-  effort?: 'low' | 'medium' | 'high',
-) {
-  const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream);
-  const chunks: Buffer[] = [];
+/** The buffered stream must carry exactly one completed answer for the model in the usage receipt. */
+export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string>) {
+  if (receipt.terminal !== 'completed') throw Error('OPENAI_TEXT_REPLY');
   let answer: z.infer<typeof completed>['response'] | undefined;
   const parser = createParser({
     onEvent(event) {
@@ -55,6 +50,23 @@ export async function responsesText(
       answer = completed.parse(payload).response;
     },
   });
+  parser.feed(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!answer || answer.model !== receipt.model) throw Error('OPENAI_TEXT_REPLY');
+  const text = answer.output
+    .flatMap((item) => (item.type === 'message' ? item.content.map((part) => part.text) : []))
+    .join('');
+  if (!text.trim()) throw Error('OPENAI_TEXT_REPLY');
+  return { text, model: answer.model, session_id: answer.id, receipt };
+}
+
+/** A host-only, bounded, one-turn Responses call. No guest or model tool receives a credential. */
+export async function responsesText(
+  { model, instructions, budget, access, record, upstream }: TextResponseSettings,
+  prompt: string,
+  effort?: 'low' | 'medium' | 'high',
+) {
+  const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream);
+  const chunks: Buffer[] = [];
   try {
     const receipt = await proxy.relay(
       {
@@ -83,15 +95,8 @@ export async function responsesText(
         },
       },
     );
-    if (receipt.terminal !== 'completed') throw Error('OPENAI_TEXT_REPLY');
     // Interpret the bounded bytes only after the proxy has recorded the provider's usage, even on a refusal.
-    parser.feed(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-    if (!answer || answer.model !== model) throw Error('OPENAI_TEXT_REPLY');
-    const text = answer.output
-      .flatMap((item) => (item.type === 'message' ? item.content.map((part) => part.text) : []))
-      .join('');
-    if (!text.trim()) throw Error('OPENAI_TEXT_REPLY');
-    return { text, model: answer.model, session_id: answer.id, receipt };
+    return readTextReply(Buffer.concat(chunks), receipt);
   } finally {
     proxy.revoke();
   }

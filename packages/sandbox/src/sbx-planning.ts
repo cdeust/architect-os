@@ -33,6 +33,7 @@ function subscriptionTextSession(
   call: typeof responsesText = responsesText,
 ) {
   const account = 'openai-subscription';
+  const tool = purpose === 'planning' ? 'spec.json' : 'ci-review.json';
   let policy: z.infer<typeof policySchema> | undefined;
   let bound: { hostId: string; client_id: string; accountHash: string } | undefined;
   function registered(dir: string) {
@@ -87,12 +88,12 @@ function subscriptionTextSession(
       if (!policy.models.includes(model)) throw Error('SPEC_ROUTE_REFUSED');
       const host = registered(dir);
       const session = open(host, model, dir);
-      const journal = usageJournal(purpose === 'planning' ? 'spec.json' : 'ci-review.json', runtime);
       try {
+        const journal = usageJournal(tool, runtime);
         const instructions = readFileSync(
           join(
             dirname(findPackageJSON(import.meta.url)!),
-            purpose === 'planning' ? 'prompts/spec.md' : 'prompts/ci-openai.md',
+            tool === 'spec.json' ? 'prompts/spec.md' : 'prompts/ci-openai.md',
           ),
           'utf8',
         );

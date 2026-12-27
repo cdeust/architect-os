@@ -19,13 +19,25 @@ Feature: A planning dispatcher selects a host-admitted model provider
       | upstream refused       |
       | wrong native model     |
       | wrong native id        |
+      | prefix on native id    |
+      | suffix on native id    |
       | empty native reply     |
+
+  Scenario: Every adapter is constrained by the host, including a permissive adapter
+    Then the planning host rejects mismatched routes and billing before invoking an adapter
+
+  Scenario: A failed account does not release the host while another probe is pending
+    Then planning waits for every account probe before refusing the batch
+
+  Scenario: Only the verified OpenAI route can reach the subscription
+    Then the OpenAI adapter checks the account and invocation independently of the dispatcher
 
   Scenario: Provider dispatch refuses mixed billing until the host admits a per-provider billing policy
     Then a host with different billing is refused before the dispatcher starts
 
   Scenario: Native usage unknown on a refused OpenAI call is not priced as a free response
     Then the OpenAI planning cost distinguishes unpriced observed tokens from absent usage
+    And the OpenAI planning cost accepts zero tokens but refuses invalid counts on either side
 
   Scenario Outline: The Spec driver binds the complete cross-provider batch before any turn
     Then the Spec driver records a provider batch with "<case>" through the actual adapters

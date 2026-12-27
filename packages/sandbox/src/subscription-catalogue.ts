@@ -21,8 +21,9 @@ export async function catalogueCommand(
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
     const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
-    if (!existsSync(join(dir, 'host-id')) || !existsSync(join(dir, 'registration.json')))
-      throw Error('SBX_SIGN_IN_REQUIRED');
+    // accountHost can initialize a host. A catalogue lookup must never request that initialization.
+    // It reads the registration itself, including when a previously installed file has disappeared.
+    if (!existsSync(join(dir, 'host-id'))) throw Error('SBX_SIGN_IN_REQUIRED');
     const host = accountHost(dir);
     if (!host.previous) throw Error('SBX_SIGN_IN_REQUIRED');
     const session = open(host, model, dir);

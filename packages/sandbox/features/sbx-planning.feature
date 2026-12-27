@@ -9,12 +9,23 @@ Feature: Only the host's private OpenAI planning policy can select subscription 
     Examples:
       | case                    |
       | missing policy          |
+      | missing model list      |
       | wrong mode              |
+      | private review required |
       | invalid policy          |
       | duplicate model         |
       | missing registration    |
       | disallowed model        |
       | no usable grant         |
+
+  Scenario Outline: An approved session cannot move to another account
+    Then a native planning command refuses a changed "<identity>" before opening another grant
+
+    Examples:
+      | identity     |
+      | host         |
+      | client       |
+      | account      |
 
   Scenario Outline: The native subscription preflight observes the registered account without a network request
     Then the native subscription preflight accepts only the bound grant: "<case>"
@@ -28,6 +39,8 @@ Feature: Only the host's private OpenAI planning policy can select subscription 
       | malformed grant      |
       | keyring unavailable  |
       | missing registration |
+      | cancelled            |
+      | closed               |
 
   Scenario: Native PR review has a separate host policy and prompt
     Then the native review account requires its own policy and retains native evidence

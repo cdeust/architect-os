@@ -1,6 +1,12 @@
 // The ephemeral Docker alternative. All daemon operations are host-only; the container never sees the daemon socket.
 // A host Unix socket forwards to the one existing ResponsesProxy loopback port. No container network or DNS is enabled.
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import {
+  execFile,
+  spawn,
+  type ChildProcessWithoutNullStreams,
+  type ExecFileOptionsWithStringEncoding,
+  type SpawnOptionsWithoutStdio,
+} from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync,
@@ -27,33 +33,39 @@ import {
 } from './docker-contract.js';
 import { requireAdmittedRun } from './runtime-context.js';
 import { checkSbxWorktree } from './sbx-vm.js';
-import { removeDockerStage, stageDockerWorktree } from './docker-worktree.js';
+import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
 
-const reserved = ['.git', '.claude', '.codex', 'steps', 'reflection'] as const;
-const docker = () =>
-  ['/usr/bin/docker', '/usr/local/bin/docker'].find(existsSync) ?? fail('DOCKER_CLI_REQUIRED');
-const python = () =>
-  ['/usr/bin/python3', '/usr/local/bin/python3'].find(existsSync) ?? fail('DOCKER_PYTHON_REQUIRED');
+/** Trusted host primitives. Admission, command construction and both inspections stay in the runtime. */
+export interface DockerHost {
+  readonly platform: NodeJS.Platform;
+  readonly arch: NodeJS.Architecture;
+  readonly getuid?: () => number;
+  readonly exists: (file: string) => boolean;
+  readonly exec: (
+    file: string,
+    args: string[],
+    options: ExecFileOptionsWithStringEncoding,
+  ) => Promise<{ stdout: string }>;
+  readonly spawn: (
+    file: string,
+    args: string[],
+    options: SpawnOptionsWithoutStdio,
+  ) => ChildProcessWithoutNullStreams;
+  readonly removeStage: typeof removeDockerStage;
+}
+export function productionDockerHost(): DockerHost {
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    getuid: process.getuid,
+    exists: existsSync,
+    exec: promisify(execFile),
+    spawn,
+    removeStage: removeDockerStage,
+  };
+}
 const fail = (reason: string): never => {
   throw Error(reason);
-};
-const commandEnv = () => ({
-  PATH: '/usr/local/bin:/usr/bin:/bin',
-  DOCKER_HOST: `unix:///run/user/${process.getuid!()}/docker.sock`,
-});
-const checked = async (args: string[], signal: AbortSignal) => {
-  try {
-    const { stdout } = await promisify(execFile)(docker(), args, {
-      cwd: '/',
-      env: commandEnv(),
-      signal,
-      killSignal: 'SIGKILL',
-      maxBuffer: 1024 * 1024,
-    });
-    return stdout.trim();
-  } catch {
-    throw Error('DOCKER_COMMAND_FAILED');
-  }
 };
 const localOutside = (workspace: string, path: string) => {
   const real = realpathSync(path);
@@ -70,12 +82,9 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     const end = () => {
       client.destroy();
       upstream.destroy();
-      peers.delete(client);
-      peers.delete(upstream);
     };
-    peers.add(client);
-    peers.add(upstream);
     for (const sock of [client, upstream]) {
+      peers.add(sock);
       sock.setTimeout(60000, end);
       sock.on('error', end);
       sock.on('close', () => peers.delete(sock));
@@ -85,13 +94,12 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
   });
   server.maxConnections = 2;
   try {
-    server.listen(path);
-    await once(server, 'listening');
+    await once(server.listen(path), 'listening');
     chmodSync(path, 0o666);
     return await use();
   } finally {
     for (const peer of peers) peer.destroy();
-    await new Promise<void>((done) => server.close(() => done()));
+    await server[Symbol.asyncDispose]();
   }
 }
 export interface DockerAssets {
@@ -121,15 +129,16 @@ export async function withDockerContainer<T>(
   seconds: number,
   proxyPort: number,
   use: (container: DockerContainer) => Promise<T>,
+  host: DockerHost = productionDockerHost(),
 ) {
   requireAdmittedRun();
   checkSbxWorktree(workspace);
-  const hostUid = process.getuid?.();
+  const hostUid = host.getuid?.();
   if (hostUid === undefined || hostUid <= 0) throw Error('DOCKER_HOST_UID');
   const uid = 10001,
     gid = 10001;
   const { policy } = assets;
-  if (process.platform !== 'linux' || process.arch !== 'x64') throw Error('DOCKER_PLATFORM_UNSUPPORTED');
+  if (host.platform !== 'linux' || host.arch !== 'x64') throw Error('DOCKER_PLATFORM_UNSUPPORTED');
   for (const asset of [
     assets.archive,
     assets.bootstrap,
@@ -139,6 +148,24 @@ export async function withDockerContainer<T>(
     process.env.ARCHITECT_OS_RUNTIME_ROOT!,
   ])
     localOutside(workspace, asset);
+  const docker =
+    ['/usr/bin/docker', '/usr/local/bin/docker'].find(host.exists) ?? fail('DOCKER_CLI_REQUIRED');
+  const env = {
+    PATH: '/usr/local/bin:/usr/bin:/bin',
+    DOCKER_HOST: `unix:///run/user/${hostUid}/docker.sock`,
+  };
+  const command = (file: string, args: string[], signal: AbortSignal) =>
+    host.exec(file, args, { cwd: '/', env, signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
+  const checked = async (args: string[], signal: AbortSignal) => {
+    try {
+      const { stdout } = await command(docker, args, signal);
+      return stdout.trim();
+    } catch {
+      throw Error('DOCKER_COMMAND_FAILED');
+    }
+  };
+  const stop = new AbortController(),
+    signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
   const kit = join(root, 'kit'),
     socket = join(root, 'responses.sock'),
@@ -146,8 +173,6 @@ export async function withDockerContainer<T>(
     staging = join(root, 'staging'),
     guestCopy = join(root, 'entry.py');
   const name = 'aos-docker-' + randomUUID();
-  const stop = new AbortController(),
-    signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
   let created: string | undefined,
     requested = false;
   let primary: unknown;
@@ -160,25 +185,26 @@ export async function withDockerContainer<T>(
     const rootless = dockerRootless(daemon, cgroup);
     if (!rootless) throw Error('DOCKER_ROOTLESS_REQUIRED');
     const image = JSON.parse(await checked(['image', 'inspect', policy.image], signal));
+    // Docker Hub may omit the registry, the official library namespace or both.
+    const node = policy.image.slice(policy.image.lastIndexOf('/') + 1);
     if (
       !Array.isArray(image) ||
       image.length !== 1 ||
-      typeof image[0].Id !== 'string' ||
+      typeof image[0]?.Id !== 'string' ||
       !Array.isArray(image[0].RepoDigests) ||
-      !image[0].RepoDigests.some(
-        (d: unknown) =>
-          typeof d === 'string' &&
-          d.replace(/^(?:docker\.io\/)?(?:library\/)?node@/, 'node@') ===
-            policy.image.replace(/^(?:docker\.io\/)?(?:library\/)?node@/, 'node@'),
+      ![policy.image, node, 'docker.io/' + node, 'library/' + node].some((ref) =>
+        image[0].RepoDigests.includes(ref),
       ) ||
       image[0].Architecture !== policy.architecture ||
       image[0].Os !== 'linux'
     )
       throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
-    await promisify(execFile)(
-      python(),
+    const python =
+      ['/usr/bin/python3', '/usr/local/bin/python3'].find(host.exists) ?? fail('DOCKER_PYTHON_REQUIRED');
+    await command(
+      python,
       ['-I', assets.install, assets.archive, kit, policy.archiveSha512, policy.clientSha256],
-      { cwd: '/', env: commandEnv(), signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 },
+      signal,
     );
     copyFileSync(assets.bootstrap, join(kit, 'guest.py'));
     copyFileSync(assets.delta, join(kit, 'delta.py'));
@@ -193,22 +219,20 @@ export async function withDockerContainer<T>(
       }
     }
     readableKit(kit);
-    mkdirSync(empty, { mode: 0o700 });
+    mkdirSync(empty, 0o700);
     chmodSync(empty, 0o555);
     const staged = stageDockerWorktree(workspace, staging, role === 'review');
     const dependencyPath = join(workspace, 'node_modules');
-    const dependencies =
-      existsSync(dependencyPath) &&
-      lstatSync(dependencyPath).isDirectory() &&
-      !lstatSync(dependencyPath).isSymbolicLink()
-        ? realpathSync(dependencyPath)
-        : undefined;
+    // lstat does not follow links. Decide from a single observation of this directory entry.
+    const dependencies = lstatSync(dependencyPath, { throwIfNoEntry: false })?.isDirectory()
+      ? realpathSync(dependencyPath)
+      : undefined;
     if (dependencies) {
-      mkdirSync(join(staging, 'node_modules'), { mode: 0o700 });
+      mkdirSync(join(staging, 'node_modules'), 0o700);
       chmodSync(join(staging, 'node_modules'), 0o555);
     }
-    const paths = {} as Record<(typeof reserved)[number], string>;
-    for (const part of reserved) paths[part] = join(staging, part);
+    const paths = {} as Record<(typeof reservedDockerPaths)[number], string>;
+    for (const part of reservedDockerPaths) paths[part] = join(staging, part);
     const launch: DockerLaunch = {
       name,
       role,
@@ -229,7 +253,7 @@ export async function withDockerContainer<T>(
       if (!/^[a-f0-9]{64}$/.test(id)) throw Error('DOCKER_CONTAINER_ID');
       created = id;
       const inspected = JSON.parse(await checked(['inspect', id], signal));
-      if (!Array.isArray(inspected) || inspected.length !== 1 || inspected[0].Id !== id)
+      if (!Array.isArray(inspected) || inspected.length !== 1 || inspected[0]?.Id !== id)
         throw Error('DOCKER_INSPECTION_REFUSED');
       requireDockerInspection(launch, image[0].Id, inspected[0], rootless);
       const result = await use({
@@ -237,9 +261,9 @@ export async function withDockerContainer<T>(
         signal,
         uid,
         pipes: () =>
-          spawn(docker(), ['start', '--attach', '--interactive', id], {
+          host.spawn(docker, ['start', '--attach', '--interactive', id], {
             cwd: '/',
-            env: commandEnv(),
+            env,
             signal,
             killSignal: 'SIGKILL',
             stdio: 'pipe',
@@ -250,9 +274,9 @@ export async function withDockerContainer<T>(
       if (
         !Array.isArray(ended) ||
         ended.length !== 1 ||
-        ended[0].Id !== id ||
+        ended[0]?.Id !== id ||
         ended[0].State?.Running !== false ||
-        ended[0].State?.ExitCode !== 0
+        ended[0].State.ExitCode !== 0
       )
         throw Error('DOCKER_CLIENT_FAILED');
       requireDockerInspection(launch, image[0].Id, ended[0], rootless);
@@ -278,7 +302,7 @@ export async function withDockerContainer<T>(
           throw Error('DOCKER_CLEANUP_INCOMPLETE');
       }
       // Only unseal the private worktree after the unique container was removed.
-      removeDockerStage(root, hostUid);
+      host.removeStage(root, hostUid);
     } catch (cleanupError) {
       if (primary !== undefined) {
         const name =

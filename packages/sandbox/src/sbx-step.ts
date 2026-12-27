@@ -145,7 +145,7 @@ async function runSbxStep<T>(
   snapshot: string,
   launcher: string,
   runtime: string,
-  role: 'build' | 'review',
+  mayInstallDependencies: boolean,
   account: Account,
   use: (settings: SbxSettings) => Promise<T>,
   expectedBackend?: 'sbx' | 'docker',
@@ -160,7 +160,7 @@ async function runSbxStep<T>(
     throw Error('SBX_BACKEND_NOT_ADMITTED');
   const allowRegistry =
     docker === undefined &&
-    role === 'build' &&
+    mayInstallDependencies &&
     builderNetwork
       .parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))))
       .srt.network.allowedDomains.includes(registry);
@@ -208,7 +208,7 @@ export async function buildSbxStep(
     snapshot,
     launcher,
     runtime,
-    'build',
+    true,
     account,
     (settings) => builder(settings).build(request),
     expectedBackend,
@@ -231,7 +231,7 @@ export async function reviewSbxStep(
     snapshot,
     launcher,
     runtime,
-    'review',
+    false,
     account,
     (settings) => reviewer(settings).review(request),
     expectedBackend,

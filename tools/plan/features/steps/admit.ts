@@ -410,6 +410,12 @@ function changedArguments(world: World, change: string): string[] {
     case 'two arguments of another form':
       args = ['receipt', 'build-anchor'];
       break;
+    case 'four arguments of another form':
+      args = ['receipt', 'build-anchor', 'gpt-6.2-astra', 'sbx'];
+      break;
+    case 'the native specimen without a backend':
+      args = ['native-specimen', 'build-anchor', 'gpt-6.2-astra'];
+      break;
     case 'the specimen form':
       args = ['specimen', 'build-anchor'];
       break;

@@ -145,11 +145,13 @@ export const nativeSpecimenFile = (
   attempt: number,
 ) => `native-${specimen}-${model}-${backend}-${binding}-${attempt}.json`;
 
+type ReplayRoute = Omit<PromptRoute, 'role'>;
+
 function verifiedNativeSlots(
   specimen: Specimen,
   inputs: SpecimenInputs,
   sources: SpecimenSources,
-  route: PromptRoute,
+  route: ReplayRoute,
   backend: NativeSpecimenBackend,
   count: number,
 ) {
@@ -160,15 +162,16 @@ function verifiedNativeSlots(
   const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
   if (bound.prompt_sha256 !== route.prompt_sha256) throw refused();
   const runs = new Set<string>(),
-    sessions = new Set<string>();
+    sessions = new Set<string | undefined>();
   const hashes: string[] = [];
   for (let attempt = 1; attempt <= count; attempt++) {
     const file = nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, attempt);
     const raw = sources.readEvidence(file);
     if (raw === undefined || evidenceRefusal(raw) !== undefined) throw refused();
-    let e: NativeSpecimenEvidence;
+    let e: NativeSpecimenEvidence, structuredOutput: unknown;
     try {
       e = evidenceSchema().parse(JSON.parse(raw));
+      if (specimen.tool === 'review.json') structuredOutput = JSON.parse(e.report);
     } catch {
       throw refused();
     }
@@ -180,41 +183,45 @@ function verifiedNativeSlots(
       e.attempt === attempt &&
       e.client.version === bound.client.version &&
       e.client.sha256 === bound.client.sha256;
-    const terminal = e.completed && e.exitCode === 0 && !e.stopped;
     const receipts = e.receipts.every(
       (receipt, i) =>
         receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
     );
-    let structuredOutput: unknown;
-    let role =
+    const role =
       specimen.tool === 'review.json'
         ? Boolean(e.sessionId) && e.changed === null && Object.keys(e.commands).length === 0
         : e.changed !== null && e.sessionId === undefined;
     const distinct = !runs.has(e.run) && (e.sessionId === undefined || !sessions.has(e.sessionId));
-    if (specimen.tool === 'review.json') {
-      try {
-        structuredOutput = JSON.parse(e.report);
-      } catch {
-        role = false;
-      }
-    }
     const result = observe(
       specimen,
       { exitCode: e.exitCode, stopped: e.stopped, completed: e.completed, structuredOutput },
       (file) => e.sources[file] ?? undefined,
       { commands: e.commands, changed: e.changed },
     );
-    const oracle = result.completed && JSON.stringify(result.observed) === JSON.stringify(expected.expected);
+    // observe rejects stopped, nonzero or incomplete sessions before evaluating the case.
+    const terminal = result.completed;
+    const oracle = JSON.stringify(result.observed) === JSON.stringify(expected.expected);
     if (
       provedIn('planning_route')('native_replay', { binding, terminal, receipts, role, distinct, oracle }) !==
       'held'
     )
       throw refused();
     runs.add(e.run);
-    if (e.sessionId !== undefined) sessions.add(e.sessionId);
+    sessions.add(e.sessionId);
     hashes.push(sha256(raw));
   }
   return { expected, bound, hashes };
+}
+
+/** A producer checks every slot before it reports held. Only admission assigns the Step role. */
+export function requireNativeSpecimenReplays(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  sources: SpecimenSources,
+  route: ReplayRoute,
+  backend: NativeSpecimenBackend,
+) {
+  return verifiedNativeSlots(specimen, inputs, sources, route, backend, specimen.threshold.replays);
 }
 
 export function verifyNativeSpecimen(
@@ -224,14 +231,7 @@ export function verifyNativeSpecimen(
   route: PromptRoute,
   backend: NativeSpecimenBackend,
 ): Specimens[number] {
-  const { expected, bound, hashes } = verifiedNativeSlots(
-    specimen,
-    inputs,
-    sources,
-    route,
-    backend,
-    specimen.threshold.replays,
-  );
+  const { expected, bound, hashes } = requireNativeSpecimenReplays(specimen, inputs, sources, route, backend);
   return {
     role: route.role,
     model: { provider: 'openai', model: route.model },
@@ -248,7 +248,7 @@ export function nextNativeSpecimenAttempt(
   specimen: Specimen,
   inputs: SpecimenInputs,
   sources: SpecimenSources,
-  route: PromptRoute,
+  route: ReplayRoute,
   backend: NativeSpecimenBackend,
 ) {
   const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);

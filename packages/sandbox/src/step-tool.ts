@@ -1398,7 +1398,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             provider: review.native.provider,
             ...(review.native.backend ? { backend: review.native.backend } : {}),
             client: review.native.client,
-            ...(review.native.sessionId === undefined ? {} : { sessionId: review.native.sessionId }),
+            sessionId: review.native.sessionId,
             usage: {
               inputTokens: observedTokens(review.native.receipts, 'inputTokens'),
               outputTokens: observedTokens(review.native.receipts, 'outputTokens'),

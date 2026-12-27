@@ -58,7 +58,6 @@ type Entry = readonly [path: string, kind: 'file' | 'symlink', value: string, ex
 const hidden = (name: string, root: boolean) =>
   name === 'node_modules' ||
   (root && reservedDockerPaths.includes(name as (typeof reservedDockerPaths)[number]));
-const sorted = (paths: string[]) => paths.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 
 function tree(root: string, copy?: string) {
   const entries: Entry[] = [];
@@ -69,7 +68,7 @@ function tree(root: string, copy?: string) {
       mkdirSync(destination, { mode: 0o700 });
       chmodSync(destination, 0o777);
     }
-    for (const basename of sorted(readdirSync(dir))) {
+    for (const basename of readdirSync(dir)) {
       if (hidden(basename, prefix === '')) continue;
       const path = prefix ? prefix + '/' + basename : basename;
       pathSchema.parse(path);
@@ -95,6 +94,7 @@ function tree(root: string, copy?: string) {
     }
   }
   walk(root, '');
+  // Match delta.py: sort complete UTF-8 paths, regardless of filesystem enumeration order.
   entries.sort((a, b) => Buffer.compare(Buffer.from(a[0]), Buffer.from(b[0])));
   return { entries, sha256: digest(JSON.stringify(entries)) };
 }
@@ -105,8 +105,7 @@ export function stageDockerWorktree(original: string, staging: string, review: b
   chmodSync(staging, review ? 0o755 : 0o777);
   const before = tree(original, staging);
   // Read-only reserved mounts are staged as readable copies. Reject links and special entries in these host-only paths.
-  function copyProtected(src: string, dst: string) {
-    const stat = lstatSync(src);
+  function copyProtected(src: string, dst: string, stat = lstatSync(src)) {
     if (stat.isDirectory()) {
       mkdirSync(dst, { mode: 0o700 });
       for (const n of readdirSync(src)) copyProtected(join(src, n), join(dst, n));
@@ -119,7 +118,9 @@ export function stageDockerWorktree(original: string, staging: string, review: b
   for (const name of reservedDockerPaths) {
     const src = join(original, name),
       dst = join(staging, name);
-    if (existsSync(src)) copyProtected(src, dst);
+    // A dangling link is a protected entry, never an absent optional directory.
+    const stat = lstatSync(src, { throwIfNoEntry: false });
+    if (stat) copyProtected(src, dst, stat);
     else if (name === '.claude' || name === '.codex') {
       mkdirSync(dst, { mode: 0o700 });
       chmodSync(dst, 0o555);
@@ -137,30 +138,40 @@ export function removeDockerStage(root: string, hostUid: number) {
     const stat = lstatSync(directory);
     if (!stat.isDirectory()) return;
     if (stat.uid === hostUid) chmodSync(directory, 0o700);
-    for (const name of readdirSync(directory)) {
-      const child = join(directory, name);
-      if (lstatSync(child).isDirectory()) unseal(child);
-    }
+    for (const name of readdirSync(directory)) unseal(join(directory, name));
   }
   unseal(root);
   rmSync(root, { recursive: true, force: true });
 }
-function parents(root: string, path: string, create: boolean, created: string[]) {
+function parents(root: string, path: string, created?: string[]) {
   const names = path.split('/').slice(0, -1);
   let here = root;
   for (const name of names) {
     here = join(here, name);
-    if (!existsSync(here)) {
-      if (!create) continue;
+    // lstat also sees dangling symlinks. No descendant of a missing directory can
+    // exist during preflight, and only the commit pass may create directories.
+    const stat = lstatSync(here, { throwIfNoEntry: false });
+    if (!stat) {
+      if (!created) return;
       mkdirSync(here, { mode: 0o755 });
       created.push(here);
-    } else if (!lstatSync(here).isDirectory() || lstatSync(here).isSymbolicLink())
-      throw Error('DOCKER_DELTA_PATH');
+    } else if (!stat.isDirectory()) throw Error('DOCKER_DELTA_PATH');
   }
 }
 
-/** Rehash the original independently, reject disallowed paths/links/overlaps and roll back host writes on error. */
-export function applyDockerDelta(original: string, expected: string, raw: unknown) {
+export interface DockerDeltaReceipt {
+  readonly changes: number;
+  readonly base_sha256: string;
+  readonly delta_sha256: string;
+}
+
+/** Rehash and validate before writing. Retain the backups until the host accepts the receipt. */
+export function applyDockerDelta(
+  original: string,
+  expected: string,
+  raw: unknown,
+  publish?: (receipt: DockerDeltaReceipt) => void,
+): DockerDeltaReceipt {
   const delta = dockerDeltaSchema.parse(raw),
     before = tree(original);
   if (before.sha256 !== expected || delta.base_sha256 !== expected) throw Error('DOCKER_DELTA_BASE');
@@ -176,7 +187,7 @@ export function applyDockerDelta(original: string, expected: string, raw: unknow
     byPath.add(change.path);
     const prior = existing.get(change.path);
     if (prior?.[1] === 'symlink' || (change.op === 'remove' && !prior)) throw Error('DOCKER_DELTA_PATH');
-    parents(original, change.path, false, []);
+    parents(original, change.path);
     const file = join(original, change.path);
     if (existsSync(file) && !lstatSync(file).isFile()) throw Error('DOCKER_DELTA_PATH');
     if (change.op === 'write') {
@@ -189,7 +200,7 @@ export function applyDockerDelta(original: string, expected: string, raw: unknow
         throw Error('DOCKER_DELTA_DIGEST');
     }
   }
-  const backups: { file: string; data?: Buffer; mode?: number }[] = [],
+  const backups: ({ file: string } | { file: string; data: Buffer; mode: number })[] = [],
     created: string[] = [];
   function write(file: string, data: Buffer, mode: number) {
     const temporary = join(dirname(file), '.aos-docker-write-' + randomUUID());
@@ -205,24 +216,26 @@ export function applyDockerDelta(original: string, expected: string, raw: unknow
     for (const change of delta.changes) {
       const file = join(original, change.path);
       const stat = existsSync(file) ? lstatSync(file) : undefined;
-      backups.push({ file, ...(stat ? { data: readFileSync(file), mode: stat.mode & 0o777 } : {}) });
+      backups.push(stat ? { file, data: readFileSync(file), mode: stat.mode & 0o777 } : { file });
       if (change.op === 'remove') rmSync(file);
       else {
-        parents(original, change.path, true, created);
+        parents(original, change.path, created);
         const mode = (stat ? stat.mode & 0o666 : 0o644) | (change.executable ? 0o111 : 0);
         write(file, Buffer.from(change.content, 'base64'), mode);
       }
     }
+    const receipt = {
+      changes: delta.changes.length,
+      base_sha256: expected,
+      delta_sha256: digest(JSON.stringify(delta)),
+    };
+    publish?.(receipt);
+    return receipt;
   } catch (error) {
     for (const backup of backups.reverse())
-      if (backup.data && backup.mode !== undefined) write(backup.file, backup.data, backup.mode);
+      if ('data' in backup) write(backup.file, backup.data, backup.mode);
       else rmSync(backup.file, { force: true });
     for (const directory of created.reverse()) rmdirSync(directory);
     throw error;
   }
-  return {
-    changes: delta.changes.length,
-    base_sha256: expected,
-    delta_sha256: digest(JSON.stringify(delta)),
-  };
 }

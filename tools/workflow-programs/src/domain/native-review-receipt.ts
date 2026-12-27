@@ -72,10 +72,12 @@ export function nativeReviewSubject(subject: NativeReviewSubject): string {
     !(subject.builder_provider === 'openai' || subject.builder_provider === 'google') ||
     !model(subject.builder_model) ||
     typeof subject.input_whole !== 'boolean' ||
+    typeof subject.repository !== 'string' ||
     !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(subject.repository) ||
     !isPositive(subject.pull_request) ||
     !isPositive(subject.run_id) ||
     !isPositive(subject.run_attempt) ||
+    typeof subject.head_sha !== 'string' ||
     !/^[a-f0-9]{40}$/.test(subject.head_sha) ||
     !digest(subject.policy_sha256) ||
     !Array.isArray(subject.parts) ||
@@ -115,7 +117,7 @@ function proofOf(
   let blocker = 0,
     note = 0;
   const sessions: string[] = [];
-  const parts: string[] = [];
+  const decisions = new Set<string>();
   for (let i = 0; i < evidence.length; i++) {
     const expected = subject.parts[i]!,
       part: unknown = evidence[i];
@@ -146,7 +148,7 @@ function proofOf(
     )
       return undefined;
     sessions.push(part.session_id);
-    parts.push(
+    decisions.add(
       decideReview('said', {
         valid: true,
         approves: part.verdict === 'approve',
@@ -156,9 +158,8 @@ function proofOf(
     blocker += part.blocker;
     note += part.note;
   }
+  // Both signed totals are safe integers. An overflowing sum cannot equal its signed total.
   if (
-    !Number.isSafeInteger(blocker) ||
-    !Number.isSafeInteger(note) ||
     new Set(sessions).size !== sessions.length ||
     blocker !== severity.blocker ||
     note !== severity.note ||
@@ -166,8 +167,8 @@ function proofOf(
       refused: false,
       input_whole: subject.input_whole,
       has_parts: true,
-      some_unanswered: parts.includes('none'),
-      some_block: parts.includes('blocks'),
+      some_unanswered: decisions.has('none'),
+      some_block: decisions.has('blocks'),
     }) !== verdict
   )
     return undefined;
@@ -188,7 +189,12 @@ export function nativeReviewReceiptOf(
   const signer = nativeReviewIdentity(subject.repository, subject.provider);
   const where = `https://github.com/${subject.repository}/actions/runs/${subject.run_id}/attempts/${subject.run_attempt}`;
   const approved: { proof: NativeReview; predicate: Fields }[] = [];
-  for (const answer of Array.isArray(answers) ? (answers as unknown[]) : []) {
+  const refused = () =>
+    new PostMergeError(
+      'no unambiguous native receipt binds this provider, run, attempt, PR, head and complete input',
+    );
+  if (!Array.isArray(answers)) throw refused();
+  for (const answer of answers as unknown[]) {
     const result = isRecord(answer) && isRecord(answer.verificationResult) ? answer.verificationResult : {};
     const statement = isRecord(result.statement) ? result.statement : {};
     const signature = isRecord(result.signature) ? result.signature : {};
@@ -206,9 +212,7 @@ export function nativeReviewReceiptOf(
   }
   if (approved.length > 0 && approved.every((receipt) => same(receipt.predicate, approved[0]!.predicate)))
     return approved[0]!.proof;
-  throw new PostMergeError(
-    'no unambiguous native receipt binds this provider, run, attempt, PR, head and complete input',
-  );
+  throw refused();
 }
 
 /** Always ask the attestation verifier for the exact subject, pinned signer and predicate. No legacy or comment path. */

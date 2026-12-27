@@ -5,6 +5,7 @@ import { closeSync, constants, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
 import { accountHome } from './account-home.js';
 import {
   hostAccountSession,
@@ -75,6 +76,9 @@ export function storedAccount(
   io: typeof fetch = fetch,
 ) {
   const life = new AbortController();
+  const parseGrant = (value: string | null) => savedGrantSchema.parse(JSON.parse(z.string().parse(value)));
+  const access = (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) =>
+    session.access(active);
   async function use<T>(
     signal: AbortSignal,
     signIn: boolean,
@@ -86,7 +90,7 @@ export function storedAccount(
       try {
         item = entry(host.hostId);
         const value = item.getPassword();
-        grant = value === null ? undefined : savedGrantSchema.parse(JSON.parse(value));
+        grant = value === null ? undefined : parseGrant(value);
       } catch {
         throw Error('SBX_KEYCHAIN_UNAVAILABLE');
       }
@@ -112,26 +116,23 @@ export function storedAccount(
     // Read the bound credential locally; don't refresh, sign in, or contact the provider during preflight.
     ready: (signal: AbortSignal) =>
       exclusive(dir, AbortSignal.any([life.signal, signal]), async () => {
+        if (!host.previous) return false;
         try {
-          const value = entry(host.hostId).getPassword();
-          const grant = value === null ? undefined : savedGrantSchema.parse(JSON.parse(value));
-          return (
-            grant !== undefined &&
-            grant.binding.id === host.previous?.client_id &&
-            grant.binding.subject === host.previous.accountHash
-          );
+          // Unlike installation, readiness requires an existing, well-formed grant.
+          const { binding } = parseGrant(entry(host.hostId).getPassword());
+          return binding.id === host.previous.client_id && binding.subject === host.previous.accountHash;
         } catch {
           return false;
         }
       }),
-    access: (signal: AbortSignal) => use(signal, false, (session, active) => session.access(active)),
+    access: (signal: AbortSignal) => use(signal, false, access),
     // Scope and identity are checked by the same installed host transaction before the read-only catalogue call.
     catalogue: (signal: AbortSignal) =>
       use(signal, false, async (session, active) =>
         visibleSubscriptionModels(await session.access(active), io, active),
       ),
     signIn: async (signal: AbortSignal) => {
-      await use(signal, true, (session, active) => session.access(active));
+      await use(signal, true, access);
     },
   };
 }

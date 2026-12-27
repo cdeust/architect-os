@@ -9,5 +9,13 @@ Feature: A Codex review keeps its independent native thread and structured answe
       | malformed report |
       | null verdict     |
       | array verdict    |
+      | primitive verdict |
       | missing schema   |
+      | null schema      |
+      | array schema     |
+      | primitive schema |
       | missing thread   |
+      | thread prefix    |
+      | thread suffix    |
+      | stopped          |
+      | output limit     |

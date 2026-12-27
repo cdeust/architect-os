@@ -288,7 +288,7 @@ Then('the native builder run finishes with {string}', async function (outcome: s
     maxBytes:
       outcome === 'BUILDER_OUTPUT_LIMIT' || this.state['fixtureKind'] === 'boundary report' ? 1024 : 8192,
   });
-  if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_'))
+  if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_') || outcome === 'DOCKER_DELTA_UNEXPECTED')
     await assert.rejects(attempt, { message: outcome });
   else {
     const result = await attempt;
@@ -310,7 +310,7 @@ Then(
       worktree: files.worktree,
       systemPrompt: 'trusted',
       brief: 'review task',
-      maxBytes: 4096,
+      maxBytes: kind === 'output limit' ? 1 : 4096,
       reviewSchema: JSON.stringify({ type: 'object' }),
       onOutput: (b) => output.push(Buffer.from(b)),
     };
@@ -331,15 +331,23 @@ Then(
       fixtureVm(request, files.policy, files.archive, kind),
     );
     try {
-      if (kind === 'missing schema') {
+      if (kind.endsWith(' schema')) {
+        const reviewSchema = { 'null schema': 'null', 'array schema': '[]', 'primitive schema': 'true' }[
+          kind
+        ];
         await assert.rejects(
-          reviewer.review({ ...request, reviewSchema: undefined } as unknown as SbxReviewRequest),
+          reviewer.review({ ...request, reviewSchema } as SbxReviewRequest),
           /SBX_REVIEW_SCHEMA/,
         );
         assert.equal(journaled, 0);
         return;
       }
-      if (kind === 'missing thread') {
+      if (kind === 'output limit') {
+        await assert.rejects(reviewer.review(request), { message: 'REVIEWER_OUTPUT_LIMIT' });
+        assert.deepEqual(output, []);
+        return;
+      }
+      if (['missing thread', 'thread prefix', 'thread suffix'].includes(kind)) {
         await assert.rejects(reviewer.review(request), /SBX_RESULT_INVALID/);
         assert.equal(journaled, 1);
         return;
@@ -347,6 +355,13 @@ Then(
       const result = await reviewer.review(request);
       assert.equal(journaled, 1);
       assert.equal(result.provider, 'openai');
+      if (kind === 'stopped') {
+        assert.equal(result.stopped, true);
+        assert.equal(result.measure.completed, false);
+        assert.equal(result.sessionId, undefined);
+        assert.equal(result.measure.structuredOutput, undefined);
+        return;
+      }
       assert.equal(result.sessionId, 'fixture-thread-42');
       assert.deepEqual(result.receipts, [RECEIPT]);
       assert.equal(result.measure.completed, kind === 'completed');

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Then } from '@cucumber/cucumber';
 import { storedAccount } from '../../src/sbx-keychain.js';
+import { hostAccountSession } from '../../src/sbx-account.js';
 import { catalogueCommand } from '../../src/subscription-catalogue.js';
 const model = 'gpt-6.2-astra';
 const registration = {
@@ -13,6 +14,13 @@ const registration = {
   accountHash: createHash('sha256').update('subject').digest('hex'),
 };
 const id = 'urn:uuid:00000000-0000-4000-8000-000000000000';
+Then('a subscription transaction refuses a malformed planning model before transport', () => {
+  const host = { hostId: id, previous: registration, registered: () => assert.fail() };
+  assert.throws(() => hostAccountSession(host, 'not a model', async () => assert.fail()), {
+    name: 'ZodError',
+  });
+});
+
 Then(
   'the installed subscription catalogue fixture {string} yields the required metadata only',
   async (kind: string) => {
@@ -32,6 +40,7 @@ Then(
       verifiedModel: model,
     };
     let calls = 0;
+    const controller = new AbortController();
     const session = storedAccount(
       {
         hostId: id,
@@ -51,10 +60,14 @@ Then(
         assert.equal(url, 'https://api.openai.com/v1/models');
         assert.equal(init?.method, 'GET');
         assert.equal(init?.redirect, 'error');
+        assert.equal(init?.cache, 'no-store');
         assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-access');
         if (kind === 'transport failure') return new Response(null, { status: 503 });
+        if (kind === 'missing models') return Response.json({ models: {} });
+        if (kind === 'cancelled') controller.abort();
         return Response.json({
           models: [
+            null,
             { slug: 'gpt-6.2-sol', visibility: 'list', irrelevant: 'private-marker' },
             { slug: model, visibility: 'list' },
             { slug: model, visibility: 'list' },
@@ -67,7 +80,19 @@ Then(
     try {
       if (kind === 'visible models')
         assert.deepEqual(await session.catalogue(new AbortController().signal), [model, 'gpt-6.2-sol']);
-      else await assert.rejects(session.catalogue(new AbortController().signal));
+      else if (kind === 'cancelled')
+        await assert.rejects(session.catalogue(controller.signal), { name: 'AbortError' });
+      else {
+        const reasons: Record<string, string> = {
+          'missing grant': 'SBX_SIGN_IN_REQUIRED',
+          'foreign identity': 'SBX_ACCOUNT_IDENTITY',
+          'transport failure': 'SBX_ACCOUNT_TRANSPORT',
+          'invalid catalogue': 'SBX_ACCOUNT_MODEL',
+          'missing models': 'SBX_ACCOUNT_MODEL',
+        };
+        assert.ok(reasons[kind]);
+        await assert.rejects(session.catalogue(controller.signal), { message: reasons[kind] });
+      }
       assert.equal(calls, ['foreign identity', 'missing grant'].includes(kind) ? 0 : 1);
     } finally {
       session.close();
@@ -84,10 +109,16 @@ Then('the private catalogue command handles {string} without a new session', asy
   try {
     mkdirSync(join(root, 'state'), { mode: 0o700 });
     mkdirSync(join(root, 'state/sbx'), { mode: 0o700 });
-    if (kind !== 'missing identity') {
-      writeFileSync(join(root, 'state/sbx/host-id'), id, { mode: 0o600 });
+    const hasHost = !['missing identity', 'missing host'].includes(kind);
+    if (hasHost) writeFileSync(join(root, 'state/sbx/host-id'), id, { mode: 0o600 });
+    if (!['missing identity', 'missing registration'].includes(kind))
       writeFileSync(join(root, 'state/sbx/registration.json'), JSON.stringify(registration), { mode: 0o600 });
-    }
+    const faults: Record<string, unknown> = {
+      'account refusal': Error('SBX_ACCOUNT_MODEL'),
+      'foreign prefix': Error('fixture SBX_ACCOUNT_MODEL'),
+      'private suffix': Error('SBX_ACCOUNT_MODEL fixture'),
+      'unknown error': { message: 'SBX_ACCOUNT_MODEL' },
+    };
     const result = await catalogueCommand(
       {
         argv: ['node', 'catalogue', kind === 'unsupported model' ? 'not-allowed' : model],
@@ -110,7 +141,10 @@ Then('the private catalogue command handles {string} without a new session', asy
         assert.equal(host.previous?.client_id, registration.client_id);
         assert.equal(chosen, model);
         return {
-          catalogue: async () => [model, 'gpt-6.2-sol'],
+          catalogue: async () => {
+            if (kind in faults) throw faults[kind];
+            return [model, 'gpt-6.2-sol'];
+          },
           close: () => {
             closes++;
           },
@@ -119,6 +153,7 @@ Then('the private catalogue command handles {string} without a new session', asy
     );
     if (kind === 'installed') {
       assert.equal(result, 0);
+      assert.equal(stdout.endsWith('\n'), true);
       assert.deepEqual(JSON.parse(stdout), {
         provider: 'openai',
         billing: 'subscription',
@@ -129,9 +164,15 @@ Then('the private catalogue command handles {string} without a new session', asy
     } else {
       assert.equal(result, 2);
       assert.equal(stdout, '');
-      assert.match(stderr, /SBX_[A-Z_]+/);
+      const reason = kind.startsWith('missing ')
+        ? 'SBX_SIGN_IN_REQUIRED'
+        : kind === 'account refusal'
+          ? 'SBX_ACCOUNT_MODEL'
+          : 'SBX_CATALOGUE_REFUSED';
+      assert.equal(stderr, 'architect-os subscription catalogue: ' + reason + '\n');
     }
-    assert.deepEqual([opens, closes], kind === 'installed' ? [1, 1] : [0, 0]);
+    assert.equal(existsSync(join(root, 'state/sbx/host-id')), hasHost);
+    assert.deepEqual([opens, closes], kind === 'installed' || kind in faults ? [1, 1] : [0, 0]);
     assert.ok(!stdout.includes('accountHash') && !stderr.includes('fixture'));
   } finally {
     rmSync(root, { recursive: true, force: true });

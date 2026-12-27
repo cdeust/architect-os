@@ -3,6 +3,9 @@ Feature: The OpenAI host supplies one bounded tool-free answer for planning
   Scenario: The OpenAI planning turn returns the native response identity and metered text
     Then the OpenAI text turn accepts the completed Responses answer and records its actual usage
 
+  Scenario: Buffered output must independently agree with the recorded turn
+    Then the text reader accepts only one complete UTF-8 reply for the metered model
+
   Scenario Outline: A text planning answer is refused when its native evidence is not complete
     Then the OpenAI text turn refuses "<reply>" without a second request
 
@@ -10,6 +13,9 @@ Feature: The OpenAI host supplies one bounded tool-free answer for planning
       | reply             |
       | wrong model       |
       | missing id        |
+      | id prefix         |
+      | id suffix         |
+      | empty content     |
       | truncated stream  |
       | failed            |
       | incomplete        |

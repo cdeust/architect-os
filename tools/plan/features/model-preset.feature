@@ -54,4 +54,5 @@ Feature: Configurable model preset with an unchanged Anthropic default
       | dedicated |
       | missing |
       | wrong provider |
+      | mixed providers |
       | unavailable |

@@ -265,6 +265,7 @@ Then('the hosted preset enforces exclusive provider case {string}', (kind: strin
         path?.endsWith(kind === 'legacy' ? '\\models.json' : '\\models-openai.json'),
     );
     if (kind === 'missing') throw Error('missing');
+    if (kind === 'mixed providers') return { ...dedicated, execution: initial.execution };
     return kind === 'dedicated' ? dedicated : initial;
   };
   if (kind === 'dedicated' || kind === 'legacy')

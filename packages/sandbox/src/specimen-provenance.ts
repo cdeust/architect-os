@@ -40,7 +40,7 @@ export function provenSpecimens(
     );
   return routes.map((route) => {
     if (route.provider === 'openai') {
-      if (!nativeBackend || route.rubric_sha256 !== undefined) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+      if (!nativeBackend) throw Error('ADMIT_SPECIMENS_NOT_HELD');
       const named = specimens.specimens.filter((s) => s.tool === route.tool && s.retired === undefined);
       if (named.length === 0) throw Error('ADMIT_SPECIMENS_NOT_HELD');
       const proofs = named.map((s) => verifyNativeSpecimen(s, inputs(s), sources, route, nativeBackend));

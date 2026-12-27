@@ -15,11 +15,14 @@ function fixture(kind: string) {
   mkdirSync(dir, { mode: 0o700 });
   const model = 'fixture-native-model';
   const policy = { models: [model], bytes: 8192, tokens: 1000 };
+  const review = kind === 'review' || kind === 'private review required';
+  writeFileSync(join(dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
   if (kind !== 'missing policy')
     writeFileSync(
       join(dir, 'planning.json'),
       JSON.stringify({
         ...policy,
+        ...(kind === 'missing model list' && { models: [] }),
         ...(kind === 'invalid policy' && { bytes: 0 }),
         ...(kind === 'duplicate model' && { models: [model, model] }),
       }),
@@ -41,8 +44,8 @@ function fixture(kind: string) {
     closes = 0,
     reads = 0,
     inferences = 0;
-  const review = kind === 'review';
   if (review) writeFileSync(join(dir, 'ci-review.json'), JSON.stringify(policy), { mode: 0o600 });
+  if (kind === 'private review required') chmodSync(join(dir, 'ci-review.json'), 0o644);
   const session = (review ? subscriptionReviewSession : subscriptionPlanningSession)(
     root,
     (host, name, path) => {
@@ -134,6 +137,7 @@ Then('the OpenAI planning host uses the admitted account and a private usage jou
     assert.equal(reply.session_id, 'resp_fixture_1');
     assert.deepEqual(f.counters(), { opens: 2, closes: 2, reads: 1, inferences: 1 });
     const text = usageJournal('spec.json', f.root).read().toString('utf8');
+    assert.ok(text.endsWith('\n'));
     assert.equal(text.includes('fixture-host-only'), false);
     assert.equal(text.includes('Spec request'), false);
     const { at, ...record } = JSON.parse(text);
@@ -147,27 +151,55 @@ Then('the OpenAI planning host uses the admitted account and a private usage jou
       input_tokens: 4,
       output_tokens: 5,
     });
-    writeFileSync(
-      join(f.dir, 'registration.json'),
-      JSON.stringify({
-        issuer: 'https://auth.openai.com',
-        client_id: 'oaiapp_changed',
-        accountHash: 'b'.repeat(64),
-      }),
-      { mode: 0o600 },
-    );
-    assert.equal(await f.session.ready(f.model, 10), false);
-    await assert.rejects(f.session.answer(f.model, 'Spec request', 10, 'high'), /SBX_ACCOUNT_CHANGED/);
-    assert.equal(f.counters().inferences, 1);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
 });
 
+Then(
+  'a native planning command refuses a changed {string} before opening another grant',
+  async (identity: string) => {
+    const f = fixture('normal');
+    try {
+      assert.equal(await f.session.ready(f.model, 10), true);
+      if (identity === 'host') {
+        writeFileSync(join(f.dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000001');
+      } else {
+        writeFileSync(
+          join(f.dir, 'registration.json'),
+          JSON.stringify({
+            issuer: 'https://auth.openai.com',
+            client_id: identity === 'client' ? 'oaiapp_changed' : 'oaiapp_fixture',
+            accountHash: (identity === 'account' ? 'b' : 'a').repeat(64),
+          }),
+        );
+      }
+      assert.equal(await f.session.ready(f.model, 10), false);
+      await assert.rejects(f.session.answer(f.model, 'Spec request', 10, 'high'), {
+        message: 'SBX_ACCOUNT_CHANGED',
+      });
+      assert.deepEqual(f.counters(), { opens: 1, closes: 1, reads: 1, inferences: 0 });
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  },
+);
+
 Then('the OpenAI planning host refuses {string} without inference', async (kind: string) => {
   const f = fixture(kind);
   try {
-    assert.equal(await f.session.ready(kind === 'disallowed model' ? 'other' : f.model, 10), false);
+    const model = kind === 'disallowed model' ? 'other' : f.model;
+    assert.equal(await f.session.ready(model, 10), false);
+    const reasons: Record<string, string> = {
+      'wrong mode': 'SBX_PLANNING_POLICY',
+      'private review required': 'SBX_REVIEW_POLICY',
+      'missing registration': 'SBX_SIGN_IN_REQUIRED',
+      'disallowed model': 'SPEC_ROUTE_REFUSED',
+    };
+    if (reasons[kind])
+      await assert.rejects(f.session.answer(model, 'Spec request', 10), { message: reasons[kind] });
+    if (kind === 'missing model list')
+      await assert.rejects(f.session.answer(model, 'Spec request', 10), { name: 'ZodError' });
     assert.deepEqual(f.counters(), {
       opens: kind === 'no usable grant' ? 1 : 0,
       closes: kind === 'no usable grant' ? 1 : 0,
@@ -207,12 +239,14 @@ Then('the native subscription preflight accepts only the bound grant: {string}',
     scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
     verifiedModel: 'fixture-native-model',
   };
+  let reads = 0;
   const session = storedAccount(
     host,
     'fixture-native-model',
     dir,
     () => ({
       getPassword: () => {
+        reads++;
         if (kind === 'keyring unavailable') throw Error('unavailable');
         return kind === 'missing grant' ? null : kind === 'malformed grant' ? '{' : JSON.stringify(grant);
       },
@@ -222,7 +256,14 @@ Then('the native subscription preflight accepts only the bound grant: {string}',
     async () => assert.fail('readiness made a network request'),
   );
   try {
-    assert.equal(await session.ready(AbortSignal.timeout(1000)), kind === 'bound');
+    if (kind === 'closed') session.close();
+    if (kind === 'closed' || kind === 'cancelled')
+      await assert.rejects(
+        session.ready(kind === 'closed' ? AbortSignal.timeout(1000) : AbortSignal.abort()),
+        { name: 'AbortError' },
+      );
+    else assert.equal(await session.ready(AbortSignal.timeout(1000)), kind === 'bound');
+    assert.equal(reads, ['closed', 'cancelled', 'missing registration'].includes(kind) ? 0 : 1);
   } finally {
     session.close();
     rmSync(dir, { recursive: true, force: true });
@@ -238,7 +279,9 @@ Then('the native review account requires its own policy and retains native evide
     assert.equal(answer.session_id, 'resp_fixture_1');
     assert.equal(answer.receipt.terminal, 'completed');
     assert.equal(answer.receipt.model, model);
-    const journal = JSON.parse(usageJournal('ci-review.json', f.root).read().toString('utf8'));
+    const text = usageJournal('ci-review.json', f.root).read().toString('utf8');
+    assert.ok(text.endsWith('\n'));
+    const journal = JSON.parse(text);
     assert.equal(journal.purpose, 'ci-review');
     const fresh = subscriptionReviewSession(f.root, () => {
       throw Error('account must not be opened');

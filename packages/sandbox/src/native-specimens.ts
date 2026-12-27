@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
-import { nativeSpecimenRouteSchema, freezeStepLauncher, type PromptRoute } from './step-admission.js';
+import { nativeSpecimenRouteSchema, freezeStepLauncher } from './step-admission.js';
 import { selectedNativeBackend, sbxReviewReady, buildSbxStep, reviewSbxStep } from './sbx-step.js';
 import { privateStateDirectory } from './state-journal.js';
 import { parseTool } from './tool.js';
@@ -22,18 +22,18 @@ import {
   nextNativeSpecimenAttempt,
   nativeSpecimenBinding,
   parseNativeSpecimenEvidence,
-  verifyNativeSpecimen,
+  requireNativeSpecimenReplays,
 } from './native-specimen-evidence.js';
 import type { BuildOutcome } from './builder.js';
 import { requireNativeArchive, type SbxReviewOutcome } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
 
 /** Only the committed launcher definition is eligible, even for a read-only native replay. */
-function committedLauncher(file: string, read: (file: string) => string) {
+function committedLauncher(file: string, read: (file: string) => string, root: string) {
   const current = read(file),
-    tree = committedTree(PKG, [file]);
-  const entry = tree.entries.find((e) => e.path === file);
-  if (!entry?.regular || !Buffer.from(current).equals(tree.bytes([entry])[0]!))
+    tree = committedTree(root, [file]);
+  const [entry] = tree.entries;
+  if (entry?.path !== file || !entry.regular || !Buffer.from(current).equals(tree.bytes([entry])[0]!))
     throw Error('NATIVE_SPECIMEN_LAUNCHER_DRIFT');
   return current;
 }
@@ -52,7 +52,7 @@ export interface NativeSpecimenPorts {
     subject: { run: string; attempt: number; subject: string },
   ): void;
 }
-const productionPorts: NativeSpecimenPorts = {
+export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   dependencies: specimenDependencies,
   committed: committedSpecimenSources,
   launcher: committedLauncher,
@@ -64,10 +64,10 @@ const productionPorts: NativeSpecimenPorts = {
     const reserved = privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']);
     writeFileSync(join(reserved, filename), JSON.stringify(subject) + '\n', { mode: 0o600, flag: 'wx' });
   },
-};
+});
 export async function runNativeSpecimens(
   proc: SpecimenProcess,
-  ports: NativeSpecimenPorts = productionPorts,
+  ports: NativeSpecimenPorts = nativeSpecimenPorts(),
 ) {
   const [verb, id, model, backend, ...extra] = proc.argv.slice(2);
   const route = nativeSpecimenRouteSchema.safeParse({ provider: 'openai', model, backend });
@@ -82,7 +82,7 @@ export async function runNativeSpecimens(
     const sources = {
       ...committed,
       readEvidence: deps.readEvidence,
-      readLauncher: (file: string) => ports.launcher(file, deps.readLauncher),
+      readLauncher: (file: string) => ports.launcher(file, deps.readLauncher, PKG),
     };
     const specimen = specimensFileSchema()
       .parse(JSON.parse(committed.readSpecimens()))
@@ -105,8 +105,7 @@ export async function runNativeSpecimens(
       chosen.model,
       chosen.backend,
     );
-    const promptRoute: PromptRoute = {
-      role: specimen.tool === 'code.json' ? 'build' : 'review:acceptance',
+    const promptRoute = {
       tool: specimen.tool,
       provider: 'openai',
       model: chosen.model,
@@ -175,7 +174,8 @@ export async function runNativeSpecimens(
         }
         changed = workspace.changes();
       } else {
-        for (const check of specimen.checks ?? [])
+        // checksSchema supplies an empty list when the committed review omits its checks.
+        for (const check of specimen.checks!)
           checks.push(await runCheck(deps.check(workspace.root, bound.launcher), deps.now, check));
         outcome = await ports.review(
           {
@@ -246,7 +246,7 @@ export async function runNativeSpecimens(
       let state = 'recorded';
       try {
         if (attempt === specimen.threshold.replays) {
-          verifyNativeSpecimen(specimen, inputs, sources, promptRoute, chosen.backend);
+          requireNativeSpecimenReplays(specimen, inputs, sources, promptRoute, chosen.backend);
           state = 'held';
         } else nextNativeSpecimenAttempt(specimen, inputs, sources, promptRoute, chosen.backend);
       } catch {

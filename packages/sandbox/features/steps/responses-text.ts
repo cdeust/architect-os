@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
-import { responsesText } from '../../src/responses-text.js';
+import { readTextReply, responsesText } from '../../src/responses-text.js';
+import { ZodError } from 'zod';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 function fixture(kind: string) {
   let calls = 0;
+  let signal: AbortSignal | undefined;
   const receipts: ResponseReceipt<string>[] = [];
   const model = 'gpt-6.2-sol';
   const message = {
@@ -14,7 +16,14 @@ function fixture(kind: string) {
     content: [{ type: 'output_text', text: 'Accepted: 読む.' }],
   };
   const response = {
-    id: kind === 'missing id' ? '' : 'resp_real_42',
+    id:
+      kind === 'missing id'
+        ? ''
+        : kind === 'id prefix'
+          ? '!resp_1'
+          : kind === 'id suffix'
+            ? 'resp_1!'
+            : 'resp_real_42',
     model: kind === 'wrong model' ? 'other' : model,
     status: kind === 'failed' || kind === 'incomplete' ? kind : 'completed',
     usage: { input_tokens: 3, output_tokens: 2, total_tokens: kind === 'invalid usage' ? 6 : 5 },
@@ -27,7 +36,9 @@ function fixture(kind: string) {
             ? [{ type: 'reasoning' }]
             : kind === 'blank text'
               ? [{ ...message, content: [{ type: 'output_text', text: ' ' }] }]
-              : [{ type: 'reasoning' }, message],
+              : kind === 'empty content'
+                ? [message, { ...message, content: [] }]
+                : [{ type: 'reasoning' }, message],
   };
   const tokens = kind === 'budget exceeded' ? 4 : 5;
   const upstream: typeof fetch = async (url, init) => {
@@ -72,15 +83,62 @@ function fixture(kind: string) {
           model,
           instructions: 'Trusted planning instructions',
           budget: { bytes: 8192, tokens, seconds: 5 },
-          access: async () => 'fixture-host-only',
+          access: async (accessSignal) => {
+            signal = accessSignal;
+            return 'fixture-host-only';
+          },
           record: (receipt) => receipts.push(receipt),
           upstream,
         },
         'Draft a plan.',
         'high',
       ),
+    revoked: () => signal?.aborted,
   };
 }
+
+Then('the text reader accepts only one complete UTF-8 reply for the metered model', () => {
+  const receipt: ResponseReceipt<string> = {
+    model: 'gpt-6.2-sol',
+    request: 1,
+    terminal: 'completed',
+    inputTokens: 3,
+    outputTokens: 2,
+  };
+  const message = {
+    type: 'message',
+    role: 'assistant',
+    status: 'completed',
+    content: [
+      { type: 'output_text', text: 'one ' },
+      { type: 'output_text', text: '二' },
+    ],
+  };
+  const event = 'event: response.completed\n';
+  const data =
+    'data: ' +
+    JSON.stringify({
+      type: 'response.completed',
+      response: { model: receipt.model, id: 'resp_test', status: 'completed', output: [message] },
+    }) +
+    '\n\n';
+  const read = (stream: string, facts = receipt) => readTextReply(Buffer.from(stream), facts);
+  const extension = 'event: extension\n' + data + 'data: opaque\n\n';
+  assert.deepEqual(read(extension + data), {
+    text: 'one 二',
+    session_id: 'resp_test',
+    model: receipt.model,
+    receipt,
+  });
+  const refused = { message: 'OPENAI_TEXT_REPLY' };
+  assert.throws(() => read(event + 'data: {\n\n' + data), refused);
+  assert.throws(() => read(event + data + data), refused);
+  assert.throws(() => read('data: opaque\n\n'), refused);
+  assert.throws(() => read(data, { ...receipt, model: 'another' }), refused);
+  assert.throws(() => read(data, { ...receipt, terminal: 'incomplete' }), refused);
+  const invalid = Buffer.concat([Buffer.from([0xff]), Buffer.from(data)]);
+  assert.throws(() => readTextReply(invalid, receipt), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
+});
 
 Then('the OpenAI text turn accepts the completed Responses answer and records its actual usage', async () => {
   const f = fixture('completed');
@@ -93,6 +151,7 @@ Then('the OpenAI text turn accepts the completed Responses answer and records it
   });
   assert.deepEqual(f.receipts, [answer.receipt]);
   assert.equal(f.calls(), 1);
+  assert.equal(f.revoked(), true);
   assert.ok(!JSON.stringify(f.receipts).includes('fixture-host-only'));
 });
 
@@ -103,8 +162,15 @@ Then('the OpenAI text turn refuses {string} without a second request', async (ki
     assert.deepEqual(f.receipts, [
       { model: 'gpt-6.2-sol', request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
     ]);
-  } else await assert.rejects(f.answer());
+  } else if (['no text', 'blank text', 'failed', 'incomplete'].includes(kind)) {
+    await assert.rejects(f.answer(), { message: 'OPENAI_TEXT_REPLY' });
+  } else if (
+    ['refusal', 'tool output', 'missing id', 'id prefix', 'id suffix', 'empty content'].includes(kind)
+  ) {
+    await assert.rejects(f.answer(), ZodError);
+  } else await assert.rejects(f.answer(), { message: 'RESPONSES_STREAM' });
   assert.equal(f.calls(), 1);
+  assert.equal(f.revoked(), true);
   assert.equal(f.receipts.length, 1);
   if (['missing id', 'refusal', 'tool output', 'no text', 'blank text'].includes(kind)) {
     assert.equal(f.receipts[0]?.terminal, 'completed');

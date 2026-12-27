@@ -621,3 +621,17 @@ The [journal](../docs/design/journal/420.md) records the decision, the order of 
 The starting point is [draft #423](https://github.com/cdeust/architect-os/pull/423) on top of [#422](https://github.com/cdeust/architect-os/pull/422). The failed [Linux units job](https://github.com/cdeust/architect-os/actions/runs/51962626624/job/160714877794) reported HTTP 502 while fetching the lane artifacts.
 
 The [workstation guide](../docs/grounded-delivery.md) and [journal](../docs/design/journal/470.md) cover the fresh OpenAI Intent for [#307](https://github.com/cdeust/architect-os/issues/307). The installed Codebase and Spec pair passed integration with simulated model responses. Seven offline native SBX scenarios passed. The owner deferred sign-in. Live qualification, both operator decisions, Step and the final draft remain pending. No stage from [#412](https://github.com/cdeust/architect-os/pull/412) was resumed.
+
+## Linux Gate on the OpenAI workstation draft
+
+- [x] Trace both failed jobs to the published Gate report for `5ab0b2c0`.
+- [x] Compare the exact list of survivors and uncovered mutants with the tested routes and actual contracts.
+- [x] Enforce the missing behavior with observable scenarios. Preserve Gate rules, debt, provider isolation and operator decisions.
+- [x] Replay the affected mutations and run the focused regression without using the delivery checkout or private account.
+- [x] Record local results separately from the next hosted verdict.
+
+### Review
+
+The [Linux report](https://github.com/cdeust/architect-os/actions/runs/52058895451/job/161028588991) listed 756 surviving mutations and 539 without coverage across 25 files. The [aggregate job](https://github.com/cdeust/architect-os/actions/runs/52058895451/job/161029258835) propagated that failure. The [journal](../docs/design/journal/471.md) records the first parent, the failures reproduced and the scope of the local replay.
+
+All 1,381 focused scenarios passed with the Gate coverage recorder. They reached all 3,685 current mutations in the 25 files. The 370 architecture and repository scenarios also passed. The hosted verdict belongs to the new revision. The draft stays open and the private OpenAI sign-in is still deferred.

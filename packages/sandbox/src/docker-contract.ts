@@ -41,25 +41,20 @@ export interface DockerLaunch {
   readonly policy: DockerPolicy;
 }
 const exactPath = (path: string) => isAbsolute(path) && normalize(path) === path && !/[\0\r\n,:]/.test(path);
-function outside(workspace: string, path: string) {
-  return relative(workspace, path).split('/')[0] === '..';
+// Every pair is checked in both directions. An ancestor can expose the whole workspace
+// just as a descendant can make a host-only resource writable through the workspace.
+function overlaps(roots: string[]) {
+  return roots.some((root, i) =>
+    roots.some((path, j) => i !== j && relative(root, path).split('/')[0] !== '..'),
+  );
 }
-const inside = (root: string, path: string) => path === root || path.startsWith(root + '/');
 export function dockerMounts(launch: DockerLaunch): readonly Mount[] {
   const { workspace, kit, guest, socket, empty, reservedSources, role } = launch;
+  const roots = [workspace, kit, guest, socket, empty];
+  if (launch.dependencies !== undefined) roots.push(launch.dependencies);
   if (
-    ![workspace, kit, guest, socket, empty, ...Object.values(reservedSources)].every(exactPath) ||
-    [kit, guest, socket, empty].some((path) => !outside(workspace, path)) ||
-    new Set([kit, guest, socket, empty]).size !== 4 ||
-    [kit, guest, socket, empty].some((path) =>
-      [kit, guest, socket, empty].some((other) => other !== path && inside(path, other)),
-    ) ||
-    (launch.dependencies !== undefined &&
-      (!exactPath(launch.dependencies) ||
-        !outside(workspace, launch.dependencies) ||
-        [kit, guest, socket, empty].some(
-          (path) => inside(path, launch.dependencies!) || inside(launch.dependencies!, path),
-        ))) ||
+    ![...roots, ...Object.values(reservedSources)].every(exactPath) ||
+    overlaps(roots) ||
     !equal(Object.keys(reservedSources).sort(), [...reserved].sort()) ||
     !['build', 'review'].includes(role) ||
     !Number.isSafeInteger(launch.uid) ||
@@ -149,16 +144,13 @@ export function dockerCreateArguments(launch: DockerLaunch): string[] {
     String(launch.gid),
   ];
 }
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 const empty = (value: unknown): boolean =>
   value === null ||
   value === undefined ||
-  (Array.isArray(value)
-    ? value.length === 0
-    : typeof value === 'object' && Object.keys(record(value)).length === 0);
+  (Array.isArray(value) ? value.length === 0 : typeof value === 'object' && Object.keys(value).length === 0);
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const scalar = (x: unknown): boolean => x === null || x === undefined || x === '';
 interface DockerFacts {
@@ -188,30 +180,36 @@ export function inspectedDocker(
     container = record(raw),
     host = record(container.HostConfig),
     config = record(container.Config);
-  const mounts = Array.isArray(container.Mounts) ? container.Mounts.map(record) : [];
-  const declared = Array.isArray(host.Mounts) ? host.Mounts.map(record) : [];
-  const each = expected.every(
-    (m) =>
-      mounts.some(
-        (x) =>
-          x.Type === 'bind' &&
-          x.Source === m.source &&
-          x.Destination === m.target &&
-          x.RW === !m.readOnly &&
-          x.Propagation === 'rprivate',
-      ) &&
-      declared.some(
-        (x) =>
-          x.Type === 'bind' &&
-          x.Source === m.source &&
-          x.Target === m.target &&
-          (x.ReadOnly === m.readOnly || (!m.readOnly && x.ReadOnly === undefined)) &&
-          record(x.BindOptions).NonRecursive === true &&
-          record(x.BindOptions).Propagation === 'rprivate',
-      ),
-  );
+  const mounts = Array.isArray(container.Mounts) ? container.Mounts.map(record) : undefined;
+  const declared = Array.isArray(host.Mounts) ? host.Mounts.map(record) : undefined;
+  const each =
+    mounts !== undefined &&
+    declared !== undefined &&
+    mounts.length === expected.length &&
+    declared.length === expected.length &&
+    expected.every(
+      (m) =>
+        mounts.some(
+          (x) =>
+            x.Type === 'bind' &&
+            x.Source === m.source &&
+            x.Destination === m.target &&
+            x.RW === !m.readOnly &&
+            x.Propagation === 'rprivate',
+        ) &&
+        declared.some(
+          (x) =>
+            x.Type === 'bind' &&
+            x.Source === m.source &&
+            x.Target === m.target &&
+            (x.ReadOnly === m.readOnly || (!m.readOnly && x.ReadOnly === undefined)) &&
+            record(x.BindOptions).NonRecursive === true &&
+            record(x.BindOptions).Propagation === 'rprivate',
+        ),
+    );
   const state = record(container.State);
-  const networks = record(record(container.NetworkSettings).Networks);
+  const settings = container.NetworkSettings ?? {};
+  const networks = record(settings).Networks ?? {};
   return {
     image:
       /^sha256:[a-f0-9]{64}$/.test(imageId) &&
@@ -221,6 +219,8 @@ export function inspectedDocker(
       state.Running === false,
     network:
       host.NetworkMode === 'none' &&
+      isRecord(settings) &&
+      isRecord(networks) &&
       Object.keys(networks).every((name) => name === 'none') &&
       host.PublishAllPorts === false &&
       empty(host.PortBindings) &&
@@ -248,12 +248,7 @@ export function inspectedDocker(
       record(host.LogConfig).Type === 'none' &&
       config.User === `${launch.uid}:${launch.gid}`,
     mounts:
-      each &&
-      mounts.length === expected.length &&
-      declared.length === expected.length &&
-      empty(host.Binds) &&
-      empty(host.VolumesFrom) &&
-      equal(host.Tmpfs, { '/tmp': temporary(p) }),
+      each && empty(host.Binds) && empty(host.VolumesFrom) && equal(host.Tmpfs, { '/tmp': temporary(p) }),
     limits:
       host.Memory === p.memoryBytes &&
       host.MemorySwap === p.memoryBytes &&

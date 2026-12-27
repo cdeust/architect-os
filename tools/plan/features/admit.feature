@@ -224,6 +224,8 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the specimen form with an empty specimen |
       | the specimen form with two specimens     |
       | two arguments of another form            |
+      | four arguments of another form           |
+      | the native specimen without a backend    |
       | the auto form with five inputs            |
       | the auto form with an empty target        |
       | the auto form with an output              |

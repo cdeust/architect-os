@@ -1610,6 +1610,16 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | same model                |
         | same provider correctness |
         | missing thread            |
+        | thread prefix             |
+        | thread suffix             |
+        | missing readiness         |
+        | lost review port          |
+        | wrong provider            |
+        | bad sequence              |
+        | empty receipts            |
+        | interrupted second        |
+        | docker sessions           |
+        | native reviewer only      |
         | wrong model               |
         | invalid verdict           |
 

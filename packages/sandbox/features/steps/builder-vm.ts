@@ -72,18 +72,24 @@ function guestFrame(kind: string, policy: SbxPolicy, request: Request) {
     kind: 'result',
     guest: {
       report:
-        review && kind === 'null verdict'
-          ? 'null'
-          : review && kind === 'array verdict'
-            ? '[]'
-            : review && kind !== 'malformed report'
-              ? '{"verdict":"approve"}'
-              : reportOf(kind),
+        review && kind !== 'malformed report'
+          ? ({ 'null verdict': 'null', 'array verdict': '[]', 'primitive verdict': '"approve"' }[kind] ??
+            '{"verdict":"approve"}')
+          : reportOf(kind),
       exitCode: kind === 'nonzero' ? 9 : 0,
       completed: kind !== 'no completion',
       version: kind === 'version' ? 'unexpected' : policy.clientVersion,
-      uid: kind === 'root' ? 0 : 65534,
-      ...(review && kind !== 'missing thread' && { threadId: 'fixture-thread-42' }),
+      uid: kind === 'root' ? 0 : kind === 'foreign uid' ? 1 : 65534,
+      ...(review &&
+        kind !== 'missing thread' && {
+          threadId:
+            kind === 'thread prefix'
+              ? '!fixture'
+              : kind === 'thread suffix'
+                ? 'fixture!'
+                : 'fixture-thread-42',
+        }),
+      ...(kind === 'unexpected delta' && { delta: { base_sha256: '0'.repeat(64), changes: [] } }),
     },
   };
 }
@@ -136,6 +142,7 @@ function answersWithoutRelay(kind: string, wire: Wire, guest: ReturnType<typeof 
       return true;
     case 'oversize':
       wire.stdout.write('x'.repeat(4097));
+      wire.close();
       return true;
     case 'invalid UTF8': {
       const frame = Buffer.from(JSON.stringify(guest) + '\n');
@@ -206,11 +213,12 @@ async function answer(session: Session, hello: Hello, wire: Wire, guest: ReturnT
   wire.close(kind === 'bad child exit' ? 1 : 0);
 }
 
-function onFirstLine(session: Session, wire: Wire, port: number) {
+function onFirstLine(session: Session, wire: Wire, port: number, fields?: { uid: number; delta?: unknown }) {
   return (buf: Buffer) => {
     const { kind, request, policy, controller } = session;
     const hello = checkHello(buf, wire, { request, policy, port });
     const guest = guestFrame(kind, policy, request);
+    if (fields) Object.assign(guest.guest, fields);
     if (answersWithoutRelay(kind, wire, guest)) return;
     if (kind === 'abort during run') controller.abort();
     void answer(session, hello, wire, guest).catch((error: Error) => {
@@ -218,6 +226,13 @@ function onFirstLine(session: Session, wire: Wire, port: number) {
       wire.close(2);
     });
   };
+}
+
+/** Reuse the native protocol and real loopback relay with the other backend's uid and optional changes. */
+export function fixtureGuest(session: Session, port: number, fields: { uid: number; delta?: unknown }) {
+  const wire = openWire(session.kind);
+  wire.stdin.once('data', onFirstLine(session, wire, port, fields));
+  return childOf(wire, () => {});
 }
 
 /** The child the builder gets: the pipes of the wire, and a kill that must follow the closing of its input. */

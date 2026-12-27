@@ -1,24 +1,81 @@
 Feature: Docker is an explicit confined alternative to the native SBX VM
-  Scenario Outline: The actual container inspection matches every isolation fact
-    Then the Docker inspection fixture "<case>" is admitted only with the exact rootless contract
+  Scenario: Only pinned assets and a rootless systemd v2 daemon can be selected
+    Then Docker requires complete asset identifiers and an explicit rootless capability
+
+  Scenario: Guests receive only canonical isolated host paths and a positive identity
+    Then Docker refuses invalid launch identities and overlapping or redirected mounts
+
+  Scenario Outline: The exact arguments and observed container agree for each role
+    Then Docker confines the "<role>" role with and without a dependency mount
     Examples:
-      | case |
-      | build |
+      | role   |
+      | build  |
       | review |
-      | rootful |
-      | wrong image |
-      | network |
-      | privileged |
-      | root writable |
-      | capability |
-      | mount writable |
-      | recursive mount |
-      | memory |
-      | pid limit |
-      | wrong command |
-      | wrong uid |
-      | log driver |
-      | outside network |
+
+  Scenario: Docker may omit empty options but cannot change a bind
+    Then Docker verifies both the requested binds and each effective mount
+
+  Scenario: Each altered observation independently refuses startup
+    Then Docker refuses these individual changes and reports the failed fact
+      | fact    | field                                        | value                       |
+      | image   | Image                                        | "sha256:wrong"              |
+      | image   | Name                                         | "/other"                    |
+      | image   | Config.Image                                 | "node:latest"               |
+      | image   | State.Running                                | true                        |
+      | network | HostConfig.NetworkMode                       | "bridge"                    |
+      | network | NetworkSettings.Networks                     | {"none":{},"bridge":{}}     |
+      | network | NetworkSettings.Networks                     | []                          |
+      | network | NetworkSettings.Networks                     | false                       |
+      | network | NetworkSettings                              | []                          |
+      | network | HostConfig.PublishAllPorts                   | true                        |
+      | network | HostConfig.PortBindings                      | {"443/tcp":[]}              |
+      | network | HostConfig.ExtraHosts                        | ["internal:127.0.0.1"]      |
+      | network | HostConfig.Links                             | ["db"]                      |
+      | network | HostConfig.Dns                               | ["127.0.0.1"]               |
+      | network | HostConfig.DnsSearch                         | ["internal"]                |
+      | network | HostConfig.Dns                               | false                       |
+      | process | HostConfig.Privileged                        | true                        |
+      | process | HostConfig.ReadonlyRootfs                    | false                       |
+      | process | HostConfig.CapDrop                           | []                          |
+      | process | HostConfig.CapAdd                            | ["NET_ADMIN"]               |
+      | process | HostConfig.SecurityOpt                       | ["no-new-privileges"]       |
+      | process | HostConfig.PidMode                           | "host"                      |
+      | process | HostConfig.IpcMode                           | "host"                      |
+      | process | HostConfig.CgroupnsMode                      | "host"                      |
+      | process | HostConfig.UsernsMode                        | "host"                      |
+      | process | HostConfig.Devices                           | [{"PathOnHost":"/dev/kvm"}] |
+      | process | HostConfig.DeviceRequests                    | [{"Count":1}]               |
+      | process | HostConfig.GroupAdd                          | ["root"]                    |
+      | process | HostConfig.Sysctls                           | {"kernel.msgmax":"42"}      |
+      | process | HostConfig.Init                              | false                       |
+      | process | HostConfig.LogConfig.Type                    | "json-file"                 |
+      | process | Config.User                                  | "0:0"                       |
+      | mounts  | HostConfig.Binds                             | ["/:/host"]                 |
+      | mounts  | HostConfig.VolumesFrom                       | ["db"]                      |
+      | mounts  | HostConfig.Tmpfs                             | {"/tmp":"rw"}               |
+      | mounts  | Mounts                                       | null                        |
+      | mounts  | HostConfig.Mounts                            | {}                          |
+      | mounts  | Mounts.0.Type                                | "volume"                    |
+      | mounts  | Mounts.0.Source                              | "/"                         |
+      | mounts  | Mounts.0.Destination                         | "/elsewhere"                |
+      | mounts  | Mounts.1.RW                                  | true                        |
+      | mounts  | Mounts.0.Propagation                         | "shared"                    |
+      | mounts  | HostConfig.Mounts.0.Type                     | "volume"                    |
+      | mounts  | HostConfig.Mounts.0.Source                   | "/"                         |
+      | mounts  | HostConfig.Mounts.0.Target                   | "/elsewhere"                |
+      | mounts  | HostConfig.Mounts.0.ReadOnly                 | true                        |
+      | mounts  | HostConfig.Mounts.1.ReadOnly                 | false                       |
+      | mounts  | HostConfig.Mounts.0.BindOptions.NonRecursive | false                       |
+      | mounts  | HostConfig.Mounts.0.BindOptions.Propagation  | "shared"                    |
+      | limits  | HostConfig.Memory                            | 0                           |
+      | limits  | HostConfig.MemorySwap                        | 0                           |
+      | limits  | HostConfig.NanoCpus                          | 0                           |
+      | limits  | HostConfig.PidsLimit                         | 0                           |
+      | client  | Config.Entrypoint                            | ["/bin/sh"]                 |
+      | client  | Config.Cmd                                   | ["bash"]                    |
+      | client  | Config.WorkingDir                            | "/"                         |
+      | client  | Config.OpenStdin                             | false                       |
+      | client  | Config.Tty                                   | true                        |
 
   Scenario Outline: A private staged delta is rejected unless bound to the original and permitted files
     Then the staged Docker delta fixture "<case>" never changes the original before host admission
