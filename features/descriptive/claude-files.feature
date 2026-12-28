@@ -109,9 +109,14 @@ Feature: .claude descriptive files
       | npm run lint                                                    | 2    |
       | npm --silent test                                               | 2    |
       | npm --prefix . run lint                                         | 2    |
+      | npm --prefix ${PWD} run lint                                    | 2    |
+      | npm --prefix ${PWD} test                                        | 2    |
+      | npm --prefix $(pwd) run lint                                    | 2    |
       | npm -C . run lint                                               | 2    |
       | env npm test                                                    | 2    |
       | env FOO=1 npm --silent test                                     | 2    |
+      | env -S 'npm test'                                               | 2    |
+      | env --split-string='FOO=1 npm --silent run lint'                | 2    |
       | (npm test)                                                      | 2    |
       | (cd docs && npm test)                                           | 2    |
       | { npm test; }                                                   | 2    |
@@ -119,9 +124,13 @@ Feature: .claude descriptive files
       | npx --no-install cucumber-js x.feature                          | 2    |
       | npx cucumber-js --profile replay --profile default x.feature    | 2    |
       | npx cucumber-js --profile default --profile replay x.feature    | 2    |
+      | npx cucumber-js --profile replay ${PWD}/x.feature --profile default | 2 |
+      | npx cucumber-js -pdefault --profile replay x.feature            | 2    |
+      | npx cucumber-js --profile replay -pdefault x.feature            | 2    |
       | cd foo && npm test                                              | 2    |
       | echo ok \| npm test                                             | 2    |
       | echo ok && ./aos -- npm test                                    | 0    |
+      | env -S './aos -- npm test'                                      | 0    |
       | ./aos -- npm run test:files -- x.feature                        | 0    |
       | '$LAUNCHER/aos' -- npm test                                     | 0    |
       | echo 'a; npm test'                                              | 0    |

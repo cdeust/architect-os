@@ -342,6 +342,8 @@ Then('the guard-bash hook exits with code {int}', function (code: number) {
 Then('the guard-bash hook handles edge inputs and nested execution via CLAUDE_PROJECT_DIR', function () {
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: '"$LAUNCHER/aos" -- npm test' } })), 0);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "a; npm test"' } })), 0);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S "npm test"' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S "./aos -- npm test"' } })), 0);
   assert.equal(runGuardBash('{not-json'), 0);
   assert.equal(runGuardBash(''), 0);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'npm test' } }), join(ROOT, 'docs')), 2);

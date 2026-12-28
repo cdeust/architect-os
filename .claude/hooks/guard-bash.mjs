@@ -19,7 +19,8 @@ const NPM_VALUE_FLAGS = new Set([
   '--registry',
 ]);
 const NPX_VALUE_FLAGS = new Set(['-p', '--package', '-c', '--call', '--cache', '--prefix', '--shell']);
-const ENV_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string', '-P']);
+const ENV_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-P']);
+const MAX_ENV_SPLIT_EXPANSIONS = 8;
 
 function readCommand() {
   const raw = readFileSync(0, 'utf8').trim();
@@ -32,13 +33,27 @@ function readCommand() {
   }
 }
 
-// Split a shell string on unquoted control separators while preserving quoted arguments.
+function isStandaloneOpenBrace(prev, next) {
+  return (prev === undefined || /\s|;|\(|\{/.test(prev)) && (next === undefined || /\s/.test(next));
+}
+
+function isStandaloneCloseBrace(prev, next) {
+  return (
+    (prev === undefined || /\s|;|\n|\}/.test(prev)) && (next === undefined || /\s|;|\||&|\)|\}|\n/.test(next))
+  );
+}
+
+// Split a shell string on unquoted control separators while preserving quoted args,
+// parameter expansions (${...}), and command substitutions ($(...)).
 function splitSegments(command) {
   const segments = [];
   let current = '';
   let quote = '';
+  let paramDepth = 0;
+  let cmdSubDepth = 0;
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
+    const prev = command[i - 1];
     const next = command[i + 1];
     if (quote === "'") {
       current += ch;
@@ -65,6 +80,30 @@ function splitSegments(command) {
       current += ch;
       continue;
     }
+    if (ch === '$' && next === '{') {
+      paramDepth += 1;
+      current += '${';
+      i += 1;
+      continue;
+    }
+    if (ch === '$' && next === '(') {
+      cmdSubDepth += 1;
+      current += '$(';
+      i += 1;
+      continue;
+    }
+    if (paramDepth > 0) {
+      if (ch === '{') paramDepth += 1;
+      else if (ch === '}') paramDepth -= 1;
+      current += ch;
+      continue;
+    }
+    if (cmdSubDepth > 0) {
+      if (ch === '(') cmdSubDepth += 1;
+      else if (ch === ')') cmdSubDepth -= 1;
+      current += ch;
+      continue;
+    }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
       segments.push(current);
       current = '';
@@ -78,8 +117,8 @@ function splitSegments(command) {
       ch === '\n' ||
       ch === '(' ||
       ch === ')' ||
-      ch === '{' ||
-      ch === '}'
+      (ch === '{' && isStandaloneOpenBrace(prev, next)) ||
+      (ch === '}' && isStandaloneCloseBrace(prev, next))
     ) {
       segments.push(current);
       current = '';
@@ -147,20 +186,47 @@ function tokenize(segment) {
   return tokens;
 }
 
+function splitEnvArg(working, index) {
+  const arg = working[index];
+  if (arg === '-S' || arg === '--split-string') {
+    const raw = working[index + 1];
+    return { consumed: 2, expanded: typeof raw === 'string' ? tokenize(raw) : [] };
+  }
+  if (arg.startsWith('--split-string=')) {
+    return { consumed: 1, expanded: tokenize(arg.slice('--split-string='.length)) };
+  }
+  if (arg.startsWith('-S') && arg.length > 2) {
+    return { consumed: 1, expanded: tokenize(arg.slice(2)) };
+  }
+  return undefined;
+}
+
 function unwrapCommand(tokens) {
+  const working = [...tokens];
   let i = 0;
-  while (i < tokens.length) {
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) {
+  let expansions = 0;
+  while (i < working.length) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(working[i])) {
       i += 1;
       continue;
     }
-    if (tokens[i] === 'env' || tokens[i] === '/usr/bin/env') {
+    if (working[i] === 'env' || working[i] === '/usr/bin/env') {
       i += 1;
-      while (i < tokens.length) {
-        const arg = tokens[i];
+      while (i < working.length) {
+        const arg = working[i];
         if (arg === '--') {
           i += 1;
           break;
+        }
+        const split = splitEnvArg(working, i);
+        if (split) {
+          if (expansions >= MAX_ENV_SPLIT_EXPANSIONS) {
+            i += split.consumed;
+            continue;
+          }
+          expansions += 1;
+          working.splice(i, split.consumed, ...split.expanded);
+          continue;
         }
         if (ENV_VALUE_FLAGS.has(arg)) {
           i += 2;
@@ -176,7 +242,7 @@ function unwrapCommand(tokens) {
     }
     break;
   }
-  return tokens.slice(i);
+  return working.slice(i);
 }
 
 function firstPositional(args, valueFlags) {
@@ -203,8 +269,9 @@ function isReplayProfile(args) {
       i += 1;
     } else if (arg.startsWith('--profile=')) {
       profiles.push(arg.slice('--profile='.length));
-    } else if (arg.startsWith('-p=')) {
-      profiles.push(arg.slice('-p='.length));
+    } else if (arg.startsWith('-p') && arg.length > 2) {
+      const value = arg.slice(2);
+      profiles.push(value.startsWith('=') ? value.slice(1) : value);
     }
   }
   return profiles.length === 1 && profiles[0] === 'replay';
