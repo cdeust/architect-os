@@ -56,6 +56,28 @@ Then('the OpenAI host check has only read access and probes the scoped sandbox',
   assert.ok(helper.includes('--unshare-user --unshare-pid --unshare-net'));
 });
 
+Then('the OpenAI launchers refuse a direct tsx invocation before loading their payloads', () => {
+  for (const script of [
+    'check-mcp-pair',
+    'check-openai-host',
+    'qualify-openai',
+    'prepare-intent',
+    'spec-attempt',
+    'hosted-spec',
+    'run-hosted-build',
+  ]) {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/' + script + '.mjs'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: tmpdir(), TMPDIR: tmpdir() },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 2, script);
+    assert.equal(result.stdout, '', script);
+    assert.equal(result.stderr, 'aos: RUNTIME_ENTRY_REQUIRED\n', script);
+  }
+});
+
 Then('the direct OpenAI host passes the {string} contract', (trial: string) => {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'openai-host-')));
   try {

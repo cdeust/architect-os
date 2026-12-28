@@ -1750,6 +1750,15 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       assert.throws(() => api.admit(nativeSubject), wrongBackend);
       writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
       assert.throws(() => api.admit(subject), wrongBackend);
+      // An absent digest in both the driver and a legacy proof must never count as a match.
+      const malformed = { ...direct, client: { ...direct.client } };
+      Reflect.deleteProperty(malformed.client, 'sha256');
+      const missing = stepDependencies(proc, builder, undefined, malformed);
+      try {
+        assert.throws(() => missing.admit(subject), wrongBackend);
+      } finally {
+        missing.dispose!();
+      }
       for (const proof of native.payload.specimens)
         Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
       write();

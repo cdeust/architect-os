@@ -5,6 +5,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: A PR can check the Linux host and historical inputs without a provider identity
     Then the OpenAI host check has only read access and probes the scoped sandbox
 
+  Scenario: The hosted TypeScript loader also needs a private runtime
+    Then the OpenAI launchers refuse a direct tsx invocation before loading their payloads
+
   Scenario: Test the GitHub identity without requesting a model
     Then the direct OpenAI host passes the "identity" contract
 

@@ -3,14 +3,16 @@
 import './require-sandbox-room.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { runResponsesSpecimen } from '../packages/sandbox/dist/src/native-specimens.js';
-import { privateStateDirectory } from '../packages/sandbox/dist/src/state-journal.js';
-import { responsesIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
-import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
-import { sessionProcess } from './hosted-launcher.mjs';
-import { specimenAgent } from './openai-agent.mjs';
-import { openaiHost } from './openai-host.mjs';
-import { workloadIdentity } from './openai-wif.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { runResponsesSpecimen } = await import('../packages/sandbox/dist/src/native-specimens.js');
+const { privateStateDirectory } = await import('../packages/sandbox/dist/src/state-journal.js');
+const { responsesIssuers } = await import('../tools/plan/dist/src/infrastructure/admission.js');
+const { loadHostedModelPreset } = await import('../tools/plan/dist/src/infrastructure/model-preset.js');
+const { sessionProcess } = await import('./hosted-launcher.mjs');
+const { specimenAgent } = await import('./openai-agent.mjs');
+const { openaiHost } = await import('./openai-host.mjs');
+const { workloadIdentity } = await import('./openai-wif.mjs');
 
 const launcher = dirname(import.meta.dirname);
 const write = (file, data) => writeFileSync(file, data, { mode: 0o600, flag: 'wx', flush: true });

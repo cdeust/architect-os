@@ -1909,11 +1909,10 @@ export function stepDependencies(
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
       const nativeProofs = payload.specimens.filter((s) => s.model.provider === 'openai');
       if (direct) {
-        // The schema requires at least one proof and one shared digest, present only for Responses.
-        if (
-          nativeProofs.length !== payload.specimens.length ||
-          payload.specimens[0]!.native_client_sha256 !== direct.client.sha256
-        )
+        // requireStepAdmission checks every role and only allows native backends for OpenAI.
+        // The schema requires a nonempty set with one shared digest, present iff every backend is Responses.
+        const client = payload.specimens[0]!.native_client_sha256;
+        if (client === undefined || client !== direct.client.sha256)
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
       } else if (nativeProofs.length > 0) {
         const chosen = selectedNativeBackend(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);

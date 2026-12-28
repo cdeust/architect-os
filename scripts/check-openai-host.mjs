@@ -3,16 +3,15 @@
 import './require-sandbox-room.mjs';
 import assert from 'node:assert/strict';
 import { dirname } from 'node:path';
-import {
-  gitSpecimenWorkspace,
-  specimenSources,
-  specimensFileSchema,
-} from '../packages/sandbox/dist/src/specimen-tool.js';
-import { parseTool } from '../packages/sandbox/dist/src/tool.js';
-import { verdictJsonSchema } from '../packages/sandbox/dist/src/review-verdict.js';
-import { buildBrief, reviewBrief } from '../packages/sandbox/dist/src/step-tool.js';
-import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
-import { specimenAgent } from './openai-agent.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { gitSpecimenWorkspace, specimenSources, specimensFileSchema } =
+  await import('../packages/sandbox/dist/src/specimen-tool.js');
+const { parseTool } = await import('../packages/sandbox/dist/src/tool.js');
+const { verdictJsonSchema } = await import('../packages/sandbox/dist/src/review-verdict.js');
+const { buildBrief, reviewBrief } = await import('../packages/sandbox/dist/src/step-tool.js');
+const { loadHostedModelPreset } = await import('../tools/plan/dist/src/infrastructure/model-preset.js');
+const { specimenAgent } = await import('./openai-agent.mjs');
 
 const root = dirname(import.meta.dirname);
 const source = specimenSources();

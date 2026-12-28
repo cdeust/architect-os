@@ -1,29 +1,26 @@
 import './require-sandbox-room.mjs';
-import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
-import { explained, keepRefusal } from './refused-stage.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { loadPlanForm } from '@architect-os/sandbox';
-import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
-import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
-import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
-import { openaiGrantSessions } from '../tools/define/dist/src/infrastructure/openai-sessions.js';
-import { providerSessions } from '../tools/define/dist/src/infrastructure/provider-sessions.js';
-import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/hosted-request.js';
-import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
-import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
-import {
-  executionPath,
-  planningWorktree,
-  publicErrors,
-  sessionProcess,
-  takeSubscription,
-} from './hosted-launcher.mjs';
-import { generateHostedPlan } from './hosted-plan.mjs';
-import { openaiHost } from './openai-host.mjs';
-import { settingsForLauncher } from './planning-launcher.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { publicGenerationError, requireReviewedDefine } = await import('./define-refusal.mjs');
+const { explained, keepRefusal } = await import('./refused-stage.mjs');
+const { defineGrounding, reviewFolder, StepNameSchema } = await import('@architect-os/contracts');
+const { loadPlanForm } = await import('@architect-os/sandbox');
+const { codeToolSession, toolDependencies } = await import('@architect-os/sandbox/step-tool');
+const { planningDirectory, runHostedDefine } = await import('../tools/define/dist/src/planning.js');
+const { claudeSessions } = await import('../tools/define/dist/src/infrastructure/claude-sessions.js');
+const { openaiGrantSessions } = await import('../tools/define/dist/src/infrastructure/openai-sessions.js');
+const { providerSessions } = await import('../tools/define/dist/src/infrastructure/provider-sessions.js');
+const { readAcceptedIntent } = await import('../tools/define/dist/src/infrastructure/hosted-request.js');
+const { GitHubForge } = await import('../tools/loop/dist/src/infrastructure/github-forge.js');
+const { packSpecStage, readSpecStage } = await import('../tools/plan/dist/src/application/spec-stage.js');
+const { executionPath, planningWorktree, publicErrors, sessionProcess, takeSubscription } =
+  await import('./hosted-launcher.mjs');
+const { generateHostedPlan } = await import('./hosted-plan.mjs');
+const { openaiHost } = await import('./openai-host.mjs');
+const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
 function groundingFor(stage, execution, env) {
   const define_grounding_sha256 = env.DEFINE_GROUNDING_SHA256;

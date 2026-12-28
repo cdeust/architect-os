@@ -2,29 +2,21 @@
 import './require-sandbox-room.mjs';
 import { appendFileSync, rmSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
-import { afterPass, outcomeOf } from '../packages/sandbox/dist/src/pass-end.js';
-import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
-import { packBuild } from './build-bundle.mjs';
-import { keepRefusedPasses, relaunch } from './build-passes.mjs';
-import { admitHostedBuild } from './hosted-build.mjs';
-import { openaiHost } from './openai-host.mjs';
-import { responsesAgent } from './openai-agent.mjs';
-import {
-  executionPath,
-  publicErrors,
-  sessionProcess,
-  stepErrors,
-  takeSubscription,
-} from './hosted-launcher.mjs';
-import { verifyHostedCommit } from './hosted-build-result.mjs';
-import {
-  keepRefusedBuild,
-  nameTheStop,
-  publicPass,
-  stoppedCheck,
-  unservedSession,
-} from './refused-build.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { runStep, stepDependencies } = await import('@architect-os/sandbox/step-tool');
+const { afterPass, outcomeOf } = await import('../packages/sandbox/dist/src/pass-end.js');
+const { ProcessGate } = await import('../tools/deliver/dist/src/infrastructure/process-gate.js');
+const { packBuild } = await import('./build-bundle.mjs');
+const { keepRefusedPasses, relaunch } = await import('./build-passes.mjs');
+const { admitHostedBuild } = await import('./hosted-build.mjs');
+const { openaiHost } = await import('./openai-host.mjs');
+const { responsesAgent } = await import('./openai-agent.mjs');
+const { executionPath, publicErrors, sessionProcess, stepErrors, takeSubscription } =
+  await import('./hosted-launcher.mjs');
+const { verifyHostedCommit } = await import('./hosted-build-result.mjs');
+const { keepRefusedBuild, nameTheStop, publicPass, stoppedCheck, unservedSession } =
+  await import('./refused-build.mjs');
 
 /** @typedef {import('./hosted-build.mjs').Admission} Admission */
 

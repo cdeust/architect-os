@@ -30,6 +30,12 @@ Feature: Repository commands require admission before their payload begins
       | entry                                |
       | gateway/dist/src/serve.js            |
       | scripts/check-mcp-pair.mjs           |
+      | scripts/check-openai-host.mjs        |
+      | scripts/qualify-openai.mjs           |
+      | scripts/prepare-intent.mjs           |
+      | scripts/spec-attempt.mjs             |
+      | scripts/hosted-spec.mjs              |
+      | scripts/run-hosted-build.mjs         |
       | baseline/find-defects.ts             |
       | packages/sandbox/src/code.ts         |
       | packages/sandbox/src/review.ts       |

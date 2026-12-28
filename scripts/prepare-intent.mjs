@@ -1,10 +1,13 @@
 // The first job of stage-delivery.yml runs only the main checkout. The App runs on a separate runner.
 import './require-run.mjs';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { INTENT_MAX_BYTES, intentProvider, IntentRefusal, parseIntent } from '@architect-os/contracts';
-import { loadIntentForm } from '@architect-os/sandbox';
-import { hasHostedProviderJob } from './spec-attempt.mjs';
-import { prepareStage } from './stage-git.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { INTENT_MAX_BYTES, intentProvider, IntentRefusal, parseIntent } =
+  await import('@architect-os/contracts');
+const { loadIntentForm } = await import('@architect-os/sandbox');
+const { hasHostedProviderJob } = await import('./spec-attempt.mjs');
+const { prepareStage } = await import('./stage-git.mjs');
 
 try {
   const { GITHUB_EVENT_PATH, GITHUB_OUTPUT, GITHUB_SHA, GITHUB_TOKEN } = process.env;

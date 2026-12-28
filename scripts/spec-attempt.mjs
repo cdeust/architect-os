@@ -1,9 +1,11 @@
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
-import { provedIn } from '@architect-os/sandbox/proved-decisions';
-import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
-import { openaiEnabled } from './openai-host.mjs';
-import { settingsForLauncher } from './planning-launcher.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { provedIn } = await import('@architect-os/sandbox/proved-decisions');
+const { trialBranch } = await import('../tools/deliver/dist/src/domain/trial.js');
+const { openaiEnabled } = await import('./openai-host.mjs');
+const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
 const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com/repos/' + repository;
