@@ -18,7 +18,8 @@
       "https://github.com/cdeust/architect-os/actions/runs/51106809583",
       "https://github.com/cdeust/architect-os/actions/runs/51252698831",
       "https://github.com/cdeust/architect-os/actions/runs/51757184557",
-      "https://github.com/cdeust/architect-os/actions/runs/51804343303"
+      "https://github.com/cdeust/architect-os/actions/runs/51804343303",
+      "https://github.com/cdeust/architect-os/actions/runs/52361918760"
     ],
     "jobMs": "Le plus qu'un job reçoit. Sa part vient du travail de son étage : 16 machines se partagent le travail W et un démarrage h par job, puis attendent le dernier, qui finit en moyenne une demi-part T après les autres. L'étage dure (W + W h / T) / 16 + T / 2, le moins pour T = √(2 W h / 16). Avec h = 90 s, le plus gros étage connu, les 1 848 mutants de la pull request 417 à 27 s, donne 749 s. Les 1 458 de la pull request 418 donnent 665 s. La borne est 600 s, parce que les limites des jobs la suivent : sur le premier de ces étages, elle coûte moins de deux pour cent de sa durée.",
     "jobStartMs": "Ce qu'un job passe hors de son travail : checkout, paquets, installation, compilation. Run 51757184557 : 48 s de préparation en moyenne sur 286 jobs, durée du job moins celle de son étape de travail, puis 24 s de compilation en moyenne sur ses quinze lots de suite et de premier run, soit 72 s. Un job qui juge des mutants joue aussi le canari : 96 s, avec 48 s au plus pour la compilation et lui, ce qui reste du lot arrêté le plus court une fois ôtés ses 519 s de regards. 90 s, le nombre des sept runs d'avant, tient entre les deux. C'est aussi la durée enregistrée jusqu'à laquelle un premier regard joue les scénarios d'un mutant : au-delà, les donner à un autre job coûte moins que les jouer là.",
