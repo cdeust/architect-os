@@ -2,7 +2,7 @@
 
 Use this route for an existing codebase. Codebase reads the files of the selected Git commit. Spec reads the canonical Intent and observations, produces a reviewed Define, then starts a fresh Plan session. The workstation carries the original digest into approval and Step admission. No hosted stage is dispatched.
 
-For a [GitHub run](../README.md#from-an-intent-to-a-spec-pull-request-on-github), verify that `main` admits the requested provider before opening the Intent. The [hosted jobs](../.github/workflows/loop-stage.yml) currently accept Claude only. An OpenAI sign-in on a workstation cannot enable those jobs. Keep the provider explicit and check the [delivery requirements](design/journal/475.md) before starting a Step. For [GitHub-hosted execution](design/journal/476.md), keep workstation credentials out of public CI.
+For a [GitHub run](../README.md#from-an-intent-to-a-spec-pull-request-on-github), verify that `main` admits the requested provider before opening the Intent. The [hosted jobs](../.github/workflows/loop-stage.yml) use Claude by default. [OpenAI on GitHub](openai-github.md) requires its own GitHub workload identity, API grant and committed replay evidence. Keep workstation credentials out of CI. The table below applies to the supervised workstation route.
 
 ## Choose a provider
 

@@ -8,7 +8,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
   # expected because: journal §336, the entry is the one file of the loop the branch writes, so it holds nothing a
   # branch could use; the stage believes only the head of the run, from the default branch, with the least privilege
   # journal 420: the two jobs that start sessions are the only ones in the environment that holds the owner's
-  # subscription token; nothing exchanges an identity token
+  # subscription token. Only the dedicated OpenAI jobs may exchange an identity token on main.
+  # Each publisher requires the selected job to succeed and the other to be skipped.
   Scenario: only a complete stage decision reaches the two jobs that hold the subscription
     Then the loop accepts the step entry alone and gives the subscription to its two model jobs
 
@@ -30,6 +31,10 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
 
     Examples:
       | kind                                |
+      | with a shared OpenAI key |
+      | whose decision ignores the entry on failure |
+      | whose decision loads an untrusted action |
+      | whose decision exposes the account to every step |
       | without its workspace build         |
       | without the occupancy check         |
       | without the reservation             |
@@ -70,6 +75,24 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | whose decision holds the subscription |
       | whose generation asks for an identity token |
       | whose generation has no sandbox for its sessions |
+      | whose OpenAI Spec takes a Claude secret |
+      | whose OpenAI Build takes a stored key |
+      | whose OpenAI Spec can run for another provider |
+      | whose OpenAI Build weakens main |
+      | whose OpenAI Spec lacks the protected environment |
+      | whose OpenAI Build has no identity |
+      | whose OpenAI Build uses the head checkout |
+      | whose OpenAI Build takes the wrong account |
+      | whose OpenAI Spec lacks a trusted attempt |
+      | whose OpenAI Spec can restore a cache |
+      | whose OpenAI Build runner can publish |
+      | that publishes a failed OpenAI Build |
+      | that publishes both Spec producers |
+      | that substitutes a Claude digest for OpenAI |
+      | that substitutes a Claude artifact for OpenAI |
+      | whose reservation lacks the grant declaration |
+      | whose reservation checks the wrong OpenAI identity |
+      | whose reservation requests an identity token |
       | on a run of main |
       | that groups two branches |
       | that cancels a running stage |
@@ -86,7 +109,12 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | file           |
       | loop-entry.yml |
       | loop-stage.yml |
+      | openai-qualification.yml |
 
   Scenario: the stage of the loop admits its own project commands
     Given the committed workflow "loop-stage.yml"
+    Then each hosted package job provisions its root before setup and admits its project commands
+
+  Scenario: the owner qualification admits each command from main
+    Given the committed workflow "openai-qualification.yml"
     Then each hosted package job provisions its root before setup and admits its project commands

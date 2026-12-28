@@ -14,6 +14,7 @@ import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { gitPassRepository } from '../packages/sandbox/dist/src/pass-repository.js';
 import { committedReport } from '../tools/deliver/dist/src/domain/pull-request.js';
 import { GitRepository } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
+import { directClient } from './openai-agent.mjs';
 
 /** @param {string} worktree @param {string} step @param {string} commit */
 function evidence(worktree, step, commit) {
@@ -50,6 +51,53 @@ function judgedWhole({ record, policy }) {
       policy.reviews.map(({ name }) => [name, policy.acceptance]),
     )
   );
+}
+
+/**
+ * Validate every session against the approved roles again on the receiving runner. A refused
+ * pass can have stopped before review. No session from another account route is admissible.
+ * @param {ReturnType<typeof evidence>} found
+ * @param {import('./hosted-build.mjs').Admission} admitted
+ * @param {NonNullable<ReturnType<typeof parseSealedStepAdmission>>['payload']['specimens']} proofs
+ */
+function matchingSessions({ record, policy }, admitted, proofs) {
+  const { sessions, reviews } = record;
+  const roles = [policy.build, ...policy.reviews];
+  if (admitted.provider !== 'openai')
+    return (
+      roles.every((role) => role.provider !== 'openai') &&
+      proofs.every((proof) => proof.native_backend === undefined) &&
+      sessions.every((session) => session.provider !== 'openai')
+    );
+  if (
+    policy.scouts.length ||
+    policy.freshInputs?.enabled ||
+    !policy.reviews.length ||
+    proofs.length !== roles.length ||
+    proofs.some((proof) => proof.native_backend !== 'responses') ||
+    roles.some((role) => role.provider !== 'openai') ||
+    sessions.length !== reviews.length + 1
+  )
+    return false;
+  const client = directClient();
+  if (proofs.some((proof) => proof.native_client_sha256 !== client.sha256)) return false;
+  return sessions.every((session, index) => {
+    const config = roles[index];
+    const name = index === 0 ? undefined : policy.reviews[index - 1]?.name;
+    return (
+      config &&
+      session.provider === 'openai' &&
+      session.backend === 'responses' &&
+      session.role === (index === 0 ? 'build' : 'review') &&
+      session.name === name &&
+      (index === 0 || reviews[index - 1]?.name === name) &&
+      session.model === config.model &&
+      session.effort === config.effort &&
+      session.exitCode === 0 &&
+      !session.stopped &&
+      isDeepStrictEqual(session.client, client)
+    );
+  });
 }
 
 /**
@@ -94,6 +142,7 @@ export function verifyHostedCommit(admitted, outcome) {
       record.tree.tree !== receipt.payload.worktree.tree ||
       !sameFileDigests(record.inputs, receipt.payload.inputs_sha256) ||
       !sameFileDigests(inputs, receipt.payload.inputs_sha256) ||
+      !matchingSessions(found, admitted, receipt.payload.specimens) ||
       (outcome === 'passed' && !judgedWhole(found)) ||
       'reason' in report
     )

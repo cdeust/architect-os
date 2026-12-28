@@ -1,0 +1,179 @@
+// The OpenAI API identity belongs to this job alone. The authority is OpenAI's exact service
+// account mapping, including repository, ref, workflow_ref, environment and runner_environment.
+// https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions
+// https://developers.openai.com/api/reference/workload-identity-federation
+import './require-run.mjs';
+import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+
+const repository = 'cdeust/architect-os';
+const ref = 'refs/heads/main';
+const audience = 'https://api.openai.com/v1';
+const issuer = 'https://token.actions.githubusercontent.com';
+const tokenEndpoint = 'https://auth.openai.com/oauth/token';
+const positive = (n) => Number.isSafeInteger(n) && n > 0;
+const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
+const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
+
+// As for sbx-account, bound even a failed exchange. Neither OAuth error descriptions nor a
+// provider's non-JSON response are safe diagnostics for a public workflow.
+export async function boundedJson(response) {
+  if (
+    response.status !== 200 ||
+    response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json'
+  ) {
+    await response.body?.cancel();
+    throw Error('HOSTED_OPENAI_REPLY_INVALID');
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > STEP_ARTIFACT_MAX_BYTES) throw Error('HOSTED_OPENAI_REPLY_INVALID');
+    chunks.push(chunk);
+  }
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+}
+
+function trustedJob(env) {
+  const dispatched = env.GITHUB_JOB === 'qualify';
+  const file = dispatched ? 'openai-qualification' : 'loop-stage';
+  const workflow = repository + '/.github/workflows/' + file + '.yml@' + ref;
+  const event = dispatched ? 'workflow_dispatch' : 'workflow_run';
+  if (
+    env.GITHUB_ACTIONS !== 'true' ||
+    env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    env.GITHUB_REPOSITORY !== repository ||
+    env.GITHUB_REF !== ref ||
+    env.GITHUB_WORKFLOW_REF !== workflow ||
+    env.GITHUB_EVENT_NAME !== event ||
+    !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '') ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT ?? '')
+  )
+    throw Error();
+  if (dispatched) {
+    if (
+      env.GITHUB_ACTOR !== 'cdeust' ||
+      env.GITHUB_TRIGGERING_ACTOR !== 'cdeust' ||
+      env.GITHUB_RUN_ATTEMPT !== '1' ||
+      !['identity', 'specimens'].includes(env.AOS_OPENAI_MODE)
+    )
+      throw Error();
+  } else if (
+    env.AOS_STAGE_PROVIDER !== 'openai' ||
+    env.STAGE_ATTEMPT !== env.GITHUB_RUN_ATTEMPT ||
+    !(
+      (env.GITHUB_JOB === 'generate-openai' && ['spec', 'plan'].includes(env.STAGE)) ||
+      (env.GITHUB_JOB === 'build-openai' && env.STAGE === 'build')
+    )
+  )
+    throw Error();
+  return {
+    iss: issuer,
+    aud: audience,
+    repository,
+    ref,
+    workflow_ref: workflow,
+    environment: 'openai-bot',
+    event_name: event,
+    runner_environment: 'github-hosted',
+    sha: env.GITHUB_SHA,
+    run_id: env.GITHUB_RUN_ID,
+    run_attempt: env.GITHUB_RUN_ATTEMPT,
+  };
+}
+
+// A local mismatch stops before exchange. Only OpenAI verifies the signed JWT and authorizes
+// the workload. No job identity, token or request capability is written to a file or output.
+export function workloadIdentity(env, transport = fetch) {
+  const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  const token = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  try {
+    const expected = trustedJob(env);
+    const provider = env.AOS_OPENAI_IDENTITY_PROVIDER_ID;
+    const service = env.AOS_OPENAI_SERVICE_ACCOUNT_ID;
+    if (
+      !identifier(provider) ||
+      !identifier(service) ||
+      !bearer(token) ||
+      [
+        'OPENAI_API_KEY',
+        'OPENAI_ADMIN_KEY',
+        'CODEX_API_KEY',
+        'ANTHROPIC_API_KEY',
+        'CLAUDE_CODE_OAUTH_TOKEN',
+      ].some((key) => env[key] !== undefined)
+    )
+      throw Error();
+    const request = new URL(url);
+    // Hosted runners obtain identity under *.actions.githubusercontent.com.
+    // https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+    if (
+      request.protocol !== 'https:' ||
+      !request.hostname.endsWith('.actions.githubusercontent.com') ||
+      request.port ||
+      request.username ||
+      request.password ||
+      request.hash ||
+      request.searchParams.has('audience')
+    )
+      throw Error();
+    request.searchParams.set('audience', audience);
+    return async (signal) => {
+      try {
+        signal.throwIfAborted();
+        const options = { signal, redirect: 'error', cache: 'no-store' };
+        const { value } = await boundedJson(
+          await transport(request.href, {
+            ...options,
+            method: 'GET',
+            headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
+          }),
+        );
+        const parts = value.split('.');
+        if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) throw Error();
+        const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        if (
+          !Object.entries(expected).every(([key, match]) => claims[key] === match) ||
+          !positive(claims.exp) ||
+          claims.exp <= Date.now() / 1000
+        )
+          throw Error();
+        const result = await boundedJson(
+          await transport(tokenEndpoint, {
+            ...options,
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({
+              grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+              subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+              subject_token: value,
+              identity_provider_id: provider,
+              service_account_id: service,
+            }),
+          }),
+        );
+        if (
+          result.token_type !== 'Bearer' ||
+          result.issued_token_type !== 'urn:ietf:params:oauth:token-type:access_token' ||
+          result.scope !== 'api.model.request' ||
+          !bearer(result.access_token) ||
+          result.refresh_token !== undefined ||
+          !positive(result.expires_in) ||
+          !positive(result.expires_at) ||
+          result.expires_at <= Date.now() / 1000 ||
+          result.expires_at > claims.exp
+        )
+          throw Error();
+        signal.throwIfAborted();
+        return result.access_token;
+      } catch {
+        throw Error('HOSTED_OPENAI_EXCHANGE_REFUSED');
+      }
+    };
+  } catch {
+    throw Error('HOSTED_OPENAI_IDENTITY_REFUSED');
+  }
+}

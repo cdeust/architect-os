@@ -122,7 +122,7 @@ Then(
         if (kind === 'unsafe credential') row.report = ['sk', 'ant', 'api03', 'A'.repeat(20)].join('-');
         if (kind === 'valid review') {
           for (const terminal of ['failed', 'incomplete'] as const) {
-            const attempt = { ...row, receipts: [{ ...row.receipts[0]!, terminal }] };
+            const attempt: NativeSpecimenEvidence = { ...row, receipts: [{ ...row.receipts[0]!, terminal }] };
             assert.deepEqual(parseNativeSpecimenEvidence(attempt), attempt);
           }
           for (const key of ['binding_sha256', 'run', 'sessionId'] as const) {
@@ -179,6 +179,14 @@ Then(
       assert.deepEqual(admitted, [
         { ...proof, oracle_sha256: sha256(JSON.stringify([proof.oracle_sha256])) },
       ]);
+      if (review) {
+        // Existing subscription proof files are keyed by tool and model, shared by named reviews.
+        const second = { ...route, role: 'review:quality' };
+        assert.deepEqual(provenSpecimens(fixture, [route, second], 'docker'), [
+          ...admitted,
+          { ...admitted[0], role: second.role },
+        ]);
+      }
       assert.throws(next, { message: 'NATIVE_SPECIMEN_ALREADY_HELD' });
       assert.throws(() => provenSpecimens(fixture, [route]), refused);
       assert.throws(() => provenSpecimens(fixture, [route], 'sbx'), refused);

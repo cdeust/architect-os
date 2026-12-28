@@ -12,6 +12,14 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | provider unknown    | unchanged  |
       | offline openai      | unchanged  |
       | offline anthropic   | unchanged  |
+      | granted openai      | one commit |
+      | unproven openai     | unchanged  |
+      | paid openai         | unchanged  |
+      | expired openai      | unchanged  |
+      | wrong-idp openai    | unchanged  |
+      | wrong-svc openai    | unchanged  |
+      | missing-idp openai  | unchanged  |
+      | missing-svc openai  | unchanged  |
       | retry               | one commit |
       | draft               | unchanged  |
       | invalid name        | unchanged  |

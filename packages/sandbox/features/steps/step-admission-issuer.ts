@@ -1576,6 +1576,34 @@ Then(
   },
 );
 
+Then('only the hosted issuer seals a Responses build replay for the exact driver', function () {
+  const item = issuance(this);
+  const id = 'build-anchor';
+  const native = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'responses' } as const;
+  for (const nativeBackend of [undefined, () => 'docker' as const]) {
+    assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
+      message: 'ADMIT_SPECIMENS_NOT_HELD',
+    });
+  }
+  const host = { ...item.host, nativeBackend: () => 'responses' as const };
+  const issued = issueSpecimenAdmission(id, host, native);
+  const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
+  const subject = specimenSubject(item, id);
+  const specimen = item.held.specimens().find((s) => s.id === id)!;
+  const { launcher } = nativeSpecimenBinding(
+    specimen,
+    subject,
+    host.readLauncher,
+    native.model,
+    native.backend,
+  );
+  assert.equal(requireSpecimenAdmission(receipt, { ...subject, launcher, native }), issued.approved_sha256);
+  launcher['repository/scripts/openai-agent.mjs'] += '\n';
+  assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, launcher, native }), {
+    message: 'SPECIMEN_ADMISSION_MISMATCH',
+  });
+});
+
 Then('Step refuses the issued specimen receipt with {string}', function (code: string) {
   const item = issuance(this);
   const receipt = readStepAdmission(item.issued!.path, item.worktree, item.authority);

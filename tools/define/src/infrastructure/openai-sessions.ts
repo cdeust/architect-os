@@ -1,4 +1,9 @@
-import { MODEL_NAME, type SpecAccount, type SpecInvocation } from '@architect-os/contracts';
+import {
+  MODEL_NAME,
+  OPENAI_GRANT_ACCOUNT,
+  type SpecAccount,
+  type SpecInvocation,
+} from '@architect-os/contracts';
 import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 
@@ -17,23 +22,26 @@ export interface OpenAITextSession {
   ): Promise<{ text: string; model: string; session_id: string }>;
 }
 
-/** The subscription-only planning adapter. It consumes the host's bounded Responses text session port. */
-export const openaiSessions =
+/** The trusted entry selects a fixed funding route independently of the model, prompt and requested account. */
+const sessionsFor =
+  (billing: 'subscription' | 'api-grant') =>
   (session: OpenAITextSession) =>
   (limitSeconds: number): ClaudeModelDispatcher => {
+    if ((session.account === OPENAI_GRANT_ACCOUNT) !== (billing === 'api-grant'))
+      throw Error('SPEC_BILLING_MISMATCH');
     async function admitted(account: SpecAccount) {
       const selected =
         decide('account', {
           providerMatches: account.route.provider === 'openai',
           accountMatches: account.account === session.account,
-          billingMatches: account.billing === 'subscription',
+          billingMatches: account.billing === billing,
           modelNamed: MODEL_NAME.test(account.route.model),
         }) === 'eligible';
       const accountReady = selected && (await session.ready(account.route.model, limitSeconds));
       return decide('admission', { selected, accountReady }) === 'admitted';
     }
     return {
-      billing: 'subscription',
+      billing,
       authorize: admitted,
       async invoke(invocation, account) {
         const model = account.route.model;
@@ -41,8 +49,11 @@ export const openaiSessions =
         if (
           decide('selection', {
             configured: account.route.provider === 'openai',
-            billingMatches: account.billing === 'subscription',
+            billingMatches: account.billing === billing,
             routeMatches:
+              account.account === session.account &&
+              account.route.provider === 'openai' &&
+              account.route.model === model &&
               invocation.model === model &&
               invocation.model_route.model === model &&
               invocation.model_route.provider === 'openai',
@@ -62,9 +73,12 @@ export const openaiSessions =
           text: answer.text,
           route: { provider: 'openai', model: answer.model },
           account: session.account,
-          billing: 'subscription',
+          billing,
           session_id: answer.session_id,
         };
       },
     };
   };
+
+export const openaiSessions = sessionsFor('subscription');
+export const openaiGrantSessions = sessionsFor('api-grant');

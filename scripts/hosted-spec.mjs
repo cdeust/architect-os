@@ -5,11 +5,11 @@ import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { loadPlanForm, subscriptionPlanningSession } from '@architect-os/sandbox';
+import { loadPlanForm } from '@architect-os/sandbox';
 import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
 import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
-import { openaiSessions } from '../tools/define/dist/src/infrastructure/openai-sessions.js';
+import { openaiGrantSessions } from '../tools/define/dist/src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../tools/define/dist/src/infrastructure/provider-sessions.js';
 import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/hosted-request.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
@@ -22,6 +22,7 @@ import {
   takeSubscription,
 } from './hosted-launcher.mjs';
 import { generateHostedPlan } from './hosted-plan.mjs';
+import { openaiHost } from './openai-host.mjs';
 import { settingsForLauncher } from './planning-launcher.mjs';
 
 function groundingFor(stage, execution, env) {
@@ -44,13 +45,13 @@ function groundingFor(stage, execution, env) {
   }
 }
 
-// One Claude Code session per model request, as on a workstation (`plan-spec-cli.ts`), on the subscription of the job.
+// The accepted Intent selects exactly one host. The Spec subprocess receives neither credential.
 function planningSessions(env, session, limitSeconds, provider) {
   const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
   if (provider === 'openai') {
     if (env.CLAUDE_CODE_OAUTH_TOKEN) throw Error('SPEC_PROVIDER_CREDENTIAL_MISMATCH');
-    return providerSessions('subscription', {
-      openai: openaiSessions(subscriptionPlanningSession(root))(limitSeconds),
+    return providerSessions('api-grant', {
+      openai: openaiGrantSessions(openaiHost(env))(limitSeconds),
     });
   }
   if (provider !== 'anthropic') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
@@ -94,6 +95,11 @@ async function generate(env) {
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
   const model = planningSessions(env, session, settings.session_limit_seconds, provider);
+  if (
+    provider === 'openai' &&
+    !(await model.preflight([settings.drafter, settings.reviewer, settings.panel_reviewer]))
+  )
+    throw Error('SPEC_ROUTE_REFUSED');
   const input = {
     node: process.execPath,
     specRoot: resolve('.spec-producer'),

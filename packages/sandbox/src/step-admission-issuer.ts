@@ -75,8 +75,8 @@ import {
   type StepAdmissionAuthority,
   type Specimens,
   type StepAdmissionSubject,
-  nativeSpecimenRouteSchema,
-  type NativeSpecimenRoute,
+  issuedSpecimenRouteSchema,
+  type IssuedSpecimenRoute,
 } from './step-admission.js';
 import type { StepFile } from './step-file.js';
 import { readPublished, readRetainedText, retainedOf } from './step-next-tool.js';
@@ -688,7 +688,7 @@ export function issueStepAdmission(
 export function issueSpecimenAdmission(
   id: string,
   host: AdmissionHost = productionAdmissionHost(),
-  native?: NativeSpecimenRoute,
+  native?: IssuedSpecimenRoute,
 ): IssuedAdmission {
   const committed = committedSpecimens(host);
   let specimen: Specimen | undefined;
@@ -702,12 +702,13 @@ export function issueSpecimenAdmission(
   // Seule la construction tourne sous un reçu : la revue et l'éclaireur se rejouent en lecture seule, sans reçu.
   if (specimen.tool !== 'code.json') refuse('ADMIT_SPECIMEN_NOT_BUILD');
   let read: { brief: string; patch: string | undefined; launcher: Record<string, string> } | undefined;
+  let chosen: IssuedSpecimenRoute | undefined;
   try {
     const inputs = {
       brief: committed.readInput(specimen.brief),
       patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
     };
-    const chosen = native === undefined ? undefined : nativeSpecimenRouteSchema.parse(native);
+    chosen = native === undefined ? undefined : issuedSpecimenRouteSchema.parse(native);
     read = {
       ...inputs,
       launcher:
@@ -719,13 +720,15 @@ export function issueSpecimenAdmission(
     // Une entrée ou un fichier du lanceur manque : le rejeu ne pourrait pas le lire non plus.
   }
   if (!read) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  if (chosen?.backend === 'responses' && host.nativeBackend?.() !== 'responses')
+    return refuse('ADMIT_SPECIMENS_NOT_HELD');
   const payload = {
     specimen: id,
     base: specimen.base,
     brief_sha256: sha256(read.brief),
     patch_sha256: read.patch === undefined ? null : sha256(read.patch),
     launcher_sha256: sha256(JSON.stringify(digestFiles(read.launcher))),
-    ...(native === undefined ? {} : { native: nativeSpecimenRouteSchema.parse(native) }),
+    native: chosen,
   };
   const approved_sha256 = sha256(JSON.stringify(payload));
   // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : le plancher l'y exige (`authorityFloor`).

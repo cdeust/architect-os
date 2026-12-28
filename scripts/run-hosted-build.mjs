@@ -8,6 +8,8 @@ import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-ga
 import { packBuild } from './build-bundle.mjs';
 import { keepRefusedPasses, relaunch } from './build-passes.mjs';
 import { admitHostedBuild } from './hosted-build.mjs';
+import { openaiHost } from './openai-host.mjs';
+import { responsesAgent } from './openai-agent.mjs';
 import {
   executionPath,
   publicErrors,
@@ -75,7 +77,7 @@ const say = (entry) => console.error(JSON.stringify(entry));
  * @param {ReturnType<typeof context>} at @param {string} PATH @param {ReturnType<typeof takeSubscription>} subscription
  */
 const player =
-  (at, PATH, subscription, provider = 'anthropic') =>
+  (at, PATH, subscription, direct) =>
   async (/** @type {Admission} */ { worktree, path, folder }) => {
     const base = sessionProcess({ root: at.root, run: at.run, PATH, worktree });
     const proc = {
@@ -92,7 +94,7 @@ const player =
     const unavailable = async () => {
       throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
     };
-    const step = stepDependencies(proc, provider === 'openai' ? undefined : unavailable, subscription);
+    const step = stepDependencies(proc, unavailable, subscription, direct);
     return { status: await runStep({ ...step, stderr }), named };
   };
 
@@ -155,22 +157,19 @@ export async function runHostedBuild() {
   if (provider === 'openai' && process.env.CLAUDE_CODE_OAUTH_TOKEN)
     throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
   const subscription = provider === 'anthropic' ? takeSubscription() : undefined;
+  const direct = provider === 'openai' ? responsesAgent(openaiHost(process.env)) : undefined;
   const PATH =
     provider === 'anthropic'
       ? executionPath()
       : [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter);
   // This independently reconstructs the provider from the exact bytes of the accepted Intent and the complete policy.
   const first = await admitHostedBuild();
+  if ((first.provider ?? 'anthropic') !== provider) throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
   const evidence = join(at.temp, 'refused-build');
   try {
-    const { status, reason } = await playPasses(
-      first,
-      player(at, PATH, subscription, provider),
-      at,
-      evidence,
-    );
+    const { status, reason } = await playPasses(first, player(at, PATH, subscription, direct), at, evidence);
     if (reason !== undefined) nameTheStop(evidence, reason);
     return status;
   } catch (error) {

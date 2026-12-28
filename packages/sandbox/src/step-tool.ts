@@ -1382,6 +1382,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...(build.provider === 'openai'
             ? {
                 ...(build.backend ? { backend: build.backend } : {}),
+                ...(build.backend === 'responses'
+                  ? { billing: build.billing, sessionId: build.sessionId }
+                  : {}),
                 client: build.client,
                 usage: {
                   inputTokens: observedTokens(build.receipts, 'inputTokens'),
@@ -1397,6 +1400,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...(review.native && {
             provider: review.native.provider,
             ...(review.native.backend ? { backend: review.native.backend } : {}),
+            ...(review.native.backend === 'responses' ? { billing: review.native.billing } : {}),
             client: review.native.client,
             sessionId: review.native.sessionId,
             usage: {
@@ -1779,7 +1783,13 @@ export function stepDependencies(
   proc: CodeProcess,
   buildSubscription = buildSbxStep,
   launcherCredential?: CodeToolDependencies['credential'],
+  direct?: Builder & {
+    readonly client: { readonly version: 'responses-v1'; readonly sha256: string };
+    ready(config: SbxReviewRequest['config']): Promise<boolean>;
+    review(request: SbxReviewRequest): Promise<SbxReviewOutcome>;
+  },
 ): StepDependencies {
+  if (direct && launcherCredential) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
   const root = (): string => rootOf(cwd);
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
@@ -1815,32 +1825,57 @@ export function stepDependencies(
       }
     },
     session: launch,
-    builder: {
-      build: (request) =>
-        request.config.provider === 'openai'
-          ? buildSubscription(
-              request,
-              admittedRoot(),
-              PKG,
-              proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
-              undefined,
-              undefined,
-              nativeBackend,
-            )
-          : new ClaudeBuilder(launch).build(request),
-    },
-    reviewNativeReady: (config) =>
-      sbxReviewReady(config, admittedRoot(), proc.env.ARCHITECT_OS_RUNTIME_ROOT!, undefined, nativeBackend),
-    reviewNative: (request) =>
-      reviewSbxStep(
-        request,
-        admittedRoot(),
-        PKG,
-        proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
-        undefined,
-        undefined,
-        nativeBackend,
-      ),
+    builder: direct
+      ? {
+          build(request) {
+            admittedRoot();
+            if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+            return direct.build(request);
+          },
+        }
+      : {
+          build: (request) =>
+            request.config.provider === 'openai'
+              ? buildSubscription(
+                  request,
+                  admittedRoot(),
+                  PKG,
+                  proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+                  undefined,
+                  undefined,
+                  nativeBackend,
+                )
+              : new ClaudeBuilder(launch).build(request),
+        },
+    reviewNativeReady: direct
+      ? (config) => {
+          admittedRoot();
+          return direct.ready(config);
+        }
+      : (config) =>
+          sbxReviewReady(
+            config,
+            admittedRoot(),
+            proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+            undefined,
+            nativeBackend,
+          ),
+    reviewNative: direct
+      ? (request) => {
+          admittedRoot();
+          if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+          return direct.review(request);
+        }
+      : (request) =>
+          reviewSbxStep(
+            request,
+            admittedRoot(),
+            PKG,
+            proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+            undefined,
+            undefined,
+            nativeBackend,
+          ),
     check: (command, limitSeconds, inputs, change) => {
       const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
       const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));
@@ -1866,7 +1901,15 @@ export function stepDependencies(
       // `requireStepAdmission` vient d'accepter ce reçu par le schéma même de cette lecture.
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
       const nativeProofs = payload.specimens.filter((s) => s.model.provider === 'openai');
-      if (nativeProofs.length > 0) {
+      if (direct) {
+        if (
+          nativeProofs.length !== payload.specimens.length ||
+          nativeProofs.some(
+            (s) => s.native_backend !== 'responses' || s.native_client_sha256 !== direct.client.sha256,
+          )
+        )
+          throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+      } else if (nativeProofs.length > 0) {
         const chosen = selectedNativeBackend(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
         if (nativeProofs.some((s) => s.native_backend !== chosen))
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');

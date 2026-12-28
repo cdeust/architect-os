@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openaiMain, openaiVariables, producerField, producerGuard, trustedSetup } from './loop-jobs.js';
 
 // Whole job comparisons keep credentials, conditions and command order in the same assertion.
 const main = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -9,16 +10,7 @@ const key = '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}';
 const input = (name: string) => '${{ inputs.' + name + ' }}';
 const output = (name: string) => '${{ needs.decide.outputs.' + name + ' }}';
 const setup = [
-  {
-    uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
-    with: { ref: '${{ github.sha }}', 'persist-credentials': false },
-  },
-  { name: 'Provision the job runtime root', run: 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"' },
-  {
-    uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
-    with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
-  },
-  { run: './aos -- npm ci --ignore-scripts' },
+  ...trustedSetup,
   { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver' },
 ];
 const host = {
@@ -42,14 +34,16 @@ const review = {
   DEFINE_GROUNDING_SHA256: output('define_grounding_sha256'),
 };
 
-export function assertBuildJob(job: unknown) {
+export function assertBuildJob(job: unknown, openai = false) {
   assert.deepEqual(job, {
-    name: 'loop / build',
+    name: openai ? 'loop / build openai' : 'loop / build',
     needs: 'decide',
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == 'anthropic' }}",
+    if:
+      "${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == " +
+      (openai ? "'openai' && " + openaiMain + ' }}' : "'anthropic' }}"),
     'runs-on': 'ubuntu-24.04',
-    environment: 'claude-bot',
-    permissions: { contents: 'read', 'pull-requests': 'read' },
+    environment: openai ? 'openai-bot' : 'claude-bot',
+    permissions: { contents: 'read', 'pull-requests': 'read', ...(openai ? { 'id-token': 'write' } : {}) },
     outputs: {
       build_sha: '${{ steps.pass.outputs.build_sha }}',
       bundle_sha256: '${{ steps.pass.outputs.bundle_sha256 }}',
@@ -66,7 +60,9 @@ export function assertBuildJob(job: unknown) {
           GITHUB_TOKEN: token,
           STAGE: output('stage'),
           AOS_STAGE_PROVIDER: output('provider'),
-          CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
+          ...(openai
+            ? openaiVariables
+            : { CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}' }),
         },
         run: './aos -- node --import tsx scripts/run-hosted-build.mjs',
         'timeout-minutes': 350,
@@ -103,17 +99,20 @@ const parameters = {
   intent_feature_sha256: review.INTENT_FEATURE_SHA256,
   provider: output('provider'),
   define_grounding_sha256: review.DEFINE_GROUNDING_SHA256,
-  build_result: '${{ needs.build.result }}',
-  build_sha: '${{ needs.build.outputs.build_sha }}',
-  bundle_sha256: '${{ needs.build.outputs.bundle_sha256 }}',
-  artifact_id: '${{ needs.build.outputs.artifact_id }}',
+  build_result: producerField('build', 'build-openai', 'result'),
+  build_sha: producerField('build', 'build-openai', 'outputs.build_sha'),
+  bundle_sha256: producerField('build', 'build-openai', 'outputs.bundle_sha256'),
+  artifact_id: producerField('build', 'build-openai', 'outputs.artifact_id'),
 };
 
 export function assertBuildCaller(job: unknown) {
   assert.deepEqual(job, {
     name: 'loop / deliver build',
-    needs: ['decide', 'build'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.build.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt }}",
+    needs: ['decide', 'build', 'build-openai'],
+    if:
+      "${{ !cancelled() && needs.decide.result == 'success' && " +
+      producerGuard('build', 'build-openai') +
+      " && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt }}",
     permissions: publisher,
     uses: './.github/workflows/build-delivery.yml',
     with: parameters,
@@ -225,6 +224,81 @@ export function assertBuildDelivery(doc: unknown) {
               APP_SLUG: '${{ steps.app.outputs.app-slug }}',
             },
             run: './aos -- node --import tsx scripts/publish-hosted-build.mjs',
+          },
+        ],
+      },
+    },
+  });
+}
+
+/** Qualification has no publisher and no pull request input. Each specimen uses its own admitted process. */
+export function assertOpenAIQualification(doc: unknown) {
+  assert.deepEqual(doc, {
+    name: 'OpenAI qualification',
+    on: {
+      workflow_dispatch: {
+        inputs: {
+          mode: {
+            description: 'Check identity only or qualify the Build and Review specimens',
+            type: 'choice',
+            options: ['identity', 'specimens'],
+            default: 'identity',
+            required: true,
+          },
+        },
+      },
+    },
+    permissions: {},
+    jobs: {
+      qualify: {
+        if: [
+          main,
+          "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/openai-qualification.yml@refs/heads/main'",
+          "&& github.event_name == 'workflow_dispatch' && github.run_attempt == 1",
+          '&& github.actor == github.repository_owner && github.triggering_actor == github.repository_owner',
+          "&& (inputs.mode == 'identity' || inputs.mode == 'specimens')",
+        ].join(' '),
+        concurrency: { group: 'openai-qualification', 'cancel-in-progress': false },
+        'runs-on': 'ubuntu-24.04',
+        environment: 'openai-bot',
+        permissions: { contents: 'read', 'id-token': 'write' },
+        steps: [
+          {
+            ...trustedSetup[0],
+            with: {
+              ref: '${{ github.sha }}',
+              'fetch-depth': "${{ inputs.mode == 'specimens' && '0' || '1' }}",
+              'persist-credentials': false,
+            },
+          },
+          ...trustedSetup.slice(1),
+          { run: './aos -- npm exec --no -- tsc -b' },
+          { ...host, if: "inputs.mode == 'specimens'" },
+          {
+            name: 'Check identity and run the chosen qualification',
+            env: { ...openaiVariables, AOS_OPENAI_MODE: input('mode') },
+            shell: 'bash',
+            run: [
+              "./aos -- bash -e -o pipefail <<'ADMITTED'",
+              '  node --import tsx scripts/qualify-openai.mjs',
+              '  if [ "$AOS_OPENAI_MODE" = specimens ]; then',
+              '    for slot in build-anchor:1 build-anchor:2 build-anchor:3 review-anchor:1 review-anchor:2 review-anchor:3; do',
+              '      ./aos -- node --import tsx scripts/qualify-openai.mjs "$slot"',
+              '    done',
+              '  fi',
+              'ADMITTED',
+              '',
+            ].join('\n'),
+          },
+          {
+            name: 'Keep only the specimen evidence',
+            if: "always() && inputs.mode == 'specimens'",
+            uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+            with: {
+              name: 'openai-specimens-${{ github.run_id }}',
+              path: '${{ runner.temp }}/openai-specimens/',
+              'if-no-files-found': 'error',
+            },
           },
         ],
       },

@@ -15,7 +15,7 @@ export function loadModelPreset(path: string = defaultModelPresetPath()): ModelP
 
 /** Hosted presets are taken only from the trusted launcher's committed files, never the accepted worktree.
  * No fallback to Claude for a missing provider. A complete exclusive route needs every role from that provider.
- * The second provider's preset is an installation decision; no unobserved native model names are assumed here.
+ * The API preset declares the models to request. Admission verifies the execution proofs separately.
  */
 export function loadHostedModelPreset(
   provider: import('@architect-os/contracts').SpecRoute['provider'],

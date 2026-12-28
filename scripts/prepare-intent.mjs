@@ -14,7 +14,7 @@ try {
     if (typeof intent !== 'string' || Buffer.byteLength(intent) > INTENT_MAX_BYTES || !intent.isWellFormed())
       throw Error('INTENT_FILE_INVALID');
     const provider = intentProvider(parseIntent(loadIntentForm(), intent));
-    if (!hasHostedProviderJob(provider)) throw Error('INTENT_PROVIDER_RUNNER_UNAVAILABLE');
+    if (!hasHostedProviderJob(provider, process.env)) throw Error('INTENT_PROVIDER_RUNNER_UNAVAILABLE');
     return { 'intent.md': Buffer.from(intent) };
   });
   appendFileSync(GITHUB_OUTPUT, 'name=' + step + '\nhead=' + head + '\n');

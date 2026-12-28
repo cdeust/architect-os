@@ -38,6 +38,7 @@ import {
   freezeStepLauncher,
   requireStepAdmission,
   stepAdmissionAuthority,
+  parseStepAdmissionPayload,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
@@ -1704,7 +1705,9 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     };
     const native = admittedFixture(nativeSubject);
     const write = () => {
-      native.approved_sha256 = createHash('sha256').update(JSON.stringify(native.payload)).digest('hex');
+      native.approved_sha256 = createHash('sha256')
+        .update(JSON.stringify(parseStepAdmissionPayload(native.payload)))
+        .digest('hex');
       writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
     };
     const nativeHost = stepDependencies(proc);
@@ -1718,6 +1721,48 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256);
     } finally {
       nativeHost.dispose!();
+    }
+    // Neither a private Docker selection nor a Claude credential authorizes the direct API host.
+    const direct = {
+      client: { version: 'responses-v1' as const, sha256: '6'.repeat(64) },
+      ready: async () => true,
+      build: async () => {
+        throw Error('direct build');
+      },
+      review: async () => {
+        throw Error('direct review');
+      },
+    };
+    const wrongBackend = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
+    const notAdmitted = { message: 'STEP_ADMISSION_REQUIRED' };
+    assert.throws(
+      () => stepDependencies(proc, builder, () => Promise.reject(Error(hosted)), direct),
+      wrongBackend,
+    );
+    const api = stepDependencies(proc, builder, undefined, direct);
+    const review = { ...input, reviewSchema: '{}' };
+    try {
+      assert.throws(() => api.builder.build(input), notAdmitted);
+      assert.throws(() => api.reviewNativeReady!(input.config), notAdmitted);
+      assert.throws(() => api.reviewNative!(review), notAdmitted);
+      assert.throws(() => api.admit(nativeSubject), wrongBackend);
+      writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
+      assert.throws(() => api.admit(subject), wrongBackend);
+      for (const proof of native.payload.specimens)
+        Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
+      write();
+      assert.throws(() => api.admit(nativeSubject), wrongBackend);
+      for (const proof of native.payload.specimens)
+        Object.assign(proof, { native_client_sha256: direct.client.sha256 });
+      write();
+      assert.equal(api.admit(nativeSubject), native.approved_sha256);
+      assert.equal(await api.reviewNativeReady!(input.config), true);
+      assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
+      assert.throws(() => api.reviewNative!({ ...review, worktree: home }), wrongBackend);
+      await assert.rejects(api.builder.build(input), { message: 'direct build' });
+      await assert.rejects(api.reviewNative!(review), { message: 'direct review' });
+    } finally {
+      api.dispose!();
     }
     // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
     // materialized and no target is installed. Same private reader and subject as the control below.
@@ -1809,14 +1854,16 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       assert.equal(r.systemPrompt, 'fixed:prompts/build.md');
       assert.equal(r.maxBytes, 67108864);
       r.onOutput(Buffer.from('receipt'));
-      return {
-        provider: kind === 'mismatched provider' ? 'anthropic' : 'openai',
+      const session = {
         exitCode: 0,
         stopped: false,
         measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
         client: { version: 'codex-cli 0.170.0', sha256 },
         receipts,
       };
+      return kind === 'mismatched provider'
+        ? { provider: 'anthropic', ...session }
+        : { provider: 'openai', ...session };
     },
   };
   await start(s, '<folder>');
@@ -1903,6 +1950,12 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       return kind !== 'account unavailable';
     };
   const docker = kind === 'docker sessions' ? { backend: 'docker' as const } : {};
+  const responses = kind === 'responses sessions';
+  const route = {
+    backend: 'responses' as const,
+    billing: 'api-grant' as const,
+    client: { version: 'responses-v1', sha256: '5'.repeat(64) },
+  };
   const builder = subscriptionBuild();
   s.fixtureBuilder = {
     build: async (r) => {
@@ -1914,7 +1967,9 @@ Then('the Step admits native review fixture {string}', async function (kind: str
           stopped: false,
           measure: measureSession(fixture('session.jsonl')),
         };
-      return { ...(await builder.build(r)), ...docker };
+      const result = await builder.build(r);
+      assert.equal(result.provider, 'openai');
+      return responses ? { ...result, ...route, sessionId: 'resp_build' } : { ...result, ...docker };
     },
   };
   if (kind !== 'missing port')
@@ -1939,9 +1994,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       };
       const receipts = kind === 'empty receipts' ? [] : [first];
       if (kind === 'bad sequence') receipts.push({ ...first, request: 3 });
-      return {
+      const result = {
         provider: (kind === 'wrong provider' ? 'anthropic' : 'openai') as 'openai',
-        ...docker,
         exitCode: 0,
         stopped: false,
         measure: {
@@ -1953,9 +2007,10 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         ...(kind !== 'missing thread' ? { sessionId } : {}),
         receipts:
           kind === 'interrupted second'
-            ? [first, { ...first, request: 2, terminal: 'interrupted' }]
+            ? [first, { ...first, request: 2, terminal: 'interrupted' as const }]
             : receipts,
       };
+      return responses ? { ...result, ...route, sessionId: 'resp_review' } : { ...result, ...docker };
     };
   await start(s, '<folder>');
   if (
@@ -2019,7 +2074,40 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       ['docker', 'docker'],
     );
   assert.equal(record.sessions[1]!.provider, 'openai');
-  assert.equal(record.sessions[1]!.sessionId, 'thread-distinct');
+  assert.equal(record.sessions[1]!.sessionId, responses ? 'resp_review' : 'thread-distinct');
+  if (responses) {
+    for (const [index, session] of record.sessions.entries()) {
+      assert.equal(session.backend, 'responses');
+      assert.equal(session.billing, 'api-grant');
+      assert.deepEqual(session.client, route.client);
+      assert.equal(session.sessionId, index === 0 ? 'resp_build' : 'resp_review');
+      assert.equal(session.responses?.length, 1);
+      const first = session.responses![0]!;
+      for (const change of [
+        { billing: undefined },
+        { backend: undefined },
+        { sessionId: undefined },
+        { sessionId: 'other' },
+        { sessionId: 'resp_' },
+        { sessionId: 'xresp_a' },
+        { completed: false },
+        { responses: [] },
+        {
+          responses: [first, { ...first, request: 2 }],
+          usage: { inputTokens: first.inputTokens! * 2, outputTokens: first.outputTokens! * 2 },
+        },
+        { responses: [{ ...first, inputTokens: 0 }], usage: { ...session.usage, inputTokens: 0 } },
+        { responses: [{ ...first, outputTokens: 0 }], usage: { ...session.usage, outputTokens: 0 } },
+      ]) {
+        const sessions = record.sessions.with(index, Object.assign({}, session, change));
+        assert.equal(
+          stepRecordSchema().safeParse({ ...record, sessions }).success,
+          false,
+          JSON.stringify(change),
+        );
+      }
+    }
+  }
   assert.deepEqual(record.sessions[1]!.usage, { inputTokens: 8, outputTokens: 2 });
   assert.equal(record.sessions[1]!.costUsd, null);
   assert.equal(

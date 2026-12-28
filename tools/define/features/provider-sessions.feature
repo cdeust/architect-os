@@ -32,6 +32,9 @@ Feature: A planning dispatcher selects a host-admitted model provider
   Scenario: Only the verified OpenAI route can reach the subscription
     Then the OpenAI adapter checks the account and invocation independently of the dispatcher
 
+  Scenario: The host selects the funding route before authorizing a planning batch
+    Then a hosted API grant cannot stand in for local subscription credentials in either direction
+
   Scenario: Provider dispatch refuses mixed billing until the host admits a per-provider billing policy
     Then a host with different billing is refused before the dispatcher starts
 

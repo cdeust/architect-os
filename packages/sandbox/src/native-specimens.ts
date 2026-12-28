@@ -3,7 +3,11 @@ import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
-import { nativeSpecimenRouteSchema, freezeStepLauncher } from './step-admission.js';
+import {
+  nativeSpecimenRouteSchema,
+  responsesSpecimenRouteSchema,
+  freezeStepLauncher,
+} from './step-admission.js';
 import { selectedNativeBackend, sbxReviewReady, buildSbxStep, reviewSbxStep } from './sbx-step.js';
 import { privateStateDirectory } from './state-journal.js';
 import { parseTool } from './tool.js';
@@ -24,8 +28,8 @@ import {
   parseNativeSpecimenEvidence,
   requireNativeSpecimenReplays,
 } from './native-specimen-evidence.js';
-import type { BuildOutcome } from './builder.js';
-import { requireNativeArchive, type SbxReviewOutcome } from './sbx-builder.js';
+import type { BuildOutcome, BuildRequest } from './builder.js';
+import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
 
 /** Only the committed launcher definition is eligible, even for a read-only native replay. */
@@ -65,17 +69,46 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
     writeFileSync(join(reserved, filename), JSON.stringify(subject) + '\n', { mode: 0o600, flag: 'wx' });
   },
 });
-export async function runNativeSpecimens(
+export function runNativeSpecimens(
   proc: SpecimenProcess,
   ports: NativeSpecimenPorts = nativeSpecimenPorts(),
 ) {
+  return replay(proc, ports);
+}
+
+type DirectOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
+export interface ResponsesSpecimenAgent {
+  ready(config: SbxReviewRequest['config']): Promise<boolean>;
+  build(request: BuildRequest): Promise<DirectOutcome>;
+  review(request: SbxReviewRequest): Promise<DirectOutcome>;
+}
+type Capture = (filename: string, text: string) => void;
+
+/** Separate entry point. The hosted driver is injected by the trusted launcher, never by the CLI.
+ * The callback receives only the exact, checked file this attempt actually created. */
+export function runResponsesSpecimen(
+  proc: SpecimenProcess,
+  agent: ResponsesSpecimenAgent,
+  onEvidence: Capture,
+  ports: NativeSpecimenPorts = nativeSpecimenPorts(),
+  expectedAttempt?: number,
+) {
+  return replay(proc, ports, { agent, onEvidence, expectedAttempt });
+}
+
+async function replay(
+  proc: SpecimenProcess,
+  ports: NativeSpecimenPorts,
+  direct?: { agent: ResponsesSpecimenAgent; onEvidence: Capture; expectedAttempt?: number },
+) {
   const [verb, id, model, backend, ...extra] = proc.argv.slice(2);
-  const route = nativeSpecimenRouteSchema.safeParse({ provider: 'openai', model, backend });
+  const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
+  const route = schema.safeParse({ provider: 'openai', model, backend });
   try {
     if (verb !== 'replay' || !id || extra.length || !route.success) throw Error('NATIVE_SPECIMEN_USAGE');
     const chosen = route.data;
     const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
-    if (ports.backend(runtime) !== chosen.backend) throw Error('NATIVE_SPECIMEN_BACKEND_MISMATCH');
+    if (!direct && ports.backend(runtime) !== chosen.backend) throw Error('NATIVE_SPECIMEN_BACKEND_MISMATCH');
     // A pinned launcher and the committed case are independent of the target worktree and any generated evidence.
     const deps = ports.dependencies(proc),
       committed = ports.committed(PKG);
@@ -111,13 +144,15 @@ export async function runNativeSpecimens(
       model: chosen.model,
       prompt_sha256: initial.prompt_sha256,
     };
-    const { attempt, bound, filename } = nextNativeSpecimenAttempt(
+    const { attempt, bound, filename, runs } = nextNativeSpecimenAttempt(
       specimen,
       inputs,
       sources,
       promptRoute,
       chosen.backend,
     );
+    if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
+      throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
     if (specimen.tool === 'code.json')
       deps.admitSpecimen({
         specimen: id,
@@ -127,6 +162,7 @@ export async function runNativeSpecimens(
         native: chosen,
       });
     const run = deps.run();
+    if (direct && runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
     const config = {
       provider: 'openai' as const,
       model: chosen.model,
@@ -140,9 +176,13 @@ export async function runNativeSpecimens(
       for (const name of ['steps', 'reflection'])
         if (!existsSync(join(workspace.root, name))) mkdirSync(join(workspace.root, name), { mode: 0o700 });
       frozen = freezeStepLauncher(bound.launcher, workspace.root);
-      if (!(await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend)))
-        throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
-      await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive), bound.archiveSha512);
+      const ready =
+        chosen.backend === 'responses'
+          ? await direct!.agent.ready(config)
+          : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend);
+      if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
+      if (!direct)
+        await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
       ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));
@@ -158,15 +198,11 @@ export async function runNativeSpecimens(
       const checks: CheckReport[] = [];
       let changed: string[] | null;
       if (specimen.tool === 'code.json') {
-        outcome = await ports.build(
-          { ...request, brief: buildBrief(inputs.brief, []) },
-          frozen.dir,
-          PKG,
-          runtime,
-          undefined,
-          undefined,
-          chosen.backend,
-        );
+        const build = { ...request, brief: buildBrief(inputs.brief, []) };
+        outcome =
+          chosen.backend === 'responses'
+            ? await direct!.agent.build(build)
+            : await ports.build(build, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
         if (outcome.provider !== 'openai') throw Error('NATIVE_SPECIMEN_PROVIDER');
         for (const item of specimen.expected.commands ?? []) {
           const result = await deps.check(workspace.root, bound.launcher)(item.command, item.limitSeconds);
@@ -177,19 +213,15 @@ export async function runNativeSpecimens(
         // checksSchema supplies an empty list when the committed review omits its checks.
         for (const check of specimen.checks!)
           checks.push(await runCheck(deps.check(workspace.root, bound.launcher), deps.now, check));
-        outcome = await ports.review(
-          {
-            ...request,
-            brief: reviewBrief(inputs.brief, specimen.acceptance, checks),
-            reviewSchema: verdictJsonSchema(),
-          },
-          frozen.dir,
-          PKG,
-          runtime,
-          undefined,
-          undefined,
-          chosen.backend,
-        );
+        const review = {
+          ...request,
+          brief: reviewBrief(inputs.brief, specimen.acceptance, checks),
+          reviewSchema: verdictJsonSchema(),
+        };
+        outcome =
+          chosen.backend === 'responses'
+            ? await direct!.agent.review(review)
+            : await ports.review(review, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
         const drift = workspace.changes();
         changed = drift.length ? drift : null;
       }
@@ -219,7 +251,7 @@ export async function runNativeSpecimens(
       const capture = parseNativeSpecimenEvidence({
         version: 1,
         provider: 'openai',
-        billing: 'subscription',
+        billing: outcome.backend === 'responses' ? outcome.billing : 'subscription',
         backend: chosen.backend,
         model: chosen.model,
         specimen: id,
@@ -243,6 +275,7 @@ export async function runNativeSpecimens(
       if (evidenceRefusal(text)) throw Error('NATIVE_SPECIMEN_EVIDENCE_REFUSED');
       // Creation-only; even a served failed replay remains a slot. The verifier cannot pass it or charge the next.
       deps.writeEvidence(filename, text);
+      direct?.onEvidence(filename, text);
       let state = 'recorded';
       try {
         if (attempt === specimen.threshold.replays) {

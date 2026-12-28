@@ -165,22 +165,36 @@ Then(
     try {
       const path = join(root, 'output');
       writeFileSync(path, '');
+      const grant =
+        /^(granted|unproven|paid|expired|wrong-idp|wrong-svc|missing-idp|missing-svc) (spec|plan|build)$/.exec(
+          trial,
+        );
       const cli = spawnSync(
         process.execPath,
-        ['--import', 'tsx', '--import', './features/fixtures/spec-attempt.mjs', 'scripts/spec-attempt.mjs'],
+        [
+          '--experimental-test-module-mocks',
+          '--disable-warning=ExperimentalWarning',
+          '--import',
+          'tsx',
+          '--import',
+          './features/fixtures/spec-attempt.mjs',
+          'scripts/spec-attempt.mjs',
+        ],
         {
           cwd: ROOT,
           encoding: 'utf8',
           env: {
             ...admittedEnvironment(),
             ...env,
+            ...(grant && { GRANT_CASE: grant[1], STAGE: grant[2], AOS_STAGE_PROVIDER: 'openai' }),
             TRIAL: trial,
             GITHUB_OUTPUT: trial === 'missing output' ? '' : path,
           },
         },
       );
       assert.equal(cli.status, result === 'success' ? 0 : 1, cli.stderr);
-      assert.equal(cli.stdout, '');
+      const checked = grant && ['granted', 'unproven'].includes(grant[1]!) ? 'checked policy\n' : '';
+      assert.equal(cli.stdout, checked + (grant && result === 'success' ? 'GET\nPOST\n' : ''));
       assert.equal(cli.stderr, result === 'success' ? '' : result + '\n');
       assert.equal(readFileSync(path, 'utf8'), output ? output + '\n' : '');
     } finally {

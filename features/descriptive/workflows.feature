@@ -242,16 +242,19 @@ Feature: GitHub workflows
     Given the committed workflow "broker-live.yml"
     Then it satisfies the live workflow rules
 
-  Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
-    The live test of the broker calls the API directly, under its own rule: a subscription token pays for Claude Code
-    alone. Every model job is paid by the subscription (journal §420). No other workflow names an identifier of a rule,
-    asks the runner for the token itself or calls the exchange.
-    Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
-      | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
+  Scenario: a closed table binds each workflow to the identifiers of its federation rule
+    The live broker uses its Anthropic rule. Claude Code uses the subscription. OpenAI uses its own rule
+    for the stage of an accepted Intent and the owner's qualification on main.
+    Intent preparation and reservation check the grant against both public identifiers without token access.
+    Then the workflows that name a rule or exchange an identity token use exactly these identifiers:
+      | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID |
+      | loop-stage.yml             | AOS_OPENAI_IDENTITY_PROVIDER_ID AOS_OPENAI_SERVICE_ACCOUNT_ID                                               |
+      | stage-delivery.yml         | AOS_OPENAI_IDENTITY_PROVIDER_ID AOS_OPENAI_SERVICE_ACCOUNT_ID                                               |
+      | openai-qualification.yml   | AOS_OPENAI_IDENTITY_PROVIDER_ID AOS_OPENAI_SERVICE_ACCOUNT_ID                                               |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The broker needs it for its rule, and the Claude review for the receipt it signs in a job without a model. No model
-    job asks for it (journal §420).
+    The broker needs it for its rule, and OpenAI for its protected API access.
+    Claude signs only the review receipt in a dedicated job, outside the Claude model sessions (journal §420).
     The three of the gate name it for the receipt of a run and the record of a proof: each entry gives it to the one job
     that calls gate-run.yml, and gate-run.yml gives it to the two jobs that sign, which run no file of the judged tree. The
     certificate they obtain names gate-run.yml and the reference it was called at; it exchanges nothing at Anthropic.
@@ -261,6 +264,8 @@ Feature: GitHub workflows
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
+      | loop-stage.yml             |
+      | openai-qualification.yml   |
 
   Scenario Outline: a line that exchanges an identity token or names the rule is seen: <line>
     Then a line that exchanges an identity token or names the rule is seen: <line>
@@ -275,6 +280,9 @@ Feature: GitHub workflows
       | RULE: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }} |
       | anthropic_workspace_id: ${{ vars.ANYTHING_WORKSPACE_ID }} |
       | curl https://api.anthropic.com/v1/oauth/token     |
+      | curl https://auth.openai.com/oauth/token          |
+      | WIF: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }} |
+      | ACCOUNT: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }} |
 
   Scenario Outline: a line that does neither is not seen: <line>
     Then a line that does neither is not seen: <line>

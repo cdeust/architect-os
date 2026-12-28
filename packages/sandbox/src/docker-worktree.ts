@@ -99,6 +99,11 @@ function tree(root: string, copy?: string) {
   return { entries, sha256: digest(JSON.stringify(entries)) };
 }
 
+/** The direct API editor uses the same host snapshot and transactional delta verifier without a guest copy. */
+export function deltaBase(root: string) {
+  return tree(root).sha256;
+}
+
 /** Only this private staging directory receives the subordinate user's writes. No permissions change on the original. */
 export function stageDockerWorktree(original: string, staging: string, review: boolean) {
   mkdirSync(staging, { mode: 0o700 });

@@ -58,6 +58,7 @@ export function issueFirstPass(
   name: string,
   step: Record<string, unknown>,
   launcherTarget?: string,
+  responses?: ReadonlyMap<string, string>,
 ): FirstPass {
   const target = launcherTarget ?? plainTarget(root);
   const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
@@ -69,7 +70,7 @@ export function issueFirstPass(
   const files: Record<string, string> = {
     'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
     'step.json': `${JSON.stringify(step, null, 2)}\n`,
-    'scout.history.md': 'Where is the CI-only stop enforced?\n',
+    ...(responses ? {} : { 'scout.history.md': 'Where is the CI-only stop enforced?\n' }),
     // The specification, a file of the bundle the manifest binds (journal, §282).
     'spec.md': '# Specification: delivery\n',
   };
@@ -119,6 +120,7 @@ export function issueFirstPass(
   const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
 
   const held = heldSpecimens();
+  for (const [file, text] of responses ?? []) held.files.set('evidence/' + file, text);
   const host: issuer.AdmissionHost = {
     readLauncher,
     launcherRoot: PKG,
@@ -127,6 +129,7 @@ export function issueFirstPass(
     fingerprint: (wt) => fingerprintTree(wt),
     authority: () => authority,
     uid: () => process.getuid?.(),
+    ...(responses && { nativeBackend: () => 'responses' as const }),
     ...(launcherTarget && {
       launcherTarget: () => ({ path: launcherTarget, bytes: readFileSync(launcherTarget) }),
     }),
@@ -137,7 +140,9 @@ export function issueFirstPass(
   const issued = issuer.issueStepAdmission(
     {
       plan,
-      specimens: provenProof(parseStepFile(step), held.specimens()),
+      specimens: responses
+        ? issuer.proveStepSpecimens({ plan, folder, worktree, target }, host)
+        : provenProof(parseStepFile(step), held.specimens()),
       folder,
       worktree,
       target,

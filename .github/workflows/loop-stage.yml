@@ -1,14 +1,12 @@
 name: Loop stage
 
-# What the push of a step branch triggers (docs/design/journal/336.md): the merge of an artifact into `step/<name>`
-# decides the next stage, read on GitHub, never on a workstation. GitHub serves a `workflow_run` workflow from the
-# default branch only: this file, the code it runs and the description of the target come from that commit. The entry
-# (loop-entry.yml) is a file of the pushed branch, so nothing of its run is believed but its head commit and its
-# branch, for a push of this repository; `npm run loop -- decide` reads everything again by the API: the branch, its
-# descent from main, every first-parent commit, the tree, the pull requests and their reviews.
-# The decision keeps only its GitHub permissions. Separate runners generate and publish (§366). The two that start
-# sessions are paid by the owner's Claude subscription, whose token the environment `claude-bot` gives to a job of the
-# default branch alone (journal 420).
+# The launcher runs from the default branch. The loop entry runs from the pushed branch. Trust only
+# its branch and head SHA for a push of this repository. The decision checks ancestry, tree, pull
+# requests and reviews again through the GitHub API (journal 336).
+# The decision keeps only its GitHub permissions. Separate runners generate and publish (§366).
+# Only claude-bot jobs take the subscription (journal 420). For an explicit OpenAI Intent the issuer
+# checks this workflow on main and the protected openai-bot environment before exchanging a job identity.
+# source: https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 
@@ -134,6 +132,9 @@ jobs:
           STAGE: ${{ steps.decision.outputs.stage }}
           EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
           AOS_STAGE_PROVIDER: ${{ steps.decision.outputs.provider }}
+          AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
+          AOS_OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}
+          AOS_OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}
         run: ./aos -- node --import tsx scripts/spec-attempt.mjs
 
   generate-spec:
@@ -228,10 +229,92 @@ jobs:
           path: ${{ runner.temp }}/refused-${{ needs.decide.outputs.stage }}/
           if-no-files-found: ignore
 
-  deliver-spec:
-    needs: [decide, generate-spec]
+  generate-openai:
+    name: loop / generate and review openai ${{ needs.decide.outputs.stage }}
+    needs: decide
     if: >-
-      ${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success'
+      ${{ !cancelled() && needs.decide.result == 'success'
+      && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != ''
+      && needs.decide.outputs.provider == 'openai'
+      && github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && github.event_name == 'workflow_run' && github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main' && needs.decide.outputs.stage_attempt == github.run_attempt }}
+    runs-on: ubuntu-24.04
+    environment: openai-bot
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      files_sha256: ${{ steps.seal.outputs.files_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define
+      - name: Provision the sandbox of the sessions
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Read the pinned non-interactive producer
+        run: ./aos -- node --import tsx scripts/provision-spec.mjs
+      - name: Generate the reviewed package from the accepted merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STAGE: ${{ needs.decide.outputs.stage }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+          EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
+          STAGE_ATTEMPT: ${{ needs.decide.outputs.stage_attempt }}
+          INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
+          INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          AOS_STAGE_PROVIDER: ${{ needs.decide.outputs.provider }}
+          AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
+          AOS_OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}
+          AOS_OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}
+          DEFINE_GROUNDING: ${{ needs.decide.outputs.define_grounding }}
+          DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
+        run: ./aos -- node --import tsx scripts/hosted-spec.mjs
+      - name: Bind the three reviewed blobs to this job
+        id: seal
+        env:
+          STAGE: ${{ needs.decide.outputs.stage }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/reviewed-$STAGE/steps/_review/$STEP"
+          case "$STAGE" in
+            spec) files=(define-review.json define.json spec.md) ;;
+            plan) files=(plan.md policy.json reviewed-plan.json) ;;
+            *) exit 1 ;;
+          esac
+          digest=$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)
+          echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/reviewed-${{ needs.decide.outputs.stage }}/
+          if-no-files-found: error
+      - name: Keep the refused text and the reasons of its reviews
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: refused-${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/refused-${{ needs.decide.outputs.stage }}/
+          if-no-files-found: ignore
+
+  deliver-spec:
+    needs: [decide, generate-spec, generate-openai]
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success'
+      && ((needs.decide.outputs.provider == 'anthropic' && needs.generate-spec.result == 'success' && needs.generate-openai.result == 'skipped')
+      || (needs.decide.outputs.provider == 'openai' && needs.generate-openai.result == 'success' && needs.generate-spec.result == 'skipped'))
       && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') }}
     permissions:
       contents: write
@@ -241,8 +324,8 @@ jobs:
       stage: ${{ needs.decide.outputs.stage }}
       step: ${{ needs.decide.outputs.step_name }}
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
-      artifact_id: ${{ needs.generate-spec.outputs.artifact_id }}
-      files_sha256: ${{ needs.generate-spec.outputs.files_sha256 }}
+      artifact_id: ${{ (needs.decide.outputs.provider == 'openai' && needs.generate-openai.outputs.artifact_id) || (needs.decide.outputs.provider == 'anthropic' && needs.generate-spec.outputs.artifact_id) || '' }}
+      files_sha256: ${{ (needs.decide.outputs.provider == 'openai' && needs.generate-openai.outputs.files_sha256) || (needs.decide.outputs.provider == 'anthropic' && needs.generate-spec.outputs.files_sha256) || '' }}
     secrets:
       AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
 
@@ -318,11 +401,80 @@ jobs:
           path: ${{ runner.temp }}/refused-build/
           if-no-files-found: ignore
 
+  build-openai:
+    name: loop / build openai
+    needs: decide
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success'
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
+      && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == 'openai'
+      && github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && github.event_name == 'workflow_run' && github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    environment: openai-bot
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    outputs:
+      build_sha: ${{ steps.pass.outputs.build_sha }}
+      bundle_sha256: ${{ steps.pass.outputs.bundle_sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
+      - name: Provision sandbox and database tools
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh gate
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      - name: Recheck the Plan and run the admitted Step
+        id: pass
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STAGE: ${{ needs.decide.outputs.stage }}
+          STAGE_ATTEMPT: ${{ needs.decide.outputs.stage_attempt }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+          BASE_SHA: ${{ needs.decide.outputs.base_sha }}
+          EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
+          INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
+          INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          AOS_STAGE_PROVIDER: ${{ needs.decide.outputs.provider }}
+          AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
+          AOS_OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}
+          AOS_OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}
+          DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
+        run: ./aos -- node --import tsx scripts/run-hosted-build.mjs
+        timeout-minutes: 350
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+      - name: Keep the passes of a refused Build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: refused-build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/refused-build/
+          if-no-files-found: ignore
+
   deliver-build:
     name: loop / deliver build
-    needs: [decide, build]
+    needs: [decide, build, build-openai]
     if: >-
-      ${{ !cancelled() && needs.decide.result == 'success' && needs.build.result == 'success'
+      ${{ !cancelled() && needs.decide.result == 'success'
+      && ((needs.decide.outputs.provider == 'anthropic' && needs.build.result == 'success' && needs.build-openai.result == 'skipped')
+      || (needs.decide.outputs.provider == 'openai' && needs.build-openai.result == 'success' && needs.build.result == 'skipped'))
       && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
       && needs.decide.outputs.stage_attempt == github.run_attempt }}
     permissions:
@@ -339,9 +491,9 @@ jobs:
       intent_feature_sha256: ${{ needs.decide.outputs.intent_feature_sha256 }}
       provider: ${{ needs.decide.outputs.provider }}
       define_grounding_sha256: ${{ needs.decide.outputs.define_grounding_sha256 }}
-      build_result: ${{ needs.build.result }}
-      build_sha: ${{ needs.build.outputs.build_sha }}
-      bundle_sha256: ${{ needs.build.outputs.bundle_sha256 }}
-      artifact_id: ${{ needs.build.outputs.artifact_id }}
+      build_result: ${{ (needs.decide.outputs.provider == 'openai' && needs.build-openai.result) || (needs.decide.outputs.provider == 'anthropic' && needs.build.result) || '' }}
+      build_sha: ${{ (needs.decide.outputs.provider == 'openai' && needs.build-openai.outputs.build_sha) || (needs.decide.outputs.provider == 'anthropic' && needs.build.outputs.build_sha) || '' }}
+      bundle_sha256: ${{ (needs.decide.outputs.provider == 'openai' && needs.build-openai.outputs.bundle_sha256) || (needs.decide.outputs.provider == 'anthropic' && needs.build.outputs.bundle_sha256) || '' }}
+      artifact_id: ${{ (needs.decide.outputs.provider == 'openai' && needs.build-openai.outputs.artifact_id) || (needs.decide.outputs.provider == 'anthropic' && needs.build.outputs.artifact_id) || '' }}
     secrets:
       AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

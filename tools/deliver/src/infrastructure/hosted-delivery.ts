@@ -10,7 +10,7 @@ export interface RestoredBuild {
   /** The Step its branches are named after, and the commit its first pass started from. */
   build: { step: string; start: string };
   /** The accepted pass: the Step itself, or the one that followed its refused passes. */
-  admission: { step: string; worktree: string; approved_sha256: string };
+  admission: { step: string; worktree: string; approved_sha256: string; provider?: 'openai' };
   result: { step: string; parent: string; commit: string };
 }
 
@@ -44,6 +44,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     .parse(env);
   if (
     restored.admission.step !== result.step ||
+    (env['AOS_STAGE_PROVIDER'] ?? 'anthropic') !== (restored.admission.provider ?? 'anthropic') ||
     env['STAGE_ATTEMPT'] !== env['GITHUB_RUN_ATTEMPT'] ||
     env['BASE_SHA'] !== context.GITHUB_SHA ||
     context.GH_TOKEN === context.GITHUB_TOKEN
@@ -52,6 +53,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
   return {
     run: context.GITHUB_RUN_ID,
     attempt: context.GITHUB_RUN_ATTEMPT,
+    ...(restored.admission.provider && { provider: restored.admission.provider }),
     // The trigger may include a subsequent report. It is the exact event head, checked against
     // the live branch by verifyBuildDispatch, and need not be the approved Plan commit.
     delivery: {
@@ -99,8 +101,8 @@ export class HostedRepository extends GitRepository {
 
   override fetch(): void {
     super.fetch();
-    const { hash, destination, run, attempt, branch, head } = this.build;
-    this.actions.verifyBuildJobs(run, attempt, destination);
+    const { hash, destination, run, attempt, branch, head, provider } = this.build;
+    this.actions.verifyBuildJobs(run, attempt, destination, provider);
     if (
       !isDeepStrictEqual(
         [this.head(), this.remoteHead('main'), this.remoteHead(branch)],

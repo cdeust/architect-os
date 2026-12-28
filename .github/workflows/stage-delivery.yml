@@ -56,14 +56,17 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: ./aos -- npm ci --ignore-scripts
-      - run: ./aos -- npm exec --no -- tsc -b tools/deliver
+      - run: ./aos -- npm exec --no -- tsc -b tools/deliver tools/loop tools/plan tools/define
       # GITHUB_TOKEN pushes do not wake the loop. The developer's merge will.
       - name: Validate the request and push both new refs atomically
         if: github.event_name == 'workflow_dispatch'
         id: intent
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./aos -- node scripts/prepare-intent.mjs
+          AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
+          AOS_OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}
+          AOS_OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}
+        run: ./aos -- node --import tsx scripts/prepare-intent.mjs
       - name: Verify the reviewed artifact belongs to this run and decision
         if: github.event_name == 'workflow_run'
         env:

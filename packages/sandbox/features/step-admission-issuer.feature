@@ -412,6 +412,10 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Given an approved Step folder for a clean linked worktree with measured specimens
     Then the issuer selects the private backend only for native roles and seals the native build assets
 
+  Scenario: A Responses grant cannot be selected by a subscription client
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    Then only the hosted issuer seals a Responses build replay for the exact driver
+
   Scenario: The receipt of the build specimen is private, new, and accepted by the replay of that specimen alone
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host issues the specimen admission receipt for "build-anchor"

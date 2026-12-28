@@ -3,7 +3,7 @@ import { Then } from '@cucumber/cucumber';
 import { responsesText } from '@architect-os/sandbox';
 import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
-import { openaiSessions } from '../../src/infrastructure/openai-sessions.js';
+import { openaiGrantSessions, openaiSessions } from '../../src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../../src/infrastructure/provider-sessions.js';
 import { planningCost } from '../../src/domain/planning-cost.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
@@ -287,16 +287,71 @@ Then('the OpenAI adapter checks the account and invocation independently of the 
   ])
     await assert.rejects(adapter.invoke({ ...invocation, ...change }, account), refused);
   // The host may have awaited an account check. Re-evaluate the live selection before handing over the prompt.
-  for (const field of ['provider', 'billing']) {
+  for (const field of ['provider', 'billing', 'account', 'model']) {
     const candidate = structuredClone(account);
     onReady = () => {
       if (field === 'provider') candidate.route.provider = 'anthropic';
+      else if (field === 'account') candidate.account = 'another';
+      else if (field === 'model') candidate.route.model = 'other';
       else candidate.billing = 'api-key';
     };
     await assert.rejects(adapter.invoke(invocation, candidate), refused);
   }
   assert.equal(calls, 0);
 });
+
+Then(
+  'a hosted API grant cannot stand in for local subscription credentials in either direction',
+  async () => {
+    const { account: local } = fixture('normal');
+    const account: SpecAccount = { ...local, account: 'openai-api-grant', billing: 'api-grant' };
+    const calls: unknown[] = [];
+    const port = {
+      account: 'openai-api-grant',
+      async ready(model: string, seconds: number) {
+        calls.push(['ready', model, seconds]);
+        return true;
+      },
+      async answer(model: string, prompt: string, seconds: number, effort?: string) {
+        calls.push(['answer', model, prompt, seconds, effort]);
+        return { text: 'Plan response', model, session_id: 'resp_host_42' };
+      },
+    };
+    const mismatch = { message: 'SPEC_BILLING_MISMATCH' };
+    assert.throws(() => openaiSessions(port)(600), mismatch);
+    assert.throws(() => openaiGrantSessions({ ...port, account: 'openai-subscription' })(600), mismatch);
+    const adapter = openaiGrantSessions(port)(600);
+    assert.equal(adapter.billing, 'api-grant');
+    assert.throws(() => providerSessions('subscription', { openai: adapter }), mismatch);
+    assert.throws(() => providerSessions('api-grant', { anthropic: adapter }), mismatch);
+    assert.throws(() => providerSessions('api-grant', { openai: adapter, google: adapter }), mismatch);
+    for (const wrong of [
+      { ...account, billing: 'subscription' as const },
+      { ...account, billing: 'api-key' as const },
+      { ...account, account: 'openai-subscription' },
+      { ...account, route: { ...account.route, provider: 'anthropic' as const } },
+    ]) {
+      assert.equal(await adapter.authorize(wrong), false);
+      await assert.rejects(adapter.invoke(requested(wrong), wrong), { message: 'SPEC_ROUTE_REFUSED' });
+    }
+    assert.deepEqual(calls, []);
+    const dispatcher = providerSessions('api-grant', { openai: adapter });
+    assert.equal(await dispatcher.authorize(account), true);
+    assert.deepEqual(await dispatcher.invoke(requested(account), account), {
+      text: 'Plan response',
+      route: account.route,
+      session_id: 'resp_host_42',
+      billing: 'api-grant',
+      account: 'openai-api-grant',
+    });
+    assert.deepEqual(calls, [
+      ['ready', account.route.model, 600],
+      ['ready', account.route.model, 600],
+      ['ready', account.route.model, 600],
+      ['answer', account.route.model, 'Bounded requirement', 600, 'high'],
+    ]);
+  },
+);
 
 Then('a host with different billing is refused before the dispatcher starts', () => {
   const claude = recordedAnswers([], 'api-key');

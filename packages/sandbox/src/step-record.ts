@@ -117,7 +117,8 @@ export function stepRecordSchema() {
         .strictObject({
           role: z.enum(['scout', 'build', 'fresh', 'review']),
           provider: z.enum(['anthropic', 'openai']).optional(),
-          backend: z.literal('docker').optional(),
+          backend: z.enum(['docker', 'responses']).optional(),
+          billing: z.literal('api-grant').optional(),
           sessionId: z
             .string()
             .min(1)
@@ -162,6 +163,8 @@ export function stepRecordSchema() {
         })
         .refine(tokensConsistent)
         .refine((session) => {
+          const direct = session.backend === 'responses';
+          if (direct !== (session.billing === 'api-grant')) return false;
           // Une session Claude dont le flux n'a pas donné de résultat a un coût inconnu ; elle n'a pas abouti.
           if (session.provider !== 'openai')
             return (
@@ -174,12 +177,21 @@ export function stepRecordSchema() {
             );
           if (
             (session.role !== 'build' && session.role !== 'review') ||
-            (session.role === 'build' && session.sessionId !== undefined) ||
+            (!direct && session.role === 'build' && session.sessionId !== undefined) ||
             (session.role === 'review' && session.completed && session.sessionId === undefined) ||
             !session.client ||
             !session.usage ||
             !session.responses ||
             session.costUsd !== null
+          )
+            return false;
+          if (
+            direct &&
+            (!session.sessionId ||
+              !/^resp_[a-zA-Z0-9_-]+$/.test(session.sessionId) ||
+              !session.completed ||
+              session.responses.length !== 1 ||
+              !(session.usage.inputTokens && session.usage.outputTokens))
           )
             return false;
           return (
@@ -483,7 +495,8 @@ const zeroTokens = (): ModelTokens => ({ input: 0, cacheCreation: 0, cacheRead: 
 export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
   provider?: 'anthropic' | 'openai';
-  backend?: 'docker';
+  backend?: 'docker' | 'responses';
+  billing?: 'api-grant';
   sessionId?: string;
   client?: { version: string; sha256: string };
   usage?: { inputTokens: number | null; outputTokens: number | null };
@@ -553,6 +566,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
       role: session.role,
       ...(session.provider ? { provider: session.provider } : {}),
       ...(session.backend ? { backend: session.backend } : {}),
+      ...(session.billing ? { billing: session.billing } : {}),
       ...(session.client
         ? {
             client: session.client,

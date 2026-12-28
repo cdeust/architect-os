@@ -13,7 +13,11 @@ import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/ma
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
-import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
+import {
+  admissionFolder,
+  productionIssuers,
+  responsesIssuers,
+} from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
 import { address, fetchRevision } from './stage-revision.mjs';
@@ -82,7 +86,7 @@ function buildContext() {
  * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
  * `pass` is the number in that name.
  * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
- *   approved_sha256: string }} Admission
+ *   approved_sha256: string, provider?: 'openai' }} Admission
  */
 
 /**
@@ -147,8 +151,19 @@ export async function admitHostedBuild() {
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
   if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
-  productionIssuers.approve(plan.approval);
-  const specimens = productionIssuers.proof(request);
-  const receipt = productionIssuers.step({ ...request, specimens });
-  return { step, base: step, pass: 1, parent: execution_sha, worktree, folder, ...receipt };
+  const direct = decision.provider === 'openai';
+  const issuer = direct ? responsesIssuers : productionIssuers;
+  issuer.approve(plan.approval);
+  const specimens = issuer.proof(request);
+  const receipt = issuer.step({ ...request, specimens });
+  return {
+    step,
+    base: step,
+    pass: 1,
+    parent: execution_sha,
+    worktree,
+    folder,
+    ...(direct && { provider: /** @type {const} */ ('openai') }),
+    ...receipt,
+  };
 }

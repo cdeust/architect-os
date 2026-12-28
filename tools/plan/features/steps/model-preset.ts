@@ -241,6 +241,35 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
   );
 });
 
+Then(
+  'the committed hosted OpenAI preset keeps three planning models and distinct Build and Review roles',
+  () => {
+    const expected = {
+      version: 1,
+      planning: {
+        drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
+        reviewer: { provider: 'openai', model: 'gpt-6.2-sol' },
+        panel_reviewer: { provider: 'openai', model: 'gpt-6.1-sol' },
+      },
+      execution: {
+        build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
+        build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
+        review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
+      },
+    };
+    assert.deepEqual(loadHostedModelPreset('openai'), expected);
+    assert.deepEqual(loadHostedModelPreset('anthropic'), loadModelPreset());
+    for (const changes of [
+      { planning: { ...expected.planning, reviewer: expected.planning.drafter } },
+      { execution: { ...expected.execution, review: loadModelPreset().execution.review } },
+      { planning: { ...expected.planning, panel_reviewer: loadModelPreset().planning.panel_reviewer } },
+    ])
+      assert.throws(() =>
+        loadHostedModelPreset('openai', () => parseModelPreset({ ...expected, ...changes })),
+      );
+  },
+);
+
 Then('the hosted preset enforces exclusive provider case {string}', (kind: string) => {
   const initial = loadModelPreset();
   const dedicated = parseModelPreset({

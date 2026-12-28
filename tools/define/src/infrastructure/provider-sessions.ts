@@ -16,7 +16,8 @@ export function providerSessions(
   for (const provider of ['anthropic', 'openai', 'google'] as const) {
     const adapter = adapters[provider];
     if (!adapter) continue;
-    if (adapter.billing !== billing) throw Error('SPEC_BILLING_MISMATCH');
+    if (adapter.billing !== billing || (billing === 'api-grant' && provider !== 'openai'))
+      throw Error('SPEC_BILLING_MISMATCH');
     routes.set(provider, adapter);
   }
   async function authorize(account: SpecAccount) {

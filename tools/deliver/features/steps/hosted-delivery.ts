@@ -316,6 +316,13 @@ Then('every hosted publication binding is required', function () {
     branch: 'step/step',
     head: parent,
   });
+  const direct = { ...restored, admission: { ...restored.admission, provider: 'openai' as const } };
+  const selected = { ...env, AOS_STAGE_PROVIDER: 'openai' };
+  assert.equal(buildAttempt(selected, direct).provider, 'openai');
+  assert.throws(() => buildAttempt(selected, restored));
+  assert.throws(() => buildAttempt(env, direct));
+  assert.throws(() => buildAttempt({ ...env, AOS_STAGE_PROVIDER: 'google' }, restored));
+  assert.equal(buildAttempt({ ...env, AOS_STAGE_PROVIDER: 'anthropic' }, restored).provider, undefined);
   for (const name of Object.keys(env)) {
     assert.throws(() => buildAttempt({ ...env, [name]: undefined }, restored), name);
   }
@@ -399,6 +406,35 @@ Then(
     }
     gh.answers('run', '123', { stdout: JSON.stringify(run) });
     assert.doesNotThrow(verify);
+    const verifyOpenAI = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha, 'openai');
+    const openai = { ...jobs[0], id: 8, name: 'loop / build openai' };
+    const inactive = { ...jobs[0], runner_name: null, conclusion: 'skipped' };
+    const active = [openai, jobs[1]];
+    const error = { message: 'the forge did not answer: jobs' };
+    assert.throws(verifyOpenAI, error);
+    answer([...jobs, { ...openai, conclusion: 'skipped' }]);
+    assert.doesNotThrow(verify);
+    assert.throws(verifyOpenAI, error);
+    answer([...jobs, openai]);
+    assert.throws(verify, error);
+    assert.throws(verifyOpenAI, error);
+    answer([...active, inactive]);
+    assert.doesNotThrow(verifyOpenAI);
+    assert.throws(verify, error);
+    for (const rows of [
+      active,
+      [...active, inactive, { ...inactive, id: 9 }],
+      [...active, { ...inactive, run_attempt: 1 }],
+      [...active, { ...inactive, status: 'in_progress' }],
+      [...active, { ...inactive, conclusion: 'failure' }],
+      [...active, { ...inactive, head_sha: 'f'.repeat(40) }],
+      [...active, { ...inactive, run_id: 124 }],
+      [inactive, jobs[1], { ...openai, run_attempt: 1 }],
+      [inactive, openai],
+    ]) {
+      answer(rows);
+      assert.throws(verifyOpenAI, error);
+    }
     for (const index of [0, 1]) {
       for (const rows of [
         jobs.filter((_job, i) => i !== index),

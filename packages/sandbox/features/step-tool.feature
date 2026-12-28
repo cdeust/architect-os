@@ -1619,6 +1619,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | empty receipts            |
         | interrupted second        |
         | docker sessions           |
+        | responses sessions        |
         | native reviewer only      |
         | wrong model               |
         | invalid verdict           |

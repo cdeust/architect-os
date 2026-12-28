@@ -4,7 +4,7 @@ import { createReadStream, lstatSync, realpathSync } from 'node:fs';
 import { once } from 'node:events';
 import { relative, sep } from 'node:path';
 import { z } from 'zod';
-import type { Builder, BuildRequest, BuildOutcome } from './builder.js';
+import type { Builder, BuildRequest, BuildOutcome, ResponsesIdentity } from './builder.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
 import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
@@ -48,16 +48,14 @@ export interface SbxReviewRequest extends Omit<BuildRequest, 'config'> {
   };
   readonly reviewSchema: string;
 }
-export interface SbxReviewOutcome {
+export type SbxReviewOutcome = {
   readonly provider: 'openai';
-  readonly backend?: 'docker';
   readonly exitCode: number;
   readonly stopped: boolean;
   readonly measure: SessionMeasure;
   readonly client: { version: string; sha256: string };
   readonly receipts: readonly ResponseReceipt[];
-  readonly sessionId?: string;
-}
+} & ({ readonly backend?: 'docker'; readonly sessionId?: string } | ResponsesIdentity);
 type NativeRequest = BuildRequest | SbxReviewRequest;
 type Role = 'build' | 'review';
 

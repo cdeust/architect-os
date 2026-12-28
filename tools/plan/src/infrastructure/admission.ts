@@ -1,4 +1,4 @@
-import type { NativeSpecimenRoute } from '@architect-os/sandbox/step-admission';
+import type { IssuedSpecimenRoute } from '@architect-os/sandbox/step-admission';
 // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
 // `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`). `plan approve` y enregistre
 // l'approbation tapée au terminal et `plan materialize` l'y lit ; pour `admit` et `admit -- proof`, l'émetteur la lit
@@ -34,7 +34,7 @@ export type Issue = (request: AdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu d'une passe suivante écrite par `npm run step:next`. */
 export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */
-export type IssueSpecimen = (specimen: string, native?: NativeSpecimenRoute) => IssuedAdmission;
+export type IssueSpecimen = (specimen: string, native?: IssuedSpecimenRoute) => IssuedAdmission;
 /**
  * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis ;
  * l'approbation est lue par l'émetteur dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`,
@@ -84,18 +84,33 @@ export function admissionFolder(folder: string, step: string): string {
  * même lanceur que le reçu, et l'approbation d'un Plan dans le répertoire d'autorité. Chacun lit l'hôte à son appel.
  */
 export function launcherIssuers(root?: string): AdmissionIssuers {
+  return issuers(() => productionAdmissionHost(root));
+}
+
+function issuers(host: () => ReturnType<typeof productionAdmissionHost>): AdmissionIssuers {
   return {
-    step: (request) => issueStepAdmission(request, productionAdmissionHost(root)),
-    next: (request) => issueNextStepAdmission(request, productionAdmissionHost(root)),
-    specimen: (specimen, native) => issueSpecimenAdmission(specimen, productionAdmissionHost(root), native),
-    proof: (request) => proveStepSpecimens(request, productionAdmissionHost(root)),
-    approval: (approval_sha256) => readPlanApproval(approval_sha256, productionAdmissionHost(root)),
-    approve: (decision) => writePlanApproval(decision, productionAdmissionHost(root)),
+    step: (request) => issueStepAdmission(request, host()),
+    next: (request) => issueNextStepAdmission(request, host()),
+    specimen: (specimen, native) => issueSpecimenAdmission(specimen, host(), native),
+    proof: (request) => proveStepSpecimens(request, host()),
+    approval: (approval_sha256) => readPlanApproval(approval_sha256, host()),
+    approve: (decision) => writePlanApproval(decision, host()),
   };
 }
 
 /** Les émetteurs de production sur le lanceur de ce checkout, tels que la composition les reçoit. */
 export const productionIssuers: AdmissionIssuers = launcherIssuers();
+
+// Selected only by the trusted hosted launcher. No operator setting, worktree or model
+// response can switch the backend of the default issuers or turn a local replay into an API proof.
+export function responsesLauncher(root?: string) {
+  const host = () => ({ ...productionAdmissionHost(root), nativeBackend: () => 'responses' as const });
+  return {
+    issuers: issuers(host),
+    preflight: (step: Parameters<typeof preflightStepPolicy>[0]) => preflightStepPolicy(step, host()),
+  };
+}
+export const { issuers: responsesIssuers, preflight: preflightResponsesPolicy } = responsesLauncher();
 
 // Le même contrôle de preuves, sans création ni émission de reçu.
 export { preflightStepPolicy };

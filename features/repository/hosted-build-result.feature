@@ -7,6 +7,24 @@ Feature: Only the admitted and reviewed Step commit can leave a hosted Build
     Then the hosted Build selects only the verified commit in these cases
       | case                       | result               |
       | reviewed child             | selected             |
+      | OpenAI reviewed child      | selected             |
+      | OpenAI on Claude           | BUILD_RESULT_INVALID |
+      | Claude on OpenAI           | BUILD_RESULT_INVALID |
+      | OpenAI SBX admission       | BUILD_RESULT_INVALID |
+      | OpenAI stale admission     | BUILD_RESULT_INVALID |
+      | OpenAI SBX reviewer        | BUILD_RESULT_INVALID |
+      | OpenAI missing reviewer    | BUILD_RESULT_INVALID |
+      | OpenAI wrong order         | BUILD_RESULT_INVALID |
+      | OpenAI reused response     | BUILD_RESULT_INVALID |
+      | OpenAI wrong client        | BUILD_RESULT_INVALID |
+      | OpenAI wrong model         | BUILD_RESULT_INVALID |
+      | OpenAI wrong effort        | BUILD_RESULT_INVALID |
+      | OpenAI wrong review name   | BUILD_RESULT_INVALID |
+      | OpenAI interrupted build   | BUILD_RESULT_INVALID |
+      | OpenAI failed reviewer     | BUILD_RESULT_INVALID |
+      | OpenAI missing grant       | BUILD_RESULT_INVALID |
+      | OpenAI empty receipt       | BUILD_RESULT_INVALID |
+      | OpenAI no billable input   | BUILD_RESULT_INVALID |
       | a refused pass             | selected             |
       | a pass its check refused   | selected             |
       | a later pass               | selected             |

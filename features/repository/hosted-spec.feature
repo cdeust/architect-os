@@ -47,6 +47,15 @@ Feature: A hosted Define starts only for a new proposal
       | cut session          | none                      |
       | wrong provider       | SPEC_INTENT_PROVIDER_MISMATCH |
 
+  Scenario Outline: An accepted OpenAI Intent can only use the grant host and the selected role models
+    Then the generation entry point reports "<refusal>" for "<fault>" and leaves no proposal
+
+    Examples:
+      | fault                    | refusal                           |
+      | OpenAI mixed credentials | SPEC_PROVIDER_CREDENTIAL_MISMATCH |
+      | OpenAI unavailable panel | SPEC_GENERATION_FAILED            |
+      | OpenAI another model     | none                              |
+
   # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
   # that refuses its request, with the settings of the reviewer profile and no credential.
   Scenario Outline: The pinned Claude Code offers the model of <tool> the tools "<tools>"

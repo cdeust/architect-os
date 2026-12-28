@@ -16,7 +16,11 @@ import {
   runStepNext,
   stepNextDependencies,
 } from '../packages/sandbox/dist/src/step-next-tool.js';
-import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
+import {
+  admissionFolder,
+  productionIssuers,
+  responsesIssuers,
+} from '../tools/plan/dist/src/infrastructure/admission.js';
 import { moveToPass } from './build-bundle.mjs';
 import { verifyHostedCommit } from './hosted-build-result.mjs';
 
@@ -142,14 +146,24 @@ export function relaunch(admission, refused, temp) {
     const [, code] = /^architect-os step:next: ([A-Z][A-Z_]+)/.exec(String(said.read())) ?? [];
     throw Error(code ?? 'BUILD_RELAUNCH_FAILED');
   }
-  const receipt = productionIssuers.next({
+  const direct = admission.provider === 'openai';
+  const receipt = (direct ? responsesIssuers : productionIssuers).next({
     previousReceipt: path,
     published,
     retained,
     folder: admissionFolder(folder, next),
     worktree,
   });
-  return { base, pass: number, step: next, parent: refused.commit, worktree, folder, ...receipt };
+  return {
+    base,
+    pass: number,
+    step: next,
+    parent: refused.commit,
+    worktree,
+    folder,
+    ...(direct && { provider: /** @type {const} */ ('openai') }),
+    ...receipt,
+  };
 }
 
 /**

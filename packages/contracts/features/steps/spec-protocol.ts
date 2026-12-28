@@ -236,6 +236,41 @@ Then('a Spec request whose drafter names no billing is rejected', function () {
   assert.equal(specPlanningConfig.safeParse({ ...config, drafter }).success, false);
 });
 
+Then('a Spec request binds the API grant to its provider and host account', () => {
+  const role = (model: string) => ({
+    route: { model, provider: 'openai' },
+    billing: 'api-grant',
+    account: 'openai-api-grant',
+    quota: 2,
+  });
+  const request = {
+    ...config,
+    drafter: role('gpt-6.2-astra'),
+    reviewer: role('gpt-6.2-sol'),
+    panel_reviewer: role('gpt-6.1-sol'),
+  };
+  assert.deepEqual(specPlanningConfig.parse(request), {
+    ...request,
+    feature_description: config.feature_description.trim(),
+  });
+  for (const key of ['drafter', 'reviewer', 'panel_reviewer'] as const) {
+    const account = request[key];
+    for (const change of [
+      { account: 'openai-subscription' },
+      { account: 'spec-ci' },
+      { route: { ...account.route, provider: 'anthropic' } },
+      { route: { ...account.route, provider: 'google' } },
+      { billing: 'subscription' },
+      { billing: 'api-key' },
+      { billing: 'API-GRANT' },
+    ])
+      assert.equal(
+        specPlanningConfig.safeParse({ ...request, [key]: { ...account, ...change } }).success,
+        false,
+      );
+  }
+});
+
 Then(
   'a Spec request preserves {string} and {string} and trims its description',
   function (prd_context: string, request_size: string) {

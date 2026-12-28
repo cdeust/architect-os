@@ -21,6 +21,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { ClaudeBuilder } from '../../src/builder.js';
+import { responsesClient } from '../../src/native-specimen-evidence.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
   parseSealedStepAdmission,
@@ -143,6 +144,7 @@ function writePublishedAndRetained(
   inputs: Record<string, string>,
   admissionSha: string,
   verdictReason = 'Missing edge case check.',
+  directSessions?: readonly Record<string, unknown>[],
 ) {
   const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
@@ -175,6 +177,7 @@ function writePublishedAndRetained(
   });
   const record = {
     ...makeRefusedRecord(stepName, inputs, tree, admissionSha),
+    ...(directSessions && { sessions: directSessions }),
     kept: {
       run: runId,
       files: Object.fromEntries(
@@ -230,6 +233,7 @@ function admitFirstPass(
   version: 1 | 2,
   name: string,
   step: Record<string, unknown>,
+  responses?: ReadonlyMap<string, string>,
 ): FirstPass {
   const { worktree } = repoOf(world);
   // The destination the target names, as a clone holds it.
@@ -241,7 +245,7 @@ function admitFirstPass(
   );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const first = issueFirstPass(root, worktree, name, step);
+  const first = issueFirstPass(root, worktree, name, step, undefined, responses);
   return version === 1 ? { ...first, receipt: sealedBeforeApprovalAuthority(first.receipt) } : first;
 }
 
@@ -328,6 +332,76 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
     runStepNextFixture(first.env, published, retained, nextFolder);
     refusedFirstPass(this, first, published, retained, nextFolder);
   };
+
+When('a refused direct Step carries its admitted proofs to the folder {string}', function (next: string) {
+  const proofs = stored<Map<string, string>>(this, 'responses-proofs');
+  const build = { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 600 };
+  const review = { ...build, model: 'gpt-6.2-sol', name: 'quality' };
+  const first = admitFirstPass(
+    this,
+    2,
+    'delivery',
+    {
+      build,
+      checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
+      reviews: [review],
+      acceptance: ['AC-001'],
+    },
+    proofs,
+  );
+  const client = responsesClient(first.host.readLauncher);
+  const usage = { inputTokens: 2, outputTokens: 3 };
+  const sessions = [build, review].map(({ model, effort, provider }, index) => ({
+    role: index ? 'review' : 'build',
+    ...(index && { name: review.name }),
+    model,
+    effort,
+    provider,
+    client,
+    usage,
+    backend: 'responses',
+    billing: 'api-grant',
+    sessionId: 'resp_refused_' + index,
+    responses: [{ model, request: 1, terminal: 'completed', ...usage }],
+    completed: true,
+    stopped: false,
+    exitCode: 0,
+    durationSeconds: 1,
+    costUsd: null,
+    costByModel: {},
+  }));
+  const run = 'test-admit-next-' + randomUUID();
+  const state = join(first.runtimeRoot, 'state', 'steps', run);
+  this.cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+  const { published, retained } = writePublishedAndRetained(
+    first.worktree,
+    first.runtimeRoot,
+    run,
+    'delivery',
+    first.files,
+    first.receipt.approved_sha256,
+    undefined,
+    sessions,
+  );
+  const nextFolder = join(first.root, 'intake', next);
+  runStepNextFixture(first.env, published, retained, nextFolder);
+  refusedFirstPass(this, first, published, retained, nextFolder);
+});
+
+Then('both direct receipts pin the measured host client across both roles', function () {
+  const item = nextIssuance(this);
+  const client = responsesClient(item.host.readLauncher);
+  for (const receipt of [item.pass1Receipt, item.issued!]) {
+    const sealed = parseSealedStepAdmission(readStepAdmission(receipt.path, item.worktree, item.authority));
+    assert.deepEqual(
+      sealed!.payload.specimens.map((p) => [p.role, p.native_backend, p.native_client_sha256]),
+      [
+        ['build', 'responses', client.sha256],
+        ['review:quality', 'responses', client.sha256],
+      ],
+    );
+  }
+});
 
 /** The home of the account as the account database gives it, real path: what the host writes as `<home>`. */
 const homeOfAccount = (): string => realpathSync(os.userInfo().homedir);

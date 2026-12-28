@@ -34,6 +34,11 @@ export function provenSpecimens(
   }
   if (!verified) throw new Error('ADMIT_SPECIMENS_REFUSED');
   const { specimens, statuses, binding, inputs } = verified;
+  // A single provider response cannot qualify two independent roles, even under different bindings.
+  const seen =
+    nativeBackend === 'responses'
+      ? { runs: new Set<string>(), sessions: new Set<string | undefined>() }
+      : undefined;
   const held = (specimen: string, model: string) =>
     statuses.some(
       (status) => status.specimen === specimen && status.model === model && status.state === 'held',
@@ -43,13 +48,16 @@ export function provenSpecimens(
       if (!nativeBackend) throw Error('ADMIT_SPECIMENS_NOT_HELD');
       const named = specimens.specimens.filter((s) => s.tool === route.tool && s.retired === undefined);
       if (named.length === 0) throw Error('ADMIT_SPECIMENS_NOT_HELD');
-      const proofs = named.map((s) => verifyNativeSpecimen(s, inputs(s), sources, route, nativeBackend));
+      const proofs = named.map((s) =>
+        verifyNativeSpecimen(s, inputs(s), sources, route, nativeBackend, seen),
+      );
       const results = proofs.flatMap((p) => p.results);
       const cases = results.map(({ id, input_sha256, expected }) => ({ id, input_sha256, expected }));
       return {
         role: route.role,
         model: { provider: 'openai' as const, model: route.model },
         native_backend: nativeBackend,
+        ...(nativeBackend === 'responses' ? { native_client_sha256: proofs[0]!.native_client_sha256 } : {}),
         prompt_sha256: route.prompt_sha256,
         oracle_sha256: sha256(JSON.stringify(proofs.map((p) => p.oracle_sha256))),
         cases_sha256: sha256(JSON.stringify(cases)),

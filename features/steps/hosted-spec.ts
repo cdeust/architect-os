@@ -59,9 +59,11 @@ function exercise(command: string, trial: string, output: string, expected: stri
 Then(
   'the generation entry point reports {string} for {string} and leaves no proposal',
   (refusal: string, fault: string) => {
+    const grant = fault.startsWith('OpenAI ');
+    const stage = fault === 'OpenAI unavailable panel' ? 'plan' : 'spec';
     const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
     const sha = randomBytes(20).toString('hex');
-    const session = join(parent, 'define-' + sha);
+    const session = join(parent, (stage === 'plan' ? 'plan-' : 'define-') + sha);
     // Reserve the directory exclusively. The parent cleans it even if the child exits early.
     mkdirSync(session, { mode: 0o700 });
     let work: string | undefined;
@@ -84,26 +86,34 @@ Then(
           env: {
             ...process.env,
             RUNNER_TEMP: work,
-            AOS_STAGE_PROVIDER: fault === 'wrong provider' ? 'openai' : 'anthropic',
+            AOS_STAGE_PROVIDER: grant || fault === 'wrong provider' ? 'openai' : 'anthropic',
           },
         },
       );
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
       // The launcher checks the provider against the accepted Intent before creating a worktree.
-      const selected = 'proposal\ntree\nintent\n';
-      if (fault === 'wrong provider') {
+      let selected = 'proposal\ntree\nintent\n';
+      if (grant) {
+        selected += 'checked policy\n';
+        if (fault !== 'OpenAI mixed credentials')
+          selected += 'Responses host\nprobe gpt-6.2-astra\nprobe gpt-6.2-sol\nprobe gpt-6.1-sol\n';
+      }
+      if (fault === 'wrong provider' || (grant && refusal !== 'none')) {
         assert.equal(run.stdout, selected);
         assert.equal(run.stderr, refusal + '\n');
         assert.deepEqual(readdirSync(session), []);
-        assert.deepEqual(readdirSync(join(work, 'reviewed-spec')), []);
-        assert.ok(!existsSync(join(work, 'refused-spec')));
+        assert.deepEqual(readdirSync(join(work, 'reviewed-' + stage)), []);
+        assert.ok(!existsSync(join(work, 'refused-' + stage)));
         return;
       }
       const answered = refusal !== 'none';
       // Define verifies the same blob again against the selected routes and the original source digest.
       // One send, even after a 401: the subscription has no refresh, so a second would repeat the first.
-      assert.equal(run.stdout, selected + 'worktree\nintent\n' + (answered ? 'messages\n' : ''));
+      const request = grant
+        ? 'intent\nResponses request\n'
+        : 'worktree\nintent\n' + (answered ? 'messages\n' : '');
+      assert.equal(run.stdout, selected + request, run.stderr);
       const [status, type] = refusal.split(' ');
       const activity = {
         last_batch: 'draft',

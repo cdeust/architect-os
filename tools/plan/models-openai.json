@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "planning": {
+    "drafter": {
+      "provider": "openai",
+      "model": "gpt-6.2-astra"
+    },
+    "reviewer": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol"
+    },
+    "panel_reviewer": {
+      "provider": "openai",
+      "model": "gpt-6.1-sol"
+    }
+  },
+  "execution": {
+    "build": {
+      "provider": "openai",
+      "model": "gpt-6.2-astra",
+      "effort": "high"
+    },
+    "build_fast": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "effort": "low"
+    },
+    "review": {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    }
+  }
+}
