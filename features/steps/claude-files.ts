@@ -42,8 +42,7 @@ const DevMcpSchema = z.strictObject({
     }),
   }),
 });
-const REQUIRED_ALLOW = ['Bash(./aos -- npm run *)', 'Bash(./aos -- npm test)'];
-const FORBIDDEN_ALLOW = ['Bash(npm run *)', 'Bash(npm test)', 'Bash(npx cucumber-js *)'];
+const ALLOWED = ['Bash(./aos -- npm run *)', 'Bash(./aos -- npm test)'];
 const BANNED_SKILL_PATTERNS =
   /\b(?:crapper|dryer)\b|\bpush\s+to\s+(?:the\s+)?main\b|\bgit\s+push\b[^\n]*\bmain\b/i;
 
@@ -71,6 +70,11 @@ Then('it has a valid subagent frontmatter and a prompt', function () {
 Then('its subagent name is the name of the file', function () {
   const agent = stored<z.infer<typeof SubagentSchema>>(this, 'subagent');
   assert.equal(`${agent.name}.md`, basename(stored<Described>(this, 'described').path));
+});
+
+// A review agent reads a change it does not trust: with a shell, it could be led to run it with the developer's rights.
+Then('it can read and search, and run nothing', function () {
+  assert.equal(stored<z.infer<typeof SubagentSchema>>(this, 'subagent').tools, 'Glob, Grep, Read');
 });
 
 Then('it has a valid command frontmatter and a prompt', function () {
@@ -192,18 +196,21 @@ function assertAllowRules(settings: unknown): void {
   const { allow } = z
     .object({ permissions: z.object({ allow: z.array(z.string()) }) })
     .parse(settings).permissions;
-  for (const rule of REQUIRED_ALLOW) assert.ok(allow.includes(rule), `${rule} is not allowed`);
-  for (const rule of FORBIDDEN_ALLOW) assert.ok(!allow.includes(rule), `${rule} must not be allowed`);
+  // The whole list: a wider rule, such as `Bash(*)`, would allow what no name of a forbidden command shows.
+  assert.deepEqual(allow, ALLOWED, 'the settings allow other commands without asking');
 }
 
-Then('the committed .claude\\/settings.json allows the repository launcher commands', function () {
-  assertAllowRules(committedSettings());
-});
+Then(
+  'the committed .claude\\/settings.json allows the repository launcher commands and no other',
+  function () {
+    assertAllowRules(committedSettings());
+  },
+);
 
 Then('a .claude\\/settings.json that allows {string} is rejected', function (rule: string) {
   const copy = structuredClone(committedSettings()) as { permissions: { allow: string[] } };
   copy.permissions.allow.push(rule);
-  assert.throws(() => assertAllowRules(copy), { message: `${rule} must not be allowed` });
+  assert.throws(() => assertAllowRules(copy), /the settings allow other commands without asking/);
 });
 
 Then('it has a valid skill frontmatter and a prompt', function () {
@@ -243,7 +250,7 @@ Then('it has a valid rule frontmatter with non-empty paths and a prompt', functi
 
 Then('a rule frontmatter without paths is rejected', function () {
   assert.throws(() => RuleSchema.parse(frontmatter('---\npaths: []\n---\nbody\n')));
-  assert.throws(() => RuleSchema.parse(frontmatter('---\n---\nbody\n')));
+  assert.throws(() => RuleSchema.parse(frontmatter('---\ndescription: d\n---\nbody\n')), /paths/);
 });
 
 function assertDevMcp(raw: unknown): void {

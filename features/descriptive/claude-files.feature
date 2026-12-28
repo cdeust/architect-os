@@ -7,6 +7,7 @@ Feature: .claude descriptive files
     Given the committed file ".claude/agents/<file>"
     Then it has a valid subagent frontmatter and a prompt
     And its subagent name is the name of the file
+    And it can read and search, and run nothing
 
     Examples:
       | file                       |
@@ -72,8 +73,8 @@ Feature: .claude descriptive files
       | Bash(gh api *rulesets* --input*)         |
       | Bash(gh api --input* *rulesets*)         |
 
-  Scenario: .claude/settings.json allows ./aos commands and never bare npm or cucumber-js
-    Then the committed .claude/settings.json allows the repository launcher commands
+  Scenario: .claude/settings.json allows the scripts of the repository through ./aos, and nothing else
+    Then the committed .claude/settings.json allows the repository launcher commands and no other
 
   Scenario Outline: a .claude/settings.json that allows <rule> is rejected
     Then a .claude/settings.json that allows "<rule>" is rejected
@@ -83,6 +84,8 @@ Feature: .claude descriptive files
       | Bash(npm run *)          |
       | Bash(npm test)           |
       | Bash(npx cucumber-js *)  |
+      | Bash(*)                  |
+      | Bash                     |
 
   Scenario Outline: skill <file> has a valid frontmatter, matching folder name, and no banned guidance
     Given the committed file ".claude/skills/<file>"

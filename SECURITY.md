@@ -13,7 +13,6 @@ Please include: the affected component (`gateway`, `data`, `modules/broker`, `mo
 - The API key is held by the broker alone, in a file only its user reads. Only `data` holds the database address and accesses the database, through typed operations.
 - Secrets never belong in the repository. If you find one, report it as above.
 - Dependencies are pinned to exact versions with a committed lockfile. Every Monday a workflow (`.github/workflows/watch.yml`) asks for the advisories published on the locked dependencies, and compares what the platform holds of Anthropic with what is published (`docs/design/anthropic-watch.md`).
-- For the concise STRIDE trust-boundary summary used by reviewers and agents, see [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## Supported versions
 
