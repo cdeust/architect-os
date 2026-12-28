@@ -259,8 +259,7 @@ jobs:
       - name: Provision the sandbox of the sessions
         run: |
           ./aos -- sh tools/runtime/install-host-packages.sh codebase
-          bwrap --version
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
       - name: Read the pinned non-interactive producer
         run: ./aos -- node --import tsx scripts/provision-spec.mjs
       - name: Generate the reviewed package from the accepted merge
@@ -432,8 +431,7 @@ jobs:
       - name: Provision sandbox and database tools
         run: |
           ./aos -- sh tools/runtime/install-host-packages.sh gate
-          bwrap --version
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
           /usr/lib/postgresql/17/bin/postgres --version
           echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       - name: Recheck the Plan and run the admitted Step

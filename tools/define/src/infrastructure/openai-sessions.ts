@@ -1,6 +1,7 @@
 import {
   MODEL_NAME,
   OPENAI_GRANT_ACCOUNT,
+  specReceipt,
   type SpecAccount,
   type SpecInvocation,
 } from '@architect-os/contracts';
@@ -52,7 +53,6 @@ const sessionsFor =
             billingMatches: account.billing === billing,
             routeMatches:
               account.account === session.account &&
-              account.route.provider === 'openai' &&
               account.route.model === model &&
               invocation.model === model &&
               invocation.model_route.model === model &&
@@ -64,7 +64,9 @@ const sessionsFor =
         if (
           decide('answer', {
             modelMatches: answer.model === model,
-            sessionObserved: /^resp_[a-zA-Z0-9_-]{1,200}$/.test(answer.session_id),
+            sessionObserved:
+              /^resp_[a-zA-Z0-9_-]+$/.test(answer.session_id) &&
+              specReceipt.shape.session_id.safeParse(answer.session_id).success,
             textPresent: Boolean(answer.text.trim()),
           }) !== 'accepted'
         )

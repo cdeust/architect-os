@@ -7,7 +7,12 @@ import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome, ResponsesIdentity } from './builder.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
-import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
+import {
+  applyDockerDelta,
+  deltaBase,
+  dockerDeltaSchema,
+  type DockerDeltaReceipt,
+} from './docker-worktree.js';
 import { withResponsesHttp, type SbxNetwork } from './responses-http.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 import {
@@ -18,6 +23,25 @@ import {
   type SbxPolicy,
   type SbxVm,
 } from './sbx-vm.js';
+
+/** Share the native host's transaction with the text-only adapter. It cannot request a
+ * deletion or an executable bit. Retain the original snapshot until the receipt is published. */
+export function beginSourceTransaction(root: string) {
+  const base = deltaBase(root);
+  return {
+    unchanged: () => deltaBase(root) === base,
+    write(updates: readonly { path: string; bytes: Buffer }[], publish: () => void) {
+      const changes = updates.map(({ path, bytes }) => ({
+        op: 'write',
+        path,
+        content: bytes.toString('base64'),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        executable: false,
+      }));
+      applyDockerDelta(root, base, { base_sha256: base, changes }, publish);
+    },
+  };
+}
 
 const guestSchema = z.strictObject({
   exitCode: z.int().nonnegative(),
@@ -55,7 +79,9 @@ export type SbxReviewOutcome = {
   readonly measure: SessionMeasure;
   readonly client: { version: string; sha256: string };
   readonly receipts: readonly ResponseReceipt[];
-} & ({ readonly backend?: 'docker'; readonly sessionId?: string } | ResponsesIdentity);
+} & (
+  { readonly backend?: 'docker'; readonly sessionId?: string; readonly billing?: never } | ResponsesIdentity
+);
 type NativeRequest = BuildRequest | SbxReviewRequest;
 type Role = 'build' | 'review';
 

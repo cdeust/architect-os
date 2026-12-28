@@ -27,6 +27,7 @@ import {
 import { nativeSpecimenRouteSchema, parseSpecimens, type PromptRoute } from '../../src/step-admission.js';
 import { sha256 } from '../../src/step-record.js';
 import { heldSpecimens } from './specimen-fixture.js';
+import { localBackends, worktreeAsset } from './native-specimen-evidence.js';
 import { stored, Then } from './helpers.js';
 
 function anchor(id: 'build-anchor' | 'review-anchor') {
@@ -76,7 +77,8 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'src/responses-text.ts',
     'src/responses-proxy.ts',
     'src/state-journal.ts',
-    'src/docker-worktree.ts',
+    worktreeAsset,
+    'src/sbx-builder.ts',
     'src/step-record.ts',
     'src/tree-fingerprint.ts',
     'src/review-verdict.ts',
@@ -115,13 +117,13 @@ Then('each direct Responses client asset changes the admitted replay binding', (
       }),
     ),
   );
-  for (const local of ['docker', 'sbx'] as const) {
+  for (const local of localBackends) {
     const subscription = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, model, local);
     assert.notEqual(subscription.binding_sha256, bound.binding_sha256);
     assert.notEqual(subscription.client.sha256, bound.client.sha256);
   }
   assert.equal(
-    Object.keys(bound.launcher).some((path) => path.startsWith('docker/') || path.startsWith('sbx/')),
+    Object.keys(bound.launcher).some((path) => localBackends.some((name) => path.startsWith(name + '/'))),
     false,
   );
 });
@@ -145,6 +147,7 @@ function replayFixture() {
     not_checked: [],
   };
   const buildFile = 'packages/sandbox/src/clamp.ts';
+  const importedCommit = '9'.repeat(40);
   const stream = new PassThrough();
   let errors = '';
   const err = new PassThrough();
@@ -191,7 +194,7 @@ function replayFixture() {
             const root = realpathSync(mkdtempSync(join(tmpdir(), 'responses-replay-')));
             return {
               root,
-              commit: base,
+              commit: importedCommit,
               changes: () => (review ? [] : [buildFile]),
               dispose: () => rmSync(root, { recursive: true, force: true }),
             };
@@ -258,14 +261,16 @@ function replayFixture() {
         });
         return state.account;
       },
-      build: async (request) => {
+      build: async (request, scope) => {
         assert.ok(!review);
+        assert.deepEqual(scope, { origin: importedCommit, files: [buildFile] });
         assert.equal(request.brief, inputs.brief);
         assert.equal(request.config.model, model);
         return result();
       },
-      review: async (request) => {
+      review: async (request, scope) => {
         assert.ok(review && request.reviewSchema.includes('not_checked'));
+        assert.deepEqual(scope, { origin: importedCommit, files: ['packages/sandbox/src/read-cited.ts'] });
         assert.equal(request.config.model, model);
         return result();
       },
@@ -352,7 +357,7 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
   assert.throws(() => parseSpecimens([{ ...build, results: [] }]));
   for (const native_client_sha256 of [undefined, 'not-a-digest', '0'.repeat(64)])
     assert.throws(() => parseSpecimens([{ ...build, native_client_sha256 }, review]));
-  for (const native_backend of [undefined, 'sbx', 'docker'])
+  for (const native_backend of [undefined, ...localBackends])
     assert.throws(() => parseSpecimens([{ ...build, native_backend }]));
   this.state['responses-proofs'] = fixture.records;
 });
@@ -387,8 +392,10 @@ Then('the direct Responses verifier refuses mismatched billing, usage and reused
   refused({ receipts: [...first.receipts, { ...first.receipts[0], request: 2 }] });
   refused({ receipts: [{ ...first.receipts[0], terminal: 'interrupted' }] });
   refused({ billing: 'subscription' });
-  refused({ backend: 'docker' });
-  refused({ billing: 'subscription', backend: 'docker', sessionId: undefined });
+  for (const backend of localBackends) {
+    refused({ backend });
+    refused({ billing: 'subscription', backend, sessionId: undefined });
+  }
   refused({ client: { ...first.client, sha256: '0'.repeat(64) } });
   refused({ changed: null });
   refused({ changed: ['other.ts'] });
@@ -402,7 +409,8 @@ Then(
     this.cleanups.push(() => fixture.dispose());
     const { run, state } = fixture;
     const id = 'build-anchor';
-    assert.match((await run(id, 'docker')).errors, /NATIVE_SPECIMEN_USAGE/);
+    for (const backend of localBackends)
+      assert.match((await run(id, backend)).errors, /NATIVE_SPECIMEN_USAGE/);
     assert.match((await run(id, 'responses', 2)).errors, /NATIVE_SPECIMEN_ATTEMPT_MISMATCH/);
     assert.equal(state.admission, 0);
     state.missing = true;

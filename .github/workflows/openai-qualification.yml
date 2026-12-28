@@ -49,8 +49,7 @@ jobs:
         if: inputs.mode == 'specimens'
         run: |
           ./aos -- sh tools/runtime/install-host-packages.sh gate
-          bwrap --version
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
           /usr/lib/postgresql/17/bin/postgres --version
           echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       # Each replay gets a fresh run directory. The host checks the slots against specimens/specimens.json.

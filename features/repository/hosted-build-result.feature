@@ -8,6 +8,11 @@ Feature: Only the admitted and reviewed Step commit can leave a hosted Build
       | case                       | result               |
       | reviewed child             | selected             |
       | OpenAI reviewed child      | selected             |
+      | OpenAI outside scope       | BUILD_RESULT_INVALID |
+      | OpenAI unrelated Step      | BUILD_RESULT_INVALID |
+      | OpenAI executable          | BUILD_RESULT_INVALID |
+      | OpenAI no scope            | BUILD_RESULT_INVALID |
+      | OpenAI no edit             | BUILD_RESULT_INVALID |
       | OpenAI on Claude           | BUILD_RESULT_INVALID |
       | Claude on OpenAI           | BUILD_RESULT_INVALID |
       | OpenAI SBX admission       | BUILD_RESULT_INVALID |

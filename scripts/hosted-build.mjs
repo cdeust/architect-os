@@ -20,6 +20,7 @@ import {
 } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
+import { approvedSourceFiles } from './openai-agent.mjs';
 import { address, fetchRevision } from './stage-revision.mjs';
 
 const repository = 'cdeust/architect-os';
@@ -86,7 +87,7 @@ function buildContext() {
  * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
  * `pass` is the number in that name.
  * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
- *   approved_sha256: string, provider?: 'openai' }} Admission
+ *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[] }} Admission
  */
 
 /**
@@ -114,6 +115,8 @@ export async function admitHostedBuild() {
     forge,
   );
   const { step, execution_sha } = decision;
+  const direct = decision.provider === 'openai';
+  const approvedPaths = direct ? approvedSourceFiles(stage.prepared) : undefined;
   const worktree = join(root, '.claude', 'worktrees', step);
   // Only a verified seven-file delta is checked out. Neither a moving branch nor a pre-existing
   // checkout can be selected. Git receives the read credential for this fetch alone.
@@ -151,7 +154,6 @@ export async function admitHostedBuild() {
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
   if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
-  const direct = decision.provider === 'openai';
   const issuer = direct ? responsesIssuers : productionIssuers;
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);
@@ -163,7 +165,7 @@ export async function admitHostedBuild() {
     parent: execution_sha,
     worktree,
     folder,
-    ...(direct && { provider: /** @type {const} */ ('openai') }),
+    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths }),
     ...receipt,
   };
 }

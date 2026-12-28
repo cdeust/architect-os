@@ -161,7 +161,7 @@ export function relaunch(admission, refused, temp) {
     parent: refused.commit,
     worktree,
     folder,
-    ...(direct && { provider: /** @type {const} */ ('openai') }),
+    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths: admission.approvedPaths }),
     ...receipt,
   };
 }

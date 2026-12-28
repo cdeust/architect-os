@@ -14,6 +14,9 @@ Feature: Only an independently checked Docker worktree delta may reach the proje
   Scenario: An accepted patch has a verifiable receipt
     Then Docker applies binary writes and removals with the intended modes
 
+  Scenario: The direct editor uses the same transaction with only nonexecutable writes
+    Then source edits keep their snapshot until publication succeeds
+
   Scenario: The filesystem fails partway through publication
     Then Docker rolls back names, contents, modes and temporary files
 

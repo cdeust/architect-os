@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
+import { beginSourceTransaction } from '../../src/sbx-builder.js';
 import {
   applyDockerDelta,
+  deltaBase,
   dockerDeltaSchema,
   removeDockerStage,
   stageDockerWorktree,
@@ -189,6 +191,7 @@ Then('Docker rejects stale or overlapping changes and links at any depth', () =>
     fs.symlinkSync('directory', join(root, 'parent'));
     fs.symlinkSync('missing', join(root, 'dangling'));
     const { sha256: base } = stageDockerWorktree(root, stage, false);
+    assert.equal(deltaBase(root), base);
     const apply = (...changes: DockerDelta['changes']) =>
       applyDockerDelta(root, base, delta(base, ...changes));
     for (const changes of [
@@ -216,6 +219,36 @@ Then('Docker rejects stale or overlapping changes and links at any depth', () =>
     fs.writeFileSync(prior, 'concurrent change');
     assert.throws(() => apply(remove('existing')), { message: 'DOCKER_DELTA_BASE' });
     assert.equal(fs.readFileSync(prior, 'utf8'), 'concurrent change');
+  }),
+);
+
+Then('source edits keep their snapshot until publication succeeds', () =>
+  withProject((root) => {
+    const tx = beginSourceTransaction(root);
+    const path = 'src/change.ts';
+    const file = join(root, path);
+    const bytes = Buffer.from('export const label = "é";\n');
+    let receipts = 0;
+    const verify = () => {
+      assert.deepEqual(fs.readFileSync(file), bytes);
+      assert.equal(mode(file), 0o644);
+      receipts++;
+    };
+    assert.ok(tx.unchanged());
+    assert.throws(
+      () =>
+        tx.write([{ path, bytes }], () => {
+          verify();
+          throw Error('rejected');
+        }),
+      { message: 'rejected' },
+    );
+    assert.equal(fs.existsSync(file), false);
+    assert.ok(tx.unchanged());
+    tx.write([{ path, bytes }], verify);
+    assert.equal(tx.unchanged(), false);
+    assert.throws(() => tx.write([{ path, bytes }], verify), { message: 'DOCKER_DELTA_BASE' });
+    assert.equal(receipts, 2);
   }),
 );
 

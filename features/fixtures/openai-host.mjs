@@ -7,7 +7,13 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { openaiEnabled, openaiHost } from '../../scripts/openai-host.mjs';
 import { workloadIdentity } from '../../scripts/openai-wif.mjs';
 import { qualifyOpenAI } from '../../scripts/qualify-openai.mjs';
-import { directClient, responsesAgent } from '../../scripts/openai-agent.mjs';
+import {
+  approvedSourceFiles,
+  directClient,
+  responsesAgent,
+  specimenAgent,
+} from '../../scripts/openai-agent.mjs';
+import { readChange } from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 
 const [, , trial, root] = process.argv;
 mkdirSync(join(root, 'state'), { mode: 0o700 });
@@ -344,6 +350,14 @@ async function budget() {
     assert.deepEqual(calls, [0, 1, 2, 3]);
     assert.throws(() => openaiHost(restarted, transport), { message: 'HOSTED_OPENAI_USAGE_INVALID' });
   }
+  for (const limit of [{ maxRequests: 5 }, { maxRequests: 6, maxTotalTokens: 305 }]) {
+    const early = environment('qualify', 'specimens', limit);
+    const blocked = server(early);
+    await assert.rejects(qualifyOpenAI(early, [], blocked.transport), { message: 'HOSTED_OPENAI_BUDGET' });
+    assert.deepEqual(blocked.calls, []);
+  }
+  const capacity = environment('qualify', 'specimens', { maxRequests: 6, maxTotalTokens: 306 });
+  openaiHost(capacity, server(capacity).transport).requireCapacity(6);
   const slot = environment('qualify', 'specimens');
   const next = { ...slot };
   const replay = server(slot);
@@ -392,6 +406,9 @@ function repository(link = false) {
   git('add', '.');
   git('commit', '-qm', 'Reviewed inputs');
 }
+function scope(files = [path, extra]) {
+  return { origin: git('rev-parse', 'HEAD'), files };
+}
 function request(model, onOutput = () => {}) {
   return {
     worktree,
@@ -409,7 +426,8 @@ async function edits() {
   const { transport, answers } = server(env, {
     answer: (body) => JSON.stringify(body.model === build ? proposal : verdict),
   });
-  const agent = responsesAgent(openaiHost(env, transport));
+  const approved = scope();
+  const agent = responsesAgent(openaiHost(env, transport), approved);
   assert.ok(await agent.ready(request(build).config));
   const lines = [];
   const capture = (line) => lines.push(JSON.parse(line.toString('utf8')));
@@ -417,7 +435,7 @@ async function edits() {
   assert.equal(readFileSync(join(worktree, path), 'utf8'), after);
   assert.equal(readFileSync(join(worktree, extra), 'utf8'), 'export {};\n');
   assert.equal(git('diff', '--name-only'), path);
-  const checked = await agent.review(request(review, capture));
+  const checked = await agent.review(request(review, capture), readChange(worktree, approved.origin));
   assert.equal(built.measure.report, proposal.report);
   assert.deepEqual(checked.measure.structuredOutput, verdict);
   assert.equal(lines.length, 2);
@@ -457,24 +475,39 @@ async function isolation() {
     const { transport } = server(env, {
       answer: () => JSON.stringify({ ...proposal, edits: [proposal.edits[1], edit] }),
     });
-    const agent = responsesAgent(openaiHost(env, transport));
-    await assert.rejects(agent.build(request(build)), { message: 'BUILD_RESPONSES_EDIT_REFUSED' });
+    const agent = responsesAgent(openaiHost(env, transport), scope());
+    const input = { ...request(build), brief: 'Previous review requires changing ' + edit.path };
+    await assert.rejects(agent.build(input), { message: 'BUILD_RESPONSES_EDIT_REFUSED' });
     assert.equal(git('status', '--porcelain'), '');
     assert.ok(!existsSync(join(worktree, extra)));
   }
   const env = environment('build-openai', 'build');
   const { transport, calls } = server(env, { answer: () => JSON.stringify(proposal) });
-  const agent = responsesAgent(openaiHost(env, transport));
+  const host = openaiHost(env, transport);
+  const agent = responsesAgent(host, scope());
   await assert.rejects(agent.review(request(review)), { message: 'BUILD_RESPONSES_REVIEW_REFUSED' });
-  for (const brief of [
-    '.github/workflows/test.yml',
-    'packages/sandbox/src/link.ts',
-    'packages/../../outside.ts',
+  for (const files of [
+    null,
+    [],
+    [path, path],
+    [path, path.replace('example', 'Example')],
+    ['.github/workflows/test.yml'],
+    ['packages/../../outside.ts'],
+    ['packages/.github/test.js'],
+    ['packages/sandbox/specimens/fixture.ts'],
+    ['tools/example/dist/entry.js'],
+    ['packages/asset.bin'],
   ]) {
-    await assert.rejects(agent.build({ ...request(build), brief }), {
-      message: 'BUILD_RESPONSES_EDIT_REFUSED',
+    assert.throws(() => approvedSourceFiles({ approvalView: { data: { files } } }), {
+      message: 'PLAN_OPENAI_FILES_REQUIRED',
     });
+    assert.throws(() => responsesAgent(host, scope(files)), { message: 'PLAN_OPENAI_FILES_REQUIRED' });
   }
+  assert.throws(() => responsesAgent(host, { ...scope(), origin: 'HEAD' }), {
+    message: 'BUILD_OPENAI_ORIGIN_INVALID',
+  });
+  const linked = responsesAgent(host, scope(['packages/sandbox/src/link.ts']));
+  await assert.rejects(linked.build(request(build)), { message: 'BUILD_RESPONSES_EDIT_REFUSED' });
   assert.deepEqual(calls, []);
   await assert.rejects(
     agent.build(
@@ -491,5 +524,53 @@ async function isolation() {
   assert.equal(await agent.ready(wrong.config), false);
   await assert.rejects(agent.build(wrong), { message: 'BUILD_PROVIDER_CREDENTIAL_MISMATCH' });
 }
-await { identity, authority, budget, edits, isolation }[trial]();
+async function relaunch() {
+  repository();
+  const origin = git('rev-parse', 'HEAD');
+  const approved = [path, extra];
+  const files = approvedSourceFiles({ approvalView: { data: { files: approved } } });
+  approved.push('packages/sandbox/src/other.ts');
+  assert.deepEqual(files, [path, extra]);
+  assert.ok(Object.isFrozen(files));
+  const env = environment('build-openai', 'build');
+  const { transport, answers } = server(env, { answer: () => JSON.stringify(verdict) });
+  const host = openaiHost(env, transport);
+  const agent = responsesAgent(host, { origin, files });
+  writeFileSync(join(worktree, path), after);
+  const fixture = specimenAgent(host);
+  assert.ok(await fixture.ready(request(review).config));
+  await fixture.review(request(review), { origin, files: [path] });
+  assert.equal(answers.length, 1);
+  mkdirSync(join(worktree, 'steps/change'), { recursive: true });
+  writeFileSync(join(worktree, 'steps/change/record.json'), '{}');
+  git('add', '.');
+  git('commit', '-qm', 'Refused first pass');
+  writeFileSync(join(worktree, extra), 'export {};\n');
+  const checked = readChange(worktree, origin);
+  const refused = { message: 'BUILD_RESPONSES_REVIEW_REFUSED' };
+  await assert.rejects(agent.review(request(review)), refused);
+  await assert.rejects(agent.review(request(review), { ...checked, tree: 'a'.repeat(40) }), refused);
+  await assert.rejects(
+    agent.review(request(review), readChange(worktree, git('rev-parse', 'HEAD'))),
+    refused,
+  );
+  assert.equal(answers.length, 1);
+  await agent.review(request(review), checked);
+  const packet = JSON.parse(answers[1].input[0].content[0].text);
+  assert.deepEqual(packet.files, [
+    { path, before: source, after },
+    { path: extra, before: null, after: 'export {};\n' },
+  ]);
+  assert.deepEqual(packet.changed, [
+    { status: 'M', path },
+    { status: 'A', path: extra },
+  ]);
+  for (const target of ['steps/change/record.json', 'packages/sandbox/src/other.ts']) {
+    writeFileSync(join(worktree, target), 'out of scope');
+    await assert.rejects(agent.review(request(review), readChange(worktree, origin)), refused);
+    if (target.startsWith('steps/')) git('restore', target);
+  }
+  assert.equal(answers.length, 2);
+}
+await { identity, authority, budget, edits, isolation, relaunch }[trial]();
 console.log(trial);

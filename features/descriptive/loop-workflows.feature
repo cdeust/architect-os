@@ -81,6 +81,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | whose OpenAI Build weakens main |
       | whose OpenAI Spec lacks the protected environment |
       | whose OpenAI Build has no identity |
+      | whose OpenAI Build weakens the global namespace policy |
       | whose OpenAI Build uses the head checkout |
       | whose OpenAI Build takes the wrong account |
       | whose OpenAI Spec lacks a trusted attempt |

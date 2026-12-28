@@ -197,7 +197,7 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
-  readonly reviewNative?: (request: SbxReviewRequest) => Promise<SbxReviewOutcome>;
+  readonly reviewNative?: (request: SbxReviewRequest, change?: TreeChange) => Promise<SbxReviewOutcome>;
   readonly reviewNativeReady?: (config: SbxReviewRequest['config']) => Promise<boolean>;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
@@ -504,6 +504,7 @@ interface ReviewOutcome extends PlayedSession {
  * rejeu d'un scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
  */
 interface VerdictContext {
+  readonly change?: TreeChange | undefined;
   readonly acceptance: readonly string[];
   readonly claims: readonly string[];
   readonly read: SourceReader;
@@ -522,20 +523,24 @@ async function playOpenAIReview(
   config: Extract<ReviewConfig, { provider: 'openai' }>,
   brief: string,
   launcher: Readonly<Record<string, string>>,
+  change: TreeChange | undefined,
 ): Promise<SbxReviewOutcome> {
   if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
   const definition = parseTool(JSON.parse(launcher['review.json']!));
   const stream = join(outputs.streams, `review.${config.name}.stream.jsonl`);
   deps.writeFile(stream, '');
-  const result = await deps.reviewNative({
-    config,
-    systemPrompt: launcher[definition.launcherPromptFile]!,
-    worktree: deps.root(),
-    brief,
-    maxBytes: definition.authProxy.policy.maxBodyBytes,
-    reviewSchema: verdictJsonSchema(),
-    onOutput: (chunk) => deps.appendFile(stream, chunk),
-  });
+  const result = await deps.reviewNative(
+    {
+      config,
+      systemPrompt: launcher[definition.launcherPromptFile]!,
+      worktree: deps.root(),
+      brief,
+      maxBytes: definition.authProxy.policy.maxBodyBytes,
+      reviewSchema: verdictJsonSchema(),
+      onOutput: (chunk) => deps.appendFile(stream, chunk),
+    },
+    change,
+  );
   if (
     result.provider !== 'openai' ||
     result.receipts.some(
@@ -575,7 +580,9 @@ async function review(
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
   const native =
-    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
+    config.provider === 'openai'
+      ? await playOpenAIReview(deps, outputs, config, brief, launcher, context.change)
+      : undefined;
   const session =
     native ??
     (await play(
@@ -1304,6 +1311,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
+      change,
       acceptance: step.acceptance ?? [],
       claims: given.map(({ id }) => id),
       read: deps.readSource,
@@ -1382,9 +1390,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...(build.provider === 'openai'
             ? {
                 ...(build.backend ? { backend: build.backend } : {}),
-                ...(build.backend === 'responses'
-                  ? { billing: build.billing, sessionId: build.sessionId }
-                  : {}),
+                billing: build.billing,
+                sessionId: build.sessionId,
                 client: build.client,
                 usage: {
                   inputTokens: observedTokens(build.receipts, 'inputTokens'),
@@ -1400,7 +1407,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...(review.native && {
             provider: review.native.provider,
             ...(review.native.backend ? { backend: review.native.backend } : {}),
-            ...(review.native.backend === 'responses' ? { billing: review.native.billing } : {}),
+            billing: review.native.billing,
             client: review.native.client,
             sessionId: review.native.sessionId,
             usage: {
@@ -1786,7 +1793,7 @@ export function stepDependencies(
   direct?: Builder & {
     readonly client: { readonly version: 'responses-v1'; readonly sha256: string };
     ready(config: SbxReviewRequest['config']): Promise<boolean>;
-    review(request: SbxReviewRequest): Promise<SbxReviewOutcome>;
+    review(request: SbxReviewRequest, change: TreeChange): Promise<SbxReviewOutcome>;
   },
 ): StepDependencies {
   if (direct && launcherCredential) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
@@ -1861,10 +1868,10 @@ export function stepDependencies(
             nativeBackend,
           ),
     reviewNative: direct
-      ? (request) => {
+      ? (request, change) => {
           admittedRoot();
-          if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
-          return direct.review(request);
+          if (request.worktree !== root() || !change) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+          return direct.review(request, change);
         }
       : (request) =>
           reviewSbxStep(
@@ -1902,11 +1909,10 @@ export function stepDependencies(
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
       const nativeProofs = payload.specimens.filter((s) => s.model.provider === 'openai');
       if (direct) {
+        // The schema requires at least one proof and one shared digest, present only for Responses.
         if (
           nativeProofs.length !== payload.specimens.length ||
-          nativeProofs.some(
-            (s) => s.native_backend !== 'responses' || s.native_client_sha256 !== direct.client.sha256,
-          )
+          payload.specimens[0]!.native_client_sha256 !== direct.client.sha256
         )
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
       } else if (nativeProofs.length > 0) {

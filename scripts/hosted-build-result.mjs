@@ -12,6 +12,7 @@ import {
 import { isStepName, stepRecordSchema } from '@architect-os/sandbox/step-record';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { gitPassRepository } from '../packages/sandbox/dist/src/pass-repository.js';
+import { readChange } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { committedReport } from '../tools/deliver/dist/src/domain/pull-request.js';
 import { GitRepository } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { directClient } from './openai-agent.mjs';
@@ -101,6 +102,25 @@ function matchingSessions({ record, policy }, admitted, proofs) {
 }
 
 /**
+ * Independently check the received Git change against the same approved Plan on both runners.
+ * The host adds this pass's sealed Step folder. The agent can only add or edit regular source files.
+ * @param {import('./hosted-build.mjs').Admission} admitted
+ * @param {string} commit
+ */
+function approvedEdits({ worktree, parent, step, approvedPaths }, commit) {
+  const allowed = new Set(approvedPaths);
+  const change = readChange(worktree, parent);
+  const edits = change.files.filter(
+    ({ path, status }) => !(status === 'A' && path.startsWith('steps/' + step + '/')),
+  );
+  if (!edits.length || edits.some(({ path, status }) => !allowed.has(path) || !['A', 'M'].includes(status)))
+    return false;
+  const entries = committedTree(worktree, [], undefined, commit).entries;
+  const regular = new Set(entries.filter((entry) => entry.mode === '100644').map((entry) => entry.path));
+  return change.files.every(({ path }) => regular.has(path));
+}
+
+/**
  * The commit a pass left at the head of its worktree, once its evidence agrees with the private receipt issued here for
  * it: the runner that built it reads its own admission, a receiving runner the one it issued anew for the same parent,
  * without playing Step again or inferring its exit code. Step commits a pass that was not accepted too: the caller says
@@ -143,6 +163,7 @@ export function verifyHostedCommit(admitted, outcome) {
       !sameFileDigests(record.inputs, receipt.payload.inputs_sha256) ||
       !sameFileDigests(inputs, receipt.payload.inputs_sha256) ||
       !matchingSessions(found, admitted, receipt.payload.specimens) ||
+      (admitted.provider === 'openai' && !approvedEdits(admitted, commit)) ||
       (outcome === 'passed' && !judgedWhole(found)) ||
       'reason' in report
     )

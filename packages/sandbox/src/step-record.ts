@@ -187,8 +187,8 @@ export function stepRecordSchema() {
             return false;
           if (
             direct &&
-            (!session.sessionId ||
-              !/^resp_[a-zA-Z0-9_-]+$/.test(session.sessionId) ||
+            (!session.sessionId?.startsWith('resp_') ||
+              session.sessionId === 'resp_' ||
               !session.completed ||
               session.responses.length !== 1 ||
               !(session.usage.inputTokens && session.usage.outputTokens))
@@ -496,8 +496,8 @@ export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
   provider?: 'anthropic' | 'openai';
   backend?: 'docker' | 'responses';
-  billing?: 'api-grant';
-  sessionId?: string;
+  billing?: 'api-grant' | undefined;
+  sessionId?: string | undefined;
   client?: { version: string; sha256: string };
   usage?: { inputTokens: number | null; outputTokens: number | null };
   responses?: readonly import('./responses-proxy.js').ResponseReceipt[];

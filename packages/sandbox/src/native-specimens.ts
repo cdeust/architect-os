@@ -77,10 +77,14 @@ export function runNativeSpecimens(
 }
 
 type DirectOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
+interface SpecimenScope {
+  readonly origin: string;
+  readonly files: readonly string[];
+}
 export interface ResponsesSpecimenAgent {
   ready(config: SbxReviewRequest['config']): Promise<boolean>;
-  build(request: BuildRequest): Promise<DirectOutcome>;
-  review(request: SbxReviewRequest): Promise<DirectOutcome>;
+  build(request: BuildRequest, scope: SpecimenScope): Promise<DirectOutcome>;
+  review(request: SbxReviewRequest, scope: SpecimenScope): Promise<DirectOutcome>;
 }
 type Capture = (filename: string, text: string) => void;
 
@@ -193,6 +197,12 @@ async function replay(
         maxBytes: tool.authProxy.policy.maxBodyBytes,
         onOutput: () => {},
       };
+      // gitSpecimenWorkspace imports the historical tree as a new root commit. Only that
+      // commit exists in this isolated repository. The committed oracle alone selects paths.
+      const scope = (expected: readonly { file: string }[]) => ({
+        origin: workspace.commit,
+        files: [...new Set(expected.map(({ file }) => file))],
+      });
       let outcome: BuildOutcome | SbxReviewOutcome;
       const commands: Record<string, { exitCode: number | null; stopped: boolean }> = {};
       const checks: CheckReport[] = [];
@@ -201,7 +211,7 @@ async function replay(
         const build = { ...request, brief: buildBrief(inputs.brief, []) };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.build(build)
+            ? await direct!.agent.build(build, scope(specimen.expected.files))
             : await ports.build(build, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
         if (outcome.provider !== 'openai') throw Error('NATIVE_SPECIMEN_PROVIDER');
         for (const item of specimen.expected.commands ?? []) {
@@ -220,7 +230,7 @@ async function replay(
         };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.review(review)
+            ? await direct!.agent.review(review, scope(specimen.expected.defects))
             : await ports.review(review, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
         const drift = workspace.changes();
         changed = drift.length ? drift : null;

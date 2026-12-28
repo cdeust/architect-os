@@ -246,6 +246,10 @@ Then(
   },
 );
 
+// Independent expectations shared by the subscription and direct qualification cases.
+export const localBackends = ['docker', 'sbx'] as const;
+export const worktreeAsset = 'src/docker-worktree.ts';
+
 Then('a native specimen binds every host and guest asset to the subscription client', () => {
   const source = specimenSources();
   const manifest = specimensFileSchema().parse(JSON.parse(source.readSpecimens()));
@@ -272,7 +276,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
   assert.throws(() => nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, 'other' as 'sbx'), {
     name: 'ZodError',
   });
-  for (const backend of ['docker', 'sbx'] as const) {
+  for (const backend of localBackends) {
     const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, backend);
     const files = [
       'sbx/isolation.json',
@@ -285,7 +289,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
             'docker/delta.py',
             'src/docker-contract.ts',
             'src/docker-runtime.ts',
-            'src/docker-worktree.ts',
+            worktreeAsset,
           ]
         : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
       'src/native-specimens.ts',

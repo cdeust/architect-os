@@ -350,6 +350,17 @@ Then(
       ['ready', account.route.model, 600],
       ['answer', account.route.model, 'Bounded requirement', 600, 'high'],
     ]);
+    function withReceipt(session_id: string) {
+      const observed = openaiGrantSessions({
+        ...port,
+        answer: async (model) => ({ text: 'Plan response', model, session_id }),
+      })(600);
+      return observed.invoke(requested(account), account);
+    }
+    const longest = 'resp_' + 'a'.repeat(123);
+    assert.equal((await withReceipt(longest)).session_id, longest);
+    for (const invalid of ['resp_', 'bad', 'xresp_a', 'resp_a!', 'resp_a ', longest + 'b'])
+      await assert.rejects(withReceipt(invalid), { message: 'SPEC_NATIVE_RECEIPT_REFUSED' });
   },
 );
 

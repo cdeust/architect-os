@@ -174,6 +174,17 @@ async function trial(change) {
   if (change !== 'missing report')
     writeFileSync(join(folder, 'report.md'), change === 'changed report' ? 'other' : report);
   if (change === 'extra commit') git('commit', '--allow-empty', '-qm', 'Intervening commit');
+  const source = 'packages/example.ts';
+  if (direct && change !== 'OpenAI no edit') {
+    mkdirSync(join(worktree, 'packages'));
+    writeFileSync(join(worktree, source), 'export {};\n');
+    git('add', source);
+    if (change === 'OpenAI executable') git('update-index', '--chmod=+x', source);
+    if (change === 'OpenAI unrelated Step') {
+      mkdirSync(join(worktree, 'steps/unrelated'));
+      writeFileSync(join(worktree, 'steps/unrelated/record.json'), '{}');
+    }
+  }
   git('add', 'steps');
   git('commit', '-qm', 'Step');
   if (change === 'second parent') {
@@ -191,6 +202,8 @@ async function trial(change) {
   const admitted = { step, base, pass: later ? 2 : 1, parent: start, worktree, path, approved_sha256 };
   if ((direct && change !== 'OpenAI on Claude') || change === 'Claude on OpenAI')
     admitted.provider = 'openai';
+  if (direct && change !== 'OpenAI no scope')
+    admitted.approvedPaths = [change === 'OpenAI outside scope' ? 'packages/approved.ts' : source];
   if (change === 'a base that is no name') admitted.base = '../change';
   if (change === 'a step that is no name') admitted.step = '../change';
   if (change === 'other admission') admitted.approved_sha256 = sha256('different');

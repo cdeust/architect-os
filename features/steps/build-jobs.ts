@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { openaiMain, openaiVariables, producerField, producerGuard, trustedSetup } from './loop-jobs.js';
+import {
+  openaiMain,
+  openaiVariables,
+  openaiSandbox,
+  producerField,
+  producerGuard,
+  trustedSetup,
+} from './loop-jobs.js';
 
 // Whole job comparisons keep credentials, conditions and command order in the same assertion.
 const main = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -13,17 +20,18 @@ const setup = [
   ...trustedSetup,
   { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver' },
 ];
-const host = {
+const host = (openai: boolean) => ({
   name: 'Provision sandbox and database tools',
   run: [
     './aos -- sh tools/runtime/install-host-packages.sh gate',
-    'bwrap --version',
-    'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+    ...(openai
+      ? [openaiSandbox]
+      : ['bwrap --version', 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0']),
     '/usr/lib/postgresql/17/bin/postgres --version',
     'echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"',
     '',
   ].join('\n'),
-};
+});
 const review = {
   STEP: output('step_name'),
   BASE_SHA: output('base_sha'),
@@ -51,7 +59,7 @@ export function assertBuildJob(job: unknown, openai = false) {
     },
     steps: [
       ...setup,
-      host,
+      host(openai),
       {
         name: 'Recheck the Plan and run the admitted Step',
         id: 'pass',
@@ -178,7 +186,7 @@ export function assertBuildDelivery(doc: unknown) {
         'runs-on': 'ubuntu-24.04',
         steps: [
           ...setup,
-          host,
+          host(false),
           ...download,
           {
             name: 'Run the Gate on the last pass of the reviewed Plan',
@@ -273,7 +281,7 @@ export function assertOpenAIQualification(doc: unknown) {
           },
           ...trustedSetup.slice(1),
           { run: './aos -- npm exec --no -- tsc -b' },
-          { ...host, if: "inputs.mode == 'specimens'" },
+          { ...host(true), if: "inputs.mode == 'specimens'" },
           {
             name: 'Check identity and run the chosen qualification',
             env: { ...openaiVariables, AOS_OPENAI_MODE: input('mode') },

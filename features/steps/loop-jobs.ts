@@ -25,6 +25,7 @@ export const openaiVariables = {
   AOS_OPENAI_IDENTITY_PROVIDER_ID: '${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}',
   AOS_OPENAI_SERVICE_ACCOUNT_ID: '${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}',
 };
+export const openaiSandbox = './aos -- sh tools/runtime/check-openai-sandbox.sh';
 export const openaiMain = [
   "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'",
   "&& github.event_name == 'workflow_run' && github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'",
@@ -91,8 +92,9 @@ export function assertSpecJob(job: Job, openai = false) {
     name: 'Provision the sandbox of the sessions',
     run: [
       './aos -- sh tools/runtime/install-host-packages.sh codebase',
-      'bwrap --version',
-      'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+      ...(openai
+        ? [openaiSandbox]
+        : ['bwrap --version', 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0']),
       '',
     ].join('\n'),
   });

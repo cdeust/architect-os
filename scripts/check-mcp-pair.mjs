@@ -9,6 +9,7 @@ import producer from '../tools/define/producer.json' with { type: 'json' };
 
 // Plain Node must reject an unadmitted launch before resolving any installed package or TypeScript loader.
 const {
+  OPENAI_GRANT_ACCOUNT,
   acceptedIntent,
   canonicalIntent,
   defineGrounding,
@@ -18,16 +19,17 @@ const {
   specRunId,
 } = await import('@architect-os/contracts');
 
-const sample = `# Intent: Verify a public source symbol
+const sample = `# Intent: Verify the Intent and Step receipt readers
 Author: MCP contract fixture
 Status: ready
 Provider: openai
 
 ## Problem
-The two tools must agree on the source of packages/contracts/src/intent.ts::parseIntent.
+The two tools must agree on the source of packages/contracts/src/intent.ts::parseIntent
+and packages/sandbox/src/step-admission.ts::readStepAdmission.
 
 ## Proposed outcome
-Verify parseIntent in packages/contracts/src/intent.ts.
+Verify parseIntent in packages/contracts/src/intent.ts and readStepAdmission in packages/sandbox/src/step-admission.ts.
 
 ## Affected users and systems
 Developers testing the integration.
@@ -49,6 +51,19 @@ export function verifyAcknowledgement(reply, accepted, digest) {
     throw Error('MCP_PAIR_ACK_MISMATCH');
 }
 
+export function verifyReaders(packet) {
+  const readers = [
+    ['packages/contracts/src/intent.ts', 'parseIntent'],
+    ['packages/sandbox/src/step-admission.ts', 'readStepAdmission'],
+  ];
+  return readers.map(([file, name]) => {
+    const symbol = file + '::' + name;
+    if (!packet.matched_symbols.some((s) => s.qualified_name === symbol && s.file_path === file))
+      throw Error('MCP_PAIR_SYMBOL_MISSING');
+    return symbol;
+  });
+}
+
 async function checkPair() {
   const { loadIntentForm } = await import('@architect-os/sandbox');
   const { machineIndependentGitEnvironment } = await import('@architect-os/sandbox/git-closed');
@@ -56,6 +71,7 @@ async function checkPair() {
   const { actionDigest } = await import('../tools/define/dist/src/application/drive-spec.js');
   const { withPlanningSpec } = await import('../tools/define/dist/src/infrastructure/prd-gen.js');
   const { productionCodeGraph } = await import('../tools/plan/dist/src/main.js');
+  const { loadHostedModelPreset } = await import('../tools/plan/dist/src/infrastructure/model-preset.js');
   const { observeCommit } = await import('./hosted-grounding.mjs');
   const root = process.cwd();
   const [binary, plugin, parent] = process.argv.slice(2);
@@ -80,18 +96,16 @@ async function checkPair() {
     await observeCommit(root, realpathSync(parent), commit, graph, () => feature),
   );
   if (packet.commit !== commit || packet.tree !== git('HEAD^{tree}')) throw Error('MCP_PAIR_SOURCE_MISMATCH');
-  const file = 'packages/contracts/src/intent.ts';
-  const symbol = file + '::parseIntent';
-  if (!packet.matched_symbols.some((s) => s.qualified_name === symbol && s.file_path === file))
-    throw Error('MCP_PAIR_SYMBOL_MISSING');
+  const [symbol, step_reader] = verifyReaders(packet);
   const digest = actionDigest(packet);
 
-  // These inert roles and limits follow the transport fixture in tools/define/features/steps/planning-transport.ts.
+  // Use the actual model routes with the inert limits from tools/define/features/steps/planning-transport.ts.
   // This process has no dispatcher, model credential, or approval and never submits an action result.
-  const role = (model) => ({
-    route: { provider, model },
-    account: 'fixture',
-    billing: 'subscription',
+  const { planning } = loadHostedModelPreset(provider);
+  const role = (route) => ({
+    route,
+    account: OPENAI_GRANT_ACCOUNT,
+    billing: 'api-grant',
     quota: 1,
   });
   const config = specPlanningConfig.parse({
@@ -101,9 +115,9 @@ async function checkPair() {
     prd_context: 'feature',
     session_limit_seconds: 600,
     verdict_cap: 30,
-    drafter: role('fixture-author'),
-    reviewer: role('fixture-reviewer'),
-    panel_reviewer: role('fixture-panel'),
+    drafter: role(planning.drafter),
+    reviewer: role(planning.reviewer),
+    panel_reviewer: role(planning.panel_reviewer),
   });
   const home = mkdtempSync(join(tmpdir(), 'pair-check-'));
   try {
@@ -143,6 +157,8 @@ async function checkPair() {
     spec: producer.commit,
     spec_bundle_sha256: config.bundle_sha256,
     symbol,
+    step_reader,
+    planning,
     define_grounding_sha256: digest,
   };
 }

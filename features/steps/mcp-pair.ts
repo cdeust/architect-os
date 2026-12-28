@@ -42,6 +42,28 @@ Then('the MCP pair check rejects a Define receipt with {string}', async (change:
   assert.throws(() => verify(cases[change], accepted, digest), { message: 'MCP_PAIR_ACK_MISMATCH' });
 });
 
+Then('the MCP pair requires both the Intent and the Step reader at their exact source paths', async () => {
+  const { verifyReaders } = await import(new URL('../../scripts/check-mcp-pair.mjs', import.meta.url).href);
+  const symbols = [
+    'packages/contracts/src/intent.ts::parseIntent',
+    'packages/sandbox/src/step-admission.ts::readStepAdmission',
+  ];
+  const entries = symbols.map((qualified_name) => ({
+    qualified_name,
+    file_path: qualified_name.split('::')[0],
+  }));
+  assert.deepEqual(verifyReaders({ matched_symbols: [...entries].reverse() }), symbols);
+  for (const index of [0, 1]) {
+    const other = entries[1 - index]!;
+    const mismatch = { message: 'MCP_PAIR_SYMBOL_MISSING' };
+    assert.throws(() => verifyReaders({ matched_symbols: [other] }), mismatch);
+    assert.throws(
+      () => verifyReaders({ matched_symbols: [other, { ...entries[index], file_path: other.file_path }] }),
+      mismatch,
+    );
+  }
+});
+
 Then('the GitHub MCP pair check only reads the repository and hands no token to either producer', () => {
   const source = readFileSync(join(ROOT, '.github/workflows/mcp-pair.yml'), 'utf8');
   const doc = parse(source) as {
@@ -51,7 +73,12 @@ Then('the GitHub MCP pair check only reads the repository and hands no token to 
     jobs: { pair: Job & { 'runs-on': string } };
   };
   assert.deepEqual(Object.keys(doc.on), ['pull_request']);
-  for (const pin of ['tools/runtime/codebase-pins', 'tools/define/producer.json'])
+  for (const pin of [
+    'tools/runtime/codebase-pins',
+    'tools/define/producer.json',
+    'packages/sandbox/src/step-admission.ts',
+    'tools/plan/models-openai.json',
+  ])
     assert.ok(doc.on.pull_request.paths.includes(pin));
   assert.deepEqual(doc.permissions, { contents: 'read' });
   assert.deepEqual(Object.keys(doc.jobs), ['pair']);

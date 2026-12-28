@@ -8,7 +8,7 @@ import { privateStateDirectory } from '../packages/sandbox/dist/src/state-journa
 import { responsesIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 import { sessionProcess } from './hosted-launcher.mjs';
-import { responsesAgent } from './openai-agent.mjs';
+import { specimenAgent } from './openai-agent.mjs';
 import { openaiHost } from './openai-host.mjs';
 import { workloadIdentity } from './openai-wif.mjs';
 
@@ -50,6 +50,7 @@ export async function qualifyOpenAI(env, args, transport = fetch) {
   const output = join(env.RUNNER_TEMP, 'openai-specimens');
   const slots = cases();
   if (!args.length) {
+    host.requireCapacity(slots.length);
     await host.probe(AbortSignal.timeout(60_000));
     mkdirSync(output, { mode: 0o700 });
     const first = slots[0];
@@ -80,7 +81,7 @@ export async function qualifyOpenAI(env, args, transport = fetch) {
       argv: [process.execPath, 'qualify-openai', 'replay', id, model, 'responses'],
       env: { ...proc.env, ARCHITECT_OS_SPECIMEN_EVIDENCE: path },
     },
-    responsesAgent(host),
+    specimenAgent(host),
     (name, raw) => {
       if (
         name !== basename(name) ||

@@ -273,12 +273,19 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     inJob(yaml, 'generate-openai', 'environment: openai-bot', 'environment: another'),
   'whose OpenAI Build has no identity': (yaml) =>
     inJob(yaml, 'build-openai', 'id-token: write', 'id-token: none'),
+  'whose OpenAI Build weakens the global namespace policy': (yaml) =>
+    inJob(
+      yaml,
+      'build-openai',
+      './aos -- sh tools/runtime/check-openai-sandbox.sh',
+      'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+    ),
   'whose OpenAI Build uses the head checkout': (yaml) =>
     inJob(
       yaml,
       'build-openai',
-      'ref: "${{ github.sha }}"',
-      'ref: "${{ github.event.workflow_run.head_sha }}"',
+      "ref: '${{ github.sha }}'",
+      "ref: '${{ github.event.workflow_run.head_sha }}'",
     ),
   'whose OpenAI Build takes the wrong account': (yaml) =>
     inJob(yaml, 'build-openai', 'vars.AOS_OPENAI_SERVICE_ACCOUNT_ID', 'vars.AOS_OPENAI_IDENTITY_PROVIDER_ID'),

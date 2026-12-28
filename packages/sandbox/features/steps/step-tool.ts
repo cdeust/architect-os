@@ -1723,13 +1723,15 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       nativeHost.dispose!();
     }
     // Neither a private Docker selection nor a Claude credential authorizes the direct API host.
+    const checked = deps.change(nativeSubject.tree.commit);
     const direct = {
       client: { version: 'responses-v1' as const, sha256: '6'.repeat(64) },
       ready: async () => true,
       build: async () => {
         throw Error('direct build');
       },
-      review: async () => {
+      review: async (_request: unknown, observed: TreeChange) => {
+        assert.deepEqual(observed, checked);
         throw Error('direct review');
       },
     };
@@ -1758,9 +1760,10 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       assert.equal(api.admit(nativeSubject), native.approved_sha256);
       assert.equal(await api.reviewNativeReady!(input.config), true);
       assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
-      assert.throws(() => api.reviewNative!({ ...review, worktree: home }), wrongBackend);
+      assert.throws(() => api.reviewNative!(review), wrongBackend);
+      assert.throws(() => api.reviewNative!({ ...review, worktree: home }, checked), wrongBackend);
       await assert.rejects(api.builder.build(input), { message: 'direct build' });
-      await assert.rejects(api.reviewNative!(review), { message: 'direct review' });
+      await assert.rejects(api.reviewNative!(review, checked), { message: 'direct review' });
     } finally {
       api.dispose!();
     }
@@ -1969,12 +1972,14 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         };
       const result = await builder.build(r);
       assert.equal(result.provider, 'openai');
+      assert.equal(result.backend, undefined);
       return responses ? { ...result, ...route, sessionId: 'resp_build' } : { ...result, ...docker };
     },
   };
   if (kind !== 'missing port')
-    s.fixtureReviewer = async (request) => {
+    s.fixtureReviewer = async (request, change) => {
       reviews++;
+      assert.ok(change);
       assert.deepEqual(request.config, reviewer);
       assert.equal(request.systemPrompt, 'fixed:prompts/review.md');
       assert.equal(request.worktree, '/the/worktree');
@@ -2084,6 +2089,12 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       assert.equal(session.responses?.length, 1);
       const first = session.responses![0]!;
       for (const change of [
+        { role: 'scout' },
+        { client: undefined },
+        { usage: undefined },
+        { responses: undefined },
+        { costUsd: 1 },
+        { backend: undefined, billing: undefined, sessionId: index ? undefined : session.sessionId },
         { billing: undefined },
         { backend: undefined },
         { sessionId: undefined },

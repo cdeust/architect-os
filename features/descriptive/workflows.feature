@@ -1,7 +1,7 @@
 Feature: GitHub workflows
   Every workflow pins its actions by commit SHA, installs without lifecycle scripts and checks out without
   credentials; every workflow file found in the directory runs each job on an image named with its version; the two entries of the gate, gate.yml for pull requests and gate-push.yml for pushes
-  (docs/design/platform-v3-srt.md §7), have the narrow trigger, permission and secret rules of the CI gate, call gate-run.yml, which holds its jobs and signs the receipt of the run, and keep one job per required check; broker-live.yml (T-04R) is the only one that reaches the real upstream: it stores no credential, exchanges the identity token of its run for a short-lived access token, runs on main only, and takes the four identifiers of the owner's rule from the secret store so that the public log of a run masks them. The Examples
+  (docs/design/platform-v3-srt.md §7), have the narrow trigger, permission and secret rules of the CI gate, call gate-run.yml, which holds its jobs and signs the receipt of the run, and keep one job per required check. The live broker and OpenAI jobs each exchange the identity of their own run on main. The live broker uses four protected identifiers. The OpenAI host check has read access alone. The Examples
   list the committed workflows: a new file in .github/workflows adds its row.
 
   Scenario Outline: workflow <file> pins its actions, installs without scripts and checks out without credentials
@@ -36,6 +36,7 @@ Feature: GitHub workflows
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
       | mcp-pair.yml               |
+      | openai-host-check.yml      |
       | pull-request-delivery.yml  |
       | watch.yml                  |
 

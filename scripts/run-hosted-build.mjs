@@ -157,7 +157,7 @@ export async function runHostedBuild() {
   if (provider === 'openai' && process.env.CLAUDE_CODE_OAUTH_TOKEN)
     throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
   const subscription = provider === 'anthropic' ? takeSubscription() : undefined;
-  const direct = provider === 'openai' ? responsesAgent(openaiHost(process.env)) : undefined;
+  const host = provider === 'openai' ? openaiHost(process.env) : undefined;
   const PATH =
     provider === 'anthropic'
       ? executionPath()
@@ -165,6 +165,9 @@ export async function runHostedBuild() {
   // This independently reconstructs the provider from the exact bytes of the accepted Intent and the complete policy.
   const first = await admitHostedBuild();
   if ((first.provider ?? 'anthropic') !== provider) throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
+  const direct = host
+    ? responsesAgent(host, { origin: first.parent, files: first.approvedPaths })
+    : undefined;
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
   const evidence = join(at.temp, 'refused-build');

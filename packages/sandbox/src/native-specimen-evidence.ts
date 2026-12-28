@@ -116,6 +116,7 @@ const responsesFiles = () => [
   'src/responses-proxy.ts',
   'src/state-journal.ts',
   'src/docker-worktree.ts',
+  'src/sbx-builder.ts',
   'src/step-record.ts',
   'src/tree-fingerprint.ts',
   'src/review-verdict.ts',

@@ -4,6 +4,7 @@ Feature: Check the Codebase and Spec releases together before inference
 
   Scenario: The sample receives an acknowledgement for its intent and observations
     Then the MCP pair check accepts a matching Define receipt
+    And the MCP pair requires both the Intent and the Step reader at their exact source paths
 
   Scenario Outline: An unrelated or incomplete acknowledgement cannot attest to the pair
     Then the MCP pair check rejects a Define receipt with "<change>"

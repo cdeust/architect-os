@@ -82,7 +82,9 @@ function jobBudget(env, grant) {
   }
   if (served !== requests || remaining < 0) throw Error('HOSTED_OPENAI_USAGE_INVALID');
   return {
-    available: () => requests < grant.maxRequests && remaining > grant.maxOutputTokens,
+    // Every reservation includes a positive input count in addition to the entire output cap.
+    available: (count) =>
+      count <= grant.maxRequests - requests && count <= Math.floor(remaining / (grant.maxOutputTokens + 1)),
     reserve(input) {
       const reserved = positive.parse(input + grant.maxOutputTokens);
       if (requests >= grant.maxRequests || reserved > remaining) throw Error('HOSTED_OPENAI_BUDGET');
@@ -114,12 +116,15 @@ export function openaiHost(env, transport = fetch) {
   if (routes.some((role) => role.provider !== 'openai')) throw Error('HOSTED_PROVIDER_PRESET_MISMATCH');
   const models = new Set(routes.map(({ model }) => model));
   const spec = JSON.parse(launcherFile('packages/sandbox/spec.json'));
-  const instructions = launcherFile('packages/sandbox/' + spec.launcherPromptFile);
+  const instructions = [
+    launcherFile('packages/sandbox/' + spec.launcherPromptFile),
+    'When drafting or reviewing a Plan, list every relative source, test and journal path to edit in the proposal files field. Only those paths can change. Respect each response schema.',
+  ].join('\n\n');
   const bytes = spec.authProxy.policy.maxBodyBytes;
   const budget = jobBudget(env, grant);
   const stop = new AbortController();
   const available = (model) =>
-    !stop.signal.aborted && models.has(model) && grant.expiresAt > Date.now() / 1000 && budget.available();
+    !stop.signal.aborted && models.has(model) && grant.expiresAt > Date.now() / 1000 && budget.available(1);
 
   async function turn(model, prompt, seconds, effort, system, json) {
     let code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
@@ -211,6 +216,9 @@ export function openaiHost(env, transport = fetch) {
 
   return {
     account: 'openai-api-grant',
+    requireCapacity(count) {
+      if (!budget.available(positive.parse(count))) throw Error('HOSTED_OPENAI_BUDGET');
+    },
     async probe(signal) {
       await access(signal);
     },

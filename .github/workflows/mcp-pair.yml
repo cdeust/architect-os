@@ -9,6 +9,9 @@ on:
       - scripts/hosted-grounding.mjs
       - tools/define/src/application/drive-spec.ts
       - packages/contracts/src/intent.ts
+      - packages/contracts/src/spec-pipeline.ts
+      - packages/sandbox/src/step-admission.ts
+      - tools/plan/models-openai.json
       - tools/plan/src/main.ts
       - scripts/provision-spec.mjs
       - tools/runtime/codebase-pins
