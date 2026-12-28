@@ -20,14 +20,21 @@ const committed = (): Record<string, unknown> =>
 
 // "Read and Edit" in "Configure permissions" (code.claude.com/docs/en/permissions.md, read on 28 December 2026): a rule
 // `Edit(/path)` of the project settings starts at the root of the session and covers every built-in tool that edits.
-const EDIT = /^Edit\(\/(.+)\)$/;
-const edits = (deny: readonly string[]) => deny.flatMap((rule) => EDIT.exec(rule)?.[1] ?? []);
+const assertClosed = (deny: readonly string[], files: readonly string[]) =>
+  assert.deepEqual(
+    deny.filter((rule) => rule.startsWith('Edit')),
+    files.map((path) => `Edit(/${path})`),
+    'the settings close other files to edits',
+  );
 
 Then('the files that the settings of the project close to edits are exactly:', (table: DataTable) => {
-  const expected = table.hashes().map((row) => row['files']);
-  assert.deepEqual(edits(SettingsSchema.parse(committed()).permissions.deny), expected);
+  const expected = table.hashes().map((row) => row['files']!);
+  const { deny } = SettingsSchema.parse(committed()).permissions;
+  assertClosed(deny, expected);
+  // A rule in another form, on files that no trial edits, is seen too.
+  assert.throws(() => assertClosed([...deny, 'Edit(./src/**)'], expected), /close other files to edits/);
   for (const path of expected) {
-    const first = path!.replace(/\/\*.*$/, '');
+    const first = path.replace(/\/\*.*$/, '');
     assert.ok(existsSync(join(ROOT, first)), `${first} is not in the repository`);
   }
 });

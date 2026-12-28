@@ -15,10 +15,13 @@ Feature: .claude descriptive files
       | security-reviewer.md       |
       | test-reviewer.md           |
 
-  Scenario Outline: command <file> has a valid frontmatter, and every subagent it names exists
+  Scenario Outline: command <file> has a valid frontmatter, and names the three reviewers
     Given the committed file ".claude/commands/<file>"
     Then it has a valid command frontmatter and a prompt
-    And every subagent it names exists in .claude/agents
+    And it names each reviewer of .claude/agents and no other
+    And a copy that names no architecture-reviewer is rejected
+    And a copy that names no security-reviewer is rejected
+    And a copy that names no test-reviewer is rejected
 
     Examples:
       | file         |

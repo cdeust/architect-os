@@ -92,11 +92,19 @@ Then('it has a valid command frontmatter and a prompt', function () {
   CommandSchema.parse(frontmatter(stored<Described>(this, 'described').text));
 });
 
-Then('every subagent it names exists in .claude\\/agents', function () {
+function assertReviewers(command: string): void {
   const agents = readdirSync(join(ROOT, '.claude/agents')).filter((f) => f.endsWith('.md'));
-  for (const named of stored<Described>(this, 'described').text.match(/[a-z]+-reviewer/g) ?? []) {
-    assert.ok(agents.includes(`${named}.md`), `subagent ${named} does not exist`);
-  }
+  const named = [...new Set(command.match(/[a-z]+-reviewer/g))].map((name) => `${name}.md`);
+  assert.deepEqual(named.sort(), agents.sort(), 'the command does not name the reviewers of .claude/agents');
+}
+
+Then('it names each reviewer of .claude\\/agents and no other', function () {
+  assertReviewers(stored<Described>(this, 'described').text);
+});
+
+Then('a copy that names no {word} is rejected', function (reviewer: string) {
+  const { text } = stored<Described>(this, 'described');
+  assert.throws(() => assertReviewers(text.replaceAll(reviewer, 'x')), /does not name the reviewers/);
 });
 
 Then('a text without frontmatter is rejected', function () {
