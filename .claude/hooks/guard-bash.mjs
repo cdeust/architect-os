@@ -81,6 +81,30 @@ function parseSegmentsAndSubstitutions(command) {
       continue;
     }
 
+    if (top?.kind === 'backtick') {
+      if (ch === '\\' && next !== undefined) {
+        current += ch + next;
+        top.raw += ch + next;
+        if (next === '$' || next === '`' || next === '\\' || (top.inDouble && next === '"')) {
+          top.buf += next;
+        } else if (next !== '\n') {
+          top.buf += ch + next;
+        }
+        i += 1;
+      } else if (ch === '`') {
+        const { buf, raw } = top;
+        stack.pop();
+        current += '`';
+        appendToActiveSubstitution(stack, `\`${raw}\``);
+        embedded.push(buf);
+      } else {
+        current += ch;
+        top.raw += ch;
+        top.buf += ch;
+      }
+      continue;
+    }
+
     if (ch === '\\' && next !== undefined) {
       pushText(ch + next);
       i += 1;
@@ -101,20 +125,7 @@ function parseSegmentsAndSubstitutions(command) {
         i += 1;
       } else if (ch === '`') {
         current += '`';
-        stack.push({ kind: 'backtick', buf: '' });
-      } else {
-        pushText(ch);
-      }
-      continue;
-    }
-
-    if (top?.kind === 'backtick') {
-      if (ch === '`') {
-        const body = top.buf;
-        stack.pop();
-        current += '`';
-        appendToActiveSubstitution(stack, `\`${body}\``);
-        embedded.push(body);
+        stack.push({ kind: 'backtick', buf: '', raw: '', inDouble: true });
       } else {
         pushText(ch);
       }
@@ -145,7 +156,7 @@ function parseSegmentsAndSubstitutions(command) {
     }
     if (ch === '`') {
       current += '`';
-      stack.push({ kind: 'backtick', buf: '' });
+      stack.push({ kind: 'backtick', buf: '', raw: '', inDouble: false });
       continue;
     }
 
@@ -178,6 +189,8 @@ function parseSegmentsAndSubstitutions(command) {
     if (top?.kind === 'paren') {
       if (ch === ')') {
         stack.pop();
+      } else if (ch === '(') {
+        stack.push({ kind: 'paren' });
       }
       pushText(ch);
       continue;
@@ -367,6 +380,7 @@ function tokenizeEnvSplit(str) {
         else if (next === 'r') current += '\r';
         else if (next === 'f') current += '\f';
         else if (next === 'v') current += '\v';
+        else if (next === '_') current += ' ';
         else current += next;
         i += 1;
       } else if (ch === '"') {
@@ -436,6 +450,14 @@ function splitEnvArg(working, index) {
   if (arg.startsWith('-S') && arg.length > 2) {
     return { consumed: 1, expanded: tokenizeEnvSplit(arg.slice(2)) };
   }
+  const bundled = /^-[iv0]+S(.*)$/.exec(arg);
+  if (bundled) {
+    if (bundled[1]) {
+      return { consumed: 1, expanded: tokenizeEnvSplit(bundled[1]) };
+    }
+    const raw = working[index + 1];
+    return { consumed: 2, expanded: typeof raw === 'string' ? tokenizeEnvSplit(raw) : [] };
+  }
   return undefined;
 }
 
@@ -465,7 +487,7 @@ function unwrapCommand(tokens) {
           working.splice(i, split.consumed, ...split.expanded);
           continue;
         }
-        if (ENV_VALUE_FLAGS.has(arg)) {
+        if (ENV_VALUE_FLAGS.has(arg) || /^-[iv0]*[uCP]$/.test(arg)) {
           i += 2;
           continue;
         }

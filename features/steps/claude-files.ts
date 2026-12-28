@@ -353,8 +353,36 @@ Then('the guard-bash hook handles edge inputs and nested execution via CLAUDE_PR
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: "env -S 'npm\\rtest'" } })), 0);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: "env -S 'npm test # comment'" } })), 2);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: "env -S '# npm test'" } })), 0);
+  assert.equal(
+    runGuardBash(JSON.stringify({ tool_input: { command: 'env -S \'env -S "npm\\_test"\'' } })),
+    2,
+  );
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S \'-S "npm\\_test"\'' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S \'-S"npm\\_test"\'' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -iS "npm test"' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -iC . npm test' } })), 2);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "$(npm test)"' } })), 2);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "`npm test`"' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo `echo \\`npm test\\``' } })), 2);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "`echo \\`npm test\\``"' } })), 2);
+  assert.equal(
+    runGuardBash(
+      JSON.stringify({ tool_input: { command: 'echo `echo \\`echo \\\\\\`npm test\\\\\\`\\``' } }),
+    ),
+    2,
+  );
+  assert.equal(
+    runGuardBash(JSON.stringify({ tool_input: { command: 'echo "`echo \\"a; npm test\\"`"' } })),
+    0,
+  );
+  assert.equal(
+    runGuardBash(JSON.stringify({ tool_input: { command: 'echo "`echo \\"a; b\\" && npm test`"' } })),
+    2,
+  );
+  assert.equal(
+    runGuardBash(JSON.stringify({ tool_input: { command: 'echo "$(echo `echo \\`pwd\\`` && npm test)"' } })),
+    2,
+  );
   assert.equal(
     runGuardBash(JSON.stringify({ tool_input: { command: 'echo "$(echo $(pwd) && npm test)"' } })),
     2,

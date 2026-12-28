@@ -112,12 +112,14 @@ Feature: .claude descriptive files
       | npm --prefix ${PWD} run lint                                    | 2    |
       | npm --prefix ${PWD} test                                        | 2    |
       | npm --prefix $(pwd) run lint                                        | 2    |
+      | npm --prefix $( ( (pwd) ) ) run lint                                | 2    |
       | npm --prefix $(git rev-parse --show-toplevel) run lint              | 2    |
       | ROOT=$(git rev-parse --show-toplevel) npm test                      | 2    |
       | npm -C . run lint                                                   | 2    |
       | env npm test                                                        | 2    |
       | env FOO=1 npm --silent test                                         | 2    |
       | env -S 'npm test'                                                   | 2    |
+      | env -iS 'npm test'                                                  | 2    |
       | env -S 'npm\_test'                                                  | 2    |
       | env -S 'npm test\\c'                                                | 2    |
       | env -S 'A=x\\ty npm test'                                           | 2    |
@@ -126,6 +128,7 @@ Feature: .claude descriptive files
       | env -S 'npm\\ttest'                                                 | 0    |
       | env --split-string='FOO=1 npm --silent run lint'                    | 2    |
       | echo $(npm test)                                                    | 2    |
+      | echo $( ( (npm test) ) )                                            | 2    |
       | echo `npm test`                                                     | 2    |
       | echo $(echo $(pwd); npm test)                                       | 2    |
       | echo $(echo $(pwd) && ./aos -- npm test)                            | 0    |
