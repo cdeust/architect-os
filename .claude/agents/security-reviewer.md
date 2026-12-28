@@ -17,7 +17,7 @@ Check against the STRIDE threat model of this system:
 
 **Sandbox isolation (`srt` and SBX)**
 
-- Every sandbox profile in `packages/sandbox/profiles/*.json` keeps closed network allow-lists, strict `denyRead`/`denyWrite` over host credentials and `~/.config/architect-os`.
+- Every sandbox profile in `packages/sandbox/profiles/*.json` keeps closed network allow-lists, a closed `allowWrite`, and a `denyRead` over host credentials and `~/.config/architect-os`.
 - The `builder` profile also denies writes to Git metadata, `steps/`, `reflection/` and the session `settings.json`; the `reviewer` profile writes only its configuration, without that `settings.json`, and its temporary directory. The other profiles do not carry this list: read the profile before relying on it.
 - Builder and reviewer sessions never run with writable credentials or nested escape routes; reviewer profiles remain read-only.
 

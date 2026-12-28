@@ -608,16 +608,6 @@
       "relies": "How Auto mode permissions and user-scope defaults behave, and why project settings cannot enable it."
     },
     {
-      "id": "hooks",
-      "kind": "page",
-      "url": "https://code.claude.com/docs/en/hooks.md",
-      "mechanisms": [
-        ".claude/settings.json",
-        ".claude/hooks/format-edited.mjs"
-      ],
-      "relies": "The hook schema and the PostToolUse payload, where the formatter reads the file just edited."
-    },
-    {
       "id": "model-config",
       "kind": "page",
       "url": "https://code.claude.com/docs/en/model-config.md",

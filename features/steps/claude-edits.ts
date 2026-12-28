@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,13 +34,12 @@ const WRITTEN = '* one\n';
 
 function checkout(parent: string): string {
   const root = join(parent, 'checkout');
-  cpSync(join(ROOT, '.claude/hooks'), join(root, '.claude/hooks'), { recursive: true });
-  for (const read of ['.prettierignore', '.prettierrc.json']) cpSync(join(ROOT, read), join(root, read));
-  symlinkSync(realpathSync(join(ROOT, 'node_modules')), join(root, 'node_modules'));
-  const { hooks, permissions } = JSON.parse(
-    readFileSync(join(ROOT, '.claude/settings.json'), 'utf8'),
-  ) as Record<string, unknown>;
-  writeFileSync(join(root, '.claude/settings.json'), JSON.stringify({ hooks, permissions }));
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  const { permissions } = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  writeFileSync(join(root, '.claude/settings.json'), JSON.stringify({ permissions }));
   return root;
 }
 

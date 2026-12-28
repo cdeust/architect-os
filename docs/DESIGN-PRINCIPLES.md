@@ -4,7 +4,7 @@ Current architectural and engineering principles for Architect OS. Historical sk
 
 ## System shape
 
-- **Single host process, isolated children:** `./aos -- node gateway/dist/src/serve.js` launches the gateway, `data`, and `modules/broker`. Modules and per-task workers run under `srt` (`packages/sandbox/src/srt-runner.ts`), never as host-side trusted code and never through the removed Docker daemon architecture.
+- **One process tree, trusted host children and isolated ones:** `./aos -- node gateway/dist/src/serve.js` starts the gateway. `data` and `modules/broker` are its trusted children, outside any sandbox, started from a closed list of commands and variables: the first holds the database URL, the second the API key. The other modules and the per-task workers run under `srt` (`packages/sandbox/src/srt-runner.ts`), never through the removed Docker daemon architecture.
 - **Loop and gateway are separate:** the Step loop (`packages/sandbox/`, `tools/define/`, `tools/plan/`, `tools/deliver/`, `tools/loop/`) drives approved changes into pull requests; the MCP gateway (`gateway/`, `modules/`, `services/`, `data/`) serves runtime tools.
 - **One composition root per component:** wire dependencies in `src/main.ts` only with constructor injection. No service locator, no hidden singleton.
 

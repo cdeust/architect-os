@@ -4,20 +4,6 @@
     "security-guidance@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true
   },
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-edited.mjs\"",
-            "timeout": 15
-          }
-        ]
-      }
-    ]
-  },
   "permissions": {
     "allow": ["Bash(./aos -- npm run *)", "Bash(./aos -- npm test)"],
     "deny": [
@@ -33,7 +19,6 @@
       "Edit(/tools/watch/indexes/**)",
       "Edit(/.github/workflows/gate-push.yml)",
       "Edit(/plugins/architect-os/templates/intent.md)",
-      "Edit(/.prettierrc.json)",
       "Bash(git merge-base *)",
       "Bash(gh pr update-branch *)",
       "Bash(gh pr merge *)",

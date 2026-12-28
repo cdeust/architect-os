@@ -13,7 +13,7 @@ Concise, agent-actionable summary of trust boundaries, credentials, and mitigati
 
 - **Spoofing / Elevation of privilege:**
   - Only `modules/broker` (runtime platform) and the host auth proxy (`packages/sandbox`) hold model credentials. Workers and Step sessions receive scoped, revocable task or session tokens only.
-  - Step admission uses one host issuer; approvals live in a private host directory denied to every `srt` profile (`denyRead`/`denyWrite`).
+  - Step admission uses one host issuer; approvals live in a private host directory that every `srt` profile hides (`denyRead`) and none may write (`allowWrite` is a closed list).
   - Plan approval is terminal/operator-only. On `main`, GitHub requires the owner's approval, `gate-linux` and `gate-macos`. The resolver (`pipeline-after-merge.yml`) also waits for the Claude review and its `aos-verdict`; the ruleset in force does not require that check yet, so a merge by hand does not wait for it (`docs/infrastructure.md`).
 - **Tampering:**
   - The `builder` profile (`packages/sandbox/profiles/`) blocks writes to `.git`, `steps/`, `reflection/`, and the session `settings.json`. The `reviewer` profile writes only its configuration, without that `settings.json`, and its temporary directory. The other profiles do not carry this list: `worker` can write its own `settings.json`.
@@ -33,5 +33,6 @@ Concise, agent-actionable summary of trust boundaries, credentials, and mitigati
 ## Known gaps and accepted risks
 
 - **Gap C-6 (`docs/diagrams/architecture/bricks/subprocess-token.json`):** hosted confirmation of what subprocesses see in GitHub Actions remains to be verified.
+- **A worktree after a sandboxed build:** the build can have rewritten any program in it, the packages included. The project settings start none by themselves (`features/descriptive/claude-settings.feature`), but a test or the lint started there, by you or by a session that the settings allow to run the repository scripts, runs with your rights: read the change first.
 - **Local `.claude/settings.json` deny rules:** friction only (string matching), not a security boundary. GitHub rulesets protect `main`.
 - **Do not weaken:** never relax `.dependency-cruiser.cjs`, `managed-settings.json`, `srt` deny lists, `REVIEW.md` sourcing, or exact dependency pins to make a task pass.
