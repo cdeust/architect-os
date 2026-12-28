@@ -9,6 +9,7 @@ import { planningCost } from '../../src/domain/planning-cost.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture as specFixture } from './spec-host-recovery.js';
+import type { OpenAITextSession } from '../../src/infrastructure/openai-sessions.js';
 
 const requested = (account: SpecAccount): SpecInvocation => ({
   invocation_id: 'turn',
@@ -20,6 +21,200 @@ const requested = (account: SpecAccount): SpecInvocation => ({
   isolation: 'none',
   effort: 'high',
 });
+
+const grantRole = (model: string): SpecAccount => ({
+  account: 'openai-api-grant',
+  billing: 'api-grant',
+  route: { model, provider: 'openai' },
+  quota: 2,
+});
+
+Then('a planning grant binds each reserved reply to the counted prompt and model', async () => {
+  const roles = [grantRole('author'), grantRole('judge')];
+  const turns = roles.map((account, i) => ({
+    account,
+    invocation: { ...requested(account), invocation_id: String(i), prompt: 'prompt ' + i },
+  }));
+  const calls: string[] = [];
+  let issue = '';
+  const session: OpenAITextSession = {
+    account: roles[0]!.account,
+    ready: async () => issue !== 'unavailable',
+    answer: async () => assert.fail('an individual request escaped the panel'),
+    async reserveBatch(prompts, seconds) {
+      assert.equal(seconds, 600);
+      assert.deepEqual(prompts, [
+        { model: 'author', prompt: 'prompt 0', effort: 'high' },
+        { model: 'judge', prompt: 'prompt 1', effort: 'high' },
+      ]);
+      calls.push('reserve');
+      if (issue === 'short') return [];
+      if (issue === 'sparse') return new Array(prompts.length);
+      if (issue === 'extra')
+        return [...prompts, prompts[0]!].map(({ model }) => async () => ({
+          model,
+          text: 'observed',
+          session_id: 'resp_0',
+        }));
+      if (issue === 'missing')
+        return [async () => ({ model: 'author', text: 'observed', session_id: 'resp_0' }), undefined!];
+      return prompts.map(({ model }, index) => async () => {
+        calls.push(model);
+        return {
+          model: issue === 'mismatch' ? 'author' : model,
+          text: 'observed',
+          session_id: 'resp_' + index,
+        };
+      });
+    },
+  };
+  const openai = openaiGrantSessions(session)(600);
+  const dispatcher = providerSessions('api-grant', { openai });
+  const refused = { message: 'SPEC_ROUTE_REFUSED' };
+  const first = turns[0]!;
+  const wrong = { ...first, account: fixture('normal').claudeAccount };
+  assert.equal(fixture('normal').dispatcher.reserveBatch, undefined);
+  assert.equal(openaiSessions({ ...session, account: 'local' })(600).reserveBatch, undefined);
+  await assert.rejects(providerSessions('api-grant', {}).reserveBatch!(turns), refused);
+  const { reserveBatch: _, ...noReservation } = openai;
+  await assert.rejects(
+    providerSessions('api-grant', { openai: noReservation }).reserveBatch!(turns),
+    refused,
+  );
+  await assert.rejects(dispatcher.reserveBatch!([first, wrong]), refused);
+  // A composed host must check every member before even a permissive adapter can see the batch.
+  const permissive = providerSessions('api-grant', { openai: { ...openai, reserveBatch: async () => [] } });
+  await assert.rejects(permissive.reserveBatch!([first, wrong]), refused);
+  const { reserveBatch: _unused, ...unsupported } = session;
+  await assert.rejects(openaiGrantSessions(unsupported)(600).reserveBatch!(turns), refused);
+  issue = 'unavailable';
+  await assert.rejects(dispatcher.reserveBatch!(turns), refused);
+  assert.deepEqual(calls, []);
+  for (issue of ['short', 'sparse', 'missing', 'extra']) {
+    await assert.rejects(dispatcher.reserveBatch!(turns), refused);
+    assert.deepEqual(calls.splice(0), ['reserve']);
+  }
+  issue = '';
+  const pair = await dispatcher.reserveBatch!(turns);
+  assert.deepEqual(calls, ['reserve']);
+  assert.deepEqual(
+    await Promise.all(pair.map((send) => send())),
+    roles.map((role, i) => ({
+      text: 'observed',
+      route: role.route,
+      account: role.account,
+      billing: role.billing,
+      session_id: 'resp_' + i,
+    })),
+  );
+  assert.deepEqual(calls, ['reserve', 'author', 'judge']);
+  issue = 'mismatch';
+  await assert.rejects((await dispatcher.reserveBatch!(turns))[1]!(), {
+    message: 'SPEC_NATIVE_RECEIPT_REFUSED',
+  });
+});
+
+Then(
+  'Spec handles a panel with {string} before saving or spending either grant turn',
+  async (mode: string) => {
+    const { host, config } = specFixture();
+    const roles = [grantRole('author'), grantRole('judge')];
+    const grant = mode !== 'subscription';
+    if (!grant)
+      for (const role of roles) {
+        role.billing = 'subscription';
+        role.account = 'local';
+      }
+    if (mode === 'mixed funding') roles[0] = { ...roles[0]!, account: 'local', billing: 'subscription' };
+    if (mode === 'account exhausted') for (const role of roles) role.quota = 1;
+    config.drafter = roles[0]!;
+    config.reviewer = roles[1]!;
+    const invocations = roles.map((role, i) => ({ ...requested(role), invocation_id: 'turn-' + i }));
+    const run_id = 'run_grant_panel';
+    const action = { kind: 'spawn_subagents', purpose: 'review', batch_id: 'pair', invocations };
+    let submitted: unknown;
+    const trace: string[] = [];
+    host.call = async (tool, args) => {
+      if (tool === 'start_pipeline') return JSON.stringify({ run_id });
+      if (tool === 'submit_action_result') {
+        assert.equal(submitted, undefined);
+        submitted = args['result'];
+        return JSON.stringify({ run_id });
+      }
+      assert.equal(tool, 'get_pipeline_state');
+      const count = submitted ? 0 : invocations.length;
+      return JSON.stringify({
+        run_id,
+        action: submitted ? { kind: 'failed', step: 'audit', reason: 'end' } : action,
+        __page: { offset: 0, count, total: count, next_offset: null },
+      });
+    };
+    host.authorize = async () => true;
+    const send = async (i: number, kind: string) => {
+      trace.push(kind + i);
+      const role = roles[i]!;
+      return { ...role, text: 'reply ' + i, session_id: 'resp_' + i };
+    };
+    host.invoke = (invocation) =>
+      send(
+        invocations.findIndex((request) => request.invocation_id === invocation.invocation_id),
+        'individual-',
+      );
+    if (mode !== 'no budget port' && mode !== 'mixed funding')
+      host.reserveBatch = async (turns) => {
+        trace.push('reserve');
+        assert.deepEqual(
+          turns,
+          invocations.map((invocation, i) => ({ invocation, account: roles[i] })),
+        );
+        if (mode === 'refusal') throw Error('HOSTED_OPENAI_BUDGET');
+        const reserved = turns.map((_, i) => () => send(i, 'reserved-'));
+        if (mode === 'incomplete') reserved.pop();
+        if (mode === 'extra member') reserved.push(reserved[0]!);
+        if (mode === 'missing member') delete reserved[1];
+        return reserved;
+      };
+    const save = host.save;
+    host.save = (state) => {
+      const active = state.history[0];
+      if (active?.phase === 'dispatching' && !active.receipts.length) {
+        trace.push('journal');
+        if (mode === 'journal unavailable') throw Error('journal unavailable');
+      }
+      save(state);
+    };
+    const run = driveSpec(host, config, false);
+    if (mode === 'journal unavailable') {
+      await assert.rejects(run, { message: mode });
+      assert.deepEqual(trace, ['reserve', 'journal']);
+      return;
+    }
+    await run;
+    const accepted = !grant || mode === 'both reserved';
+    const reserved = !['subscription', 'no budget port', 'mixed funding', 'account exhausted'].includes(mode);
+    const kind = grant ? 'reserved-' : 'individual-';
+    assert.deepEqual(trace, [
+      ...(reserved ? ['reserve'] : []),
+      ...(accepted ? ['journal', kind + 0, kind + 1] : []),
+    ]);
+    assert.deepEqual(submitted, {
+      kind: 'subagent_batch_result',
+      batch_id: action.batch_id,
+      responses: invocations.map(({ invocation_id, model_route }, i) =>
+        accepted
+          ? {
+              invocation_id,
+              raw_text: 'reply ' + i,
+              model_receipt: { ...model_route, session_id: 'resp_' + i },
+            }
+          : { invocation_id, error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' },
+      ),
+    });
+    const entry = host.load()!.history[0]!;
+    assert.equal(entry.reservations.length, accepted ? 2 : 0);
+    assert.equal(entry.receipts.length, accepted ? 2 : 0);
+  },
+);
 function fixture(kind: string) {
   const claude = recordedAnswers(
     [{ text: 'Claude response', model: 'claude-sonnet-5-5', session_id: 'claude-42' }],

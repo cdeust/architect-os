@@ -51,11 +51,29 @@ Only after verifying the funding boundary, the owner sets the repository Actions
 | `maxTotalTokens`                         | Positive integer ceiling on reserved input and output tokens per job                     |
 | `maxOutputTokens`                        | Positive integer ceiling on output tokens per inference, strictly below `maxTotalTokens` |
 
-[The host](../scripts/openai-host.mjs) counts the requested input using [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and reserves that count plus the full output allowance before sending each request. Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429. It never retries against another credential. Spec, Plan and Build each have their own job budget. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
+[The host](../scripts/openai-host.mjs) measures the input with [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and reserves that count plus the entire output allowance. For a Spec or Plan panel the host checks the account quota, counts every prompt and makes a single reservation for the full panel. An insufficient request or token allowance refuses every member before inference. A reservation covers only that prompt and can be used once. Already submitted requests can consume credit if a later request fails.
 
-Run the owner workflow once with `specimens`. Before the first exchange the job checks that its allowance covers at least six requests and six full output caps plus a positive input for each. Each real input is counted before its request. Only the paths from the committed fixture predicates are in scope for these trials. It checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. Inspect the run, the measured grant use and the `openai-specimens-<run_id>` artifact. A failed run can leave partial evidence. Never combine partial runs or fabricate a missing slot.
+Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429. It never retries against another credential. Spec, Plan and Build each have their own job budget. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
 
-Submit all six unchanged evidence files for review under [the specimen evidence directory](../packages/sandbox/specimens/evidence). Keep the source run, commit and artifact digest with that review. The [verifier](../packages/sandbox/src/native-specimen-evidence.ts) reads the committed files, replays the host oracle and checks the current launcher, model, input, role, usage and unique identities. A change to a pinned client file invalidates its old proof. The API route cannot use workstation evidence. The owner must approve the evidence before the launcher on `main` can accept that route.
+### Import one successful qualification
+
+Run [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with `specimens`. Use a fresh dispatch. The first attempt must succeed. Before the first exchange the job checks for at least six requests and six full output caps plus a positive input for each. It counts each actual input before sending it. The launcher checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. The committed fixture predicates limit the paths it can edit.
+
+1. Inspect the owner, commit, job result and grant usage. Download the original archive named `openai-specimens-<run_id>-1-<manifest_sha256>`. Archives ending in `-partial` are diagnostic only. Never combine attempts.
+2. Check the SHA-256 of the downloaded ZIP against the [artifact digest reported by GitHub](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact). In an empty staging directory, verify the six JSON receipts and the seventh file, `native-openai-<client_sha256>.json`. Its exact bytes must hash to the suffix in the archive name. It lists the six slot hashes and one run ID, attempt and launcher commit.
+3. Save the verified [artifact metadata](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) as `native-openai-<client_sha256>.source.json` beside the manifest. Include only the numeric `id` and the complete `digest` string with its `sha256:` prefix. With `artifact_id` set to the verified numeric ID and `manifest` to the manifest path, use the following command in that staging directory.
+
+   ```sh
+   gh api "repos/cdeust/architect-os/actions/artifacts/$artifact_id" --jq '{id,digest}' > "${manifest%.json}.source.json"
+   ```
+
+4. Submit these eight files unchanged under [the specimen evidence directory](../packages/sandbox/specimens/evidence) for owner review. Include the run URL, launcher commit and archive digest in the PR. Admission requires the approved files on `main`.
+
+[The launcher](../packages/sandbox/src/openai-qualification.ts) checks the source [run](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run) and artifact against GitHub's public metadata without credentials. A missing, expired, changed or unverifiable source blocks admission. The [verifier](../packages/sandbox/src/native-specimen-evidence.ts) rechecks the committed files, local run and response identities, role, model, input, usage and host oracle. Changes to pinned client files invalidate the old proof. The API route cannot use workstation evidence.
+
+### Inspect a refused Build
+
+Open the refused Build artifact and read `refusal.json`. Its `openai` entries identify the role, model, outcome and verified input and output token counts. A null usage means the host could not establish consumption. An invalid proposal makes no edits. An invalid review preserves the checked Build. The normal Step decision bounds any new pass. An interruption, budget refusal or rate limit stops the job. A recorded reservation alone cannot establish usage or cost.
 
 ## Start the delivery
 

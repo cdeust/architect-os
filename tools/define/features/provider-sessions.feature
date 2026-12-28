@@ -52,3 +52,22 @@ Feature: A planning dispatcher selects a host-admitted model provider
 
   Scenario: Every account in a planning batch needs an affirmative probe
     Then planning refuses a batch with a missing account position before any model turn
+
+  Scenario: Only the grant adapter can reserve the exact panel and return observed turns
+    Then a planning grant binds each reserved reply to the counted prompt and model
+
+  Scenario Outline: An unreserved grant cannot dispatch a subset of a panel
+    Then Spec handles a panel with "<reservation>" before saving or spending either grant turn
+
+    Examples:
+      | reservation         |
+      | both reserved       |
+      | no budget port      |
+      | mixed funding       |
+      | refusal             |
+      | incomplete          |
+      | missing member      |
+      | extra member        |
+      | account exhausted   |
+      | subscription        |
+      | journal unavailable |

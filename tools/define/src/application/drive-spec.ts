@@ -46,7 +46,7 @@ export class SpecPolicyBudgetRefusal extends Error {
   }
 }
 
-// The host drives Spec through the dispatcher's two calls; the billing it pays by is checked before Spec starts
+// The host drives Spec through its dispatcher. The billing it pays by is checked before Spec starts
 // (`runPlanSpec`), so the driver does not carry it.
 export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
@@ -308,7 +308,23 @@ async function dispatchBatch(
     !(await Promise.all(checked.map((account) => host.authorize(account).catch(() => undefined)))).every(
       Boolean,
     );
-  if (refused)
+  // The account allowance is a separate bound. A grant must also cover every counted prompt and
+  // its entire output cap. Neither a missing port nor a rejected reservation can fall back to invoke.
+  const grant = checked.some((account) => account.billing === 'api-grant');
+  const reserved =
+    !refused && grant
+      ? await host
+          .reserveBatch?.(
+            action.invocations.map((invocation, index) => ({ invocation, account: checked[index]! })),
+          )
+          .catch(() => undefined)
+      : undefined;
+  if (
+    refused ||
+    (grant &&
+      (reserved?.length !== checked.length ||
+        checked.some((_, index) => typeof reserved[index] !== 'function')))
+  )
     return {
       kind: 'subagent_batch_result',
       batch_id: action.batch_id,
@@ -321,7 +337,7 @@ async function dispatchBatch(
   const turns = action.invocations.map(async (invocation, index) => {
     const account = checked[index]!;
     const response: Entry['receipts'][number] = await Promise.resolve()
-      .then(() => host.invoke(invocation, account))
+      .then(() => (reserved ? reserved[index]!() : host.invoke(invocation, account)))
       .then((reply) => {
         const receipt = { ...reply.route, session_id: reply.session_id };
         if (

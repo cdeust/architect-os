@@ -8,6 +8,7 @@ import {
   nativeSpecimenBinding,
   parseNativeSpecimenEvidence,
   responsesClient,
+  verifyNativeSpecimen,
 } from '../../src/native-specimen-evidence.js';
 import {
   nativeSpecimenPorts,
@@ -27,6 +28,7 @@ import {
 import { nativeSpecimenRouteSchema, parseSpecimens, type PromptRoute } from '../../src/step-admission.js';
 import { sha256 } from '../../src/step-record.js';
 import { heldSpecimens } from './specimen-fixture.js';
+import { cohort, qualificationFixture, type QualifiedEvidence } from './qualification-fixture.js';
 import { localBackends, worktreeAsset } from './native-specimen-evidence.js';
 import { stored, Then } from './helpers.js';
 
@@ -64,6 +66,7 @@ Then('each direct Responses client asset changes the admitted replay binding', (
   assert.equal(bound.archive, undefined);
   assert.equal(bound.archiveSha512, undefined);
   const assets = [
+    'repository/.github/workflows/openai-qualification.yml',
     'repository/scripts/openai-host.mjs',
     'repository/scripts/openai-agent.mjs',
     'repository/scripts/openai-wif.mjs',
@@ -73,6 +76,7 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'spec.json',
     'src/native-specimens.ts',
     'src/native-specimen-evidence.ts',
+    'src/openai-qualification.ts',
     'src/specimen-tool.ts',
     'src/responses-text.ts',
     'src/responses-proxy.ts',
@@ -161,6 +165,7 @@ function replayFixture() {
     ignoreRun: false,
     rejectCheck: false,
     missing: false,
+    cohort: { ...cohort, run_id: Number(cohort.run_id) },
   };
   const run = async (
     id: 'build-anchor' | 'review-anchor',
@@ -290,10 +295,15 @@ function replayFixture() {
         assert.ok(!captured.has(file));
         captured.set(file, text);
       },
+      state.cohort,
       ports,
       expectedAttempt,
     );
     assert.deepEqual(records, captured);
+    if (code === 0 || code === 1) {
+      // Even the last successful slot is only recorded until GitHub confirms the whole job.
+      assert.equal(JSON.parse(stream.read().toString()).state, code === 0 ? 'recorded' : 'not-held');
+    }
     return { code, errors };
   };
   return {
@@ -307,16 +317,21 @@ function replayFixture() {
   };
 }
 
-function checkProof(records: Map<string, string>) {
+function checkProof(
+  { files, qualification }: Pick<QualifiedEvidence, 'files'> & Partial<QualifiedEvidence>,
+  buildOnly = false,
+) {
   const existing = heldSpecimens().sources;
+  const routes = [anchor('build-anchor').route, anchor('review-anchor').route];
   return provenSpecimens(
     {
       ...existing,
       readLauncher: specimenSources().readLauncher,
-      readEvidence: (file) => records.get(file) ?? existing.readEvidence(file),
+      readEvidence: (file) => files.get(file) ?? existing.readEvidence(file),
     },
-    [anchor('build-anchor').route, anchor('review-anchor').route],
+    buildOnly ? routes.slice(0, 1) : routes,
     'responses',
+    qualification,
   );
 }
 
@@ -330,6 +345,7 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
       assert.equal(result.code, 0, result.errors);
       const file = 'native-' + id + '-' + model + '-responses-' + bound.binding_sha256 + '-' + i + '.json';
       const evidence = parseNativeSpecimenEvidence(JSON.parse(fixture.records.get(file)!));
+      assert.deepEqual(evidence.backend === 'responses' && evidence.cohort, cohort);
       assert.equal(evidence.billing, 'api-grant');
       assert.equal(evidence.sessionId, 'resp_fixture_' + fixture.state.calls);
       assert.equal(evidence.backend, 'responses');
@@ -341,7 +357,8 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
   }
   assert.equal(fixture.state.admission, anchor('build-anchor').specimen.threshold.replays);
   assert.equal(fixture.state.checker, fixture.state.admission);
-  const proofs = checkProof(fixture.records);
+  const qualified = await qualificationFixture(fixture.records).verify();
+  const proofs = checkProof(qualified);
   const client = responsesClient(specimenSources().readLauncher);
   assert.deepEqual(
     proofs.map((p) => [p.native_backend, p.native_client_sha256]),
@@ -359,47 +376,84 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
     assert.throws(() => parseSpecimens([{ ...build, native_client_sha256 }, review]));
   for (const native_backend of [undefined, ...localBackends])
     assert.throws(() => parseSpecimens([{ ...build, native_backend }]));
-  this.state['responses-proofs'] = fixture.records;
+  this.state['responses-proofs'] = qualified;
+  this.state['responses-records'] = fixture.records;
 });
 
-Then('the direct Responses verifier refuses mismatched billing, usage and reused evidence', function () {
-  const records = stored<Map<string, string>>(this, 'responses-proofs');
-  const [first, second] = [...records.values()].map((raw) => JSON.parse(raw));
-  const file = [...records.keys()][0]!;
-  const review = JSON.parse([...records.values()].at(-1)!);
-  for (const sessionId of ['resp_0', 'resp_-'.padEnd(199, 'A') + '_']) {
-    assert.equal(parseNativeSpecimenEvidence({ ...first, sessionId }).sessionId, sessionId);
+Then(
+  'the direct Responses verifier refuses mismatched billing, usage and reused evidence',
+  async function () {
+    const records = stored<Map<string, string>>(this, 'responses-records');
+    const [first, second] = [...records.values()].map((raw) => JSON.parse(raw));
+    const file = [...records.keys()][0]!;
+    const review = JSON.parse([...records.values()].at(-1)!);
+    for (const sessionId of ['resp_0', 'resp_-'.padEnd(199, 'A') + '_']) {
+      assert.equal(parseNativeSpecimenEvidence({ ...first, sessionId }).sessionId, sessionId);
+    }
+    const refused = async (override: object) => {
+      const changed = new Map(records).set(file, JSON.stringify({ ...first, ...override }));
+      // Rebind the manifest and source too. Refusal must still depend on the independent replay checks.
+      const repacked = await qualificationFixture(changed).verify();
+      assert.throws(() => checkProof(repacked), { message: 'ADMIT_SPECIMENS_NOT_HELD' });
+    };
+    for (const sessionId of [
+      undefined,
+      'thread_123',
+      'resp_',
+      'resp_0!',
+      '0resp_0',
+      'resp_'.padEnd(201, 'a'),
+      second.sessionId,
+      review.sessionId,
+    ])
+      await refused({ sessionId });
+    for (const run of [review.run, second.run]) await refused({ run });
+    for (const key of ['inputTokens', 'outputTokens'])
+      for (const value of [undefined, null, 0, -1, 0.1, '1', false, Number.MAX_SAFE_INTEGER + 1])
+        await refused({ receipts: [{ ...first.receipts[0], [key]: value }] });
+    await refused({ receipts: [...first.receipts, { ...first.receipts[0], request: 2 }] });
+    await refused({ receipts: [{ ...first.receipts[0], terminal: 'interrupted' }] });
+    await refused({ billing: 'subscription' });
+    for (const backend of localBackends) {
+      await refused({ backend });
+      await refused({ billing: 'subscription', backend, sessionId: undefined });
+    }
+    await refused({ client: { ...first.client, sha256: '0'.repeat(64) } });
+    await refused({ changed: null });
+    await refused({ changed: ['other.ts'] });
+    await refused({ costUsd: 0 });
+    for (const changed of [
+      undefined,
+      { ...cohort, run_id: 193 },
+      { ...cohort, run_attempt: 2 },
+      { ...cohort, launcher_sha: 'b'.repeat(40) },
+    ])
+      await refused({ cohort: changed });
+  },
+);
+
+Then('the direct Responses replay refuses a missing or changed qualification file', async function () {
+  const records = stored<Map<string, string>>(this, 'responses-records');
+  const good = stored<QualifiedEvidence>(this, 'responses-proofs');
+  const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
+  const fixture = () => qualificationFixture(records);
+  const { manifest, source } = fixture();
+  assert.throws(() => checkProof(good, true), refused);
+  assert.throws(() => checkProof({ files: good.files }), refused);
+  const { specimen, inputs, sources, route } = anchor('build-anchor');
+  const local = { ...sources, readEvidence: (file: string) => good.files.get(file) };
+  assert.throws(() => verifyNativeSpecimen(specimen, inputs, local, route, 'responses'), refused);
+  for (const name of good.files.keys()) {
+    const changed = fixture();
+    changed.files.delete(name);
+    if (name === manifest || name === source) {
+      await assert.rejects(changed.verify(), refused);
+      assert.deepEqual(changed.calls, []);
+    }
+    assert.throws(() => checkProof({ ...good, files: changed.files }), refused);
+    changed.files.set(name, good.files.get(name) + ' ');
+    assert.throws(() => checkProof({ ...good, files: changed.files }), refused);
   }
-  const refused = (override: object) => {
-    const changed = new Map(records).set(file, JSON.stringify({ ...first, ...override }));
-    assert.throws(() => checkProof(changed), { message: 'ADMIT_SPECIMENS_NOT_HELD' });
-  };
-  for (const sessionId of [
-    undefined,
-    'thread_123',
-    'resp_',
-    'resp_0!',
-    '0resp_0',
-    'resp_'.padEnd(201, 'a'),
-    second.sessionId,
-    review.sessionId,
-  ])
-    refused({ sessionId });
-  for (const run of [review.run, second.run]) refused({ run });
-  for (const key of ['inputTokens', 'outputTokens'])
-    for (const value of [undefined, null, 0, -1, 0.1, '1', false, Number.MAX_SAFE_INTEGER + 1])
-      refused({ receipts: [{ ...first.receipts[0], [key]: value }] });
-  refused({ receipts: [...first.receipts, { ...first.receipts[0], request: 2 }] });
-  refused({ receipts: [{ ...first.receipts[0], terminal: 'interrupted' }] });
-  refused({ billing: 'subscription' });
-  for (const backend of localBackends) {
-    refused({ backend });
-    refused({ billing: 'subscription', backend, sessionId: undefined });
-  }
-  refused({ client: { ...first.client, sha256: '0'.repeat(64) } });
-  refused({ changed: null });
-  refused({ changed: ['other.ts'] });
-  refused({ costUsd: 0 });
 });
 
 Then(
@@ -421,6 +475,10 @@ Then(
     assert.equal(state.calls, 0);
     state.account = true;
     assert.equal((await run(id, 'responses', 1)).code, 0);
+    state.cohort.run_id++;
+    assert.equal((await run(id)).code, 2);
+    assert.equal(state.calls, 1);
+    state.cohort.run_id--;
     state.ignoreRun = true;
     assert.match((await run(id)).errors, /NATIVE_SPECIMEN_DUPLICATE_RUN/);
     assert.equal(state.calls, 1);

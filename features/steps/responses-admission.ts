@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,6 +8,7 @@ import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/feature
 import { heldSpecimens, writeHeldSpecimens } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 import { nativeSpecimenBinding } from '../../packages/sandbox/src/native-specimen-evidence.js';
 import { nativeSpecimenPorts } from '../../packages/sandbox/src/native-specimens.js';
+import type { QualifiedEvidence } from '../../packages/sandbox/features/steps/qualification-fixture.js';
 import {
   launcherFilesOf,
   specimenDependencies,
@@ -17,11 +19,41 @@ import { launcherFiles } from '../../packages/sandbox/src/step-tool.js';
 import { scenarioAuthority } from '../../tools/plan/features/steps/authority-home.js';
 import { responsesLauncher } from '../../tools/plan/src/infrastructure/admission.js';
 import type { ArchitectWorld } from '../support/world.js';
+import { ROOT } from './helpers.js';
+
+Then('only six successful slots publish a qualification manifest', function (this: ArchitectWorld) {
+  const records = this.state['responses-records'] as Map<string, string>;
+  const { files } = this.state['responses-proofs'] as QualifiedEvidence;
+  const manifest = [...files].find(([name]) => /^native-openai-[a-f0-9]{64}\.json$/.test(name))!;
+  for (const trial of ['passed', 'failed']) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-responses-driver-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    writeFileSync(join(root, 'records.json'), JSON.stringify([...records]));
+    writeFileSync(join(root, 'expected.json'), manifest[1]);
+    const proc = spawnSync(
+      process.execPath,
+      [
+        '--experimental-test-module-mocks',
+        '--disable-warning=ExperimentalWarning',
+        '--import',
+        'tsx',
+        'features/fixtures/qualified-artifact.mjs',
+        root,
+        trial,
+      ],
+      { cwd: ROOT, encoding: 'utf8' },
+    );
+    assert.ifError(proc.error);
+    assert.equal(proc.status, 0, proc.stderr);
+    assert.equal(proc.stdout, '');
+    assert.equal(proc.stderr, '');
+  }
+});
 
 Then(
   'the hosted Responses issuer and preflight accept only the committed pair of direct proofs',
-  function (this: ArchitectWorld) {
-    const proofs = this.state['responses-proofs'] as Map<string, string>;
+  async function (this: ArchitectWorld) {
+    const proofs = this.state['responses-proofs'] as QualifiedEvidence;
     const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-responses-admission-')));
     this.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
     const sandbox = join(checkout, 'packages', 'sandbox');
@@ -68,13 +100,13 @@ Then(
       nativeSpecimenBinding(specimen, inputs, readCommitted, native.model, native.backend).launcher,
       launcher,
     );
-    const host = responsesLauncher(sandbox);
+    const host = responsesLauncher(sandbox, proofs.transport);
     const unheld = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
-    assert.throws(() => host.preflight(step), unheld);
+    await assert.rejects(host.preflight(step), unheld);
     const receipt = host.issuers.specimen(specimen.id, native);
     assert.equal(dirname(receipt.path), authority);
     const subject = { ...inputs, specimen: specimen.id, base: specimen.base, launcher, native };
-    for (const [file, text] of proofs) {
+    for (const [file, text] of proofs.files) {
       // Re-open the immutable receipt for each Build. Later slots see earlier files on disk.
       if (file.startsWith('native-build-anchor-')) {
         const proc = {
@@ -87,13 +119,25 @@ Then(
       }
       writeFileSync(join(sandbox, 'specimens', 'evidence', file), text, { flag: 'wx' });
     }
-    assert.throws(() => host.preflight(step), { message: 'ADMIT_SPECIMENS_UNCOMMITTED' });
+    await assert.rejects(host.preflight(step), { message: 'ADMIT_SPECIMENS_UNCOMMITTED' });
     commitAllInFixture(checkout, 'Qualified pair in the isolated scenario repository');
-    host.preflight(step);
+    const qualified = await host.preflight(step);
+    // The returned issuer must retain this launcher, its backend and the original private receipt.
+    assert.throws(() => qualified.specimen(specimen.id, native), { message: 'ADMIT_RECEIPT_EXISTS' });
+    await assert.rejects(responsesLauncher(sandbox, async () => Response.json({})).preflight(step), unheld);
+    // The public manifest and artifact still match each other. Only one committed slot has changed.
+    const record = [...proofs.files.keys()].find((name) => name.startsWith('native-review-anchor-'))!;
+    const path = join(sandbox, 'specimens', 'evidence', record);
+    writeFileSync(path, '\n', { flag: 'a' });
+    commitAllInFixture(checkout, 'Alter one committed review receipt without changing its manifest');
+    await assert.rejects(host.preflight(step), unheld);
+    writeFileSync(path, proofs.files.get(record)!);
+    commitAllInFixture(checkout, 'Restore the reviewed pair before testing launcher drift');
+    await host.preflight(step);
     writeFileSync(join(checkout, 'scripts', 'openai-agent.mjs'), '\n', { flag: 'a' });
     assert.throws(() => readCommitted('../../scripts/openai-agent.mjs'), {
       message: 'NATIVE_SPECIMEN_LAUNCHER_DRIFT',
     });
-    assert.throws(() => host.preflight(step), unheld);
+    await assert.rejects(host.preflight(step), unheld);
   },
 );

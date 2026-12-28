@@ -160,6 +160,10 @@ Then(
     const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
     if (kind.startsWith('valid')) {
       const proof = verifyNativeSpecimen(specimen, inputs, fixture, route, 'docker');
+      // Tracking distinct sessions does not add GitHub provenance to a subscription proof.
+      const seen = { runs: new Set<string>(), sessions: new Set<string | undefined>() };
+      assert.deepEqual(verifyNativeSpecimen(specimen, inputs, fixture, route, 'docker', seen), proof);
+      assert.equal(seen.runs.size, specimen.threshold.replays);
       const kase = specimenCase(specimen, inputs);
       assert.deepEqual(proof, {
         role: route.role,

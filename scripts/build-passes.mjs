@@ -16,11 +16,7 @@ import {
   runStepNext,
   stepNextDependencies,
 } from '../packages/sandbox/dist/src/step-next-tool.js';
-import {
-  admissionFolder,
-  productionIssuers,
-  responsesIssuers,
-} from '../tools/plan/dist/src/infrastructure/admission.js';
+import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { moveToPass } from './build-bundle.mjs';
 import { verifyHostedCommit } from './hosted-build-result.mjs';
 
@@ -147,7 +143,9 @@ export function relaunch(admission, refused, temp) {
     throw Error(code ?? 'BUILD_RELAUNCH_FAILED');
   }
   const direct = admission.provider === 'openai';
-  const receipt = (direct ? responsesIssuers : productionIssuers).next({
+  const issueNext = direct ? admission.next : productionIssuers.next;
+  if (!issueNext) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+  const receipt = issueNext({
     previousReceipt: path,
     published,
     retained,
@@ -161,7 +159,11 @@ export function relaunch(admission, refused, temp) {
     parent: refused.commit,
     worktree,
     folder,
-    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths: admission.approvedPaths }),
+    ...(direct && {
+      provider: /** @type {const} */ ('openai'),
+      approvedPaths: admission.approvedPaths,
+      next: issueNext,
+    }),
     ...receipt,
   };
 }

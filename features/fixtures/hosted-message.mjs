@@ -61,6 +61,14 @@ if (grant) {
             probes.add(model);
             return !(fault === 'OpenAI unavailable panel' && model === 'gpt-6.1-sol');
           },
+          async reserveBatch(prompts, seconds) {
+            assert.equal(prompts.length, 1);
+            return prompts.map(
+              ({ model, prompt }) =>
+                () =>
+                  this.answer(model, prompt, seconds),
+            );
+          },
           async answer(model, prompt, seconds) {
             assert.equal(model, 'gpt-6.2-astra');
             assert.equal(prompt, 'fixture-draft-prompt');

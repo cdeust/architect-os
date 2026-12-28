@@ -22,6 +22,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { ClaudeBuilder } from '../../src/builder.js';
 import { responsesClient } from '../../src/native-specimen-evidence.js';
+import type { QualifiedEvidence } from './qualification-fixture.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
   parseSealedStepAdmission,
@@ -233,7 +234,7 @@ function admitFirstPass(
   version: 1 | 2,
   name: string,
   step: Record<string, unknown>,
-  responses?: ReadonlyMap<string, string>,
+  responses?: QualifiedEvidence,
 ): FirstPass {
   const { worktree } = repoOf(world);
   // The destination the target names, as a clone holds it.
@@ -334,7 +335,7 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
   };
 
 When('a refused direct Step carries its admitted proofs to the folder {string}', function (next: string) {
-  const proofs = stored<Map<string, string>>(this, 'responses-proofs');
+  const proofs = stored<QualifiedEvidence>(this, 'responses-proofs');
   const build = { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 600 };
   const review = { ...build, model: 'gpt-6.2-sol', name: 'quality' };
   const first = admitFirstPass(

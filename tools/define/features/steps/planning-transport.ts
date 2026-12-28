@@ -452,6 +452,58 @@ export async function withStartupFixture(
   }
 }
 
+Then(
+  'native planning saves the grant reservation before invoking its single-use turn',
+  async function (this: PlanningWorld) {
+    await withStartupFixture(this, async (p, directory, run, dispatcher) => {
+      const account = 'openai-api-grant';
+      const billing = 'api-grant' as const;
+      p.config.drafter = { ...p.config.drafter, account, billing };
+      p.config.reviewer = {
+        ...p.config.reviewer,
+        route: { provider: 'openai', model: 'judge' },
+        account,
+        billing,
+      };
+      Object.assign(dispatcher, { billing });
+      dispatcher.authorize = async (found) => {
+        assert.deepEqual(found, p.config.drafter);
+        return true;
+      };
+      const calls: string[] = [];
+      dispatcher.reserveBatch = async function (turns) {
+        assert.equal(this, dispatcher);
+        assert.equal(turns.length, 1);
+        assert.deepEqual(turns[0]!.account, p.config.drafter);
+        assert.equal(turns[0]!.invocation.prompt, 'Write a proposal');
+        calls.push('reserve');
+        return [
+          async () => {
+            calls.push('invoke');
+            return {
+              account,
+              billing,
+              route: p.config.drafter.route,
+              text: 'observed',
+              session_id: 'resp_author',
+            };
+          },
+        ];
+      };
+      await run();
+      assert.deepEqual(calls, ['reserve', 'invoke']);
+      const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
+      assert.deepEqual(result.responses, [
+        {
+          invocation_id: 'first',
+          raw_text: 'observed',
+          model_receipt: { ...p.config.drafter.route, session_id: 'resp_author' },
+        },
+      ]);
+    });
+  },
+);
+
 /** The hosted legacy Intent selects Anthropic; mixed-route fixtures remain local transport cases. */
 export function withHostedStartupFixture(
   context: PlanningWorld,
