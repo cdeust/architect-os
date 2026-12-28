@@ -19,6 +19,7 @@ const NPM_VALUE_FLAGS = new Set([
   '--registry',
 ]);
 const NPX_VALUE_FLAGS = new Set(['-p', '--package', '-c', '--call', '--cache', '--prefix', '--shell']);
+const ENV_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string', '-P']);
 
 function readCommand() {
   const raw = readFileSync(0, 'utf8').trim();
@@ -70,7 +71,16 @@ function splitSegments(command) {
       i += 1;
       continue;
     }
-    if (ch === ';' || ch === '|' || ch === '&' || ch === '\n') {
+    if (
+      ch === ';' ||
+      ch === '|' ||
+      ch === '&' ||
+      ch === '\n' ||
+      ch === '(' ||
+      ch === ')' ||
+      ch === '{' ||
+      ch === '}'
+    ) {
       segments.push(current);
       current = '';
       continue;
@@ -137,9 +147,35 @@ function tokenize(segment) {
   return tokens;
 }
 
-function stripEnvAssignments(tokens) {
+function unwrapCommand(tokens) {
   let i = 0;
-  while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i += 1;
+  while (i < tokens.length) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) {
+      i += 1;
+      continue;
+    }
+    if (tokens[i] === 'env' || tokens[i] === '/usr/bin/env') {
+      i += 1;
+      while (i < tokens.length) {
+        const arg = tokens[i];
+        if (arg === '--') {
+          i += 1;
+          break;
+        }
+        if (ENV_VALUE_FLAGS.has(arg)) {
+          i += 2;
+          continue;
+        }
+        if (arg.startsWith('-')) {
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    break;
+  }
   return tokens.slice(i);
 }
 
@@ -158,27 +194,27 @@ function firstPositional(args, valueFlags) {
 }
 
 function isReplayProfile(args) {
-  let profile;
+  const profiles = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--') break;
     if (arg === '--profile' || arg === '-p') {
-      profile = args[i + 1];
+      profiles.push(args[i + 1]);
       i += 1;
     } else if (arg.startsWith('--profile=')) {
-      profile = arg.slice('--profile='.length);
+      profiles.push(arg.slice('--profile='.length));
     } else if (arg.startsWith('-p=')) {
-      profile = arg.slice('-p='.length);
+      profiles.push(arg.slice('-p='.length));
     }
   }
-  return profile === 'replay';
+  return profiles.length === 1 && profiles[0] === 'replay';
 }
 
 const command = readCommand();
 if (!command) process.exit(0);
 
 for (const segment of splitSegments(command)) {
-  const tokens = stripEnvAssignments(tokenize(segment));
+  const tokens = unwrapCommand(tokenize(segment));
   if (tokens.length === 0) continue;
 
   const [program, ...rest] = tokens;

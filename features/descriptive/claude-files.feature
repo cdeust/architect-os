@@ -105,19 +105,28 @@ Feature: .claude descriptive files
 
     Examples:
       | command                                    | code |
-      | npm test                                   | 2    |
-      | npm run lint                               | 2    |
-      | npm --silent test                          | 2    |
-      | npm --prefix . run lint                    | 2    |
-      | npx cucumber-js features/a.feature         | 2    |
-      | npx --no-install cucumber-js x.feature     | 2    |
-      | cd foo && npm test                         | 2    |
-      | echo ok \| npm test                        | 2    |
-      | ./aos -- npm run test:files -- x.feature   | 0    |
-      | '$LAUNCHER/aos' -- npm test                | 0    |
-      | echo 'a; npm test'                         | 0    |
-      | npx cucumber-js --profile replay x.feature | 0    |
-      | git status --short                         | 0    |
+      | npm test                                                        | 2    |
+      | npm run lint                                                    | 2    |
+      | npm --silent test                                               | 2    |
+      | npm --prefix . run lint                                         | 2    |
+      | npm -C . run lint                                               | 2    |
+      | env npm test                                                    | 2    |
+      | env FOO=1 npm --silent test                                     | 2    |
+      | (npm test)                                                      | 2    |
+      | (cd docs && npm test)                                           | 2    |
+      | { npm test; }                                                   | 2    |
+      | npx cucumber-js features/a.feature                              | 2    |
+      | npx --no-install cucumber-js x.feature                          | 2    |
+      | npx cucumber-js --profile replay --profile default x.feature    | 2    |
+      | npx cucumber-js --profile default --profile replay x.feature    | 2    |
+      | cd foo && npm test                                              | 2    |
+      | echo ok \| npm test                                             | 2    |
+      | echo ok && ./aos -- npm test                                    | 0    |
+      | ./aos -- npm run test:files -- x.feature                        | 0    |
+      | '$LAUNCHER/aos' -- npm test                                     | 0    |
+      | echo 'a; npm test'                                              | 0    |
+      | npx cucumber-js --profile replay x.feature                      | 0    |
+      | git status --short                                              | 0    |
 
   Scenario: guard-bash hook allows double-quoted launcher, malformed JSON, empty stdin, and works from nested directories
     Then the guard-bash hook handles edge inputs and nested execution via CLAUDE_PROJECT_DIR
@@ -160,8 +169,9 @@ Feature: .claude descriptive files
     Then a copy of docs/examples/dev-mcp.json broken with "<defect>" is rejected
 
     Examples:
-      | defect                |
-      | gh mcp                |
-      | missing read-only arg |
-      | missing read-only env |
-      | hardcoded token       |
+      | defect                   |
+      | gh mcp                   |
+      | missing stdio subcommand |
+      | missing read-only arg    |
+      | missing read-only env    |
+      | hardcoded token          |

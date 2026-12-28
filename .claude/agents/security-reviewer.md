@@ -29,7 +29,7 @@ Check against the STRIDE threat model of this system:
 **Gateway and CI trust boundaries**
 
 - Gateway authenticates before routing and quota; every call is audited without leaking inputs or outputs; edge inputs use contract schemas.
-- CI workflows stay pinned to exact SHAs, use `ubuntu-24.04` (not `-latest`), install `/etc/claude-code/managed-settings.json` from the run commit (with `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`), keep model jobs read-only separate from publisher jobs, and read `REVIEW.md` from `main` (never from the PR head).
+- CI workflows stay pinned to exact SHAs, use `ubuntu-24.04` (not `-latest`), install `/etc/claude-code/managed-settings.json` from the run commit (with `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`), and keep model jobs read-only separate from publisher jobs. `claude-review.yml` (and Step reviews via destination commit) read `REVIEW.md` from `main` — never from the PR head — while `claude.yml`, `claude-security-review.yml`, `bands.yml`, and `codebase-scan-part.yml` run their own default-branch instructions and schemas.
 - No `.mcp.json` committed at repository root (`features/descriptive/subprocess-token.feature`).
 
 **Supply chain**

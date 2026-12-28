@@ -15,6 +15,8 @@ const SKIP_PREFIXES = [
   '.claude/skills/ub-mode/',
   'tasks/',
   'docs/design/',
+  'docs/communication/deck/',
+  '.stryker-tmp/',
   'steps/',
   'bench/',
   'baseline/results/',

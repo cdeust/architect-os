@@ -63,8 +63,11 @@ const HooksSchema = z.strictObject({
 const DevMcpSchema = z.strictObject({
   mcpServers: z.strictObject({
     'github-readonly': z.strictObject({
-      command: z.literal('docker'),
-      args: z.array(z.string().min(1)).min(1),
+      command: z.literal('github-mcp-server'),
+      args: z.tuple([z.literal('stdio'), z.literal('--read-only')]),
+      env: z.strictObject({
+        GITHUB_READ_ONLY: z.literal('1'),
+      }),
     }),
   }),
 });
@@ -396,6 +399,8 @@ Then(
       const protectedPaths = [
         'docs/design/journal/456.md',
         'docs/design/journal.md',
+        'docs/communication/deck/example.json',
+        '.stryker-tmp/sandbox/a.json',
         'reflection/errors.json',
         'tools/watch/watch.json',
         'steps/demo/record.json',
@@ -465,14 +470,25 @@ Then('a rule frontmatter without paths is rejected', function () {
 });
 
 function assertDevMcp(raw: unknown): void {
-  const parsed = DevMcpSchema.parse(raw);
-  const args = parsed.mcpServers['github-readonly'].args;
-  assert.ok(args.includes('ghcr.io/github/github-mcp-server'), 'must use official GitHub MCP server image');
+  const text = JSON.stringify(raw);
+  assert.ok(!/(?:ghp_|github_pat_)/i.test(text), 'must not contain a hardcoded GitHub token');
+  const base = z
+    .strictObject({
+      mcpServers: z.strictObject({
+        'github-readonly': z.strictObject({
+          command: z.literal('github-mcp-server'),
+          args: z.array(z.string().min(1)),
+          env: z.strictObject({
+            GITHUB_READ_ONLY: z.literal('1'),
+          }),
+        }),
+      }),
+    })
+    .parse(raw);
+  const args = base.mcpServers['github-readonly'].args;
+  assert.equal(args[0], 'stdio', 'must start with stdio subcommand');
   assert.ok(args.includes('--read-only'), 'must pass --read-only');
-  assert.ok(args.includes('GITHUB_READ_ONLY=1'), 'must set GITHUB_READ_ONLY=1');
-  for (const arg of args) {
-    assert.ok(!/(?:ghp_|github_pat_)/i.test(arg), 'must not contain a hardcoded GitHub token');
-  }
+  DevMcpSchema.parse(raw);
 }
 
 const committedDevMcp = (): Record<string, unknown> =>
@@ -485,29 +501,31 @@ Then('the committed docs\\/examples\\/dev-mcp.json is a valid read-only GitHub M
 const DEV_MCP_DEFECTS: Record<string, { mutate: (cfg: Record<string, any>) => void; expected: RegExp }> = {
   'gh mcp': {
     mutate: (cfg) => {
-      cfg['mcpServers']['github-readonly'] = { command: 'gh', args: ['mcp'] };
+      cfg['mcpServers']['github-readonly'] = { command: 'gh', args: ['mcp'], env: { GITHUB_READ_ONLY: '1' } };
     },
-    expected: /expected \\"docker\\"/,
+    expected: /expected \\"github-mcp-server\\"/,
+  },
+  'missing stdio subcommand': {
+    mutate: (cfg) => {
+      cfg['mcpServers']['github-readonly'].args = ['--read-only'];
+    },
+    expected: /must start with stdio subcommand/,
   },
   'missing read-only arg': {
     mutate: (cfg) => {
-      cfg['mcpServers']['github-readonly'].args = cfg['mcpServers']['github-readonly'].args.filter(
-        (a: string) => a !== '--read-only',
-      );
+      cfg['mcpServers']['github-readonly'].args = ['stdio'];
     },
     expected: /must pass --read-only/,
   },
   'missing read-only env': {
     mutate: (cfg) => {
-      cfg['mcpServers']['github-readonly'].args = cfg['mcpServers']['github-readonly'].args.filter(
-        (a: string) => a !== 'GITHUB_READ_ONLY=1',
-      );
+      cfg['mcpServers']['github-readonly'].env = {};
     },
-    expected: /must set GITHUB_READ_ONLY=1/,
+    expected: /GITHUB_READ_ONLY/,
   },
   'hardcoded token': {
     mutate: (cfg) => {
-      cfg['mcpServers']['github-readonly'].args.push('GITHUB_PERSONAL_ACCESS_TOKEN=ghp_example123');
+      cfg['mcpServers']['github-readonly'].env['GITHUB_PERSONAL_ACCESS_TOKEN'] = 'ghp_example123';
     },
     expected: /must not contain a hardcoded GitHub token/,
   },
