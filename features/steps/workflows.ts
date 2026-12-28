@@ -615,15 +615,25 @@ function assertHandingJobs(doc: Workflow): void {
 
 /**
  * The most runners these jobs hold at the same time. Two jobs can run together unless one waits for the other, itself or
- * through a third; a matrix holds its `max-parallel`, and has no bound without one.
+ * through a third; a matrix holds its `max-parallel`, and has no bound without one. A job that calls a workflow of this
+ * repository holds what the jobs of that workflow hold together.
  */
-function runnersAtOnce(jobs: Workflow['jobs'], counted: readonly string[]): number {
+function runnersAtOnce(
+  jobs: Workflow['jobs'],
+  counted: readonly string[],
+  callee: (path: string) => string = (path) => readFileSync(join(ROOT, path), 'utf8'),
+): number {
   const waits = (id: string): string[] =>
     [jobs[id]?.needs ?? []].flat().flatMap((earlier) => [earlier, ...waits(earlier)]);
   const before = new Map(counted.map((id) => [id, new Set(waits(id))]));
   const held = (id: string) => {
-    const strategy = jobs[id]?.strategy as { 'max-parallel'?: number } | undefined;
-    return strategy === undefined ? 1 : (strategy['max-parallel'] ?? Infinity);
+    const { uses, strategy } = jobs[id] ?? {};
+    const copies =
+      strategy === undefined ? 1 : ((strategy as { 'max-parallel'?: number })['max-parallel'] ?? Infinity);
+    if (uses === undefined) return copies;
+    assert.ok(uses.startsWith('./'), `the job ${id} calls a workflow whose runners cannot be counted`);
+    const called = workflow(callee(uses)).jobs;
+    return copies * runnersAtOnce(called, Object.keys(called), callee);
   };
   const most = ([id, ...rest]: readonly string[]): number =>
     id === undefined
@@ -2684,5 +2694,22 @@ Then(
       [runnersAtOnce(now!, Object.keys(now!)), runnersAtOnce(then!, Object.keys(then!))],
       [held, before],
     );
+  },
+);
+
+Then(
+  'a run of the gate would hold {int} runners if each lane opened a matrix of {int} jobs',
+  (held: number, copies: number) => {
+    const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+    const { jobs } = workflow(read('.github/workflows/gate-run.yml'));
+    const divided = (path: string) => {
+      if (path !== GATE_LANE_CALL) return read(path);
+      const lane = read(path);
+      const matrix = `  work:\n    strategy: { max-parallel: ${copies}, matrix: { half: [1, 2] } }\n`;
+      const edited = lane.replace('\n  work:\n', '\n' + matrix);
+      assert.notEqual(edited, lane);
+      return edited;
+    };
+    assert.equal(runnersAtOnce(jobs, Object.keys(jobs), divided), held);
   },
 );
