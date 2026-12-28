@@ -45,6 +45,15 @@ If the workstation runtime is already installed, export its physical path and ru
 
 This option needs a source checkout; the [preview bundle](preview-bundle.md) stops at Plan. Once prepared, write an operator target description outside the worktree (see `tools/deliver/examples/third-party-target.json`; its `skills` key names the `.claude/skills/<name>/SKILL.md` of the repository that [planning](define.md#drive-spec-planning) and Build receive as data, read at the destination commit; left out, it reads as `"none"`, [journal §222](design/journal/222.md)), use [Plan and the separate admission command](plan.md#issue-the-step-admission-receipt) with that target path, run Step, and run `"$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run deliver -- <name>` from the worktree root to push the work branch and open an audited pull request.
 
+## Developer Claude Code setup
+
+Keep local interactive sessions fast without weakening CI or sandbox boundaries:
+
+- **Auto mode (user scope only):** Claude Code ignores `defaultMode: "auto"` in project `.claude/settings.json` as a security precaution, and CI keeps `disableAutoMode: "disable"` in every managed settings file. For trusted local development, set `"permissions": { "defaultMode": "auto" }` in your user-level `~/.claude/settings.json` (or pass `--permission-mode auto` for one session). Project `.claude/settings.json` already allows `./aos -- npm run *` and `./aos -- npm test`, blocks bare `npm run`/`npm test`/`npx cucumber-js` via `.claude/hooks/guard-bash.mjs`, and formats edited files via `.claude/hooks/format-edited.mjs`.
+- **Developer MCP servers (user scope only):** never commit `.mcp.json` at the repository root (`features/descriptive/subprocess-token.feature` refuses it so CI sessions holding tokens never load project MCP servers). Copy entries from `docs/examples/dev-mcp.json` into your user-level `~/.claude.json` (or configure read-only connectors via `claude mcp add --scope user`) for GitHub PR/CI/alert inspection.
+- **Worktree hygiene and Cloud Projects:** reserve local `.claude/worktrees/` checkouts for tasks that need macOS `srt`, Postgres, or local Gate runs (aim for 3 to 5 active worktrees). Offload broad parallel exploration and long-running tasks to Claude Code Projects / cloud sessions, and prune clean merged worktrees regularly (`git worktree remove` and `git worktree prune`) to preserve the 32 GiB runtime reserve.
+- **Weekly Routine (repo hygiene):** schedule a cloud Routine (read-only or draft-PR only) once a week to run `./aos -- npm run watch -- check`, flag stale docs/agents/skills against recent commits, inspect `./aos -- npm run step:cost` and Gate duration trends, and open a triage summary for the owner.
+
 ## If the check stops
 
 - **`RUNTIME_NODE_MISSING` or `RUNTIME_NODE_UNSUPPORTED`:** check the first executable in the trusted location list and compare its version with `.nvmrc`. Changing only `PATH` does not fix the host check.

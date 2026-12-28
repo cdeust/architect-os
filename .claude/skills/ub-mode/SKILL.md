@@ -1,152 +1,31 @@
 ---
 name: ub-mode
-description: >
-  Follow the reduced principles when writing or changing code. Every change
-  follows First Make it Work, then Then Make it Right, then Follow Practice.
-  Use when the user runs /ub-mode or asks for the reduced principles.
+description: Apply disciplined, minimal, test-first engineering aligned with CLAUDE.md when writing or refactoring code in architect-os.
 ---
 
 # ub-mode
 
-Every time you are asked to make a change follow:
-* First Make it Work.
-* Then Make it Right.
-* Follow Practice
+Follow three phases for every code change: **Make it work**, **Make it right**, **Verify and record**.
 
-# First Make it Work
+## Make it work
 
-## Laziness Protocol
+- **One place, smallest edit:** put each decision in one place (prefer descriptive files over code when a schema and loader suffice) and ship the smallest change that solves the problem.
+- **Data shape first:** define contracts and Zod schemas in `packages/contracts` before logic; make illegal states impossible.
+- **Boundary discipline:** parse and validate untrusted input at the boundary (returning a named failed `Result`), keep business logic pure inside, and never throw across boundaries.
+- **Test first:** write the failing Gherkin scenario first, confirm it fails for the expected reason, then write the minimal code to pass it.
+- **Idempotency & isolation:** separate state before serializing it; avoid shared mutable state and raw `node:child_process` outside named exceptions.
+- **Stop after two failed attempts:** if two fixes sharing the same premise fail the same check, write down the premise, inspect who holds the imbalance, and redesign the root fix instead of patching symptoms.
 
-* One decision lives in one place.
-* Ship the smallest edit that solves the problem.
+## Make it right
 
-## Foundational Thinking
+- **Root causes:** reproduce the failure and fix its cause; never silence the compiler or hide errors.
+- **Test behavior, not implementation:** call code the way its consumer does, include port contract outlines (with in-memory adapters) and bad fixtures for new boundaries, and drop tests that cannot fail.
+- **Eliminate real risk:** reduce complexity by splitting cohesive functions, remove duplicated logic, and kill surviving mutants on changed production lines (checked by `./aos -- npm run gate`).
+- **Safe refactors:** pin existing behavior before changing structure, then prove behavior stayed identical.
 
-* Get the data shape right before you write the logic.
-* Do first whatever helps every later phase.
-* If a concurrent writer would matter, do not share state.
+## Verify and record
 
-## TDD
-
-* Write the failing test before you change the code.
-* See it fail for the reason you expect.
-* Make the smallest change that makes it pass.
-* If an honest test is impractical, do not write a bad one.
-
-## Redesign From First Principles
-
-* Do not bolt a new requirement onto the old design.
-* Ask what you would have built if it had been there from the start, think that through, and deliver it in pieces.
-
-## Attack the Premise
-
-* When two fixes that share one premise fail the same gate, write that premise in one sentence and count which actors hold the imbalance.
-* Remove the assignment.
-* Do not start another fix until you have done that.
-
-## Subtract Before You Add
-
-* Take complexity out before you add anything.
-
-## Outcome-Oriented Execution
-
-* Aim at the end state you can check.
-* A break in the middle is allowed when you planned it and can undo it.
-
-## Build the Lever
-
-* If the work is not obvious at a glance, build the tool that does it.
-* Do one unit by hand, then make the tool match that unit.
-
-## Architecture
-
-### Model the Domain
-
-* Put the domain in a structure that makes the illegal states impossible.
-* Maintain a glossary of domain terms.
-* If the code is already clear and local, leave it.
-
-### Boundary Discipline
-
-* Check the data where it enters.
-* Inside, trust it.
-* Keep the business logic in a pure function.
-
-### Type System Discipline
-
-* Make the illegal value impossible to write.
-* Parse outside data once, where it comes in.
-* Do not silence the compiler.
-
-### Make Operations Idempotent
-
-* Running it twice, or running it after a crash halfway through, ends in the same state.
-
-### Separate Before Serializing Shared State
-
-* If they do not need the same mutable thing, give each its own.
-* If they do, allow one writer, and enforce that in the structure.
-
-# Then Make it Right
-
-## Fix Root Causes
-
-* Reproduce it.
-* Fix the cause.
-* A guard that only hides the crash is not a fix.
-
-## Sequence work into verifiable units
-
-* Finish one small unit and check it.
-* Then start the next.
-
-## Test Behavior, Not Implementation
-
-* The test calls the code the way its user does and checks the result that user would see.
-* If the test would still pass when every function returned nothing, throw it out.
-
-## Crapper
-
-* Use the crapper tool
-* Reduce each function under  CRAP 10 by splitting it, by testing it, or both.
-* Consider whether case statements are worth reducing.
-
-## Dryer
-
-* Use the dryer tool to eliminate duplication that rank 0.8 or above.
-
-## Mutator
-
-* Use the mutator tool
-* Cover the uncovered.
-* Kill the survivors.
-* Delete dead code.
-
-## Refactoring
-
-* Pin what the code does.
-* Change the structure.
-* Prove the behavior did not change.
-
-# Practice
-
-## Keep a Log
-
-* Keep a log of every action you take and the reason you took it.
-* Report that log upon completion.
-
-## Guard the Context Window
-
-* Keep the main thread small.
-* Send the bulk elsewhere, and keep the summary.
-
-## Worktree Cleanup
-
-* Find what is safe to remove, confirm nothing still in use needs it, then reclaim the disk.
-* Uncommitted work waits for a decision.
-
-## Commit and Push
-
-* Commit often, in small ordered commits.
-* Each commit says why, what changed, and how you proved it.
-* Push to the main line at the end.
+- **Guard context:** delegate broad reads or parallel reviews so the main session stays focused.
+- **Clean worktrees:** keep local worktrees minimal and remove merged, clean ones when finished; leave uncommitted work for a decision.
+- **Verify before committing:** run targeted scenarios, `./aos -- npm run lint`, `./aos -- npm run arch`, and pre-PR `./aos -- npm run check` (or report honestly what could not run inside a sandbox).
+- **Commit on a branch:** make small ordered commits with imperative subjects and no attribution trailers. Never push directly to `main`; open a pull request through the repository workflow.

@@ -1,23 +1,21 @@
 ---
 allowed-tools: Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)
 argument-hint: '[pr-number]'
-description: Review a pull request against CLAUDE.md with the architecture, test and security reviewers
+description: Review a pull request interactively against REVIEW.md and CLAUDE.md with architecture-reviewer, test-reviewer, and security-reviewer
 ---
 
-Review pull request $ARGUMENTS (or the current PR when none is given). Read `CLAUDE.md` first: its "What the review must refuse" list is the bar. The policy of the review (its passes, what blocks, the cap on nits, what is not reported) is the `REVIEW.md` of the default branch: read the copy your host names; without one, read it from the default branch (`git show origin/main:REVIEW.md`), never from the head of the pull request, where it is a changed file like any other.
+Interactive local review for pull request $ARGUMENTS (or the current PR when none is given). CI review (`claude-review.yml`) runs a single session per diff part without these subagents; keep this command for interactive maintainer reviews only.
 
-Perform a comprehensive code review using subagents for key areas:
+Read `CLAUDE.md` first ("What the review must refuse"). Read the review policy from the default branch — never from the head of the PR: use the host-provided copy if present, otherwise `git show origin/main:REVIEW.md`.
 
-- architecture-reviewer (layers, boundaries, dependency guard)
-- test-reviewer (every brick ships with unit tests per layer, port contract tests, end-to-end case)
-- security-reviewer (secrets, container and network isolation, database access outside data, supply chain)
+Delegate the three passes in parallel to the dedicated read-only subagents:
 
-Instruct each to only provide noteworthy feedback. Once they finish, review the feedback and post only the feedback that you also deem noteworthy.
+- `architecture-reviewer` (Compliance & boundaries: layers, `.dependency-cruiser.cjs`, `rattle/`, descriptive files)
+- `test-reviewer` (Completeness: Gherkin per layer, port contracts, end-to-end, broken-copy fixtures, mutation discipline)
+- `security-reviewer` (Security: STRIDE, `srt` profiles, credentials, SQL, CI trust boundaries, supply chain)
 
-Review the PR diff as GitHub presents it (`gh pr diff`). Do not compare any branch to `main` yourself: no merge-base, no branch tips, no update-branch.
+Instruct each subagent to report only noteworthy findings, tag each finding with its `REVIEW.md` pass (`Bugs`, `Security`, or `Compliance`), distinguish **Important** (blocks: traced defect, leak, or violation of `CLAUDE.md` refusals) from **Nit** (never blocks), cap nits at **3** total (summarizing any remainder as a count), and skip generated/sealed files listed in `REVIEW.md`.
 
-Provide feedback using inline comments for specific issues.
-Use top-level comments for general observations or praise.
-Keep feedback concise. Request changes when any item in "What the review must refuse" applies.
+Review the PR diff as GitHub presents it (`gh pr diff`). Do not compare any branch to `main` yourself (no `merge-base`, no moving branch tips, no `update-branch`).
 
----
+Synthesize the subagents' output, keep only verified noteworthy findings, post concise inline comments for specific issues and a top-level summary, and request changes whenever an item in "What the review must refuse" applies.

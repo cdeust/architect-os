@@ -1,0 +1,16 @@
+---
+paths:
+  - 'packages/sandbox/**'
+  - '.github/**'
+---
+
+# Sandbox and CI rules
+
+- `srt` profiles (`packages/sandbox/profiles/*.json`) are security floors: keep closed network allow-lists, strict `denyRead`/`denyWrite` over credentials and `~/.config/architect-os`, and deny writes to `.git`, `steps/`, `reflection/`, and `settings.json`.
+- Never place credentials in sandboxes, workers, logs, or tests. Only `modules/broker` and the host auth proxy hold model credentials.
+- Every CI workflow pins actions to exact SHAs and names a fixed OS release (`ubuntu-24.04`), never `-latest`.
+- Workflows running `anthropics/claude-code-action` install `/etc/claude-code/managed-settings.json` from the run commit, keep `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`, wait for `settings` and `bubblewrap` proof steps, keep model jobs read-only separate from publisher jobs, and read `REVIEW.md` from `main`.
+- Never commit `.mcp.json` at repository root (`features/descriptive/subprocess-token.feature`).
+- After changing `.github/workflows/gate.yml`, run `./aos -- npm run workflow:gate-push`. After changing `packages/sandbox/profiles/` or `docs/diagrams/architecture/isolation.json`, run `./aos -- npm run diagram:isolation`.
+- Verify any SDK call in the installed `.d.ts` and cite it; consult `docs/claude-code-watch.md` before moving a pin.
+- Consult `docs/THREAT-MODEL.md` first, and targeted sections of `docs/infrastructure.md` only when needed.

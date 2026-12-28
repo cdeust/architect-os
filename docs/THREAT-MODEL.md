@@ -1,0 +1,37 @@
+# Threat model
+
+Concise, agent-actionable summary of trust boundaries, credentials, and mitigations in Architect OS. See `SECURITY.md` for vulnerability reporting and `docs/infrastructure.md` for full GitHub Actions mechanics.
+
+## Assets and trust boundaries
+
+1. **Model credentials:** owner Claude subscription token (Keychain locally or `CLAUDE_CODE_OAUTH_TOKEN` in the protected `claude-bot` GitHub environment) and provider API keys (`modules/broker`).
+2. **Database and gateway tokens:** database URL held solely by `data`; `GATEWAY_TOKENS` supplied outside the repo.
+3. **Merge and approval authority:** `main` ruleset, owner review approval, Step admission authority directory, and the delivery App private key (`delivery` environment).
+4. **Untrusted inputs:** pull request diffs, PR-controlled files (`REVIEW.md`, `CLAUDE.md`, `.claude/`, workflows), model/worker outputs, retrieved papers, and external repository files.
+
+## Key mitigations (STRIDE)
+
+- **Spoofing / Elevation of privilege:**
+  - Only `modules/broker` (runtime platform) and the host auth proxy (`packages/sandbox`) hold model credentials. Workers and Step sessions receive scoped, revocable task or session tokens only.
+  - Step admission uses one host issuer; approvals live in a private host directory denied to every `srt` profile (`denyRead`/`denyWrite`).
+  - Plan approval is terminal/operator-only. CI requires owner/declared-developer approval, `aos-verdict`, and passing gate receipts from `main`.
+- **Tampering:**
+  - `srt` profiles (`packages/sandbox/profiles/`) block writes to `.git`, `steps/`, `reflection/`, and session `settings.json`. Reviewers run read-only.
+  - CI Claude jobs run from `main` (via `workflow_run`, `schedule`, or restricted `issue_comment`/`issues`), install `/etc/claude-code/managed-settings.json` from the run commit, set `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`, and read `REVIEW.md` from `main` — never from the PR head.
+  - Proved CI decisions in `rattle/` are verified by `rattle/prove.sh` and bound in gate receipts.
+  - Dependencies are pinned to exact versions with a committed `package-lock.json` and audited weekly by `.github/workflows/watch.yml`.
+- **Information disclosure:**
+  - No secrets in code, logs, images, records, tests, or worker environments. Gateway audit logs omit inputs and outputs.
+  - Codebase scan findings (`codebase-scan-part.yml`) pass privately to code scanning alerts; debug logging runs are refused on public repos.
+  - Subprocesses in CI run under `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` with verified `bubblewrap` isolation.
+  - No `.mcp.json` is committed at the repository root (`features/descriptive/subprocess-token.feature`) so hosted Claude jobs never auto-enable project MCP servers with job tokens in scope.
+- **Repudiation:**
+  - Every Step pass commits its evidence (`step.json`, `record.json`, `report.md`), and `docs/design/journal/` is append-only (sealed once on `main`).
+- **Denial of service:**
+  - Gateway enforces quotas, deadlines, and `maxTurns`; auth proxy bounds request body size and allowed fields; CI jobs set explicit `timeout-minutes` and concurrency groups.
+
+## Known gaps and accepted risks
+
+- **Gap C-6 (`docs/diagrams/architecture/bricks/subprocess-token.json`):** hosted confirmation of what subprocesses see in GitHub Actions remains to be verified.
+- **Local `.claude/settings.json` deny rules:** friction only (string matching), not a security boundary. GitHub rulesets protect `main`.
+- **Do not weaken:** never relax `.dependency-cruiser.cjs`, `managed-settings.json`, `srt` deny lists, `REVIEW.md` sourcing, or exact dependency pins to make a task pass.

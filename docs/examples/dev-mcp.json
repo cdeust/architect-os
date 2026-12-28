@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "github-readonly": {
+      "command": "gh",
+      "args": ["mcp"],
+      "env": {
+        "GITHUB_READ_ONLY": "1"
+      }
+    }
+  }
+}

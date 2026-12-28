@@ -71,3 +71,53 @@ Feature: .claude descriptive files
       | Bash(gh api --method DELETE *rulesets*)  |
       | Bash(gh api *rulesets* --input*)         |
       | Bash(gh api --input* *rulesets*)         |
+
+  Scenario: .claude/settings.json allows ./aos commands and never bare cucumber-js
+    Then the committed .claude/settings.json allows the repository launcher commands
+    And a .claude/settings.json that allows "Bash(npx cucumber-js *)" is rejected
+
+  Scenario: .claude/settings.json hooks validate and point to existing scripts
+    Then the committed .claude/settings.json has valid hooks pointing to existing files
+    And a .claude/settings.json hook with an unknown event or missing script is rejected
+
+  Scenario Outline: guard-bash hook handles "<command>" with exit code <code>
+    When the guard-bash hook checks the Bash command "<command>"
+    Then the guard-bash hook exits with code <code>
+
+    Examples:
+      | command                                      | code |
+      | npm test                                     | 2    |
+      | npm run typecheck                            | 2    |
+      | npx cucumber-js features/a.feature           | 2    |
+      | ./aos -- npm run test:files -- x.feature     | 0    |
+      | '$LAUNCHER/aos' -- npm test                  | 0    |
+      | npx cucumber-js --profile replay x.feature   | 0    |
+      | git status --short                           | 0    |
+
+  Scenario Outline: skill <file> has a valid frontmatter, matching folder name, and no banned guidance
+    Given the committed file ".claude/skills/<file>"
+    Then it has a valid skill frontmatter and a prompt
+    And its skill name matches its parent folder
+    And the skill contains no reference to rejected tools or pushing to main
+
+    Examples:
+      | file             |
+      | ub-mode/SKILL.md |
+      | verify/SKILL.md  |
+
+  Scenario: a skill with an invalid frontmatter or banned guidance is rejected
+    Then a skill frontmatter without description is rejected
+    And a skill that mentions crapper, dryer, or pushing to main is rejected
+
+  Scenario Outline: rule <file> has valid path scoping and a prompt
+    Given the committed file ".claude/rules/<file>"
+    Then it has a valid rule frontmatter with non-empty paths and a prompt
+
+    Examples:
+      | file              |
+      | testing.md        |
+      | sandbox-and-ci.md |
+      | rattle-and-docs.md |
+
+  Scenario: a rule without paths is rejected
+    Then a rule frontmatter without paths is rejected

@@ -258,6 +258,7 @@
       "url": "https://code.claude.com/docs/en/skills.md",
       "mechanisms": [
         ".claude/skills/ub-mode/SKILL.md",
+        ".claude/skills/verify/SKILL.md",
         "tools/evidence/skill/SKILL.md"
       ],
       "relies": "The front matter and the layout of a skill.",
@@ -583,6 +584,76 @@
         "sha256": "bec4f7873918ea68d8860308ddb7068252058d5e9bddf1791b18fb06feb04d0c",
         "on": "2026-12-15"
       }
+    },
+    {
+      "id": "best-practices",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/best-practices.md",
+      "mechanisms": [
+        "CLAUDE.md",
+        ".claude/settings.json",
+        ".claude/skills/verify/SKILL.md"
+      ],
+      "relies": "Recommended Claude Code practices for lean instructions, verification loops, and local workflow hygiene."
+    },
+    {
+      "id": "auto-mode-config",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/auto-mode-config.md",
+      "mechanisms": [
+        ".claude/settings.json",
+        "docs/workstation.md"
+      ],
+      "relies": "How Auto mode permissions and user-scope defaults behave, and why project settings cannot enable it."
+    },
+    {
+      "id": "hooks",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/hooks.md",
+      "mechanisms": [
+        ".claude/settings.json",
+        ".claude/hooks/guard-bash.mjs",
+        ".claude/hooks/format-edited.mjs"
+      ],
+      "relies": "The hook schema, PreToolUse/PostToolUse payloads, and exit-code semantics used by the local repository hooks."
+    },
+    {
+      "id": "routines",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/routines.md",
+      "mechanisms": [
+        "docs/workstation.md"
+      ],
+      "relies": "Cloud-scheduled Routines documented for weekly repository hygiene."
+    },
+    {
+      "id": "claude-projects",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/claude-projects.md",
+      "mechanisms": [
+        "docs/workstation.md"
+      ],
+      "relies": "Cloud Projects orchestration documented for offloading parallel work from local worktrees."
+    },
+    {
+      "id": "model-config",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/model-config.md",
+      "mechanisms": [
+        ".github/claude/models.json",
+        "tools/plan/models.json"
+      ],
+      "relies": "Model names, defaults, and effort configuration used by CI and planning presets."
+    },
+    {
+      "id": "ultrareview",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/ultrareview.md",
+      "mechanisms": [
+        ".github/workflows/claude-review.yml",
+        "docs/infrastructure.md"
+      ],
+      "relies": "Evolving automated review capabilities compared against the repository's main-branch CI review."
     }
   ]
 }

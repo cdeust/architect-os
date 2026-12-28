@@ -23,13 +23,16 @@ Feature: the documents cite paths that exist
       | docs/architecture.md      |
       | docs/bricks.md            |
       | docs/claude-code-watch.md |
+      | docs/DESIGN-PRINCIPLES.md |
       | docs/design.md            |
       | docs/engineering.md       |
       | docs/infrastructure.md    |
       | docs/install-artifact.md  |
       | docs/install-claude-code.md |
       | docs/operating.md         |
+      | docs/PRODUCT.md           |
       | docs/testing.md           |
+      | docs/THREAT-MODEL.md      |
       | docs/workstation.md         |
       | docs/first-plan.md         |
       | docs/preview-bundle.md     |

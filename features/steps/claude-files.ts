@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { Given, ROOT, Then, stored } from './helpers.js';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /**
  * Frontmatter of the descriptive files Claude Code reads in this repository. Field names follow the
@@ -22,6 +23,31 @@ const CommandSchema = z.strictObject({
   'argument-hint': z.string().optional(),
   model: z.string().optional(),
 });
+const SkillSchema = z.strictObject({
+  name: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  description: z.string().min(1),
+  'argument-hint': z.string().optional(),
+  'disable-model-invocation': z.boolean().optional(),
+});
+const RuleSchema = z.strictObject({
+  paths: z.array(z.string().min(1)).min(1),
+});
+const HookEntrySchema = z.strictObject({
+  type: z.literal('command'),
+  command: z.string().min(1),
+  timeout: z.number().int().positive().max(60),
+});
+const HookMatcherSchema = z.strictObject({
+  matcher: z.string().min(1),
+  hooks: z.array(HookEntrySchema).min(1),
+});
+const HooksSchema = z.strictObject({
+  PreToolUse: z.array(HookMatcherSchema).min(1),
+  PostToolUse: z.array(HookMatcherSchema).min(1),
+});
+const REQUIRED_ALLOW = ['Bash(./aos -- npm run *)', 'Bash(./aos -- npm test)'];
+const FORBIDDEN_ALLOW = ['Bash(npx cucumber-js *)'];
+const BANNED_SKILL_PATTERNS = /\b(?:crapper|dryer)\b|push to the main line/i;
 
 function frontmatter(text: string): unknown {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
@@ -162,4 +188,108 @@ Then('a .claude\\/settings.json without the denial {string} is rejected for it',
   const deny = settings.permissions.deny.filter((kept) => kept !== rule);
   assert.notEqual(deny.length, settings.permissions.deny.length, `${rule} is not in the committed file`);
   assert.throws(() => assertSessionDenials({ permissions: { deny } }), { message: `${rule} is not denied` });
+});
+
+function assertAllowRules(settings: unknown): void {
+  const { allow } = z
+    .object({ permissions: z.object({ allow: z.array(z.string()) }) })
+    .parse(settings).permissions;
+  for (const rule of REQUIRED_ALLOW) assert.ok(allow.includes(rule), `${rule} is not allowed`);
+  for (const rule of FORBIDDEN_ALLOW) assert.ok(!allow.includes(rule), `${rule} must not be allowed`);
+}
+
+function assertHooks(settings: unknown, root: string): void {
+  const { hooks } = z.object({ hooks: HooksSchema }).parse(settings);
+  for (const entry of [...hooks.PreToolUse, ...hooks.PostToolUse]) {
+    for (const hook of entry.hooks) {
+      const match = /^node\s+(\S+)$/.exec(hook.command);
+      assert.ok(match?.[1], `hook command must invoke a node script: ${hook.command}`);
+      assert.ok(existsSync(join(root, match[1])), `hook script is missing: ${match[1]}`);
+    }
+  }
+}
+
+Then('the committed .claude\\/settings.json allows the repository launcher commands', function () {
+  assertAllowRules(committedSettings());
+});
+
+Then('a .claude\\/settings.json that allows {string} is rejected', function (rule: string) {
+  assert.throws(() => assertAllowRules({ permissions: { allow: [...REQUIRED_ALLOW, rule] } }), {
+    message: `${rule} must not be allowed`,
+  });
+});
+
+Then('the committed .claude\\/settings.json has valid hooks pointing to existing files', function () {
+  assertHooks(committedSettings(), ROOT);
+});
+
+Then('a .claude\\/settings.json hook with an unknown event or missing script is rejected', function () {
+  assert.throws(() => assertHooks({ hooks: { PreToolUse: [], PostToolUse: [], Stop: [] } }, ROOT));
+  assert.throws(() =>
+    assertHooks(
+      {
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: 'Bash',
+              hooks: [{ type: 'command', command: 'node .claude/hooks/missing.mjs', timeout: 10 }],
+            },
+          ],
+          PostToolUse: [
+            {
+              matcher: 'Edit',
+              hooks: [{ type: 'command', command: 'node .claude/hooks/missing.mjs', timeout: 10 }],
+            },
+          ],
+        },
+      },
+      ROOT,
+    ),
+  );
+});
+
+When('the guard-bash hook checks the Bash command {string}', function (command: string) {
+  const result = spawnSync(process.execPath, [join(ROOT, '.claude/hooks/guard-bash.mjs')], {
+    input: JSON.stringify({ tool_input: { command } }),
+    encoding: 'utf8',
+  });
+  this.state['hookExit'] = result.status;
+});
+
+Then('the guard-bash hook exits with code {int}', function (code: number) {
+  assert.equal(stored<number | null>(this, 'hookExit'), code);
+});
+
+Then('it has a valid skill frontmatter and a prompt', function () {
+  const described = stored<Described>(this, 'described');
+  this.state['skill'] = SkillSchema.parse(frontmatter(described.text));
+});
+
+Then('its skill name matches its parent folder', function () {
+  const skill = stored<z.infer<typeof SkillSchema>>(this, 'skill');
+  assert.equal(skill.name, basename(dirname(stored<Described>(this, 'described').path)));
+});
+
+Then('the skill contains no reference to rejected tools or pushing to main', function () {
+  const described = stored<Described>(this, 'described');
+  assert.ok(!BANNED_SKILL_PATTERNS.test(described.text), `banned guidance found in ${described.path}`);
+});
+
+Then('a skill frontmatter without description is rejected', function () {
+  assert.throws(() => SkillSchema.parse(frontmatter('---\nname: x\n---\nbody\n')));
+});
+
+Then('a skill that mentions crapper, dryer, or pushing to main is rejected', function () {
+  for (const text of ['Use the crapper tool', 'Use the dryer tool', 'Push to the main line at the end.']) {
+    assert.ok(BANNED_SKILL_PATTERNS.test(text), `expected banned pattern to match: ${text}`);
+  }
+});
+
+Then('it has a valid rule frontmatter with non-empty paths and a prompt', function () {
+  RuleSchema.parse(frontmatter(stored<Described>(this, 'described').text));
+});
+
+Then('a rule frontmatter without paths is rejected', function () {
+  assert.throws(() => RuleSchema.parse(frontmatter('---\npaths: []\n---\nbody\n')));
+  assert.throws(() => RuleSchema.parse(frontmatter('---\n---\nbody\n')));
 });
