@@ -5,7 +5,16 @@
     "claude-security@claude-plugins-official": true
   },
   "permissions": {
-    "allow": ["Bash(./aos -- npm run *)", "Bash(./aos -- npm test)"],
+    "allow": [
+      "Bash(./aos -- npm run typecheck)",
+      "Bash(./aos -- npm run lint)",
+      "Bash(./aos -- npm run format)",
+      "Bash(./aos -- npm run arch)",
+      "Bash(./aos -- npm run check)",
+      "Bash(./aos -- npm run gate)",
+      "Bash(./aos -- npm run test:files -- *)",
+      "Bash(./aos -- npm test)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",

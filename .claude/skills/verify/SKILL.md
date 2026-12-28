@@ -21,7 +21,7 @@ Run the smallest verification loop that proves the change, then escalate to the 
    - `packages/sandbox/profiles/` or `docs/diagrams/architecture/isolation.json` -> `./aos -- npm run diagram:isolation`
    - `.github/workflows/gate.yml` -> `./aos -- npm run workflow:gate-push`
    - `tools/plan/intent-form.json` -> `./aos -- npm run intent:template`
-   - `rattle/` -> re-run proofs with `./aos -- bash rattle/prove.sh`; never edit `rattle/tables/*.tsv` by hand.
+   - `rattle/` -> commit first: `./aos -- bash rattle/prove.sh` proves the commit, refuses uncommitted changes of `rattle/`, and runs on Linux x86_64 only. Elsewhere report it as not run: the Gate proves it. Never edit `rattle/tables/*.tsv` by hand.
 4. **Full pre-PR checks**:
    - `./aos -- npm run check` (compiles and runs the default Cucumber suite)
    - `./aos -- npm run gate` (includes mutation testing; changed production lines must have zero surviving mutants)

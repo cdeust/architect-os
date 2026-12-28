@@ -8,7 +8,7 @@ Use the Node pin in `.nvmrc` and an admitted runtime (`docs/workstation.md`). Us
 - Test: `./aos -- npm run test:files -- <file.feature>[:line]` shows `N scenarios (N passed)`.
   Bare Cucumber adds the suite. Gate: `./aos -- npm run gate`. Pre-PR: `./aos -- npm run check`
   shows the same; `./aos -- npm run lint` ends `All matched files use Prettier code style!`.
-- Before saying done, run them and show their output. Red test: fix the code, not the test.
+- Done: show their output (build sandbox: those its prompt allows). Red: fix code, not the test.
 
 ## Conventions
 

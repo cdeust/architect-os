@@ -42,7 +42,18 @@ const DevMcpSchema = z.strictObject({
     }),
   }),
 });
-const ALLOWED = ['Bash(./aos -- npm run *)', 'Bash(./aos -- npm test)'];
+// Whole commands. `npm run *` would also allow `npm run --prefix <another folder> <script>`. What follows `test:files --`
+// reaches the script and not npm, and the script refuses what is not a feature of this repository.
+const ALLOWED = [
+  'Bash(./aos -- npm run typecheck)',
+  'Bash(./aos -- npm run lint)',
+  'Bash(./aos -- npm run format)',
+  'Bash(./aos -- npm run arch)',
+  'Bash(./aos -- npm run check)',
+  'Bash(./aos -- npm run gate)',
+  'Bash(./aos -- npm run test:files -- *)',
+  'Bash(./aos -- npm test)',
+];
 const BANNED_SKILL_PATTERNS =
   /\b(?:crapper|dryer)\b|\bpush\s+to\s+(?:the\s+)?main\b|\bgit\s+push\b[^\n]*\bmain\b/i;
 

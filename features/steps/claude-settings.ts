@@ -5,10 +5,14 @@ import type { DataTable } from '@cucumber/cucumber';
 import { z } from 'zod';
 import { ROOT, Then } from './helpers.js';
 
-// Closed: any other key is refused, among them those that name a command Claude Code starts by itself.
+// Closed: any other key is refused, among them those that name a command Claude Code starts by itself, and any other
+// plugin. The two plugins have hooks of their own: they run from the user's plugin folder, never from the checkout.
 const SettingsSchema = z.strictObject({
   $schema: z.string(),
-  enabledPlugins: z.record(z.string(), z.boolean()),
+  enabledPlugins: z.strictObject({
+    'security-guidance@claude-plugins-official': z.literal(true),
+    'claude-security@claude-plugins-official': z.literal(true),
+  }),
   permissions: z.strictObject({ allow: z.array(z.string()), deny: z.array(z.string()) }),
 });
 const committed = (): Record<string, unknown> =>
@@ -28,15 +32,21 @@ Then('the files that the settings of the project close to edits are exactly:', (
   }
 });
 
-Then('the settings of the project hold their permissions and their plugins, and nothing else', () => {
-  SettingsSchema.parse(committed());
-});
+Then(
+  'the settings of the project hold their permissions and the two security plugins, and nothing else',
+  () => {
+    SettingsSchema.parse(committed());
+  },
+);
 
 const command = { type: 'command', command: 'node .claude/any.mjs' };
 const PROGRAMS: Record<string, Record<string, unknown>> = {
   'a hook': { hooks: { PostToolUse: [{ matcher: 'Edit|Write', hooks: [command] }] } },
   'a status line': { statusLine: command },
   'a helper for keys': { apiKeyHelper: command.command },
+  'another plugin': {
+    enabledPlugins: { ...(committed()['enabledPlugins'] as object), 'other@claude-plugins-official': true },
+  },
 };
 
 Then('settings of the project with {} are refused', (program: string) => {

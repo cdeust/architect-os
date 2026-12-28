@@ -18,7 +18,8 @@ import { binary, resultOf, run } from './review-restriction.js';
 /**
  * The settings of the project around an edit, tried on a real Claude Code before a scripted model (journal, §483). They
  * are read as the settings of the project, from the checkout where the session starts: a rule `Edit(/path)` begins
- * there. The plugins alone are left out: they would be fetched from a marketplace.
+ * there. The two security plugins are left out, since they would be fetched from a marketplace: their hooks are not tried
+ * here.
  */
 interface Asked {
   readonly edit: string;

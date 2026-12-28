@@ -73,7 +73,7 @@ Feature: .claude descriptive files
       | Bash(gh api *rulesets* --input*)         |
       | Bash(gh api --input* *rulesets*)         |
 
-  Scenario: .claude/settings.json allows the scripts of the repository through ./aos, and nothing else
+  Scenario: .claude/settings.json allows the checks of the repository through ./aos, and nothing else
     Then the committed .claude/settings.json allows the repository launcher commands and no other
 
   Scenario Outline: a .claude/settings.json that allows <rule> is rejected
@@ -81,6 +81,7 @@ Feature: .claude descriptive files
 
     Examples:
       | rule                     |
+      | Bash(./aos -- npm run *) |
       | Bash(npm run *)          |
       | Bash(npm test)           |
       | Bash(npx cucumber-js *)  |
