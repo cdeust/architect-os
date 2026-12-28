@@ -13,16 +13,16 @@ Feature: The hosted gate judges every mutant of a change in jobs of a bounded du
       Given a change of <mutants> mutants that each cost what the committed policy says, in a suite of <scenarios> scenarios
       When every job of the hosted gate runs
       Then the suite took <suite> job(s), the first run <first>, the looks <lanes> and the rest <rest>
-      And the longest job works <longest> s, and the whole run lasts <minutes> minutes with 20 jobs at once
+      And the longest job works <longest> s, and the whole run lasts <minutes> minutes with 16 jobs at once
       And every mutant of the change is Killed, by one scenario that sees it
 
       Examples:
         | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
         | 20      | 1000      | 1     | 1     | 6     | 1    | 125     | 8.4     |
-        | 20      | 16000     | 10    | 10    | 6     | 1    | 148     | 9.3     |
-        | 1000    | 16000     | 10    | 10    | 60    | 1    | 476     | 33.5    |
-        | 1668    | 16000     | 10    | 10    | 80    | 1    | 645     | 54.3    |
-        | 1000    | 40000     | 10    | 10    | 60    | 1    | 476     | 37.2    |
+        | 20      | 16000     | 8     | 8     | 6     | 1    | 185     | 9.9     |
+        | 1000    | 16000     | 8     | 8     | 48    | 1    | 584     | 40.0    |
+        | 1668    | 16000     | 8     | 8     | 76    | 1    | 672     | 69.6    |
+        | 1000    | 40000     | 16    | 16    | 48    | 1    | 584     | 46.1    |
 
     Scenario: a change of documents alone plays the scenarios of the canary's component, for as long as a job may last
       Given a change of documents alone, in a suite of 1000 scenarios
@@ -41,8 +41,8 @@ Feature: The hosted gate judges every mutant of a change in jobs of a bounded du
     Scenario: a mutant at load that the last of 20,000 scenarios alone sees
       Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
       When every job of the hosted gate runs
-      Then every scenario of the suite ran once on that mutant, in 21 parts, and "features/f200.feature:102" once more alone
-      And the longest job works 185 s, and the whole run lasts 11.1 minutes with 20 jobs at once
+      Then every scenario of the suite ran once on that mutant, in 17 parts, and "features/f200.feature:102" once more alone
+      And the longest job works 230 s, and the whole run lasts 12.2 minutes with 16 jobs at once
       And the mutants of the change are:
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |
@@ -119,9 +119,9 @@ Feature: The hosted gate judges every mutant of a change in jobs of a bounded du
 
     Scenario: every job says what it holds
       When every job of the hosted gate runs
-      Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 301, une matrice en tient 2"
-      And the plan said "premier run, 202 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 299, une matrice en tient 2"
-      And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun ; le travail en demandait 500, une matrice en tient 2"
+      Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 273, une matrice en tient 2"
+      And the plan said "premier run, 202 scénario(s) : 2 job(s), 10 s chacun ; le travail en demandait 271, une matrice en tient 2"
+      And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun ; le travail en demandait 448, une matrice en tient 2"
       And the plan said nothing else
       And the jobs of the hosted gate said:
         | command  | said                                     |

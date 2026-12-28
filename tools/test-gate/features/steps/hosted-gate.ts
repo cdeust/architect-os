@@ -224,7 +224,7 @@ function elapsed(jobs: readonly number[]): number {
 }
 
 Then(
-  'the longest job works {int} s, and the whole run lasts {float} minutes with 20 jobs at once',
+  'the longest job works {int} s, and the whole run lasts {float} minutes with 16 jobs at once',
   function (seconds: number, minutes: number) {
     const own = campaign(this);
     const { suite, first, lanes } = own.plan().jobs;

@@ -475,17 +475,32 @@ const output = (job: string, name: string) => `needs.${job}.outputs.${name}`;
 const HANDED = ['gate-linux-plan', 'gate-linux-evidence', 'gate-linux-units'].map(
   (job) => `\${{ ${output(job, 'artifact')} }}`,
 );
-/** The divisions of the gate: the variable of each matrix, and the list it is, which the run itself derived. */
-const DIVISIONS: Record<string, { variable: string; list: string; called?: Record<string, unknown> }> = {
-  'gate-linux-cucumber': { variable: 'shard', list: output('gate-linux-plan', 'suite') },
+/** The jobs GitHub runs at once for an account of the plan Free, and those the gate leaves to the other workflows. */
+const ACCOUNT_RUNNERS = 20;
+const LEFT_TO_OTHERS = 4;
+/** What one run of the gate takes at most: the number its division is computed with (hosted-work.json). */
+const GATE_RUNNERS = (
+  JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-work.json'), 'utf8')) as { runners: number }
+).runners;
+/**
+ * The divisions of the gate: the variable of each matrix, the list it is, which the run itself derived, and how many
+ * divisions run at the same time. Those share the runners of the gate.
+ */
+const DIVISIONS: Record<
+  string,
+  { variable: string; list: string; together: number; called?: Record<string, unknown> }
+> = {
+  'gate-linux-cucumber': { variable: 'shard', list: output('gate-linux-plan', 'suite'), together: 2 },
   'gate-linux-first': {
     variable: 'part',
     list: output('gate-linux-plan', 'first'),
+    together: 2,
     called: { work: 'first', given: HANDED[0], left: 'first-run', minutes: 40 },
   },
   'gate-linux-lane': {
     variable: 'lane',
     list: output('gate-linux-plan', 'lanes'),
+    together: 1,
     called: {
       work: 'lane',
       given: HANDED.slice(0, 2).join(','),
@@ -496,6 +511,7 @@ const DIVISIONS: Record<string, { variable: string; list: string; called?: Recor
   'gate-linux-unit': {
     variable: 'unit',
     list: output('gate-linux-units', 'units'),
+    together: 1,
     called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 135 },
   },
 };
@@ -606,12 +622,15 @@ function assertHandingJobs(doc: Workflow): void {
   }
 }
 
-/** Each division is a matrix over a list the run derived, never a list of the workflow. */
+/** Each division is a matrix over a list the run derived, never a list of the workflow, and takes its runners alone. */
 function assertDivisions(doc: Workflow): void {
-  for (const [id, { variable, list, called }] of Object.entries(DIVISIONS)) {
+  assert.ok(GATE_RUNNERS <= ACCOUNT_RUNNERS - LEFT_TO_OTHERS, 'the gate leaves no runner to the reviews');
+  for (const [id, { variable, list, together, called }] of Object.entries(DIVISIONS)) {
     const job = doc.jobs[id];
+    const { 'max-parallel': taken, ...strategy } = (job?.strategy ?? {}) as Record<string, unknown>;
+    assert.equal(taken, GATE_RUNNERS / together, `the runners ${id} takes at once`);
     assert.deepEqual(
-      job?.strategy,
+      strategy,
       { 'fail-fast': false, matrix: { [variable]: `\${{ fromJSON(${list}) }}` } },
       `the matrix of ${id} is not the list the run derived`,
     );
@@ -1286,6 +1305,21 @@ const DIVISION_FAULTS: Edit[] = [
     '    name: gate-linux-unit-${{ matrix.unit }}\n',
     "    name: gate-linux-unit-${{ matrix.unit }}\n    if: github.event_name == 'push'\n",
     /^the condition of gate-linux-unit$/,
+  ],
+  [
+    '      max-parallel: 16\n      matrix:\n        lane:',
+    '      matrix:\n        lane:',
+    /^the runners gate-linux-lane takes at once$/,
+  ],
+  [
+    '      max-parallel: 16\n      matrix:\n        unit:',
+    '      max-parallel: 20\n      matrix:\n        unit:',
+    /^the runners gate-linux-unit takes at once$/,
+  ],
+  [
+    '      max-parallel: 8\n      matrix:\n        part:',
+    '      max-parallel: 16\n      matrix:\n        part:',
+    /^the runners gate-linux-first takes at once$/,
   ],
   ['AOS_SHARDS: ${{ strategy.job-total }}', "AOS_SHARDS: '2'", /^a shard does not read their count$/],
   ['--shard "$AOS_SHARD/$AOS_SHARDS"', '--shard "$AOS_SHARD/2"', /^a shard plays another part of the suite$/],

@@ -133,6 +133,9 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # The gate takes 16 of the 20 runners of the account (`runners` of tools/test-gate/hosted-work.json): the reviews and
+      # the other workflows wait for none of its jobs. This matrix and the first run start together, and share them.
+      max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.gate-linux-plan.outputs.suite) }}
     steps:
@@ -229,6 +232,7 @@ jobs:
     needs: gate-linux-plan
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         part: ${{ fromJSON(needs.gate-linux-plan.outputs.first) }}
     uses: ./.github/workflows/gate-lane.yml
@@ -358,6 +362,7 @@ jobs:
     needs: [gate-linux-plan, gate-linux-evidence]
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
         lane: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}
     uses: ./.github/workflows/gate-lane.yml
@@ -495,6 +500,7 @@ jobs:
     needs: [gate-linux-plan, gate-linux-evidence, gate-linux-units]
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
         unit: ${{ fromJSON(needs.gate-linux-units.outputs.units) }}
     uses: ./.github/workflows/gate-lane.yml
