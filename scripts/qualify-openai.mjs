@@ -15,7 +15,7 @@ const { loadHostedModelPreset } = await import('../tools/plan/dist/src/infrastru
 const { sessionProcess } = await import('./hosted-launcher.mjs');
 const { directClient, specimenAgent } = await import('./openai-agent.mjs');
 const { openaiHost } = await import('./openai-host.mjs');
-const { workloadIdentity } = await import('./openai-wif.mjs');
+const { identityRefusalStage, workloadIdentity } = await import('./openai-wif.mjs');
 
 const launcher = dirname(import.meta.dirname);
 const write = (file, data) => writeFileSync(file, data, { mode: 0o600, flag: 'wx', flush: true });
@@ -132,9 +132,10 @@ if (import.meta.main) {
     process.exitCode = await qualifyOpenAI(process.env, process.argv.slice(2));
     if (!process.exitCode && process.argv.length === 2)
       console.log('OpenAI workload identity verified. No inference in this probe.');
-  } catch {
-    // All details of a failed exchange, including the body of error responses, are private.
+  } catch (error) {
     console.error('HOSTED_OPENAI_QUALIFICATION_REFUSED');
+    const stage = identityRefusalStage(process.env.AOS_OPENAI_MODE, error);
+    if (stage) console.error('HOSTED_OPENAI_IDENTITY_STAGE=' + stage);
     process.exitCode = 2;
   }
 }

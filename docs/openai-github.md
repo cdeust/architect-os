@@ -35,6 +35,22 @@ Use a dedicated project in the linked organization. Verify that the organization
 4. Set two **repository Actions variables**, `AOS_OPENAI_IDENTITY_PROVIDER_ID` and `AOS_OPENAI_SERVICE_ACCOUNT_ID`, to the mapping IDs. These are nonsecret identifiers. Keep them free of environment overrides. The reservation and Intent jobs compare the IDs without any permission to obtain a token.
 5. The repository owner runs [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with the default `identity` input. This makes one GitHub identity request and one [OpenAI exchange](https://developers.openai.com/api/reference/workload-identity-federation). It sends no prompt and needs no grant variable. A new dispatch is required after a failure. The [host](../scripts/openai-wif.mjs) checks the job, event, issuer, claims, scope and expiration. OpenAI verifies the signature and the mapping. Only the qualification job and the two OpenAI inference jobs in this route receive `id-token: write`.
 
+### Diagnose a refused identity check
+
+The `identity` probe can print one additional line after `HOSTED_OPENAI_QUALIFICATION_REFUSED`. The value of `HOSTED_OPENAI_IDENTITY_STAGE` names the first check that stopped the probe. It contains no claim, identifier, scope value, token or response text. The `specimens` job never prints this line.
+
+| Stage                                             | What to check                                                                                                                                                                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `job`, `credentials`, `github-url`                | Check the owner dispatch, first attempt, runner, repository variables and job identity configuration. The host stopped before sending a request.                                                                                    |
+| `github-request`, `openai-request`                | The request did not return a response to the host. Check connectivity and interruptions.                                                                                                                                            |
+| `github-http`, `openai-http`                      | The endpoint returned a non-200 status. For the exchange, verify the issuer, audience and mapping against the workflow.                                                                                                             |
+| `github-reply`, `openai-reply`                    | The host could not read the bounded response or decode the GitHub identity.                                                                                                                                                         |
+| `github-claims`                                   | The identity did not match the job or was expired. No exchange took place.                                                                                                                                                          |
+| `token-contract`, `token-lifetime`, `token-scope` | Check the [exchange contract](https://developers.openai.com/api/reference/workload-identity-federation), expiration and restricted permissions. The host requires exactly `api.model.request`. A missing or wider scope also fails. |
+| `interrupted`                                     | The host stopped at a cancellation check.                                                                                                                                                                                           |
+
+If there is no stage, the job log alone does not establish where the exchange stopped. Keep the grant unset until a fresh identity check succeeds. Never print the token or enable request tracing to investigate a refusal.
+
 ## Authorize bounded use and qualify the roles
 
 Only after verifying the funding boundary, the owner sets the repository Actions variable `AOS_OPENAI_GRANT` to a JSON object with exactly these fields. Do not set another value on the environment. The variable is an expiring owner declaration. It contains no token or key.

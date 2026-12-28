@@ -11,6 +11,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Test the GitHub identity without requesting a model
     Then the direct OpenAI host passes the "identity" contract
 
+  Scenario: Only the identity probe can name the stage of a refusal without showing any reply
+    Then the direct OpenAI host passes the "diagnostics" contract
+
   Scenario: Keep a wrong runner, claim, mapping or credential out of the model path
     Then the direct OpenAI host passes the "authority" contract
 

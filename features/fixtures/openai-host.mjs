@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from 
 import { join } from 'node:path';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { openaiEnabled, openaiHost } from '../../scripts/openai-host.mjs';
-import { workloadIdentity } from '../../scripts/openai-wif.mjs';
+import { identityRefusalStage, workloadIdentity } from '../../scripts/openai-wif.mjs';
 import { qualifyOpenAI } from '../../scripts/qualify-openai.mjs';
 import {
   approvedSourceFiles,
@@ -187,6 +187,57 @@ async function identity() {
   await assert.rejects(qualifyOpenAI(environment('qualify', 'identity'), ['build-anchor:1'], transport));
   await assert.rejects(qualifyOpenAI(environment('qualify', 'specimens'), ['review-anchor:3'], transport));
   assert.deepEqual(calls, [0, 1]);
+}
+async function diagnostics() {
+  const forged = {
+    stage: accessToken,
+    get message() {
+      assert.fail('must not inspect an untrusted exception');
+    },
+  };
+  assert.equal(identityRefusalStage('identity', forged), undefined);
+  const check = (expected) => (error) => {
+    assert.equal(identityRefusalStage('identity', error), expected);
+    assert.equal(identityRefusalStage('specimens', error), undefined);
+    assert.equal(identityRefusalStage(undefined, error), undefined);
+    return true;
+  };
+  for (const [expected, changes, options, failAt] of [
+    ['job', { GITHUB_RUN_ATTEMPT: '2' }],
+    ['credentials', { OPENAI_API_KEY: accessToken }],
+    ['github-url', { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.org/' + jobToken }],
+    ['github-request', {}, {}, 0],
+    ['github-http', {}, {}, 0],
+    ['github-reply', {}, {}, 0],
+    ['github-claims', {}, { claims: { aud: accessToken } }],
+    ['openai-request', {}, {}, 1],
+    ['openai-http', {}, {}, 1],
+    ['openai-reply', {}, {}, 1],
+    ['token-contract', {}, { exchange: { refresh_token: accessToken } }],
+    ['token-lifetime', {}, { exchange: { expires_at: now + 600 } }],
+    ['token-scope', {}, { exchange: { scope: 'api.model.request api.model.read' } }],
+    ['token-scope', {}, { exchange: { scope: undefined } }],
+  ]) {
+    const env = environment('qualify', 'identity', {}, changes);
+    const { transport } = server(env, options);
+    const calls = [];
+    const endpoint = async (url, init) => {
+      const index = urls.indexOf(url);
+      calls.push(index);
+      if (index !== failAt) return transport(url, init);
+      if (expected.endsWith('-request')) throw forged;
+      if (expected.endsWith('-http')) return Response.json({ error: accessToken }, { status: 403 });
+      return new Response(accessToken, { headers: { 'content-type': 'application/json' } });
+    };
+    await assert.rejects(qualifyOpenAI(env, [], endpoint), check(expected));
+    scrubbed(env);
+    const local = ['job', 'credentials', 'github-url'].includes(expected);
+    assert.deepEqual(calls, local ? [] : expected.startsWith('github-') ? [0] : [0, 1]);
+  }
+  const env = environment('qualify', 'identity');
+  const { transport, calls } = server(env);
+  await assert.rejects(workloadIdentity(env, transport)(AbortSignal.abort(forged)), check('interrupted'));
+  assert.deepEqual(calls, []);
 }
 async function authority() {
   for (const changes of [
@@ -922,6 +973,7 @@ async function refusedStep() {
 
 await {
   identity,
+  diagnostics,
   authority,
   budget,
   panels,
