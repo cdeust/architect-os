@@ -450,7 +450,7 @@ function splitEnvArg(working, index) {
   if (arg.startsWith('-S') && arg.length > 2) {
     return { consumed: 1, expanded: tokenizeEnvSplit(arg.slice(2)) };
   }
-  const bundled = /^-[iv0]+S(.*)$/.exec(arg);
+  const bundled = /^-[iv0]+S(.*)$/s.exec(arg);
   if (bundled) {
     if (bundled[1]) {
       return { consumed: 1, expanded: tokenizeEnvSplit(bundled[1]) };
