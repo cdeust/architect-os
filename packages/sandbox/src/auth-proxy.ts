@@ -539,7 +539,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
  * 44 quand le trousseau ne lui rend pas l'élément : absent, ou caché au processus par une sandbox (journal, §143).
  */
 function commandFailure(error: ExecFileException): string {
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output over 64 KiB';
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output over 1 MiB';
   if (typeof error.code === 'string') return `not started: ${error.code}`;
   if (error.signal) return `ended by signal ${error.signal}`;
   return `exited with code ${error.code}`;
@@ -569,10 +569,12 @@ function credentialCommandEnvironment(): NodeJS.ProcessEnv {
 
 /**
  * La sortie d'une commande d'identifiant de l'hôte, celle du trousseau comme celle de la clé d'API, lancée sans shell :
- * 10 s au plus, 64 Kio au plus, dans l'environnement fermé de `CREDENTIAL_COMMAND_ENVIRONMENT` et à la racine, jamais
+ * 10 s au plus, 1 Mio au plus, dans l'environnement fermé de `CREDENTIAL_COMMAND_ENVIRONMENT` et à la racine, jamais
  * dans ceux du lanceur. Sans `PATH`, le programme est un chemin absolu (`CanonicalProgram`). La sortie reste en mémoire,
  * chez l'appelant ; une erreur ne porte jamais la sortie de la commande, seulement pourquoi elle n'a rien rendu, que
- * `execFile` la rappelle ou la lève.
+ * `execFile` la rappelle ou la lève. L'entrée du trousseau est celle de Claude Code, qui y écrit aussi ce qui n'est pas
+ * l'identifiant : sa taille n'est pas la nôtre, et la borne ne garde que la mémoire de l'hôte, comme celle d'un fichier
+ * privé (`readPrivateText`).
  */
 export function credentialCommandOutput(argv: readonly string[]): Promise<string> {
   return new Promise((done, reject) => {
@@ -580,7 +582,7 @@ export function credentialCommandOutput(argv: readonly string[]): Promise<string
     if (command === undefined) return reject(new Error('credential command empty'));
     const options = {
       timeout: 10_000,
-      maxBuffer: 64 * 1024,
+      maxBuffer: 1024 * 1024,
       env: credentialCommandEnvironment(),
       cwd: CREDENTIAL_COMMAND_DIRECTORY,
     };
