@@ -204,14 +204,19 @@ export function nativeSpecimenBinding(
     archiveSha512: pin?.archiveSha512,
   };
 }
-/** Fixed slots are creation-only under the existing append-only evidence directory. No failed attempt may be skipped. */
+/** Creation-only slots. A fresh Responses dispatch owns a separate sequence starting at one. */
 export const nativeSpecimenFile = (
   specimen: string,
   model: string,
   backend: NativeSpecimenBackend,
   binding: string,
   attempt: number,
-) => `native-${specimen}-${model}-${backend}-${binding}-${attempt}.json`;
+  runId?: number,
+) => {
+  if (backend === 'responses' && runId === undefined) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+  const scope = backend === 'responses' ? binding + '-' + runId : binding;
+  return `native-${specimen}-${model}-${backend}-${scope}-${attempt}.json`;
+};
 
 type ReplayRoute = Omit<PromptRoute, 'role'>;
 type Seen = {
@@ -239,7 +244,14 @@ function verifiedNativeSlots(
   const { runs, sessions } = seen ?? { runs: new Set<string>(), sessions: new Set<string | undefined>() };
   const hashes: string[] = [];
   for (let attempt = 1; attempt <= count; attempt++) {
-    const file = nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, attempt);
+    const file = nativeSpecimenFile(
+      specimen.id,
+      route.model,
+      backend,
+      bound.binding_sha256,
+      attempt,
+      recording?.run_id ?? seen?.qualification?.runId,
+    );
     const raw = sources.readEvidence(file);
     if (raw === undefined || evidenceRefusal(raw) !== undefined) throw refused();
     let e: NativeSpecimenEvidence, structuredOutput: unknown;
@@ -376,9 +388,15 @@ export function nextNativeSpecimenAttempt(
   let count = 0,
     gap = false;
   for (let i = 1; i <= specimen.threshold.replays; i++) {
-    const present =
-      sources.readEvidence(nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, i)) !==
-      undefined;
+    const file = nativeSpecimenFile(
+      specimen.id,
+      route.model,
+      backend,
+      bound.binding_sha256,
+      i,
+      recording?.run_id,
+    );
+    const present = sources.readEvidence(file) !== undefined;
     if (!present) gap = true;
     else if (gap) throw Error('NATIVE_SPECIMEN_SLOT_GAP');
     else count++;
@@ -398,7 +416,14 @@ export function nextNativeSpecimenAttempt(
     attempt: count + 1,
     runs,
     bound,
-    filename: nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, count + 1),
+    filename: nativeSpecimenFile(
+      specimen.id,
+      route.model,
+      backend,
+      bound.binding_sha256,
+      count + 1,
+      recording?.run_id,
+    ),
   };
 }
 

@@ -30,11 +30,9 @@ const manifestSchema = () =>
     cohort: cohortSchema(),
     slots: z.record(z.enum(qualificationSlots), z.string().regex(/^[a-f0-9]{64}$/)),
   });
-const pinSchema = () =>
-  z.strictObject({ id: z.int().positive(), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/) });
 type Manifest = z.infer<ReturnType<typeof manifestSchema>>;
-export const manifestName = (client: string) => 'native-openai-' + client + '.json';
-export const sourceName = (client: string) => 'native-openai-' + client + '.source.json';
+export const manifestName = (client: string, run: number) => 'native-openai-' + client + '-' + run + '.json';
+export const sourceName = (client: string) => 'native-openai-' + client + '.source.jsonl';
 export function qualificationManifest(cohort: Cohort, slots: Record<string, string>) {
   return JSON.stringify(manifestSchema().parse({ version: 1, cohort, slots })) + '\n';
 }
@@ -46,6 +44,28 @@ const repository = 'cdeust/architect-os';
 function refuse(): never {
   throw Error('ADMIT_SPECIMENS_NOT_HELD');
 }
+
+// Owner imports append one complete line per dispatch. Only the last line selects a run.
+// Never scan backwards for a still-live archive or accept a repeated selection.
+function selectedSource(source: string) {
+  const schema = z.strictObject({
+    run_id: z.int().positive(),
+    id: z.int().positive(),
+    digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  });
+  const lines = source.split('\n');
+  if (lines.pop() !== '') refuse();
+  const seen = new Set<number>();
+  let selected: z.infer<typeof schema> | undefined;
+  for (const line of lines) {
+    const pin = schema.parse(JSON.parse(line));
+    if (JSON.stringify(pin) !== line || seen.has(pin.run_id)) refuse();
+    seen.add(pin.run_id);
+    selected = pin;
+  }
+  return selected ?? refuse();
+}
+
 async function metadata(path: string, transport: typeof fetch, signal: AbortSignal) {
   const response = await transport('https://api.github.com/repos/' + repository + '/actions/' + path, {
     headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
@@ -83,12 +103,12 @@ export class VerifiedQualification {
 
   static async fromGitHub(sources: Sources, client: string, transport: typeof fetch = fetch) {
     try {
-      const text = sources.readEvidence(manifestName(client)) ?? refuse();
       const source = sources.readEvidence(sourceName(client)) ?? refuse();
+      const pin = selectedSource(source);
+      const text = sources.readEvidence(manifestName(client, pin.run_id)) ?? refuse();
       const manifest = manifestSchema().parse(JSON.parse(text));
       const { cohort, slots } = manifest;
-      if (qualificationManifest(cohort, slots) !== text) refuse();
-      const pin = pinSchema().parse(JSON.parse(source));
+      if (cohort.run_id !== pin.run_id || qualificationManifest(cohort, slots) !== text) refuse();
       // The launcher's existing operation limit (scripts/hosted-grounding.mjs) covers both reads.
       const signal = AbortSignal.timeout(60_000);
       const run = await metadata('runs/' + cohort.run_id, transport, signal);
@@ -130,9 +150,13 @@ export class VerifiedQualification {
     }
   }
 
+  get runId() {
+    return this.manifest.cohort.run_id;
+  }
+
   holds(sources: Sources, client: string, cohort: Cohort, slot: string, raw: string): boolean {
     return (
-      this.text === sources.readEvidence(manifestName(client)) &&
+      this.text === sources.readEvidence(manifestName(client, this.runId)) &&
       this.source === sources.readEvidence(sourceName(client)) &&
       sameCohort(this.manifest.cohort, cohort) &&
       this.manifest.slots[slot as keyof Manifest['slots']] === sha256(raw)

@@ -6,6 +6,9 @@ Feature: Public GitHub evidence for the OpenAI qualification
   Scenario: A malformed pin or a noncanonical manifest cannot name an accepted source
     Then the qualification refuses malformed source and manifest bytes before contacting GitHub
 
+  Scenario: Only the last complete owner import can select the active dispatch
+    Then qualification refuses a broken or repeated selection without trying an older archive
+
   Scenario: Only the successful owner dispatch on main counts
     Then the qualification rejects a partial run, a retry or a substituted GitHub artifact
 

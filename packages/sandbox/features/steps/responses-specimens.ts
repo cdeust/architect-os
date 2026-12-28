@@ -135,6 +135,7 @@ Then('each direct Responses client asset changes the admitted replay binding', (
 // Exercise the actual replay and evidence readers. Nothing is written to a real proof slot.
 function replayFixture() {
   const records = new Map<string, string>();
+  const imported = new Map<string, string>();
   const captured = new Map<string, string>();
   const reservations = new Set<string>();
   const verdict = {
@@ -188,7 +189,7 @@ function replayFixture() {
       dependencies: () => ({
         ...specimenDependencies(proc),
         ...sources,
-        readEvidence: (file) => records.get(file),
+        readEvidence: (file) => records.get(file) ?? imported.get(file),
         writeEvidence: (file, text) => {
           assert.ok(!records.has(file));
           records.set(file, text);
@@ -309,6 +310,7 @@ function replayFixture() {
   return {
     run,
     records,
+    imported,
     state,
     dispose() {
       stream.destroy();
@@ -335,6 +337,75 @@ function checkProof(
   );
 }
 
+Then('a new Responses dispatch records six fresh slots beside the previous six', async function () {
+  const fixture = replayFixture();
+  this.cleanups.push(() => fixture.dispose());
+  const record = async () => {
+    for (const id of ['build-anchor', 'review-anchor'] as const) {
+      for (let attempt = 1; attempt <= anchor(id).specimen.threshold.replays; attempt++) {
+        const result = await fixture.run(id, 'responses', attempt);
+        assert.equal(result.code, 0, result.errors);
+      }
+    }
+  };
+  await record();
+  const first = new Map(fixture.records);
+  const old = qualificationFixture(first);
+  const previous = await old.verify();
+  const before = checkProof(previous);
+  const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
+  old.artifact.expired = true;
+  await assert.rejects(old.verify(), refused);
+  await assert.rejects(
+    old.verify(async (url, init) =>
+      String(url).endsWith('/artifacts/384') ? new Response(null, { status: 404 }) : old.transport(url, init),
+    ),
+    refused,
+  );
+  fixture.state.cohort.run_id++;
+  await record();
+  assert.equal(fixture.state.calls, 12);
+  assert.equal(fixture.records.size, 12);
+  for (const [file, raw] of first) assert.equal(fixture.records.get(file), raw);
+  const records = new Map([...fixture.records].filter(([name]) => !first.has(name)));
+  const fresh = qualificationFixture(records, undefined, fixture.state.cohort, 385);
+  assert.notEqual(fresh.manifest, old.manifest);
+  assert.equal(fresh.source, old.source);
+  for (const [file, raw] of old.files) {
+    if (file === old.source) fresh.files.set(file, raw + fresh.files.get(file)!);
+    else {
+      assert.equal(fresh.files.has(file), false);
+      fresh.files.set(file, raw);
+    }
+  }
+  const renewed = await fresh.verify();
+  assert.deepEqual(fresh.calls, [
+    'https://api.github.com/repos/cdeust/architect-os/actions/runs/193',
+    'https://api.github.com/repos/cdeust/architect-os/actions/artifacts/385',
+  ]);
+  const after = checkProof(renewed);
+  for (const [i, proof] of after.entries()) {
+    assert.equal(proof.native_client_sha256, before[i]!.native_client_sha256);
+    assert.notEqual(proof.oracle_sha256, before[i]!.oracle_sha256);
+  }
+  // An old snapshot must fail on the new selection, even with its own six files still intact.
+  assert.throws(() => checkProof({ ...previous, files: renewed.files }), refused);
+  for (const [file, raw] of records) {
+    renewed.files.delete(file);
+    assert.throws(() => checkProof(renewed), refused);
+    const stale = first.get(file.replace('-193-', '-192-'));
+    assert.ok(stale);
+    renewed.files.set(file, stale);
+    assert.throws(() => checkProof(renewed), refused);
+    renewed.files.set(file, raw);
+  }
+  this.state['responses-proofs'] = renewed;
+  this.state['responses-records'] = records;
+  fresh.artifact.expired = true;
+  await assert.rejects(fresh.verify(), refused);
+  fresh.artifact.expired = false;
+});
+
 Then('the direct Responses replay verifies the immutable slots of both roles', async function () {
   const fixture = replayFixture();
   this.cleanups.push(() => fixture.dispose());
@@ -343,7 +414,8 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
     for (let i = 1; i <= specimen.threshold.replays; i++) {
       const result = await fixture.run(id);
       assert.equal(result.code, 0, result.errors);
-      const file = 'native-' + id + '-' + model + '-responses-' + bound.binding_sha256 + '-' + i + '.json';
+      const file =
+        'native-' + id + '-' + model + '-responses-' + bound.binding_sha256 + '-192-' + i + '.json';
       const evidence = parseNativeSpecimenEvidence(JSON.parse(fixture.records.get(file)!));
       assert.deepEqual(evidence.backend === 'responses' && evidence.cohort, cohort);
       assert.equal(evidence.billing, 'api-grant');
@@ -443,6 +515,9 @@ Then('the direct Responses replay refuses a missing or changed qualification fil
   const { specimen, inputs, sources, route } = anchor('build-anchor');
   const local = { ...sources, readEvidence: (file: string) => good.files.get(file) };
   assert.throws(() => verifyNativeSpecimen(specimen, inputs, local, route, 'responses'), refused);
+  // Without a verified selection there is no Responses filename to look up, even on a miss.
+  const guarded = { ...sources, readEvidence: () => assert.fail('read before selecting a dispatch') };
+  assert.throws(() => verifyNativeSpecimen(specimen, inputs, guarded, route, 'responses'), refused);
   for (const name of good.files.keys()) {
     const changed = fixture();
     changed.files.delete(name);
@@ -476,9 +551,20 @@ Then(
     state.account = true;
     assert.equal((await run(id, 'responses', 1)).code, 0);
     state.cohort.run_id++;
-    assert.equal((await run(id)).code, 2);
+    assert.match((await run(id, 'responses', 2)).errors, /NATIVE_SPECIMEN_ATTEMPT_MISMATCH/);
     assert.equal(state.calls, 1);
+    const [file, raw] = [...fixture.records][0]!;
+    const foreign = file.replace('-192-', '-193-');
+    assert.notEqual(foreign, file);
+    fixture.imported.set(foreign, raw);
+    const mixed = await run(id, 'responses', 2);
+    assert.equal(mixed.code, 2);
+    assert.equal(state.calls, 1);
+    state.cohort.launcher_sha = 'b'.repeat(40);
     state.cohort.run_id--;
+    assert.equal((await run(id, 'responses', 2)).code, 2);
+    assert.equal(state.calls, 1);
+    state.cohort.launcher_sha = cohort.launcher_sha;
     state.ignoreRun = true;
     assert.match((await run(id)).errors, /NATIVE_SPECIMEN_DUPLICATE_RUN/);
     assert.equal(state.calls, 1);

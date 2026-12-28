@@ -11,6 +11,9 @@ Feature: The direct Responses route proves Build and Review independently
     Given the direct Responses replay verifies the immutable slots of both roles
     Then the direct Responses replay refuses a missing or changed qualification file
 
+  Scenario: A fresh dispatch renews all six slots without replacing evidence for the same client
+    Then a new Responses dispatch records six fresh slots beside the previous six
+
   Scenario: A failure cannot start another charge
     Then the direct Responses replay refuses each unserved or failed slot before another invocation
 

@@ -24,10 +24,12 @@ Then('the qualification binds each exact record and the pinned GitHub source', a
   const { files, manifest, source } = f;
   const slots = Object.fromEntries([...records].map(([key, raw]) => [key, sha256(raw)]));
   const text = JSON.stringify({ version: 1, cohort, slots }) + '\n';
-  assert.equal(manifest, 'native-openai-' + client + '.json');
-  assert.equal(source, 'native-openai-' + client + '.source.json');
+  assert.equal(manifest, 'native-openai-' + client + '-192.json');
+  assert.equal(source, 'native-openai-' + client + '.source.jsonl');
+  assert.equal(qualification.runId, 192);
   assert.equal(files.get(manifest), text);
-  const pin = { id: 384, digest: 'sha256:' + 'b'.repeat(64) };
+  const pin = { run_id: 192, id: 384, digest: 'sha256:' + 'b'.repeat(64) };
+  assert.equal(files.get(source), JSON.stringify(pin) + '\n');
   assert.equal(qualification.digest, sha256(JSON.stringify([sha256(text), pin])));
   const sources = { readEvidence: (file: string) => files.get(file) };
   for (const [slot, raw] of records) {
@@ -67,7 +69,7 @@ Then('the qualification refuses malformed source and manifest bytes before conta
     assert.throws(() =>
       qualificationManifest(cohort, { ...slots, 'build-anchor:1': append(slots['build-anchor:1']!) }),
     );
-    f.files.set(source, JSON.stringify({ id: 384, digest: append(f.artifact.digest) }));
+    f.files.set(source, JSON.stringify({ run_id: 192, id: 384, digest: append(f.artifact.digest) }) + '\n');
     await assert.rejects(f.verify(), refused);
   }
   f.files.set(source, fixture().files.get(source)!);
@@ -79,13 +81,51 @@ Then('the qualification refuses malformed source and manifest bytes before conta
   assert.deepEqual(f.calls, []);
 });
 
+Then('qualification refuses a broken or repeated selection without trying an older archive', async () => {
+  const f = fixture();
+  const { files, manifest, source, calls } = f;
+  const line = files.get(source)!;
+  const next = line.replace('"run_id":192', '"run_id":193');
+  for (const bad of [
+    '',
+    '\n',
+    line.trimEnd(),
+    line + '\n',
+    line + ' ',
+    line + next.trimEnd(),
+    'bad\n' + line,
+    ' ' + line,
+    line.replace('192', '192.0'),
+    line.replace('192', '0'),
+    line.replace('192', '-1'),
+    line.replace('192', '1.5'),
+    line.replace('192', '9007199254740992'),
+    line.replace('384', '0'),
+    line.replace('384', '1.5'),
+    line.replace('384', '9007199254740992'),
+    line.replace('{', '{"run_id":191,'),
+    line.replace('{', '{"extra":1,'),
+    line + line.replace('384', '385'),
+    line + next + line,
+    // The second manifest is missing. Never fall back to the valid first one.
+    line + next,
+  ]) {
+    files.set(source, bad);
+    await assert.rejects(f.verify(), refused);
+  }
+  // The chosen name must also agree with the cohort in its contents.
+  files.set(manifest.replace('-192.json', '-193.json'), files.get(manifest)!);
+  await assert.rejects(f.verify(), refused);
+  assert.deepEqual(calls, []);
+});
+
 Then('the qualification rejects a partial run, a retry or a substituted GitHub artifact', async () => {
   const { manifest, source, slots } = fixture();
   for (const [file, text] of [
     [manifest, qualificationManifest(cohort, { ...slots, 'build-anchor:1': 'c'.repeat(64) })],
     [manifest, qualificationManifest({ ...cohort, launcher_sha: '0'.repeat(40) }, slots)],
-    [source, JSON.stringify({ id: 384, digest: 'sha256:' + '0'.repeat(64) })],
-    [source, JSON.stringify({ id: 384, digest: 'invalid' })],
+    [source, JSON.stringify({ run_id: 192, id: 384, digest: 'sha256:' + '0'.repeat(64) }) + '\n'],
+    [source, JSON.stringify({ run_id: 192, id: 384, digest: 'invalid' }) + '\n'],
   ] as const) {
     const changed = fixture();
     changed.files.set(file, text);

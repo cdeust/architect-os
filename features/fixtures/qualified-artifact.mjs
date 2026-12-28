@@ -10,6 +10,7 @@ const root = process.argv[2];
 const records = JSON.parse(readFileSync(join(root, 'records.json'), 'utf8'));
 const cohort = JSON.parse(records[0][1]).cohort;
 const failed = process.argv[3] === 'failed';
+const wrongRun = process.argv[3] === 'wrong-run';
 const env = {
   GITHUB_JOB: 'qualify',
   GITHUB_RUN_ID: String(cohort.run_id),
@@ -40,7 +41,7 @@ mock.module('../../packages/sandbox/dist/src/native-specimens.js', {
       assert.deepEqual(proc.argv.slice(3), [evidence.specimen, evidence.model, 'responses']);
       assert.deepEqual(identity, evidence.cohort);
       assert.equal(expected, evidence.attempt);
-      emit(name, raw);
+      emit(wrongRun ? name.replace('-' + cohort.run_id + '-', '-' + (cohort.run_id + 1) + '-') : name, raw);
       return failed && served === 6 ? 1 : 0;
     },
   },
@@ -51,20 +52,30 @@ assert.equal(await run(), 0);
 assert.deepEqual(capacity, [6]);
 await assert.rejects(run('build-anchor:2'));
 await assert.rejects(run('unknown'));
-for (const [index, [name, raw]] of records.entries()) {
-  const { specimen, attempt } = JSON.parse(raw);
-  const slot = specimen + ':' + attempt;
+if (wrongRun) {
+  await assert.rejects(run('build-anchor:1'));
+  assert.equal(served, 1);
+  assert.deepEqual(readdirSync(dir), []);
   assert.equal(existsSync(env.GITHUB_OUTPUT), false);
-  assert.equal(await run(slot), failed && index === 5 ? 1 : 0);
-  await assert.rejects(run(slot));
-  assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
-}
-assert.equal(served, 6);
-assert.equal(readdirSync(dir).length, failed ? 6 : 7);
-if (failed) assert.equal(existsSync(env.GITHUB_OUTPUT), false);
-else {
-  const manifest = readFileSync(join(root, 'expected.json'), 'utf8');
-  const client = JSON.parse(records[0][1]).client.sha256;
-  assert.equal(readFileSync(join(dir, 'native-openai-' + client + '.json'), 'utf8'), manifest);
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'manifest=' + hash('sha256', manifest) + '\n');
+} else {
+  for (const [index, [name, raw]] of records.entries()) {
+    const { specimen, attempt } = JSON.parse(raw);
+    const slot = specimen + ':' + attempt;
+    assert.equal(existsSync(env.GITHUB_OUTPUT), false);
+    assert.equal(await run(slot), failed && index === 5 ? 1 : 0);
+    await assert.rejects(run(slot));
+    assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
+  }
+  assert.equal(served, 6);
+  assert.equal(readdirSync(dir).length, failed ? 6 : 7);
+  if (failed) assert.equal(existsSync(env.GITHUB_OUTPUT), false);
+  else {
+    const manifest = readFileSync(join(root, 'expected.json'), 'utf8');
+    const client = JSON.parse(records[0][1]).client.sha256;
+    assert.equal(
+      readFileSync(join(dir, 'native-openai-' + client + '-' + cohort.run_id + '.json'), 'utf8'),
+      manifest,
+    );
+    assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'manifest=' + hash('sha256', manifest) + '\n');
+  }
 }

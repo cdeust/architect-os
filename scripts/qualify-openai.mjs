@@ -106,7 +106,7 @@ export async function qualifyOpenAI(env, args, transport = fetch) {
       if (
         name !== basename(name) ||
         !name.startsWith('native-' + id + '-' + model + '-responses-') ||
-        !name.endsWith('-' + attempt + '.json')
+        !name.endsWith('-' + cohort.run_id + '-' + attempt + '.json')
       )
         throw Error();
       write(join(output, name), raw);
@@ -121,7 +121,7 @@ export async function qualifyOpenAI(env, args, transport = fetch) {
   write(join(dir, 'passed-' + (index + 1)), JSON.stringify({ cohort, slot, sha256: hashes[slot] }));
   if (index + 1 === slots.length) {
     const manifest = qualificationManifest(cohort, hashes);
-    write(join(output, manifestName(directClient().sha256)), manifest);
+    write(join(output, manifestName(directClient().sha256, cohort.run_id)), manifest);
     appendFileSync(env.GITHUB_OUTPUT, 'manifest=' + hash('sha256', manifest) + '\n');
   }
   return 0;

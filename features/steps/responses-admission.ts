@@ -24,12 +24,14 @@ import { ROOT } from './helpers.js';
 Then('only six successful slots publish a qualification manifest', function (this: ArchitectWorld) {
   const records = this.state['responses-records'] as Map<string, string>;
   const { files } = this.state['responses-proofs'] as QualifiedEvidence;
-  const manifest = [...files].find(([name]) => /^native-openai-[a-f0-9]{64}\.json$/.test(name))!;
-  for (const trial of ['passed', 'failed']) {
+  const { client, cohort } = JSON.parse([...records.values()][0]!);
+  const manifest = files.get('native-openai-' + client.sha256 + '-' + cohort.run_id + '.json');
+  assert.ok(manifest);
+  for (const trial of ['passed', 'failed', 'wrong-run']) {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-responses-driver-')));
     this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
     writeFileSync(join(root, 'records.json'), JSON.stringify([...records]));
-    writeFileSync(join(root, 'expected.json'), manifest[1]);
+    writeFileSync(join(root, 'expected.json'), manifest);
     const proc = spawnSync(
       process.execPath,
       [
@@ -126,7 +128,9 @@ Then(
     assert.throws(() => qualified.specimen(specimen.id, native), { message: 'ADMIT_RECEIPT_EXISTS' });
     await assert.rejects(responsesLauncher(sandbox, async () => Response.json({})).preflight(step), unheld);
     // The public manifest and artifact still match each other. Only one committed slot has changed.
-    const record = [...proofs.files.keys()].find((name) => name.startsWith('native-review-anchor-'))!;
+    const active = this.state['responses-records'] as Map<string, string>;
+    const record = [...active.keys()].find((name) => name.startsWith('native-review-anchor-'))!;
+    assert.equal(JSON.parse(proofs.files.get(record)!).cohort.run_id, proofs.qualification.runId);
     const path = join(sandbox, 'specimens', 'evidence', record);
     writeFileSync(path, '\n', { flag: 'a' });
     commitAllInFixture(checkout, 'Alter one committed review receipt without changing its manifest');
