@@ -1,5 +1,6 @@
 import { FileLog } from '../../src/infrastructure/file-log.js';
 import { gateRuntime } from './gate-runtime.js';
+import { requiredStepChecks } from '@architect-os/sandbox/launcher-delivery-target';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
 import {
@@ -200,6 +201,7 @@ export function rebindReceiptTarget(
   command.admittedTargetSha = targetSha;
   command.record = {
     ...stepRecord(),
+    checks: requiredNames().map((name) => ({ name, passed: true, stopped: false, durationSeconds: 1 })),
     tree: { commit: parentHash, tree: parentTree, clean: true },
     admission_sha256: digest,
   };
@@ -214,6 +216,13 @@ export function rebindReceiptTarget(
   };
   planGreenRun(command);
   assert.ok(committed.requires.ci.workflow);
+}
+
+/** The names of the checks the committed target asks of a Step, which the record of the scenario holds, each passed. */
+function requiredNames(): string[] {
+  const required = requiredStepChecks(JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')));
+  assert.ok(required !== 'none', 'the committed target asks no check');
+  return required.map((check) => (typeof check === 'string' ? check : check.name));
 }
 
 /** Commits `content` as the target description of the launcher of the command. */
@@ -774,12 +783,13 @@ When(
 /** What the body of the pull request of the commit `h1` names besides its record: what the scenario's target requires. */
 const delivered = (command: Command): Delivered => {
   const target = targetOf(command);
+  const requires = target['requires'] as Delivered['requires'];
   const applied = appliedTargetShaOf(command);
   return {
     repository: REPO,
     hash: command.git.hashOf('h1'),
     name: 'step',
-    requires: target['requires'] as Delivered['requires'],
+    requires: { ...requires, step: { ...requires.step, checks: requiredNames() } },
     appendOnly: (target['appendOnly'] as readonly string[] | undefined) ?? [],
     targetDigests: {
       admittedSha256: command.admittedTargetSha,
@@ -987,7 +997,10 @@ When('I start cli.ts of the delivery command with no argument', function () {
     REPOSITORY,
     env,
   );
-  assert.equal(readFileSync(stderr, 'utf8'), 'architect-os deliver: usage: deliver <name> [--until ci]\n');
+  assert.equal(
+    readFileSync(stderr, 'utf8'),
+    'architect-os deliver: usage: deliver <name> [--until ci | --draft]\n',
+  );
 });
 
 Then(
@@ -1230,3 +1243,55 @@ Then(
     for (const names of received) assert.equal(names, [...set].sort().join(' '));
   },
 );
+
+Given('the scripted forge of the delivery command expects a local draft', function () {
+  const { gh, git } = commandOf(this);
+  const hash = git.hashOf('h1');
+  const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
+    requires: { ci: { workflow: string } };
+  };
+  gh.answers('runs', hash, {
+    stdout: JSON.stringify({
+      workflow_runs: [
+        {
+          id: 42,
+          name: target.requires.ci.workflow,
+          head_sha: hash,
+          event: 'push',
+          head_branch: `sentinel/gate-1a-${hash}-step`,
+          status: 'completed',
+        },
+      ],
+    }),
+  });
+  const draft = pullText(1, 'deliver/step', hash, true);
+  gh.answers('open', '', {
+    stdout: JSON.stringify(draft),
+    then: { [keyOf('pulls', 'deliver/step')]: { stdout: JSON.stringify([draft]) } },
+  });
+});
+
+Then('the delivery command has delivered a local draft after its Gate and CI', function () {
+  const c = commandOf(this);
+  const entry = JSON.parse(c.stdout) as {
+    outcome: string;
+    gate: string;
+    ci: { run: number };
+    trial: string;
+    pullRequest: { number: number };
+  };
+  assert.equal(entry.outcome, 'delivered');
+  assert.equal(entry.gate, 'ran');
+  assert.equal(entry.ci.run, 42);
+  assert.equal(entry.trial, `sentinel/gate-1a-${c.git.hashOf('h1')}-step`);
+  assert.equal(entry.pullRequest.number, 1);
+  const args = c.gh.createdArguments();
+  assert.deepEqual(
+    args.filter((arg) => arg.startsWith('draft=')),
+    ['draft=true'],
+  );
+  assert.equal(args[args.indexOf('draft=true') - 1], '-F');
+  const body = args.find((arg) => arg.startsWith('body=')) ?? '';
+  assert.ok(body.includes('requested a draft on the workstation'));
+  assert.ok(!body.includes('hosted Build and Step review'));
+});

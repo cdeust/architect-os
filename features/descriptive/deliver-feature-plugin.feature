@@ -1,5 +1,5 @@
 Feature: Human-piloted deliver-feature plugin skill and unified architect-os-deliver tool
-  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit auto, admit, admit next,
+  Internal host primitives (plan:spec, plan:grounded, plan prepare/materialize, admit proof, admit auto, admit, admit next,
   step, step:next, deliver, specimens.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
   behind the plugins/architect-os/ deliver-feature skill and architect-os-deliver executable.
 
@@ -16,17 +16,82 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the plugin skill has valid frontmatter named "capture-intent" with manual invocation
     And the plugin skill helps capture an intent without deciding it
 
-  Scenario Outline: only an interactive plan start hands the real terminal to Define
+  Scenario Outline: only a planning start with a real terminal hands it to Define
     Given a stubbed Architect OS deliver workspace
     Then planning "<mode>" with "<input>" input and "<output>" error stream uses "<stdio>" stdio
 
     Examples:
-      | mode   | input    | output   | stdio    |
-      | start  | terminal | terminal | inherit  |
-      | resume | terminal | terminal | captured |
-      | start  | pipe     | terminal | captured |
-      | start  | terminal | pipe     | captured |
-      | start  | pipe     | pipe     | captured |
+      | mode     | input    | output   | stdio    |
+      | start    | terminal | terminal | inherit  |
+      | resume   | terminal | terminal | captured |
+      | start    | pipe     | terminal | captured |
+      | start    | terminal | pipe     | captured |
+      | start    | pipe     | pipe     | captured |
+      | grounded | terminal | terminal | inherit  |
+      | grounded | pipe     | terminal | captured |
+      | grounded | terminal | pipe     | captured |
+
+  Scenario: the installed command advertises the grounded route
+    Then the delivery adapter includes plan-grounded in its usage
+
+  Scenario: a private OpenAI request selects the reviewed Spec and delegates every planning and execution role
+    Given a stubbed Architect OS deliver workspace
+    When the operator requests the OpenAI subscription with a private preset
+    Then the deliver tool exits with code 0
+    And the launcher receives the exact OpenAI account, preset, intent and current producer pin
+    And the generated policy JSON uses build model "gpt-6.2-astra" and review model "gpt-6.2-sol"
+
+  Scenario Outline: a provider or grounding choice cannot be ignored or replaced
+    Given a stubbed Architect OS deliver workspace
+    When the delivery adapter takes "<command>" with options "<options>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And the delivery adapter called no launcher
+    And no planning inputs were published by the delivery adapter
+
+    Examples:
+      | command       | options                                                                               | reason                                        |
+      | request       | --provider openai --feature Widget                                                    | OPENAI_INTENT_REQUIRED                        |
+      | request       | --provider openai --intent /private/intent                                            | OPENAI_SUBSCRIPTION_REQUIRED                  |
+      | request       | --provider openai --intent /private/intent --account operator                         | OPENAI_SUBSCRIPTION_REQUIRED                  |
+      | request       | --provider openai --intent /private/intent --account openai-subscription              | OpenAI model preset path must be absolute.    |
+      | request       | --provider openai --intent /intent --account openai-subscription --model-preset local | OpenAI model preset path must be absolute.    |
+      | request       | --provider google --feature Widget                                                    | FEATURE_PROVIDER_UNAVAILABLE                  |
+      | request       | --provider openai --provider anthropic --feature Widget                               | duplicate option: --provider                  |
+      | request       | --provider anthropic --provider anthropic --feature Widget                            | duplicate option: --provider                  |
+      | request       | --prd-context bug --prd-context feature --feature Widget                              | duplicate option: --prd-context               |
+      | request       | --draft --feature Widget                                                              | unexpected option for request: --draft        |
+      | plan-start    | --codebase /codebase                                                                  | unexpected option for plan-start: --codebase  |
+      | plan-resume   | --provider openai                                                                     | unexpected option for plan-resume: --provider |
+      | plan-grounded | --codebase /codebase --policy /policy --answer /answer                                | unexpected option for plan-grounded: --answer |
+      | plan-grounded | --codebase relative                                                                   | Codebase binary path must be absolute.        |
+      | plan-grounded | --codebase /one --codebase /two                                                       | duplicate option: --codebase                  |
+      | plan-grounded | --codebase /codebase                                                                  | Policy file path must be absolute.            |
+      | plan-grounded | --codebase /codebase --policy                                                         | missing value for --policy                    |
+      | plan-grounded | --codebase /codebase --policy relative                                                | Policy file path must be absolute.            |
+      | plan-grounded | --codebase /codebase --policy /one --policy /two                                      | duplicate option: --policy                    |
+      | plan-grounded | --codebase /codebase --policy /one /two                                               | unexpected positional argument: /two          |
+
+  Scenario Outline: draft publication must be explicit and unambiguous
+    Given a stubbed Architect OS deliver workspace
+    When the delivery adapter takes "deliver" with options "<options>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And the delivery adapter called no launcher
+
+    Examples:
+      | options            | reason                                    |
+      | --draft true       | unexpected positional argument: true      |
+      | --draft false      | unexpected positional argument: false     |
+      | --draft --draft    | duplicate option: --draft                 |
+      | --draft --until ci | --draft cannot be combined with --until.  |
+      | --until ci --draft | --draft cannot be combined with --until.  |
+      | --draFt true       | unexpected option for deliver: --draFt    |
+      | --provider openai  | unexpected option for deliver: --provider |
+
+  Scenario: delivering a draft passes an explicit --draft to the trusted launcher
+    Given a stubbed Architect OS deliver workspace
+    When the delivery adapter takes "deliver" with options "--draft"
+    Then the deliver tool exits with code 0
+    And the host receives a single draft delivery for the selected step
 
   Scenario: architect-os-deliver request hands an intent file to the host instead of a description
     Given a stubbed Architect OS deliver workspace
@@ -71,7 +136,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 0
     And the launcher receives the exact feature, policy settings, and preset path
 
-  Scenario: a selected Spec revision resolves to the reviewed SHA-256 through the same feature request
+  Scenario: an explicitly selected legacy Spec revision still resolves to its original digest
     Given a stubbed Architect OS deliver workspace
     When the operator passes "request" the Spec pins "--spec-revision 2ef5006e3575d58d1e522b448583ac000561327d"
     Then the deliver tool exits with code 0
@@ -116,7 +181,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
 
   Scenario: architect-os-deliver request supports --model-preset override and refuses invalid presets
     Given a stubbed Architect OS deliver workspace
-    When architect-os-deliver runs "request" with a non-Anthropic model preset
+    When architect-os-deliver runs "request" with an incomplete model preset
     Then the deliver tool exits with code 2 and stderr containing "MODEL_PRESET_INVALID"
 
   Scenario: architect-os-deliver plan subcommands delegate cleanly to host primitives

@@ -24,6 +24,10 @@
             {
               "command": "plan-resume",
               "to": "takes your answers back"
+            },
+            {
+              "command": "plan-grounded",
+              "to": "links Codebase to Define and Plan"
             }
           ]
         },
@@ -36,7 +40,7 @@
             },
             {
               "name": "Host",
-              "lines": ["writes files,", "calls Claude"]
+              "lines": ["calls OpenAI", "or Claude"]
             }
           ],
           "go": "pages",
@@ -182,7 +186,7 @@
           "rows": [
             {
               "command": "deliver",
-              "to": "opens the pull request, never merges it"
+              "to": "opens a PR, in draft with --draft"
             }
           ]
         },

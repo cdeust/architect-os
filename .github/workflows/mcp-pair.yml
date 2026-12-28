@@ -1,0 +1,105 @@
+# Exercise the two release pins together on a public example. No model or delivery permissions.
+name: MCP pair
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mcp-pair.yml
+      - .github/workflows/loop-stage.yml
+      - scripts/check-mcp-pair.mjs
+      - scripts/hosted-grounding.mjs
+      - tools/define/src/application/drive-spec.ts
+      - packages/contracts/src/intent.ts
+      - packages/contracts/src/spec-pipeline.ts
+      - packages/sandbox/src/step-admission.ts
+      - tools/plan/models-openai.json
+      - tools/plan/src/main.ts
+      - scripts/provision-spec.mjs
+      - tools/runtime/codebase-pins
+      - tools/runtime/check-openai-sandbox.sh
+      - tools/runtime/install-host-packages.sh
+      - tools/runtime/provision-codebase.sh
+      - tools/define/producer.json
+      - tools/define/src/infrastructure/prd-gen.ts
+      - tools/plan/src/infrastructure/sandbox-code-graph.ts
+
+# Only the proposed merge at the current PR head needs this check. Keep its group separate from Gate.
+concurrency:
+  group: mcp-pair-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pair:
+    name: Codebase to Spec (no inference)
+    # Native sandbox-exec on GitHub's arm64 image. Use the same time budget as preview-bundle.yml.
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job and its digest-pinned Node without changing the host
+        run: |
+          sh tools/runtime/provision-hosted.sh
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bundle=$(sh scripts/build-preview-bundle darwin-arm64 "$RUNNER_TEMP")
+          (cd "$RUNNER_TEMP" && /usr/bin/shasum -a 256 -c "$bundle.sha256")
+          test ! -e .aos-bundle
+          test ! -L .aos-bundle
+          /usr/bin/tar -xzf "$bundle" --strip-components 1 "architect-os-preview-$GITHUB_SHA-darwin-arm64/.aos-bundle"
+
+      - name: Verify the Codebase archive, release attestation and binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./aos -- sh tools/runtime/provision-codebase.sh "$RUNNER_TEMP/codebase"
+
+      - name: Install the locked dependencies and verify the Spec bundle
+        run: |
+          ./aos -- npm ci --ignore-scripts --no-audit --no-fund
+          ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan
+          ./aos -- node --import tsx scripts/provision-spec.mjs
+
+      - name: Check that Spec acknowledges the exact Codebase observations
+        run: |
+          /usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" GITHUB_SHA="$GITHUB_SHA" \
+            ARCHITECT_OS_RUNTIME_ROOT="$ARCHITECT_OS_RUNTIME_ROOT" \
+            ./aos -- node --import tsx scripts/check-mcp-pair.mjs \
+            "$RUNNER_TEMP/codebase/ai-architect-mcp-codebase" "$GITHUB_WORKSPACE/.spec-producer" "$RUNNER_TEMP"
+
+  # Exercise the actual Linux release and sandbox used for OpenAI on the same proposed merge.
+  # The macOS job above retains its independent native transport and release verification.
+  pair-linux:
+    name: Codebase to Spec on Ubuntu (no inference)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan
+      - name: Isolate the reader as on the OpenAI route
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
+      - name: Verify the Codebase archive, release attestation and binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./aos -- sh tools/runtime/provision-codebase.sh "$RUNNER_TEMP/codebase"
+      - run: ./aos -- node --import tsx scripts/provision-spec.mjs
+      - name: Check that Spec acknowledges the exact Codebase observations
+        run: |
+          /usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" GITHUB_SHA="$GITHUB_SHA" \
+            ARCHITECT_OS_RUNTIME_ROOT="$ARCHITECT_OS_RUNTIME_ROOT" \
+            ./aos -- node --import tsx scripts/check-mcp-pair.mjs \
+            "$RUNNER_TEMP/codebase/ai-architect-mcp-codebase" "$GITHUB_WORKSPACE/.spec-producer" "$RUNNER_TEMP"

@@ -20,7 +20,22 @@ const revision = /^[0-9a-f]{40}$/;
 // Copy Git blobs verbatim outside the runtime root, which the Codebase sandbox cannot read.
 export async function observe(root, parent, decision, graph) {
   const { execution_sha: commit, step, accepted } = decision;
-  if (!revision.test(commit) || !StepNameSchema.safeParse(step).success) throw Error(invalid);
+  if (!StepNameSchema.safeParse(step).success) throw Error(invalid);
+  return observeCommit(root, parent, commit, graph, async (read) => {
+    const { feature_description } = await readAcceptedIntent(
+      { step, execution_sha: commit, accepted },
+      {
+        file: async (sha, path) =>
+          sha === commit && path === reviewFolder(step) + '/intent.md' ? read(path) : undefined,
+      },
+    );
+    return feature_description;
+  });
+}
+
+// A workstation Intent lives outside Git. Only its origin differs from the hosted observation.
+export async function observeCommit(root, parent, commit, graph, feature) {
+  if (!revision.test(commit)) throw Error(invalid);
   const tree = hostGit(
     'grounding',
     root,
@@ -36,8 +51,6 @@ export async function observe(root, parent, decision, graph) {
   try {
     if (files.entries.some((entry) => !entry.regular)) throw Error(invalid);
     const blobs = files.bytes(files.entries);
-    const intent = reviewFolder(step) + '/intent.md';
-    let source;
     for (const [i, entry] of files.entries.entries()) {
       if (
         /[\\\uFFFD]/u.test(entry.path) ||
@@ -49,13 +62,9 @@ export async function observe(root, parent, decision, graph) {
       const path = join(dir, entry.path);
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
       writeFileSync(path, blobs[i], { flag: 'wx', mode: entry.mode === '100755' ? 0o500 : 0o400 });
-      if (entry.path === intent) source = blobs[i];
     }
-    const { feature_description } = await readAcceptedIntent(
-      { step, execution_sha: commit, accepted },
-      {
-        file: async (sha, path) => (sha === commit && path === intent ? source : undefined),
-      },
+    const feature_description = await feature(
+      (path) => blobs[files.entries.findIndex((entry) => entry.path === path)],
     );
     return await graph.grounding(dir, { commit, tree }, feature_description);
   } finally {

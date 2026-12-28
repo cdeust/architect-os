@@ -48,7 +48,9 @@ Then(
       git(src, 'commit', '-qm', 'Reviewed Plan');
       const parent = git(src, 'rev-parse', 'HEAD');
       git(src, 'clone', '-q', '--no-local', src, dst);
-      if (change === 'two commits') git(src, 'commit', '--allow-empty', '-qm', 'unrelated commit');
+      // Every pass but the one that is accepted.
+      const refused = change === 'three passes' ? 2 : change === 'two passes' ? 1 : 0;
+      for (let pass = 0; pass < refused; pass++) git(src, 'commit', '--allow-empty', '-qm', 'Refused');
       const bytes = Buffer.from([0, 1, 255, 10]);
       writeFileSync(join(src, 'change.bin'), bytes);
       git(src, 'add', 'change.bin');
@@ -59,6 +61,7 @@ Then(
         git(src, 'switch', '-q', 'step/change');
         git(src, 'merge', '--no-ff', '-qm', 'merge', 'other');
       }
+      if (change === 'no pass') git(src, 'reset', '-q', '--hard', parent);
       const commit = git(src, 'rev-parse', 'HEAD');
       if (change === 'dirty source') appendFileSync(join(src, 'plan.md'), 'extra');
       const transfer = async () => {
@@ -75,7 +78,9 @@ Then(
       if (result === 'transferred') {
         await transfer();
         assert.deepEqual(readFileSync(join(dst, 'change.bin')), bytes);
-        assert.equal(git(dst, 'rev-parse', 'HEAD^'), parent);
+        const received = git(dst, 'rev-list', '--parents', 'HEAD', '^' + parent).split('\n');
+        assert.equal(received.length, refused + 1);
+        assert.ok(received.at(-1)?.endsWith(' ' + parent));
         assert.equal(git(dst, 'status', '--porcelain'), '');
       } else await assert.rejects(transfer(), { message: result });
       assert.equal(git(dst, 'rev-parse', 'HEAD'), head === 'child' ? commit : parent);

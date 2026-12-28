@@ -1,17 +1,43 @@
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
-import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { provedIn } = await import('@architect-os/sandbox/proved-decisions');
+const { trialBranch } = await import('../tools/deliver/dist/src/domain/trial.js');
+const { openaiEnabled } = await import('./openai-host.mjs');
+const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
 const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com/repos/' + repository;
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
+const unavailable = 'SPEC_PROVIDER_RUNNER_UNAVAILABLE';
+
+// Both the initial branch pair and the single generation need a deployed model job.
+// An omitted provider keeps the historical Claude route. An explicit provider is never replaced.
+export function hasHostedProviderJob(provider = 'anthropic', env = {}) {
+  const configured = provider === 'anthropic' || (provider === 'openai' && openaiEnabled(env) === true);
+  if (configured && provider === 'openai') {
+    // Verify the exact pin and committed Build and Review replays before publishing an Intent or paying for planning.
+    // The launcher independently repeats this check for each hosted generation and for the final Build reader.
+    try {
+      settingsForLauncher(provider);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    provedIn('planning_route')('selection', { configured, billingMatches: true, routeMatches: true }) ===
+    'selected'
+  );
+}
 
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
+  if (!hasHostedProviderJob(env.AOS_STAGE_PROVIDER, env)) throw Error(unavailable);
   if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
   if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
     throw Error(stale);
@@ -109,7 +135,7 @@ if (import.meta.main) {
     appendFileSync(process.env.GITHUB_OUTPUT, 'stage_attempt=' + attempt + '\n');
   } catch (error) {
     const code = error?.message;
-    console.error(code === occupied || code === stale ? code : invalid);
+    console.error(code === occupied || code === stale || code === unavailable ? code : invalid);
     process.exitCode = 1;
   }
 }

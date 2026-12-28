@@ -1095,12 +1095,13 @@ Then('a copy where one of them has no limit, or waits for an hour, is refused', 
 /** A workflow that may ask GitHub for the identity token of a run. */
 const ASKS_IDENTITY = /\bid-token\b/;
 
-/** An identifier of a federation rule of the owner, whatever its prefix: the broker's is ANTHROPIC_. */
-const RULE_IDENTIFIER = /\b[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID\b/g;
+/** A federation rule or identity provider identifier, regardless of provider prefix. */
+const RULE_IDENTIFIER =
+  /\b[A-Z][A-Z_]*(?:FEDERATION_RULE|IDENTITY_PROVIDER|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID\b/g;
 
-/** What exchanges an identity token at Anthropic, or names an identifier of a federation rule. */
+/** What exchanges an identity token or names an identifier of a federation rule. */
 const EXCHANGES = new RegExp(
-  `ACTIONS_ID_TOKEN_REQUEST|${RULE_IDENTIFIER.source}|/v1/oauth/token|anthropic_federation_rule_id`,
+  `ACTIONS_ID_TOKEN_REQUEST|${RULE_IDENTIFIER.source}|/oauth/token|anthropic_federation_rule_id`,
 );
 
 /**
@@ -1534,11 +1535,11 @@ Then('the workflows that ask for the identity token of a run are exactly:', func
 });
 
 /**
- * Every workflow file that exchanges an identity token at Anthropic, with the identifiers of a rule it names, read in
+ * Every workflow file that names a rule or exchanges an identity token, with the identifiers it names, read in
  * the directory: a file outside the table, or one that names another identifier, fails the comparison.
  */
 Then(
-  'the workflows that exchange an identity token at Anthropic name exactly these identifiers:',
+  'the workflows that name a rule or exchange an identity token use exactly these identifiers:',
   function (table: DataTable) {
     const exchanging = Object.fromEntries(
       workflowFiles()

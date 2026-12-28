@@ -4,22 +4,36 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
     Then a hosted intent with "<case>" leaves "<result>" on the Git remote
 
     Examples:
-      | case             | result     |
-      | ready            | one commit |
-      | retry            | one commit |
-      | draft            | unchanged  |
-      | invalid name     | unchanged  |
-      | too long to deliver | unchanged |
-      | occupied step    | unchanged  |
-      | occupied intent  | unchanged  |
-      | moved main       | unchanged  |
-      | folded directory | unchanged  |
-      | review occupied  | unchanged  |
-      | review file      | unchanged  |
-      | review alias     | unchanged  |
-      | occupied path    | unchanged  |
-      | oversized        | unchanged  |
-      | rejected push    | unchanged  |
+      | case                | result     |
+      | ready               | one commit |
+      | provider anthropic  | one commit |
+      | provider openai     | unchanged  |
+      | provider google     | unchanged  |
+      | provider unknown    | unchanged  |
+      | offline openai      | unchanged  |
+      | offline anthropic   | unchanged  |
+      | granted openai      | one commit |
+      | unproven openai     | unchanged  |
+      | paid openai         | unchanged  |
+      | expired openai      | unchanged  |
+      | wrong-idp openai    | unchanged  |
+      | wrong-svc openai    | unchanged  |
+      | missing-idp openai  | unchanged  |
+      | missing-svc openai  | unchanged  |
+      | retry               | one commit |
+      | draft               | unchanged  |
+      | invalid name        | unchanged  |
+      | too long to deliver | unchanged  |
+      | occupied step       | unchanged  |
+      | occupied intent     | unchanged  |
+      | moved main          | unchanged  |
+      | folded directory    | unchanged  |
+      | review occupied     | unchanged  |
+      | review file         | unchanged  |
+      | review alias        | unchanged  |
+      | occupied path       | unchanged  |
+      | oversized           | unchanged  |
+      | rejected push       | unchanged  |
 
   Scenario Outline: the App verifies the pull request on first publication and on retry
     Then the intent publisher with "<case>" stops after "<last>" with result "<result>"

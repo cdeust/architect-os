@@ -36,6 +36,8 @@ Feature: The Step builder
       | extra field | SBX_RESULT_INVALID |
       | extra frame | SBX_EXTRA_FRAME |
       | root | SBX_RESULT_INVALID |
+      | foreign uid | SBX_RESULT_INVALID |
+      | unexpected delta | DOCKER_DELTA_UNEXPECTED |
       | version | SBX_CLIENT_FAILED |
       | empty | SBX_CLIENT_FAILED |
       | bad child exit | SBX_CLIENT_FAILED |

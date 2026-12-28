@@ -228,7 +228,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | a record of another step                        | demo      | REFLECTION_RECORD_MISMATCH  |
       | a brief edited after the run                    | demo      | REFLECTION_RECORD_MISMATCH  |
       | a step file edited after the run                | demo      | REFLECTION_RECORD_MISMATCH  |
-      | a record of a step that passed                  | demo      | REFLECTION_STEP_PASSED      |
+      | a record of a step that passed                  | demo      | REFLECTION_STEP_NOT_REFUSED |
       | a step file the schema refuses, hashed          | demo      | REFLECTION_STEP_REFUSED     |
       | a step file without reflection, hashed          | demo      | REFLECTION_UNCONFIGURED     |
       | a record without kept hashes                    | demo      | REFLECTION_KEPT_UNBOUND     |

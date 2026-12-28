@@ -9,6 +9,7 @@ type Draft = ReturnType<typeof preparePlan>;
 
 /** Le Plan approuvé, dans la forme que l'émetteur atteste. */
 export interface AdmissionPlan {
+  readonly grounding?: NonNullable<Draft['grounding']>;
   readonly manifest: Draft['manifest'] & {
     readonly version: 1;
     readonly source_sha256: Draft['manifest']['source_sha256'] & { readonly reviewed_plan: string };
@@ -42,6 +43,7 @@ export function approvedReviewedPlan(draft: Draft, form: PlanForm): AdmissionPla
   const approval: PlanApprovalReceipt = planApprovalOf(draft, renderPlanSummary(draft, form));
   const define = manifest.source_sha256.define;
   return {
+    ...(draft.grounding && { grounding: draft.grounding }),
     manifest: {
       ...manifest,
       version: 1,

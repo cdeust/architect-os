@@ -13,8 +13,11 @@ import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 
 const [, , fault, sha] = process.argv;
-const source =
+const grant = fault.startsWith('OpenAI ');
+const stage = fault === 'OpenAI unavailable panel' ? 'plan' : 'spec';
+const ready =
   '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
+const source = grant ? ready.replace('Status: ready', 'Status: ready\nProvider: openai') : ready;
 const form = loadIntentForm();
 const grounding = {
   commit: sha,
@@ -31,7 +34,7 @@ Object.assign(process.env, {
   GITHUB_TOKEN: 'fixture-only',
   GITHUB_RUN_ATTEMPT: '1',
   STAGE_ATTEMPT: '1',
-  STAGE: 'spec',
+  STAGE: stage,
   STEP: 'demo',
   EXECUTION_SHA: sha,
   DEFINE_GROUNDING: Buffer.from(JSON.stringify(grounding)).toString('base64'),
@@ -41,13 +44,43 @@ Object.assign(process.env, {
   CLAUDE_CODE_OAUTH_TOKEN: subscription,
 });
 
+if (grant) {
+  process.env.GRANT_CASE = 'granted';
+  await import('./planning-admission.mjs');
+  if (fault !== 'OpenAI mixed credentials') delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  const probes = new Set();
+  mock.module('../../scripts/openai-host.mjs', {
+    exports: {
+      openaiHost() {
+        console.log('Responses host');
+        return {
+          account: 'openai-api-grant',
+          async ready(model, seconds) {
+            assert.equal(seconds, 7200);
+            if (!probes.has(model)) console.log('probe ' + model);
+            probes.add(model);
+            return !(fault === 'OpenAI unavailable panel' && model === 'gpt-6.1-sol');
+          },
+          async answer(model, prompt, seconds) {
+            assert.equal(model, 'gpt-6.2-astra');
+            assert.equal(prompt, 'fixture-draft-prompt');
+            assert.equal(seconds, 7200);
+            console.log('Responses request');
+            return { model: 'gpt-6.2-sol', session_id: 'resp_test', text: secret };
+          },
+        };
+      },
+    },
+  });
+}
+
 const repo = 'https://api.github.com/repos/cdeust/architect-os/git/';
 const size = Buffer.byteLength(source);
 const blob = hash('sha1', 'blob ' + size + '\0' + source);
 const network = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (url.startsWith('http://127.0.0.1:')) return network(url, init);
-  if (url === repo + 'ref/heads/spec/demo/' + sha) {
+  if (url === repo + 'ref/heads/' + stage + '/demo/' + sha) {
     console.log('proposal');
     return new Response(null, { status: 404 });
   }
@@ -197,7 +230,13 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
           if (tool === 'start_pipeline') {
             assert.deepEqual(args.define_grounding_v1, grounding);
             assert.equal(args.request_size, undefined);
-            assert.equal(config.reviewer.route.model, 'claude-opus-5-5');
+            assert.equal(config.reviewer.route.model, grant ? 'gpt-6.2-sol' : 'claude-opus-5-5');
+            if (grant) {
+              for (const role of [config.drafter, config.reviewer, config.panel_reviewer]) {
+                assert.equal(role.account, 'openai-api-grant');
+                assert.equal(role.billing, 'api-grant');
+              }
+            }
             return JSON.stringify({
               run_id,
               state_summary: {

@@ -8,7 +8,7 @@
   "areas": [
     {
       "id": "isolation",
-      "files": "^packages/sandbox/(src/[a-r]|profiles/|sbx/|[^/]+$)",
+      "files": "^packages/sandbox/(src/[a-r]|profiles/|sbx/|docker/|[^/]+$)",
       "everyDays": 7
     },
     {

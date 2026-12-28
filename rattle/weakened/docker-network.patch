@@ -1,0 +1,22 @@
+A Docker container with an open network would be admitted. The independent property must reject this weakening.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -319,5 +319,5 @@
+     ensures { result ≡ specs.container it }
+ {
+-    if it.image && it.network && it.process && it.mounts && it.limits && it.client { ContainerDecision::ContainerAdmitted } else { ContainerDecision::ContainerRefused }
++    if it.image && it.process && it.mounts && it.limits && it.client { ContainerDecision::ContainerAdmitted } else { ContainerDecision::ContainerRefused }
+ }
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -155,5 +155,5 @@
+
+ abbrev pub container : ContainerFacts → ContainerDecision
+-container it = cond it.image (cond it.network (cond it.process (cond it.mounts (cond it.limits (cond it.client ContainerAdmitted ContainerRefused) ContainerRefused) ContainerRefused) ContainerRefused) ContainerRefused) ContainerRefused
++container it = cond it.image (cond it.process (cond it.mounts (cond it.limits (cond it.client ContainerAdmitted ContainerRefused) ContainerRefused) ContainerRefused) ContainerRefused) ContainerRefused
+
+ abbrev pub container_name : ContainerDecision → List ℕ

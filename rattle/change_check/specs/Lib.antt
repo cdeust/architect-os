@@ -1,0 +1,91 @@
+-- What a scenario says of a change, and what a check says of it, before anybody pays for a review.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.change_check.types use
+    Accepted, Check, Holds, NotEstablished, Outcome, Refused, Refuses, Scenario, Told, Unseen,
+    Verdict
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- One that this check cannot play is told, whoever wrote it: the gate plays it.
+abbrev pub scenario : Scenario → Verdict
+scenario it =
+    cond it.passes
+      Holds
+      (cond it.unplayable
+        Told
+        (cond it.added
+          (cond it.fails Refuses (cond it.hangs Refuses Unseen))
+          (cond it.fails (cond it.passes_at_start Refuses unbroken) unbroken))) where
+  unbroken : Verdict
+  unbroken = cond it.killed Unseen Told
+
+abbrev pub check : Check → Outcome
+check it = cond it.one_refuses Refused (cond it.one_is_unseen NotEstablished Accepted)
+
+-- ---- The table
+
+abbrev pub scenario_name : Verdict → List ℕ
+scenario_name Holds = ascii "holds"
+scenario_name Told = ascii "told"
+scenario_name Refuses = ascii "refuses"
+scenario_name Unseen = ascii "not_established"
+
+abbrev pub check_name : Outcome → List ℕ
+check_name Accepted = ascii "accepted"
+check_name Refused = ascii "refused"
+check_name NotEstablished = ascii "not_established"
+
+abbrev pub scenario_cells : Scenario → List Bool
+scenario_cells it =
+    [ it.passes, it.unplayable, it.added, it.fails, it.hangs, it.killed, it.passes_at_start ]
+
+abbrev pub scenario_of : (cells : List Bool) → Scenario
+scenario_of cells = record {
+  passes = get_or cells 0 false;
+  unplayable = get_or cells 1 false;
+  added = get_or cells 2 false;
+  fails = get_or cells 3 false;
+  hangs = get_or cells 4 false;
+  killed = get_or cells 5 false;
+  passes_at_start = get_or cells 6 false;
+}
+
+abbrev pub scenario_answer : (cells : List Bool) → List ℕ
+scenario_answer cells = scenario_name (scenario (scenario_of cells))
+
+abbrev pub scenario_section : Section
+scenario_section = record {
+  name = ascii "scenario\t";
+  title = ascii "passes\tunplayable\tadded\tfails\thangs\tkilled\tpasses_at_start\tanswer";
+  columns = 7;
+  answer = scenario_answer;
+}
+
+abbrev pub check_cells : Check → List Bool
+check_cells it = [ it.one_refuses, it.one_is_unseen ]
+
+abbrev pub check_of : (cells : List Bool) → Check
+check_of cells = record {
+  one_refuses = get_or cells 0 false;
+  one_is_unseen = get_or cells 1 false;
+}
+
+abbrev pub check_answer : (cells : List Bool) → List ℕ
+check_answer cells = check_name (check (check_of cells))
+
+abbrev pub check_section : Section
+check_section = record {
+  name = ascii "check\t";
+  title = ascii "one_refuses\tone_is_unseen\tanswer";
+  columns = 2;
+  answer = check_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ scenario_section, check_section ]

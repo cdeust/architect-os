@@ -1,0 +1,9 @@
+Feature: The hosted Responses launcher and Step share one admission policy
+
+  Scenario: The local native CLI cannot issue a hosted Responses receipt
+    When the host asks admit for a native specimen with model "gpt-6.2-astra" and backend "responses"
+    Then admit refuses an invalid native specimen route before issuance
+
+  Scenario: One narrow Build receipt, six independent slots and a committed policy proof
+    Then the direct Responses replay verifies the immutable slots of both roles
+    And the hosted Responses issuer and preflight accept only the committed pair of direct proofs

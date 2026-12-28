@@ -1,0 +1,56 @@
+name: OpenAI host check
+
+# This PR workflow can exercise historical Git inputs and namespace isolation only.
+# Keep the owner qualification in its own protected workflow on main.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/openai-host-check.yml
+      - .github/workflows/openai-qualification.yml
+      - .github/workflows/loop-stage.yml
+      - scripts/check-openai-host.mjs
+      - scripts/openai-*.mjs
+      - scripts/qualify-openai.mjs
+      - packages/sandbox/src/native-specimen*.ts
+      - packages/sandbox/src/sbx-builder.ts
+      - packages/sandbox/src/specimen-tool.ts
+      - packages/sandbox/specimens/specimens.json
+      - tools/plan/models-openai.json
+      - tools/runtime/check-openai-sandbox.sh
+      - tools/runtime/install-host-packages.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openai-host-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: OpenAI host and historical inputs (no inference)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/plan
+      - name: Verify the isolated Linux launcher
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
+      - name: Check Build and Review packets without any model
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          /usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" \
+            ARCHITECT_OS_RUNTIME_ROOT="$ARCHITECT_OS_RUNTIME_ROOT" \
+            ./aos -- node --import tsx scripts/check-openai-host.mjs

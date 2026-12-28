@@ -129,6 +129,7 @@
         "packages/sandbox/profiles/builder.json",
         "packages/sandbox/profiles/reviewer.json",
         "packages/sandbox/profiles/worker.json",
+        "packages/sandbox/src/session-shell.ts",
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
@@ -136,7 +137,7 @@
         ".github/workflows/codebase-scan-part.yml",
         ".github/workflows/codebase-scan-report.yml"
       ],
-      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the six Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Read on 10 December 2026 (journal §235): the rows of these variables and the section on the scrub, which also removes `CLAUDE_CONFIG_DIR` from subprocesses and leaves proxy variables and `GIT_CONFIG_*` in place; not the rest of the page.",
+      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the six Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Read on 10 December 2026 (journal §235): the rows of these variables and the section on the scrub, which also removes `CLAUDE_CONFIG_DIR` from subprocesses and leaves proxy variables and `GIT_CONFIG_*` in place; not the rest of the page. For a session under srt on Linux: that Claude Code runs the file of `CLAUDE_ENV_FILE` before each Bash command, in the same shell; its row was read on 24 December 2026 (journal §450).",
       "read": {
         "sha256": "1db1480cb14b74761191b3b65bb8ee5a8ed2601be9ae06c033c0300dbd90756c",
         "on": "2026-12-15"

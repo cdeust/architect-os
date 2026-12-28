@@ -20,14 +20,16 @@ import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { specPlanningConfig } from '@architect-os/contracts';
+import { parseModelPreset, specPlanningConfig } from '@architect-os/contracts';
 import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
-const REVIEWED_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const REVIEWED_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+const LEGACY_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+const producer = JSON.parse(readFileSync(join(ROOT, 'tools/define/producer.json'), 'utf8'));
+const REVIEWED_REVISION: string = producer.commit;
+const REVIEWED_BUNDLE: string = producer.files['mcp-server/index.js'].sha256;
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -109,7 +111,8 @@ if (scriptName === 'plan:spec') {
 if (scriptName === 'plan') {
   if (subArgs[0] === 'feature-request') {
     const [, mode, request, policy, presetPath, descriptor] = subArgs;
-    if (presetPath && path.basename(presetPath) === 'bad-models.json') {
+    const models = JSON.parse(fs.readFileSync(presetPath || path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
+    if (!models.planning || !models.execution) {
       process.stderr.write('architect-os plan feature-request: MODEL_PRESET_INVALID\\n');
       process.exit(2);
     }
@@ -118,7 +121,6 @@ if (scriptName === 'plan') {
       process.exit(2);
     }
     const { input, buildLimit, reviewLimit } = JSON.parse(descriptor);
-    const models = JSON.parse(fs.readFileSync(presetPath || path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
     // As the real command: the billing of every account is the host's Claude mode, never the descriptor's.
     if (input.drafter.billing !== undefined || input.reviewer.billing !== undefined) {
       process.stderr.write('architect-os plan feature-request: FEATURE_REQUEST_INVALID\\n');
@@ -405,6 +407,11 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /never hash/i, 'skill must forbid self-hashing the Spec bundle');
   const guide = readFileSync(join(ROOT, 'docs/define.md'), 'utf8').split('\n');
   assert.ok(text.includes(`--spec-revision ${REVIEWED_REVISION}`));
+  assert.ok(text.includes('--provider openai --account openai-subscription'));
+  assert.ok(text.includes('plan-grounded'));
+  assert.ok(text.includes('--policy <original-policy>'));
+  assert.ok(text.includes('grounded-policy.json'));
+  assert.ok(text.includes('deliver --draft'));
   assert.ok(guide.includes(`SPEC_REVISION=${REVIEWED_REVISION}`));
   assert.ok(guide.includes(`SPEC_SHA256=${REVIEWED_BUNDLE}`));
 });
@@ -422,6 +429,124 @@ Then(
 
 Given('a stubbed Architect OS deliver workspace', function () {
   this.state['deliverWs'] = createWorkspace('default');
+});
+
+Then('the delivery adapter includes plan-grounded in its usage', function () {
+  const result = runDeliverBin([], tmpdir());
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /plan-grounded/);
+});
+
+When(
+  'the delivery adapter takes {string} with options {string}',
+  function (command: string, options: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const fields =
+      command === 'request'
+        ? [
+            '--step',
+            'add-widget',
+            '--request-out',
+            ws.requestOut,
+            '--policy-out',
+            ws.policyOut,
+            '--bundle-sha256',
+            ws.bundleSha256,
+          ]
+        : command === 'deliver'
+          ? ['--worktree', ws.worktree, '--step', 'add-widget']
+          : [
+              '--worktree',
+              ws.worktree,
+              '--session',
+              'sess-1',
+              '--spec-root',
+              ws.specRoot,
+              '--request',
+              ws.requestOut,
+            ];
+    this.state['deliverResult'] = runDeliverBin(
+      [command, '--launcher', ws.launcher, ...fields, ...options.split(' ')],
+      ws.runtimeRoot,
+    );
+  },
+);
+
+Then('the host receives a single draft delivery for the selected step', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.equal(call.cwd, ws.worktree);
+  assert.deepEqual(call.args.slice(6), ['deliver', '--', 'add-widget', '--draft']);
+});
+
+When('the operator requests the OpenAI subscription with a private preset', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const preset = join(ws.staging, 'openai.json');
+  const intent = join(ws.staging, 'intent.md');
+  const drafter = { provider: 'openai', model: 'gpt-6.2-astra' };
+  const reviewer = { provider: 'openai', model: 'gpt-6.2-sol' };
+  // The host checks real catalogue membership separately. The third role here is a fixture.
+  const models = parseModelPreset({
+    version: 1,
+    planning: { drafter, reviewer, panel_reviewer: { provider: 'openai', model: 'fixture-panel' } },
+    execution: {
+      build: { ...drafter, effort: 'medium' },
+      build_fast: { ...drafter, effort: 'low' },
+      review: { ...reviewer, effort: 'medium' },
+    },
+  });
+  writeFileSync(preset, JSON.stringify(models), { mode: 0o600 });
+  this.state['deliverResult'] = runDeliverBin(
+    [
+      'request',
+      '--launcher',
+      ws.launcher,
+      '--step',
+      'add-widget',
+      '--intent',
+      intent,
+      '--target',
+      ws.target,
+      '--worktree',
+      ws.worktree,
+      '--spec-revision',
+      REVIEWED_REVISION,
+      '--request-out',
+      ws.requestOut,
+      '--policy-out',
+      ws.policyOut,
+      '--request-size',
+      'tiny',
+      '--model-preset',
+      preset,
+      '--provider',
+      'openai',
+      '--account',
+      'openai-subscription',
+    ],
+    ws.runtimeRoot,
+  );
+});
+
+Then('the launcher receives the exact OpenAI account, preset, intent and current producer pin', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  const preset = join(ws.staging, 'openai.json');
+  assert.equal(call.args.at(-2), preset);
+  const descriptor = JSON.parse(call.args.at(-1));
+  assert.equal(descriptor.provider, 'openai');
+  assert.equal(descriptor.intent, join(ws.staging, 'intent.md'));
+  assert.equal(descriptor.input.bundle_sha256, REVIEWED_BUNDLE);
+  assert.equal(descriptor.input.drafter.account, 'openai-subscription');
+  assert.deepEqual(descriptor.input.drafter, descriptor.input.reviewer);
+  assert.ok(!Object.hasOwn(descriptor.input.drafter, 'billing'));
+  const request = JSON.parse(readFileSync(ws.requestOut, 'utf8'));
+  const models = parseModelPreset(JSON.parse(readFileSync(preset, 'utf8')));
+  for (const [role, route] of Object.entries(models.planning)) {
+    assert.deepEqual(request[role].route, route);
+    assert.equal(request[role].billing, 'subscription');
+    assert.equal(request[role].account, 'openai-subscription');
+  }
 });
 
 Given('a stubbed Architect OS deliver workspace with a symlinked aos launcher', function () {
@@ -535,7 +660,7 @@ When('the operator repeats the same PRD context with one manual pin', function (
 
 When('the operator passes {string} the Spec pins {string}', function (subcommand: string, pins: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  this.state['deliverWs'] = { ...ws, bundleSha256: REVIEWED_BUNDLE };
+  this.state['deliverWs'] = { ...ws, bundleSha256: LEGACY_BUNDLE };
   this.state['deliverResult'] = requestWithPins(
     ws,
     subcommand,
@@ -595,26 +720,12 @@ When('architect-os-deliver runs {string} with {string}', function (subcommand: s
   );
 });
 
-When('architect-os-deliver runs {string} with a non-Anthropic model preset', function (subcommand: string) {
+When('architect-os-deliver runs {string} with an incomplete model preset', function (subcommand: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const badPreset = join(ws.staging, 'bad-models.json');
-  writeFileSync(
-    badPreset,
-    JSON.stringify({
-      version: 1,
-      planning: {
-        drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
-        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-      },
-      execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
-        build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'medium' },
-        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' },
-      },
-    }),
-    'utf8',
-  );
+  const incomplete = { version: 1 };
+  assert.throws(() => parseModelPreset(incomplete));
+  writeFileSync(badPreset, JSON.stringify(incomplete), 'utf8');
   this.state['deliverResult'] = runDeliverBin(
     [
       subcommand,
@@ -1056,6 +1167,8 @@ When('the operator supplies explicit feature preparation settings', function () 
       ws.policyOut,
       '--model-preset',
       preset,
+      '--provider',
+      'anthropic',
       '--prd-context',
       'bug',
       '--request-size',
@@ -1085,6 +1198,7 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
   assert.deepEqual(JSON.parse(call.args.at(-1)), {
     target: ws.target,
     worktree: ws.worktree,
+    provider: 'anthropic',
     input: {
       bundle_sha256: ws.bundleSha256,
       feature_description: 'Add a navigation shortcut',
@@ -1343,6 +1457,7 @@ Then('the plugin skill helps capture an intent without deciding it', function ()
     'skill must start from the shipped template',
   );
   assert.match(text, /AskUserQuestion/, 'skill must ask the originator, not answer for them');
+  assert.match(text, /Provider:/, 'skill must preserve the chosen provider in the Intent');
   assert.match(text, /0700/, 'skill must keep the draft in a private directory');
   assert.match(text, /--intent/, 'skill must hand the file to the host');
   assert.match(text, /refus/i, 'skill must leave the decision to the host refusal');
@@ -1407,6 +1522,7 @@ Then(
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     // Observe the launcher's descriptor contract without ever starting a real operator session.
     const launch = mock.method(childProcess, 'spawnSync', () => ({ status: 0 }));
+    const binary = join(ws.root, 'codebase');
     const streams = [process.stdin, process.stderr] as const;
     const original = streams.map((s) => Object.getOwnPropertyDescriptor(s, 'isTTY'));
     try {
@@ -1426,13 +1542,22 @@ Then(
           '--spec-root',
           ws.specRoot,
           '--request',
-          ws.defineFile,
+          ws.requestOut,
+          ...(mode === 'grounded' ? ['--codebase', binary, '--policy', ws.policyOut] : []),
         ],
         ws.runtimeRoot,
       );
       assert.equal(result.status, 0, result.stderr);
       assert.equal(launch.mock.callCount(), 1);
       const opts = launch.mock.calls[0]!.arguments[2] as SpawnSyncOptions;
+      const args = launch.mock.calls[0]!.arguments[1] as readonly string[];
+      assert.equal(opts.cwd, ws.worktree);
+      assert.deepEqual(
+        args.slice(6),
+        mode === 'grounded'
+          ? ['plan:grounded', '--', 'sess-1', ws.specRoot, ws.requestOut, binary, ws.policyOut]
+          : ['plan:spec', '--', mode, 'sess-1', ws.specRoot, ws.requestOut],
+      );
       assert.deepEqual(opts.stdio, expected === 'inherit' ? 'inherit' : ['ignore', 'pipe', 'pipe']);
     } finally {
       launch.mock.restore();

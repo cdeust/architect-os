@@ -319,6 +319,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
   'a job of main that also takes the change, and starts a script of it': (c) =>
     takesBoth(c, 'python3 -I judged/play.py'),
+  'a job of main that also takes the change, and starts a script of it by a path through main': (c) =>
+    takesBoth(c, 'python3 -I judge/../judged/play.py'),
   'a job of main that also takes the change, and starts a command after its script': (c) =>
     takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
   'a job of main that also takes the change, and goes into its folder': (c) =>

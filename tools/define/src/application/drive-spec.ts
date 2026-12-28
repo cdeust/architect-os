@@ -52,6 +52,8 @@ export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
   readGrounding?(feature: string): Promise<DefineGrounding>;
+  /** One workstation request has one allowance, even across two separate producer homes. */
+  readonly priorReservations?: readonly string[];
   readPolicy?(
     path: string,
     worktree: string,
@@ -294,7 +296,11 @@ async function dispatchBatch(
   );
   const checked = selected.filter((account): account is SpecAccount => account !== undefined);
   const counts = new Map<string, number>();
-  for (const key of [...state.history.flatMap((record) => record.reservations), ...checked.map(accountKey)])
+  for (const key of [
+    ...(host.priorReservations ?? []),
+    ...state.history.flatMap((record) => record.reservations),
+    ...checked.map(accountKey),
+  ])
     counts.set(key, (counts.get(key) ?? 0) + 1);
   const refused =
     checked.length !== selected.length ||

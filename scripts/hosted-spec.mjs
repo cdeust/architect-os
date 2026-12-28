@@ -1,25 +1,26 @@
 import './require-sandbox-room.mjs';
-import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
-import { explained, keepRefusal } from './refused-stage.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { loadPlanForm } from '@architect-os/sandbox';
-import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
-import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
-import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
-import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
-import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
-import {
-  executionPath,
-  planningWorktree,
-  publicErrors,
-  sessionProcess,
-  takeSubscription,
-} from './hosted-launcher.mjs';
-import { generateHostedPlan } from './hosted-plan.mjs';
-import { settingsForLauncher } from './planning-launcher.mjs';
+
+// Resolve installed packages and the TypeScript loader only after the runtime guard.
+const { publicGenerationError, requireReviewedDefine } = await import('./define-refusal.mjs');
+const { explained, keepRefusal } = await import('./refused-stage.mjs');
+const { defineGrounding, reviewFolder, StepNameSchema } = await import('@architect-os/contracts');
+const { loadPlanForm } = await import('@architect-os/sandbox');
+const { codeToolSession, toolDependencies } = await import('@architect-os/sandbox/step-tool');
+const { planningDirectory, runHostedDefine } = await import('../tools/define/dist/src/planning.js');
+const { claudeSessions } = await import('../tools/define/dist/src/infrastructure/claude-sessions.js');
+const { openaiGrantSessions } = await import('../tools/define/dist/src/infrastructure/openai-sessions.js');
+const { providerSessions } = await import('../tools/define/dist/src/infrastructure/provider-sessions.js');
+const { readAcceptedIntent } = await import('../tools/define/dist/src/infrastructure/hosted-request.js');
+const { GitHubForge } = await import('../tools/loop/dist/src/infrastructure/github-forge.js');
+const { packSpecStage, readSpecStage } = await import('../tools/plan/dist/src/application/spec-stage.js');
+const { executionPath, planningWorktree, publicErrors, sessionProcess, takeSubscription } =
+  await import('./hosted-launcher.mjs');
+const { generateHostedPlan } = await import('./hosted-plan.mjs');
+const { openaiHost } = await import('./openai-host.mjs');
+const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
 function groundingFor(stage, execution, env) {
   const define_grounding_sha256 = env.DEFINE_GROUNDING_SHA256;
@@ -41,9 +42,16 @@ function groundingFor(stage, execution, env) {
   }
 }
 
-// One Claude Code session per model request, as on a workstation (`plan-spec-cli.ts`), on the subscription of the job.
-function planningSessions(env, session, limitSeconds) {
+// The accepted Intent selects exactly one host. The Spec subprocess receives neither credential.
+function planningSessions(env, session, limitSeconds, provider) {
   const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
+  if (provider === 'openai') {
+    if (env.CLAUDE_CODE_OAUTH_TOKEN) throw Error('SPEC_PROVIDER_CREDENTIAL_MISMATCH');
+    return providerSessions('api-grant', {
+      openai: openaiGrantSessions(openaiHost(env))(limitSeconds),
+    });
+  }
+  if (provider !== 'anthropic') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
   const subscription = takeSubscription(env);
   const PATH = executionPath();
   const worktree = planningWorktree(dirname(import.meta.dirname), session);
@@ -75,15 +83,25 @@ async function generate(env) {
   const { grounding, define_grounding_sha256 } = groundingFor(stage, execution_sha, env);
   const output = join(env.RUNNER_TEMP, 'reviewed-' + stage);
   mkdirSync(output, { mode: 0o700 });
-  const { settings, policy } = settingsForLauncher();
+  const expectedProvider = env.AOS_STAGE_PROVIDER ?? 'anthropic';
+  const { provider } = await readAcceptedIntent(
+    { step, execution_sha, accepted, provider: expectedProvider },
+    forge,
+  );
+  const { settings, policy } = settingsForLauncher(provider);
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
-  const model = planningSessions(env, session, settings.session_limit_seconds);
+  const model = planningSessions(env, session, settings.session_limit_seconds, provider);
+  if (
+    provider === 'openai' &&
+    !(await model.preflight([settings.drafter, settings.reviewer, settings.panel_reviewer]))
+  )
+    throw Error('SPEC_ROUTE_REFUSED');
   const input = {
     node: process.execPath,
     specRoot: resolve('.spec-producer'),
     session,
-    decision: { step, execution_sha, accepted, define_grounding_sha256, grounding },
+    decision: { step, execution_sha, accepted, define_grounding_sha256, grounding, provider },
     reader: forge,
     settings,
     model,

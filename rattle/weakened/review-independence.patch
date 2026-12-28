@@ -1,0 +1,19 @@
+A native reviewer using the builder's own model would be admitted. Weakening both the implementation and
+specification must fail the independent review policy theorem.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -126,3 +126,3 @@
+ abbrev pub step_review : ReviewFacts → ReviewRoute
+-step_review it = cond it.same_provider (cond it.correctness CrossProviderRequired (cond it.openai_reviewer (cond it.same_model IndependentModelRequired ReviewAdmitted) ReviewAdmitted)) ReviewAdmitted
++step_review it = cond it.same_provider (cond it.correctness CrossProviderRequired (ReviewAdmitted)) ReviewAdmitted
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -259,3 +259,3 @@
+ {
+-    if it.correctness && it.same_provider { ReviewRoute::CrossProviderRequired } else if it.openai_reviewer && it.same_provider && it.same_model { ReviewRoute::IndependentModelRequired } else { ReviewRoute::ReviewAdmitted }
++    if it.correctness && it.same_provider { ReviewRoute::CrossProviderRequired } else { ReviewRoute::ReviewAdmitted }
+ }

@@ -45,6 +45,16 @@ Feature: A hosted Define starts only for a new proposal
       | overload             | 529 overloaded_error      |
       | another model        | none                      |
       | cut session          | none                      |
+      | wrong provider       | SPEC_INTENT_PROVIDER_MISMATCH |
+
+  Scenario Outline: An accepted OpenAI Intent can only use the grant host and the selected role models
+    Then the generation entry point reports "<refusal>" for "<fault>" and leaves no proposal
+
+    Examples:
+      | fault                    | refusal                           |
+      | OpenAI mixed credentials | SPEC_PROVIDER_CREDENTIAL_MISMATCH |
+      | OpenAI unavailable panel | SPEC_GENERATION_FAILED            |
+      | OpenAI another model     | none                              |
 
   # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
   # that refuses its request, with the settings of the reviewer profile and no credential.
@@ -63,6 +73,11 @@ Feature: A hosted Define starts only for a new proposal
   # A Build that writes and runs tests lasts longer than the 900 seconds it had (journal, §122 and §16)
   Scenario: A session has the longest time a Step allows
     Then every session of the launcher may last 7200 seconds, and a Step admits no longer one
+
+  # journal 452: the document said that two passes with a long build and a long review could end within the limit
+  Scenario: The documentation says how long one pass of a hosted Build can take
+    Then the limits of the launcher and of the checks of the target add up to the time docs/infrastructure.md gives one pass
+    And a copy of the launcher whose checks have one more minute does not
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"

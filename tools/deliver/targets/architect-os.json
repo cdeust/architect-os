@@ -1,5 +1,5 @@
 {
-  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige, chaque exigence écrite, `\"none\"` quand elle n'est pas faite (`requires` : les contrôles de l'étape qui doivent avoir passé, aucun ici, la porte les rejouant ; la porte, sa commande jouée sur l'hôte dans l'arbre livré, que seule une description commitée dans le lanceur peut déclarer ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées ; l’identité exigée pour livrer ce dépôt, l’application GitHub aos-livraison-cdeust, docs/design/journal/383.md), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json. Les skills de la cible (`skills`), que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) : aucune ici, les règles de ce dépôt étant tenues par du déterministe et par `REVIEW.md`. Les opérateurs (`operators`), par l'identifiant numérique de leur compte GitHub : les comptes dont la boucle sur GitHub croit la fusion et l'approbation d'un artefact d'une étape (docs/design/journal/336.md) ; ici le propriétaire du dépôt.",
+  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige, chaque exigence écrite, `\"none\"` quand elle n'est pas faite (`requires` : les contrôles de l'étape, que l'hôte joue entre la construction et les revues et qui doivent avoir passé, ici par un programme du lanceur sur le changement qu'il a lu (docs/design/journal/451.md) : il compile, ses scénarios passent et il n'en casse aucun autre de ceux qui sont joués, puis les mêmes scénarios contre le code du commit de départ, un fait que les revues reçoivent et qui ne refuse rien, chacun borné à 1 920 secondes par cette cible comme au §451 ; la nouvelle Gate (§453) reste indépendante et juge ensuite la livraison ; la porte, sa commande jouée sur l'hôte dans l'arbre livré, que seule une description commitée dans le lanceur peut déclarer ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées ; l’identité exigée pour livrer ce dépôt, l’application GitHub aos-livraison-cdeust, docs/design/journal/383.md), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json. Les skills de la cible (`skills`), que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) : aucune ici, les règles de ce dépôt étant tenues par du déterministe et par `REVIEW.md`. Les opérateurs (`operators`), par l'identifiant numérique de leur compte GitHub : les comptes dont la boucle sur GitHub croit la fusion et l'approbation d'un artefact d'une étape (docs/design/journal/336.md) ; ici le propriétaire du dépôt.",
   "repository": "cdeust/architect-os",
   "remote": "origin",
   "destination": "main",
@@ -9,7 +9,23 @@
   "requires": {
     "step": {
       "outcome": "passed",
-      "checks": "none"
+      "checks": [
+        {
+          "name": "compile",
+          "command": ["node", "${launcher}/change-check.mjs", "compile"],
+          "limitSeconds": 1920
+        },
+        {
+          "name": "scenarios",
+          "command": ["node", "${launcher}/change-check.mjs", "scenarios"],
+          "limitSeconds": 1920
+        },
+        {
+          "name": "witness",
+          "command": ["node", "${launcher}/change-check.mjs", "witness"],
+          "limitSeconds": 1920
+        }
+      ]
     },
     "gate": {
       "command": ["npm", "run", "gate"]

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -32,6 +33,7 @@ import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
 import { runPlanSpec } from '../../src/plan-spec.js';
+import { planSpecCommand } from '../../src/plan-spec-command.js';
 
 type World = IWorld & { state: Record<string, unknown>; cleanups: Array<() => void> };
 interface Ran {
@@ -98,6 +100,127 @@ function pluginRoot(world: World) {
   return { root, bundle, request, requestFile };
 }
 type Plugin = ReturnType<typeof pluginRoot>;
+
+function privateCommand(plugin: Plugin, mode = 'start', extra: string[] = []) {
+  let err = '';
+  const out: string[] = [];
+  return {
+    proc: {
+      argv: ['node', 'plan-spec-cli.ts', mode, SESSION, plugin.root, plugin.requestFile, ...extra],
+      execPath: process.execPath,
+      stdout: { write: (text: string) => out.push(text) },
+      stderr: { write: (text: string) => (err += text) },
+    },
+    error: () => err,
+    out,
+  };
+}
+
+Then(
+  'the grounded planning entry rejects {string} with {string}',
+  async function (this: World, kind: string, reason: string) {
+    const ctx = this.state['runtime fixture'] as { root: string; env: Record<string, string> };
+    const plugin = pluginRoot(this);
+    chmodSync(plugin.requestFile, kind === 'a public request' ? 0o644 : 0o600);
+    const command = privateCommand(
+      plugin,
+      kind === 'resume' ? 'resume' : 'start',
+      kind === 'an answer on start' ? ['answer.json'] : [],
+    );
+    const failures: Record<string, string> = {
+      'a named refusal': 'SPEC_PRODUCER_MISMATCH',
+      'a prefixed refusal': '/private/SPEC_STOPPED',
+      'a suffixed refusal': 'SPEC_STOPPED: private path',
+    };
+    const prior = process.env;
+    try {
+      process.env = { ...prior, ...ctx.env };
+      const code = await runPlanSpec(
+        command.proc,
+        () => recordedAnswers([], 'subscription'),
+        recordedUsage(),
+        loadPricing(),
+        () => recordedCosts(),
+        (request, root) => {
+          assert.equal(root, plugin.root);
+          assert.equal(request.bundle_sha256, plugin.request.bundle_sha256);
+          if (failures[kind]) throw Error(failures[kind]);
+          assert.equal(kind, 'an incomplete start');
+          return {
+            policy: {},
+            check: () => assert.fail('incomplete request reached verification'),
+            observe: async () => assert.fail('incomplete request reached observation'),
+          };
+        },
+      );
+      assert.equal(code, 2);
+      assert.deepEqual(command.out, []);
+      const diagnostic = kind === 'an incomplete start' ? costOff(command.error()) : command.error();
+      assert.equal(diagnostic, 'architect-os plan:spec: ' + reason + '\n');
+      assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning', SESSION)), false);
+    } finally {
+      process.env = prior;
+    }
+  },
+);
+
+Then(
+  'the shared planning entry routes OpenAI only on the subscription and keeps the private cost ledger',
+  async function (this: World) {
+    const ctx = this.state['runtime fixture'] as { root: string; env: Record<string, string> };
+    const plugin = pluginRoot(this);
+    const { drafter, reviewer } = plugin.request;
+    drafter.account = 'openai-subscription';
+    reviewer.route.provider = reviewer.account = 'anthropic';
+    chmodSync(plugin.requestFile, 0o600);
+    mkdirSync(join(ctx.root, 'state'), { recursive: true, mode: 0o700 });
+    const requested: unknown[] = [];
+    const prior = process.env;
+    try {
+      for (const mode of ['api-key', 'oauth']) {
+        process.env = { ...prior, ...ctx.env, ARCHITECT_OS_CLAUDE_AUTH: mode };
+        drafter.billing = reviewer.billing = hostBilling(process.env);
+        writeFileSync(plugin.requestFile, JSON.stringify(plugin.request));
+        const command = privateCommand(plugin);
+        const code = await planSpecCommand(
+          command.proc,
+          () => ({
+            policy: {},
+            check: () => assert.fail('no Intent'),
+            observe: async () => assert.fail('no Intent'),
+          }),
+          (runtime) => {
+            requested.push(runtime);
+            return {
+              account: 'openai-subscription',
+              async ready(model, limit) {
+                requested.push([model, limit]);
+                return true;
+              },
+              answer: async () => assert.fail('no inference before an Intent'),
+            };
+          },
+        );
+        assert.equal(code, 2);
+        assert.deepEqual(command.out, []);
+        if (mode === 'api-key') {
+          assert.deepEqual(requested, []);
+          assert.equal(command.error(), 'architect-os plan:spec: SPEC_ROUTE_REFUSED\n');
+        } else {
+          assert.deepEqual(requested, [
+            ctx.root,
+            [drafter.route.model, plugin.request.session_limit_seconds],
+          ]);
+          assert.equal(costOff(command.error()), 'architect-os plan:spec: SPEC_DEFINE_INPUT_REQUIRED\n');
+          const file = join(ctx.root, 'state', 'spec-planning', SESSION, 'cost.jsonl');
+          assert.equal(readFileSync(file, 'utf8').trim().split('\n').length, 1);
+        }
+      }
+    } finally {
+      process.env = prior;
+    }
+  },
+);
 
 async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<string, string> = {}) {
   const ctx = world.state['runtime fixture'] as { root: string; env: Record<string, string> };
@@ -415,26 +538,46 @@ async function intentRun(world: World, variant: string) {
     plugin.request.bundle_sha256 = digest(old);
   }
   const path = join(plugin.root, 'intent.md');
-  const source = '<!-- private note -->\r\n' + corrected.replaceAll('\n', '\r\n') + '  \r\n';
+  const substitution = variant.startsWith('substituted ');
+  const accepted = variant === 'with a panel' || variant === 'without a panel';
+  const exclusive = substitution || accepted;
+  const canonical = exclusive
+    ? corrected.replace('Status: ready', 'Status: ready\nProvider: openai')
+    : corrected;
+  const source = '<!-- private note -->\r\n' + canonical.replaceAll('\n', '\r\n') + '  \r\n';
   const edit = () => writeFileSync(path, source.replace('Local only. No cloud.', 'Cloud only.'));
   const saved = () => writeFileSync(path, source);
   edit();
   saved();
   if (variant === 'changed before display') edit();
-  const feature_description = variant === 'changed request' ? 'Other' : corrected;
+  const feature_description = variant === 'changed request' ? 'Other' : canonical;
   const source_sha256 = digest(source);
   const intent_source = {
     path:
       variant === 'missing source' ? path + '.missing' : variant === 'relative source' ? 'intent.md' : path,
     source_sha256,
   };
+  const role = (name: string) => ({
+    ...plugin.request.drafter,
+    route: { model: 'fixture-' + name, provider: variant === 'substituted ' + name ? 'anthropic' : 'openai' },
+  });
   writeFileSync(
     plugin.requestFile,
-    JSON.stringify({ ...plugin.request, feature_description, intent_source }),
+    JSON.stringify({
+      ...plugin.request,
+      feature_description,
+      intent_source,
+      ...(exclusive && {
+        drafter: role('drafter'),
+        reviewer: role('reviewer'),
+        ...(variant !== 'without a panel' && { panel_reviewer: role('panel') }),
+      }),
+    }),
   );
   const directory = join(ctx.root, 'state', 'spec-planning', SESSION);
   const start = join(directory, 'spec-started');
   const journal = join(directory, '.host.json');
+  const costs = recordedCosts();
   const run = async (mode: string) => {
     const stream = Readable.from([variant === 'declined' ? 'stop\n' : 'accept\n']);
     const stdin = Object.assign(stream, { isTTY: variant !== 'input redirected' });
@@ -460,43 +603,64 @@ async function intentRun(world: World, variant: string) {
         },
         stderr,
       },
-      () => answers,
-      recordedUsage(),
+      () =>
+        substitution
+          ? { ...answers, preflight: async () => assert.fail('refuse before account access') }
+          : answers,
+      {
+        begin: () => () =>
+          variant === 'with a panel' && mode === 'start'
+            ? [
+                '{"provider":"openai","model":"fixture","input_tokens":10,"output_tokens":4}',
+                '{"provider":"openai","terminal":"incomplete"}',
+              ]
+            : [],
+      },
       loadPricing(),
-      () => recordedCosts(),
+      () => costs,
     );
     assert.equal(answers.requests.length, 0);
+    if (accepted) {
+      const total = variant === 'with a panel' ? 2 : 0;
+      const count = mode === 'start' ? total : 0;
+      const usage =
+        'architect-os plan:spec: OpenAI subscription selected. ' +
+        `Usage records for this command ${count}, session total ${total}, unreadable ${total ? 1 : 0}. ` +
+        'Remaining allowance and charges are unknown.\n';
+      assert.ok(text.endsWith(usage), text);
+      return { text: text.slice(0, -usage.length), output, code };
+    }
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
     // Refused when its request is read, a run has no cost line; any other run the host accepted ends with it.
-    return { text: variant === 'relative source' ? text : costOff(text), output, code };
+    return { text: variant === 'relative source' || substitution ? text : costOff(text), output, code };
   };
   const prior = process.env;
   try {
     process.env = { ...prior, ...ctx.env };
     const first = await run('start');
-    if (variant !== 'accept') {
+    if (variant !== 'accept' && !accepted) {
       assert.equal(first.code, 2, first.text);
       assert.equal(first.output, '');
       assert.equal(existsSync(start), false);
       assert.equal(existsSync(journal), false);
       return first.text;
     }
-    const accepted_intent_v1 = { source_sha256, feature_sha256: digest(corrected) };
+    const accepted_intent_v1 = { source_sha256, feature_sha256: digest(canonical) };
     assert.equal(first.code, 1, first.text);
     assert.equal(
       first.text,
       'Define input (not Plan approval):\n\n' +
-        corrected.replace('\t', '\\u{9}').replace('\ufe0f', '\\u{fe0f}') +
+        canonical.replace('\t', '\\u{9}').replace('\ufe0f', '\\u{fe0f}') +
         '\n\nSource SHA-256: ' +
         source_sha256 +
         '\nDefine SHA-256: ' +
-        digest(corrected) +
+        digest(canonical) +
         '\nType accept to start Define with this revision, or stop to correct it: ',
     );
     const started = readFileSync(start, 'utf8');
     assert.deepEqual(JSON.parse(started), {
       accepted_intent_v1,
-      feature_description: corrected,
+      feature_description: canonical,
       plan_step: 'delivery',
       cortex_enabled: false,
     });
@@ -518,6 +682,13 @@ Then(
   'the corrected private intent starts once, resumes unchanged and refuses a later edit',
   async function (this: World) {
     await intentRun(this, 'accept');
+  },
+);
+
+Then(
+  'an OpenAI Intent starts and resumes {string} and refuses an edit',
+  async function (this: World, panel: string) {
+    await intentRun(this, panel);
   },
 );
 

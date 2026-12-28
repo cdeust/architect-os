@@ -48,6 +48,7 @@ import {
   specimensCommitted,
 } from '../../src/specimen-tool.js';
 import { parseStepFile } from '../../src/step-file.js';
+import { nativeSpecimenBinding } from '../../src/native-specimen-evidence.js';
 import { boundTargetSkills } from '../../src/git-destination-tree.js';
 import { readPlanningPolicy } from '../../src/planning-target.js';
 import { launcherFiles } from '../../src/step-tool.js';
@@ -254,6 +255,26 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
   });
   record(item);
 }
+
+Given('the Plan was approved with grounding for {string}', function (binding: string) {
+  const item = issuance(this);
+  const { plan, target } = item.request;
+  const { commit, tree } = fingerprintTree(item.worktree);
+  const bytes = readFileSync(target, 'utf8');
+  const grounding = {
+    commit,
+    tree,
+    target_sha256: hash(bytes),
+    define_grounding_sha256: hash('verified Define grounding'),
+  };
+  if (binding === 'another commit') grounding.commit = 'f'.repeat(commit.length);
+  else if (binding === 'another tree') grounding.tree = 'f'.repeat(tree.length);
+  else if (binding === 'different target bytes') writeFileSync(target, bytes + '\n');
+  else assert.equal(binding, 'this worktree and target');
+  Object.assign(plan, { grounding });
+  Object.assign(plan.manifest.source_sha256, { policy: hash(JSON.stringify({ grounding })) });
+  reapprove(item, {});
+});
 
 /** The Step plays one `lint` check; the target requires it by its declaration, changed by `change`. */
 function declareTargetCheck(
@@ -1509,6 +1530,78 @@ Then('the replay of {string} accepts the issued specimen receipt', function (id:
     () => requireSpecimenAdmission(receipt, { ...specimenSubject(item, id), specimen: 'other-anchor' }),
     { message: 'SPECIMEN_ADMISSION_MISMATCH' },
   );
+});
+
+Then(
+  'the issuer selects the private backend only for native roles and seals the native build assets',
+  function () {
+    const item = issuance(this);
+    const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
+    const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
+    const state = join(item.root, 'state', 'sbx');
+    mkdirSync(state, { recursive: true, mode: 0o700 });
+    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
+    try {
+      process.env.ARCHITECT_OS_RUNTIME_ROOT = item.root;
+      const backend = productionAdmissionHost().nativeBackend!();
+      assert.equal(backend, 'docker');
+      preflightStepPolicy(step, {
+        ...item.host,
+        nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
+      });
+      const id = 'build-anchor';
+      const native = { provider: 'openai' as const, model: 'gpt-6.2-astra' as const, backend };
+      const issued = issueSpecimenAdmission(id, item.host, native);
+      const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
+      const subject = specimenSubject(item, id);
+      const specimen = item.held.specimens().find((s) => s.id === id)!;
+      const { launcher } = nativeSpecimenBinding(
+        specimen,
+        subject,
+        item.host.readLauncher,
+        native.model,
+        backend,
+      );
+      assert.equal(
+        requireSpecimenAdmission(receipt, { ...subject, launcher, native }),
+        issued.approved_sha256,
+      );
+      assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, native }), {
+        message: 'SPECIMEN_ADMISSION_MISMATCH',
+      });
+    } finally {
+      if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
+      else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
+    }
+  },
+);
+
+Then('only the hosted issuer seals a Responses build replay for the exact driver', function () {
+  const item = issuance(this);
+  const id = 'build-anchor';
+  const native = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'responses' } as const;
+  for (const nativeBackend of [undefined, () => 'docker' as const]) {
+    assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
+      message: 'ADMIT_SPECIMENS_NOT_HELD',
+    });
+  }
+  const host = { ...item.host, nativeBackend: () => 'responses' as const };
+  const issued = issueSpecimenAdmission(id, host, native);
+  const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
+  const subject = specimenSubject(item, id);
+  const specimen = item.held.specimens().find((s) => s.id === id)!;
+  const { launcher } = nativeSpecimenBinding(
+    specimen,
+    subject,
+    host.readLauncher,
+    native.model,
+    native.backend,
+  );
+  assert.equal(requireSpecimenAdmission(receipt, { ...subject, launcher, native }), issued.approved_sha256);
+  launcher['repository/scripts/openai-agent.mjs'] += '\n';
+  assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, launcher, native }), {
+    message: 'SPECIMEN_ADMISSION_MISMATCH',
+  });
 });
 
 Then('Step refuses the issued specimen receipt with {string}', function (code: string) {

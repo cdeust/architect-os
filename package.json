@@ -61,6 +61,7 @@
     "baseline:overhead-analyze": "node scripts/require-run.mjs && node --import tsx baseline/overhead-analyze.ts",
     "plan:proposal": "node scripts/require-run.mjs && node --import tsx tools/define/src/proposal-cli.ts",
     "plan:spec": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && node --import tsx tools/define/src/plan-spec-cli.ts",
+    "plan:grounded": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && node --import tsx scripts/plan-grounded.mjs",
     "baseline:planning": "node scripts/require-run.mjs && node baseline/planning.mjs"
   },
   "devDependencies": {

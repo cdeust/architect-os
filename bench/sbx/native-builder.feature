@@ -12,6 +12,8 @@ Feature: The production SBX builder uses the pinned client offline
       | gpt-6.2-astra | installed |
       | gpt-6.2-sol   | installed |
       | gpt-6.2-astra | absent    |
+      | gpt-6.2-astra | native review |
+      | gpt-6.2-sol   | native review |
 
   Scenario: Two host processes silently rotate the installed fixture account once
     Then two native credential consumers share one rotation and release the test item

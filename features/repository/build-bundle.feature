@@ -1,4 +1,4 @@
-Feature: Only the verified child of the reviewed Plan travels between runners
+Feature: Only the verified passes from the reviewed Plan travel between runners
   A second runner receives a Git bundle and a digest over a separate channel.
   The tests use two disposable repositories and no forge or credential.
 
@@ -15,5 +15,7 @@ Feature: Only the verified child of the reviewed Plan travels between runners
       | another destination ref | parent | BUILD_BUNDLE_CONTEXT_INVALID  |
       | dirty destination       | parent | BUILD_BUNDLE_CHECKOUT_CHANGED |
       | dirty source            | parent | BUILD_BUNDLE_CHECKOUT_CHANGED |
-      | two commits             | parent | BUILD_BUNDLE_PARENT_MISMATCH  |
+      | two passes              | child  | transferred                   |
+      | three passes            | child  | transferred                   |
+      | no pass                 | parent | BUILD_BUNDLE_CONTEXT_INVALID  |
       | merge commit            | parent | BUILD_BUNDLE_PARENT_MISMATCH  |

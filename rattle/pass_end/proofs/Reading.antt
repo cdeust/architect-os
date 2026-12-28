@@ -1,0 +1,77 @@
+-- The host gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.pass_end.specs use
+    check, check_cells, check_of, check_section, outcome, outcome_cells, outcome_of,
+    outcome_section, table, turn, turn_cells, turn_name, turn_of, turn_section, verdict_name
+from Rattle.pass_end.types use
+    CheckNotEstablished, Deliver, Ended, Exit, NotEstablished, Pass, Passed, Refused, Relaunch,
+    SessionNotServed, Stop, Turn, Verdict
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
+verdict_name_fits Passed = refl
+verdict_name_fits Refused = refl
+verdict_name_fits NotEstablished = refl
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Deliver = refl
+turn_name_fits Relaunch = refl
+turn_name_fits SessionNotServed = refl
+turn_name_fits CheckNotEstablished = refl
+turn_name_fits Stop = refl
+
+check_fits : Fits check_section
+check_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (check (check_of cells)))
+
+outcome_fits : Fits outcome_section
+outcome_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (outcome (outcome_of cells)))
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
+
+pub reads_check : (it : Exit)
+    → read check_section.name (check_cells it) table
+      ≡ some (verdict_name (check it))
+reads_check it =
+    reads_back
+      []
+      check_section
+      [ outcome_section, turn_section ]
+      (check_cells it)
+      tt
+      check_fits refl
+
+pub reads_outcome : (it : Pass)
+    → read outcome_section.name (outcome_cells it) table
+      ≡ some (verdict_name (outcome it))
+reads_outcome it =
+    reads_back
+      [ check_section ]
+      outcome_section
+      [ turn_section ]
+      (outcome_cells it)
+      ((refl, check_fits), tt)
+      outcome_fits refl
+
+pub reads_turn : (it : Ended)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      [ check_section, outcome_section ]
+      turn_section
+      []
+      (turn_cells it)
+      ((refl, check_fits), ((refl, outcome_fits), tt))
+      turn_fits refl

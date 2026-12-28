@@ -1,16 +1,25 @@
 // Only the offline CLI scenario imports this module. Step has no environment switch for a fake provider.
-import os from 'node:os';
 import childProcess from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { syncBuiltinESMExports } from 'node:module';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { SignJWT } from 'jose';
 
 if (['step.ts', 'sbx-sign-in.ts'].includes(process.argv[1]?.split('/').at(-1))) {
   const root = process.env.ARCHITECT_OS_RUNTIME_ROOT;
-  const nativeUser = os.userInfo();
-  os.userInfo = () => ({ ...nativeUser, homedir: join(root, 'fixture-home') });
+  // Only the test receipt belongs to a synthetic authority. The native Keychain, SBX session
+  // and SRT denials must still resolve the OS account, even under the volume launcher's private HOME.
+  const authority = join(root, 'fixture-home/.config/architect-os');
+  registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.endsWith('/account-home.ts') && context.parentURL?.endsWith('/step-admission.ts')) {
+        const source = 'export const hostAuthority = () => ' + JSON.stringify(authority);
+        return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true };
+      }
+      return next(specifier, context);
+    },
+  });
   const realExec = childProcess.execFile;
   const offlineExec = function (program, ...args) {
     if (program === '/usr/bin/security') {
@@ -87,10 +96,14 @@ if (['step.ts', 'sbx-sign-in.ts'].includes(process.argv[1]?.split('/').at(-1))) 
     }
     if (!/^Bearer fixture-access-[a-f0-9]{64}$/.test(init?.headers?.authorization))
       throw Error('FIXTURE_AUTHORITY');
-    const model = process.env.AOS_FIXTURE_MODEL;
-    if (url === api + '/models') return Response.json({ models: [{ visibility: 'list', slug: model }] });
+    const builder = process.env.AOS_FIXTURE_MODEL;
+    const reviewer = process.env.AOS_FIXTURE_REVIEW_MODEL;
+    if (url === api + '/models')
+      return Response.json({ models: [builder, reviewer].filter(Boolean).map(slug => ({ visibility: 'list', slug })) });
     if (url !== api + '/responses') throw Error('FIXTURE_ORIGIN');
     const request = JSON.parse(Buffer.from(init.body).toString());
+    const reviewing = calls >= 2 && reviewer !== undefined;
+    const model = reviewing ? reviewer : builder;
     if (
       request.model !== model ||
       request.reasoning?.effort !== 'medium' ||
@@ -99,24 +112,31 @@ if (['step.ts', 'sbx-sign-in.ts'].includes(process.argv[1]?.split('/').at(-1))) 
     )
       throw Error('FIXTURE_MODEL');
     calls++;
-    const reply = request.input.find((i) => i.type === 'function_call_output' && i.call_id === 'step-write');
-    if (calls > 2 || (calls === 2 && !reply)) throw Error('FIXTURE_TOOL');
+    const turn = reviewing ? calls - 2 : calls;
+    const callId = reviewing ? 'step-read' : 'step-write';
+    const reply = request.input.find((i) => i.type === 'function_call_output' && i.call_id === callId);
+    if (turn > 2 || (turn === 2 && !reply)) throw Error('FIXTURE_TOOL');
+    if (reviewing && turn === 2 && !JSON.stringify(reply.output).includes('read-only review'))
+      throw Error('FIXTURE_REVIEW_READ_ONLY');
+    const answer = reviewing ? JSON.stringify({verdict:'accept', findings:[],not_checked:[],criteria:[],claims:[]}) : 'Done.';
     const item =
-      calls === 1
+      turn === 1
         ? {
             type: 'function_call',
             name: 'exec_command',
-            call_id: 'step-write',
+            call_id: callId,
             id: 'fc_1',
             arguments: JSON.stringify({
-              cmd: 'test -z "\$DBUS_SESSION_BUS_ADDRESS" && test ! -e /run/user/65534/bus && test ! -d "\$HOME/Library/Keychains" && printf \'native step patch\' > result.txt',
+              cmd: reviewing
+                ? 'test "$(cat result.txt)" = "native step patch" && ! touch unwanted-write && printf "read-only review"'
+                : 'test -z "\$DBUS_SESSION_BUS_ADDRESS" && test ! -e /run/user/65534/bus && test ! -d "\$HOME/Library/Keychains" && printf \'native step patch\' > result.txt',
             }),
           }
         : {
             type: 'message',
             role: 'assistant',
             id: 'msg_1',
-            content: [{ type: 'output_text', text: 'Done.', annotations: [] }],
+            content: [{ type: 'output_text', text: answer, annotations: [] }],
           };
     const response = { id: 'resp_' + calls, object: 'response', model };
     const events = [

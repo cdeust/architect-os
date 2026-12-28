@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { Then } from '@cucumber/cucumber';
 import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
-import { withStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
+import { withHostedStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
 import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
 
@@ -39,7 +40,7 @@ function mergedIntent() {
 }
 
 Then<PlanningWorld>('the hosted entry binds the Define packet before reading the intent', async function () {
-  await withStartupFixture(this, async (p, directory, _run, model) => {
+  await withHostedStartupFixture(this, async (p, directory, _run, model) => {
     const { decision, reader } = mergedIntent();
     const reserved = reservedGrounding(decision.execution_sha);
     const { grounding, define_grounding_sha256 } = reserved;
@@ -83,9 +84,9 @@ Then<PlanningWorld>('the hosted entry binds the Define packet before reading the
 Then<PlanningWorld>(
   'hosted Plan starts with a new run and no interactive or Define stage',
   async function () {
-    await withStartupFixture(this, async (p, directory, _run, model) => {
+    await withHostedStartupFixture(this, async (p, directory, _run, model) => {
       const { feature, intent, accepted, decision, reader } = mergedIntent();
-      const { define, receipt, binding } = passedProducer(p.config, '');
+      const { define, receipt, binding } = passedProducer(p.config, '', undefined, 'anthropic');
       p.config.drafter.route.model = receipt.define_review.drafter.model;
       p.config.reviewer.route.model = receipt.define_review.reviewer.model;
       p.config.prd_context = 'feature';
@@ -152,9 +153,21 @@ Then<PlanningWorld>(
   },
 );
 
-function exchange(change: string) {
+function exchange(change: string, hostedProvider?: 'anthropic') {
   const { host, files, config } = fixture();
-  const { define, receipt, binding } = passedProducer(config, '');
+  if (hostedProvider) {
+    config.drafter = {
+      ...config.drafter,
+      account: hostedProvider,
+      route: { ...config.drafter.route, provider: hostedProvider },
+    };
+    config.reviewer = {
+      ...config.reviewer,
+      account: hostedProvider,
+      route: { ...config.reviewer.route, provider: hostedProvider },
+    };
+  }
+  const { define, receipt, binding } = passedProducer(config, '', undefined, hostedProvider);
   const sourceRun = binding.run_id;
   const run_id = change === 'source run reused' ? sourceRun : 'run_plan_transport';
   const accepted = { source_sha256: sha('approved'), feature_sha256: sha(config.feature_description) };
@@ -315,9 +328,9 @@ function exchange(change: string) {
 Then<PlanningWorld>(
   'hosted Plan reconnects after losing only its final projection without another model turn',
   async function () {
-    await withStartupFixture(this, async (p, directory) => {
+    await withHostedStartupFixture(this, async (p, directory) => {
       const { decision, reader } = mergedIntent();
-      const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('');
+      const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('', 'anthropic');
       const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
       config.bundle_sha256 = p.config.bundle_sha256;
       delete config.intent_source;
@@ -368,6 +381,300 @@ Then<PlanningWorld>(
       assert.deepEqual(turns, ['author', 'reviewer']);
       assert.equal(readFileSync(join(directory, 'spec-started'), 'utf8').trim().split('\n').length, 1);
       assert.equal(readFileSync(join(directory, 'submitted.ndjson'), 'utf8').trim().split('\n').length, 2);
+    });
+  },
+);
+
+Then<PlanningWorld>(
+  'the grounded workstation handles {string} before publication',
+  async function (change: string) {
+    await withHostedStartupFixture(this, async (p, directory) => {
+      const { intent, feature, accepted, decision } = mergedIntent();
+      const { grounding, define_grounding_sha256 } = reservedGrounding(decision.execution_sha);
+      const { config, host, turns, source, sourceRun, actions, done, projection } = exchange('', 'anthropic');
+      const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
+      const path = join(p.root, 'intent.md');
+      const target = join(p.root, 'target.json');
+      const worktree = join(p.root, 'worktree');
+      const description = json({
+        description: 'Fixture target.',
+        repository: 'example-owner/example-repository',
+        remote: 'origin',
+        destination: 'main',
+        workPrefix: 'aos/',
+        pullRequestTitle: 'Step ${name}',
+        trialPrefix: 'aos-trial/',
+        requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
+        appendOnly: [],
+      });
+      writeFileSync(target, description);
+      writeFileSync(path, intent);
+      mkdirSync(worktree);
+      config.intent_source = { path, source_sha256: accepted.source_sha256 };
+      config.feature_description = feature;
+      config.policy_source = {
+        path: target,
+        worktree,
+        proof: { target_sha256: sha(description), skills: 'none' },
+      };
+      if (change === 'no Define stage' || change === 'no Plan stage') {
+        const capability = change === 'no Define stage' ? 'planning_stage:' : 'reviewed_define_v1:';
+        replacePinnedFixture(p, readFileSync(p.bundle, 'utf8').replace(capability, 'other:'));
+      }
+      config.bundle_sha256 = p.config.bundle_sha256;
+      config.drafter.quota = config.reviewer.quota = change === 'exhaustion' ? 2 : 3;
+      const review = { ...JSON.parse(source.review), accepted_intent_v1: accepted, define_grounding_sha256 };
+      const failed = { kind: 'failed', step: 'audit', reason: 'fixture' };
+      const defineActions = change === 'Define refusal' ? [failed] : [actions[0]];
+      writeFileSync(
+        join(p.root, 'mcp-server/projection.json'),
+        json({
+          defineActions,
+          actions: change === 'Plan refusal' ? [failed] : actions,
+          done,
+          define: JSON.parse(source.define),
+          review,
+          projection: JSON.parse(projection),
+        }),
+      );
+      const build = { model: 'author', effort: 'medium', limitSeconds: 600 };
+      const policy = {
+        step: { build, reviews: [{ ...build, model: 'reviewer', name: 'acceptance' }] },
+        scout_questions: {},
+      };
+      let checks = 0;
+      const check = () => {
+        checks++;
+        if (change === 'tree moved' && checks === 3) throw Error('SPEC_GROUNDING_CHANGED');
+        if (change === 'edit after Plan' && checks === 4) writeFileSync(path, intent + ' ');
+        if (change === 'packet changed' && checks === 2) {
+          // Change the persisted packet after it was sent to Define, at the end of the last turn.
+          const answer = model.invoke;
+          model.invoke = async (...args) => {
+            writeFileSync(join(directory, 'grounding.json'), json({ ...grounding, tree: 'f'.repeat(40) }));
+            return answer(...args);
+          };
+        }
+      };
+      let displayed = '';
+      const start = () =>
+        planning.runGroundedPlanning(
+          process.execPath,
+          p.root,
+          'startup-check',
+          config,
+          model,
+          {
+            stdin: Object.assign(Readable.from([change === 'decline' ? 'stop\n' : 'accept\n']), {
+              isTTY: true,
+            }),
+            stderr: {
+              isTTY: true,
+              write(text: string) {
+                displayed += text;
+              },
+            },
+          },
+          {
+            policy,
+            check,
+            async observe(canonical) {
+              assert.equal(canonical, feature);
+              if (change === 'intent edit') writeFileSync(path, intent + ' ');
+              return change === 'empty graph' ? { ...grounding, matched_symbols: [] } : grounding;
+            },
+          },
+        );
+      const read = (name: string) => readFileSync(join(directory, name), 'utf8');
+      const errors: Record<string, string> = {
+        decline: 'SPEC_INTENT_DECLINED',
+        'empty graph': 'SPEC_GROUNDING_EMPTY',
+        'intent edit': 'SPEC_INTENT_CHANGED',
+        'edit after Plan': 'SPEC_INTENT_CHANGED',
+        'no Define stage': 'SPEC_DEFINE_STAGE_UNAVAILABLE',
+        'no Plan stage': 'SPEC_PLAN_STAGE_UNAVAILABLE',
+        'tree moved': 'SPEC_GROUNDING_CHANGED',
+        'packet changed': 'SPEC_GROUNDING_JOURNAL_MISMATCH',
+        exhaustion: 'SPEC_PLAN_TURNS_MISSING',
+      };
+      if (change === 'success') {
+        assert.deepEqual(await start(), {
+          status: 'reviewed',
+          run_id: sourceRun,
+          transport_run_id: 'run_fixture_native',
+          step: 'audit',
+          define_grounding_sha256,
+          policy: join(directory, 'grounded-policy.json'),
+        });
+        assert.equal(read('define.json'), source.define);
+        assert.equal(read('define-review.json'), json(review));
+        assert.equal(read('reviewed-plan.json'), projection + '\n');
+        assert.equal(read('grounding.json'), JSON.stringify(grounding));
+        const approvedPolicy = {
+          ...policy,
+          grounding: {
+            packet: grounding,
+            define_review_v1: json(review),
+            reviewed_plan_sha256: sha(projection + '\n'),
+            target_sha256: sha(description),
+          },
+        };
+        assert.equal(read('grounded-policy.json'), JSON.stringify(approvedPolicy, null, 2) + '\n');
+        const first = JSON.parse(read('spec-started'));
+        const second = JSON.parse(read('plan/spec-started'));
+        assert.deepEqual(first.define_grounding_v1, grounding);
+        assert.equal(second.define_grounding_v1, undefined);
+        assert.deepEqual(second.reviewed_define_v1, {
+          define_handoff_v1: source.define,
+          define_review_v1: json(review),
+        });
+        assert.equal(checks, 4);
+        await assert.rejects(start(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+        assert.deepEqual(turns, ['author', 'author', 'reviewer']);
+      } else {
+        if (errors[change]) await assert.rejects(start(), { message: errors[change] });
+        else assert.equal((await start()).status, 'failed');
+        assert.equal(existsSync(join(directory, 'grounded-policy.json')), false);
+        assert.equal(existsSync(join(directory, 'reviewed-plan.json')), false);
+        if (change === 'exhaustion') assert.deepEqual(turns, ['author', 'author']);
+        else if (change === 'edit after Plan') assert.deepEqual(turns, ['author', 'author', 'reviewer']);
+        else if (['packet changed', 'tree moved', 'Plan refusal', 'no Plan stage'].includes(change))
+          assert.deepEqual(turns, ['author']);
+        else assert.deepEqual(turns, []);
+      }
+      assert.equal(displayed.split('Type accept').length, change === 'no Define stage' ? 1 : 2);
+    });
+  },
+);
+
+Then<PlanningWorld>(
+  'a grounded workstation refuses provider substitutions before the operator decision',
+  async function () {
+    await withHostedStartupFixture(this, async (p, directory, _run, model) => {
+      const config = p.config;
+      const route = { provider: 'openai', model: 'gpt-6.2-astra' } as const;
+      const review = { ...route, model: 'gpt-6.2-sol' };
+      const role = { ...config.drafter, route };
+      const other = {
+        ...config.reviewer,
+        route: { provider: 'anthropic' as const, model: 'claude-sonnet-5-5' },
+      };
+      const request = {
+        ...config,
+        drafter: role,
+        reviewer: { ...role, route: review },
+        panel_reviewer: role,
+        intent_source: { path: join(p.root, 'intent.md'), source_sha256: sha('fixture') },
+        policy_source: {
+          path: join(p.root, 'target.json'),
+          worktree: p.root,
+          proof: { target_sha256: sha('target'), skills: 'none' as const },
+        },
+        prd_context: 'feature' as const,
+      };
+      const session = { effort: 'medium', limitSeconds: 600 };
+      const build = { ...route, ...session };
+      const reviewer = { ...review, ...session, name: 'acceptance' };
+      const step = { build, reviews: [reviewer] };
+      const policy = { step, scout_questions: {} };
+      const claude = { ...session, model: 'claude-sonnet-5-5' };
+      const freshInputs = {
+        ...claude,
+        enabled: true,
+        count: 2,
+        runner: { command: ['npx', 'cucumber-js'], limitSeconds: 60 },
+        runnerFiles: ['cucumber.mjs'],
+      };
+      const ground = (input: unknown) => ({
+        policy: input,
+        check: () => assert.fail('invalid policy reached the observation'),
+        observe: async () => assert.fail('invalid policy reached Codebase'),
+      });
+      const start = (input: unknown, cfg: Parameters<typeof planning.runGroundedPlanning>[3] = request) =>
+        planning.runGroundedPlanning(
+          process.execPath,
+          p.root,
+          'startup-check',
+          cfg,
+          model,
+          {
+            stderr: {
+              write() {
+                assert.fail('invalid policy prompted the operator');
+              },
+            },
+          },
+          ground(input),
+        );
+      const invalid = { message: 'SPEC_GROUNDING_POLICY_INVALID' };
+      const terminal = { stderr: { write: () => assert.fail('unexpected prompt') } };
+      const check = () => {
+        throw Error('policy verified');
+      };
+      const verified = { ...ground(policy), check };
+      await assert.rejects(
+        planning.runGroundedPlanning(
+          process.execPath,
+          p.root,
+          '../other',
+          request,
+          model,
+          terminal,
+          verified,
+        ),
+        { message: 'SPEC_SESSION_INVALID' },
+      );
+      await assert.rejects(
+        planning.runGroundedPlanning(
+          process.execPath,
+          p.root,
+          'startup-check',
+          request,
+          model,
+          terminal,
+          verified,
+        ),
+        { message: 'policy verified' },
+      );
+      const claudeRequest = { ...request, drafter: other, reviewer: other, panel_reviewer: other };
+      const claudePolicy = {
+        ...policy,
+        step: { build: claude, reviews: [{ ...claude, name: 'acceptance' }], freshInputs },
+      };
+      await assert.rejects(
+        planning.runGroundedPlanning(
+          process.execPath,
+          p.root,
+          'startup-check',
+          claudeRequest,
+          model,
+          terminal,
+          {
+            ...verified,
+            policy: claudePolicy,
+          },
+        ),
+        { message: 'policy verified' },
+      );
+      for (const bad of [
+        null,
+        { ...policy, step: {} },
+        { ...policy, grounding: {} },
+        { ...policy, step: { ...step, build: claude } },
+        { ...policy, step: { ...step, reviews: [reviewer, { ...claude, name: 'other' }] } },
+        { ...policy, step: { ...step, scouts: [{ ...claude, name: 'reader' }] } },
+        { ...policy, step: { ...step, freshInputs } },
+      ])
+        await assert.rejects(start(bad), invalid);
+      for (const change of [{ reviewer: other }, { panel_reviewer: other }])
+        await assert.rejects(start(policy, { ...request, ...change }), invalid);
+      const incomplete = { message: 'SPEC_DEFINE_INPUT_REQUIRED' };
+      for (const key of ['intent_source', 'policy_source', 'prd_context'] as const) {
+        const missing: Parameters<typeof planning.runGroundedPlanning>[3] = { ...request };
+        delete missing[key];
+        await assert.rejects(start(policy, missing), incomplete);
+      }
+      assert.equal(existsSync(directory), false);
     });
   },
 );

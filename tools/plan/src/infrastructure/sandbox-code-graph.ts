@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { defineGrounding, type DefineGrounding } from '@architect-os/contracts';
 import { quoted, type Sandbox, type SandboxRunner } from '@architect-os/sandbox';
@@ -44,8 +45,7 @@ const FILES_QUERY = 'MATCH (f:File) RETURN f.id ORDER BY f.id';
 /**
  * The number of `File` nodes, asked once before the pages. The `total_count` of a page cannot bound the reading: under
  * the row window Codebase puts on a query without LIMIT, it counts only the rows up to that window, a lower bound that
- * grows from page to page (Codebase 0.16.0, `src/query_handlers.rs:238-242`). It refuses an offset past 100 000, so the
- * reading of a larger repository ends in a named refusal, never in a part of its files.
+ * grows from page to page (Codebase 0.17.0, `src/query_handlers/pages.rs`).
  */
 const COUNT_QUERY = 'MATCH (f:File) RETURN count(f)';
 
@@ -73,18 +73,42 @@ const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
 
 type Projection<T> = (client: LineClient, graph: string, producer: CodeGraphProducer) => Promise<T>;
 
-// Codebase v0.16.0 src/prd_handlers.rs, feature mode. Strip candidates, incidental
-// symbol details and machine-local paths before crossing the Spec boundary.
+// The v0.15 and v0.16 responses held the entire feature. A missing cursor on a newer pin cannot select that protocol.
+const legacy = (version: string) => version === '0.15.0' || version === '0.16.0';
+const count = z.int().nonnegative();
 const Prepared = z.object({
   stage: z.literal(4),
   status: z.literal('ok'),
   mode: z.literal('feature'),
   tool: z.literal('prepare_prd_input'),
-  matched_symbol_count: z.number(),
+  matched_symbol_count: count,
   prd_context: z.object({
     graph_stats: defineGrounding.shape.graph_stats,
     matched_symbols: z.array(defineGrounding.shape.matched_symbols.element.strip()),
   }),
+});
+
+// Codebase 0.17.0 src/prd_input/page.rs: one offset across seven lists in this order. Only verified identities
+// enter the Spec packet. Other entries count towards the cursor but cannot support a claim about a declaration.
+const entries = z.array(z.unknown());
+const lists = {
+  unresolved_references: entries,
+  matched_paths: entries,
+  impacted_communities: entries,
+  impacted_processes: entries,
+  matched_symbols: Prepared.shape.prd_context.shape.matched_symbols,
+  candidate_terms: entries,
+  candidate_symbols: entries,
+};
+const Page = Prepared.extend({
+  preparer_version: z.literal('1.4.0'),
+  prepared_at: z.string().min(1),
+  artifact_path: z.string().min(1),
+  offset: count,
+  total_count: count,
+  next_offset: count.nullable(),
+  truncated: z.boolean(),
+  prd_context: z.object({ graph_stats: defineGrounding.shape.graph_stats, ...lists }),
 });
 
 // Each schema names the fields the host reads; other fields of an answer are ignored, never trusted.
@@ -226,6 +250,64 @@ async function callTool(client: LineClient, name: string, args: Record<string, u
   return parse(text);
 }
 
+/** Every continuation uses the original graph and description. Codebase serves the kept bundle at positive
+ * offsets. Validate its identity and every advance, stopping before pages known to contain only candidates. */
+async function preparedContext(client: LineClient, graph: string, version: string, feature: string) {
+  const read = (offset?: number) =>
+    callTool(client, 'prepare_prd_input', {
+      feature_description: feature,
+      graph_path: join(graph, 'graph'),
+      output_dir: graph,
+      offset,
+    });
+  if (legacy(version)) {
+    const reply = Prepared.safeParse(await read());
+    if (reply.success && reply.data.matched_symbol_count === reply.data.prd_context.matched_symbols.length)
+      return reply.data.prd_context;
+    throw invalid('prepare_prd_input: inconsistent feature response');
+  }
+  let matched_symbols: DefineGrounding['matched_symbols'] = [];
+  let bundle: unknown;
+  let cursor = 0;
+  let section = 0;
+  for (;;) {
+    const page = Page.safeParse(await read(cursor));
+    if (!page.success) throw invalid('prepare_prd_input: invalid page');
+    const { offset, next_offset, truncated, prd_context, ...identity } = page.data;
+    const { graph_stats } = prd_context;
+    const observed = { ...identity, graph_stats };
+    bundle ??= observed;
+    if (!isDeepStrictEqual(bundle, observed)) throw invalid('prepare_prd_input: bundle changed');
+    if (offset !== cursor) throw invalid('prepare_prd_input: wrong offset');
+    for (const [index, key] of Object.keys(lists).entries()) {
+      const length = prd_context[key as keyof typeof lists].length;
+      if (length === 0) continue;
+      if (index < section) throw invalid('prepare_prd_input: lists out of order');
+      section = index;
+      cursor += length;
+    }
+    if (truncated !== (next_offset !== null)) throw invalid('prepare_prd_input: inconsistent truncation');
+    if (
+      next_offset === null
+        ? cursor !== identity.total_count
+        : cursor === offset || next_offset !== cursor || cursor >= identity.total_count
+    )
+      throw invalid('prepare_prd_input: inconsistent cursor');
+    const checked = defineGrounding.shape.matched_symbols.safeParse(
+      matched_symbols.concat(prd_context.matched_symbols),
+    );
+    if (!checked.success) throw invalid('prepare_prd_input: too many matches');
+    matched_symbols = checked.data;
+    // At a page break the next entry can still be a match, even if a faulty count says otherwise. Seeing
+    // the first term or lexical candidate proves that the verified list has ended.
+    if (next_offset === null || prd_context.candidate_terms.length || prd_context.candidate_symbols.length) {
+      if (matched_symbols.length !== identity.matched_symbol_count)
+        throw invalid('prepare_prd_input: inconsistent feature response');
+      return { graph_stats, matched_symbols };
+    }
+  }
+}
+
 /**
  * Every file of the graph: its count first, then its pages, each checked as it arrives against that count, so that a
  * server can neither repeat nor page without end. Each id follows the last in the order of the query, the files never
@@ -314,19 +396,8 @@ export class SandboxCodeGraph implements CodeGraph {
     interruption: AbortSignal = new AbortController().signal,
   ): Promise<DefineGrounding> {
     const result = await this.query(repo, interruption, async (client, graph, producer) => {
-      const prepared = Prepared.safeParse(
-        await callTool(client, 'prepare_prd_input', {
-          feature_description: feature,
-          graph_path: join(graph, 'graph'),
-          output_dir: graph,
-        }),
-      );
-      if (
-        !prepared.success ||
-        prepared.data.matched_symbol_count !== prepared.data.prd_context.matched_symbols.length
-      )
-        throw invalid('prepare_prd_input: inconsistent feature response');
-      const packet = defineGrounding.safeParse({ ...snapshot, producer, ...prepared.data.prd_context });
+      const context = await preparedContext(client, graph, producer.version, feature);
+      const packet = defineGrounding.safeParse({ ...snapshot, producer, ...context });
       if (!packet.success) throw invalid('prepare_prd_input: invalid Define observations');
       return packet.data;
     });
@@ -408,7 +479,16 @@ export class SandboxCodeGraph implements CodeGraph {
         `server version ${quoted(hello.data.serverInfo.version)}, pinned ${version}`,
       );
     client.notify('notifications/initialized');
-    await callTool(client, 'analyze_codebase', { path: repo, output_dir: graph });
+    const analysis = await callTool(client, 'analyze_codebase', { path: repo, output_dir: graph });
+    if (!legacy(version)) {
+      const expected = z.object({
+        stage: z.literal(3),
+        tool: z.literal('analyze_codebase'),
+        status: z.literal('ok'),
+        graph_path: z.literal(join(graph, 'graph')),
+      });
+      if (!expected.safeParse(analysis).success) throw invalid('analyze_codebase: invalid graph');
+    }
     return project(client, graph, producer);
   }
 }

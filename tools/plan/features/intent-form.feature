@@ -7,7 +7,7 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
     Then the intent form has the parts "Problem, Proposed outcome, Affected users and systems, Constraints, Alternatives considered, Open questions" in that order
     And the intent form requires every part but "Alternatives considered, Open questions"
     And the intent form answers Spec's feature form "Problem, Proposed solution, Scope assessment, Alternatives considered"
-    And the intent form asks for the fields "Author, Status"
+    And the intent form asks for the fields "Author, Status, Provider"
     And the intent form closes the field "Status" to "draft, ready", of which the host plans "ready"
 
   Scenario: the committed Plan form reproduces the parts of the displayed Plan

@@ -48,6 +48,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
+      | openai-qualification.yml   | workflow_dispatch               |
       | pipeline-after-merge.yml   | workflow_dispatch workflow_run  |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
@@ -66,8 +67,8 @@ Feature: the Claude reviews run from the files of the default branch
       | a job that holds no subscription |
 
   Scenario: only the named jobs may ask for an identity token
-    An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for
-    it (journal §420). The Claude review signs its receipt with it in a job without a model (journal §219), and the
+    The broker exchanges an identity under its own rule. Only the OpenAI jobs on main may exchange one for the API.
+    No Claude model job asks for it. The Claude review signs its receipt separately (journal §219), and the
     gate signs its own and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls
     gate-run.yml, and the two jobs of gate-run.yml that sign. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.
@@ -77,6 +78,8 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml     | gate                   |
       | gate-run.yml      | gate-linux-record sign |
       | gate.yml          | gate                   |
+      | loop-stage.yml    | build-openai generate-openai |
+      | openai-qualification.yml | qualify |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -86,6 +89,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude.yml                 | with a second job that asks for an identity token |
       | claude-review.yml          | whose first job asks for an identity token too    |
       | loop-stage.yml             | whose first job asks for an identity token too    |
+      | openai-qualification.yml   | with a second job that asks for an identity token |
       | claude-security-review.yml | whose first job asks for an identity token too    |
       | claude-review.yml          | whose first job is granted every permission       |
       | gate.yml                   | whose workflow asks for an identity token         |
@@ -97,6 +101,30 @@ Feature: the Claude reviews run from the files of the default branch
 
     Examples:
       | file                       | kind                                                    |
+      | openai-qualification.yml   | started by a pull request event too                     |
+      | openai-qualification.yml   | that prepares a different commit                        |
+      | openai-qualification.yml   | that can publish from a tag                             |
+      | loop-entry.yml             | whose entry takes the OpenAI environment                |
+      | loop-entry.yml             | whose entry chooses a model environment dynamically     |
+      | loop-entry.yml             | whose entry copies a Codex session                      |
+      | loop-entry.yml             | whose entry sets an OpenAI admin key                    |
+      | loop-entry.yml             | whose entry sets an OpenAI key                          |
+      | loop-stage.yml             | whose OpenAI job names no environment                   |
+      | loop-stage.yml             | whose OpenAI job takes the subscription environment     |
+      | openai-qualification.yml   | that qualifies with a different actor                   |
+      | openai-qualification.yml   | that allows a non-owner to trigger qualification        |
+      | openai-qualification.yml   | that allows a qualification retry                       |
+      | openai-qualification.yml   | that defaults to charged inference                      |
+      | openai-qualification.yml   | that changes the qualification slots                    |
+      | openai-qualification.yml   | that uploads the entire runtime                         |
+      | openai-qualification.yml   | that can publish with the qualification token           |
+      | openai-qualification.yml   | whose OpenAI job names no environment                   |
+      | openai-qualification.yml   | whose OpenAI job takes the subscription environment     |
+      | openai-qualification.yml   | that runs a qualification with a static key             |
+      | stage-delivery.yml         | whose Intent checks the wrong OpenAI account            |
+      | stage-delivery.yml         | whose Intent can request an identity token              |
+      | stage-delivery.yml         | that drops the grant preflight on Intent                |
+      | openai-qualification.yml   | that cancels a running qualification                    |
       | delivery-witness.yml       | started by a pull request event too                     |
       | delivery-witness.yml       | that requests every installed repository                |
       | delivery-witness.yml       | that requests check publication                         |
@@ -124,6 +152,8 @@ Feature: the Claude reviews run from the files of the default branch
       | build-delivery.yml         | that accepts a different caller                         |
       | build-delivery.yml         | that prepares a different commit                        |
       | build-delivery.yml         | that changes the downloaded artifact                    |
+      | build-delivery.yml         | whose Gate receives the model provider                  |
+      | build-delivery.yml         | whose publisher substitutes another provider            |
       | build-delivery.yml         | that ignores the Build digest                           |
       | build-delivery.yml         | that skips the Build Gate                               |
       | build-delivery.yml         | that mixes Build attempts                               |

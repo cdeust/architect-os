@@ -1,15 +1,41 @@
 import type { Entry } from '@napi-rs/keyring';
 import { createRequire } from 'node:module';
+import { platform } from 'node:os';
 import { closeSync, constants, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { hostAccountSession, savedGrantSchema, type HostAccount } from './sbx-account.js';
-import type { CodexModel } from './step-file.js';
+import { z } from 'zod';
+import { accountHome } from './account-home.js';
+import {
+  hostAccountSession,
+  savedGrantSchema,
+  visibleSubscriptionModels,
+  type HostAccount,
+} from './sbx-account.js';
+
+// macOS resolves the default Keychain at each synchronous operation (§470). A volume run gives the
+// host a disposable HOME. Restore it before returning to the event loop, including on an OS error.
+function withKeychainHome<T>(operation: () => T): T {
+  const saved = process.env.HOME;
+  try {
+    process.env.HOME = accountHome();
+    return operation();
+  } finally {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+  }
+}
 
 export function keychainEntry(id: string): Pick<Entry, 'getPassword' | 'setPassword' | 'deletePassword'> {
   const { Entry } = createRequire(import.meta.url)('@napi-rs/keyring') as typeof import('@napi-rs/keyring');
-  return new Entry('architect-os.siwc', id, { linux: { store: 'secret-service' } });
+  const entry = new Entry('architect-os.siwc', id, { linux: { store: 'secret-service' } });
+  if (platform() !== 'darwin') return entry;
+  return {
+    getPassword: () => withKeychainHome(() => entry.getPassword()),
+    setPassword: (value) => withKeychainHome(() => entry.setPassword(value)),
+    deletePassword: () => withKeychainHome(() => entry.deletePassword()),
+  };
 }
 
 async function exclusive<T>(dir: string, signal: AbortSignal, operation: () => Promise<T>) {
@@ -44,20 +70,27 @@ async function exclusive<T>(dir: string, signal: AbortSignal, operation: () => P
 /** Each operation reads the latest OS item after acquiring the interprocess lock. */
 export function storedAccount(
   host: HostAccount,
-  model: CodexModel,
+  model: string,
   dir: string,
   entry = keychainEntry,
   io: typeof fetch = fetch,
 ) {
   const life = new AbortController();
-  async function use(signal: AbortSignal, signIn: boolean) {
+  const parseGrant = (value: string | null) => savedGrantSchema.parse(JSON.parse(z.string().parse(value)));
+  const access = (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) =>
+    session.access(active);
+  async function use<T>(
+    signal: AbortSignal,
+    signIn: boolean,
+    consume: (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) => Promise<T>,
+  ) {
     const active = AbortSignal.any([life.signal, signal]);
     return exclusive(dir, active, async () => {
       let item, grant;
       try {
         item = entry(host.hostId);
         const value = item.getPassword();
-        grant = value === null ? undefined : savedGrantSchema.parse(JSON.parse(value));
+        grant = value === null ? undefined : parseGrant(value);
       } catch {
         throw Error('SBX_KEYCHAIN_UNAVAILABLE');
       }
@@ -71,7 +104,7 @@ export function storedAccount(
       });
       try {
         if (signIn) await session.signIn(active);
-        return await session.access(active);
+        return await consume(session, active);
       } finally {
         session.close();
       }
@@ -79,9 +112,27 @@ export function storedAccount(
   }
   return {
     close: () => life.abort(),
-    access: (signal: AbortSignal) => use(signal, false),
+    // A planning batch must not start other paid turns just because a route has a syntactically valid account name.
+    // Read the bound credential locally; don't refresh, sign in, or contact the provider during preflight.
+    ready: (signal: AbortSignal) =>
+      exclusive(dir, AbortSignal.any([life.signal, signal]), async () => {
+        if (!host.previous) return false;
+        try {
+          // Unlike installation, readiness requires an existing, well-formed grant.
+          const { binding } = parseGrant(entry(host.hostId).getPassword());
+          return binding.id === host.previous.client_id && binding.subject === host.previous.accountHash;
+        } catch {
+          return false;
+        }
+      }),
+    access: (signal: AbortSignal) => use(signal, false, access),
+    // Scope and identity are checked by the same installed host transaction before the read-only catalogue call.
+    catalogue: (signal: AbortSignal) =>
+      use(signal, false, async (session, active) =>
+        visibleSubscriptionModels(await session.access(active), io, active),
+      ),
     signIn: async (signal: AbortSignal) => {
-      await use(signal, true);
+      await use(signal, true, access);
     },
   };
 }

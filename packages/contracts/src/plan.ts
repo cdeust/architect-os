@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { defineGrounding } from './define-grounding.js';
 import { policyProof } from './policy-skills.js';
 import { acceptedIntent, MODEL_NAME, specRunId } from './spec-pipeline.js';
 import { readableText, unseenCharacter } from './text.js';
@@ -126,10 +127,26 @@ export function coversAcceptance(
   );
 }
 
+/** Only this summary of the verified private evidence travels as far as the Step issuer. */
+export interface PlanGrounding {
+  readonly commit: string;
+  readonly tree: string;
+  readonly target_sha256: string;
+  readonly define_grounding_sha256: string;
+}
+
 export function parsePlanPolicy(raw: unknown) {
   return z
     .strictObject({
       step: z.unknown(),
+      grounding: z
+        .strictObject({
+          packet: defineGrounding,
+          define_review_v1: z.string(),
+          reviewed_plan_sha256: approvalDigest(),
+          target_sha256: approvalDigest(),
+        })
+        .optional(),
       modernization_behavior_contract: z.unknown().optional(),
       // z.record ignores an own __proto__ key. Reject it before parsing the question map.
       scout_questions: z

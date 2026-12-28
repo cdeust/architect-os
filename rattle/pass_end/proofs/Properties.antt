@@ -1,0 +1,92 @@
+-- What the end of a pass guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.pass_end.specs use check, ended_of, outcome, turn
+from Rattle.pass_end.types use
+    CheckNotEstablished, Deliver, Ended, Exit, NotEstablished, Pass, Passed, Refused, Relaunch,
+    SessionNotServed, Stop
+from std.Bool use Bool, false, true
+from std.Path use refl, ◌≡◌
+
+-- Whose program it is, a check that passes ended by itself with 0,
+pub passed_ended_with_0 : (it : Exit)
+    → check it ≡ Passed
+    → (it.exit_0 ≡ true) × (it.stopped ≡ false)
+passed_ended_with_0 it is = grind_qf
+
+-- and that is enough for a command of the worktree, and for a program of the launcher that said what it judged.
+pub ended_with_0_passes : (it : Exit)
+    → it.exit_0 ≡ true
+    → it.stopped ≡ false
+    → it.of_launcher ≡ false
+    → check it ≡ Passed
+ended_with_0_passes it zero by_itself worktree = grind_qf
+
+pub answered_with_0_passes : (it : Exit)
+    → it.exit_0 ≡ true
+    → it.stopped ≡ false
+    → it.answered ≡ true
+    → check it ≡ Passed
+answered_with_0_passes it zero by_itself answered = grind_qf
+
+-- The code of a sandbox that ended by itself is no word of the launcher: it neither accepts the change nor refuses it.
+pub without_a_word_is_not_established : (it : Exit)
+    → it.of_launcher ≡ true
+    → it.answered ≡ false
+    → check it ≡ NotEstablished
+without_a_word_is_not_established it launcher silent = grind_qf
+
+-- Only the launcher can say that the machine stopped a check: a change that writes its own command gains nothing by
+-- ending it with the code of the launcher, or by never ending it.
+pub only_the_launcher_excuses : (it : Exit)
+    → check it ≡ NotEstablished
+    → it.of_launcher ≡ true
+only_the_launcher_excuses it is = grind_qf
+
+-- A program of the launcher refuses the change only by saying so,
+pub launcher_refuses_by_saying_it : (it : Exit)
+    → it.of_launcher ≡ true
+    → check it ≡ Refused
+    → (it.exit_1 ≡ true) × (it.answered ≡ true) × (it.stopped ≡ false)
+launcher_refuses_by_saying_it it launcher is = grind_qf
+
+-- and one that said neither of its two words did not judge the change.
+pub neither_word_is_not_established : (it : Exit)
+    → it.of_launcher ≡ true
+    → it.exit_0 ≡ false
+    → it.exit_1 ≡ false
+    → check it ≡ NotEstablished
+neither_word_is_not_established it launcher zero one = grind_qf
+
+-- A pass is accepted exactly when nothing refuses it and nothing is unknown.
+pub accepted_is_known : (it : Pass)
+    → outcome it ≡ Passed
+    → (it.not_established ≡ false) × (it.refused ≡ false)
+accepted_is_known it is = grind_qf
+
+pub known_is_accepted : (it : Pass)
+    → it.not_established ≡ false
+    → it.refused ≡ false
+    → outcome it ≡ Passed
+known_is_accepted it known held = grind_qf
+
+-- What is unknown is told whatever else is known.
+pub unknown_is_told : (it : Pass) → it.not_established ≡ true → outcome it ≡ NotEstablished
+unknown_is_told it unknown = grind_qf
+
+-- Only a pass that is accepted, and nothing else, is delivered.
+pub delivered_was_accepted : (it : Ended)
+    → turn it ≡ Deliver
+    → (it.passed ≡ true) × (it.refused ≡ false) × (it.not_established ≡ false) × (it.unserved ≡ false)
+delivered_was_accepted it is = grind_qf
+
+-- Another builder is paid only for a refusal that models gave.
+pub paid_for_a_refusal : (it : Ended)
+    → turn it ≡ Relaunch
+    → (it.refused ≡ true) × (it.not_established ≡ false) × (it.unserved ≡ false)
+paid_for_a_refusal it is = grind_qf
+
+-- From the check to the job: a pass with a check that established nothing stops the job under the name of that.
+pub unknown_stops_the_job : (it : Pass) (unserved : Bool)
+    → it.not_established ≡ true
+    → turn (ended_of (outcome it) unserved) ≡ CheckNotEstablished
+unknown_stops_the_job it unserved unknown = grind_qf

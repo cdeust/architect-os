@@ -1,6 +1,7 @@
 // @ts-check
-// Transfer a single child commit between disposable runners. Never export the host's Git config,
-// approval directory or checkout. The caller takes the expected values from the producing job.
+// Transfer the commits of the passes of one Build between disposable runners, each the only child of the one before it.
+// Never export the host's Git config, approval directory or checkout. The caller takes the expected values from the
+// producing job.
 // https://git-scm.com/docs/git-bundle#_specifying_references
 import './require-run.mjs';
 import { createHash } from 'node:crypto';
@@ -63,10 +64,20 @@ function checkout(worktree, { step, commit, parent }, head) {
   return ref;
 }
 
-/** @param {string} worktree @param {Candidate} candidate */
-function child(worktree, { commit, parent }) {
-  if (git(worktree, ['rev-list', '--parents', '-1', commit]) !== commit + ' ' + parent)
-    throw Error('BUILD_BUNDLE_PARENT_MISMATCH');
+/**
+ * The commits of the passes, first to last: from the parent to the claimed commit, each with one parent, the one before.
+ * @param {string} worktree @param {Candidate} candidate
+ */
+function passesOf(worktree, { commit, parent }) {
+  const range = ['rev-list', '--reverse', '--topo-order', '--parents', commit, '^' + parent];
+  let before = parent;
+  return git(worktree, range)
+    .split('\n')
+    .map((line) => {
+      const [sha, ...parents] = line.split(' ');
+      if (!sha || parents.length !== 1 || parents[0] !== before) throw Error('BUILD_BUNDLE_PARENT_MISMATCH');
+      return (before = sha);
+    });
 }
 
 /** @param {string} path */
@@ -88,7 +99,7 @@ function verifyHead(worktree, path, commit, ref) {
 /** @param {string} worktree @param {string} folder @param {Candidate} candidate */
 export async function packBuild(worktree, folder, candidate) {
   const ref = checkout(worktree, candidate, candidate.commit);
-  child(worktree, candidate);
+  passesOf(worktree, candidate);
   mkdirSync(folder, { mode: 0o700 });
   const path = join(folder, 'build.bundle');
   git(worktree, ['bundle', 'create', path, ref, '^' + candidate.parent]);
@@ -96,17 +107,40 @@ export async function packBuild(worktree, folder, candidate) {
   return { ...candidate, sha256: await digest(path) };
 }
 
-/** @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate */
-export async function unpackBuild(worktree, folder, candidate) {
+/**
+ * Read the commits of the passes into the object store of a checkout that stays at their parent. Answers them, first to
+ * last: a receiver that judges each pass moves its checkout from one to the next.
+ * @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate
+ */
+export async function importBuild(worktree, folder, candidate) {
   const ref = checkout(worktree, candidate, candidate.parent);
   const path = join(folder, 'build.bundle');
   if ((await digest(path)) !== candidate.sha256) throw Error('BUILD_BUNDLE_DIGEST_MISMATCH');
   verifyHead(worktree, path, candidate.commit, ref);
   git(worktree, ['bundle', 'verify', path]);
   git(worktree, ['bundle', 'unbundle', path]);
-  child(worktree, candidate);
-  git(worktree, ['merge', '--ff-only', '--no-edit', '--no-stat', candidate.commit]);
+  return passesOf(worktree, candidate);
+}
+
+/** Move a clean checkout to the pass that follows its own. @param {string} worktree @param {string} commit */
+export function moveToPass(worktree, commit) {
+  git(worktree, ['merge', '--ff-only', '--no-edit', '--no-stat', commit]);
+}
+
+/** @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate */
+export async function unpackBuild(worktree, folder, candidate) {
+  await importBuild(worktree, folder, candidate);
+  moveToPass(worktree, candidate.commit);
   checkout(worktree, candidate, candidate.commit);
+}
+
+/**
+ * The commits the passes of a refused Build left on its branch, for a person to read. The checkout can hold the work of
+ * a pass that stopped: only the branch is read.
+ * @param {string} worktree @param {string} path @param {{step: string, parent: string}} build
+ */
+export function packRefused(worktree, path, { step, parent }) {
+  git(worktree, ['bundle', 'create', path, 'refs/heads/step/' + step, '^' + parent]);
 }
 
 // The job running candidate code has no issuer, API client or delivery key. The public

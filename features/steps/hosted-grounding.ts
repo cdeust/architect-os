@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -79,6 +81,80 @@ Then('Define observes the committed intent and cleans its copy on success and re
     assert.deepEqual(readdirSync(repo), before);
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+Then('the workstation refuses a different checkout, an exposed policy and an unpinned Spec', async () => {
+  const { workstationGrounding } = await import(
+    new URL('../../scripts/plan-grounded.mjs', import.meta.url).href
+  );
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'workstation-')));
+  const worktree = join(home, 'target');
+  const spec = join(home, 'spec');
+  const codebase = join(home, 'codebase');
+  const policy = join(home, 'policy.json');
+  const path = join(home, 'intent.md');
+  const git = (...args: string[]) =>
+    hostGit('test', worktree, args, machineIndependentGitEnvironment(), 60_000);
+  try {
+    mkdirSync(worktree);
+    git('init', '-q');
+    git(
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'fixture',
+    );
+    mkdirSync(spec);
+    writeFileSync(path, 'private', { mode: 0o600 });
+    writeFileSync(codebase, 'fixture');
+    writeFileSync(policy, '{}', { mode: 0o600 });
+    const config = {
+      policy_source: { worktree },
+      intent_source: { path },
+      prd_context: 'feature',
+      bundle_sha256: sha('fixture'),
+    };
+    const resolve = workstationGrounding(codebase, policy, worktree);
+    for (const key of ['policy_source', 'intent_source', 'prd_context'])
+      assert.throws(() => resolve({ ...config, [key]: undefined }, spec), /SPEC_DEFINE_INPUT_REQUIRED/);
+    assert.throws(
+      () => resolve({ ...config, policy_source: { worktree: home } }, spec),
+      /SPEC_GROUNDING_WORKTREE_MISMATCH/,
+    );
+    const unsafe = join(home, 'alias');
+    symlinkSync(worktree, unsafe);
+    for (const source of [worktree, unsafe, 'relative']) {
+      assert.throws(
+        () => workstationGrounding(source, policy, worktree)(config, spec),
+        /SPEC_GROUNDING_SOURCE_UNSAFE/,
+      );
+      assert.throws(
+        () => workstationGrounding(codebase, source, worktree)(config, spec),
+        /SPEC_GROUNDING_SOURCE_UNSAFE/,
+      );
+      assert.throws(() => resolve(config, source), /SPEC_GROUNDING_SOURCE_UNSAFE/);
+      assert.throws(
+        () => resolve({ ...config, intent_source: { path: source } }, spec),
+        /SPEC_GROUNDING_SOURCE_UNSAFE/,
+      );
+    }
+    chmodSync(policy, 0o644);
+    assert.throws(() => resolve(config, spec), /SPEC_GROUNDING_INVALID/);
+    chmodSync(policy, 0o600);
+    assert.throws(() => resolve(config, spec), /SPEC_PRODUCER_MISMATCH/);
+    const pins = JSON.parse(readFileSync('tools/define/producer.json', 'utf8'));
+    const pinned = { ...config, bundle_sha256: pins.files['mcp-server/index.js'].sha256 };
+    assert.throws(() => resolve(pinned, spec), /SPEC_PRODUCER_MISMATCH/);
+    mkdirSync(join(spec, 'mcp-server'));
+    symlinkSync(codebase, join(spec, 'mcp-server/index.js'));
+    assert.throws(() => resolve(pinned, spec), /SPEC_PRODUCER_MISMATCH/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });
 

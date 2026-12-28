@@ -1,0 +1,22 @@
+The code of a sandbox that ended by itself is believed as the word of the check it held, in `specs` as well: a sandbox
+stopped by a signal ends with 0, and the change is accepted though nobody judged it. The other sets weaken what a command
+of the worktree can say, or what follows: none of their refusals stands for this.
+
+Refused: pass_end/proofs/Properties.antt
+
+--- a/pass_end/specs/Lib.antt
++++ b/pass_end/specs/Lib.antt
+@@ -20,5 +20,3 @@
+         NotEstablished
+-        (cond it.answered
+-          (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished))
+-          NotEstablished))
++        (cond it.exit_0 Passed (cond it.exit_1 Refused NotEstablished)))
+       (cond it.stopped Refused (cond it.exit_0 Passed Refused))
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -57,3 +57,3 @@
+ {
+-    if it.of_launcher && (it.stopped || !it.answered) {
++    if it.of_launcher && it.stopped {
+         return Verdict::NotEstablished;

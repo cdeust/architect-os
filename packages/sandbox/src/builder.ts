@@ -22,6 +22,13 @@ export interface BuildRequest {
   readonly onOutput: (chunk: Uint8Array) => void;
 }
 
+/** A direct API turn has a provider response id, including on the writing side. */
+export interface ResponsesIdentity {
+  readonly backend: 'responses';
+  readonly billing: 'api-grant';
+  readonly sessionId: string;
+}
+
 export type BuildOutcome = {
   readonly exitCode: number;
   readonly stopped: boolean;
@@ -30,11 +37,14 @@ export type BuildOutcome = {
   | {
       readonly provider: 'anthropic';
     }
-  | {
+  | ({
       readonly provider: 'openai';
       readonly client: { version: string; sha256: string };
       readonly receipts: readonly import('./responses-proxy.js').ResponseReceipt[];
-    }
+    } & (
+      | { readonly backend?: 'docker'; readonly billing?: never; readonly sessionId?: never }
+      | ResponsesIdentity
+    ))
 );
 
 export interface Builder {

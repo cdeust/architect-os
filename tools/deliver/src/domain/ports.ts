@@ -66,7 +66,7 @@ export interface PullRequestRequest {
   hash: string;
   title: string;
   body: string;
-  /** Only the hosted Build asks for a draft, held for the owner's decision. */
+  /** Hosted Build and an explicit local draft are held for the owner's decision. */
   draft?: true;
 }
 

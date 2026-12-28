@@ -13,6 +13,7 @@ import {
   type Phase,
 } from '../../src/error-base.js';
 import { quoted } from '../../src/quoted.js';
+import type { StepRecord } from '../../src/step-record.js';
 import { Given, Then, When, ROOT, stored } from './helpers.js';
 
 /** A base as an object a scenario can break before it is written in the form of the host. */
@@ -289,7 +290,7 @@ const outcomes = (cell: string) =>
   new Map(
     cell.split(' ').map((pair) => {
       const [name, outcome] = pair.split('=');
-      return [name!, outcome as 'passed' | 'refused'];
+      return [name!, outcome as StepRecord['outcome']];
     }),
   );
 

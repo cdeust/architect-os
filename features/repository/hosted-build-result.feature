@@ -1,13 +1,42 @@
 Feature: Only the admitted and reviewed Step commit can leave a hosted Build
-  A successful process alone does not establish that the Git object belongs to this admission.
+  A successful process alone does not establish that the Git object belongs to this admission. A pass its reviews or its
+  checks refused is followed by another, so its commit is judged the same way, for a refusal.
   The examples use disposable Git repositories and the real admission seal and record schema.
 
   Scenario: Select a single commit for transport and reject inconsistent evidence
     Then the hosted Build selects only the verified commit in these cases
       | case                       | result               |
       | reviewed child             | selected             |
-      | Step refused               | BUILD_RESULT_INVALID |
-      | Step failed                | BUILD_RESULT_INVALID |
+      | OpenAI reviewed child      | selected             |
+      | OpenAI outside scope       | BUILD_RESULT_INVALID |
+      | OpenAI unrelated Step      | BUILD_RESULT_INVALID |
+      | OpenAI executable          | BUILD_RESULT_INVALID |
+      | OpenAI no scope            | BUILD_RESULT_INVALID |
+      | OpenAI no edit             | BUILD_RESULT_INVALID |
+      | OpenAI on Claude           | BUILD_RESULT_INVALID |
+      | Claude on OpenAI           | BUILD_RESULT_INVALID |
+      | OpenAI SBX admission       | BUILD_RESULT_INVALID |
+      | OpenAI stale admission     | BUILD_RESULT_INVALID |
+      | OpenAI SBX reviewer        | BUILD_RESULT_INVALID |
+      | OpenAI missing reviewer    | BUILD_RESULT_INVALID |
+      | OpenAI wrong order         | BUILD_RESULT_INVALID |
+      | OpenAI reused response     | BUILD_RESULT_INVALID |
+      | OpenAI wrong client        | BUILD_RESULT_INVALID |
+      | OpenAI wrong model         | BUILD_RESULT_INVALID |
+      | OpenAI wrong effort        | BUILD_RESULT_INVALID |
+      | OpenAI wrong review name   | BUILD_RESULT_INVALID |
+      | OpenAI interrupted build   | BUILD_RESULT_INVALID |
+      | OpenAI failed reviewer     | BUILD_RESULT_INVALID |
+      | OpenAI missing grant       | BUILD_RESULT_INVALID |
+      | OpenAI empty receipt       | BUILD_RESULT_INVALID |
+      | OpenAI no billable input   | BUILD_RESULT_INVALID |
+      | a refused pass             | selected             |
+      | a pass its check refused   | selected             |
+      | a later pass               | selected             |
+      | branch of its own pass     | BUILD_RESULT_INVALID |
+      | an accepted pass           | BUILD_RESULT_INVALID |
+      | a base that is no name     | BUILD_RESULT_INVALID |
+      | a step that is no name     | BUILD_RESULT_INVALID |
       | detached head              | BUILD_RESULT_INVALID |
       | wrong branch               | BUILD_RESULT_INVALID |
       | extra commit               | BUILD_RESULT_INVALID |

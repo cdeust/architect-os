@@ -19,10 +19,13 @@ import { checkoutIsClean, firstGitlinkPath, visibleNestedMarker } from '../../sr
 import {
   fingerprintTree,
   hostGit,
+  readChange,
   writeTreeFingerprint,
+  type TreeChange,
   type TreeFingerprint,
 } from '../../src/tree-fingerprint.js';
 import { commitDistinctIgnorePaths, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
+import type { DataTable } from '@cucumber/cucumber';
 import { Given, ROOT, Then, When } from './helpers.js';
 import { withInput } from '../../src/child-input.js';
 
@@ -858,4 +861,82 @@ Then('its head and its index hold no gitlink', function () {
     ['ls-files', '-s', '-z'],
   ])
     assert.equal(firstGitlinkPath(gitBytesInFixture(directory, list)), undefined);
+});
+
+// What a pass changed (journal, §451).
+interface ReadChange {
+  start: string;
+  change?: TreeChange;
+  objects?: { before: Record<string, Buffer>; after: Record<string, Buffer> };
+}
+const readings = (world: { state: Record<string, unknown> }): ReadChange =>
+  world.state['read change'] as ReadChange;
+
+Given(
+  'its starting commit also holds {string}, {string} and {string}',
+  function (one: string, two: string, three: string) {
+    const { directory } = fp(this);
+    for (const name of [one, two, three]) writeFileSync(join(directory, name), `${name}\n`);
+    git(directory, 'add', '-A');
+    git(directory, 'commit', '-q', '-m', 'start');
+  },
+);
+
+Given('the file {string} of the repository is deleted', function (name: string) {
+  rmSync(join(fp(this).directory, name));
+});
+
+Given('the file {string} of the repository becomes a link to {string}', function (name: string, to: string) {
+  const path = join(fp(this).directory, name);
+  rmSync(path);
+  symlinkSync(to, path);
+});
+
+Given('the file {string} of the repository becomes executable', function (name: string) {
+  chmodSync(join(fp(this).directory, name), 0o755);
+});
+
+Given('the repository holds a new file whose name has a line break, a quote and an accent', function () {
+  writeFileSync(join(fp(this).directory, 'a\n- "é".txt'), 'new\n');
+});
+
+When(
+  'the host reads what changed since the starting commit, noting the object store before and after',
+  function () {
+    const { directory } = fp(this);
+    const objects = () => snapshotObjects(join(directory, '.git', 'objects'));
+    const start = git(directory, 'rev-parse', 'HEAD');
+    const before = objects();
+    const change = readChange(directory, start);
+    this.state['read change'] = { start, change, objects: { before, after: objects() } } satisfies ReadChange;
+  },
+);
+
+Then('the changed files are, in the order of Git:', function (rows: DataTable) {
+  const { start, change } = readings(this);
+  assert.equal(change!.start, start);
+  assert.deepEqual(
+    change!.files.map(({ status, path }) => [status, JSON.stringify(path)]),
+    rows.raw(),
+  );
+});
+
+Then('the tree it names is the tree that committing everything would give', function () {
+  const { directory } = fp(this);
+  git(directory, 'add', '-A');
+  assert.equal(readings(this).change!.tree, git(directory, 'write-tree'));
+});
+
+Then('the object store of the repository is the one it had', function () {
+  const { before, after } = readings(this).objects!;
+  assert.deepEqual(after, before);
+});
+
+Then('no file changed, and the tree it names is that of the starting commit', function () {
+  const { start, change } = readings(this);
+  assert.deepEqual(change, {
+    start,
+    tree: git(fp(this).directory, 'rev-parse', 'HEAD^{tree}'),
+    files: [],
+  });
 });

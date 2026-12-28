@@ -28,6 +28,7 @@ import {
   planApprovalReceiptSchema,
   type PlanApprovalDecision,
   type PlanApprovalReceipt,
+  type PlanGrounding,
   type PolicyProof,
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -46,6 +47,8 @@ import { boundTargetSkills } from './git-destination-tree.js';
 import { readBoundedFile, readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
+import { nativeSpecimenBinding, type NativeSpecimenBackend } from './native-specimen-evidence.js';
+import { selectedNativeBackend } from './sbx-step.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -72,6 +75,8 @@ import {
   type StepAdmissionAuthority,
   type Specimens,
   type StepAdmissionSubject,
+  issuedSpecimenRouteSchema,
+  type IssuedSpecimenRoute,
 } from './step-admission.js';
 import type { StepFile } from './step-file.js';
 import { readPublished, readRetainedText, retainedOf } from './step-next-tool.js';
@@ -83,6 +88,7 @@ import { resolveWorktree } from './worktree.js';
 
 /** Ce que Plan a re-dérivé de ses trois sources et que la décision de l'opérateur approuve. */
 export interface ApprovedPlan {
+  readonly grounding?: PlanGrounding;
   readonly manifest: {
     readonly version: 1;
     readonly run_id: string;
@@ -158,6 +164,7 @@ export interface AdmissionHost {
   readonly authority: () => string;
   readonly uid: () => number | undefined;
   /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
+  readonly nativeBackend?: () => NativeSpecimenBackend;
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
   readonly env?: NodeJS.ProcessEnv;
@@ -174,6 +181,7 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
     launcherTarget: () => committedLauncherTarget(root),
+    nativeBackend: () => selectedNativeBackend(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
     env: process.env,
   };
 }
@@ -463,7 +471,16 @@ function derivedSpecimens(
   const committed = committedSpecimens(host);
   let derived: Specimens;
   try {
-    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, promptRoutes(subject));
+    const routes = promptRoutes(subject);
+    let backend: NativeSpecimenBackend | undefined;
+    if (routes.some((route) => route.provider === 'openai')) {
+      try {
+        backend = host.nativeBackend?.();
+      } catch {
+        throw Error('ADMIT_SPECIMENS_NOT_HELD');
+      }
+    }
+    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, routes, backend);
   } catch (error) {
     return refuse((error as Error).message);
   }
@@ -573,6 +590,14 @@ function verifiedStep(
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);
+  const { grounding } = plan;
+  if (
+    grounding !== undefined &&
+    (tree.commit !== grounding.commit ||
+      tree.tree !== grounding.tree ||
+      target.sha256 !== grounding.target_sha256)
+  )
+    refuse('ADMIT_GROUNDING_MISMATCH');
   verifyPlannedSkills(root, target, plan.manifest.policy_skills);
   const launcher = readableLauncher(host, step);
   const subject: StepAdmissionSubject = {
@@ -663,6 +688,7 @@ export function issueStepAdmission(
 export function issueSpecimenAdmission(
   id: string,
   host: AdmissionHost = productionAdmissionHost(),
+  native?: IssuedSpecimenRoute,
 ): IssuedAdmission {
   const committed = committedSpecimens(host);
   let specimen: Specimen | undefined;
@@ -676,22 +702,33 @@ export function issueSpecimenAdmission(
   // Seule la construction tourne sous un reçu : la revue et l'éclaireur se rejouent en lecture seule, sans reçu.
   if (specimen.tool !== 'code.json') refuse('ADMIT_SPECIMEN_NOT_BUILD');
   let read: { brief: string; patch: string | undefined; launcher: Record<string, string> } | undefined;
+  let chosen: IssuedSpecimenRoute | undefined;
   try {
-    read = {
+    const inputs = {
       brief: committed.readInput(specimen.brief),
       patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
-      launcher: launcherFilesOf(specimen, host.readLauncher),
+    };
+    chosen = native === undefined ? undefined : issuedSpecimenRouteSchema.parse(native);
+    read = {
+      ...inputs,
+      launcher:
+        chosen === undefined
+          ? launcherFilesOf(specimen, host.readLauncher)
+          : nativeSpecimenBinding(specimen, inputs, host.readLauncher, chosen.model, chosen.backend).launcher,
     };
   } catch {
     // Une entrée ou un fichier du lanceur manque : le rejeu ne pourrait pas le lire non plus.
   }
   if (!read) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  if (chosen?.backend === 'responses' && host.nativeBackend?.() !== 'responses')
+    return refuse('ADMIT_SPECIMENS_NOT_HELD');
   const payload = {
     specimen: id,
     base: specimen.base,
     brief_sha256: sha256(read.brief),
     patch_sha256: read.patch === undefined ? null : sha256(read.patch),
     launcher_sha256: sha256(JSON.stringify(digestFiles(read.launcher))),
+    native: chosen,
   };
   const approved_sha256 = sha256(JSON.stringify(payload));
   // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : le plancher l'y exige (`authorityFloor`).

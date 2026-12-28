@@ -284,6 +284,26 @@ Then('each text "merge held: …" of {} is written in {}', function (sources: st
   );
 });
 
+Then('the native review reader is isolated from the merge programs until both workflows are deployed', () => {
+  const sources = 'tools/workflow-programs/src';
+  const signers = JSON.parse(readFileSync(join(ROOT, sources, 'domain/native-review-signers.json'), 'utf8'));
+  assert.deepEqual(signers, {
+    openai: '.github/workflows/openai-review.yml@refs/heads/main',
+    google: '.github/workflows/gemini-review.yml@refs/heads/main',
+  });
+  if (
+    [signers.openai, signers.google].some(
+      (identity: string) => !existsSync(join(ROOT, identity.split('@')[0]!)),
+    )
+  ) {
+    const active = filesOf(sources).filter(([file]) => file !== 'domain/native-review-receipt.ts');
+    assert.deepEqual(
+      active.filter(([, text]) => /native-review-(receipt|signers)/.test(text)).map(([file]) => file),
+      [],
+    );
+  }
+});
+
 Then('each workflow file {} names is a file of {}', function (sources: string, workflows: string) {
   const named = new Set(sourcesOf(sources).flatMap((source) => source.match(/\b[a-z-]+\.yml\b/g) ?? []));
   assert.ok(named.has('gate-push.yml') && named.has('claude-review.yml'), [...named].join(' '));

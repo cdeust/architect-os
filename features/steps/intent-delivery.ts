@@ -58,16 +58,29 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\ntest "$1" != refs/heads/intent/demo\n', {
         mode: 0o700,
       });
-    const intent =
-      trial === 'draft'
-        ? ready.replace('ready', 'draft')
-        : trial === 'oversized'
-          ? ready + 'a'.repeat(INTENT_MAX_BYTES)
-          : ready;
+    let intent = ready;
+    if (trial === 'draft') intent = ready.replace('ready', 'draft');
+    if (trial === 'oversized') intent += 'a'.repeat(INTENT_MAX_BYTES);
+    const [kind = '', provider] = trial.split(' ');
+    const grant = [
+      'granted',
+      'unproven',
+      'paid',
+      'expired',
+      'wrong-idp',
+      'wrong-svc',
+      'missing-idp',
+      'missing-svc',
+    ].includes(kind);
+    if (kind === 'provider' || kind === 'offline' || grant)
+      intent = ready.replace('Status: ready', 'Status: ready\nProvider: ' + provider);
     // Exercise the job's actual entry. Only the local bare repository can be contacted.
     git('config', 'protocol.allow', 'never');
     git('config', 'protocol.file.allow', 'always');
-    git('config', 'url.' + origin + '.insteadOf', 'https://github.com/cdeust/architect-os');
+    // The missing remote distinguishes early rejection from a refusal after the first Git query.
+    const offline = kind === 'offline' || (grant && kind !== 'granted');
+    const remote = offline ? join(dir, 'missing.git') : origin;
+    git('config', 'url.' + remote + '.insteadOf', 'https://github.com/cdeust/architect-os');
     const event = join(dir, 'event.json');
     const output = join(dir, 'outputs');
     writeFileSync(
@@ -86,24 +99,54 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
     );
     const run = () => {
       writeFileSync(output, '');
-      return spawnSync(process.execPath, [join(ROOT, 'scripts/prepare-intent.mjs')], {
-        cwd: repo,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          GITHUB_TOKEN: 'fixture',
-          GITHUB_SHA: base,
-          GITHUB_EVENT_PATH: event,
-          GITHUB_OUTPUT: output,
+      const admission = grant
+        ? [
+            '--experimental-test-module-mocks',
+            '--disable-warning=ExperimentalWarning',
+            '--import',
+            new URL('../fixtures/planning-admission.mjs', import.meta.url).href,
+          ]
+        : [];
+      return spawnSync(
+        process.execPath,
+        ['--import', import.meta.resolve('tsx'), ...admission, join(ROOT, 'scripts/prepare-intent.mjs')],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            AOS_OPENAI_GRANT: '',
+            GRANT_CASE: kind,
+            // Only the parsed Intent can select the route, even with a conflicting job environment.
+            AOS_STAGE_PROVIDER: provider === 'anthropic' ? 'openai' : 'anthropic',
+            GITHUB_TOKEN: 'fixture',
+            GITHUB_SHA: base,
+            GITHUB_EVENT_PATH: event,
+            GITHUB_OUTPUT: output,
+          },
         },
-      });
+      );
     };
     const refs = () => git('ls-remote', '--heads', origin);
     const before = refs();
     const answer = run();
+    assert.equal(answer.stdout, kind === 'granted' || kind === 'unproven' ? 'checked policy\n' : '');
     if (result === 'unchanged') {
+      assert.equal(refs(), before);
       assert.equal(answer.status, 1);
       const failures: Record<string, string> = {
+        'provider openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'provider google': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'provider unknown': 'FIELD_VALUE_UNKNOWN',
+        'offline openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'unproven openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'paid openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'expired openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'wrong-idp openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'wrong-svc openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'missing-idp openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'missing-svc openai': 'PROVIDER_RUNNER_UNAVAILABLE',
+        'offline anthropic': 'GIT_FAILED',
         draft: 'FIELD_VALUE_NOT_ACCEPTED',
         'invalid name': 'REF_INVALID',
         'too long to deliver': 'REF_INVALID',
@@ -120,7 +163,6 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       };
       assert.equal(answer.stderr.trim(), 'INTENT_' + failures[trial]);
       assert.equal(readFileSync(output, 'utf8'), '');
-      assert.equal(refs(), before);
     } else {
       assert.equal(answer.status, 0, answer.stderr);
       const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/demo').split('\t')[0]!;

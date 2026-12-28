@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 
+const build = {};
 const admission = {};
 const result = {};
 const events = [];
@@ -14,7 +15,7 @@ mock.module('../../scripts/restore-hosted-build.mjs', {
       assert.equal(process.env.GH_TOKEN, undefined);
       assert.equal(process.env.GITHUB_TOKEN, read);
       if (refuse) throw Error('BUILD_RESULT_INVALID');
-      return { admission, result };
+      return { build, admission, result };
     },
   },
 });
@@ -28,6 +29,7 @@ mock.module('../../tools/deliver/src/main.ts', {
       assert.equal(process.env.GH_TOKEN, undefined);
       assert.equal(env.GH_TOKEN, app);
       assert.equal(env.GITHUB_TOKEN, read);
+      assert.equal(restored.build, build);
       assert.equal(restored.admission, admission);
       assert.equal(restored.result, result);
       events.push('deliver');

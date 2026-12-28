@@ -117,9 +117,19 @@ Then('the intent form asks for the fields {string}', function (labels: string) {
     fields.map(({ label }) => label),
     list(labels),
   );
-  assert.equal(
-    fields.every(({ required }) => required),
-    true,
+  assert.deepEqual(
+    fields.filter(({ required }) => required).map(({ label }) => label),
+    ['Author', 'Status'],
+  );
+  const provider = fields.find(({ label }) => label === 'Provider');
+  assert.equal(provider?.required, false);
+  assert.deepEqual(
+    provider?.values?.map(({ value, accepted }) => ({ value, accepted })),
+    [
+      { value: 'anthropic', accepted: true },
+      { value: 'openai', accepted: true },
+      { value: 'google', accepted: true },
+    ],
   );
 });
 

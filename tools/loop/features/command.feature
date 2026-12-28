@@ -15,6 +15,19 @@ Feature: the job decides the stage of a push and publishes it
     And the head carries the check "triggers spec at <since>"
     And the job exports the stage "spec" at the validated merge
 
+  Scenario Outline: The accepted Intent selects the provider instead of the moving branch
+    Given the step branch holds the intent an operator merged, and a workflow pushed after it completed the entry
+    And the intent of the execution commit has "provider <provider>"
+    When the job runs the command
+    Then the command exits 0 and writes '{"head":"<head>","stage":"spec","since":"<since>"}'
+    And the job exports the accepted provider "<provider>" and its bound intent
+
+    Examples:
+      | provider |
+      | anthropic |
+      | openai |
+      | google |
+
   # expected because: §353, an operator merge requires a separate approval even for an intent or a revert.
   Scenario Outline: an unapproved <change> exports no stage
     Given the operator merged an unapproved "<change>"
@@ -40,6 +53,7 @@ Feature: the job decides the stage of a push and publishes it
     Examples:
       | problem             | reason       |
       | draft               | INVALID      |
+      | provider invalid    | INVALID      |
       | invalid UTF-8       | INVALID      |
       | symlink             | FILE_INVALID |
       | submodule           | FILE_INVALID |
@@ -118,6 +132,7 @@ Feature: the job decides the stage of a push and publishes it
       | another execution       | LOOP_BUILD_DISPATCH_MISMATCH                          |
       | another base            | LOOP_BUILD_DISPATCH_MISMATCH                          |
       | another source digest   | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | another provider        | LOOP_BUILD_DISPATCH_MISMATCH                          |
       | another feature digest  | LOOP_BUILD_DISPATCH_MISMATCH                          |
       | substituted intent      | LOOP_INTENT_FILE_INVALID                              |
       | API failure             | LOOP_FORGE_UNREADABLE: GET /pulls/1 502               |

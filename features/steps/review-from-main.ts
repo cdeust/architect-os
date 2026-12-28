@@ -21,7 +21,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { SCAN_BREAKS, SCAN_CHECKS, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
-import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
+import { openaiVariables } from './loop-jobs.js';
+import { assertBuildCaller, assertBuildDelivery, assertOpenAIQualification } from './build-jobs.js';
 import {
   type ReviewResolver,
   RESOLVER,
@@ -58,12 +59,18 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
 };
-/** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
-const STORED_CREDENTIAL = /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token)$/i;
+/** Claude may take the subscription only. OpenAI may take no stored credential or exported session. */
+const STORED_CREDENTIAL =
+  /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token|openai_(?:api_key|admin_key|access_token|auth_token)|codex_api_key|codex_auth_json|chatgpt_access_token)$/i;
 /** An identifier of a federation rule: it gives no access, and sits in the secret store so that a public log masks it. */
 const RULE_IDENTIFIER = /^[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID$/;
-/** The one file whose federation rule the repository keeps: a live test of the broker (docs/design/journal/420.md). */
+/** Only the live broker test uses the identifiers of the Anthropic federation rule (journal 420). */
 const BROKER = 'broker-live.yml';
+const QUALIFICATION = 'openai-qualification.yml';
+const OPENAI_JOBS: Record<string, string[]> = {
+  'loop-stage.yml': ['build-openai', 'generate-openai'],
+  [QUALIFICATION]: ['qualify'],
+};
 /** The @claude bot: its action follows the guard of the base of the pull request (docs/design/journal/211.md). */
 const BOT = 'claude.yml';
 const ACTION = /^anthropics\/claude-code-(base-)?action[/@]/i;
@@ -195,16 +202,31 @@ const identityJobs = (doc: Workflow): string[] =>
     .sort();
 const asksIdentity = (doc: Workflow): boolean => identityJobs(doc).length > 0;
 
-/** The token of the subscription, in each model job of a file and nowhere else; the environment those jobs name. */
-function assertSubscription(file: string, doc: Workflow): void {
+/** Reserve the two environments even across jobs with no secrets and no explicit permissions. */
+function assertModelCredentials(file: string, doc: Workflow): void {
   const { on, jobs } = MODEL_JOBS[file] ?? { on: [], jobs: [] };
   if (jobs.length > 0) {
     assert.deepEqual(Object.keys(doc.on).sort(), on, `${file} gives the subscription to another event`);
   }
   for (const [id, job] of Object.entries(doc.jobs)) {
     const model = jobs.includes(id);
+    const openai = OPENAI_JOBS[file]?.includes(id) === true;
+    const environment = job.environment;
+    assert.ok(
+      environment === undefined ||
+        (typeof environment === 'string' &&
+          environment === environment.toLowerCase() &&
+          !environment.includes('${{')),
+      `${file}: ${id} must use a literal lower-case environment name`,
+    );
     assert.equal(
-      job.environment === MODEL_ENVIRONMENT,
+      environment === 'openai-bot',
+      openai,
+      `${file}: ${id} has the wrong access to the OpenAI environment`,
+    );
+    if (openai) assert.ok(asksIdentityAs(job.permissions), `${file}: ${id} must have its own identity`);
+    assert.equal(
+      environment === MODEL_ENVIRONMENT,
       model,
       `${file}: job ${id} ${model ? 'is outside' : 'names'} the environment of the subscription`,
     );
@@ -530,13 +552,13 @@ function preparation(job?: Job) {
         with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
       },
       { run: './aos -- npm ci --ignore-scripts' },
-      { run: './aos -- npm exec --no -- tsc -b tools/deliver' },
+      { run: './aos -- npm exec --no -- tsc -b tools/deliver tools/loop tools/plan tools/define' },
       {
         name: 'Validate the request and push both new refs atomically',
         if: "github.event_name == 'workflow_dispatch'",
         id: 'intent',
-        env: { GITHUB_TOKEN: '${{ github.token }}' },
-        run: './aos -- node scripts/prepare-intent.mjs',
+        env: { GITHUB_TOKEN: '${{ github.token }}', ...openaiVariables },
+        run: './aos -- node --import tsx scripts/prepare-intent.mjs',
       },
       {
         name: 'Verify the reviewed artifact belongs to this run and decision',
@@ -649,11 +671,9 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
 /**
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
  * for an identity token. Only the closed delivery contract above can name the delivery App key.
- * The subscription token is named by the model jobs of assertSubscription alone, and an identifier of a federation rule
- * by the live test of the broker alone. A file that holds either, and every file that default-branch events alone
- * start, checks out nothing but the commit of its run. Its jobs name no environment, but for the model jobs and the one
- * job that holds the key of the check of the verdict. The action is given the token of its job, so it asks for none of
- * the Claude app.
+ * Only Claude jobs use the subscription. OpenAI runs with a separate environment and a job-scoped identity.
+ * The broker alone reads the identifiers of the Anthropic rule. Each of these checks out the commit of the run.
+ * The Claude action uses its job token. Only the verdict job holds the verdict check key.
  */
 function eventsOfPrivileged(files: Record<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
@@ -661,14 +681,15 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const doc = parse(text) as Workflow;
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
+    if (file === QUALIFICATION) assertOpenAIQualification(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
     SCAN_CHECKS[file]?.(doc, MAIN);
-    assertSubscription(file, doc);
+    assertModelCredentials(file, doc);
     const secrets = secretsOf(doc);
     // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the files the
     // scan calls to the scan of main; assertVerdictKey does it for the merge chain. So they follow the same rules.
     const fromDefault =
-      [BANDS, MERGE_CHAIN, ...Object.keys(SCAN_CHECKS)].includes(file) ||
+      [BANDS, MERGE_CHAIN, QUALIFICATION, ...Object.keys(SCAN_CHECKS)].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -703,7 +724,12 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     if (privileged || fromDefault) {
       for (const [id, job] of Object.entries(doc.jobs)) {
         if (privileged && fromDefault && !(file === MERGE_CHAIN && id === VERDICT_JOB)) {
-          const named = MODEL_JOBS[file]?.jobs.includes(id) === true ? MODEL_ENVIRONMENT : undefined;
+          const openai = OPENAI_JOBS[file]?.includes(id) === true;
+          const named = openai
+            ? 'openai-bot'
+            : MODEL_JOBS[file]?.jobs.includes(id) === true
+              ? MODEL_ENVIRONMENT
+              : undefined;
           assert.equal(job.environment, named, `${file}: job ${id} names an environment`);
         }
         for (const step of job.steps ?? []) {
@@ -785,6 +811,50 @@ function inVerdict(yaml: string, find: string, replace: string): string {
 }
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that qualifies with a different actor': (yaml) =>
+    at(yaml, 'github.actor == github.repository_owner', 'true'),
+  'that allows a non-owner to trigger qualification': (yaml) =>
+    at(yaml, 'github.triggering_actor == github.repository_owner', 'true'),
+  'that allows a qualification retry': (yaml) => at(yaml, 'github.run_attempt == 1', 'true'),
+  'that defaults to charged inference': (yaml) => at(yaml, 'default: identity', 'default: specimens'),
+  'that changes the qualification slots': (yaml) => at(yaml, 'build-anchor:2', 'build-anchor:1'),
+  'that uploads the entire runtime': (yaml) => at(yaml, '/openai-specimens/', '/'),
+  'that can publish with the qualification token': (yaml) => at(yaml, 'contents: read', 'contents: write'),
+  'whose entry takes the OpenAI environment': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    environment: OPENAI-BOT\n`),
+  'whose entry chooses a model environment dynamically': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    environment: \${{ vars.TARGET }}\n`),
+  'whose entry copies a Codex session': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    env:\n      CODEX_AUTH_JSON: \${{ vars.TOKEN }}\n`),
+  'whose entry sets an OpenAI admin key': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    env:\n      OPENAI_ADMIN_KEY: \${{ vars.TOKEN }}\n`),
+  'whose entry sets an OpenAI key': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    env:\n      OPENAI_API_KEY: \${{ vars.TOKEN }}\n`),
+  'whose OpenAI job names no environment': (yaml) => at(yaml, '    environment: openai-bot\n', ''),
+  'whose OpenAI job takes the subscription environment': (yaml) =>
+    at(yaml, 'environment: openai-bot', 'environment: claude-bot'),
+  'that runs a qualification with a static key': (yaml) =>
+    at(
+      yaml,
+      'AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}',
+      'OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}',
+    ),
+  'whose Intent checks the wrong OpenAI account': (yaml) =>
+    at(yaml, 'vars.AOS_OPENAI_SERVICE_ACCOUNT_ID', 'vars.AOS_OPENAI_IDENTITY_PROVIDER_ID'),
+  'whose Intent can request an identity token': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    permissions:\n      id-token: write\n`),
+  'whose Gate receives the model provider': (yaml) =>
+    at(
+      yaml,
+      '        run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs',
+      '          AOS_STAGE_PROVIDER: ${{ inputs.provider }}\n        run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs',
+    ),
+  'whose publisher substitutes another provider': (yaml) =>
+    at(yaml, 'AOS_STAGE_PROVIDER: ${{ inputs.provider }}', 'AOS_STAGE_PROVIDER: anthropic'),
+  'that drops the grant preflight on Intent': (yaml) =>
+    at(yaml, 'AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}', 'AOS_OPENAI_GRANT: enabled'),
+  'that cancels a running qualification': (yaml) =>
+    at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
   'that ignores the Build digest': (yaml) =>
     at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
   'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),

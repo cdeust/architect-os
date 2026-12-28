@@ -3,7 +3,7 @@
 set -eu
 repo=$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." && pwd -P)
 codex=$(command -v codex)
-scratch=$(mktemp -d)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/architect-os-codex.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 scratch=$(CDPATH='' cd -P -- "$scratch" && pwd -P)

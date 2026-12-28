@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import type { SbxNetwork } from './responses-http.js';
 import { requireAdmittedRun } from './runtime-context.js';
+import { accountHome } from './account-home.js';
 
 export const sbxPolicySchema = z.strictObject({
   shellKit: z.string().regex(/^docker\.io\/sbx\/shell@sha256:[0-9a-f]{64}$/),
@@ -26,8 +27,13 @@ function executable() {
   return path;
 }
 function environment() {
-  const { HOME, TMPDIR } = process.env;
-  return { HOME, TMPDIR, PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' };
+  // Only the pinned host CLI needs its existing Docker session. A volume run has a disposable HOME.
+  // Neither this environment nor the account directory is passed to the guest (§470).
+  return {
+    HOME: accountHome(),
+    TMPDIR: process.env.TMPDIR,
+    PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin',
+  };
 }
 const nativeCommand: SbxCommand = async (args, signal) => {
   const binary = executable();

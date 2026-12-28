@@ -272,6 +272,8 @@ Then('the Step file binds the provider, model and effort of a subscription build
         raw = { build, reviews: [review] };
       assert.deepEqual(parseStepFile(raw).build, build);
       assert.deepEqual(parseStepFile(raw).reviews, [review]);
+      const reader = { ...review, provider: 'openai', model, effort };
+      assert.deepEqual(parseStepFile({ ...raw, reviews: [reader] }).reviews, [reader]);
       for (const other of [
         { ...build, provider: 'unknown' },
         { ...build, model: 'other' },
