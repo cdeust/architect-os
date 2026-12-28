@@ -344,6 +344,12 @@ Then('the guard-bash hook handles edge inputs and nested execution via CLAUDE_PR
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "a; npm test"' } })), 0);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S "npm test"' } })), 2);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'env -S "./aos -- npm test"' } })), 0);
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'echo "$(npm test)"' } })), 2);
+  let nestedEnv = 'npm test';
+  for (let depth = 0; depth < 9; depth += 1) {
+    nestedEnv = `env -S ${JSON.stringify(nestedEnv)}`;
+  }
+  assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: nestedEnv } })), 2);
   assert.equal(runGuardBash('{not-json'), 0);
   assert.equal(runGuardBash(''), 0);
   assert.equal(runGuardBash(JSON.stringify({ tool_input: { command: 'npm test' } }), join(ROOT, 'docs')), 2);

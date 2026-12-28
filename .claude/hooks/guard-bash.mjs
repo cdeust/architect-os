@@ -21,6 +21,12 @@ const NPM_VALUE_FLAGS = new Set([
 const NPX_VALUE_FLAGS = new Set(['-p', '--package', '-c', '--call', '--cache', '--prefix', '--shell']);
 const ENV_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-P']);
 const MAX_ENV_SPLIT_EXPANSIONS = 8;
+const MAX_RECURSION_DEPTH = 8;
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  process.exit(2);
+}
 
 function readCommand() {
   const raw = readFileSync(0, 'utf8').trim();
@@ -34,76 +40,145 @@ function readCommand() {
 }
 
 function isStandaloneOpenBrace(prev, next) {
-  return (prev === undefined || /\s|;|\(|\{/.test(prev)) && (next === undefined || /\s/.test(next));
+  return (prev === undefined || /[\s;|&({]/.test(prev)) && (next === undefined || /\s/.test(next));
 }
 
 function isStandaloneCloseBrace(prev, next) {
-  return (
-    (prev === undefined || /\s|;|\n|\}/.test(prev)) && (next === undefined || /\s|;|\||&|\)|\}|\n/.test(next))
-  );
+  return (prev === undefined || /[\s;\n}]/.test(prev)) && (next === undefined || /[\s;|&)}\n]/.test(next));
 }
 
-// Split a shell string on unquoted control separators while preserving quoted args,
-// parameter expansions (${...}), and command substitutions ($(...)).
-function splitSegments(command) {
+function appendToActiveSubstitution(stack, text) {
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    if (stack[i].kind === 'cmdsub' || stack[i].kind === 'backtick') {
+      stack[i].buf += text;
+      return;
+    }
+  }
+}
+
+// Parse top-level shell segments and extract command substitutions ($(...) and `...`)
+// using a unified delimiter stack so nested ${...}, $(...), and quotes stay balanced.
+function parseSegmentsAndSubstitutions(command) {
   const segments = [];
+  const embedded = [];
+  const stack = [];
   let current = '';
-  let quote = '';
-  let paramDepth = 0;
-  let cmdSubDepth = 0;
+
+  const pushText = (text, includeInTop = true) => {
+    if (includeInTop) current += text;
+    appendToActiveSubstitution(stack, text);
+  };
+
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
     const prev = command[i - 1];
     const next = command[i + 1];
-    if (quote === "'") {
-      current += ch;
-      if (ch === "'") quote = '';
+    const top = stack[stack.length - 1];
+
+    if (top?.kind === 'single') {
+      pushText(ch);
+      if (ch === "'") stack.pop();
       continue;
     }
-    if (quote === '"') {
-      current += ch;
-      if (ch === '\\' && next !== undefined) {
-        current += next;
-        i += 1;
-      } else if (ch === '"') {
-        quote = '';
-      }
-      continue;
-    }
+
     if (ch === '\\' && next !== undefined) {
-      current += ch + next;
+      pushText(ch + next);
       i += 1;
       continue;
     }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      current += ch;
+
+    if (top?.kind === 'double') {
+      if (ch === '"') {
+        pushText(ch);
+        stack.pop();
+      } else if (ch === '$' && next === '(') {
+        pushText('$(');
+        stack.push({ kind: 'cmdsub', buf: '' });
+        i += 1;
+      } else if (ch === '$' && next === '{') {
+        pushText('${');
+        stack.push({ kind: 'param' });
+        i += 1;
+      } else if (ch === '`') {
+        pushText('`');
+        stack.push({ kind: 'backtick', buf: '' });
+      } else {
+        pushText(ch);
+      }
+      continue;
+    }
+
+    if (top?.kind === 'backtick' && ch === '`') {
+      const body = top.buf;
+      stack.pop();
+      current += '`';
+      appendToActiveSubstitution(stack, `\`${body}\``);
+      embedded.push(body);
+      continue;
+    }
+
+    if (ch === "'") {
+      pushText(ch);
+      stack.push({ kind: 'single' });
+      continue;
+    }
+    if (ch === '"') {
+      pushText(ch);
+      stack.push({ kind: 'double' });
       continue;
     }
     if (ch === '$' && next === '{') {
-      paramDepth += 1;
-      current += '${';
+      pushText('${');
+      stack.push({ kind: 'param' });
       i += 1;
       continue;
     }
     if (ch === '$' && next === '(') {
-      cmdSubDepth += 1;
-      current += '$(';
+      pushText('$(');
+      stack.push({ kind: 'cmdsub', buf: '' });
       i += 1;
       continue;
     }
-    if (paramDepth > 0) {
-      if (ch === '{') paramDepth += 1;
-      else if (ch === '}') paramDepth -= 1;
-      current += ch;
+    if (ch === '`') {
+      pushText('`');
+      stack.push({ kind: 'backtick', buf: '' });
       continue;
     }
-    if (cmdSubDepth > 0) {
-      if (ch === '(') cmdSubDepth += 1;
-      else if (ch === ')') cmdSubDepth -= 1;
-      current += ch;
+
+    if (top?.kind === 'param') {
+      if (ch === '}') {
+        stack.pop();
+        pushText('}');
+      } else {
+        pushText(ch);
+      }
       continue;
     }
+
+    if (top?.kind === 'cmdsub') {
+      if (ch === ')') {
+        const body = top.buf;
+        stack.pop();
+        current += ')';
+        appendToActiveSubstitution(stack, `$(${body})`);
+        embedded.push(body);
+      } else if (ch === '(') {
+        stack.push({ kind: 'paren' });
+        pushText('(');
+      } else {
+        pushText(ch);
+      }
+      continue;
+    }
+
+    if (top?.kind === 'paren') {
+      if (ch === ')') {
+        stack.pop();
+      }
+      pushText(ch);
+      continue;
+    }
+
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
       segments.push(current);
       current = '';
@@ -127,7 +202,10 @@ function splitSegments(command) {
     current += ch;
   }
   segments.push(current);
-  return segments.map((part) => part.trim()).filter(Boolean);
+  return {
+    segments: segments.map((part) => part.trim()).filter(Boolean),
+    embedded: embedded.map((part) => part.trim()).filter(Boolean),
+  };
 }
 
 // Tokenize one shell segment into dequoted argv tokens.
@@ -140,11 +218,8 @@ function tokenize(segment) {
     const ch = segment[i];
     const next = segment[i + 1];
     if (quote === "'") {
-      if (ch === "'") {
-        quote = '';
-      } else {
-        current += ch;
-      }
+      if (ch === "'") quote = '';
+      else current += ch;
       inToken = true;
       continue;
     }
@@ -186,17 +261,85 @@ function tokenize(segment) {
   return tokens;
 }
 
+// Tokenize `env -S` strings, honoring unquoted `\_` (and `\t`, `\n`, `\r`) as separators
+// per BSD/macOS and GNU `env -S` semantics.
+function tokenizeEnvSplit(str) {
+  const tokens = [];
+  let current = '';
+  let inToken = false;
+  let quote = '';
+  const flush = () => {
+    if (inToken) {
+      tokens.push(current);
+      current = '';
+      inToken = false;
+    }
+  };
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    const next = str[i + 1];
+    if (quote === "'") {
+      if (ch === "'") quote = '';
+      else if (ch === '\\' && (next === "'" || next === '\\')) {
+        current += next;
+        i += 1;
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\' && next !== undefined) {
+        if (next === 'n') current += '\n';
+        else if (next === 't') current += '\t';
+        else current += next;
+        i += 1;
+      } else if (ch === '"') {
+        quote = '';
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (ch === '\\' && next !== undefined) {
+      if (next === '_' || next === 't' || next === 'n' || next === 'r') {
+        flush();
+      } else {
+        current += next;
+        inToken = true;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      inToken = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      flush();
+      continue;
+    }
+    current += ch;
+    inToken = true;
+  }
+  flush();
+  return tokens;
+}
+
 function splitEnvArg(working, index) {
   const arg = working[index];
   if (arg === '-S' || arg === '--split-string') {
     const raw = working[index + 1];
-    return { consumed: 2, expanded: typeof raw === 'string' ? tokenize(raw) : [] };
+    return { consumed: 2, expanded: typeof raw === 'string' ? tokenizeEnvSplit(raw) : [] };
   }
   if (arg.startsWith('--split-string=')) {
-    return { consumed: 1, expanded: tokenize(arg.slice('--split-string='.length)) };
+    return { consumed: 1, expanded: tokenizeEnvSplit(arg.slice('--split-string='.length)) };
   }
   if (arg.startsWith('-S') && arg.length > 2) {
-    return { consumed: 1, expanded: tokenize(arg.slice(2)) };
+    return { consumed: 1, expanded: tokenizeEnvSplit(arg.slice(2)) };
   }
   return undefined;
 }
@@ -221,8 +364,7 @@ function unwrapCommand(tokens) {
         const split = splitEnvArg(working, i);
         if (split) {
           if (expansions >= MAX_ENV_SPLIT_EXPANSIONS) {
-            i += split.consumed;
-            continue;
+            fail('Command uses too many nested `env -S` expansions; run `./aos -- ...` directly.');
           }
           expansions += 1;
           working.splice(i, split.consumed, ...split.expanded);
@@ -270,55 +412,62 @@ function isReplayProfile(args) {
     } else if (arg.startsWith('--profile=')) {
       profiles.push(arg.slice('--profile='.length));
     } else if (arg.startsWith('-p') && arg.length > 2) {
-      const value = arg.slice(2);
-      profiles.push(value.startsWith('=') ? value.slice(1) : value);
+      // Match Cucumber's CLI parser: `-p=replay` parses as profile name `=replay`, not `replay`.
+      profiles.push(arg.slice(2));
     }
   }
   return profiles.length === 1 && profiles[0] === 'replay';
 }
 
-const command = readCommand();
-if (!command) process.exit(0);
-
-for (const segment of splitSegments(command)) {
+function checkSegment(segment) {
   const tokens = unwrapCommand(tokenize(segment));
-  if (tokens.length === 0) continue;
+  if (tokens.length === 0) return;
 
   const [program, ...rest] = tokens;
-  if (program.endsWith('/aos') && rest[0] === '--') continue;
+  if (program.endsWith('/aos') && rest[0] === '--') return;
 
   if (program === 'npm') {
     const { token: subcommand } = firstPositional(rest, NPM_VALUE_FLAGS);
     if (subcommand === 'test' || subcommand === 'run' || subcommand === 'run-script') {
-      process.stderr.write(
-        'Use `./aos -- npm test` or `./aos -- npm run <script>` (all repository scripts require the ./aos runtime launcher).\n',
+      fail(
+        'Use `./aos -- npm test` or `./aos -- npm run <script>` (all repository scripts require the ./aos runtime launcher).',
       );
-      process.exit(2);
     }
-    continue;
+    return;
   }
 
   if (program === 'npx') {
     const { index, token: executable } = firstPositional(rest, NPX_VALUE_FLAGS);
     if (executable === 'cucumber-js' || (executable && executable.endsWith('/cucumber-js'))) {
       if (!isReplayProfile(rest.slice(index + 1))) {
-        process.stderr.write(
-          'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `npx cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.\n',
+        fail(
+          'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `npx cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.',
         );
-        process.exit(2);
       }
     }
-    continue;
+    return;
   }
 
   if (program === 'cucumber-js' || program.endsWith('/cucumber-js')) {
     if (!isReplayProfile(rest)) {
-      process.stderr.write(
-        'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.\n',
+      fail(
+        'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.',
       );
-      process.exit(2);
     }
   }
 }
 
+function inspectCommand(command, depth) {
+  if (depth > MAX_RECURSION_DEPTH) {
+    fail('Command nesting depth exceeded; run `./aos -- ...` directly.');
+  }
+  const { segments, embedded } = parseSegmentsAndSubstitutions(command);
+  for (const segment of segments) checkSegment(segment);
+  for (const inner of embedded) inspectCommand(inner, depth + 1);
+}
+
+const command = readCommand();
+if (!command) process.exit(0);
+
+inspectCommand(command, 0);
 process.exit(0);
