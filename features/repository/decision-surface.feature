@@ -235,7 +235,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
-      | .claude/settings.json     | \"command\": \"python3 -I rattle/surface.py\"                 | .claude/settings.json     |
       | scripts/new.sh            | printf \"Edit(`cat rattle/tables/gate_admission.tsv`)\"       | scripts/new.sh            |
 
     Examples: it asks what reads a table, or starts a program that does
@@ -308,8 +307,27 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/gate-run.yml                     | # run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
-      | .claude/settings.json                              | \"deny\": [\"Edit(/rattle/tables/**)\"]                                                                                                                                             | nothing  |
       | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
+
+  Scenario: a rule of the settings of Claude Code that refuses an edit has no part in a decision
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"] } }
+      """
+    Then rattle/surface.json leaves out "nothing"
+
+  Scenario Outline: the settings of Claude Code have a part in a decision with <what>
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"], "allow": ["<rule>"] }, "statusLine": { "command": "<command>" } }
+      """
+    Then rattle/surface.json leaves out ".claude/settings.json"
+
+    Examples:
+      | what                                    | rule                         | command                                          |
+      | a command that starts a program         | Bash(true)                   | python3 -I rattle/surface.py                     |
+      | a command written like a rule of edits  | Bash(true)                   | printf '\\"Edit(' && (cat rattle/tables/new.tsv) |
+      | a rule that lets a session read a table | Bash(cat rattle/tables/*)    | true                                             |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
