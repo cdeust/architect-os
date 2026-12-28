@@ -2,6 +2,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'yaml';
 import type { RunResult } from '../../src/domain/replay.js';
 import { numbered, type WorkPolicy } from '../../src/domain/work.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
@@ -40,6 +41,16 @@ const suiteOf = (count: number): string[] =>
 const COMMITTED = JSON.parse(
   readFileSync(new URL('../../hosted-work.json', import.meta.url), 'utf8'),
 ) as WorkPolicy;
+
+/** The jobs each stage has at once: the `max-parallel` of its matrix in the workflow. */
+const { jobs: HOSTED_JOBS } = parse(
+  readFileSync(new URL('../../../../.github/workflows/gate-run.yml', import.meta.url), 'utf8'),
+) as { jobs: Record<string, { strategy?: { 'max-parallel'?: number } }> };
+const atOnce = (job: string): number => {
+  const held = HOSTED_JOBS[job]?.strategy?.['max-parallel'];
+  assert.ok(held !== undefined, `the matrix of ${job} has no max-parallel`);
+  return held;
+};
 
 /** Those a run of the model takes its time from. */
 const MEASURED = { scenarioMs: COMMITTED.scenarioMs, runStartMs: COMMITTED.runStartMs };
@@ -216,9 +227,9 @@ function stage(own: Campaign, stageName: 'suite' | 'first' | 'lane' | 'unit', jo
   return numbered(jobs).map((job) => jobStartMs + (own.answers.get(`${stageName} ${job}`) as Answer).ms);
 }
 
-/** How long the runners take over jobs that wait for one of them, in order. */
-function elapsed(jobs: readonly number[]): number {
-  const free = numbered(COMMITTED.runners).map(() => 0);
+/** How long the jobs of a matrix last when `held` of them run at once and the others wait their turn, in order. */
+function elapsed(jobs: readonly number[], held: number): number {
+  const free = numbered(held).map(() => 0);
   for (const job of jobs) free[free.indexOf(Math.min(...free))]! += job;
   return Math.max(...free);
 }
@@ -228,14 +239,18 @@ Then(
   function (seconds: number, minutes: number) {
     const own = campaign(this);
     const { suite, first, lanes } = own.plan().jobs;
-    // The suite and the first run start together; every other stage waits for the one before it.
-    const stages = [
-      [...stage(own, 'suite', suite), ...stage(own, 'first', first)],
-      stage(own, 'lane', lanes),
-      stage(own, 'unit', this.state['units'] as number),
-    ];
-    const longest = Math.max(...stages.flat()) - COMMITTED.jobStartMs;
-    const whole = stages.reduce((sum, jobs) => sum + elapsed(jobs), 0) / 60_000;
+    const matrices = {
+      suite: { jobs: stage(own, 'suite', suite), held: atOnce('gate-linux-cucumber') },
+      first: { jobs: stage(own, 'first', first), held: atOnce('gate-linux-first') },
+      lanes: { jobs: stage(own, 'lane', lanes), held: atOnce('gate-linux-lane') },
+      units: { jobs: stage(own, 'unit', this.state['units'] as number), held: atOnce('gate-linux-unit') },
+    };
+    const longest = Math.max(...Object.values(matrices).flatMap(({ jobs }) => jobs)) - COMMITTED.jobStartMs;
+    const last = ({ jobs, held }: { jobs: readonly number[]; held: number }) => elapsed(jobs, held);
+    // The suite and the first run start together, each on its own runners; the lanes wait for both, the units for them.
+    const whole =
+      (Math.max(last(matrices.suite), last(matrices.first)) + last(matrices.lanes) + last(matrices.units)) /
+      60_000;
     assert.deepEqual([Math.ceil(longest / 1000), whole.toFixed(1)], [seconds, minutes.toFixed(1)]);
   },
 );

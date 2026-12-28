@@ -30,6 +30,12 @@ Feature: The hosted gate judges every mutant of a change in jobs of a bounded du
       Then the first run plays "modules/probe/features/probe.feature:3:6" alone, for at most 1810 s
       And the judge answers "mutants : 4 jugé(s), 1 lot(s) de regards, 1 de restes"
 
+    Scenario: the suite keeps its own runners when the first run is short, and lasts as long as they take
+      Given a change of documents alone, in a suite of 40000 scenarios
+      When every job of the hosted gate runs
+      Then the suite took 16 job(s), the first run 1, the looks 1 and the rest 1
+      And the longest job works 230 s, and the whole run lasts 14.2 minutes with 16 jobs at once
+
     Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
       Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
       When every job of the hosted gate runs
