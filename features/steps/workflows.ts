@@ -460,7 +460,7 @@ const WAITS: Record<string, string | string[] | undefined> = {
   // The units are the last stage of the mutants: their success is that of every stage before them.
   'gate-linux-admission': ['gate-linux-plan', 'gate-linux-cucumber', 'gate-linux-unit', 'gate-linux-proof'],
   'gate-linux-cucumber': 'gate-linux-plan',
-  'gate-linux-evidence': ['gate-linux-plan', 'gate-linux-first'],
+  'gate-linux-evidence': ['gate-linux-plan', 'gate-linux-cucumber', 'gate-linux-first'],
   'gate-linux-first': 'gate-linux-plan',
   'gate-linux-lane': ['gate-linux-plan', 'gate-linux-evidence'],
   'gate-linux-plan': undefined,
@@ -475,32 +475,24 @@ const output = (job: string, name: string) => `needs.${job}.outputs.${name}`;
 const HANDED = ['gate-linux-plan', 'gate-linux-evidence', 'gate-linux-units'].map(
   (job) => `\${{ ${output(job, 'artifact')} }}`,
 );
-/** The jobs GitHub runs at once for an account of the plan Free, and those the gate leaves to the other workflows. */
+/** The jobs GitHub runs at once for an account of the plan Free, and those a run of the gate always leaves to others. */
 const ACCOUNT_RUNNERS = 20;
-const LEFT_TO_OTHERS = 4;
-/** What one run of the gate takes at most: the number its division is computed with (hosted-work.json). */
+const LEFT_TO_OTHERS = 2;
+/** What the matrices of one run take together at most: the number the division is computed with (hosted-work.json). */
 const GATE_RUNNERS = (
   JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-work.json'), 'utf8')) as { runners: number }
 ).runners;
-/**
- * The divisions of the gate: the variable of each matrix, the list it is, which the run itself derived, and how many
- * divisions run at the same time. Those share the runners of the gate.
- */
-const DIVISIONS: Record<
-  string,
-  { variable: string; list: string; together: number; called?: Record<string, unknown> }
-> = {
-  'gate-linux-cucumber': { variable: 'shard', list: output('gate-linux-plan', 'suite'), together: 2 },
+/** The divisions of the gate: the variable of each matrix, and the list it is, which the run itself derived. */
+const DIVISIONS: Record<string, { variable: string; list: string; called?: Record<string, unknown> }> = {
+  'gate-linux-cucumber': { variable: 'shard', list: output('gate-linux-plan', 'suite') },
   'gate-linux-first': {
     variable: 'part',
     list: output('gate-linux-plan', 'first'),
-    together: 2,
     called: { work: 'first', given: HANDED[0], left: 'first-run', minutes: 40 },
   },
   'gate-linux-lane': {
     variable: 'lane',
     list: output('gate-linux-plan', 'lanes'),
-    together: 1,
     called: {
       work: 'lane',
       given: HANDED.slice(0, 2).join(','),
@@ -511,7 +503,6 @@ const DIVISIONS: Record<
   'gate-linux-unit': {
     variable: 'unit',
     list: output('gate-linux-units', 'units'),
-    together: 1,
     called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 135 },
   },
 };
@@ -622,13 +613,46 @@ function assertHandingJobs(doc: Workflow): void {
   }
 }
 
-/** Each division is a matrix over a list the run derived, never a list of the workflow, and takes its runners alone. */
+/**
+ * The most runners these jobs hold at the same time. Two jobs can run together unless one waits for the other, itself or
+ * through a third; a matrix holds its `max-parallel`, and has no bound without one.
+ */
+function runnersAtOnce(jobs: Workflow['jobs'], counted: readonly string[]): number {
+  const waits = (id: string): string[] =>
+    [jobs[id]?.needs ?? []].flat().flatMap((earlier) => [earlier, ...waits(earlier)]);
+  const before = new Map(counted.map((id) => [id, new Set(waits(id))]));
+  const held = (id: string) => {
+    const strategy = jobs[id]?.strategy as { 'max-parallel'?: number } | undefined;
+    return strategy === undefined ? 1 : (strategy['max-parallel'] ?? Infinity);
+  };
+  const most = ([id, ...rest]: readonly string[]): number =>
+    id === undefined
+      ? 0
+      : Math.max(
+          most(rest),
+          held(id) + most(rest.filter((other) => !before.get(id)!.has(other) && !before.get(other)!.has(id))),
+        );
+  return most(counted);
+}
+
+/** A run of the gate never holds every runner of the account: the reviews and the other workflows share them. */
+function assertRunners(doc: Workflow): void {
+  assert.equal(
+    runnersAtOnce(doc.jobs, Object.keys(DIVISIONS)),
+    GATE_RUNNERS,
+    'the matrices do not take the runners their plan counts on',
+  );
+  assert.ok(
+    runnersAtOnce(doc.jobs, Object.keys(doc.jobs)) <= ACCOUNT_RUNNERS - LEFT_TO_OTHERS,
+    'a run of the gate leaves no runner to the reviews',
+  );
+}
+
+/** Each division is a matrix over a list the run derived, never a list of the workflow. */
 function assertDivisions(doc: Workflow): void {
-  assert.ok(GATE_RUNNERS <= ACCOUNT_RUNNERS - LEFT_TO_OTHERS, 'the gate leaves no runner to the reviews');
-  for (const [id, { variable, list, together, called }] of Object.entries(DIVISIONS)) {
+  for (const [id, { variable, list, called }] of Object.entries(DIVISIONS)) {
     const job = doc.jobs[id];
-    const { 'max-parallel': taken, ...strategy } = (job?.strategy ?? {}) as Record<string, unknown>;
-    assert.equal(taken, GATE_RUNNERS / together, `the runners ${id} takes at once`);
+    const { 'max-parallel': _, ...strategy } = (job?.strategy ?? {}) as Record<string, unknown>;
     assert.deepEqual(
       strategy,
       { 'fail-fast': false, matrix: { [variable]: `\${{ fromJSON(${list}) }}` } },
@@ -831,6 +855,7 @@ function assertGate(text: string, file: string): void {
   for (const job of Object.values(doc.jobs))
     for (const { run } of job.steps)
       assert.ok(!(run ?? '').includes('${{'), `${file}: expression in a command`);
+  assertRunners(doc);
   assertDivisions(doc);
   assert.deepEqual(
     doc.jobs['gate-linux-proof'],
@@ -1309,17 +1334,17 @@ const DIVISION_FAULTS: Edit[] = [
   [
     '      max-parallel: 16\n      matrix:\n        lane:',
     '      matrix:\n        lane:',
-    /^the runners gate-linux-lane takes at once$/,
+    /^the matrices do not take the runners their plan counts on$/,
   ],
   [
     '      max-parallel: 16\n      matrix:\n        unit:',
     '      max-parallel: 20\n      matrix:\n        unit:',
-    /^the runners gate-linux-unit takes at once$/,
+    /^the matrices do not take the runners their plan counts on$/,
   ],
   [
     '      max-parallel: 8\n      matrix:\n        part:',
     '      max-parallel: 16\n      matrix:\n        part:',
-    /^the runners gate-linux-first takes at once$/,
+    /^the matrices do not take the runners their plan counts on$/,
   ],
   ['AOS_SHARDS: ${{ strategy.job-total }}', "AOS_SHARDS: '2'", /^a shard does not read their count$/],
   ['--shard "$AOS_SHARD/$AOS_SHARDS"', '--shard "$AOS_SHARD/2"', /^a shard plays another part of the suite$/],
@@ -2644,5 +2669,20 @@ Then(
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  },
+);
+
+Then(
+  'a run of the gate holds {int} runners at most, and {int} if the lanes did not wait for the suite',
+  (held: number, before: number) => {
+    const text = readFileSync(join(ROOT, '.github/workflows/gate-run.yml'), 'utf8');
+    const waits = '    needs: [gate-linux-plan, gate-linux-cucumber, gate-linux-first]\n';
+    const early = text.replace(waits, '    needs: [gate-linux-plan, gate-linux-first]\n');
+    assert.notEqual(early, text);
+    const [now, then] = [text, early].map((one) => workflow(one).jobs);
+    assert.deepEqual(
+      [runnersAtOnce(now!, Object.keys(now!)), runnersAtOnce(then!, Object.keys(then!))],
+      [held, before],
+    );
   },
 );
