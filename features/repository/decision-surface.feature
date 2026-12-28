@@ -236,6 +236,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
       | .claude/settings.json     | \"command\": \"python3 -I rattle/surface.py\"                 | .claude/settings.json     |
+      | scripts/new.sh            | printf \"Edit(`cat rattle/tables/gate_admission.tsv`)\"       | scripts/new.sh            |
 
     Examples: it asks what reads a table, or starts a program that does
       | file                            | line                                                                         | left out                        |
