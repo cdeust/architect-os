@@ -93,10 +93,18 @@ jobs:
 
       - name: Provision the Codebase sandbox
         if: steps.decision.outputs.stage == 'spec'
+        env:
+          AOS_STAGE_PROVIDER: ${{ steps.decision.outputs.provider }}
         run: |
           ./aos -- sh tools/runtime/install-host-packages.sh codebase
-          bwrap --version
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          case "$AOS_STAGE_PROVIDER" in
+            openai) ./aos -- sh tools/runtime/check-openai-sandbox.sh ;;
+            anthropic)
+              bwrap --version
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+              ;;
+            *) exit 1 ;;
+          esac
 
       - name: Provision the pinned Codebase reader for Define
         if: steps.decision.outputs.stage == 'spec'

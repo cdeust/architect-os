@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
-import type { Job } from './loop-jobs.js';
+import { openaiSandbox, trustedSetup, type Job } from './loop-jobs.js';
 
 const accepted = { source_sha256: 'a'.repeat(64), feature_sha256: 'b'.repeat(64) };
 const digest = 'c'.repeat(64);
@@ -70,18 +70,23 @@ Then('the GitHub MCP pair check only reads the repository and hands no token to 
     on: { pull_request: { paths: string[] } };
     permissions: unknown;
     concurrency: unknown;
-    jobs: { pair: Job & { 'runs-on': string } };
+    jobs: { pair: Job & { 'runs-on': string }; 'pair-linux': Job };
   };
+  assert.deepEqual(Object.keys(doc).sort(), ['concurrency', 'jobs', 'name', 'on', 'permissions']);
   assert.deepEqual(Object.keys(doc.on), ['pull_request']);
+  assert.deepEqual(Object.keys(doc.on.pull_request), ['paths']);
   for (const pin of [
     'tools/runtime/codebase-pins',
+    'tools/runtime/check-openai-sandbox.sh',
+    'tools/runtime/install-host-packages.sh',
+    '.github/workflows/loop-stage.yml',
     'tools/define/producer.json',
     'packages/sandbox/src/step-admission.ts',
     'tools/plan/models-openai.json',
   ])
     assert.ok(doc.on.pull_request.paths.includes(pin));
   assert.deepEqual(doc.permissions, { contents: 'read' });
-  assert.deepEqual(Object.keys(doc.jobs), ['pair']);
+  assert.deepEqual(Object.keys(doc.jobs), ['pair', 'pair-linux']);
   const { pair } = doc.jobs;
   assert.equal(pair['runs-on'], 'macos-26');
   assert.equal(pair.environment, undefined);
@@ -95,7 +100,7 @@ Then('the GitHub MCP pair check only reads the repository and hands no token to 
   const number = '${{ github.event.pull_request.number }}';
   assert.deepEqual(doc.concurrency, { group: 'mcp-pair-pr-' + number, 'cancel-in-progress': true });
   const token = '${{ github.token }}';
-  assert.deepEqual(source.match(/\$\{\{[^}]*\}\}/g), [number, token]);
+  assert.deepEqual(source.match(/\$\{\{[^}]*\}\}/g), [number, token, token]);
   assert.deepEqual(
     steps.filter((step) => step.env),
     [steps[2]],
@@ -106,4 +111,39 @@ Then('the GitHub MCP pair check only reads the repository and hands no token to 
   assert.match(steps[3]!.run!, /scripts\/provision-spec\.mjs/);
   assert.match(steps[4]!.run!, /^\/usr\/bin\/env -i /);
   assert.match(steps[4]!.run!, /\.\/aos -- node --import tsx scripts\/check-mcp-pair\.mjs/);
+  // Both jobs give their read token only to the release verifier. Neither producer inherits it.
+  const release = {
+    name: 'Verify the Codebase archive, release attestation and binary',
+    env: { GH_TOKEN: token },
+    run: './aos -- sh tools/runtime/provision-codebase.sh "$RUNNER_TEMP/codebase"',
+  };
+  const verify = {
+    name: 'Check that Spec acknowledges the exact Codebase observations',
+    run: [
+      '/usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" GITHUB_SHA="$GITHUB_SHA" \\',
+      '  ARCHITECT_OS_RUNTIME_ROOT="$ARCHITECT_OS_RUNTIME_ROOT" \\',
+      '  ./aos -- node --import tsx scripts/check-mcp-pair.mjs \\',
+      '  "$RUNNER_TEMP/codebase/ai-architect-mcp-codebase" "$GITHUB_WORKSPACE/.spec-producer" "$RUNNER_TEMP"',
+      '',
+    ].join('\n'),
+  };
+  assert.deepEqual(steps[2], release);
+  assert.deepEqual(steps[4], verify);
+  assert.deepEqual(doc.jobs['pair-linux'], {
+    name: 'Codebase to Spec on Ubuntu (no inference)',
+    'runs-on': 'ubuntu-24.04',
+    'timeout-minutes': 15,
+    steps: [
+      { uses: trustedSetup[0].uses, with: { 'persist-credentials': false } },
+      ...trustedSetup.slice(1),
+      { run: './aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan' },
+      {
+        name: 'Isolate the reader as on the OpenAI route',
+        run: ['./aos -- sh tools/runtime/install-host-packages.sh codebase', openaiSandbox, ''].join('\n'),
+      },
+      release,
+      { run: './aos -- node --import tsx scripts/provision-spec.mjs' },
+      verify,
+    ],
+  });
 });

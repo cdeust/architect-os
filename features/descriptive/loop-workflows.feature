@@ -35,6 +35,9 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | whose decision ignores the entry on failure |
       | whose decision loads an untrusted action |
       | whose decision exposes the account to every step |
+      | whose decision disables the global namespace policy for OpenAI |
+      | whose decision treats an unknown provider as Claude |
+      | whose decision substitutes Claude for the selected provider |
       | without its workspace build         |
       | without the occupancy check         |
       | without the reservation             |

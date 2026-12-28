@@ -7,7 +7,14 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
 
-import { assertSpecJob, assertSpecDelivery, openaiVariables, trustedSetup, type Job } from './loop-jobs.js';
+import {
+  assertSpecJob,
+  assertSpecDelivery,
+  openaiSandbox,
+  openaiVariables,
+  trustedSetup,
+  type Job,
+} from './loop-jobs.js';
 import { assertBuildCaller, assertBuildJob } from './build-jobs.js';
 
 interface Workflow {
@@ -138,10 +145,17 @@ function assertStage(text: string, entry: string): void {
     {
       name: 'Provision the Codebase sandbox',
       if: "steps.decision.outputs.stage == 'spec'",
+      env: { AOS_STAGE_PROVIDER: '${{ steps.decision.outputs.provider }}' },
       run: [
         './aos -- sh tools/runtime/install-host-packages.sh codebase',
-        'bwrap --version',
-        'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+        'case "$AOS_STAGE_PROVIDER" in',
+        '  openai) ' + openaiSandbox + ' ;;',
+        '  anthropic)',
+        '    bwrap --version',
+        '    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+        '    ;;',
+        '  *) exit 1 ;;',
+        'esac',
         '',
       ].join('\n'),
     },
@@ -244,6 +258,17 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, "github.event.workflow_run.conclusion == 'success'", 'true'),
   'whose decision loads an untrusted action': (yaml) =>
     inJob(yaml, 'decide', 'actions/setup-node@', 'untrusted/setup-node@'),
+  'whose decision disables the global namespace policy for OpenAI': (yaml) =>
+    inJob(yaml, 'decide', openaiSandbox, 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0'),
+  'whose decision treats an unknown provider as Claude': (yaml) =>
+    inJob(yaml, 'decide', '  anthropic)', '  anthropic|other)'),
+  'whose decision substitutes Claude for the selected provider': (yaml) =>
+    inJob(
+      yaml,
+      'decide',
+      'AOS_STAGE_PROVIDER: ${{ steps.decision.outputs.provider }}',
+      'AOS_STAGE_PROVIDER: anthropic',
+    ),
   'whose decision exposes the account to every step': (yaml) =>
     inJob(
       yaml,
