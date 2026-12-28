@@ -107,6 +107,19 @@ function startedBy(file: string, text: string, decides: boolean): string[] {
 }
 const identifiers = (node: ts.Node): string[] =>
   ts.isIdentifier(node) ? [node.text] : node.getChildren().flatMap(identifiers);
+
+/** A guarded launcher binds its dependencies with `const { ... } = await import(...)` after admission.
+ * Keep each binding separate so using one import does not implicate an unrelated declaration. */
+function importBindings(statement: ts.Statement): ts.Node[] {
+  if (ts.isImportDeclaration(statement)) return [statement];
+  if (!ts.isVariableStatement(statement)) return [];
+  return statement.declarationList.declarations.filter(({ initializer }) => {
+    if (!initializer || !ts.isAwaitExpression(initializer)) return false;
+    const call = initializer.expression;
+    return ts.isCallExpression(call) && call.expression.kind === ts.SyntaxKind.ImportKeyword;
+  });
+}
+
 /**
  * What the function or the class that asks takes from other files, for its types too: it gives the facts of the question,
  * or follows the answer. `isReader` says whether a file reads a table. The others of the same file have no part in the
@@ -115,7 +128,7 @@ const identifiers = (node: ts.Node): string[] =>
 function takenToAsk(file: string, text: string, isReader: (file: string) => boolean): string[] {
   const { statements } = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const imports = statements
-    .filter(ts.isImportDeclaration)
+    .flatMap(importBindings)
     .map((it) => ({ names: identifiers(it), files: loadedBy(file, it.getText()) }));
   const readers = imports.filter((it) => it.files.some(isReader)).flatMap(({ names }) => names);
   const asking = statements

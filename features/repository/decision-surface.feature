@@ -179,6 +179,18 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/workflow-programs/package.json                        |
       | tools/workflow-programs/src                                 |
 
+  Scenario Outline: An entry guard may delay imports without hiding a decision's inputs
+    When a commit adds "scripts/late-facts.mjs" with the line "export const facts = () => ({});"
+    And a commit adds "scripts/other-facts.mjs" with the line "export const other = () => ({});"
+    And a commit adds "scripts/late-decision.mjs" with the line "<reader> <facts> const { other } = await import('./other-facts.mjs'); function decide() { return afterPass(facts()); }"
+    Then rattle/surface.json leaves out "scripts/late-facts.mjs, scripts/late-decision.mjs"
+
+    Examples:
+      | reader                                                                          | facts                                                  |
+      | const { afterPass } = await import('../packages/sandbox/dist/src/pass-end.js'); | const { facts } = await import('./late-facts.mjs');    |
+      | import { afterPass } from '../packages/sandbox/dist/src/pass-end.js';           | const { facts } = await import('./late-facts.mjs');    |
+      | const { afterPass } = await import('../packages/sandbox/dist/src/pass-end.js'); | import { facts } from './late-facts.mjs';              |
+
   Scenario: the search finds what hands the gate the facts of a mutant and what applies the answer, by their imports
     When rattle/surface.json has no path "tools/test-gate/src"
     Then it leaves out these files, among others:
