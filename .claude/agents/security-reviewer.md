@@ -29,11 +29,12 @@ Check against the STRIDE threat model of this system:
 **Gateway and CI trust boundaries**
 
 - Gateway authenticates before routing and quota; every call is audited without leaking inputs or outputs; edge inputs use contract schemas.
+- GitHub workflows and jobs keep the minimal `permissions` they need; each write permission is justified.
 - CI workflows stay pinned to exact SHAs, use `ubuntu-24.04` (not `-latest`), install `/etc/claude-code/managed-settings.json` from the run commit (with `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`), and keep model jobs read-only separate from publisher jobs. `claude-review.yml` (and Step reviews via destination commit) read `REVIEW.md` from `main` — never from the PR head — while `claude.yml`, `claude-security-review.yml`, `bands.yml`, and `codebase-scan-part.yml` run their own default-branch instructions and schemas.
 - No `.mcp.json` committed at repository root (`features/descriptive/subprocess-token.feature`).
 
 **Supply chain**
 
-- Dependencies are pinned to exact versions with a matching committed `package-lock.json`.
+- Dependencies are pinned to exact versions with a matching committed `package-lock.json`. A new dependency is justified in the pull request and checked with `npm view`.
 
 Report only noteworthy findings with file, line, STRIDE category, impact, and the smallest fix. Mark anything unverified as unverified instead of asserting it.

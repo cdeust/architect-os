@@ -77,20 +77,65 @@ Then('settings whose hooks have {} are refused', (defect: string) => {
   assert.equal(SettingsSchema.safeParse(copy).success, false);
 });
 
-/** A checkout of its own, with the committed hook, the list of what is not formatted and the real Prettier. */
+/** A checkout of its own, with the committed hook, the settings of the formatter and the real Prettier. */
 function checkout(use: (root: string) => void): void {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'aos-format-')));
   try {
     const root = join(temp, 'my checkout');
     mkdirSync(join(root, dirname(HOOK)), { recursive: true });
     copyFileSync(join(ROOT, HOOK), join(root, HOOK));
-    copyFileSync(join(ROOT, '.prettierignore'), join(root, '.prettierignore'));
+    for (const read of ['.prettierignore', '.prettierrc.json'])
+      copyFileSync(join(ROOT, read), join(root, read));
     symlinkSync(realpathSync(join(ROOT, 'node_modules')), join(root, 'node_modules'));
     use(root);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
+
+/** The hook, started by the command of the settings after an edit of this file. */
+function edited(root: string, file: string): void {
+  const { command } = committed().hooks.PostToolUse[0].hooks[0];
+  const { status, stderr } = withInput(JSON.stringify({ tool_input: { file_path: file } }), (stdin) =>
+    spawnSync('/bin/sh', ['-c', command], {
+      cwd: dirname(file),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      encoding: 'utf8',
+      stdio: [stdin, 'pipe', 'pipe'],
+    }),
+  );
+  assert.equal(status, 0, stderr);
+}
+
+Then(
+  'a {string} beside the edited file is not run, and the file is formatted by the settings of the root',
+  (settings: string) => {
+    checkout((root) => {
+      const [folder, ran] = [join(root, 'folder'), join(root, 'ran')];
+      mkdirSync(folder);
+      const code = `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(ran)}, '');\n`;
+      writeFileSync(join(folder, settings), `${code}export default { singleQuote: false };\n`);
+      const file = join(folder, 'a.ts');
+      writeFileSync(file, 'f("a")');
+      edited(root, file);
+      assert.equal(existsSync(ran), false, `the formatter ran ${settings}`);
+      assert.equal(readFileSync(file, 'utf8'), "f('a');\n");
+    });
+  },
+);
+
+Then(
+  'after an edit of {string} through a linked directory to {string}, the file holds {string}',
+  (name: string, target: string, held: string) => {
+    checkout((root) => {
+      mkdirSync(join(root, target));
+      symlinkSync(join(root, target), join(root, 'linked'));
+      writeFileSync(join(root, target, name), '[1,2]');
+      edited(root, join(root, 'linked', name));
+      assert.equal(readFileSync(join(root, target, name), 'utf8').trimEnd(), held);
+    });
+  },
+);
 
 Then(
   'after an edit of {string} that leaves {string}, the file holds {string}',
@@ -99,16 +144,7 @@ Then(
       const file = join(root, path);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, left);
-      const { command } = committed().hooks.PostToolUse[0].hooks[0];
-      const { status, stderr } = withInput(JSON.stringify({ tool_input: { file_path: file } }), (stdin) =>
-        spawnSync('/bin/sh', ['-c', command], {
-          cwd: dirname(file),
-          env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-          encoding: 'utf8',
-          stdio: [stdin, 'pipe', 'pipe'],
-        }),
-      );
-      assert.equal(status, 0, stderr);
+      edited(root, file);
       assert.equal(readFileSync(file, 'utf8').trimEnd(), held);
     });
   },

@@ -29,7 +29,9 @@ Check on the diff and the files it touches:
 - No imports between components; only `@architect-os/contracts` is shared (schemas and types, no business logic).
 - `pg` only in `data/src/infrastructure`; `@anthropic-ai/claude-agent-sdk` only in `services/*/worker`; `@modelcontextprotocol/sdk` only in allowed `presentation`/`infrastructure` boundaries (`docs/engineering.md`).
 - Use `SandboxRunner`, never raw `node:child_process` outside named exceptions.
-- The `gateway` holds no business logic beyond authentication, catalogue, routing, quota and audit. It runs no agent and touches no database directly.
+- The `gateway` holds no business logic beyond authentication, catalogue, routing, quota and audit. It runs no agent and touches no data: only the `data` component does.
+- The host auth proxy (`packages/sandbox`) and `modules/broker` hold no business logic either: they authenticate, check and bound a request, add the credential and pass it on.
+- No import cycles.
 - Decisions in `rattle/` keep `specs`, `src`, `proofs`, and printed `tables/*.tsv` in sync; never hand-edit generated tables.
 - Descriptive files carry behaviour where code is unnecessary, with load, schema, and broken-copy tests.
 

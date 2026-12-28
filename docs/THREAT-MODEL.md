@@ -14,7 +14,7 @@ Concise, agent-actionable summary of trust boundaries, credentials, and mitigati
 - **Spoofing / Elevation of privilege:**
   - Only `modules/broker` (runtime platform) and the host auth proxy (`packages/sandbox`) hold model credentials. Workers and Step sessions receive scoped, revocable task or session tokens only.
   - Step admission uses one host issuer; approvals live in a private host directory denied to every `srt` profile (`denyRead`/`denyWrite`).
-  - Plan approval is terminal/operator-only. CI requires owner/declared-developer approval, `aos-verdict`, and passing gate receipts from `main`.
+  - Plan approval is terminal/operator-only. On `main`, GitHub requires the owner's approval, `gate-linux` and `gate-macos`. The resolver (`pipeline-after-merge.yml`) also waits for the Claude review and its `aos-verdict`; the ruleset in force does not require that check yet, so a merge by hand does not wait for it (`docs/infrastructure.md`).
 - **Tampering:**
   - `srt` profiles (`packages/sandbox/profiles/`) block writes to `.git`, `steps/`, `reflection/`, and session `settings.json`. Reviewers run read-only.
   - CI Claude jobs run from `main` (via `workflow_run`, `schedule`, or restricted `issue_comment`/`issues`), install `/etc/claude-code/managed-settings.json` from the run commit, and set `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`. The PR review (`claude-review.yml`) and Step reviews read `REVIEW.md` from `main`/the destination commit (never from the PR head), while `claude.yml`, `claude-security-review.yml`, `bands.yml`, and `codebase-scan-part.yml` run their own default-branch instructions and schemas.

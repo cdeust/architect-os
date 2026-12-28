@@ -37,7 +37,7 @@ const WRITTEN = '* one\n';
 function checkout(parent: string): string {
   const root = join(parent, 'checkout');
   cpSync(join(ROOT, '.claude/hooks'), join(root, '.claude/hooks'), { recursive: true });
-  cpSync(join(ROOT, '.prettierignore'), join(root, '.prettierignore'));
+  for (const read of ['.prettierignore', '.prettierrc.json']) cpSync(join(ROOT, read), join(root, read));
   symlinkSync(realpathSync(join(ROOT, 'node_modules')), join(root, 'node_modules'));
   const { hooks, permissions } = JSON.parse(
     readFileSync(join(ROOT, '.claude/settings.json'), 'utf8'),

@@ -33,6 +33,7 @@
       "Edit(/tools/watch/indexes/**)",
       "Edit(/.github/workflows/gate-push.yml)",
       "Edit(/plugins/architect-os/templates/intent.md)",
+      "Edit(/.prettierrc.json)",
       "Bash(git merge-base *)",
       "Bash(gh pr update-branch *)",
       "Bash(gh pr merge *)",
