@@ -18,3 +18,22 @@ Feature: Every hosted job builds Watch before it starts it
       | watch.yml              | that builds after it starts   |
       | watch.yml              | that lets its builds fail     |
       | watch.yml              | that builds on some runs only |
+
+  Scenario Outline: a job that starts Watch by <command> is seen
+    Then a hosted job that starts Watch by "<command>" without a build is refused
+
+    Examples:
+      | command                                             |
+      | ./aos -- npm run --silent watch -- check            |
+      | ./aos -- npm run-script watch -- check              |
+      | ./aos -- npm run  watch -- check                    |
+      | ./aos -- npm --silent run watch                     |
+      | ./aos -- node --import tsx tools/watch/src/main.ts  |
+
+  Scenario Outline: a workflow of either extension is read
+    Then a workflow file "<name>" is one that the rule reads
+
+    Examples:
+      | name        |
+      | weekly.yml  |
+      | weekly.yaml |
