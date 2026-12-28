@@ -143,6 +143,8 @@ L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce tex
 
 `watch.yml` n'a aucun secret, `contents: read`, installe sans scripts et ne pousse rien.
 
+Le job `watch` construit l'outil dans une étape à part avant de lire les sources ([§482](journal/482.md)). Si cette étape est rouge, l'outil n'a pas démarré et aucune source n'a été lue. Si c'est l'étape « The register against the sources », son code de sortie se lit dans le tableau de la partie 3.
+
 ## 6. Étapes
 
 | Étape | Contenu | Sortie |
