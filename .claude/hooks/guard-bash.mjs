@@ -92,7 +92,7 @@ function parseSegmentsAndSubstitutions(command) {
         pushText(ch);
         stack.pop();
       } else if (ch === '$' && next === '(') {
-        pushText('$(');
+        current += '$(';
         stack.push({ kind: 'cmdsub', buf: '' });
         i += 1;
       } else if (ch === '$' && next === '{') {
@@ -100,7 +100,7 @@ function parseSegmentsAndSubstitutions(command) {
         stack.push({ kind: 'param' });
         i += 1;
       } else if (ch === '`') {
-        pushText('`');
+        current += '`';
         stack.push({ kind: 'backtick', buf: '' });
       } else {
         pushText(ch);
@@ -108,12 +108,16 @@ function parseSegmentsAndSubstitutions(command) {
       continue;
     }
 
-    if (top?.kind === 'backtick' && ch === '`') {
-      const body = top.buf;
-      stack.pop();
-      current += '`';
-      appendToActiveSubstitution(stack, `\`${body}\``);
-      embedded.push(body);
+    if (top?.kind === 'backtick') {
+      if (ch === '`') {
+        const body = top.buf;
+        stack.pop();
+        current += '`';
+        appendToActiveSubstitution(stack, `\`${body}\``);
+        embedded.push(body);
+      } else {
+        pushText(ch);
+      }
       continue;
     }
 
@@ -134,13 +138,13 @@ function parseSegmentsAndSubstitutions(command) {
       continue;
     }
     if (ch === '$' && next === '(') {
-      pushText('$(');
+      current += '$(';
       stack.push({ kind: 'cmdsub', buf: '' });
       i += 1;
       continue;
     }
     if (ch === '`') {
-      pushText('`');
+      current += '`';
       stack.push({ kind: 'backtick', buf: '' });
       continue;
     }
@@ -208,27 +212,58 @@ function parseSegmentsAndSubstitutions(command) {
   };
 }
 
-// Tokenize one shell segment into dequoted argv tokens.
+// Tokenize one shell segment into dequoted argv tokens while keeping
+// whitespace inside ${...}, $(...), and `...` within a single token.
 function tokenize(segment) {
   const tokens = [];
+  const stack = [];
   let current = '';
   let inToken = false;
-  let quote = '';
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i];
     const next = segment[i + 1];
-    if (quote === "'") {
-      if (ch === "'") quote = '';
-      else current += ch;
+    const top = stack[stack.length - 1];
+    if (top === 'single') {
+      if (ch === "'") {
+        stack.pop();
+        if (stack.length > 0) current += ch;
+      } else {
+        current += ch;
+      }
       inToken = true;
       continue;
     }
-    if (quote === '"') {
+    if (top === 'double') {
       if (ch === '\\' && (next === '"' || next === '\\' || next === '$' || next === '`' || next === '\n')) {
         if (next !== '\n') current += next;
         i += 1;
+      } else if (ch === '$' && next === '(') {
+        current += '$(';
+        stack.push('cmdsub');
+        i += 1;
+      } else if (ch === '$' && next === '{') {
+        current += '${';
+        stack.push('param');
+        i += 1;
+      } else if (ch === '`') {
+        current += '`';
+        stack.push('backtick');
       } else if (ch === '"') {
-        quote = '';
+        stack.pop();
+        if (stack.length > 0) current += ch;
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (top === 'backtick') {
+      if (ch === '\\' && next !== undefined) {
+        current += ch + next;
+        i += 1;
+      } else if (ch === '`') {
+        current += ch;
+        stack.pop();
       } else {
         current += ch;
       }
@@ -236,13 +271,48 @@ function tokenize(segment) {
       continue;
     }
     if (ch === '\\' && next !== undefined) {
-      if (next !== '\n') current += next;
+      if (stack.length > 0) current += ch + next;
+      else if (next !== '\n') current += next;
       inToken = true;
       i += 1;
       continue;
     }
     if (ch === "'" || ch === '"') {
-      quote = ch;
+      if (stack.length > 0) current += ch;
+      stack.push(ch === "'" ? 'single' : 'double');
+      inToken = true;
+      continue;
+    }
+    if (ch === '$' && next === '{') {
+      current += '${';
+      stack.push('param');
+      inToken = true;
+      i += 1;
+      continue;
+    }
+    if (ch === '$' && next === '(') {
+      current += '$(';
+      stack.push('cmdsub');
+      inToken = true;
+      i += 1;
+      continue;
+    }
+    if (ch === '`') {
+      current += '`';
+      stack.push('backtick');
+      inToken = true;
+      continue;
+    }
+    if (top === 'param') {
+      if (ch === '}') stack.pop();
+      current += ch;
+      inToken = true;
+      continue;
+    }
+    if (top === 'cmdsub' || top === 'paren') {
+      if (ch === ')') stack.pop();
+      else if (ch === '(') stack.push('paren');
+      current += ch;
       inToken = true;
       continue;
     }
@@ -261,8 +331,9 @@ function tokenize(segment) {
   return tokens;
 }
 
-// Tokenize `env -S` strings, honoring unquoted `\_` (and `\t`, `\n`, `\r`) as separators
-// per BSD/macOS and GNU `env -S` semantics.
+// Tokenize `env -S` strings per BSD/macOS `env -S` semantics: only unquoted `\_` splits words,
+// `\t`/`\n`/`\r`/`\f`/`\v` yield literal control characters, `\c` stops processing, and
+// unquoted `#` at token start begins a comment.
 function tokenizeEnvSplit(str) {
   const tokens = [];
   let current = '';
@@ -293,6 +364,9 @@ function tokenizeEnvSplit(str) {
       if (ch === '\\' && next !== undefined) {
         if (next === 'n') current += '\n';
         else if (next === 't') current += '\t';
+        else if (next === 'r') current += '\r';
+        else if (next === 'f') current += '\f';
+        else if (next === 'v') current += '\v';
         else current += next;
         i += 1;
       } else if (ch === '"') {
@@ -304,14 +378,35 @@ function tokenizeEnvSplit(str) {
       continue;
     }
     if (ch === '\\' && next !== undefined) {
-      if (next === '_' || next === 't' || next === 'n' || next === 'r') {
+      if (next === '_') {
         flush();
+      } else if (next === 'c') {
+        flush();
+        break;
+      } else if (next === 't') {
+        current += '\t';
+        inToken = true;
+      } else if (next === 'n') {
+        current += '\n';
+        inToken = true;
+      } else if (next === 'r') {
+        current += '\r';
+        inToken = true;
+      } else if (next === 'f') {
+        current += '\f';
+        inToken = true;
+      } else if (next === 'v') {
+        current += '\v';
+        inToken = true;
       } else {
         current += next;
         inToken = true;
       }
       i += 1;
       continue;
+    }
+    if (ch === '#' && !inToken) {
+      break;
     }
     if (ch === "'" || ch === '"') {
       quote = ch;
