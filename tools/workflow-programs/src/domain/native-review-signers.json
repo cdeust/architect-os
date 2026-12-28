@@ -1,0 +1,4 @@
+{
+  "openai": ".github/workflows/openai-review.yml@refs/heads/main",
+  "google": ".github/workflows/gemini-review.yml@refs/heads/main"
+}

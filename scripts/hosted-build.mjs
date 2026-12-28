@@ -13,9 +13,14 @@ import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/ma
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
-import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
+import {
+  admissionFolder,
+  productionIssuers,
+  responsesIssuers,
+} from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
+import { approvedSourceFiles } from './openai-agent.mjs';
 import { address, fetchRevision } from './stage-revision.mjs';
 
 const repository = 'cdeust/architect-os';
@@ -52,6 +57,7 @@ function buildContext() {
     !env.EXECUTION_SHA ||
     !env.BASE_SHA ||
     !env.INTENT_SOURCE_SHA256 ||
+    !['anthropic', 'openai', 'google'].includes(env.AOS_STAGE_PROVIDER ?? 'anthropic') ||
     (env.DEFINE_GROUNDING_SHA256 !== 'legacy' && !/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256 ?? '')) ||
     !env.INTENT_FEATURE_SHA256
   )
@@ -67,6 +73,7 @@ function buildContext() {
       step: env.STEP,
       execution_sha: env.EXECUTION_SHA,
       base_sha: env.BASE_SHA,
+      provider: env.AOS_STAGE_PROVIDER ?? 'anthropic',
       accepted_intent_v1: {
         source_sha256: env.INTENT_SOURCE_SHA256,
         feature_sha256: env.INTENT_FEATURE_SHA256,
@@ -76,9 +83,18 @@ function buildContext() {
 }
 
 /**
+ * What this runner issued for one pass of a Build. The first pass has the name of its Step and starts from the reviewed
+ * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
+ * `pass` is the number in that name.
+ * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
+ *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[] }} Admission
+ */
+
+/**
  * The runner supplies coordinates, never a decision or a receipt. A trusted main launcher checks the
  * developer's review twice, on either side of the remote reads, before recording the exact reviewed page.
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
+ * @returns {Promise<Admission>} the first pass
  */
 export async function admitHostedBuild() {
   const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
@@ -87,7 +103,7 @@ export async function admitHostedBuild() {
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
   if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
   const forge = new GitHubForge(access);
-  const { settings, policy } = settingsForLauncher();
+  const { settings, policy } = settingsForLauncher(decision.provider);
   const stage = await readBuildStage(
     {
       ...decision,
@@ -99,6 +115,8 @@ export async function admitHostedBuild() {
     forge,
   );
   const { step, execution_sha } = decision;
+  const direct = decision.provider === 'openai';
+  const approvedPaths = direct ? approvedSourceFiles(stage.prepared) : undefined;
   const worktree = join(root, '.claude', 'worktrees', step);
   // Only a verified seven-file delta is checked out. Neither a moving branch nor a pre-existing
   // checkout can be selected. Git receives the read credential for this fetch alone.
@@ -136,7 +154,18 @@ export async function admitHostedBuild() {
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
   if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
-  productionIssuers.approve(plan.approval);
-  const specimens = productionIssuers.proof(request);
-  return { step, worktree, folder, ...productionIssuers.step({ ...request, specimens }) };
+  const issuer = direct ? responsesIssuers : productionIssuers;
+  issuer.approve(plan.approval);
+  const specimens = issuer.proof(request);
+  const receipt = issuer.step({ ...request, specimens });
+  return {
+    step,
+    base: step,
+    pass: 1,
+    parent: execution_sha,
+    worktree,
+    folder,
+    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths }),
+    ...receipt,
+  };
 }

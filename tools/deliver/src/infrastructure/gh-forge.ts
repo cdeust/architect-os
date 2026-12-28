@@ -140,7 +140,7 @@ export class GhForge implements Forge {
   }
 
   /** A publication may only inherit both successful jobs from this very attempt. No earlier jobs fill gaps. */
-  verifyBuildJobs(run: number, attempt: number, destination: string): void {
+  verifyBuildJobs(run: number, attempt: number, destination: string, provider?: 'openai'): void {
     const path = `repos/${this.repository}/actions/runs/${run}`;
     this.read(
       'run',
@@ -174,7 +174,17 @@ export class GhForge implements Forge {
       status: z.literal('completed'),
       conclusion: z.literal('success'),
     });
-    for (const name of ['loop / build', 'loop / deliver build / gate']) {
+    const claude = 'loop / build';
+    const openai = 'loop / build openai';
+    const selected = provider === 'openai' ? openai : claude;
+    // Historical Claude attempts had no sibling. When present it must be the one skipped
+    // job of this attempt. An OpenAI attempt always has a Claude sibling.
+    const peers = jobs.filter((row) => row.name === (selected === claude ? openai : claude));
+    if (peers.length || selected === openai) {
+      const skipped = proof.extend({ conclusion: z.literal('skipped') });
+      if (peers.length !== 1 || !skipped.safeParse(peers[0]).success) throw new Error(failure('jobs'));
+    }
+    for (const name of [selected, 'loop / deliver build / gate']) {
       const [job, ...duplicates] = jobs.filter((row) => row.name === name);
       if (!proof.safeParse(job).success || duplicates.length !== 0) throw new Error(failure('jobs'));
     }

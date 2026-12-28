@@ -1,6 +1,7 @@
 // @ts-check
 import './require-run.mjs';
 import { explained } from './refused-stage.mjs';
+import { approvedSourceFiles } from './openai-agent.mjs';
 import { createHash } from 'node:crypto';
 import {
   acceptedIntent,
@@ -95,6 +96,7 @@ export async function generateHostedPlan(input, mode = 'start') {
   );
   if (result.status !== 'plan_reviewed') throw Error('PLAN_REVIEW_REQUIRED');
   const files = packPlanStage(expected, result, form);
-  const { run_id } = readPlanStage(expected, files, form);
+  const { run_id, prepared } = readPlanStage(expected, files, form);
+  if (decision.provider === 'openai') approvedSourceFiles(prepared);
   return { files, run_id, transport_run_id: result.transport_run_id, step };
 }

@@ -1,0 +1,254 @@
+//! How a pass of the Build ends once a check of its change was played, decided for every combination of what the host
+//! knows.
+//!
+//! A check of the launcher has three outcomes: nothing refuses the change, the change is refused, or the machine stopped
+//! the check before it could tell. `proofs/Properties.antt` says what the decisions amount to: a pass is accepted only
+//! when nothing stands against it and nothing is unknown, no command of the change can say that its own failure is one of
+//! the machine, and another builder is paid only for a refusal. `main` is proved to write `specs.table` and nothing else.
+//! `rattle/tables/pass_end.tsv` is that output: packages/sandbox/src/pass-end.ts reads each decision from there
+//! (docs/design/journal/452.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a check says of the change, and what the host says of the pass.
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Passed,
+    Refused,
+    /// Nobody can tell: it is neither accepted nor refused.
+    NotEstablished,
+}
+
+/// What the job of a hosted Build does once a pass ended.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    Deliver,
+    /// Another builder is paid, with what refused this pass.
+    Relaunch,
+    /// It stops: no model answered a session of the pass.
+    SessionNotServed,
+    /// It stops: the machine stopped a check of the pass.
+    CheckNotEstablished,
+    /// It stops: the pass left nothing to correct.
+    Stop,
+}
+
+/// How the program of a check ended, as the sandbox that holds it says it.
+#[derive(Clone, Copy)]
+pub struct Exit {
+    /// The program is one of the launcher. Any other is a command of the worktree, which the change can write.
+    of_launcher: bool,
+    /// The host stopped it at its limit.
+    stopped: bool,
+    /// Its output names the tree the host gave it to judge. A sandbox that is stopped, or that cannot start, ends with 0
+    /// or with 1 by itself.
+    answered: bool,
+    exit_0: bool,
+    exit_1: bool,
+}
+
+/// A program of the launcher that judged the change ends by itself before its limit, with 0 or with 1, and says what it
+/// judged.
+#[total]
+pub fn check(it: Exit) -> Verdict
+    ensures { result ≡ specs.check it }
+{
+    if it.of_launcher && (it.stopped || !it.answered) {
+        return Verdict::NotEstablished;
+    }
+    if it.exit_0 && !it.stopped {
+        return Verdict::Passed;
+    }
+    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
+}
+
+/// What the host knows of a pass once its last session or its last check ended.
+#[derive(Clone, Copy)]
+pub struct Pass {
+    /// Some check could not establish anything.
+    not_established: bool,
+    /// Something refuses it: a session, a check, an invented input or a review.
+    refused: bool,
+}
+
+#[total]
+pub fn outcome(it: Pass) -> Verdict
+    ensures { result ≡ specs.outcome it }
+{
+    if it.not_established {
+        return Verdict::NotEstablished;
+    }
+    if it.refused { Verdict::Refused } else { Verdict::Passed }
+}
+
+/// How Step ended a pass in the job of a hosted Build. None of the first three: it could not judge it.
+#[derive(Clone, Copy)]
+pub struct Ended {
+    passed: bool,
+    refused: bool,
+    not_established: bool,
+    /// No model answered the session that refused it.
+    unserved: bool,
+}
+
+#[total]
+pub fn turn(it: Ended) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.not_established {
+        return Turn::CheckNotEstablished;
+    }
+    if it.unserved {
+        return Turn::SessionNotServed;
+    }
+    if it.refused {
+        return Turn::Relaunch;
+    }
+    if it.passed { Turn::Deliver } else { Turn::Stop }
+}
+
+#[total]
+fn verdict_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.verdict_name it }
+{
+    match it {
+        Verdict::Passed => "passed",
+        Verdict::Refused => "refused",
+        Verdict::NotEstablished => "not_established",
+    }
+}
+
+#[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Deliver => "deliver",
+        Turn::Relaunch => "relaunch",
+        Turn::SessionNotServed => "BUILD_SESSION_NOT_SERVED",
+        Turn::CheckNotEstablished => "BUILD_CHECK_NOT_ESTABLISHED",
+        Turn::Stop => "stop",
+    }
+}
+
+struct CheckTable;
+
+impl Decision for CheckTable {
+    ghost name = { specs.check_section.name };
+    ghost title = { specs.check_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.check_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "check\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "of_launcher\tstopped\tanswered\texit_0\texit_1\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(check(Exit {
+            of_launcher: cells[0],
+            stopped: cells[1],
+            answered: cells[2],
+            exit_0: cells[3],
+            exit_1: cells[4],
+        }))
+    }
+}
+
+struct OutcomeTable;
+
+impl Decision for OutcomeTable {
+    ghost name = { specs.outcome_section.name };
+    ghost title = { specs.outcome_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.outcome_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "outcome\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "not_established\trefused\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(outcome(Pass {
+            not_established: cells[0],
+            refused: cells[1],
+        }))
+    }
+}
+
+struct TurnTable;
+
+impl Decision for TurnTable {
+    ghost name = { specs.turn_section.name };
+    ghost title = { specs.turn_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.turn_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "turn\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passed\trefused\tnot_established\tunserved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        turn_name(turn(Ended {
+            passed: cells[0],
+            refused: cells[1],
+            not_established: cells[2],
+            unserved: cells[3],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<CheckTable>(&mut text);
+    push_table::<OutcomeTable>(&mut text);
+    push_table::<TurnTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

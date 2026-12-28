@@ -40,6 +40,9 @@ Feature: The programs of the merge chain, started as pipeline-after-merge.yml st
     A look-up of a file that does not exist answers 404 on the one path that reads it.
     Then each workflow file tools/workflow-programs/src names is a file of .github/workflows
 
+  Scenario: Reserved native certificate identities cannot activate a review before the signers exist
+    Then the native review reader is isolated from the merge programs until both workflows are deployed
+
   Scenario: a comment of a review, the security review's or anyone's, is never read as a verdict
     The verdict is the step of a review run of the default branch's file. That the chain asks for no comment while
     GitHub holds some is played in features/descriptive/bot-guard.feature; here, that no source names one.

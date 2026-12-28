@@ -38,6 +38,7 @@ import {
   freezeStepLauncher,
   requireStepAdmission,
   stepAdmissionAuthority,
+  parseStepAdmissionPayload,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
@@ -45,9 +46,9 @@ import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
 import { inMemoryFreshStage } from '../../src/fresh-stage.js';
 import { repoOf } from './runner.js';
-import { parseStepFile } from '../../src/step-file.js';
+import { parseStepFile, readsChange } from '../../src/step-file.js';
 import { FileStepStore } from '../../src/step-store-file.js';
-import type { TreeFingerprint } from '../../src/tree-fingerprint.js';
+import type { ChangedFile, TreeChange, TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import {
   codeToolSession,
@@ -58,6 +59,7 @@ import {
   type StepDependencies,
   type ToolFile,
 } from '../../src/step-tool.js';
+import { renderChange } from '../../src/step-change.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
 import { runEntry } from '../fresh-entry.js';
@@ -112,8 +114,19 @@ const newPhase = (): Phase => ({
   maxRunning: 0,
   runningWhenStarted: [],
 });
+/** What the host reads the build changed, each time it read it, and what each check was given of it. */
+interface StepChange {
+  files: ChangedFile[];
+  readonly reads: { readonly change: TreeChange; readonly sessions: number }[];
+  readonly given: (TreeChange | undefined)[];
+  /** What the checks and the reviews do to the worktree while they run: no real one can write in it. */
+  onCheck: () => void;
+  onReview: () => void;
+}
 interface Step {
   fixtureBuilder?: Builder;
+  fixtureReviewer?: StepDependencies['reviewNative'];
+  fixtureReviewReady?: StepDependencies['reviewNativeReady'];
   refusedAdmission?: string;
   /** What the destination of the admitted target holds; without it, a commit with no REVIEW.md. */
   destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent';
@@ -132,6 +145,7 @@ interface Step {
   /** The checks, which the step plays one at a time: they differ by the order in which they start (1 is the first). */
   checks: Phase;
   checkCalls: { command: readonly string[]; limitSeconds: number; inputs?: string }[];
+  change: StepChange;
   /** The clock of the step, in milliseconds: only a check moves it. */
   clock: number;
   /** The files of the worktree the step runs in, as `readSource` gives them. */
@@ -168,6 +182,8 @@ interface Step {
   /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
   committed: Map<string, string>;
   committedAt: string[];
+  /** The files of every older commit `readCommitted` is asked for: the one the step started from. */
+  committedBefore: Map<string, string>;
   /** Whether git fails to list the commit the build started from. */
   /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
   committedUnreadable?: string;
@@ -228,12 +244,18 @@ export function playedStep(world: SandboxWorld): {
  */
 export function startingCommit(world: SandboxWorld): {
   files: Map<string, string>;
+  older: Map<string, string>;
   asked: readonly string[];
   fingerprint: string;
 } {
   const s = step(world);
   assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
-  return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+  return {
+    files: s.committed,
+    older: s.committedBefore,
+    asked: s.committedAt,
+    fingerprint: s.fingerprint.commit,
+  };
 }
 
 /** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
@@ -243,6 +265,12 @@ const unreadable = (said: string) =>
 /** Git fails to list the commit the build started from. */
 export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
   step(world).committedUnreadable = said;
+}
+
+/** The change of a pass as its host reads it, and what the step wrote for its sessions. */
+export function stepChange(world: SandboxWorld) {
+  const { change, calls, repository } = step(world);
+  return { change, calls, writeFile: () => repository.files.set('written.ts', 'by no build') };
 }
 
 /** What the step wrote on its error output. */
@@ -264,9 +292,15 @@ const noBehaviours = (): Step['behaviours'] => ({
 
 /**
  * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
- * under `parent`, which the caller cleans up.
+ * under `parent`, which the caller cleans up. It starts from `commit`, which holds the files `committed`.
  */
-export function adoptStepFolder(world: SandboxWorld, folder: string, parent: string): void {
+export function adoptStepFolder(
+  world: SandboxWorld,
+  folder: string,
+  parent: string,
+  commit = 'a'.repeat(40),
+  committed = new Map<string, string>(),
+): void {
   world.state['step'] = {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
@@ -281,6 +315,13 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     phases: { 'scout.json': newPhase(), 'review.json': newPhase() },
     checks: newPhase(),
     checkCalls: [],
+    change: {
+      files: [{ status: 'M', path: 'src/a.ts' }],
+      reads: [],
+      given: [],
+      onCheck: () => {},
+      onReview: () => {},
+    },
     clock: 0,
     // The committed base of errors: empty, so that every brief is the one it was before the base. And the line the
     // review fixtures cite, `src/a.ts:3` quoting "x": the host finds every line a verdict cites (journal, §287). Its
@@ -292,20 +333,17 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     published: new Map(),
     taken: new Set(),
     prepared: [],
-    fingerprint: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), clean: true },
+    fingerprint: { commit, tree: 'b'.repeat(40), clean: true },
     fingerprints: 0,
-    repository: new InMemoryPassRepository({
-      branch: 'step/demo',
-      commit: 'a'.repeat(40),
-      tree: 'b'.repeat(40),
-    }),
+    repository: new InMemoryPassRepository({ branch: 'step/demo', commit, tree: 'b'.repeat(40) }),
     date: new Date('2026-11-18T09:30:00.000Z'),
     rewrites: [],
     missing: new Set(),
     replaced: new Map(),
     unlocated: new Set(),
-    committed: new Map(),
+    committed,
     committedAt: [],
+    committedBefore: new Map(),
     finished: false,
     stdout: '',
     stderr: '',
@@ -335,6 +373,12 @@ interface ReviewRow {
   name: string;
   model: string;
 }
+/** A check of a step.json: `launcher:<name>` is the one of the launcher, any other name a script of the worktree. */
+const checkNamed = (named: string) => {
+  const [name, launcher] = named.split(':').reverse();
+  const command = launcher ? ['node', '${launcher}/change-check.mjs', name] : ['npm', 'run', name];
+  return { name, command };
+};
 const writeStep = (
   s: Step,
   reviews: readonly ReviewRow[],
@@ -353,7 +397,7 @@ const writeStep = (
         : {}),
       ...(checks.length > 0
         ? {
-            checks: checks.map((name) => ({ name, command: ['npm', 'run', name], limitSeconds: 120 })),
+            checks: checks.map((name) => ({ ...checkNamed(name), limitSeconds: 120 })),
           }
         : {}),
       ...(fresh === undefined
@@ -675,7 +719,8 @@ const start = (s: Step, args: string): Promise<void> => {
       // As `hostGit` fails: its words, git's error output in `cause`.
       if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
       s.committedAt.push(commit);
-      return (path) => s.committed.get(path);
+      const older = s.fingerprint instanceof Error || s.fingerprint.commit !== commit;
+      return (path) => (older ? s.committedBefore : s.committed).get(path);
     },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
@@ -684,7 +729,9 @@ const start = (s: Step, args: string): Promise<void> => {
     streams: (name) => store.streams(name),
     run: (name) => store.run(name),
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
-    check: async (command, limitSeconds, inputs) => {
+    check: async (command, limitSeconds, inputs, change) => {
+      s.change.given.push(change);
+      s.change.onCheck();
       s.checkCalls.push({ command, limitSeconds, ...(inputs === undefined ? {} : { inputs }) });
       s.staged.push([...s.stage.files.keys()]);
       const n = s.checkCalls.length;
@@ -701,7 +748,8 @@ const start = (s: Step, args: string): Promise<void> => {
       return {
         exitCode: own.exitCode === undefined ? 0 : own.exitCode,
         stopped: own.stopped ?? false,
-        output: own.output ?? '',
+        // The program of the launcher names the tree it judged, unless the scenario writes its output.
+        output: own.output ?? (readsChange(command) ? `It judged the tree ${change!.tree}.\n` : ''),
         cut: own.cut ?? false,
       };
     },
@@ -717,6 +765,12 @@ const start = (s: Step, args: string): Promise<void> => {
       if (s.fingerprint instanceof Error) throw s.fingerprint;
       // The first is the one the scenario gives; the one after the publication is the tree the folder made.
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
+    },
+    // What a build changed, as the repository of the scenario would commit it.
+    change: (start) => {
+      const change = { start, tree: s.repository.snapshot().tree, files: s.change.files };
+      s.change.reads.push({ change, sessions: s.calls.length });
+      return change;
     },
     readLauncher: launcherFile(s),
     planForm: () => {
@@ -809,6 +863,10 @@ const start = (s: Step, args: string): Promise<void> => {
     },
     repository: s.repository,
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
+    get reviewNative() {
+      return s.fixtureReviewer;
+    },
+    reviewNativeReady: s.fixtureReviewReady,
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
       const phase = tool === 'review.json' || tool === 'scout.json' ? s.phases[tool] : undefined;
@@ -823,6 +881,7 @@ const start = (s: Step, args: string): Promise<void> => {
       try {
         if (own.held) await gate((phase as Phase).ended, n).promise;
         if (own.failure) throw own.failure;
+        if (tool === 'review.json') s.change.onReview();
         if (tool === 'code.json') {
           for (const { file, content } of s.rewrites) writeFileSync(join(s.folder, file), content);
           for (const { path, text } of s.sourceChanges) {
@@ -993,15 +1052,23 @@ Then('the sessions started were {string}', function (tools: string) {
   );
 });
 
+/** A brief as a scenario writes it: one line stands for the block of the change (features/step-change.feature). */
+function writtenBrief(s: Step, text: string): string {
+  const [change] = s.change.reads;
+  return text.replace('[the change, read by the host]', () =>
+    renderChange({ ...change!.change, checked: false }).trimEnd(),
+  );
+}
+
 Then('the session {int} got exactly the brief:', function (n: number, brief: string) {
-  assert.equal(step(this).calls[n - 1]?.brief, `${brief}\n`);
+  assert.equal(step(this).calls[n - 1]?.brief, writtenBrief(step(this), `${brief}\n`));
 });
 
 Then(
   'the session {int} got the brief {string} and the limit {int}',
   function (n: number, brief: string, limit: number) {
     const call = step(this).calls[n - 1];
-    assert.equal(call?.brief, brief.replaceAll('\\n', '\n'));
+    assert.equal(call?.brief, writtenBrief(step(this), brief.replaceAll('\\n', '\n')));
     assert.equal(call.limitSeconds, limit);
   },
 );
@@ -1542,9 +1609,17 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const authority = stepAdmissionAuthority();
     mkdirSync(authority, { recursive: true, mode: 0o700 });
     const receipt = join(authority, 'fixture.json');
+    const state = join(home, 'runtime', 'state', 'sbx');
+    mkdirSync(state, { recursive: true, mode: 0o700 });
+    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
     const proc = {
       ...process,
-      env: { ...process.env, INIT_CWD: worktree, ARCHITECT_OS_STEP_EVIDENCE: receipt },
+      env: {
+        ...process.env,
+        INIT_CWD: worktree,
+        ARCHITECT_OS_STEP_EVIDENCE: receipt,
+        ARCHITECT_OS_RUNTIME_ROOT: join(home, 'runtime'),
+      },
       cwd: () => worktree,
       argv: [],
       stderr: new PassThrough(),
@@ -1559,11 +1634,20 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     });
     // The credential a hosted launcher gives: refused here, so a session that reads it stops before its proxy.
     const hosted = 'the credential of the launcher';
-    const builder: Parameters<typeof stepDependencies>[1] = async (build, snapshot, launcher, runtime) => {
+    const builder: Parameters<typeof stepDependencies>[1] = async (
+      build,
+      snapshot,
+      launcher,
+      runtime,
+      _store,
+      _run,
+      backend,
+    ) => {
       called++;
+      assert.equal(backend, undefined);
       assert.equal(build.brief, 'fixture task');
       assert.equal(launcher, PKG);
-      assert.equal(runtime, process.env.ARCHITECT_OS_RUNTIME_ROOT);
+      assert.equal(runtime, proc.env.ARCHITECT_OS_RUNTIME_ROOT);
       receiptSnapshot = snapshot;
       return {
         provider: 'openai',
@@ -1591,6 +1675,12 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
 
     const request = () => deps.session('never-launch.json' as ToolFile, [], '', 1, () => {});
     await assert.rejects(request, { message: 'STEP_ADMISSION_REQUIRED' });
+    await assert.rejects(async () => deps.reviewNativeReady!(input.config), {
+      message: 'STEP_ADMISSION_REQUIRED',
+    });
+    await assert.rejects(async () => deps.reviewNative!({ ...input, reviewSchema: '{}' }), {
+      message: 'STEP_ADMISSION_REQUIRED',
+    });
     deps.dispose!();
     const step = parseStepFile({ build: { model: 'fixture', effort: 'low', limitSeconds: 1 }, reviews: [] });
     const subject = {
@@ -1602,6 +1692,90 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
+    // Both native roles must agree with the host's private choice before it freezes a launcher.
+    const nativeStep = parseStepFile({
+      build: { ...input.config, model: 'gpt-6.2-astra' },
+      reviews: [{ ...input.config, name: 'acceptance' }],
+    });
+    const nativeSubject = {
+      ...subject,
+      step: nativeStep,
+      inputs: { ...subject.inputs, 'step.json': JSON.stringify(nativeStep) },
+      launcher: launcherFiles(deps.readLauncher, nativeStep),
+    };
+    const native = admittedFixture(nativeSubject);
+    const write = () => {
+      native.approved_sha256 = createHash('sha256')
+        .update(JSON.stringify(parseStepAdmissionPayload(native.payload)))
+        .digest('hex');
+      writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
+    };
+    const nativeHost = stepDependencies(proc);
+    try {
+      native.payload.specimens[0]!.native_backend = 'docker';
+      write();
+      assert.throws(() => nativeHost.admit(nativeSubject), { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' });
+      assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+      native.payload.specimens[1]!.native_backend = 'docker';
+      write();
+      assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256);
+    } finally {
+      nativeHost.dispose!();
+    }
+    // Neither a private Docker selection nor a Claude credential authorizes the direct API host.
+    const checked = deps.change(nativeSubject.tree.commit);
+    const direct = {
+      client: { version: 'responses-v1' as const, sha256: '6'.repeat(64) },
+      ready: async () => true,
+      build: async () => {
+        throw Error('direct build');
+      },
+      review: async (_request: unknown, observed: TreeChange) => {
+        assert.deepEqual(observed, checked);
+        throw Error('direct review');
+      },
+    };
+    const wrongBackend = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
+    const notAdmitted = { message: 'STEP_ADMISSION_REQUIRED' };
+    assert.throws(
+      () => stepDependencies(proc, builder, () => Promise.reject(Error(hosted)), direct),
+      wrongBackend,
+    );
+    const api = stepDependencies(proc, builder, undefined, direct);
+    const review = { ...input, reviewSchema: '{}' };
+    try {
+      assert.throws(() => api.builder.build(input), notAdmitted);
+      assert.throws(() => api.reviewNativeReady!(input.config), notAdmitted);
+      assert.throws(() => api.reviewNative!(review), notAdmitted);
+      assert.throws(() => api.admit(nativeSubject), wrongBackend);
+      writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
+      assert.throws(() => api.admit(subject), wrongBackend);
+      // An absent digest in both the driver and a legacy proof must never count as a match.
+      const malformed = { ...direct, client: { ...direct.client } };
+      Reflect.deleteProperty(malformed.client, 'sha256');
+      const missing = stepDependencies(proc, builder, undefined, malformed);
+      try {
+        assert.throws(() => missing.admit(subject), wrongBackend);
+      } finally {
+        missing.dispose!();
+      }
+      for (const proof of native.payload.specimens)
+        Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
+      write();
+      assert.throws(() => api.admit(nativeSubject), wrongBackend);
+      for (const proof of native.payload.specimens)
+        Object.assign(proof, { native_client_sha256: direct.client.sha256 });
+      write();
+      assert.equal(api.admit(nativeSubject), native.approved_sha256);
+      assert.equal(await api.reviewNativeReady!(input.config), true);
+      assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
+      assert.throws(() => api.reviewNative!(review), wrongBackend);
+      assert.throws(() => api.reviewNative!({ ...review, worktree: home }, checked), wrongBackend);
+      await assert.rejects(api.builder.build(input), { message: 'direct build' });
+      await assert.rejects(api.reviewNative!(review, checked), { message: 'direct review' });
+    } finally {
+      api.dispose!();
+    }
     // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
     // materialized and no target is installed. Same private reader and subject as the control below.
     const retiredPayload = { ...witness.payload, publication: { version: 1 } };
@@ -1692,14 +1866,16 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       assert.equal(r.systemPrompt, 'fixed:prompts/build.md');
       assert.equal(r.maxBytes, 67108864);
       r.onOutput(Buffer.from('receipt'));
-      return {
-        provider: kind === 'mismatched provider' ? 'anthropic' : 'openai',
+      const session = {
         exitCode: 0,
         stopped: false,
         measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
         client: { version: 'codex-cli 0.170.0', sha256 },
         receipts,
       };
+      return kind === 'mismatched provider'
+        ? { provider: 'anthropic', ...session }
+        : { provider: 'openai', ...session };
     },
   };
   await start(s, '<folder>');
@@ -1734,6 +1910,18 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       .sort(),
     ['sbx/codex-guest.py', 'sbx/isolation.json'],
   );
+  assert.deepEqual(
+    Object.keys(record.launcher)
+      .filter((k) => k.startsWith('docker/'))
+      .sort(),
+    [
+      'docker/app-server.py',
+      'docker/codex-guest.py',
+      'docker/delta.py',
+      'docker/install-kit.py',
+      'docker/isolation.json',
+    ],
+  );
   assert.deepEqual(s.checkCalls, [{ command: ['test', '-f', 'patch'], limitSeconds: 17 }]);
   assert.equal(JSON.parse(s.stdout).costUsd, null);
   assert.equal(JSON.parse(s.stdout).build.costUsd, null);
@@ -1741,6 +1929,213 @@ Then('the production Step orchestrates the subscription fixture {string}', async
     JSON.parse(readFileSync(join(s.outputs.retained, 'build.measure.json'), 'utf8')).costUsd,
     null,
   );
+});
+
+Then('the Step admits native review fixture {string}', async function (kind: string) {
+  newStepFolder(this, 'native-review');
+  const s = step(this);
+  const model: 'gpt-6.2-astra' | 'gpt-6.2-sol' = kind === 'same model' ? 'gpt-6.2-astra' : 'gpt-6.2-sol';
+  const reviewer = {
+    name: kind === 'same provider correctness' ? 'correctness' : 'acceptance',
+    provider: 'openai',
+    model,
+    effort: 'high',
+    limitSeconds: 30,
+  };
+  writeFileSync(
+    join(s.folder, 'step.json'),
+    JSON.stringify({
+      build:
+        kind === 'native reviewer only'
+          ? { model: 'claude-sonnet-5-5', effort: 'high', limitSeconds: 90 }
+          : { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 },
+      reviews: [reviewer],
+      checks: [{ name: 'patch', command: ['test', '-f', 'patch'], limitSeconds: 17 }],
+    }),
+  );
+  writeFileSync(join(s.folder, 'brief.md'), 'work');
+  let builds = 0,
+    reviews = 0;
+  if (kind !== 'missing readiness')
+    s.fixtureReviewReady = async () => {
+      if (kind === 'lost review port') s.fixtureReviewer = undefined;
+      return kind !== 'account unavailable';
+    };
+  const docker = kind === 'docker sessions' ? { backend: 'docker' as const } : {};
+  const responses = kind === 'responses sessions';
+  const route = {
+    backend: 'responses' as const,
+    billing: 'api-grant' as const,
+    client: { version: 'responses-v1', sha256: '5'.repeat(64) },
+  };
+  const builder = subscriptionBuild();
+  s.fixtureBuilder = {
+    build: async (r) => {
+      builds++;
+      if (kind === 'native reviewer only')
+        return {
+          provider: 'anthropic',
+          exitCode: 0,
+          stopped: false,
+          measure: measureSession(fixture('session.jsonl')),
+        };
+      const result = await builder.build(r);
+      assert.equal(result.provider, 'openai');
+      assert.equal(result.backend, undefined);
+      return responses ? { ...result, ...route, sessionId: 'resp_build' } : { ...result, ...docker };
+    },
+  };
+  if (kind !== 'missing port')
+    s.fixtureReviewer = async (request, change) => {
+      reviews++;
+      assert.ok(change);
+      assert.deepEqual(request.config, reviewer);
+      assert.equal(request.systemPrompt, 'fixed:prompts/review.md');
+      assert.equal(request.worktree, '/the/worktree');
+      assert.match(request.brief, /work/);
+      assert.ok(JSON.parse(request.reviewSchema));
+      const structuredOutput = measureSession(fixture('review-accept-proposal.jsonl')).structuredOutput;
+      assert.ok(structuredOutput);
+      request.onOutput(Buffer.from('native-review-fixture'));
+      const sessionId =
+        kind === 'thread prefix' ? '!thread' : kind === 'thread suffix' ? 'thread!' : 'thread-distinct';
+      const first = {
+        model: kind === 'wrong model' ? ('gpt-6.2-astra' as const) : model,
+        request: 1,
+        terminal: 'completed' as const,
+        inputTokens: 8,
+        outputTokens: 2,
+      };
+      const receipts = kind === 'empty receipts' ? [] : [first];
+      if (kind === 'bad sequence') receipts.push({ ...first, request: 3 });
+      const result = {
+        provider: (kind === 'wrong provider' ? 'anthropic' : 'openai') as 'openai',
+        exitCode: 0,
+        stopped: false,
+        measure: {
+          ...measureSession(''),
+          completed: true,
+          structuredOutput: kind === 'invalid verdict' ? {} : structuredOutput,
+        },
+        client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
+        ...(kind !== 'missing thread' ? { sessionId } : {}),
+        receipts:
+          kind === 'interrupted second'
+            ? [first, { ...first, request: 2, terminal: 'interrupted' as const }]
+            : receipts,
+      };
+      return responses ? { ...result, ...route, sessionId: 'resp_review' } : { ...result, ...docker };
+    };
+  await start(s, '<folder>');
+  if (
+    [
+      'same model',
+      'same provider correctness',
+      'missing port',
+      'missing readiness',
+      'account unavailable',
+    ].includes(kind)
+  ) {
+    assert.equal(s.code, 2, s.stderr);
+    assert.equal(builds, 0);
+    assert.equal(reviews, 0);
+    const refusal =
+      kind === 'same model'
+        ? 'STEP_REVIEW_INDEPENDENCE'
+        : kind === 'same provider correctness'
+          ? 'STEP_CORRECTNESS_PROVIDER'
+          : kind === 'account unavailable'
+            ? 'STEP_REVIEW_ACCOUNT_UNAVAILABLE'
+            : 'STEP_REVIEW_PROVIDER_UNAVAILABLE';
+    assert.match(s.stderr, new RegExp(refusal));
+    return;
+  }
+  assert.equal(builds, 1);
+  if (kind === 'lost review port') {
+    assert.equal(reviews, 0);
+    assert.equal(s.code, 2, s.stderr);
+    assert.match(s.stderr, /STEP_REVIEW_PROVIDER_UNAVAILABLE/);
+    assert.equal(s.published.size, 0);
+    return;
+  }
+  assert.equal(reviews, 1);
+  if (
+    [
+      'missing thread',
+      'wrong model',
+      'wrong provider',
+      'thread prefix',
+      'thread suffix',
+      'empty receipts',
+      'bad sequence',
+      'interrupted second',
+    ].includes(kind)
+  ) {
+    assert.notEqual(s.code, 0);
+    assert.match(s.stderr, /STEP_REVIEW_PROVIDER_EVIDENCE/);
+    assert.equal(s.published.size, 0);
+    return;
+  }
+  const record = stepRecordSchema().parse(JSON.parse(s.published.get('native-review')!['record.json']!));
+  if (kind === 'native reviewer only') {
+    assert.equal(record.sessions[0]!.provider, 'anthropic');
+    assert.ok(Object.hasOwn(record.launcher, 'sbx/codex-guest.py'));
+    assert.ok(Object.hasOwn(record.launcher, 'docker/app-server.py'));
+  }
+  if (kind === 'docker sessions')
+    assert.deepEqual(
+      record.sessions.map((s) => s.backend),
+      ['docker', 'docker'],
+    );
+  assert.equal(record.sessions[1]!.provider, 'openai');
+  assert.equal(record.sessions[1]!.sessionId, responses ? 'resp_review' : 'thread-distinct');
+  if (responses) {
+    for (const [index, session] of record.sessions.entries()) {
+      assert.equal(session.backend, 'responses');
+      assert.equal(session.billing, 'api-grant');
+      assert.deepEqual(session.client, route.client);
+      assert.equal(session.sessionId, index === 0 ? 'resp_build' : 'resp_review');
+      assert.equal(session.responses?.length, 1);
+      const first = session.responses![0]!;
+      for (const change of [
+        { role: 'scout' },
+        { client: undefined },
+        { usage: undefined },
+        { responses: undefined },
+        { costUsd: 1 },
+        { backend: undefined, billing: undefined, sessionId: index ? undefined : session.sessionId },
+        { billing: undefined },
+        { backend: undefined },
+        { sessionId: undefined },
+        { sessionId: 'other' },
+        { sessionId: 'resp_' },
+        { sessionId: 'xresp_a' },
+        { completed: false },
+        { responses: [] },
+        {
+          responses: [first, { ...first, request: 2 }],
+          usage: { inputTokens: first.inputTokens! * 2, outputTokens: first.outputTokens! * 2 },
+        },
+        { responses: [{ ...first, inputTokens: 0 }], usage: { ...session.usage, inputTokens: 0 } },
+        { responses: [{ ...first, outputTokens: 0 }], usage: { ...session.usage, outputTokens: 0 } },
+      ]) {
+        const sessions = record.sessions.with(index, Object.assign({}, session, change));
+        assert.equal(
+          stepRecordSchema().safeParse({ ...record, sessions }).success,
+          false,
+          JSON.stringify(change),
+        );
+      }
+    }
+  }
+  assert.deepEqual(record.sessions[1]!.usage, { inputTokens: 8, outputTokens: 2 });
+  assert.equal(record.sessions[1]!.costUsd, null);
+  assert.equal(
+    readFileSync(join(s.outputs.streams, 'review.acceptance.stream.jsonl'), 'utf8'),
+    'native-review-fixture',
+  );
+  assert.equal(record.outcome, kind === 'invalid verdict' ? 'refused' : 'passed');
+  assert.equal(s.code, kind === 'invalid verdict' ? 1 : 0, s.stderr);
 });
 
 // R2 (docs/design/exigences-spec.md): the criteria a Step covers, and a review that gives a status for each.

@@ -32,7 +32,9 @@ const request: DraftRequest = {
     requirements: [{ id: 'FR-1', text: 'Keep records.' }],
     acceptance: [{ id: 'AC-1', text: 'Read.', requirement_ids: ['FR-1'] }],
   },
-  timeoutMs: 1500,
+  // Six successful profile probes share the 30 s step budget (features/support/world.ts).
+  // Match native-protocol.ts for normal completion. The timeout case sets its own deadline.
+  timeoutMs: 5000,
 };
 
 Then('native drafts reject redirected executables and active Google integrations', async function () {
@@ -53,23 +55,31 @@ Then('native drafts reject redirected executables and active Google integrations
     ]
       .map((v) => JSON.stringify(v))
       .join('\n');
-    const marker = join(root, 'called');
+    const marker = join(dir, 'called');
+    writeFileSync(join(dir, 'reply'), stream + '\n');
+    // This case checks the installed executable and its HOME. A fixed reply needs no Node startup.
     const shim = () =>
       writeFileSync(
         exe,
-        '#!' +
-          process.execPath +
-          '\nconst fs=require("node:fs");fs.readFileSync(0);fs.writeFileSync(' +
-          JSON.stringify(marker) +
-          ',process.env.HOME);console.log(' +
-          JSON.stringify(stream) +
-          ');',
+        `#!/bin/sh
+set -eu
+/bin/cat >/dev/null
+printf '%s' "$HOME" > "\${0%/*}/called"
+/bin/cat "\${0%/*}/reply"
+`,
         { mode: 0o700 },
       );
     shim();
     const run = (overrides: NodeJS.ProcessEnv = {}) => requestDraft(request, { ...env, ...overrides });
     const ok = async () => {
-      assert.equal((await run()).text, 'ok');
+      const started = performance.now();
+      const { text, failure, exit_code, signal } = await run();
+      const elapsedMs = Math.round(performance.now() - started);
+      assert.equal(
+        text,
+        'ok',
+        JSON.stringify({ failure, exit_code, signal, elapsedMs, marked: existsSync(marker) }),
+      );
       assert.equal(readFileSync(marker, 'utf8'), profile);
       rmSync(marker);
     };

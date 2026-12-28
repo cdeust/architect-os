@@ -13,12 +13,13 @@ import {
   type PlanForm,
   type Said,
 } from '@architect-os/contracts';
+import type { CitedTree } from './cited-trees.js';
 import type { DeliveryDemands } from './delivery-target.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import {
-  atBase,
   CRITERION,
   DEPARTURE,
+  foundIn,
   PLAN_FORM_FILE,
   received,
   session,
@@ -49,21 +50,25 @@ function citedLines(lead: Said, evidence: Evidence): PageLine[] {
   return [...host([say``, say`  ${lead}`, say``]), ...textBlock(cited, '  ')];
 }
 
+/** Where the host found the lines a criterion cites, the worktree the build left first. */
+const CITED: Record<CitedTree, Said> = {
+  built: say`It cites these lines, each found as quoted by the host:`,
+  base: say`It cites these lines, each found as quoted by the host at the commit the build started from, and not in the worktree it left:`,
+  origin: say`It cites these lines, each found as quoted by the host at the commit the step started from, before its first pass, and neither at the one this build started from nor in the worktree it left:`,
+};
+
 /**
  * What one review decided of a criterion: its status, the lines it cites, its reason, in its own words. The lines the
- * host found only at the commit the pass started from come apart, under words that say so.
+ * host found only at a commit come apart, under words that say so.
  */
 function decided(source: ReportSource, name: string, given: ReviewVerdict['criteria'][number]): PageLine[] {
-  const based = given.evidence.filter((cited) => atBase(source, cited));
   return [
     ...host([say`- The review ${codeSpan(name)} ${CRITERION[given.status]}.`]),
-    ...citedLines(
-      say`It cites these lines, each found as quoted by the host:`,
-      given.evidence.filter((cited) => !based.includes(cited)),
-    ),
-    ...citedLines(
-      say`It cites these lines, each found as quoted by the host at the commit the build started from, and not in the worktree it left:`,
-      based,
+    ...(Object.keys(CITED) as CitedTree[]).flatMap((tree) =>
+      citedLines(
+        CITED[tree],
+        given.evidence.filter((cited) => foundIn(source, cited) === tree),
+      ),
     ),
     ...host([say``, say`  Its reason:`, say``]),
     ...textBlock(given.reason, '  '),
@@ -96,9 +101,11 @@ export function checks(source: ReportSource): PageLine[] {
               : say`did not run, since the build did not complete`
             : played.passed
               ? say`passed in ${duration(played.durationSeconds)}`
-              : played.stopped
-                ? say`was stopped at its time limit, after ${duration(played.durationSeconds)}`
-                : say`failed after ${duration(played.durationSeconds)}`;
+              : played.established === false
+                ? say`${played.stopped ? say`was stopped at its time limit` : say`ended`} before it could judge the change, after ${duration(played.durationSeconds)}`
+                : played.stopped
+                  ? say`was stopped at its time limit, after ${duration(played.durationSeconds)}`
+                  : say`failed after ${duration(played.durationSeconds)}`;
         return say`- ${codeSpan(name)}: runs ${commandLine(command)}, for at most ${duration(limitSeconds)}: ${result}.`;
       })
     : [say`None: the plan sets no check.`];
@@ -132,10 +139,11 @@ const LEVEL: Record<ReviewVerdict['findings'][number]['level'], Said> = {
   proposal: say`a proposal, which never blocks`,
 };
 
-/** Where the host found the line a finding cites: in the worktree the build left, or only before the build. */
-const AT_LINE = {
+/** Where the host found the line a finding cites: in the worktree the build left, or only at a commit before it. */
+const AT_LINE: Record<CitedTree, Said> = {
   built: say`, at this line:`,
   base: say`, at this line of the commit the build started from, not in the worktree it left:`,
+  origin: say`, at this line of the commit the step started from, before its first pass, neither in the one this build started from nor in the worktree it left:`,
 };
 
 function findings(source: ReportSource, name: string, verdict: ReviewVerdict): PageLine[] {
@@ -143,11 +151,7 @@ function findings(source: ReportSource, name: string, verdict: ReviewVerdict): P
   return [
     ...host([say`Its findings (${verdict.findings.length}):`]),
     ...verdict.findings.flatMap(({ level, file, line, quote, reason, scenario }) => [
-      ...host([
-        say``,
-        say`- ${LEVEL[level]}${AT_LINE[atBase(source, { file, line, quote }) ? 'base' : 'built']}`,
-        say``,
-      ]),
+      ...host([say``, say`- ${LEVEL[level]}${AT_LINE[foundIn(source, { file, line, quote })]}`, say``]),
       ...textBlock(file + ':' + line + (quote === '' ? '' : '\n' + quote), '  '),
       ...host([say``, say`  Its reason:`, say``]),
       ...textBlock(reason, '  '),
@@ -289,7 +293,7 @@ export function receipts(source: ReportSource): Said[] {
     say`- ${codeSpan(PLAN_FORM_FILE)}, the words of this page, in the launcher: ${codeSpan(record.launcher[PLAN_FORM_FILE]!)}.`,
     ...Object.entries(record.kept!.files).map(
       ([file, digest]) =>
-        say`- ${codeSpan(file)}, kept on the operator's machine under the run ${codeSpan(record.kept!.run)}: ${codeSpan(digest)}.`,
+        say`- ${codeSpan(file)}, kept by the host under the run ${codeSpan(record.kept!.run)}: ${codeSpan(digest)}.`,
     ),
   ];
 }

@@ -53,6 +53,18 @@ export function planningCost(lines: readonly string[], pricing: ApiPricing): Pla
       unreadable += 1;
       continue;
     }
+    // A refused or interrupted Responses stream may have consumed unknown usage. Count it as unavailable,
+    // rather than treating the absence of native counters as a free turn.
+    if (
+      line.provider === 'openai' &&
+      (!Number.isSafeInteger(line.input_tokens) ||
+        Number(line.input_tokens) < 0 ||
+        !Number.isSafeInteger(line.output_tokens) ||
+        Number(line.output_tokens) < 0)
+    ) {
+      unreadable += 1;
+      continue;
+    }
     if (TOKENS.every((key) => count(line, key) === 0)) continue;
     // Shown and kept only as an identifier: a model of any other text (an escape, a line break) reads as unknown.
     const named = line['model'];

@@ -11,6 +11,7 @@ import { Before, Then } from '@cucumber/cucumber';
 import { SbxBuilder } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
 import { PKG } from '../../src/code-tool.js';
+import { accountHome } from '../../src/account-home.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 // The native client can reach its fixture relay. A broken host fixture must never contact an external provider.
@@ -173,7 +174,7 @@ async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
     return exists(path);
   });
   const env = {
-    HOME: process.env.HOME,
+    HOME: accountHome(),
     TMPDIR: process.env.TMPDIR,
     PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin',
   };
@@ -650,6 +651,7 @@ import { randomUUID } from 'node:crypto';
 import { keychainEntry } from '../../src/sbx-keychain.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { admittedFixture } from './admission-fixture.js';
+import { readStepAdmission, requireStepAdmission } from '../../src/step-admission.js';
 Then(
   'the production Step command runs {string} with the fixture account {string}',
   { timeout: 240000 },
@@ -667,6 +669,10 @@ Then(
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       }
     }
+    this.cleanups.push(() => {
+      rmSync(runtime, { recursive: true, force: true });
+      rmSync(fixture, { recursive: true, force: true });
+    });
     const repo = join(fixture, 'repo'),
       work = join(repo, '.claude/worktrees/native');
     const intake = join(fixture, 'intake', 'native'),
@@ -697,6 +703,8 @@ Then(
     const keychainCheck = `const {Entry}=require(${JSON.stringify(join(launcher, 'node_modules/@napi-rs/keyring'))}); let found;try{found=new Entry('architect-os.siwc',${JSON.stringify(hostId)},{linux:{store:'secret-service'}}).getPassword()}catch{} if(found)process.exit(1)`;
     const checkScript = join(fixture, 'check-private-account.cjs');
     writeFileSync(checkScript, keychainCheck);
+    const nativeReview = session === 'native review';
+    const reviewer = model === 'gpt-6.2-astra' ? 'gpt-6.2-sol' : 'gpt-6.2-astra';
     const raw = JSON.stringify({
       build: { provider: 'openai', model, effort: 'medium', limitSeconds: 180 },
       checks: [
@@ -705,26 +713,31 @@ Then(
       ],
       reviews: [
         {
-          name: 'correctness',
-          provider: 'anthropic',
-          model: 'claude-opus-5-5',
+          name: nativeReview ? 'acceptance' : 'correctness',
+          provider: nativeReview ? 'openai' : 'anthropic',
+          model: nativeReview ? reviewer : 'claude-sonnet-5-5',
           effort: 'medium',
-          limitSeconds: 30,
+          limitSeconds: nativeReview ? 180 : 30,
         },
       ],
     });
     // A synthetic repository with linked-worktree metadata, all inside the disposable test directory.
     git(repo, 'init', '-q');
-    git(repo, 'commit', '--allow-empty', '-qm', 'offline');
+    // The production pass must start clean, on a step/<series> branch with the error base committed.
+    privateDir(join(repo, 'reflection'));
+    copyFileSync(join(PKG, '../../reflection/errors.json'), join(repo, 'reflection/errors.json'));
+    git(repo, 'add', 'reflection/errors.json');
+    git(repo, 'commit', '-qm', 'offline');
+    git(repo, 'branch', 'step/native');
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
     const metadata = join(repo, '.git/worktrees/native');
     privateDir(metadata);
     writeFileSync(join(work, '.git'), 'gitdir: ' + metadata + '\n');
-    // The committed base of errors, which a Step reads before any session and the Builder may never write.
-    privateDir(join(work, 'reflection'));
-    copyFileSync(join(PKG, '../../reflection/errors.json'), join(work, 'reflection/errors.json'));
     writeFileSync(join(metadata, 'commondir'), '../..\n');
     writeFileSync(join(metadata, 'gitdir'), join(work, '.git') + '\n');
-    writeFileSync(join(metadata, 'HEAD'), git(repo, 'rev-parse', 'HEAD') + '\n');
+    writeFileSync(join(metadata, 'HEAD'), 'ref: refs/heads/step/native\n');
+    git(work, 'read-tree', 'HEAD');
+    git(work, 'checkout-index', '--all');
     copyFileSync(
       join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, '.architect-os-runtime-root'),
       join(runtime, '.architect-os-runtime-root'),
@@ -746,18 +759,27 @@ Then(
       launcher: launcherFiles((f) => readFileSync(join(PKG, f), 'utf8'), step),
     };
     const receipt = join(auth, 'grant.json');
-    writeFileSync(receipt, JSON.stringify(admittedFixture(subject)), { mode: 0o600 });
+    const grant = admittedFixture(subject);
+    const target = join(launcher, 'tools/deliver/targets/architect-os.json');
+    grant.payload.target.path = target;
+    grant.payload.target.sha256 = crypto.hash('sha256', readFileSync(target));
+    grant.approved_sha256 = crypto.hash('sha256', JSON.stringify(grant.payload));
+    writeFileSync(receipt, JSON.stringify(grant), { mode: 0o600 });
+    requireStepAdmission(readStepAdmission(receipt, work, auth), subject);
     const bin = join(fixture, 'bin');
     privateDir(bin);
-    const reviewFixture = join(PKG, 'fixtures/review-accept-proposal.jsonl');
+    const reviewFixture = join(PKG, 'fixtures/review-sonnet.jsonl');
     copyFileSync(reviewFixture, join(bin, 'review.jsonl'));
     writeFileSync(
       join(bin, 'claude'),
-      '#!/bin/sh\n/bin/cat >/dev/null\nexec /bin/cat "${0%/*}/review.jsonl"\n',
+      nativeReview
+        ? '#!/bin/sh\nexit 1\n'
+        : '#!/bin/sh\n/bin/cat >/dev/null\nexec /bin/cat "${0%/*}/review.jsonl"\n',
       { mode: 0o700 },
     );
     const env = {
       AOS_FIXTURE_MODEL: model,
+      ...(nativeReview && { AOS_FIXTURE_REVIEW_MODEL: reviewer }),
       PATH: bin + ':' + process.env.PATH,
       HOME: process.env.HOME,
       ARCHITECT_OS_RUNTIME_ROOT: runtime,
@@ -796,7 +818,26 @@ Then(
       const setup = await run('sbx:sign-in', model, 30000);
       assert.match(setup.stdout, /SBX account ready/);
       assert.ok(item.getPassword());
-      const { stdout } = await run('step', intake, 225000);
+      const { stdout } = await run('step', intake, 225000).catch((error) => {
+        const path = join(work, 'steps/native/record.json');
+        if (!fs.existsSync(path)) throw error;
+        const { outcome, checks, reviews, sessions } = JSON.parse(readFileSync(path, 'utf8'));
+        throw Error(
+          'Offline Step: ' +
+            JSON.stringify({
+              outcome,
+              checks,
+              reviews,
+              sessions: sessions.map(({ role, provider, model, exitCode }: Record<string, unknown>) => ({
+                role,
+                provider,
+                model,
+                exitCode,
+              })),
+            }),
+          { cause: error },
+        );
+      });
       assert.equal(JSON.parse(stdout.trim().split('\n').at(-1)!).outcome, 'passed');
       assert.equal(readFileSync(join(work, 'result.txt'), 'utf8'), 'native step patch');
       const record = JSON.parse(readFileSync(join(work, 'steps/native/record.json'), 'utf8'));
@@ -809,13 +850,21 @@ Then(
       assert.equal(record.sessions[0].costUsd, null);
       assert.equal(record.reviews[0].verdict, 'accept');
       assert.equal(record.sessions[1].role, 'review');
+      if (nativeReview) {
+        const second = record.sessions[1];
+        assert.equal(second.provider, 'openai');
+        assert.equal(second.model, reviewer);
+        assert.ok(second.sessionId);
+        assert.equal(second.client.sha256, committed().clientSha256);
+        assert.equal(second.responses.length, 2);
+        assert.deepEqual(second.usage, { inputTokens: 10, outputTokens: 6 });
+        assert.equal(second.costUsd, null);
+      }
       assert.equal(record.sessions[0].client.version, committed().clientVersion);
       assert.deepEqual(record.sessions[0].usage, { inputTokens: 10, outputTokens: 6 });
       assert.equal(record.sessions[0].responses.length, 2);
     } finally {
       if (item.getPassword() !== null) item.deletePassword();
-      rmSync(runtime, { recursive: true, force: true });
-      rmSync(fixture, { recursive: true, force: true });
     }
   },
 );

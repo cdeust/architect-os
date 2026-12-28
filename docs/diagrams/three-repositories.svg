@@ -13,7 +13,7 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">One request, three repositories</title>
-<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most on your machine, and ends the run on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
+<desc id="d">One request, from a sentence to main, station by station, across three repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner&apos;s Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired twice at most. The host lays out a Spec, then a Plan. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched twice at most, on your machine and on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -358,7 +358,7 @@ label = 19 mono
 <path d="M211 2439L220 2428L229 2439" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="2459" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#a53e00">relaunch: 2 at most</text>
 <text x="146" y="2498" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">The credential stays with the host, on the left.</text>
-<text x="146" y="2525" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches. On GitHub, a refused build stops.</text>
+<text x="146" y="2525" data-type-role="brick-text" font-size="20" fill="#4b4038">The host relaunches, on your machine and on GitHub.</text>
 <circle cx="58" cy="2330" r="10" fill="none" stroke="#a53e00" stroke-width="4"/>
 <path d="M58 2340L58 2368M58 2366L67 2366M58 2356L65 2356" fill="none" stroke="#a53e00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="146" y="2544" width="526" height="44" rx="10" fill="#eae4d5"/>

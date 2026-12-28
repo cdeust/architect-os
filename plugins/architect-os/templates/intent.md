@@ -4,6 +4,7 @@
 
 Author: <!-- Required. Who asks for the change, and their team. -->
 Status: <!-- Required. Where the intent stands. One of: draft, while the originator corrects it; ready, once the originator agrees it is right. -->
+Provider: <!-- Optional. Select one inference provider for the complete hosted route. Omit for the existing Claude route. One of: anthropic, use Claude for every model turn; openai, use OpenAI for every model turn; google, use Gemini when the host has an admitted route. -->
 
 ## Problem
 

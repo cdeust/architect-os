@@ -33,6 +33,7 @@ import {
   STDERR_TAIL_BYTES,
 } from '../../src/infrastructure/sandbox-code-graph.js';
 import { productionCodeGraph, runPlan } from '../../src/main.js';
+import { GroundingPages, PAGED_VERSION } from './grounding-pages.js';
 
 interface World {
   state: Record<string, unknown>;
@@ -115,6 +116,7 @@ class ScriptedCodebase {
     private readonly refuse = false,
     /** What the host cannot release after the reading: a sandbox whose stop fails, a graph folder it cannot remove. */
     private readonly stuck: { stop?: boolean; graph?: boolean } = {},
+    private readonly pages?: GroundingPages,
   ) {
     // A server pages its files in the order of the query; script disorder pages them the other way.
     const sorted = [...files].sort(byBytes);
@@ -198,11 +200,12 @@ class ScriptedCodebase {
         return reply({ content: [{ type: 'text', text: 'analysis failed' }], isError: true });
       if (this.script === 'hang') return this.onWait();
       if (this.script === 'no-text') return reply({ content: [] });
-      return text({ index: { mode: 'full' } });
+      return text(this.pages?.analysis(output) ?? { index: { mode: 'full' } });
     }
     if (call.name === 'prepare_prd_input') {
       const directory = this.launches[0]!.variables.graph;
       assert.equal(this.analyzed.length, 1);
+      if (this.pages) return text(this.pages.prepare(call.arguments, directory));
       assert.deepEqual(call.arguments, {
         feature_description: 'Explain total',
         graph_path: join(directory, 'graph'),
@@ -326,7 +329,7 @@ class ScriptedCodebase {
         ? '0.14.0'
         : this.script === 'escape-version'
           ? `\u001b[2J${VERSION}\u009b`
-          : VERSION;
+          : (this.pages?.version ?? VERSION);
     return reply(
       this.script === 'no-version' ? { serverInfo: {} } : { serverInfo: { name: 'codebase', version } },
     );
@@ -380,6 +383,7 @@ function arrange(
     binary?: 'absent';
     parent?: 'absent';
     stuck?: { stop?: boolean; graph?: boolean };
+    pages?: GroundingPages;
   } = {},
 ): Arranged {
   const repo = scratch(world, 'aos-cb-repo-');
@@ -392,7 +396,13 @@ function arrange(
     return { graph, repo, parent };
   }
   assert.equal(adapter, 'sandbox');
-  const server = new ScriptedCodebase(files, options.script ?? 'answers', options.refuse, options.stuck);
+  const server = new ScriptedCodebase(
+    files,
+    options.script ?? 'answers',
+    options.refuse,
+    options.stuck,
+    options.pages,
+  );
   // A graph folder the scripted server closed is opened again, before the parent is removed (cleanups run in reverse).
   world.cleanups.push(() => {
     for (const name of readdirSync(parent))
@@ -411,7 +421,7 @@ function arrange(
         ? undefined
         : options.pin === 'other'
           ? { ...pin, binary_sha256: 'd'.repeat(64) }
-          : pin,
+          : { ...pin, version: options.pages?.version ?? pin.version },
     graphParent: options.parent === 'absent' ? join(parent, 'absent') : join(links, 'graphs'),
   });
   world.state['pinned'] = pin.binary_sha256;
@@ -613,6 +623,18 @@ Then('the Define projection handles {string} from Codebase', async function (thi
 });
 
 Then(
+  'Define reads Codebase with {string} and reports {string}',
+  async function (this: World, script: string, outcome: string) {
+    const pages = new GroundingPages(script);
+    const arranged = arrange(this, 'sandbox', [], { pages });
+    this.state['arranged'] = arranged;
+    const { graph, repo } = arranged;
+    assert.ok(graph instanceof SandboxCodeGraph);
+    await pages.check(graph, repo, this.state['pinned'], outcome);
+  },
+);
+
+Then(
   'the Define projection stops on invalid evidence or a sandbox left behind',
   async function (this: World) {
     for (const stop of [false, true]) {
@@ -672,17 +694,20 @@ Then(
 );
 
 const BROKEN: Record<string, (text: string) => string> = {
-  'a line that is not a pin': (text) => text.replace(`${VERSION} linux-x64`, `${VERSION}  linux-x64`),
+  'a line that is not a pin': (text) =>
+    text.replace(`${PAGED_VERSION} linux-x64`, `${PAGED_VERSION}  linux-x64`),
   'the target darwin-arm64 twice': (text) =>
     text + text.split('\n').find((l) => l.includes('darwin-arm64'))! + '\n',
-  'a second version for linux-x64': (text) => text.replace(`${VERSION} linux-x64`, `${VERSION}1 linux-x64`),
+  'a second version for linux-x64': (text) =>
+    text.replace(`${PAGED_VERSION} linux-x64`, `${PAGED_VERSION}1 linux-x64`),
   'no line for darwin-arm64': (text) =>
     text
       .split('\n')
       .filter((line) => !line.includes(' darwin-arm64 '))
       .join('\n'),
   'a sixth field after a pin': (text) => text.replace(/(darwin-arm64 .*)$/m, '$1 extra'),
-  'a character before a pin': (text) => text.replace(`${VERSION} darwin-arm64`, `v${VERSION} darwin-arm64`),
+  'a character before a pin': (text) =>
+    text.replace(`${PAGED_VERSION} darwin-arm64`, `v${PAGED_VERSION} darwin-arm64`),
   'an upper-case digest for darwin-arm64': (text) =>
     text
       .split('\n')

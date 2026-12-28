@@ -16,7 +16,7 @@ import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
 import { sha256 as admissionDigest } from './step-record.js';
-import type { StepFile } from './step-file.js';
+import { codexModelSchema, type StepFile } from './step-file.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/);
@@ -54,18 +54,30 @@ const specimen = z.strictObject({
   expected: outcome,
   observed: outcome,
 });
-const promptProof = z.strictObject({
-  role: z.string().min(1),
-  model: actor,
-  prompt_sha256: sha,
-  // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
-  // n'en porte aucune pour une revue sans grille.
-  rubric_sha256: sha.optional(),
-  oracle_sha256: sha,
-  cases_sha256: sha,
-  results: z.array(specimen).min(1),
-});
-const specimenProofs = z.array(promptProof).min(1);
+export const nativeBackendSchema = z.enum(['sbx', 'docker', 'responses']);
+const promptProof = z
+  .strictObject({
+    role: z.string().min(1),
+    model: actor,
+    native_backend: nativeBackendSchema.optional(),
+    native_client_sha256: sha.optional(),
+    prompt_sha256: sha,
+    // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
+    // n'en porte aucune pour une revue sans grille.
+    rubric_sha256: sha.optional(),
+    oracle_sha256: sha,
+    cases_sha256: sha,
+    results: z.array(specimen).min(1),
+  })
+  .refine((proof) => (proof.native_backend === 'responses') === (proof.native_client_sha256 !== undefined));
+// A direct Step has one host driver. Its Build and Review proofs must pin the same bytes,
+// including when the proof is re-read from the previous admission for a subsequent pass.
+const specimenProofs = z
+  .array(promptProof)
+  .min(1)
+  .refine((proofs) =>
+    proofs.every((proof) => proof.native_client_sha256 === proofs[0]!.native_client_sha256),
+  );
 const manifest = z.strictObject({
   version: z.literal(1),
   run_id: z.string(),
@@ -108,6 +120,19 @@ const authority = z.strictObject({
 // Le reçu d'un spécimen (docs/design/journal.md, §122) : une sorte étroite, distincte du reçu d'une étape. Il lie un
 // spécimen, sa base, son brief, son changement et les octets du lanceur ; seul le rejeu d'un spécimen l'accepte, dans
 // le worktree jetable du spécimen ; une étape le refuse par son nom, et il n'exige lui-même aucune preuve de spécimen.
+export const nativeSpecimenRouteSchema = z.strictObject({
+  provider: z.literal('openai'),
+  model: codexModelSchema,
+  backend: z.enum(['sbx', 'docker']),
+});
+export type NativeSpecimenRoute = z.infer<typeof nativeSpecimenRouteSchema>;
+// The unprivileged workstation CLI still accepts exactly the two subscription backends.
+// Only the hosted launcher issues and consumes a direct Responses qualification receipt.
+export const responsesSpecimenRouteSchema = nativeSpecimenRouteSchema.extend({
+  backend: z.literal('responses'),
+});
+export const issuedSpecimenRouteSchema = z.union([nativeSpecimenRouteSchema, responsesSpecimenRouteSchema]);
+export type IssuedSpecimenRoute = z.infer<typeof issuedSpecimenRouteSchema>;
 const specimenAuthority = z.strictObject({
   version: z.literal(1),
   kind: z.literal('specimen'),
@@ -118,6 +143,7 @@ const specimenAuthority = z.strictObject({
     brief_sha256: sha,
     patch_sha256: sha.nullable(),
     launcher_sha256: sha,
+    native: issuedSpecimenRouteSchema.optional(),
   }),
 });
 
@@ -127,6 +153,7 @@ export interface SpecimenAdmissionSubject {
   readonly brief: string;
   readonly patch: string | undefined;
   readonly launcher: Readonly<Record<string, string>>;
+  readonly native?: IssuedSpecimenRoute;
 }
 
 /** Le reçu d'un spécimen, revalidé avant la session de construction de son rejeu ; rend son empreinte approuvée. */
@@ -140,7 +167,13 @@ export function requireSpecimenAdmission(value: unknown, subject: SpecimenAdmiss
     payload.base !== subject.base ||
     payload.brief_sha256 !== admissionDigest(subject.brief) ||
     payload.patch_sha256 !== (subject.patch === undefined ? null : admissionDigest(subject.patch)) ||
-    payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher)))
+    payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher))) ||
+    (payload.native === undefined
+      ? subject.native !== undefined
+      : subject.native === undefined ||
+        payload.native.provider !== subject.native.provider ||
+        payload.native.model !== subject.native.model ||
+        payload.native.backend !== subject.native.backend)
   )
     throw new Error('SPECIMEN_ADMISSION_MISMATCH');
   return approved_sha256;
@@ -204,10 +237,10 @@ export function promptRoutes(subject: Pick<StepAdmissionSubject, 'step' | 'launc
   ];
   for (const { name, model } of subject.step.scouts)
     required.push(route('scout:' + name, 'scout.json', model));
-  for (const { name, model, dimension } of subject.step.reviews) {
+  for (const { name, model, dimension, provider } of subject.step.reviews) {
     const rubric = rubricDimension(dimension);
     required.push({
-      ...route('review:' + name, 'review.json', model),
+      ...route('review:' + name, 'review.json', model, provider),
       ...(rubric === undefined
         ? {}
         : { rubric_sha256: admissionDigest(subject.launcher[rubricFile(rubric)]!) }),
@@ -410,6 +443,9 @@ export function specimensAttest(
         evaluated !== undefined &&
         evaluated.model.provider === route.provider &&
         evaluated.model.model === route.model &&
+        (route.provider === 'openai'
+          ? evaluated.native_backend !== undefined
+          : evaluated.native_backend === undefined) &&
         evaluated.prompt_sha256 === route.prompt_sha256 &&
         evaluated.rubric_sha256 === route.rubric_sha256 &&
         successfulReplays(evaluated) &&

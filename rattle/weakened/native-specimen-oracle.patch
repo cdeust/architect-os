@@ -1,0 +1,22 @@
+A native prompt specimen with a failed original oracle would be held. The independent property must refuse the weakening.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -377,5 +377,5 @@
+     ensures { result ≡ specs.native_replay it }
+ {
+-    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
++    if it.binding && it.terminal && it.receipts && it.role && it.distinct { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+ }
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -186,5 +186,5 @@
+
+ abbrev pub native_replay : NativeReplayFacts → NativeReplayDecision
+-native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
++native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
+
+ abbrev pub native_replay_name : NativeReplayDecision → List ℕ

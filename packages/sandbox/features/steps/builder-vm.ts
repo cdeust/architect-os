@@ -5,6 +5,8 @@ import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { SbxInterrupted, type withSbxVm, type SbxPolicy, type SbxVm } from '../../src/sbx-vm.js';
 import type { BuildRequest } from '../../src/builder.js';
+import type { SbxReviewRequest } from '../../src/sbx-builder.js';
+type Request = BuildRequest | SbxReviewRequest;
 import { PKG } from '../../src/code-tool.js';
 
 /** The pipes of one guest process, and what closes them once: the child the fixture VM hands to the builder. */
@@ -64,15 +66,30 @@ const reportOf = (kind: string): string =>
   kind === 'long report' ? 'é'.repeat(600) : kind === 'boundary report' ? 'é'.repeat(512) : 'fixture report';
 
 /** The result frame the guest answers for a session of this kind. */
-function guestFrame(kind: string, policy: SbxPolicy) {
+function guestFrame(kind: string, policy: SbxPolicy, request: Request) {
+  const review = 'reviewSchema' in request;
   return {
     kind: 'result',
     guest: {
-      report: reportOf(kind),
+      report:
+        review && kind !== 'malformed report'
+          ? ({ 'null verdict': 'null', 'array verdict': '[]', 'primitive verdict': '"approve"' }[kind] ??
+            '{"verdict":"approve"}')
+          : reportOf(kind),
       exitCode: kind === 'nonzero' ? 9 : 0,
       completed: kind !== 'no completion',
       version: kind === 'version' ? 'unexpected' : policy.clientVersion,
-      uid: kind === 'root' ? 0 : 65534,
+      uid: kind === 'root' ? 0 : kind === 'foreign uid' ? 1 : 65534,
+      ...(review &&
+        kind !== 'missing thread' && {
+          threadId:
+            kind === 'thread prefix'
+              ? '!fixture'
+              : kind === 'thread suffix'
+                ? 'fixture!'
+                : 'fixture-thread-42',
+        }),
+      ...(kind === 'unexpected delta' && { delta: { base_sha256: '0'.repeat(64), changes: [] } }),
     },
   };
 }
@@ -89,7 +106,7 @@ interface Hello {
 function checkHello(
   buf: Buffer,
   wire: Wire,
-  expect: Readonly<{ request: BuildRequest; policy: SbxPolicy; port: number }>,
+  expect: Readonly<{ request: Request; policy: SbxPolicy; port: number }>,
 ): Hello {
   const f = JSON.parse(buf.toString());
   assert.equal(buf.at(-1), 10);
@@ -106,6 +123,7 @@ function checkHello(
     effort: expect.request.config.effort,
     brief: expect.request.brief,
     systemPrompt: expect.request.systemPrompt,
+    ...('reviewSchema' in expect.request && { schema: expect.request.reviewSchema }),
     version: expect.policy.clientVersion,
     digest: expect.policy.clientSha256,
     token: f.token,
@@ -124,6 +142,7 @@ function answersWithoutRelay(kind: string, wire: Wire, guest: ReturnType<typeof 
       return true;
     case 'oversize':
       wire.stdout.write('x'.repeat(4097));
+      wire.close();
       return true;
     case 'invalid UTF8': {
       const frame = Buffer.from(JSON.stringify(guest) + '\n');
@@ -158,7 +177,7 @@ function answersWithoutRelay(kind: string, wire: Wire, guest: ReturnType<typeof 
 }
 
 /** One session: the requests the guest sends to the relay, then its result frame. */
-async function relay(kind: string, request: BuildRequest, hello: Hello, wire: Wire): Promise<void> {
+async function relay(kind: string, request: Request, hello: Hello, wire: Wire): Promise<void> {
   const body = JSON.stringify({ model: request.config.model, stream: true, store: false, input: [] });
   const url = 'http://127.0.0.1:' + hello.port + '/v1/responses';
   for (let i = 0; i < (kind === 'mixed terminals' ? 2 : 1); i++) {
@@ -180,7 +199,7 @@ async function relay(kind: string, request: BuildRequest, hello: Hello, wire: Wi
 /** What the guest does once the builder has written its first line. */
 interface Session {
   readonly kind: string;
-  readonly request: BuildRequest;
+  readonly request: Request;
   readonly policy: SbxPolicy;
   readonly controller: AbortController;
 }
@@ -194,11 +213,12 @@ async function answer(session: Session, hello: Hello, wire: Wire, guest: ReturnT
   wire.close(kind === 'bad child exit' ? 1 : 0);
 }
 
-function onFirstLine(session: Session, wire: Wire, port: number) {
+function onFirstLine(session: Session, wire: Wire, port: number, fields?: { uid: number; delta?: unknown }) {
   return (buf: Buffer) => {
     const { kind, request, policy, controller } = session;
     const hello = checkHello(buf, wire, { request, policy, port });
-    const guest = guestFrame(kind, policy);
+    const guest = guestFrame(kind, policy, request);
+    if (fields) Object.assign(guest.guest, fields);
     if (answersWithoutRelay(kind, wire, guest)) return;
     if (kind === 'abort during run') controller.abort();
     void answer(session, hello, wire, guest).catch((error: Error) => {
@@ -206,6 +226,13 @@ function onFirstLine(session: Session, wire: Wire, port: number) {
       wire.close(2);
     });
   };
+}
+
+/** Reuse the native protocol and real loopback relay with the other backend's uid and optional changes. */
+export function fixtureGuest(session: Session, port: number, fields: { uid: number; delta?: unknown }) {
+  const wire = openWire(session.kind);
+  wire.stdin.once('data', onFirstLine(session, wire, port, fields));
+  return childOf(wire, () => {});
 }
 
 /** The child the builder gets: the pipes of the wire, and a kill that must follow the closing of its input. */
@@ -245,7 +272,12 @@ function vmOf(session: Session, archive: string, port: number, track: Track): Sb
     },
     pipes: (args) => {
       assert.deepEqual(actions, setupActions(policy, archive));
-      assert.deepEqual(args, ['/usr/bin/python3', '-I', '/opt/aos-builder/guest.py', 'build']);
+      assert.deepEqual(args, [
+        '/usr/bin/python3',
+        '-I',
+        '/opt/aos-builder/guest.py',
+        'reviewSchema' in request ? 'review' : 'build',
+      ]);
       const wire = openWire(kind);
       track.closedInput = wire.stdin;
       wire.stdin.once('data', onFirstLine({ kind, request, policy, controller }, wire, port));
@@ -257,14 +289,14 @@ function vmOf(session: Session, archive: string, port: number, track: Track): Sb
 const FIXTURE_VM = 'fixture-vm';
 
 export function fixtureVm(
-  request: BuildRequest,
+  request: Request,
   policy: SbxPolicy,
   archive: string,
   kind: string,
 ): typeof withSbxVm {
   return async (work, pins, deadline, network, use) => {
     assert.equal(work, request.worktree);
-    assert.equal(network.allowRegistry, true);
+    assert.equal(network.allowRegistry, !('reviewSchema' in request));
     assert.deepEqual(pins, policy);
     assert.equal(deadline, request.config.limitSeconds);
     const controller = new AbortController();

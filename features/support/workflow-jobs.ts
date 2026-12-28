@@ -74,7 +74,7 @@ export const RUNS = ['the change', 'main'] as const;
 
 const MAIN_COMMIT = '${{ job.workflow_sha }}';
 /** What a step starts and where, when it takes no commit. A script of main reads the change, and never runs in it. */
-const SCRIPT = /^(?:python3 -I|bash) (?:\.\/)?([\w-]+)\/[\w/.-]+\.(?:py|sh)(?: [^;&|`<>\n]*)?$/;
+const SCRIPT = /^(?:python3 -I|bash) (?!\S*\.\.)(?:\.\/)?([\w-]+)\/[\w/.-]+\.(?:py|sh)(?: [^;&|`<>\n]*)?$/;
 
 /** A step that takes a commit: which one, and the folder of its own it goes to. */
 const taken = (step: string) => ({

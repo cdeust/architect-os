@@ -1,7 +1,30 @@
 Feature: A new Plan transport consumes the two exact files of the reviewed Define
+  Scenario Outline: A private workstation decision covers two transports and a single quota
+    Given a bound run for the runtime entry check
+    Then the grounded workstation handles "<change>" before publication
+
+    Examples:
+      | change         |
+      | success        |
+      | decline        |
+      | empty graph    |
+      | intent edit    |
+      | edit after Plan |
+      | no Define stage |
+      | no Plan stage   |
+      | tree moved     |
+      | packet changed |
+      | Define refusal |
+      | Plan refusal   |
+      | exhaustion     |
+
   Scenario: Only Define can receive observations and they must match the selected commit and reservation
     Given a bound run for the runtime entry check
     Then the hosted entry binds the Define packet before reading the intent
+
+  Scenario: A substituted route or policy cannot start the workstation session
+    Given a bound run for the runtime entry check
+    Then a grounded workstation refuses provider substitutions before the operator decision
 
   Scenario: Only the validated intent and the two public files cross the transport boundary
     Given a bound run for the runtime entry check

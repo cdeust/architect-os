@@ -1,4 +1,5 @@
 import type { IntentForm } from './forms.js';
+import { specRoute, type SpecRoute } from './spec-pipeline.js';
 
 // The intent of journal §191: a Markdown document in the form of `tools/plan/intent-form.json`. The host reads it,
 // refuses by name what the form requires and the document lacks, and gives Spec its canonical text. The skill of the
@@ -219,6 +220,12 @@ export function parseIntent(form: IntentForm, source: string): Intent {
     else if (required) throw new IntentRefusal('INTENT_SECTION_MISSING', name);
   }
   return { title, fields, sections };
+}
+
+/** The optional provider is read from the approved header, never a prompt or workflow variable. */
+export function intentProvider(intent: Intent): SpecRoute['provider'] | undefined {
+  const value = intent.fields.find(({ label }) => label === 'Provider')?.value;
+  return value === undefined ? undefined : specRoute.shape.provider.parse(value);
 }
 
 /** What Spec receives as the feature description: the intent without its comments, its parts in the form's order. */

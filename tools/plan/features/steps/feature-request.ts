@@ -133,6 +133,25 @@ Then('every account of the written request is billed {string}', function (billin
 
 When('Plan feature intake is invoked with {string}', intakeWith);
 
+Then('the prepared subscription request and Step use only OpenAI', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const config = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.match(config.feature_description, /^Provider: openai$/m);
+  for (const role of [config.drafter, config.reviewer, config.panel_reviewer!]) {
+    assert.equal(role.route.provider, 'openai');
+    assert.equal(role.account, 'openai-subscription');
+    assert.equal(role.billing, 'subscription');
+  }
+  const { step } = JSON.parse(readFileSync(state.policy, 'utf8'));
+  assert.ok(state.observed);
+  assert.deepEqual(step, state.observed);
+  assert.equal(step.build.provider, 'openai');
+  assert.equal(step.build.model, 'gpt-6.2-astra');
+  assert.equal(step.reviews[0]?.provider, 'openai');
+  assert.equal(step.reviews[0]?.model, 'gpt-6.2-sol');
+});
+
 function intakeWith(this: object, variant: string) {
   const env =
     variant === 'unknown Claude mode' ? { ARCHITECT_OS_CLAUDE_AUTH: 'magic' } : (claudeMode.get(this) ?? {});
@@ -163,9 +182,17 @@ function intakeWith(this: object, variant: string) {
     'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
     'no check': 'none',
   };
-  // The launcher's own target, committed in a launcher checkout of the scenario's own: no check of the Step, a gate
-  // (journal §280). The tree the scenario runs in is no launcher checkout in the copy of the mutation tool (§286).
-  const launcher = variant === 'gated launcher target' ? scenarioLauncher(root) : undefined;
+  // The launcher's own target, committed in a launcher checkout of the scenario's own: as this repository writes it, or
+  // with no check of the Step and its gate alone (journal §280). The tree the scenario runs in is no launcher checkout in
+  // the copy of the mutation tool (§286).
+  const launchers: Record<string, () => ReturnType<typeof scenarioLauncher>> = {
+    'launcher target': () => scenarioLauncher(root),
+    'gated launcher target': () =>
+      scenarioLauncher(root, (target) => {
+        target.requires.step.checks = 'none';
+      }),
+  };
+  const launcher = launchers[variant]?.();
   if (launcher) descriptor.target = launcher.target;
   writeFileSync(
     join(root, 'target.json'),
@@ -277,6 +304,49 @@ function intakeWith(this: object, variant: string) {
       writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
       break;
   }
+  let presetPath = '';
+  if (variant === 'explicit unknown provider') descriptor['provider'] = 'google';
+  if (variant === 'openai feature') descriptor['provider'] = 'openai';
+  if (variant === 'claimed Claude intent') {
+    descriptor['provider'] = 'anthropic';
+    writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
+  }
+  if (variant.startsWith('openai intent')) {
+    if (variant !== 'openai intent missing provider')
+      writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
+    const subscription = { ...account, account: 'openai-subscription' };
+    descriptor.input['drafter'] = variant === 'openai intent wrong account' ? account : subscription;
+    descriptor.input['reviewer'] = variant === 'openai intent wrong reviewer' ? account : subscription;
+    if (variant === 'openai intent no drafter') delete descriptor.input['drafter'];
+    if (variant === 'openai intent no reviewer') delete descriptor.input['reviewer'];
+    descriptor['provider'] = variant === 'openai intent with Claude descriptor' ? 'anthropic' : 'openai';
+    if (variant !== 'openai intent with Claude preset') {
+      const original = loadModelPreset();
+      const planning = (model: string) => ({ provider: 'openai', model });
+      const build = { ...planning('gpt-6.2-astra'), effort: 'medium' };
+      const review = { ...planning('gpt-6.2-sol'), effort: 'high' };
+      presetPath = join(root, 'models.json');
+      writeFileSync(
+        presetPath,
+        JSON.stringify({
+          version: 1,
+          planning: {
+            drafter: planning('fixture-drafter'),
+            reviewer: planning('fixture-reviewer'),
+            panel_reviewer:
+              variant === 'openai intent with mixed panel'
+                ? original.planning.panel_reviewer
+                : planning('fixture-panel'),
+          },
+          execution: {
+            build: variant === 'openai intent with mixed build' ? original.execution.build : build,
+            build_fast: build,
+            review: variant === 'openai intent with mixed review' ? original.execution.review : review,
+          },
+        }),
+      );
+    }
+  }
   const args = [
     'node',
     'plan',
@@ -284,7 +354,7 @@ function intakeWith(this: object, variant: string) {
     variant === 'fast' ? 'fast' : 'normal',
     request,
     policy,
-    '',
+    presetPath,
     variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
@@ -461,13 +531,27 @@ Then(
   },
 );
 
-Then('Plan feature intake writes a policy without a check', function () {
-  const state = intake.get(this)!;
+/** The checks of the policy the intake wrote, whose request names the launcher's own target as its source. */
+function launcherChecks(state: Evidence): unknown {
   assert.equal(state.result, 0, state.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(state.policy, 'utf8')).step.checks, []);
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
   assert.equal(request.policy_source?.path, state.launcherTarget);
+  return JSON.parse(readFileSync(state.policy, 'utf8')).step.checks;
+}
+
+Then("Plan feature intake writes a policy without a check, read from the launcher's own target", function () {
+  assert.deepEqual(launcherChecks(intake.get(this)!), []);
 });
+
+Then(
+  "Plan feature intake writes a policy with the checks of the committed target, read from the launcher's own",
+  function () {
+    const state = intake.get(this)!;
+    const committed = JSON.parse(readFileSync(state.launcherTarget!, 'utf8')).requires.step.checks;
+    assert.notEqual(committed.length, 0);
+    assert.deepEqual(launcherChecks(state), committed);
+  },
+);
 
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;

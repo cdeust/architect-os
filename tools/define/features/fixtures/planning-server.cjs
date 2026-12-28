@@ -24,6 +24,7 @@ function schemaForTest() {
 
 async function serve() {
   const replay = existsSync(__dirname + '/projection.json') && require('./projection.json');
+  let localDefine = false;
   let client;
   let submission;
   for await (const line of createInterface({ input: process.stdin })) {
@@ -54,7 +55,8 @@ async function serve() {
       };
     } else {
       const { name, arguments: args } = params;
-      const run_id = 'run_fixture_native';
+      if (name === 'start_pipeline') localDefine = replay.review && args.planning_stage === 'define';
+      const run_id = localDefine ? replay.define.handoff.run_id : 'run_fixture_native';
       let body;
       switch (name) {
         case 'start_pipeline':
@@ -77,12 +79,13 @@ async function serve() {
               const turns = existsSync('submitted.ndjson')
                 ? readFileSync('submitted.ndjson', 'utf8').trim().split('\n').length
                 : 0;
-              const action = replay.actions[turns] ?? replay.done;
+              const action = (localDefine ? replay.defineActions : replay.actions)[turns] ?? replay.done;
               const count = action.invocations?.length ?? 0;
               body = { run_id, action, __page: { offset: 0, count, total: count, next_offset: null } };
             } else if (args.format === 'define_handoff_v1') body = replay.define;
+            else if (args.format === 'define_review_v1') body = replay.review;
             else if (args.format === 'reviewed_plan_v1') {
-              if (!existsSync('projection-lost')) {
+              if (!replay.review && !existsSync('projection-lost')) {
                 appendFileSync('projection-lost', 'lost');
                 process.exit(0);
               }

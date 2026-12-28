@@ -29,6 +29,7 @@ import {
   type SrtSettings,
 } from './profile.js';
 import { killGroup } from './process-group.js';
+import { removeMountPoints, sessionShell } from './session-shell.js';
 import { FOLDER_PREFIX, SANDBOXES, SOCKET_PATH_MAX, SOCKET_SUFFIX, socketFits } from './socket-room.js';
 import { resolveWorktree, type Worktree } from './worktree.js';
 
@@ -66,6 +67,8 @@ export interface SrtRunnerOptions {
   readonly isTerminal?: () => boolean;
   /** `isatty` de la vérification par défaut (défaut : `node:tty`). Injectable pour la tester sans le stdio réel. */
   readonly isatty?: (fd: number) => boolean;
+  /** Le système dont srt se sert pour isoler (défaut : `process.platform`). Injectable pour jouer la règle des deux. */
+  readonly platform?: NodeJS.Platform;
 }
 
 interface Prepared {
@@ -73,6 +76,8 @@ interface Prepared {
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly dir: string;
+  /** Les points de montage de srt dans le worktree (`session-shell.ts`), à retirer s'il les laisse. */
+  readonly points: readonly string[];
 }
 
 const CANARY_OUTPUT_LIMIT = 64 * 1024;
@@ -198,7 +203,7 @@ export class SrtSandboxRunner implements SandboxRunner {
     child.stdin.on('error', () => {
       /* EPIPE : l'enfant est parti [E-02] */
     });
-    const exited = settle(child, prepared.dir);
+    const exited = settle(child, prepared.dir, prepared.points);
     return {
       stdin: child.stdin,
       stdout: child.stdout,
@@ -225,7 +230,7 @@ export class SrtSandboxRunner implements SandboxRunner {
       shell: false,
       stdio: 'inherit',
     });
-    const exited = settle(child, prepared.dir);
+    const exited = settle(child, prepared.dir, prepared.points);
     const forward = (signal: NodeJS.Signals) => () => killGroup(child.pid, signal);
     const handlers: [NodeJS.Signals, () => void][] = [
       ['SIGWINCH', forward('SIGWINCH')],
@@ -273,7 +278,14 @@ export class SrtSandboxRunner implements SandboxRunner {
         mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
         writeFileSync(file, `${JSON.stringify(content, null, 2)}\n`, { mode: 0o600 });
       }
-      const env = closedEnv(profile, o.hostEnv);
+      const cwd = realpathSync(resolve(wt.cwd ?? request.cwd));
+      const shell = sessionShell(profile.settings, closedEnv(profile, o.hostEnv), {
+        on: o.platform ?? process.platform,
+        cwd,
+        worktree: wt.cwd === undefined ? wt : undefined,
+        folder: join(dir, 'host'),
+      });
+      const env = shell.env;
       const executable = resolveExecutable(name, env['PATH']);
       const unset =
         profile.env.unset.length === 0
@@ -292,8 +304,10 @@ export class SrtSandboxRunner implements SandboxRunner {
       ]);
       const srtCli = realpathSync(o.srtCli);
       assertTrusted(profile.settings, [nodeModulesOf(srtCli)]);
-      const cwd = realpathSync(resolve(wt.cwd ?? request.cwd));
-      await this.canary(settingsText, srtCli, dir, cwd, env).finally(() => dropCanary(dir));
+      await this.canary(settingsText, srtCli, dir, cwd, env).finally(() => {
+        dropCanary(dir);
+        removeMountPoints(shell.points);
+      });
       return {
         // Les arguments portent les variables du profil : `--settings ${config}/settings.json` pour Claude Code.
         argv: [
@@ -308,6 +322,7 @@ export class SrtSandboxRunner implements SandboxRunner {
         cwd,
         env,
         dir,
+        points: shell.points,
       };
     } catch (error) {
       rmSync(dir, { recursive: true, force: true });
@@ -357,12 +372,13 @@ export class SrtSandboxRunner implements SandboxRunner {
   }
 }
 
-/** Fin du processus : groupe tué, dossier temporaire retiré. */
-function settle(child: ChildProcess, dir: string): Promise<SandboxExit> {
+/** Fin du processus : groupe tué, dossier temporaire et points de montage retirés. */
+function settle(child: ChildProcess, dir: string, points: readonly string[]): Promise<SandboxExit> {
   return new Promise((done) => {
     const finish = (exit: SandboxExit) => {
       killGroup(child.pid, 'SIGKILL');
       rmSync(dir, { recursive: true, force: true });
+      removeMountPoints(points);
       done(exit);
     };
     child.once('error', () => finish({ code: null, signal: null }));

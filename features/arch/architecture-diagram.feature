@@ -230,30 +230,8 @@ Feature: the catalogue of the architecture is generated from one file per brick,
     sheets and the washes), wherever the text sits. The ratio is computed from the colours of the kit by the formula of
     WCAG. Not shown: a text laid on a mark (a square, a dot), which no view draws, nor a ground the view does not lay.
 
-    Scenario Outline: every text of the committed view <view> reads at 4.5:1 on each ground it lays
-      Then every text of the committed file "<view>" reads at 4.5:1 on each ground it lays
-
-      Examples:
-        | view                                   |
-        | docs/diagrams/architecture.svg         |
-        | docs/diagrams/catalogue/intent-spec.svg   |
-        | docs/diagrams/catalogue/approve-admit.svg |
-        | docs/diagrams/catalogue/build.svg         |
-        | docs/diagrams/catalogue/check-review.svg  |
-        | docs/diagrams/catalogue/gate-deliver.svg  |
-        | docs/diagrams/catalogue/review-merge.svg  |
-        | docs/diagrams/catalogue/reflect.svg       |
-        | docs/diagrams/catalogue/foundation.svg    |
-        | docs/diagrams/catalogue/platform.svg      |
-        | docs/diagrams/catalogue/beyond.svg        |
-        | docs/diagrams/overview.svg             |
-        | docs/diagrams/explain/e2e-feature.svg  |
-        | docs/diagrams/explain/credentials.svg  |
-        | docs/diagrams/explain/pr-to-main.svg   |
-        | docs/diagrams/explain/refused-pass.svg |
-        | docs/diagrams/playbook.svg             |
-        | docs/diagrams/isolation-profiles.svg   |
-        | docs/diagrams/explain/first-plan.svg   |
+    Scenario: every text of every committed view reads at 4.5:1 on each ground it lays
+      Then every text of every view of "docs/diagrams" reads at 4.5:1 on each ground it lays
 
     Scenario Outline: a view whose text does not read is refused: <defect>
       Given the files of the synthetic model of the views
@@ -271,30 +249,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
     its dot stands 8 units past its end, on its line. Read from each committed file, so a generator that moves the rule
     is seen once the views are regenerated.
 
-    Scenario Outline: the committed view <view> opens with its lockup at its left edge
-      Then the lockup of the committed file "<view>" starts at <left>, its accent rule <rule> long and its dot <dot> past its end
-
-      Examples:
-        | view                                   | left | rule | dot |
-        | docs/diagrams/architecture.svg         | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/intent-spec.svg   | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/approve-admit.svg | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/build.svg         | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/check-review.svg  | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/gate-deliver.svg  | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/review-merge.svg  | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/reflect.svg       | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/foundation.svg    | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/platform.svg      | 32   | 138  | 8   |
-        | docs/diagrams/catalogue/beyond.svg        | 32   | 138  | 8   |
-        | docs/diagrams/overview.svg             | 32   | 138  | 8   |
-        | docs/diagrams/explain/e2e-feature.svg  | 32   | 138  | 8   |
-        | docs/diagrams/explain/credentials.svg  | 32   | 138  | 8   |
-        | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
-        | docs/diagrams/explain/refused-pass.svg | 32   | 138  | 8   |
-        | docs/diagrams/playbook.svg             | 32   | 138  | 8   |
-        | docs/diagrams/isolation-profiles.svg   | 32   | 138  | 8   |
-        | docs/diagrams/explain/first-plan.svg   | 32   | 138  | 8   |
+    Scenario: every committed view opens with its lockup at its left edge
+      The view the three repositories share has the frame of the repository that draws it.
+      Then the lockup of every view of "docs/diagrams" but "three-repositories.svg" starts at 32, its accent rule 138 long and its dot 8 past its end
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 

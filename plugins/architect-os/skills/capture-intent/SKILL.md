@@ -7,6 +7,8 @@ argument-hint: '[the problem, in your own words]'
 
 Help the originator turn an idea into an intent: a short document in the form of the template `${CLAUDE_PLUGIN_ROOT}/templates/intent.md`. Read that template first and follow it exactly: its title line, its `Author:` and `Status:` lines, its `##` parts in the same order and with the same titles. Each comment in the template says whether its part is required or optional and what it asks for. Never invent a part, rename one or change their order. The template is written from the host's intent form, and the host refuses an intent that does not follow it.
 
+Keep an explicit provider choice in the optional `Provider:` field. Use `openai` for OpenAI, `anthropic` for Claude or `google` for Gemini. If no provider was chosen, omit the line. An Intent can request a route that this installation cannot run. Keep the requested provider on refusal and report the blocker.
+
 You only help. The host decides. When delivery reads the file, the host decides by rules written once in `docs/design/journal/191.md` in the Architect OS repository, not yours to restate. Never claim that an intent is valid. If the host refuses the intent, report the refusal, ask the originator for the missing part and write a new draft.
 
 1. **Listen.** Let the originator describe the problem in their own words. No formal language is needed.

@@ -17,6 +17,8 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | plan                 | GET POST | 2                          |
       | build                | GET POST | 2                          |
       | unknown stage        |          | ATTEMPT_HISTORY_INVALID    |
+      | openai without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
+      | google without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
       | undeliverable name   |          | ATTEMPT_HISTORY_INVALID    |
       | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
       | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
@@ -54,3 +56,21 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | prior attempt  |                | SPEC_ATTEMPT_ALREADY_STARTED |
       | lost response  |                | SPEC_ATTEMPT_HISTORY_INVALID |
       | missing output |                | SPEC_ATTEMPT_HISTORY_INVALID |
+
+  Scenario Outline: An OpenAI job checks the execution proof before contacting Checks
+    Then the Spec reservation command with "<case>" writes "<output>" and reports "<result>"
+
+    Examples:
+      | case              | output          | result                           |
+      | granted spec      | stage_attempt=2 | success                          |
+      | granted plan      | stage_attempt=2 | success                          |
+      | granted build     | stage_attempt=2 | success                          |
+      | unproven spec     |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | unproven plan     |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | unproven build    |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | paid spec         |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | expired plan      |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | wrong-idp spec    |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | wrong-svc build   |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | missing-idp plan  |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | missing-svc build |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |

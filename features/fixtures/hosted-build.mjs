@@ -201,8 +201,10 @@ mock.module('../../packages/sandbox/dist/src/worktree.js', {
   exports: { resolveWorktree: () => ({ repo: root, worktree }) },
 });
 const checkout = [];
-mock.module('../../packages/sandbox/dist/src/tree-fingerprint.js', {
+const fingerprint = '../../packages/sandbox/dist/src/tree-fingerprint.js';
+mock.module(fingerprint, {
   exports: {
+    ...(await import(fingerprint)),
     hostGit: (_, cwd, args, env) => {
       assert.equal(env.GITHUB_TOKEN, undefined);
       if (args[0] === 'fetch') {
@@ -271,6 +273,15 @@ mock.method(productionIssuers, 'step', (request) => {
   return issued;
 });
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
+const admitted = () => ({
+  step,
+  base: step,
+  pass: 1,
+  parent: execution,
+  worktree,
+  folder,
+  ...issued,
+});
 const runner = [
   'runner handoff',
   'install failed',
@@ -352,7 +363,8 @@ if (runner) {
             });
             assert.equal(answer.status, 429);
             stdout.end();
-            stderr.end('fixture-private-words of the session\n');
+            // A session can write what it wants on its errors, a refusal in the shape of those of Step included.
+            stderr.end('architect-os step: STEP_REVIEW_ACCEPTED_BY_A_SESSION\n');
             return { code: 1, signal: null };
           })();
           return { stdin, stdout, stderr, exited, stop: () => exited };
@@ -364,8 +376,13 @@ if (runner) {
   };
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
-      stepDependencies: (proc, subscription, credential) => ({ proc, subscription, credential }),
-      runStep: async ({ proc, subscription, credential }) => {
+      stepDependencies: (proc, subscription, credential) => ({
+        proc,
+        subscription,
+        credential,
+        stderr: proc.stderr,
+      }),
+      runStep: async ({ proc, subscription, credential, stderr }) => {
         assert.deepEqual(preparation, [
           ['ci', '--ignore-scripts'],
           ['run', 'typecheck'],
@@ -387,27 +404,27 @@ if (runner) {
         assert.ok(!Object.hasOwn(process.env, 'CLAUDE_CODE_OAUTH_TOKEN'));
         if (trial !== 'runner handoff') return 0;
         await refuse(proc, credential);
-        proc.stderr.write(
-          'architect-os step: PASS_CREDENTIAL: fixture-private.txt contient la forme fixture\n',
-        );
-        return 1;
+        stderr.write('architect-os step: PASS_CREDENTIAL: fixture-private.txt contient la forme fixture\n');
+        return 2;
       },
     },
   });
   mock.module('../../scripts/hosted-build-result.mjs', {
     exports: {
-      verifyHostedBuildResult: (admission, parent, status) => {
+      verifyHostedCommit: (admission, outcome) => {
         transfer.push('verified');
-        assert.deepEqual(admission, { step, worktree, folder, ...issued });
-        assert.equal(parent, execution);
-        assert.equal(status, 0);
+        assert.deepEqual(admission, admitted());
+        assert.equal(outcome, 'passed');
         if (trial === 'invalid record') throw Error('BUILD_RESULT_INVALID');
-        return { step, parent, commit };
+        const record = { outcome, sessions: [], checks: [], reviews: [] };
+        return { step, parent: execution, commit, kept: undefined, record };
       },
     },
   });
-  mock.module('../../scripts/build-bundle.mjs', {
+  const bundles = '../../scripts/build-bundle.mjs';
+  mock.module(bundles, {
     exports: {
+      ...(await import(bundles)),
       packBuild: async (cwd, dir, candidate) => {
         transfer.push('packed');
         assert.equal(cwd, worktree);
@@ -424,10 +441,10 @@ try {
   if (runner) {
     const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
     const status = await runHostedBuild();
-    assert.equal(status, trial === 'runner handoff' ? 1 : 0);
-    result = status === 1 ? 'refused by Step' : 'transferred';
+    assert.equal(status, trial === 'runner handoff' ? 2 : 0);
+    result = status === 2 ? 'refused by Step' : 'transferred';
   } else {
-    assert.deepEqual(await admitHostedBuild(), { step, worktree, folder, ...issued });
+    assert.deepEqual(await admitHostedBuild(), admitted());
     result = 'issued';
   }
 } catch (error) {
@@ -438,7 +455,9 @@ assert.deepEqual(
   publicLog.mock.calls.map(({ arguments: [line] }) => JSON.parse(line)),
   trial === 'runner handoff'
     ? [{ message_refusal: { status: 429, type: 'rate_limit_error' } }, { step_refusal: 'PASS_CREDENTIAL' }]
-    : [],
+    : trial === 'verified candidate'
+      ? [{ build_pass: step, outcome: 'passed', failed_checks: [], reviews: [] }]
+      : [],
 );
 publicLog.mock.restore();
 if (trial === 'install failed') assert.deepEqual(preparation, [['ci', '--ignore-scripts']]);

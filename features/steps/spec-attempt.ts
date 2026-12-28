@@ -23,6 +23,7 @@ const env = {
   EXECUTION_SHA: sha,
   DEFINE_GROUNDING_SHA256: 'c'.repeat(64),
   INTENT_FEATURE_SHA256: 'd'.repeat(64),
+  AOS_STAGE_PROVIDER: 'anthropic',
 };
 
 async function guard() {
@@ -78,6 +79,8 @@ Then(
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
     if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdef';
+    if (trial === 'openai without runner') settings.AOS_STAGE_PROVIDER = 'openai';
+    if (trial === 'google without runner') settings.AOS_STAGE_PROVIDER = 'google';
     if (trial === 'unknown stage') settings.STAGE = 'other';
     const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';
@@ -162,22 +165,36 @@ Then(
     try {
       const path = join(root, 'output');
       writeFileSync(path, '');
+      const grant =
+        /^(granted|unproven|paid|expired|wrong-idp|wrong-svc|missing-idp|missing-svc) (spec|plan|build)$/.exec(
+          trial,
+        );
       const cli = spawnSync(
         process.execPath,
-        ['--import', 'tsx', '--import', './features/fixtures/spec-attempt.mjs', 'scripts/spec-attempt.mjs'],
+        [
+          '--experimental-test-module-mocks',
+          '--disable-warning=ExperimentalWarning',
+          '--import',
+          'tsx',
+          '--import',
+          './features/fixtures/spec-attempt.mjs',
+          'scripts/spec-attempt.mjs',
+        ],
         {
           cwd: ROOT,
           encoding: 'utf8',
           env: {
             ...admittedEnvironment(),
             ...env,
+            ...(grant && { GRANT_CASE: grant[1], STAGE: grant[2], AOS_STAGE_PROVIDER: 'openai' }),
             TRIAL: trial,
             GITHUB_OUTPUT: trial === 'missing output' ? '' : path,
           },
         },
       );
       assert.equal(cli.status, result === 'success' ? 0 : 1, cli.stderr);
-      assert.equal(cli.stdout, '');
+      const checked = grant && ['granted', 'unproven'].includes(grant[1]!) ? 'checked policy\n' : '';
+      assert.equal(cli.stdout, checked + (grant && result === 'success' ? 'GET\nPOST\n' : ''));
       assert.equal(cli.stderr, result === 'success' ? '' : result + '\n');
       assert.equal(readFileSync(path, 'utf8'), output ? output + '\n' : '');
     } finally {

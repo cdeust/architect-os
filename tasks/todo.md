@@ -607,3 +607,81 @@ Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/
 ### Review
 
 The [journal](../docs/design/journal/420.md) records the decision, the order of the setup and what is not proven yet.
+
+## OpenAI subscription run on the trusted workstation
+
+- [x] Recover the three main revisions, the cloud draft and the failed Gate job.
+- [x] Keep the provider bound to the approved Intent, the preset and the actual sessions. Preserve Claude and refuse unavailable providers before inference.
+- [x] Feed the verified Codebase snapshot to the pinned Spec producer and retain its digest through planning and admission.
+- [x] Exercise the native host, specimen prerequisites and local draft command without using a paid fallback or changing approvals.
+- [x] Check the actual run prerequisites and record the furthest observed stage, the test results and any remaining owner actions.
+
+### Review
+
+The starting point is [draft #423](https://github.com/cdeust/architect-os/pull/423) on top of [#422](https://github.com/cdeust/architect-os/pull/422). The failed [Linux units job](https://github.com/cdeust/architect-os/actions/runs/51962626624/job/160714877794) reported HTTP 502 while fetching the lane artifacts.
+
+The [workstation guide](../docs/grounded-delivery.md) and [journal](../docs/design/journal/470.md) cover the fresh OpenAI Intent for [#307](https://github.com/cdeust/architect-os/issues/307). The installed Codebase and Spec pair passed integration with simulated model responses. Seven offline native SBX scenarios passed. The owner deferred sign-in. Live qualification, both operator decisions, Step and the final draft remain pending. No stage from [#412](https://github.com/cdeust/architect-os/pull/412) was resumed.
+
+## Linux Gate on the OpenAI workstation draft
+
+- [x] Trace both failed jobs to the published Gate report for `5ab0b2c0`.
+- [x] Compare the exact list of survivors and uncovered mutants with the tested routes and actual contracts.
+- [x] Enforce the missing behavior with observable scenarios. Preserve Gate rules, debt, provider isolation and operator decisions.
+- [x] Replay the affected mutations and run the focused regression without using the delivery checkout or private account.
+- [x] Record local results separately from the next hosted verdict.
+
+### Review
+
+The [Linux report](https://github.com/cdeust/architect-os/actions/runs/52058895451/job/161028588991) listed 756 surviving mutations and 539 without coverage across 25 files. The [aggregate job](https://github.com/cdeust/architect-os/actions/runs/52058895451/job/161029258835) propagated that failure. The [journal](../docs/design/journal/471.md) records the first parent, the failures reproduced and the scope of the local replay.
+
+All 1,381 focused scenarios passed with the Gate coverage recorder. They reached all 3,685 current mutations in the 25 files. The 370 architecture and repository scenarios also passed. The hosted verdict belongs to the new revision. The draft stays open and the private OpenAI sign-in is still deferred.
+
+The [next local run](../docs/design/journal/472.md) passed 18,769 scenarios, 61,709 steps and all seven offline SBX scenarios on `41359dba`. Its sixth instrumented group exposed a failure in the simulated Gemini CLI. The profile test now serves a static reply from a local executable and records the exit code and signal on failure. All 24 policy and draft scenarios passed with the same limits.
+
+The [next instrumented run](../docs/design/journal/473.md) captured `SIGKILL` during an expected success. The fixture now uses the normal CLI protocol test deadline. The forced timeout test still requires `SIGKILL` at 100 ms. All 1,873 scenarios in that group and the 24 focused scenarios passed locally.
+
+## Preserve authorization at the planning and native review boundaries
+
+- [x] Compare the proposed implementation with the last published revision and trace the checks on both sides of each changed contract.
+- [x] Test missing account positions and require every probe to return a positive result.
+- [x] Separate checks for installed accounts from initialization. Verify that missing identities create no host file and start no credential operation.
+- [x] Recheck affected mutations, the private subscription boundary and the production registration paths.
+
+### Review
+
+The [authorization review](../docs/design/journal/474.md) compares 252 simulated account batches with the published commit. It also checks that a missing host identity stops the catalogue, planning and review preflight before opening a grant. No operator credentials, live provider, paid fallback or delivery checkout were used.
+
+## Follow issue 307 through GitHub
+
+- [x] Verify the prior Intent, Spec, Plan and Build against their GitHub records and identify the last completed stage.
+- [x] Check the new Intent against the deployed parser and the proposed launcher before sending it.
+- [ ] Admit a protected OpenAI host with an eligible subscription, a verified preset and genuine native qualification on `main`.
+- [ ] Submit the fresh OpenAI Intent once and verify each approved GitHub merge through Spec and Plan.
+- [ ] Verify the independent Step review, the same-attempt Build and Gate, then the delivery App's draft PR at the passed commit.
+
+### Review
+
+The [GitHub record](../docs/design/journal/475.md) separates the earlier Claude attempt from the new OpenAI request. The hosted jobs still require Anthropic. No new stage has been dispatched.
+
+## Check the hosted provider before opening an Intent
+
+- [x] Verify the approved host boundary for issue 307. All execution belongs on GitHub-hosted runners and only included ChatGPT usage is allowed.
+- [x] Exercise the Intent job against an isolated Git remote and check the actual refs for each provider.
+- [x] Apply the same provider decision at initial publication and reservation. Keep the approved provider, the App boundary and the current Claude route intact.
+- [x] Verify the production entry points and record the remaining hosted prerequisites before dispatching any request.
+- [x] Check personal plan credit controls, remote token storage and the separation between Codespaces and Actions.
+
+### Review
+
+On `64403d92` the real preparation job created both test refs for each unavailable provider. The corrected job left both refs untouched and its output empty. All 84 publication and reservation scenarios passed, including a control where the remote was unreachable. The [deployment record](../docs/design/journal/476.md) explains the hosted access and spending requirements. No live Intent, credential transfer or model call occurred.
+
+## Verify the pinned MCP pair on GitHub
+
+- [x] Prove that the installed Codebase and Spec releases can exchange a real Define packet for a public sample. Stop before inference.
+- [x] Add a dedicated GitHub-hosted pull request job for that check. Keep existing Gate, delivery workflows, production pins and security settings intact.
+- [x] Test invalid acknowledgements, unadmitted execution and job permissions.
+- [ ] Confirm the GitHub job's conclusion for the proposed merge. Keep model access, owner decisions and delivery for [#307](https://github.com/cdeust/architect-os/issues/307) separate.
+
+### Review
+
+The [integration record](../docs/design/journal/477.md) covers the positive exchange, altered inputs and stops before inference. All 14 new scenarios passed on a fresh install. A direct launch now returns the admission refusal with both plain Node and the TypeScript loader. The proposed workflow passed actionlint with ShellCheck and an offline zizmor audit. The pull request check will report the hosted outcome for the merge revision.

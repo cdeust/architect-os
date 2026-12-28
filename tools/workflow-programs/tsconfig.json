@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "dist", "rootDir": ".", "erasableSyntaxOnly": true },
-  "include": ["src", "features"]
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src", "src/domain/native-review-signers.json", "features"]
 }

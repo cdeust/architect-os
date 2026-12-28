@@ -27,6 +27,7 @@ Feature: A fresh job can reconstruct a reviewed Plan from Git and its own launch
       | changed skills        |
       | open finding          |
       | private receipt       |
+      | workstation evidence  |
       | unreviewed proposal   |
       | invalid proposal      |
       | reversed criteria     |

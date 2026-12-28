@@ -5,10 +5,18 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
-// The reviewed source pin ships inside this plugin. Neither the worktree nor the
-// installed producer supplies it. Only a request resolves it, never a resume.
-const SPEC_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const SPEC_BUNDLE_SHA256 = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+// Ship the reviewed producer from tools/define/producer.json and keep the interactive pin.
+// Only an explicit request resolves a revision. The installed bundle never supplies its own pin.
+const SPEC_BUNDLES = new Map([
+  [
+    'be8a859ae801a71dd96292d3e4a00ebc775b3032',
+    'b9f6dfb77ae9ac197a1a5ffbc98579b6a227e00b372a50dacae046735f88319b',
+  ],
+  [
+    '2ef5006e3575d58d1e522b448583ac000561327d',
+    '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c',
+  ],
+]);
 
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
@@ -17,28 +25,30 @@ function fail(message, code = 2) {
 
 function parseFlags(argv) {
   const flags = new Map();
-  const booleans = new Set();
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (!token.startsWith('--')) {
       return { ok: false, error: `unexpected positional argument: ${token}` };
     }
     const name = token.slice(2);
-    if (name === 'fast') {
-      booleans.add(name);
+    const next = argv[i + 1];
+    if (flags.has(name)) {
+      if (name === 'bundle-sha256' || name === 'spec-revision')
+        return { ok: false, error: 'SPEC_PIN_CONFLICT' };
+      if (name !== 'prd-context' || flags.get(name) !== next)
+        return { ok: false, error: `duplicate option: --${name}` };
+    }
+    if (name === 'fast' || name === 'draft') {
+      flags.set(name, undefined);
       continue;
     }
-    const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) {
       return { ok: false, error: `missing value for --${name}` };
-    }
-    if ((name === 'bundle-sha256' || name === 'spec-revision') && flags.has(name)) {
-      return { ok: false, error: 'SPEC_PIN_CONFLICT' };
     }
     flags.set(name, next);
     i += 1;
   }
-  return { ok: true, flags, booleans };
+  return { ok: true, flags };
 }
 
 function requireAbsolutePath(value, label) {
@@ -86,8 +96,9 @@ function verifyLauncher(launcherArg) {
 function requestBundleSha256(flags) {
   if (!flags.has('spec-revision')) return requireBundleSha256(flags.get('bundle-sha256'));
   if (flags.has('bundle-sha256')) throw new Error('SPEC_PIN_CONFLICT');
-  if (flags.get('spec-revision') !== SPEC_REVISION) throw new Error('SPEC_REVISION_UNKNOWN');
-  return requireBundleSha256(SPEC_BUNDLE_SHA256);
+  const digest = SPEC_BUNDLES.get(flags.get('spec-revision'));
+  if (!digest) throw new Error('SPEC_REVISION_UNKNOWN');
+  return requireBundleSha256(digest);
 }
 
 function requireBundleSha256(explicitSha) {
@@ -133,7 +144,7 @@ function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
   };
 }
 
-function handleRequest(flags, booleans) {
+function handleRequest(flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const step = flags.get('step');
   if (!step || !STEP_NAME_RE.test(step)) {
@@ -155,6 +166,14 @@ function handleRequest(flags, booleans) {
   const requestSize = flags.get('request-size');
   const account = (flags.get('account') ?? 'operator').trim();
   if (!account) throw new Error('Account must be non-empty.');
+  const provider = flags.get('provider');
+  if (provider === 'openai') {
+    if (!intent) throw new Error('OPENAI_INTENT_REQUIRED');
+    if (account !== 'openai-subscription') throw new Error('OPENAI_SUBSCRIPTION_REQUIRED');
+    requireAbsolutePath(flags.get('model-preset'), 'OpenAI model preset path');
+  } else if (provider !== undefined && provider !== 'anthropic') {
+    throw new Error('FEATURE_PROVIDER_UNAVAILABLE');
+  }
   const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
   const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);
   const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap', 60);
@@ -167,6 +186,7 @@ function handleRequest(flags, booleans) {
   // --request-size) is left out of it by JSON.stringify.
   const descriptor = {
     intent,
+    provider,
     ...(flags.has('target') || flags.has('worktree')
       ? {
           target: requireAbsolutePath(flags.get('target'), 'Delivery target path'),
@@ -189,7 +209,7 @@ function handleRequest(flags, booleans) {
   };
   const result = runAos(launcher, launcher.launcherDir, 'plan', [
     'feature-request',
-    booleans.has('fast') ? 'fast' : 'normal',
+    flags.has('fast') ? 'fast' : 'normal',
     requestOut,
     policyOut,
     flags.get('model-preset') ?? '',
@@ -207,15 +227,24 @@ function handlePlanSpec(mode, flags) {
   if (!session) throw new Error('--session is required.');
   const specRoot = requireAbsolutePath(flags.get('spec-root'), 'Spec plugin root');
   const requestFile = requireAbsolutePath(flags.get('request'), 'Request file path');
-  const args = [mode, session, specRoot, requestFile];
+  const grounded = mode === 'grounded';
+  const args = grounded
+    ? [
+        session,
+        specRoot,
+        requestFile,
+        requireAbsolutePath(flags.get('codebase'), 'Codebase binary path'),
+        requireAbsolutePath(flags.get('policy'), 'Policy file path'),
+      ]
+    : [mode, session, specRoot, requestFile];
   const answerFile = flags.get('answer');
   if (answerFile !== undefined) {
     args.push(requireAbsolutePath(answerFile, 'Answer file path'));
   }
   // The host (not the model) confirms a private intent before its first Define. A non-terminal
   // caller still gets the named refusal; legacy text and resume require no confirmation.
-  const result = runAos(launcher, worktree, 'plan:spec', args, {
-    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  const result = runAos(launcher, worktree, grounded ? 'plan:grounded' : 'plan:spec', args, {
+    inherit: mode !== 'resume' && process.stdin.isTTY && process.stderr.isTTY,
   });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
@@ -473,6 +502,10 @@ function handleDeliver(flags) {
   }
   const args = [step];
   const until = flags.get('until');
+  if (flags.has('draft')) {
+    if (until !== undefined) throw new Error('--draft cannot be combined with --until.');
+    args.push('--draft');
+  }
   if (until !== undefined) {
     if (until !== 'ci') throw new Error('--until only accepts "ci".');
     args.push('--until', 'ci');
@@ -487,7 +520,7 @@ export function main(argv) {
   const [subcommand, ...rest] = argv;
   if (!subcommand) {
     return fail(
-      'usage: architect-os-deliver <request|plan-start|plan-resume|plan-summary|plan-approve|plan-materialize|admit|run-step|deliver> [options]',
+      'usage: architect-os-deliver <request|plan-start|plan-resume|plan-grounded|plan-summary|plan-approve|plan-materialize|admit|run-step|deliver> [options]',
     );
   }
   const parsed = parseFlags(rest);
@@ -500,26 +533,49 @@ export function main(argv) {
     return fail('SPEC_PIN_REQUEST_ONLY');
   }
 
+  // Never ignore an option that changes the provider, grounding or publication mode.
+  const options = (accepted) => {
+    const names = new Set(accepted.split(' '));
+    for (const name of parsed.flags.keys())
+      if (!names.has(name)) throw new Error(`unexpected option for ${subcommand}: --${name}`);
+    return parsed.flags;
+  };
   try {
     switch (subcommand) {
       case 'request':
-        return handleRequest(parsed.flags, parsed.booleans);
+        return handleRequest(
+          options(
+            'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota session-limit verdict-cap build-limit review-limit model-preset fast',
+          ),
+        );
       case 'plan-start':
-        return handlePlanSpec('start', parsed.flags);
+        return handlePlanSpec('start', options('launcher worktree session spec-root request answer'));
       case 'plan-resume':
-        return handlePlanSpec('resume', parsed.flags);
+        return handlePlanSpec('resume', options('launcher worktree session spec-root request answer'));
+      case 'plan-grounded':
+        return handlePlanSpec(
+          'grounded',
+          options('launcher worktree session spec-root request codebase policy'),
+        );
       case 'plan-summary':
-        return handlePlan('summary', parsed.flags);
+        return handlePlan('summary', options('launcher define plan policy decision decision-out'));
       case 'plan-approve':
-        return handlePlan('approve', parsed.flags);
+        return handlePlan('approve', options('launcher define plan policy decision decision-out'));
       case 'plan-materialize':
-        return handlePlan('materialize', parsed.flags);
+        return handlePlan(
+          'materialize',
+          options('launcher define plan policy decision decision-out step-folder'),
+        );
       case 'admit':
-        return handleAdmit(parsed.flags);
+        return handleAdmit(
+          options(
+            'launcher define plan policy decision decision-out step-folder worktree target specimens-out',
+          ),
+        );
       case 'run-step':
-        return handleRunStep(parsed.flags);
+        return handleRunStep(options('launcher worktree step-folder receipt staging-dir'));
       case 'deliver':
-        return handleDeliver(parsed.flags);
+        return handleDeliver(options('launcher worktree step until draft'));
       default:
         return fail(`unknown subcommand: ${subcommand}`, 2);
     }

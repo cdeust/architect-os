@@ -14,10 +14,10 @@ import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { loadPlanForm, readPlanFormText } from '../../src/intent-source.js';
 import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { renderReport, reportLines, type KeptVerdict, type ReportSource } from '../../src/review-report.js';
-import type { CitedLine } from '../../src/cited-trees.js';
+import type { CommittedLine } from '../../src/cited-trees.js';
 import {
-  baseLines,
   claimsRefusal,
+  committedLines,
   criteriaRefusal,
   findingLevels,
   findingsReplays,
@@ -68,7 +68,7 @@ export interface WrittenSource {
   claims: GivenClaim[];
   verdicts: Record<string, KeptVerdict>;
   demands: DeliveryDemands;
-  based?: CitedLine[];
+  committed?: CommittedLine[];
   record: Pick<RecordParts, 'sessions' | 'checks' | 'reviews' | 'outcome'> &
     Partial<Pick<RecordParts, 'tickets' | 'claims' | 'freshInputs'>> & { inputs?: (keyof typeof INPUTS)[] };
 }
@@ -131,13 +131,13 @@ function source(name: string, texts: Texts = NEUTRAL, edit: Edit = () => {}): Re
   ) as Record<string, unknown>;
   const raw = written(all[name], texts) as WrittenSource;
   edit(raw);
-  const { step, claims, verdicts, demands, based } = raw;
+  const { step, claims, verdicts, demands, committed } = raw;
   return {
     step: parseStepFile(step),
     claims,
     verdicts,
     demands,
-    based: based ?? [],
+    committed: committed ?? [],
     record: record(raw.record),
   };
 }
@@ -235,6 +235,9 @@ When('the host lays out its report', function () {
  */
 const BASE = new Map([['src/gone.ts', 'export const kept = true;\nexport const removed = true;\n']]);
 
+/** The commit the step started from, before an earlier pass removed this file. */
+const ORIGIN = new Map([['src/older.ts', 'export const older = true;\n']]);
+
 /** The worktree the verdicts of a source cite: the quote on line 1, and the scenario a correctness finding names. */
 const worktree = (quote: string) =>
   new Map([
@@ -247,23 +250,25 @@ Then('the host receives each verdict the page shows, against the worktree its li
   const { source: shown, quote } = scene(this);
   const read = (path: string) => worktree(quote).get(path);
   const base = (path: string) => BASE.get(path);
-  const context = { levels: findingLevels(), read, base, locate: (path: string) => path };
-  const based: CitedLine[] = [];
+  const origin = (path: string) => ORIGIN.get(path);
+  const context = { levels: findingLevels(), read, base, origin, locate: (path: string) => path };
+  const trees = { built: read, base, origin };
+  const committed: CommittedLine[] = [];
   for (const [name, kept] of Object.entries(shown.verdicts)) {
     if ('invalid' in kept) continue;
     const refused =
-      criteriaRefusal(kept, shown.step.acceptance ?? [], { built: read, base }) ??
+      criteriaRefusal(kept, shown.step.acceptance ?? [], trees) ??
       claimsRefusal(
         kept,
         shown.claims.map(({ id }) => id),
-        { built: read, base },
+        trees,
       );
     assert.equal(refused, undefined, name);
-    based.push(...baseLines(kept, { built: read, base }));
+    committed.push(...committedLines(kept, trees));
     assert.ok(!('refused' in findingsReplays(kept, context, 1)), name);
   }
   // The lines the page says the host found before the build are those the host finds there, and no other.
-  assert.deepEqual(shown.based, based);
+  assert.deepEqual(shown.committed, committed);
 });
 
 Then('the report is the reference render {string}', function (file: string) {
@@ -372,6 +377,11 @@ Then('the lines its bytes show as quoted are the lines a session wrote, its empt
 Then('the report holds the line {string}', function (line: string) {
   const report = scene(this).report!;
   assert.ok(report.split('\n').includes(line), report);
+});
+
+Then('the report does not hold the text {string}', function (text: string) {
+  const report = scene(this).report!;
+  assert.ok(!report.includes(text), report);
 });
 
 Then('the report holds no character a person cannot read as written, but the line feed', function () {

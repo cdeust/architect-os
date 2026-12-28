@@ -200,6 +200,7 @@ Then(
       criteriaRefusal(parseReviewVerdict(valid()), expected, {
         built: (path) => files.get(path),
         base: noTree,
+        origin: noTree,
       }) ?? 'none',
       reason,
     );
@@ -272,6 +273,7 @@ Then(
       claimsRefusal(parseReviewVerdict(valid()), expected, {
         built: (path) => files.get(path),
         base: noTree,
+        origin: noTree,
       }) ?? 'none',
       reason,
     );
@@ -321,7 +323,13 @@ Then(
     });
     const planned = findingsReplays(
       verdict,
-      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), base: noTree, locate },
+      {
+        levels: levels.split(',') as FindingLevel[],
+        read: (path) => files.get(path),
+        base: noTree,
+        origin: noTree,
+        locate,
+      },
       Number(cap),
     );
     const said =
@@ -349,6 +357,7 @@ Then('the scenario file {string} is refused as unsafe before the worktree is rea
       levels: ['correctness'],
       read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
       base: (path) => (touched.push(path), undefined),
+      origin: (path) => (touched.push(path), undefined),
       locate: (path) => (touched.push(path), path),
     },
     1,
@@ -385,6 +394,7 @@ Then(
       claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], {
         built: (path) => files.get(path),
         base: noTree,
+        origin: noTree,
       }) ?? 'none',
       reason,
     );
@@ -404,7 +414,10 @@ Then(
   'a verdict whose criterion {string} cites {string} is refused with: {string}',
   function (status: string, evidence: string, reason: string) {
     const { verdict, read } = citingCriterion(status, evidence);
-    assert.equal(criteriaRefusal(verdict, ['AC-001'], { built: read, base: noTree }) ?? 'none', reason);
+    assert.equal(
+      criteriaRefusal(verdict, ['AC-001'], { built: read, base: noTree, origin: noTree }) ?? 'none',
+      reason,
+    );
   },
 );
 
@@ -433,7 +446,7 @@ Then(
   function (id: string, file: string, line: number, reason: string) {
     this.state['ghost'] = ghostVerdict(id, file, line);
     assert.equal(
-      criteriaRefusal(stored(this, 'ghost'), [id], { built: noTree, base: noTree }) ?? 'none',
+      criteriaRefusal(stored(this, 'ghost'), [id], { built: noTree, base: noTree, origin: noTree }) ?? 'none',
       reason,
     );
   },
@@ -442,7 +455,7 @@ Then(
 Then('its findings alone are refused with: {string}', function (reason: string) {
   const planned = findingsReplays(
     stored(this, 'ghost'),
-    { levels: findingLevels(), read: noTree, base: noTree, locate: (path) => path },
+    { levels: findingLevels(), read: noTree, base: noTree, origin: noTree, locate: (path) => path },
     1,
   );
   assert.deepEqual(planned, { refused: reason });
@@ -460,7 +473,7 @@ Then(
       evidence: [{ file: 'src/a.ts', line: 12, quote: 'y = 2' }],
       reason: 'r',
     });
-    const trees = { built: (path: string) => files.get(path), base: noTree };
+    const trees = { built: (path: string) => files.get(path), base: noTree, origin: noTree };
     assert.equal(claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], trees) ?? 'none', reason);
   },
 );

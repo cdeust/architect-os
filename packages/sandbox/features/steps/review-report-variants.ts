@@ -28,6 +28,19 @@ Given(
   },
 );
 
+Given(
+  /^the report source "(\w+)", whose check "(\w+)" could not judge the change and (ended|was stopped at its time limit)$/,
+  function (name: string, check: string, ended: string) {
+    editedSource(this, name, (raw) => {
+      raw.record.outcome = 'not_established';
+      Object.assign(
+        raw.record.checks.find((played) => played.name === check)!,
+        { established: false, stopped: ended !== 'ended' },
+      );
+    });
+  },
+);
+
 Then('the production host of a Step reads no delivery demands before its admission', function () {
   assert.throws(() => unadmittedHost(this).deliveryDemands(), { message: 'STEP_ADMISSION_REQUIRED' });
 });

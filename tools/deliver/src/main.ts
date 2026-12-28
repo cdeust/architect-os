@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
@@ -33,7 +34,7 @@ import { StreamProgress } from './infrastructure/stream-progress.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
 
 function usage(): string {
-  return 'usage: deliver <name> [--until ci]';
+  return 'usage: deliver <name> [--until ci | --draft]';
 }
 
 /** What the command needs from its process; every one of them is injected. */
@@ -66,9 +67,10 @@ export interface DeliverDependencies {
 export interface Arguments {
   name: string;
   until: 'end' | 'ci';
+  draft?: true;
 }
 
-/** One name, and `--until ci` once, in any place; anything else is undefined. */
+/** One name, optional `--until ci` or `--draft` once. A draft is an entire delivery. */
 export function parseArguments(argv: readonly string[]): Arguments | undefined {
   const rest = [...argv];
   const at = rest.indexOf('--until');
@@ -78,9 +80,14 @@ export function parseArguments(argv: readonly string[]): Arguments | undefined {
     rest.splice(at, 2);
     until = 'ci';
   }
+  const draftAt = rest.indexOf('--draft');
+  if (draftAt !== -1) {
+    if (until === 'ci') return undefined;
+    rest.splice(draftAt, 1);
+  }
   const [name, ...others] = rest;
   if (name === undefined || others.length > 0 || name.startsWith('-')) return undefined;
-  return { name, until };
+  return { name, until, ...(draftAt === -1 ? {} : { draft: true }) };
 }
 
 /**
@@ -200,6 +207,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
       address: httpsAddress(target.repository),
     });
     const result = await deliver({ ...build.delivery, targetSha256: sha256 }, target, loaded.config, {
+      decide: provedIn('planning_route'),
       repository,
       forge: {
         canonicalName: app.canonicalName.bind(app),
@@ -300,6 +308,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     const credential = token === undefined ? undefined : { token, address: httpsAddress(target.repository) };
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
+      decide: provedIn('planning_route'),
       repository: new GitRepository(worktree, target.remote, deps.git, host, credential),
       forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
       gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),

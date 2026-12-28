@@ -7,12 +7,16 @@ import type { GhForge } from './gh-forge.js';
 
 /** The trusted launcher's restoreHostedBuild output. The signed receipt and live refs are checked separately. */
 export interface RestoredBuild {
-  admission: { step: string; worktree: string; approved_sha256: string };
+  /** The Step its branches are named after, and the commit its first pass started from. */
+  build: { step: string; start: string };
+  /** The accepted pass: the Step itself, or the one that followed its refused passes. */
+  admission: { step: string; worktree: string; approved_sha256: string; provider?: 'openai' };
   result: { step: string; parent: string; commit: string };
 }
 
 export function buildAttempt(env: Readonly<Record<string, string | undefined>>, restored: RestoredBuild) {
-  const { step, parent, commit } = restored.result;
+  const { result, build } = restored;
+  const { commit } = result;
   const id = z
     .string()
     .regex(/^[1-9][0-9]*$/)
@@ -27,9 +31,9 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
       GITHUB_REF: z.literal('refs/heads/main'),
       GITHUB_EVENT_NAME: z.literal('workflow_run'),
       GITHUB_WORKFLOW_REF: z.literal('cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'),
-      STEP: z.literal(step),
+      STEP: z.literal(build.step),
       BUILD_SHA: z.literal(commit),
-      EXECUTION_SHA: z.literal(parent),
+      EXECUTION_SHA: z.literal(build.start),
       BUILD_RESULT: z.literal('success'),
       GATE_RESULT: z.literal('success'),
       GITHUB_SHA: revision,
@@ -39,7 +43,8 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     })
     .parse(env);
   if (
-    restored.admission.step !== step ||
+    restored.admission.step !== result.step ||
+    (env['AOS_STAGE_PROVIDER'] ?? 'anthropic') !== (restored.admission.provider ?? 'anthropic') ||
     env['STAGE_ATTEMPT'] !== env['GITHUB_RUN_ATTEMPT'] ||
     env['BASE_SHA'] !== context.GITHUB_SHA ||
     context.GH_TOKEN === context.GITHUB_TOKEN
@@ -48,14 +53,15 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
   return {
     run: context.GITHUB_RUN_ID,
     attempt: context.GITHUB_RUN_ATTEMPT,
+    ...(restored.admission.provider && { provider: restored.admission.provider }),
     // The trigger may include a subsequent report. It is the exact event head, checked against
     // the live branch by verifyBuildDispatch, and need not be the approved Plan commit.
     delivery: {
-      name: step,
+      name: result.step,
       until: 'end' as const,
-      hosted: { run: context.GITHUB_RUN_ID, attempt: context.GITHUB_RUN_ATTEMPT },
+      hosted: { run: context.GITHUB_RUN_ID, attempt: context.GITHUB_RUN_ATTEMPT, ...build },
     },
-    branch: 'step/' + step,
+    branch: 'step/' + build.step,
     head: context.STEP_HEAD_SHA,
     hash: commit,
     destination: context.GITHUB_SHA,
@@ -95,8 +101,8 @@ export class HostedRepository extends GitRepository {
 
   override fetch(): void {
     super.fetch();
-    const { hash, destination, run, attempt, branch, head } = this.build;
-    this.actions.verifyBuildJobs(run, attempt, destination);
+    const { hash, destination, run, attempt, branch, head, provider } = this.build;
+    this.actions.verifyBuildJobs(run, attempt, destination, provider);
     if (
       !isDeepStrictEqual(
         [this.head(), this.remoteHead('main'), this.remoteHead(branch)],

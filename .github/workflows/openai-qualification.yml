@@ -1,0 +1,78 @@
+name: OpenAI qualification
+
+# Nothing in a push or pull request can ask for inference. The owner chooses specimens explicitly.
+# The federation rule pins the repository, workflow_ref, main, environment and workflow_dispatch.
+# source: https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check identity only or qualify the Build and Review specimens
+        type: choice
+        options: [identity, specimens]
+        default: identity
+        required: true
+
+permissions: {}
+
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && github.workflow_ref == 'cdeust/architect-os/.github/workflows/openai-qualification.yml@refs/heads/main'
+      && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+      && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+      && (inputs.mode == 'identity' || inputs.mode == 'specimens')
+    concurrency:
+      group: openai-qualification
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    environment: openai-bot
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.mode == 'specimens' && '0' || '1' }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b
+      - name: Provision sandbox and database tools
+        if: inputs.mode == 'specimens'
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh gate
+          ./aos -- sh tools/runtime/check-openai-sandbox.sh
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      # Each replay gets a fresh run directory. The host checks the slots against specimens/specimens.json.
+      - name: Check identity and run the chosen qualification
+        env:
+          AOS_OPENAI_MODE: ${{ inputs.mode }}
+          AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
+          AOS_OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.AOS_OPENAI_IDENTITY_PROVIDER_ID }}
+          AOS_OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+            node --import tsx scripts/qualify-openai.mjs
+            if [ "$AOS_OPENAI_MODE" = specimens ]; then
+              for slot in build-anchor:1 build-anchor:2 build-anchor:3 review-anchor:1 review-anchor:2 review-anchor:3; do
+                ./aos -- node --import tsx scripts/qualify-openai.mjs "$slot"
+              done
+            fi
+          ADMITTED
+      - name: Keep only the specimen evidence
+        if: always() && inputs.mode == 'specimens'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openai-specimens-${{ github.run_id }}
+          path: ${{ runner.temp }}/openai-specimens/
+          if-no-files-found: error

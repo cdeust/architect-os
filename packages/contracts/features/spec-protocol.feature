@@ -178,6 +178,7 @@ Feature: Spec planning host wire protocol
       | billing      | outcome  |
       | subscription | accepted |
       | api-key      | accepted |
+      | api-grant    | rejected |
       | federated    | rejected |
       | metered      | rejected |
       | API-KEY      | rejected |
@@ -185,6 +186,9 @@ Feature: Spec planning host wire protocol
 
   Scenario: A planning account names its billing, with no default
     Then a Spec request whose drafter names no billing is rejected
+
+  Scenario: Only the declared OpenAI account may use API grant billing
+    Then a Spec request binds the API grant to its provider and host account
 
   Scenario Outline: Decode the same exclusive native outcome in a journal and a submitted response
     Then the Spec wire result and persisted receipts both reject the "<case>" native outcome

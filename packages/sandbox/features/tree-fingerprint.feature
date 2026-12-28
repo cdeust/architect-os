@@ -507,3 +507,29 @@ Feature: the fingerprint of the tree of a worktree
       Given a directory that is not a repository
       Then the guard of the checkout refuses to say whether it is clean with "GATE_CHECKOUT_UNREADABLE"
       And the guard of the checkout names no marker
+
+  Rule: what a pass changed is read from the tree that committing it would give (journal, §451)
+
+    Scenario: each file that differs from the starting commit is read once, with what happened to it
+      Given a throwaway repository with one commit
+      And its starting commit also holds "gone.txt", "linked.txt" and "tool.sh"
+      And the file "gone.txt" of the repository is deleted
+      And the file "linked.txt" of the repository becomes a link to "a.txt"
+      And the file "tool.sh" of the repository becomes executable
+      And the file "a.txt" of the repository holds "changed\n"
+      And the file "ignored.log" of the repository holds "noise\n"
+      And the repository holds a new file whose name has a line break, a quote and an accent
+      When the host reads what changed since the starting commit, noting the object store before and after
+      Then the changed files are, in the order of Git:
+        | A | "a\\n- \\"é\\".txt" |
+        | M | "a.txt"              |
+        | D | "gone.txt"           |
+        | T | "linked.txt"         |
+        | M | "tool.sh"            |
+      And the tree it names is the tree that committing everything would give
+      And the object store of the repository is the one it had
+
+    Scenario: a tree left as the starting commit has no changed file
+      Given a throwaway repository with one commit
+      When the host reads what changed since the starting commit, noting the object store before and after
+      Then no file changed, and the tree it names is that of the starting commit

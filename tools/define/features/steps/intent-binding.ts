@@ -71,3 +71,38 @@ Then(
     assert.equal(starts(), resume || change.includes('acknowledgment') ? 1 : 0);
   },
 );
+
+import { readAcceptedIntent, hostedRequest } from '../../src/infrastructure/hosted-request.js';
+import { loadIntentForm } from '@architect-os/sandbox';
+import { canonicalIntent, parseIntent, type SpecRoute } from '@architect-os/contracts';
+
+Then('the host binds the accepted provider for case {string}', async function (kind: string) {
+  const provider = kind === 'legacy' ? undefined : 'openai';
+  const source =
+    '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n' +
+    (provider ? 'Provider: openai\n' : '') +
+    '\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.\n';
+  const form = loadIntentForm();
+  const canonical = canonicalIntent(form, parseIntent(form, source)).trim();
+  const decision = {
+    step: 'test',
+    execution_sha: 'a'.repeat(40),
+    accepted: { source_sha256: digest(source), feature_sha256: digest(canonical) },
+    provider: (kind === 'substituted dispatch'
+      ? 'anthropic'
+      : (provider ?? 'anthropic')) as SpecRoute['provider'],
+  };
+  const reader = { file: async () => Buffer.from(source) };
+  if (kind === 'substituted dispatch') {
+    await assert.rejects(readAcceptedIntent(decision, reader), { message: 'SPEC_INTENT_PROVIDER_MISMATCH' });
+    return;
+  }
+  const read = await readAcceptedIntent(decision, reader);
+  assert.equal(read.provider, provider ?? 'anthropic');
+  if (kind === 'wrong preset') {
+    const { config } = fixture();
+    await assert.rejects(hostedRequest(decision, reader, config, '/private'), {
+      message: 'SPEC_INTENT_PROVIDER_MISMATCH',
+    });
+  }
+});

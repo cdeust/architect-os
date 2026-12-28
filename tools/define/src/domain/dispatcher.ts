@@ -6,6 +6,8 @@ import type { SpecAccount, SpecBilling, SpecInvocation, SpecRoute } from '@archi
  */
 export interface ClaudeModelDispatcher {
   readonly billing: SpecBilling;
+  /** A composed host may preflight every declared role before the producer spends the first turn. */
+  preflight?(accounts: readonly SpecAccount[]): Promise<boolean>;
   authorize(account: SpecAccount): Promise<boolean>;
   invoke(
     invocation: SpecInvocation,

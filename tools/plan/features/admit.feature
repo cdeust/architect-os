@@ -224,6 +224,8 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the specimen form with an empty specimen |
       | the specimen form with two specimens     |
       | two arguments of another form            |
+      | four arguments of another form           |
+      | the native specimen without a backend    |
       | the auto form with five inputs            |
       | the auto form with an empty target        |
       | the auto form with an output              |
@@ -294,3 +296,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then the admit entry printed its usage and set the exit code 2
     When the admit entry runs without arguments
     Then the admit entry printed its usage and set the exit code 2
+
+  Scenario: The explicit native build specimen receipt names the exact model and backend
+    When the host asks admit for a native specimen with model "gpt-6.2-astra" and backend "docker"
+    Then admit issues the native specimen receipt with the declared model and backend
+
+  Scenario: The native form cannot name an unknown backend
+    When the host asks admit for a native specimen with model "gpt-6.2-astra" and backend "privileged"
+    Then admit refuses an invalid native specimen route before issuance

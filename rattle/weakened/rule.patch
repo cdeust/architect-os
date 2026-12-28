@@ -1,15 +1,26 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
+Refused: change_check/src/main.rt
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: launch_account/src/main.rt
 Refused: mutant_finding/src/main.rt
+Refused: pass_end/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: review_request/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
 
+Refused: planning_route/src/main.rt
+
+--- a/change_check/src/main.rt
++++ b/change_check/src/main.rt
+@@ -65,3 +65,3 @@
+     if it.added {
+-        return if it.fails || it.hangs { Verdict::Refuses } else { Verdict::Unseen };
++        return Verdict::Refuses;
+     }
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
 @@ -61,3 +61,3 @@
@@ -39,6 +50,13 @@ Refused: scan_rhythm/src/main.rt
 -        return Finding::Unproven;
 -    }
      if it.passes {
+--- a/pass_end/src/main.rt
++++ b/pass_end/src/main.rt
+@@ -63,3 +63,3 @@
+     }
+-    if it.of_launcher && !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
++    if !it.exit_1 { Verdict::NotEstablished } else { Verdict::Refused }
+ }
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -105,3 +105,3 @@
@@ -73,4 +91,11 @@ Refused: scan_rhythm/src/main.rt
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
+ }
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -27,3 +27,3 @@
+ {
+-    if !it.configured { Chosen::Unsupported } else if !it.billing_matches { Chosen::BillingMismatch } else if !it.route_matches { Chosen::RouteRefused } else { Chosen::Selected }
++    if !it.configured { Chosen::Unsupported } else if !it.billing_matches { Chosen::BillingMismatch } else { Chosen::Selected }
  }

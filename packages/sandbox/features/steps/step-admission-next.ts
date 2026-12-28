@@ -21,6 +21,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { ClaudeBuilder } from '../../src/builder.js';
+import { responsesClient } from '../../src/native-specimen-evidence.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
   parseSealedStepAdmission,
@@ -36,7 +37,8 @@ import { artifactFile } from '../../src/step-store.js';
 import { launcherFiles, runStep, stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
-import { heldSpecimens, provenProof } from './specimen-fixture.js';
+import { issueFirstPass, type FirstPass } from './first-pass.js';
+import { heldSpecimens } from './specimen-fixture.js';
 import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
@@ -142,6 +144,7 @@ function writePublishedAndRetained(
   inputs: Record<string, string>,
   admissionSha: string,
   verdictReason = 'Missing edge case check.',
+  directSessions?: readonly Record<string, unknown>[],
 ) {
   const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
@@ -174,6 +177,7 @@ function writePublishedAndRetained(
   });
   const record = {
     ...makeRefusedRecord(stepName, inputs, tree, admissionSha),
+    ...(directSessions && { sessions: directSessions }),
     kept: {
       run: runId,
       files: Object.fromEntries(
@@ -223,32 +227,16 @@ function runStepNextFixture(
   assert.equal(code, 0, `step:next failed: ${err} (${out})`);
 }
 
-/** What the issuer and Step share of a first pass: its intake folder, its sealed receipt and the host that issued it. */
-interface FirstPass {
-  root: string;
-  runtimeRoot: string;
-  worktree: string;
-  authority: string;
-  host: issuer.AdmissionHost;
-  env: NodeJS.ProcessEnv;
-  folder: string;
-  files: Record<string, string>;
-  receipt: issuer.IssuedAdmission;
-}
-
-/**
- * The first pass `name`, admitted by the production issuer on the scenario's worktree. Its files are named in the
- * order `runStep` records their digests (`inputs` of src/step-tool.ts): the brief, the step file, then each scout.
- */
+/** The first pass `name` of the scenario's worktree, its approval sealed in the form of `version`. */
 function admitFirstPass(
   world: SandboxWorld,
   version: 1 | 2,
   name: string,
   step: Record<string, unknown>,
+  responses?: ReadonlyMap<string, string>,
 ): FirstPass {
   const { worktree } = repoOf(world);
-  // The destination the target names, as a clone holds it: the Step reads the review policy of the repository in that
-  // commit (src/git-destination-tree.ts), and refuses a repository that does not hold the reference.
+  // The destination the target names, as a clone holds it.
   fixtureGit(
     worktree,
     'update-ref',
@@ -257,116 +245,8 @@ function admitFirstPass(
   );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-
-  const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
-  assert.ok(runtimeRoot, 'test must run under ./aos');
-  const env: NodeJS.ProcessEnv = process.env;
-
-  const folder = join(root, 'intake', name);
-  mkdirSync(folder, { recursive: true });
-  const files: Record<string, string> = {
-    'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
-    'step.json': `${JSON.stringify(step, null, 2)}\n`,
-    'scout.history.md': 'Where is the CI-only stop enforced?\n',
-    // The specification, a file of the bundle the manifest binds (journal, §282).
-    'spec.md': '# Specification: delivery\n',
-  };
-  for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
-  // The document the operator approved, beside the bundle as `plan materialize` writes it, out of the manifest whose
-  // digest it shows (journal, §282).
-  const document = '# Operator Plan\n';
-  writeFileSync(join(folder, 'plan.md'), document);
-
-  const define = hash('reviewed Define');
-  const manifest = {
-    version: 1 as const,
-    run_id: 'run_delivery_demo',
-    step: name,
-    source_sha256: {
-      define,
-      proposal: hash('reviewed proposal'),
-      reviewed_plan: hash('reviewed Plan receipt'),
-      policy: hash('policy'),
-    },
-    files_sha256: Object.fromEntries(Object.entries(files).map(([file, text]) => [file, hash(text)])),
-  };
-  const review = (drafter: string, reviewer: string) => ({
-    drafter: { provider: 'openai' as const, model: drafter },
-    reviewer: { provider: 'google' as const, model: reviewer },
-    status: 'clear' as const,
-  });
-  const approval_sha256 = hash(JSON.stringify(manifest));
-  const approval = {
-    version: 2 as const,
-    decision: 'approve' as const,
-    approval_sha256,
-    document_sha256: hash(document),
-  };
-  const plan: issuer.ApprovedPlan = {
-    manifest,
-    approval,
-    define: { sha256: define, review: review('define-author', 'define-reviewer') },
-    plan: {
-      sha256: manifest.source_sha256.proposal,
-      define_sha256: define,
-      raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
-      review: review('plan-author', 'plan-reviewer'),
-    },
-  };
-  const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
-  const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
-  const target = join(root, 'target.json');
-  writeFileSync(
-    target,
-    JSON.stringify({
-      description: 'Fixture delivery target.',
-      repository: 'cdeust/architect-os',
-      remote: 'origin',
-      destination: 'main',
-      workPrefix: 'deliver/',
-      pullRequestTitle: 'Deliver the step ${name}',
-      trialPrefix: 'sentinel/gate-1a-',
-      requires: { step: { outcome: 'passed', checks: ['unit'] }, gate: 'none', ci: 'none' },
-      appendOnly: [],
-    }),
-  );
-
-  const held = heldSpecimens();
-  const host: issuer.AdmissionHost = {
-    readLauncher,
-    launcherRoot: PKG,
-    specimens: () => held.sources,
-    specimensCommitted: () => true,
-    fingerprint: (wt) => fingerprintTree(wt),
-    authority: () => authority,
-    uid: () => process.getuid?.(),
-  };
-
-  // The approval the operator typed, recorded where `plan approve` records it (journal, §172).
-  issuer.writePlanApproval(approval, host);
-  const issued = issuer.issueStepAdmission(
-    {
-      plan,
-      specimens: provenProof(parseStepFile(step), held.specimens()),
-      folder,
-      worktree,
-      target,
-    },
-    host,
-  );
-  const receipt = version === 1 ? sealedBeforeApprovalAuthority(issued) : issued;
-  // What the folder holds, as Step reads it: the bundle and the approved document beside it.
-  return {
-    root,
-    runtimeRoot,
-    worktree,
-    authority,
-    host,
-    env,
-    folder,
-    files: { ...files, 'plan.md': document },
-    receipt,
-  };
+  const first = issueFirstPass(root, worktree, name, step, undefined, responses);
+  return version === 1 ? { ...first, receipt: sealedBeforeApprovalAuthority(first.receipt) } : first;
 }
 
 /**
@@ -452,6 +332,76 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
     runStepNextFixture(first.env, published, retained, nextFolder);
     refusedFirstPass(this, first, published, retained, nextFolder);
   };
+
+When('a refused direct Step carries its admitted proofs to the folder {string}', function (next: string) {
+  const proofs = stored<Map<string, string>>(this, 'responses-proofs');
+  const build = { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 600 };
+  const review = { ...build, model: 'gpt-6.2-sol', name: 'quality' };
+  const first = admitFirstPass(
+    this,
+    2,
+    'delivery',
+    {
+      build,
+      checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
+      reviews: [review],
+      acceptance: ['AC-001'],
+    },
+    proofs,
+  );
+  const client = responsesClient(first.host.readLauncher);
+  const usage = { inputTokens: 2, outputTokens: 3 };
+  const sessions = [build, review].map(({ model, effort, provider }, index) => ({
+    role: index ? 'review' : 'build',
+    ...(index && { name: review.name }),
+    model,
+    effort,
+    provider,
+    client,
+    usage,
+    backend: 'responses',
+    billing: 'api-grant',
+    sessionId: 'resp_refused_' + index,
+    responses: [{ model, request: 1, terminal: 'completed', ...usage }],
+    completed: true,
+    stopped: false,
+    exitCode: 0,
+    durationSeconds: 1,
+    costUsd: null,
+    costByModel: {},
+  }));
+  const run = 'test-admit-next-' + randomUUID();
+  const state = join(first.runtimeRoot, 'state', 'steps', run);
+  this.cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+  const { published, retained } = writePublishedAndRetained(
+    first.worktree,
+    first.runtimeRoot,
+    run,
+    'delivery',
+    first.files,
+    first.receipt.approved_sha256,
+    undefined,
+    sessions,
+  );
+  const nextFolder = join(first.root, 'intake', next);
+  runStepNextFixture(first.env, published, retained, nextFolder);
+  refusedFirstPass(this, first, published, retained, nextFolder);
+});
+
+Then('both direct receipts pin the measured host client across both roles', function () {
+  const item = nextIssuance(this);
+  const client = responsesClient(item.host.readLauncher);
+  for (const receipt of [item.pass1Receipt, item.issued!]) {
+    const sealed = parseSealedStepAdmission(readStepAdmission(receipt.path, item.worktree, item.authority));
+    assert.deepEqual(
+      sealed!.payload.specimens.map((p) => [p.role, p.native_backend, p.native_client_sha256]),
+      [
+        ['build', 'responses', client.sha256],
+        ['review:quality', 'responses', client.sha256],
+      ],
+    );
+  }
+});
 
 /** The home of the account as the account database gives it, real path: what the host writes as `<home>`. */
 const homeOfAccount = (): string => realpathSync(os.userInfo().homedir);

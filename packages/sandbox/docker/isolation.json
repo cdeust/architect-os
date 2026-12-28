@@ -1,0 +1,12 @@
+{
+  "image": "docker.io/library/node@sha256:253729d3f2b77dbab6a5694aa20da4b484bc759bfb7004aa2e0b683c390e825e",
+  "architecture": "amd64",
+  "archive": "codex-0.170.0-linux-x64.tgz",
+  "archiveSha512": "6cCZJaZL17tiTAvhd1Pirt8vsV1dP8CfG94+IHygUO4m24oYLQrIInJJLyKzcMv/uUonbu1dF2JmcXhA/s5bsg==",
+  "clientVersion": "codex-cli 0.170.0",
+  "clientSha256": "880819aab735adcf16f36cd628940b9f1e652a36c01d10a5d32f83cc84902971",
+  "memoryBytes": 4294967296,
+  "nanoCpus": 2000000000,
+  "pidsLimit": 256,
+  "tmpBytes": 536870912
+}

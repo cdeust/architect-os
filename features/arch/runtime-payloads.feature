@@ -29,6 +29,13 @@ Feature: Repository commands require admission before their payload begins
     Examples:
       | entry                                |
       | gateway/dist/src/serve.js            |
+      | scripts/check-mcp-pair.mjs           |
+      | scripts/check-openai-host.mjs        |
+      | scripts/qualify-openai.mjs           |
+      | scripts/prepare-intent.mjs           |
+      | scripts/spec-attempt.mjs             |
+      | scripts/hosted-spec.mjs              |
+      | scripts/run-hosted-build.mjs         |
       | baseline/find-defects.ts             |
       | packages/sandbox/src/code.ts         |
       | packages/sandbox/src/review.ts       |
@@ -75,6 +82,7 @@ Feature: Repository commands require admission before their payload begins
         | check     |
         | gate      |
         | plan:spec |
+        | plan:grounded |
 
     Scenario: Exactly those scripts run the socket room check right after the admission guard
       Then exactly those public scripts run the socket room check right after the admission guard

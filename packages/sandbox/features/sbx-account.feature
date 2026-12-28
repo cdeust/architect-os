@@ -70,6 +70,7 @@ Feature: Host-only subscription account for a Step
       | sign-in required | 1 |
       | refused builder | 1 |
       | writable launcher | 0 |
+      | native backend mismatch | 0 |
       | reordered registry | 1 |
       | missing proxy | 0 |
       | conflicting deny | 0 |

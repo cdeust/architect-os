@@ -270,30 +270,31 @@ Then(
   },
 );
 
-When('the copy keeps the document {string} alone', function (document: string) {
-  const copy = stored<Legibility>(this, 'legibility');
-  const text = copy.documents.get(document);
-  assert.ok(text !== undefined, `the copy holds no document ${document}`);
-  copy.documents = new Map([[document, text]]);
+Given('a document that says {string}', function (line: string) {
+  this.state['said'] = line;
 });
 
-/** The number of a line added at the end of a copy is not written in a scenario: it moves with the document. */
-Then('the documents are refused, because {string}', function (this: ArchitectWorld, reason: string) {
-  const documents = heldDocuments(this);
-  const said = reason.replace(/^([^:]+):last /, (_, path: string) => {
-    return `${path}:${documents.get(path)!.trimEnd().split('\n').length} `;
-  });
-  assert.deepEqual(rulesetWordDefects(documents, loadSources(ROOT)), [said]);
-});
+/** What is wrong with the document while the brick has that status, whatever the status of the committed one. */
+function saidWhile(world: ArchitectWorld, brick: string, status: string): string[] {
+  const sources = loadSources(ROOT);
+  const file = `${brick}.json`;
+  assert.ok(sources.bricks.has(file), `the catalogue holds no brick ${brick}`);
+  const roadmap = ['The ruleset in force asks for `aos-verdict`'];
+  const bricks = new Map([...sources.bricks, [file, { status, roadmap }]]);
+  return rulesetWordDefects(new Map([['a.md', stored<string>(world, 'said')]]), { ...sources, bricks });
+}
 
 Then(
-  'the documents are refused once the brick {string} is ready, because {string}',
-  function (this: ArchitectWorld, brick: string, reason: string) {
-    const sources = loadSources(ROOT);
-    const file = `${brick}.json`;
-    const applied = { ...Object(sources.bricks.get(file)), status: 'ready' };
-    const bricks = new Map([...sources.bricks, [file, applied]]);
-    assert.deepEqual(rulesetWordDefects(heldDocuments(this), { ...sources, bricks }), [reason]);
+  /^it is accepted while the brick "([a-z-]+)" is (next|ready)$/,
+  function (brick: string, status: string) {
+    assert.deepEqual(saidWhile(this, brick, status), []);
+  },
+);
+
+Then(
+  /^it is refused while the brick "([a-z-]+)" is (next|ready), because "(.+)"$/,
+  function (brick: string, status: string, reason: string) {
+    assert.deepEqual(saidWhile(this, brick, status), [reason]);
   },
 );
 

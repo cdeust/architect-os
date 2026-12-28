@@ -3,8 +3,16 @@ import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { SbxBuilder, type SbxSettings } from './sbx-builder.js';
+import {
+  SbxBuilder,
+  SbxReviewer,
+  type SbxReviewOutcome,
+  type SbxReviewRequest,
+  type SbxSettings,
+} from './sbx-builder.js';
 import { sbxPolicySchema } from './sbx-vm.js';
+import { dockerPolicySchema } from './docker-contract.js';
+import type { DockerAssets } from './docker-runtime.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
@@ -42,19 +50,37 @@ function publishOnce(path: string, value: string) {
     unlinkSync(temp);
   }
 }
-export function accountHost(dir: string, notice?: (url: string) => void): HostAccount {
-  const hostIdPath = join(dir, 'host-id');
-  if (optionalSetting(hostIdPath) === undefined) publishOnce(hostIdPath, 'urn:uuid:' + randomUUID());
+function readHostSettings(dir: string) {
+  const identity = optionalSetting(join(dir, 'host-id'));
+  if (identity === undefined) throw Error('SBX_SIGN_IN_REQUIRED');
   const hostId = z
     .string()
     .regex(/^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
-    .parse(readSetting(hostIdPath).trim());
-  const reg = join(dir, 'registration.json'),
-    prior = optionalSetting(reg);
+    .parse(identity.trim());
+  const prior = optionalSetting(join(dir, 'registration.json'));
   const previous = prior === undefined ? undefined : registrationSchema.parse(settingJson(prior));
+  return { hostId, previous };
+}
+
+/** A probe cannot initialize a host, offer consent or publish a registration. */
+export function installedAccountHost(dir: string) {
+  const { hostId, previous } = readHostSettings(dir);
+  if (!previous) throw Error('SBX_SIGN_IN_REQUIRED');
   return {
     hostId,
     previous,
+    registered: () => {
+      throw Error('SBX_ACCOUNT_CHANGED');
+    },
+  } satisfies HostAccount;
+}
+
+export function accountHost(dir: string, notice?: (url: string) => void): HostAccount {
+  const hostIdPath = join(dir, 'host-id');
+  if (optionalSetting(hostIdPath) === undefined) publishOnce(hostIdPath, 'urn:uuid:' + randomUUID());
+  const reg = join(dir, 'registration.json');
+  return {
+    ...readHostSettings(dir),
     consentPage: notice,
     registered: (r) => {
       publishOnce(reg, JSON.stringify(r));
@@ -67,7 +93,9 @@ export function accountHost(dir: string, notice?: (url: string) => void): HostAc
 /** Only the explicit installation entry can offer a consent link. */
 export async function signInCommand(
   proc: Pick<NodeJS.Process, 'argv' | 'env' | 'stdout' | 'stderr'>,
-  open: typeof storedAccount = storedAccount,
+  open: (
+    ...args: Parameters<typeof storedAccount>
+  ) => Pick<ReturnType<typeof storedAccount>, 'signIn' | 'close'> = storedAccount,
 ) {
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
@@ -101,34 +129,70 @@ const budgetSchema = z.strictObject({
   requests: z.int().positive(),
   tokens: z.int().positive(),
 });
-export async function buildSbxStep(
-  request: BuildRequest,
+type Account = (
+  host: HostAccount,
+  model: import('./step-file.js').CodexModel,
+  dir: string,
+) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'>;
+
+/** Trusted host choice; absence preserves the SBX route, malformed values never fall back. */
+function backendChoice(dir: string): 'sbx' | 'docker' {
+  const raw = optionalSetting(join(dir, 'backend.json'));
+  return raw === undefined
+    ? 'sbx'
+    : z.strictObject({ backend: z.enum(['sbx', 'docker']) }).parse(settingJson(raw)).backend;
+}
+export function selectedNativeBackend(runtime: string): 'sbx' | 'docker' {
+  return backendChoice(privateStateDirectory(runtime, ['sbx']));
+}
+function nativeBackend(dir: string, snapshot: string, runtime: string): DockerAssets | undefined {
+  if (backendChoice(dir) === 'sbx') return undefined;
+  const policy = dockerPolicySchema.parse(settingJson(readSetting(join(snapshot, 'docker/isolation.json'))));
+  return {
+    policy,
+    archive: join(runtime, 'cache', 'sbx', policy.archive),
+    bootstrap: join(snapshot, 'docker/app-server.py'),
+    guest: join(snapshot, 'docker/codex-guest.py'),
+    install: join(snapshot, 'docker/install-kit.py'),
+    delta: join(snapshot, 'docker/delta.py'),
+  };
+}
+
+async function runSbxStep<T>(
+  request: BuildRequest | SbxReviewRequest,
   snapshot: string,
   launcher: string,
   runtime: string,
-  account: (
-    host: HostAccount,
-    model: import('./step-file.js').CodexModel,
-    dir: string,
-  ) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'> = storedAccount,
-  builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
+  mayInstallDependencies: boolean,
+  account: Account,
+  use: (settings: SbxSettings) => Promise<T>,
+  expectedBackend?: 'sbx' | 'docker',
 ) {
   const launcherRelative = relative(request.worktree, realpathSync(launcher));
   if (launcherRelative.split(sep)[0] !== '..') throw Error('SBX_SEPARATE_LAUNCHER_REQUIRED');
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   const policy = sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
-  const profile = builderNetwork.parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))));
+  const docker = nativeBackend(dir, snapshot, runtime);
+  if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend)
+    throw Error('SBX_BACKEND_NOT_ADMITTED');
+  const allowRegistry =
+    docker === undefined &&
+    mayInstallDependencies &&
+    builderNetwork
+      .parse(settingJson(readSetting(join(snapshot, 'profiles/builder.json'))))
+      .srt.network.allowedDomains.includes(registry);
   const journal = new StateJournal(runtime, '${state}/sbx/usage.jsonl');
   const model = codexModelSchema.parse(request.config.model);
   const host = accountHost(dir);
   const session = account(host, model, dir);
   try {
     let signInRequired = false;
-    const outcome = await builder({
-      allowRegistry: profile.srt.network.allowedDomains.includes(registry),
+    const outcome = await use({
+      allowRegistry,
       policy,
-      archive: join(runtime, 'cache', 'sbx', policy.archive),
+      archive: docker?.archive ?? join(runtime, 'cache', 'sbx', policy.archive),
+      ...(docker ? { docker } : {}),
       guestSource: join(snapshot, 'sbx/codex-guest.py'),
       budget,
       access: async (signal) => {
@@ -140,10 +204,82 @@ export async function buildSbxStep(
         }
       },
       record: (r) => journal.append(JSON.stringify(r) + '\n'),
-    }).build(request);
+    });
     if (signInRequired) throw Error('SBX_SIGN_IN_REQUIRED');
     return outcome;
   } finally {
     session.close();
+  }
+}
+
+export async function buildSbxStep(
+  request: BuildRequest,
+  snapshot: string,
+  launcher: string,
+  runtime: string,
+  account: Account = storedAccount,
+  builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
+  expectedBackend?: 'sbx' | 'docker',
+) {
+  return runSbxStep(
+    request,
+    snapshot,
+    launcher,
+    runtime,
+    true,
+    account,
+    (settings) => builder(settings).build(request),
+    expectedBackend,
+  );
+}
+
+export async function reviewSbxStep(
+  request: SbxReviewRequest,
+  snapshot: string,
+  launcher: string,
+  runtime: string,
+  account: Account = storedAccount,
+  reviewer: (settings: SbxSettings) => { review(request: SbxReviewRequest): Promise<SbxReviewOutcome> } = (
+    settings,
+  ) => new SbxReviewer(settings),
+  expectedBackend?: 'sbx' | 'docker',
+) {
+  return runSbxStep(
+    request,
+    snapshot,
+    launcher,
+    runtime,
+    false,
+    account,
+    (settings) => reviewer(settings).review(request),
+    expectedBackend,
+  );
+}
+
+/** Local preflight of a native reviewer, without contacting the provider or offering sign-in. */
+export async function sbxReviewReady(
+  config: SbxReviewRequest['config'],
+  snapshot: string,
+  runtime: string,
+  open: (
+    ...args: Parameters<typeof storedAccount>
+  ) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'close'> = storedAccount,
+  expectedBackend?: 'sbx' | 'docker',
+): Promise<boolean> {
+  try {
+    const dir = privateStateDirectory(runtime, ['sbx']);
+    budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
+    sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
+    const docker = nativeBackend(dir, snapshot, runtime);
+    if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend) return false;
+    const host = installedAccountHost(dir);
+    const session = open(host, codexModelSchema.parse(config.model), dir);
+    try {
+      return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));
+    } finally {
+      session.close();
+    }
+  } catch {
+    return false;
   }
 }

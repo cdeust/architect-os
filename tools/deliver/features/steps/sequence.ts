@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
+import { parseArguments } from '../../src/main.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -399,16 +401,27 @@ Given('the delivery target requires the checks {string} of the step', function (
 
 Given('the record of the step holds the checks {string}', function (checks: string) {
   const { repository, commit, parent } = scene(this);
-  // `name passed` or `name failed`; a record with a failed check is the record of a refused pass.
+  // `name passed`, `name failed` or `name unjudged`; a record with a failed check is the record of a refused pass, and one
+  // with a check that could not judge the change is the record of a pass that is neither accepted nor refused.
   const recorded = checks.split(', ').map((check) => {
     const [name, state] = check.split(' ');
-    assert.ok(state === 'passed' || state === 'failed', check);
-    return { name: name as string, passed: state === 'passed', stopped: false, durationSeconds: 1 };
+    assert.ok(state === 'passed' || state === 'failed' || state === 'unjudged', check);
+    const unjudged = state === 'unjudged' && { established: false };
+    return {
+      name: name as string,
+      passed: state === 'passed',
+      ...unjudged,
+      stopped: false,
+      durationSeconds: 1,
+    };
   });
-  const outcome = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  const judged = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  const unjudged = recorded.some((check) => 'established' in check);
+  // No review reads a change that a check could not judge.
+  const ended = unjudged ? { outcome: 'not_established', reviews: [] } : { outcome: judged };
   repository.files.set(
     `${commit} ${RECORD}`,
-    Buffer.from(JSON.stringify({ ...recordFor(parent), checks: recorded, outcome })),
+    Buffer.from(JSON.stringify({ ...recordFor(parent), checks: recorded, ...ended })),
   );
 });
 
@@ -701,6 +714,7 @@ When('I deliver {string} until {string}', async function (name: string, until: s
     s.config,
     {
       ...s,
+      decide: provedIn('planning_route'),
       gate: () => s.gate,
     },
   );
@@ -875,6 +889,7 @@ When(
     await assert.rejects(
       deliver({ name, until: until as 'end' | 'ci', targetSha256: s.targetSha256 }, s.target, s.config, {
         ...s,
+        decide: provedIn('planning_route'),
         gate: () => s.gate,
       }),
       { message },
@@ -1063,4 +1078,64 @@ Then('the delivery keeps the edited report without recording a published pull re
     ['Edited by the author'],
   );
   assert.ok(result && !('pullRequest' in result));
+});
+
+Given('the local draft CI answers {string}', function (kinds: string) {
+  const { forge, commit } = scene(this);
+  forge.script(commit, `sentinel/gate-1a-${commit}-step`, kinds.split(', ').map(ciRun));
+});
+
+Given('a ready pull request for the work branch is open', function () {
+  const { forge } = scene(this);
+  forge.openAs('cdeust', WORK, 'main', STEP_REPORT);
+});
+
+Then('delivery refuses an unrecognized publication decision before any push', async function () {
+  const s = scene(this);
+  await assert.rejects(
+    deliver({ name: 'step', until: 'end', draft: true, targetSha256: s.targetSha256 }, s.target, s.config, {
+      ...s,
+      gate: () => s.gate,
+      decide(decision, facts) {
+        assert.equal(decision, 'draft_publication');
+        assert.deepEqual(facts, { hosted: false, draftRequested: true });
+        return 'unknown';
+      },
+    }),
+    { message: 'DELIVERY_MODE_UNPROVEN' },
+  );
+  assert.equal(s.log.entries.length, 0);
+});
+
+When('I deliver {string} as a local draft', async function (name: string) {
+  const s = scene(this);
+  const options = parseArguments([name, '--draft']);
+  assert.ok(options);
+  s.result = await deliver({ ...options, targetSha256: s.targetSha256 }, s.target, s.config, {
+    ...s,
+    decide: provedIn('planning_route'),
+    gate: () => s.gate,
+  });
+});
+
+Then('the local draft parser accepts {string}', function (argv: string) {
+  assert.deepEqual(parseArguments(argv.split(' ')), { name: 'step', until: 'end', draft: true });
+});
+
+Then('the local draft parser refuses {string}', function (argv: string) {
+  assert.equal(parseArguments(argv.split(' ')), undefined);
+});
+
+Then('the draft delivery has a green Gate and exact CI', function () {
+  const r = result(this);
+  assert.ok('target' in r);
+  assert.equal(r.outcome, 'delivered');
+  assert.equal(r.gate, 'ran');
+  assert.deepEqual(r.ci, { run: 42, attempts: 1, polls: 1 });
+  assert.equal(r.trial, `sentinel/gate-1a-${scene(this).commit}-step`);
+  assert.equal(scene(this).repository.remotes.has(r.trial), false);
+  assert.equal(scene(this).forge.pulls[0]?.draft, true);
+  assert.equal(scene(this).forge.requests[0]?.draft, true);
+  assert.equal(scene(this).forge.pulls.length, 1);
+  assert.equal(scene(this).repository.remotes.get('main'), scene(this).parent);
 });

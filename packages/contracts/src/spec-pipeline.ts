@@ -125,19 +125,23 @@ export const specHostResult = z.discriminatedUnion('kind', [
 ]);
 export type SpecHostResult = z.infer<typeof specHostResult>;
 
-/**
- * Billing belongs to the dispatcher: the subscription or an API key on a workstation (§283), the subscription alone in
- * a hosted job (§420).
- */
-export const specBilling = z.enum(['subscription', 'api-key']);
+/** An API grant is a distinct funding decision by the trusted host. The producer receives only the model route. */
+export const OPENAI_GRANT_ACCOUNT = 'openai-api-grant';
+export const specBilling = z.enum(['subscription', 'api-key', 'api-grant']);
 export type SpecBilling = z.infer<typeof specBilling>;
 
-const authority = z.strictObject({
-  route: specRoute,
-  account: id,
-  billing: specBilling,
-  quota: z.number().int().positive().safe(),
-});
+const authority = z
+  .strictObject({
+    route: specRoute,
+    account: id,
+    billing: specBilling,
+    quota: z.number().int().positive().safe(),
+  })
+  .refine(({ route, account, billing }) =>
+    billing === 'api-grant'
+      ? route.provider === 'openai' && account === OPENAI_GRANT_ACCOUNT
+      : account !== OPENAI_GRANT_ACCOUNT,
+  );
 /** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */
 const intentSource = z.strictObject({ path: z.string().startsWith('/'), source_sha256: digest });
 /** Only these two digests of the operator's decision cross the Spec boundary. */

@@ -253,6 +253,7 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job that starts to run the files of main | explain/nightly.json: card judges says that gate-linux runs the files of the change, and its checkouts do not |
         | a job that starts to run the files of the change | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a script of it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it by a path through main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a command after its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and goes into its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and works in its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |

@@ -48,7 +48,7 @@ export interface CostRegister {
   readonly open: { readonly count: number; readonly costUsd: number | null };
   /**
    * Tout le coût enregistré, séries ouvertes comprises, par étape acceptée : le rapport pré-enregistré au journal §129.
-   * Une passe passée termine sa série (`STEP_COST_PASS_AFTER_PASSED`) : les étapes acceptées sont les enregistrements passés.
+   * Une passe passée termine sa série (`STEP_COST_PASS_NOT_AFTER_REFUSED`) : les étapes acceptées sont les enregistrements passés.
    */
   readonly allPerAccepted: number | null;
 }
@@ -56,7 +56,7 @@ export interface CostRegister {
 export type CostRefusal =
   | 'STEP_COST_PASS_UNLINKED'
   | 'STEP_COST_PASS_MISMATCH'
-  | 'STEP_COST_PASS_AFTER_PASSED'
+  | 'STEP_COST_PASS_NOT_AFTER_REFUSED'
   | 'STEP_COST_PASS_NUMBER'
   | 'STEP_COST_PASS_FORK'
   | 'STEP_COST_REFLECTION_UNLINKED';
@@ -99,7 +99,7 @@ function successors(
         : before.recordSha256 !== pass.record_sha256
           ? 'STEP_COST_PASS_MISMATCH'
           : before.record.outcome !== 'refused'
-            ? 'STEP_COST_PASS_AFTER_PASSED'
+            ? 'STEP_COST_PASS_NOT_AFTER_REFUSED'
             : (before.pass?.number ?? 1) + 1 !== pass.number
               ? 'STEP_COST_PASS_NUMBER'
               : next.has(pass.after)

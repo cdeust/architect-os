@@ -21,9 +21,36 @@ mock.module('@architect-os/sandbox/step-admission', {
     },
   },
 });
-const { verifyHostedBuildResult } = await import('../../scripts/hosted-build-result.mjs');
+const { verifyHostedCommit } = await import('../../scripts/hosted-build-result.mjs');
+const { directClient } = await import('../../scripts/openai-agent.mjs');
+function directSession(config, role) {
+  const { model, effort, name } = config;
+  const usage = { inputTokens: 25, outputTokens: 11 };
+  return {
+    role,
+    ...(name && { name }),
+    model,
+    effort,
+    provider: 'openai',
+    backend: 'responses',
+    billing: 'api-grant',
+    client: directClient(),
+    sessionId: 'resp_' + role,
+    usage,
+    responses: [{ model, request: 1, terminal: 'completed', ...usage }],
+    completed: true,
+    stopped: false,
+    exitCode: 0,
+    durationSeconds: 1,
+    costUsd: null,
+    costByModel: {},
+  };
+}
 async function trial(change) {
-  const step = 'change';
+  // A later pass has its own name; the branch keeps the one of the first.
+  const later = change === 'a later pass' || change === 'branch of its own pass';
+  const base = 'change';
+  const step = later ? 'change-p2' : base;
   const worktree = mkdtempSync(join(root, 'repo-'));
   const git = (...args) =>
     execFileSync(
@@ -41,11 +68,16 @@ async function trial(change) {
       ],
       { cwd: worktree, encoding: 'utf8', env: machineIndependentGitEnvironment() },
     ).trim();
-  git('init', '-q', '-b', 'step/' + step);
+  git('init', '-q', '-b', 'step/' + (change === 'branch of its own pass' ? step : base));
   git('commit', '--allow-empty', '-qm', 'Reviewed Plan');
   const parent = git('rev-parse', 'HEAD');
   const tree = { commit: parent, tree: git('rev-parse', 'HEAD^{tree}'), clean: true };
   const policy = example();
+  const direct = change.startsWith('OpenAI ');
+  if (direct) {
+    Object.assign(policy.build, { provider: 'openai', model: 'gpt-6.2-astra' });
+    Object.assign(policy.reviews[0], { provider: 'openai', model: 'gpt-6.2-sol' });
+  }
   withCheck(policy);
   policy.acceptance = ['AC-1'];
   const inputs = {
@@ -63,6 +95,14 @@ async function trial(change) {
     step: parseStepFile(policy),
   });
   const path = join(root, basename(worktree) + '.json');
+  if (direct && change !== 'OpenAI SBX admission') {
+    const client = directClient();
+    for (const proof of receipt.payload.specimens) {
+      proof.native_backend = 'responses';
+      proof.native_client_sha256 = change === 'OpenAI stale admission' ? 'c'.repeat(64) : client.sha256;
+    }
+    receipt.approved_sha256 = sha256(JSON.stringify(admissions.parseStepAdmissionPayload(receipt.payload)));
+  }
   if (change === 'changed receipt') receipt.payload.target.destination = 'elsewhere';
   writeFileSync(path, JSON.stringify(receipt));
   const approved_sha256 = receipt.approved_sha256;
@@ -88,10 +128,37 @@ async function trial(change) {
     ],
   });
   if (change === 'other step') record.step = 'another';
+  if (direct) {
+    const build = directSession(policy.build, 'build');
+    const review = directSession(policy.reviews[0], 'review');
+    record.sessions = [build, review];
+    if (change === 'OpenAI missing reviewer') record.sessions.pop();
+    if (change === 'OpenAI wrong order') record.sessions.reverse();
+    if (change === 'OpenAI reused response') review.sessionId = build.sessionId;
+    if (change === 'OpenAI wrong client') review.client.sha256 = 'f'.repeat(64);
+    if (change === 'OpenAI wrong model') review.model = review.responses[0].model = build.model;
+    if (change === 'OpenAI wrong effort') build.effort = 'low';
+    if (change === 'OpenAI wrong review name') review.name = 'other';
+    if (change === 'OpenAI interrupted build') build.stopped = true;
+    if (change === 'OpenAI failed reviewer') review.exitCode = 1;
+    if (change === 'OpenAI SBX reviewer') {
+      delete review.billing;
+      delete review.backend;
+    }
+    if (change === 'OpenAI missing grant') delete build.billing;
+    if (change === 'OpenAI empty receipt') review.responses = [];
+    if (change === 'OpenAI no billable input') review.usage.inputTokens = review.responses[0].inputTokens = 0;
+  }
   if (change === 'other initial tree') record.tree.tree = '2'.repeat(40);
   if (change === 'other recorded receipt') record.admission_sha256 = sha256('another receipt');
   if (change === 'other recorded inputs') record.inputs['brief.md'] = sha256('another brief');
-  if (change === 'refused record') record.outcome = 'refused';
+  const refusal = ['a refused pass', 'a pass its check refused'].includes(change);
+  if (change === 'refused record' || refusal) record.outcome = 'refused';
+  // What refused it is all it owes: the reviews after a red check never play.
+  if (change === 'a pass its check refused') {
+    record.checks[0].passed = false;
+    record.reviews = [];
+  }
   if (change === 'missing criterion') delete record.reviews[0].criteria;
   if (change === 'other criterion') record.reviews[0].criteria[0].id = 'AC-2';
   if (change === 'missing check') record.checks = [];
@@ -107,6 +174,17 @@ async function trial(change) {
   if (change !== 'missing report')
     writeFileSync(join(folder, 'report.md'), change === 'changed report' ? 'other' : report);
   if (change === 'extra commit') git('commit', '--allow-empty', '-qm', 'Intervening commit');
+  const source = 'packages/example.ts';
+  if (direct && change !== 'OpenAI no edit') {
+    mkdirSync(join(worktree, 'packages'));
+    writeFileSync(join(worktree, source), 'export {};\n');
+    git('add', source);
+    if (change === 'OpenAI executable') git('update-index', '--chmod=+x', source);
+    if (change === 'OpenAI unrelated Step') {
+      mkdirSync(join(worktree, 'steps/unrelated'));
+      writeFileSync(join(worktree, 'steps/unrelated/record.json'), '{}');
+    }
+  }
   git('add', 'steps');
   git('commit', '-qm', 'Step');
   if (change === 'second parent') {
@@ -120,13 +198,25 @@ async function trial(change) {
   if (change === 'untracked file' || change === 'staged change')
     writeFileSync(join(worktree, 'extra'), 'dirty');
   if (change === 'staged change') git('add', 'extra');
-  const admitted = { step, worktree, path, approved_sha256 };
+  const start = change === 'other execution' ? commit : parent;
+  const admitted = { step, base, pass: later ? 2 : 1, parent: start, worktree, path, approved_sha256 };
+  if ((direct && change !== 'OpenAI on Claude') || change === 'Claude on OpenAI')
+    admitted.provider = 'openai';
+  if (direct && change !== 'OpenAI no scope')
+    admitted.approvedPaths = [change === 'OpenAI outside scope' ? 'packages/approved.ts' : source];
+  if (change === 'a base that is no name') admitted.base = '../change';
+  if (change === 'a step that is no name') admitted.step = '../change';
   if (change === 'other admission') admitted.approved_sha256 = sha256('different');
-  const execution = change === 'other execution' ? commit : parent;
-  const status = change === 'Step refused' ? 1 : change === 'Step failed' ? 2 : 0;
+  const outcome = refusal || change === 'an accepted pass' ? 'refused' : 'passed';
   try {
-    const candidate = verifyHostedBuildResult(admitted, execution, status);
-    assert.deepEqual(candidate, { step, parent, commit });
+    const candidate = verifyHostedCommit(admitted, outcome);
+    assert.deepEqual(candidate, {
+      step,
+      parent,
+      commit,
+      kept: undefined,
+      record: JSON.parse(JSON.stringify(record)),
+    });
     if (change === 'reviewed child') await receive(admitted, candidate, git);
     return 'selected';
   } catch (error) {
@@ -176,7 +266,8 @@ async function receive(admission, candidate, git) {
   assert.equal(issued, 1);
   assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
   Object.assign(process.env, outputs);
-  assert.deepEqual(await restoreHostedBuild(), { admission, result: candidate });
+  const build = { step: admission.base, start: candidate.parent };
+  assert.deepEqual(await restoreHostedBuild(), { build, admission, result: candidate });
   assert.equal(issued, 2);
   assert.equal(git('rev-parse', 'HEAD'), candidate.commit);
 }

@@ -62,6 +62,19 @@ Feature: the report of a step, once its last review is over (journal, §287)
       Then the report holds the line "- `lint`: runs `npm run lint`, for at most 5 minutes: was stopped at its time limit, after 75 seconds."
       And the report holds the line "- The check `lint` was stopped at its time limit."
 
+    Scenario Outline: a check that could not judge the change says so, and the step was neither accepted nor refused: <ended>
+      Given the report source "checks", whose check "lint" could not judge the change and <ended>
+      When the host lays out its report
+      Then the report holds the line "- `lint`: runs `npm run lint`, for at most 5 minutes: <ended> before it could judge the change, after 75 seconds."
+      And the report holds the line "The step was neither accepted nor refused: the check `lint` <ended> before it could judge the change. Nothing says that the change is at fault, and no review read it."
+      And the report does not hold the text "The step was refused"
+      And the report does not hold the text "The step passed"
+
+      Examples:
+        | ended                          |
+        | ended                          |
+        | was stopped at its time limit  |
+
   Rule: the page says what the admitted target asks of the delivery, from its fields, and promises nothing else
 
     Scenario Outline: a target that asks for <case>

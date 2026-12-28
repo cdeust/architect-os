@@ -3,11 +3,12 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
 import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs } from './infrastructure/private-output.js';
-import { canonicalIntent, parseIntent } from '@architect-os/contracts';
+import { canonicalIntent, intentProvider, parseIntent } from '@architect-os/contracts';
 
 interface RequestProcess {
   readonly argv: readonly string[];
@@ -95,6 +96,13 @@ export function runFeatureRequest(
   // (docs/design/journal/280.md, from §278). The contract keeps it optional so that a request written before still
   // resumes; only a new request must name it.
   if (parsed.input.request_size === undefined) return fail('FEATURE_REQUEST_SIZE_REQUIRED');
+  const requested: unknown = parsed.provider;
+  if (requested !== undefined && requested !== 'anthropic' && requested !== 'openai')
+    return fail('FEATURE_PROVIDER_UNAVAILABLE');
+  if (requested === 'openai' && parsed.intent === undefined) return fail('OPENAI_INTENT_REQUIRED');
+  const roles = [...Object.values(preset.planning), selected, preset.execution.review];
+  const matches = (provider: string) => roles.every((role) => role.provider === provider);
+  if (requested !== undefined && !matches(requested)) return fail('FEATURE_INTENT_PROVIDER_MISMATCH');
   let described:
     Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;
   if (parsed.intent !== undefined) {
@@ -114,8 +122,23 @@ export function runFeatureRequest(
       return fail(error instanceof IntentFileRefusal ? error.message : 'INTENT_FILE_REFUSED');
     }
     try {
+      const approved = parseIntent(form, text);
+      const provider = intentProvider(approved);
+      const routeMatches = provider === undefined ? requested !== 'openai' : matches(provider);
+      if (
+        provedIn('planning_route')('selection', { configured: true, billingMatches: true, routeMatches }) !==
+        'selected'
+      )
+        return fail('FEATURE_INTENT_PROVIDER_MISMATCH');
+      if (
+        provider === 'openai' &&
+        (billing !== 'subscription' ||
+          parsed.input.drafter?.account !== 'openai-subscription' ||
+          parsed.input.reviewer?.account !== 'openai-subscription')
+      )
+        return fail('OPENAI_SUBSCRIPTION_REQUIRED');
       described = {
-        feature_description: canonicalIntent(form, parseIntent(form, text)),
+        feature_description: canonicalIntent(form, approved),
         intent_source: { path: intent, source_sha256: createHash('sha256').update(text).digest('hex') },
       };
     } catch (error) {

@@ -96,25 +96,40 @@ export function planningWorktree(launcher, name) {
   return worktree;
 }
 
+/** A stream nothing leaves but what `read` reports of a line. @param {(line: string) => void} read */
+const filtered = (read) =>
+  new Writable({
+    write(chunk, _encoding, done) {
+      read(String(chunk));
+      done();
+    },
+  });
+
 /**
- * The stderr of the hosted sessions and of Step in a public log. Two facts pass: the status and the type of the last
- * answer the subscription refused, as the host proxy names them (journal 284), and the code of a refusal Step names.
- * No message of the upstream, no detail of a refusal and no word of a session passes: `runCodeTool` pipes the stderr
- * of a session into this same stream.
- * @param {(entry: { message_refusal: { status: number, type: string | null } } | { step_refusal: string }) => void} report
+ * The stderr of the hosted sessions in a public log. One fact passes: the status and the type of the last answer the
+ * subscription refused, as the host proxy names them (journal 284), never a message of the upstream. `runCodeTool` pipes
+ * the stderr of a session into this same stream: a session that writes that very line gives a number and one word in
+ * lower case, and no code of the host.
+ * @param {(entry: { message_refusal: { status: number, type: string | null } }) => void} report
  */
 export function publicErrors(report) {
   const answer =
     /^architect-os auth proxy: [1-9]\d* answers? of this session refused; the last: (\d{3}) (?:no error type |([a-z_]{1,64}) )/;
-  const step = /^architect-os step: ([A-Z][A-Z_]{1,63})(?::|\n|$)/;
-  return new Writable({
-    write(chunk, _encoding, done) {
-      const line = String(chunk);
-      const [, status, type] = answer.exec(line) ?? [];
-      if (status) report({ message_refusal: { status: Number(status), type: type ?? null } });
-      const [, code] = step.exec(line) ?? [];
-      if (code) report({ step_refusal: code });
-      done();
-    },
+  return filtered((line) => {
+    const [, status, type] = answer.exec(line) ?? [];
+    if (status) report({ message_refusal: { status: Number(status), type: type ?? null } });
+  });
+}
+
+/**
+ * The stderr of Step itself in a public log: the code of a refusal it names, never its detail. No session writes to this
+ * stream, so a code read here is one of the host.
+ * @param {(entry: { step_refusal: string }) => void} report
+ */
+export function stepErrors(report) {
+  const refusal = /^architect-os step: ([A-Z][A-Z_]{1,63})(?::|\n|$)/;
+  return filtered((line) => {
+    const [, code] = refusal.exec(line) ?? [];
+    if (code) report({ step_refusal: code });
   });
 }
