@@ -59,6 +59,11 @@ Then('the settings of the project run the formatter after each edit, and no othe
   assert.ok(existsSync(join(ROOT, HOOK)));
 });
 
+// The architecture check does not read .claude: the boundary of CLAUDE.md on node:child_process is held here.
+Then('the formatter opens no process', () => {
+  assert.doesNotMatch(readFileSync(join(ROOT, HOOK), 'utf8'), /child_process/);
+});
+
 const DEFECTS: Record<string, (hooks: Record<string, any>) => void> = {
   'one more event': (hooks) => (hooks['Stop'] = []),
   'a script that is not the formatter': (hooks) =>
@@ -84,7 +89,7 @@ function checkout(use: (root: string) => void): void {
     const root = join(temp, 'my checkout');
     mkdirSync(join(root, dirname(HOOK)), { recursive: true });
     copyFileSync(join(ROOT, HOOK), join(root, HOOK));
-    for (const read of ['.prettierignore', '.prettierrc.json'])
+    for (const read of ['.gitignore', '.prettierignore', '.prettierrc.json'])
       copyFileSync(join(ROOT, read), join(root, read));
     symlinkSync(realpathSync(join(ROOT, 'node_modules')), join(root, 'node_modules'));
     use(root);

@@ -618,24 +618,6 @@
       "relies": "The hook schema and the PostToolUse payload, where the formatter reads the file just edited."
     },
     {
-      "id": "routines",
-      "kind": "page",
-      "url": "https://code.claude.com/docs/en/routines.md",
-      "mechanisms": [
-        "docs/workstation.md"
-      ],
-      "relies": "Cloud-scheduled Routines documented for weekly repository hygiene."
-    },
-    {
-      "id": "claude-projects",
-      "kind": "page",
-      "url": "https://code.claude.com/docs/en/claude-projects.md",
-      "mechanisms": [
-        "docs/workstation.md"
-      ],
-      "relies": "Cloud Projects orchestration documented for offloading parallel work from local worktrees."
-    },
-    {
       "id": "model-config",
       "kind": "page",
       "url": "https://code.claude.com/docs/en/model-config.md",
@@ -644,16 +626,6 @@
         "tools/plan/models.json"
       ],
       "relies": "Model names, defaults, and effort configuration used by CI and planning presets."
-    },
-    {
-      "id": "ultrareview",
-      "kind": "page",
-      "url": "https://code.claude.com/docs/en/ultrareview.md",
-      "mechanisms": [
-        ".github/workflows/claude-review.yml",
-        "docs/infrastructure.md"
-      ],
-      "relies": "Evolving automated review capabilities compared against the repository's main-branch CI review."
     }
   ]
 }

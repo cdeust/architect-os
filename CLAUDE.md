@@ -5,9 +5,9 @@
 Use the Node pin in `.nvmrc` and an admitted runtime (`docs/workstation.md`). Use `./aos`:
 
 - Install: `./aos -- npm ci --ignore-scripts`. Build: `./aos -- npm run typecheck`, no error.
-- Test: `./aos -- npm run test:files -- <file.feature>[:line]` ends `N scenarios (N passed)`.
+- Test: `./aos -- npm run test:files -- <file.feature>[:line]` shows `N scenarios (N passed)`.
   Bare Cucumber adds the suite. Gate: `./aos -- npm run gate`. Pre-PR: `./aos -- npm run check`
-  ends the same way; `./aos -- npm run lint` ends `All matched files use Prettier code style!`.
+  shows the same; `./aos -- npm run lint` ends `All matched files use Prettier code style!`.
 - Before saying done, run them and show their output. Red test: fix the code, not the test.
 
 ## Conventions

@@ -17,6 +17,7 @@ Feature: What the settings of the project do around an edit of a Claude Code ses
 
   Scenario: the formatter is the one hook
     Then the settings of the project run the formatter after each edit, and no other hook
+    And the formatter opens no process
 
   Scenario Outline: settings whose hooks have <defect> are refused
     Then settings whose hooks have <defect> are refused
@@ -37,6 +38,7 @@ Feature: What the settings of the project do around an edit of a Claude Code ses
       | sub folder/two words.json        | [1,2]   | [1, 2]    |
       | docs/new.md                      | * one   | - one     |
       | docs/design/journal/9.md         | * one   | * one     |
+      | coverage/a.json                  | [1,2]   | [1,2]     |
       | .claude/worktrees/other/a.json   | [1,2]   | [1,2]     |
       | ../another checkout/a.json       | [1,2]   | [1,2]     |
       | half-written.json                | [1,2    | [1,2      |
