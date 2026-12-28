@@ -10,6 +10,8 @@ import { surfaceOf } from './rattle-surface.js';
 
 /** The programs and their tables, by their folder; their proof; and the reader in TypeScript, by the names that its package gives its files. */
 const NAMES = /rattle\/|['"]rattle['"]|\bgate-proof\.yml\b|#workflow-programs\//;
+/** A rule of the settings of Claude Code that refuses or allows an edit: it says who may write a file, and reads none. */
+const EDITS = /"Edit\([^")]*\)"/g;
 /** A script that opens a table: who asks it applies what it answers, whatever that one is written in. */
 const OPENS = /\.(?:py|sh)$/;
 const TABLES = /\brattle(?:\/|['"] \/ ['"])tables\b/;
@@ -152,7 +154,7 @@ class Commit {
     private readonly isHeld: (file: string) => boolean,
   ) {
     this.paths = Object.keys(files).filter((file) => !DESCRIBES.test(file));
-    this.readers = new Set(this.paths.filter((file) => NAMES.test(files[file]!)));
+    this.readers = new Set(this.paths.filter((file) => NAMES.test(files[file]!.replace(EDITS, ''))));
     const opens = this.paths.filter((file) => OPENS.test(file) && TABLES.test(files[file]!));
     const asks = this.paths.filter((file) => file.endsWith('.mjs') && this.asks(file));
     this.scripts = new Set([...opens, ...asks].map((file) => basename(file)));

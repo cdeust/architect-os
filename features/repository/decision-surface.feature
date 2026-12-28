@@ -10,6 +10,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   the files that it names in its steps, whether it starts them or reads them; and each file that one of these loads or
   reads: they say what a decision is told. What describes them has none: the documents, and the features with their steps.
   The areas of the scan name every folder, so what they name says nothing: they have their part because the scan reads them.
+  A rule `Edit(...)` of the settings of Claude Code says who may write a file, and reads none: it gives no part either.
 
   What reads a table can be a module: who asks it then writes an import, and never the path of a table (journal §453).
   So a file also has a part when it imports a module that names the programs: TypeScript writes `.js` for its `.ts`, and a
@@ -234,6 +235,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
+      | .claude/settings.json     | \"command\": \"python3 -I rattle/surface.py\"                 | .claude/settings.json     |
 
     Examples: it asks what reads a table, or starts a program that does
       | file                            | line                                                                         | left out                        |
@@ -305,6 +307,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/gate-run.yml                     | # run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
+      | .claude/settings.json                              | \"deny\": [\"Edit(/rattle/tables/**)\"]                                                                                                                                             | nothing  |
       | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
