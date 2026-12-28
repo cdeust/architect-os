@@ -70,6 +70,12 @@ jobs:
           node --import tsx tools/watch/src/bands-hosted.ts detect | tee "$log"
           ADMITTED
 
+      - name: Report a failed comparison
+        if: ${{ failure() && steps.detect.outcome == 'failure' }}
+        run: |
+          echo '::error title=Control bands::Daily comparison failed. Review the Detect log before acting on the metric.'
+          echo 'The comparison failed. Read the Detect log. For a failed GitHub request, see the metric-unread record in the artifact.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep the log of the detection with this run
         if: ${{ !cancelled() && steps.detect.outputs.log != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

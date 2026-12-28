@@ -21,6 +21,9 @@ Feature: the hosted part of the control bands
       | another name for the queue              |
       | a step that runs another entry          |
       | the two runs side by side               |
+      | an error reported on success            |
+      | no error annotation                     |
+      | a log kept only on success              |
 
   Scenario: the steps the metric reads are steps of the gate
     The definition of the metric names the step that refuses a dispatch and the steps that repeat a verdict.

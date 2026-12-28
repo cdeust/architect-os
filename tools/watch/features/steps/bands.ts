@@ -83,6 +83,40 @@ Given(
       judge(scene, day, day === last && refused !== null ? 1 : 0, 1);
   },
 );
+Given('a gate whose last job of {int} had no runner', function (count: number) {
+  const scene = newScene(this);
+  const gate = heldRun('1', 'gate-push.yml', '2026-03-30T00:00:00Z', ['failure']);
+  const passed = { ...gate.jobs[0]!, conclusion: 'success', steps: [] };
+  const jobs = Array.from({ length: count - 1 }, (_, index) => ({ ...passed, name: String(index) }));
+  scene.runs.push({ ...gate, jobs: [...jobs, { ...passed, ...UNTAKEN }] });
+});
+
+Given('a gate whose first attempt is unreadable after a successful rerun', function () {
+  const scene = newScene(this);
+  scene.runs.push(heldRun('1', 'gate-push.yml', '2026-03-30T00:00:00Z', ['failure', 'success']));
+  scene.missing = '/runs/1/attempts/1';
+});
+
+Given(
+  /^GitHub returns a (gateway|network) error on job page (\d+)$/,
+  function (kind: 'gateway' | 'network', page: string) {
+    sceneOf(this).jobFailure = { kind, page: Number(page) };
+  },
+);
+
+Then(
+  'it read the jobs of all attempts in {int} page(s) of at most {int}',
+  function (pages: number, size: number) {
+    const urls = sceneOf(this)
+      .asked.map((url) => new URL(url))
+      .filter((url) => url.pathname.endsWith('/jobs'));
+    assert.deepEqual(
+      urls.map((url) => url.search),
+      Array.from({ length: pages }, (_, i) => `?filter=all&per_page=${size}&page=${i + 1}`),
+    );
+  },
+);
+
 Given('a gate that cannot be read', function () {
   newScene(this).missing = 'gate-push.yml';
 });
@@ -126,6 +160,10 @@ Then('it exits {int} and its last lines are:', function (code: number, table: Da
 
 Then(/^its first line is (.+)$/, function (line: string) {
   assert.deepEqual(logOf(sceneOf(this))[0], JSON.parse(line));
+});
+
+Then(/^its only line is (.+)$/, function (line: string) {
+  assert.deepEqual(logOf(sceneOf(this)), [JSON.parse(line)]);
 });
 
 Then(/^its last line is (.+)$/, function (line: string) {

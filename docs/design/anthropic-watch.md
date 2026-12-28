@@ -116,6 +116,8 @@ npm run watch -- shipped <alerte> <numéro de PR> <spécimen>
 
 `bands` lit GitHub avec `GH_TOKEN` et n’écrit rien. Les deux autres commandes écrivent dans `tools/watch/triage.json`, livré par pull request. Une décision ne se remplace pas. `shipped` refuse un spécimen absent de la suite d’évaluation.
 
+Si la comparaison quotidienne échoue, lire le résumé et le journal de **Detect** dans Actions. En cas d’erreur HTTP ou réseau, l’artefact `bands-detect-<run>-<tentative>` contient une ligne JSON `metric-unread` qui identifie la lecture interrompue ([§479](journal/479.md)). Une page manquante empêche le diagnostic. Une annulation avant la comparaison peut ne laisser aucun artefact.
+
 | Sortie de `bands` | Sens |
 |---|---|
 | 0 | Mesuré : aucune alerte, ou une alerte à diagnostiquer |

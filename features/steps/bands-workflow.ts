@@ -17,6 +17,7 @@ const json = (path: string): unknown => JSON.parse(read(path)) as unknown;
 
 interface Step {
   id?: string;
+  if?: string;
   name?: string;
   run?: string;
   uses?: string;
@@ -53,6 +54,14 @@ function assertAgrees(text: string): void {
     [MODEL_STEP],
   );
   assert.deepEqual([runs(detect?.steps, 'detect'), runs(hold?.steps, 'hold')], [1, 1]);
+  // A failure has its own annotation and summary. The JSON log must still be kept on failure.
+  const report = detect?.steps?.find((step) => step.run?.includes('$GITHUB_STEP_SUMMARY'));
+  assert.equal(report?.if, "${{ failure() && steps.detect.outcome == 'failure' }}");
+  assert.ok(report?.run?.includes('::error title=Control bands::'));
+  assert.ok(report.run?.includes('metric-unread'));
+  const upload = detect?.steps?.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.equal(upload?.if, "${{ !cancelled() && steps.detect.outputs.log != '' }}");
+  assert.equal(upload.with?.['path'], '${{ steps.detect.outputs.log }}');
   // The queue of Maintain: watch.yml leaves its intents under the same name.
   assert.deepEqual(artifacts(hold?.steps), [QUEUE]);
   const watch = parse(read('.github/workflows/watch.yml')) as Workflow;
@@ -87,6 +96,12 @@ const CHANGES: Record<string, [string, string]> = {
   'another name for the queue': ['name: watch-intent-', 'name: bands-intent-'],
   'a step that runs another entry': ['bands-hosted.ts hold', 'bands-hosted.ts detect'],
   'the two runs side by side': ['concurrency:\n  group: bands\n  cancel-in-progress: false\n', ''],
+  'an error reported on success': ["failure() && steps.detect.outcome == 'failure'", 'success()'],
+  'no error annotation': ['::error title=Control bands::', 'Control bands'],
+  'a log kept only on success': [
+    '!cancelled() && steps.detect.outputs.log',
+    'success() && steps.detect.outputs.log',
+  ],
 };
 
 Then('a workflow of the control bands with {} is refused', function (change: string) {

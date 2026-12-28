@@ -67,6 +67,11 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
       | 2026-03-02 | 0     |
       | 2026-03-03 | 1     |
 
+  Scenario: the scan keeps its own page size when the control bands use smaller pages
+    Given a repository that was scanned as "isolation/1:finished:29"
+    When the job "select" of the scan runs
+    Then it read the jobs of all attempts in 1 page of at most 100
+
   Scenario: a call is on the log with what became of it, then the choice
     Given a repository that was scanned as "isolation/1:finished:29 steps/2:failed:30"
     When the job "select" of the scan runs

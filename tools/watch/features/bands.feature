@@ -5,6 +5,56 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
   Background:
     Given a gate that judged 5 commits a day from "2026-03-01" to "2026-03-29" and refused one every other day
 
+  Scenario Outline: a cancelled job on the last page keeps the whole run of <jobs> jobs out of the measure
+    Given a gate whose last job of <jobs> had no runner
+    When the job "detect" runs
+    Then it read the jobs of all attempts in <pages> pages of at most 30
+    And its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":1,"judged":0,"pending":0,"repeated":0,"cancelled":0,"no-runner":1,"other-commit":0}
+    And it exits 0 and it opened no breach
+
+    Examples:
+      | jobs | pages |
+      | 86   | 3     |
+      | 210  | 7     |
+
+  Scenario: a missing page leaves a named refusal without a partial measure or an alert for the model
+    Given a gate whose last job of 210 had no runner
+    And GitHub returns a gateway error on job page 2
+    When the job "detect" runs
+    Then it exits 2 and warns "architect-os watch: METRIC_UNREAD: status 502"
+    And it read the jobs of all attempts in 2 pages of at most 30
+    And its only line is {"event":"metric-unread","source":"jobs","run":"1","page":2,"perPage":30,"reason":"status 502"}
+    And it outputs nothing
+
+  Scenario: a network error leaves the request coordinates and keeps the private exception out of the log
+    Given a gate whose last job of 86 had no runner
+    And GitHub returns a network error on job page 3
+    When the job "detect" runs
+    Then it exits 2 and warns "architect-os watch: METRIC_UNREAD: network"
+    And its only line is {"event":"metric-unread","source":"jobs","run":"1","page":3,"perPage":30,"reason":"network"}
+    And it outputs nothing
+
+  Scenario: an unavailable list identifies the workflow and leaves no output for the model
+    Given a gate that cannot be read
+    When the job "detect" runs
+    Then it exits 2 and warns "architect-os watch: METRIC_UNREAD: status 404"
+    And its only line is {"event":"metric-unread","source":"workflow_runs","workflow":"gate-push.yml","page":1,"perPage":100,"reason":"status 404"}
+    And it outputs nothing
+
+  Scenario: an unavailable first attempt cannot be replaced by a later success
+    Given a gate whose first attempt is unreadable after a successful rerun
+    When the job "detect" runs
+    Then it exits 2 and warns "architect-os watch: METRIC_UNREAD: status 404"
+    And its only line is {"event":"metric-unread","source":"attempt","run":"1","attempt":1,"reason":"status 404"}
+    And it outputs nothing
+
+  Scenario: a person reads all pages under the same limit as the scheduled comparison
+    Given a gate whose last job of 86 had no runner
+    When "watch bands" runs
+    Then it read the jobs of all attempts in 3 pages of at most 30
+    And its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":1,"judged":0,"pending":0,"repeated":0,"cancelled":0,"no-runner":1,"other-commit":0}
+    And it exits 0 and it opened no breach
+
   Scenario: a quiet history is read day by day, and nothing is asked of anyone
     When "watch bands" runs
     Then it exits 0 and its last lines are:
