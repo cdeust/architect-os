@@ -17,7 +17,7 @@ Concise, agent-actionable summary of trust boundaries, credentials, and mitigati
   - Plan approval is terminal/operator-only. CI requires owner/declared-developer approval, `aos-verdict`, and passing gate receipts from `main`.
 - **Tampering:**
   - `srt` profiles (`packages/sandbox/profiles/`) block writes to `.git`, `steps/`, `reflection/`, and session `settings.json`. Reviewers run read-only.
-  - CI Claude jobs run from `main` (via `workflow_run`, `schedule`, or restricted `issue_comment`/`issues`), install `/etc/claude-code/managed-settings.json` from the run commit, set `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`, and read `REVIEW.md` from `main` — never from the PR head.
+  - CI Claude jobs run from `main` (via `workflow_run`, `schedule`, or restricted `issue_comment`/`issues`), install `/etc/claude-code/managed-settings.json` from the run commit, and set `disableAutoMode: "disable"` and `disableBypassPermissionsMode: "disable"`. The PR review (`claude-review.yml`) and Step reviews read `REVIEW.md` from `main`/the destination commit (never from the PR head), while `claude.yml`, `claude-security-review.yml`, `bands.yml`, and `codebase-scan-part.yml` run their own default-branch instructions and schemas.
   - Proved CI decisions in `rattle/` are verified by `rattle/prove.sh` and bound in gate receipts.
   - Dependencies are pinned to exact versions with a committed `package-lock.json` and audited weekly by `.github/workflows/watch.yml`.
 - **Information disclosure:**
@@ -26,7 +26,7 @@ Concise, agent-actionable summary of trust boundaries, credentials, and mitigati
   - Subprocesses in CI run under `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` with verified `bubblewrap` isolation.
   - No `.mcp.json` is committed at the repository root (`features/descriptive/subprocess-token.feature`) so hosted Claude jobs never auto-enable project MCP servers with job tokens in scope.
 - **Repudiation:**
-  - Every Step pass commits its evidence (`step.json`, `record.json`, `report.md`), and `docs/design/journal/` is append-only (sealed once on `main`).
+  - Every Step pass publishes its evidence (`step.json`, `record.json`, `report.md`) under `steps/<name>/`; a pass is committed on the work branch only when host checks confirm it did not alter `steps/` outside its own folder (`PASS_OUTSIDE_CHANGE`, `packages/sandbox/features/step-record.feature`). `docs/design/journal/` is append-only (sealed once on `main`).
 - **Denial of service:**
   - Gateway enforces quotas, deadlines, and `maxTurns`; auth proxy bounds request body size and allowed fields; CI jobs set explicit `timeout-minutes` and concurrency groups.
 

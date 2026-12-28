@@ -10,7 +10,7 @@ Architect OS turns an approved engineering requirement into an auditable pull re
 ## Core product promises
 
 1. **Human-first approval:** the operator reads and approves the plain-language Markdown Plan (in a terminal or through explicit GitHub stage approvals) before execution begins. No chat message, piped script, or agent can approve on the operator's behalf.
-2. **Auditability over speed:** every accepted or refused pass leaves its brief, checks, review verdicts, cost/token data (when known), and `report.md` bound to the commit that produced them.
+2. **Auditability over speed:** every accepted or refused pass publishes its brief, checks, review verdicts, cost/token data (when known), and `report.md` under `steps/<name>/`; clean passes commit them with the work branch, while a pass that modifies `steps/` outside its own folder is published without advancing the branch (`PASS_OUTSIDE_CHANGE`).
 3. **Fail closed:** missing evidence, undeclared acceptance checks, stale pins, unverified departures, or cut diffs stop the loop with a named refusal instead of guessing or silently degrading.
 4. **Reproducible, local-first foundations:** a new operator can verify the host and preview a Plan without a model key, database, or Docker (`docs/first-plan.md`).
 5. **Descriptive sources of truth:** diagrams, catalogues, workflow copies, and templates are generated from structured sources so documentation cannot silently drift from the code (`docs/catalogue.md`).

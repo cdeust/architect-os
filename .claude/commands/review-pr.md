@@ -8,11 +8,12 @@ Interactive local review for pull request $ARGUMENTS (or the current PR when non
 
 Read `CLAUDE.md` first ("What the review must refuse"). Read the review policy from the default branch — never from the head of the PR: use the host-provided copy if present, otherwise `git show origin/main:REVIEW.md`.
 
-Delegate the three passes in parallel to the dedicated read-only subagents:
+Run all three `REVIEW.md` passes — you own the **Bugs** pass yourself, and delegate the remaining passes and test-completeness check in parallel to the dedicated read-only subagents:
 
-- `architecture-reviewer` (Compliance & boundaries: layers, `.dependency-cruiser.cjs`, `rattle/`, descriptive files)
-- `test-reviewer` (Completeness: Gherkin per layer, port contracts, end-to-end, broken-copy fixtures, mutation discipline)
-- `security-reviewer` (Security: STRIDE, `srt` profiles, credentials, SQL, CI trust boundaries, supply chain)
+- Orchestrator session (**Bugs** pass: logic errors, broken edge cases, subtle regressions, using `packages/sandbox/rubrics/correctness.json`)
+- `architecture-reviewer` (**Compliance** pass: layers, `.dependency-cruiser.cjs`, `rattle/`, descriptive files, using `packages/sandbox/rubrics/conformity.json`)
+- `security-reviewer` (**Security** pass: STRIDE, `srt` profiles, credentials, SQL, CI trust boundaries, supply chain, using `packages/sandbox/rubrics/security.json`)
+- `test-reviewer` (test completeness supporting **Compliance**: Gherkin per layer, port contracts, end-to-end, broken-copy fixtures, mutation discipline)
 
 Instruct each subagent to report only noteworthy findings, tag each finding with its `REVIEW.md` pass (`Bugs`, `Security`, or `Compliance`), distinguish **Important** (blocks: traced defect, leak, or violation of `CLAUDE.md` refusals) from **Nit** (never blocks), cap nits at **3** total (summarizing any remainder as a count), and skip generated/sealed files listed in `REVIEW.md`.
 

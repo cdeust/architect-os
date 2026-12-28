@@ -2,6 +2,24 @@
 // PreToolUse hook for Bash: steer sessions toward `./aos -- npm ...` and targeted `test:files`.
 import { readFileSync } from 'node:fs';
 
+const NPM_VALUE_FLAGS = new Set([
+  '--prefix',
+  '-C',
+  '--workspace',
+  '-w',
+  '--loglevel',
+  '--userconfig',
+  '--globalconfig',
+  '--cache',
+  '--logs-dir',
+  '--script-shell',
+  '--shell',
+  '--fetch-retries',
+  '--fetch-timeout',
+  '--registry',
+]);
+const NPX_VALUE_FLAGS = new Set(['-p', '--package', '-c', '--call', '--cache', '--prefix', '--shell']);
+
 function readCommand() {
   const raw = readFileSync(0, 'utf8').trim();
   if (!raw) return '';
@@ -13,34 +31,190 @@ function readCommand() {
   }
 }
 
+// Split a shell string on unquoted control separators while preserving quoted arguments.
+function splitSegments(command) {
+  const segments = [];
+  let current = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    const next = command[i + 1];
+    if (quote === "'") {
+      current += ch;
+      if (ch === "'") quote = '';
+      continue;
+    }
+    if (quote === '"') {
+      current += ch;
+      if (ch === '\\' && next !== undefined) {
+        current += next;
+        i += 1;
+      } else if (ch === '"') {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === '\\' && next !== undefined) {
+      current += ch + next;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      segments.push(current);
+      current = '';
+      i += 1;
+      continue;
+    }
+    if (ch === ';' || ch === '|' || ch === '&' || ch === '\n') {
+      segments.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  segments.push(current);
+  return segments.map((part) => part.trim()).filter(Boolean);
+}
+
+// Tokenize one shell segment into dequoted argv tokens.
+function tokenize(segment) {
+  const tokens = [];
+  let current = '';
+  let inToken = false;
+  let quote = '';
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    const next = segment[i + 1];
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = '';
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\' && (next === '"' || next === '\\' || next === '$' || next === '`' || next === '\n')) {
+        if (next !== '\n') current += next;
+        i += 1;
+      } else if (ch === '"') {
+        quote = '';
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (ch === '\\' && next !== undefined) {
+      if (next !== '\n') current += next;
+      inToken = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      inToken = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (inToken) {
+        tokens.push(current);
+        current = '';
+        inToken = false;
+      }
+      continue;
+    }
+    current += ch;
+    inToken = true;
+  }
+  if (inToken) tokens.push(current);
+  return tokens;
+}
+
+function stripEnvAssignments(tokens) {
+  let i = 0;
+  while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i += 1;
+  return tokens.slice(i);
+}
+
+function firstPositional(args, valueFlags) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') return { index: i + 1, token: args[i + 1] };
+    if (valueFlags.has(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    return { index: i, token: arg };
+  }
+  return { index: -1, token: undefined };
+}
+
+function isReplayProfile(args) {
+  let profile;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') break;
+    if (arg === '--profile' || arg === '-p') {
+      profile = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--profile=')) {
+      profile = arg.slice('--profile='.length);
+    } else if (arg.startsWith('-p=')) {
+      profile = arg.slice('-p='.length);
+    }
+  }
+  return profile === 'replay';
+}
+
 const command = readCommand();
 if (!command) process.exit(0);
 
-// Split simple chained commands while keeping quoted arguments untouched enough for a local nudge.
-const segments = command
-  .split(/(?:&&|\|\||;|\n)/)
-  .map((part) => part.trim())
-  .filter(Boolean);
+for (const segment of splitSegments(command)) {
+  const tokens = stripEnvAssignments(tokenize(segment));
+  if (tokens.length === 0) continue;
 
-for (const segment of segments) {
-  const usesAos = /^(?:["']?\$?\{?LAUNCHER\}?["']?\/|\.\/)aos\s+--\s+/.test(segment);
-  if (usesAos) continue;
+  const [program, ...rest] = tokens;
+  if (program.endsWith('/aos') && rest[0] === '--') continue;
 
-  const isBareNpm = /^npm\s+(?:test\b|run(?:\s|$))/.test(segment);
-  const isBareCucumber = /^npx\s+cucumber-js\b/.test(segment);
-  const isReplayCucumber = /^npx\s+cucumber-js\s+--profile\s+replay\b/.test(segment);
-
-  if (isBareNpm) {
-    process.stderr.write(
-      'Use `./aos -- npm test` or `./aos -- npm run <script>` (all repository scripts require the ./aos runtime launcher).\n',
-    );
-    process.exit(2);
+  if (program === 'npm') {
+    const { token: subcommand } = firstPositional(rest, NPM_VALUE_FLAGS);
+    if (subcommand === 'test' || subcommand === 'run' || subcommand === 'run-script') {
+      process.stderr.write(
+        'Use `./aos -- npm test` or `./aos -- npm run <script>` (all repository scripts require the ./aos runtime launcher).\n',
+      );
+      process.exit(2);
+    }
+    continue;
   }
-  if (isBareCucumber && !isReplayCucumber) {
-    process.stderr.write(
-      'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `npx cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.\n',
-    );
-    process.exit(2);
+
+  if (program === 'npx') {
+    const { index, token: executable } = firstPositional(rest, NPX_VALUE_FLAGS);
+    if (executable === 'cucumber-js' || (executable && executable.endsWith('/cucumber-js'))) {
+      if (!isReplayProfile(rest.slice(index + 1))) {
+        process.stderr.write(
+          'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `npx cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.\n',
+        );
+        process.exit(2);
+      }
+    }
+    continue;
+  }
+
+  if (program === 'cucumber-js' || program.endsWith('/cucumber-js')) {
+    if (!isReplayProfile(rest)) {
+      process.stderr.write(
+        'Use `./aos -- npm run test:files -- <file.feature>[:line]` instead of bare `cucumber-js` (which adds the full suite). Inside an srt build sandbox, `npx cucumber-js --profile replay <file>` is allowed.\n',
+      );
+      process.exit(2);
+    }
   }
 }
 

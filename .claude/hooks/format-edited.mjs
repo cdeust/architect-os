@@ -2,11 +2,38 @@
 // PostToolUse hook for Edit|Write: run Prettier on supported edited files inside the repository.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { extname, join, relative, sep } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SUPPORTED_EXTENSIONS = new Set(['.ts', '.mts', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml']);
-const SKIP_PREFIXES = ['dist/', 'reports/', 'node_modules/', '.git/', '.claude/worktrees/', 'tasks/'];
-const SKIP_EXACT = new Set(['docs/design/journal.md', 'package-lock.json', 'tools/watch/watch.json']);
+const SKIP_PREFIXES = [
+  'dist/',
+  'reports/',
+  'node_modules/',
+  '.git/',
+  '.claude/worktrees/',
+  '.claude/skills/ub-mode/',
+  'tasks/',
+  'docs/design/',
+  'steps/',
+  'bench/',
+  'baseline/results/',
+  'packages/sandbox/specimens/',
+  'packages/sandbox/fixtures/report/',
+  'tools/plan/features/fixtures/readable/',
+  'tools/plan/features/fixtures/clsx-set/',
+  'tools/watch/indexes/',
+  'features/fixtures/define-delivery-command/',
+];
+const SKIP_EXACT = new Set([
+  'docs/design/journal.md',
+  'package-lock.json',
+  'tools/watch/watch.json',
+  'reflection/errors.json',
+  '.github/workflows/claude.yml',
+  '.github/workflows/claude-review.yml',
+  '.github/workflows/pipeline-after-merge.yml',
+]);
 
 function readFilePath() {
   const raw = readFileSync(0, 'utf8').trim();
@@ -22,14 +49,18 @@ function readFilePath() {
 const target = readFilePath();
 if (!target) process.exit(0);
 
-const root = realpathSync(process.cwd());
+// Derive the trusted repository root from the hook script location, never from process.cwd().
+const root = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const prettier = join(root, 'node_modules', '.bin', 'prettier');
 if (!existsSync(prettier)) process.exit(0);
 
 let realTarget;
+let info;
 try {
-  realTarget = realpathSync(target);
-  if (!statSync(realTarget).isFile()) process.exit(0);
+  const candidate = resolve(process.cwd(), target);
+  realTarget = realpathSync(candidate);
+  info = statSync(realTarget);
+  if (!info.isFile() || info.nlink !== 1) process.exit(0);
 } catch {
   process.exit(0);
 }

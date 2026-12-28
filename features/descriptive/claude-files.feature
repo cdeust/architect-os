@@ -72,27 +72,58 @@ Feature: .claude descriptive files
       | Bash(gh api *rulesets* --input*)         |
       | Bash(gh api --input* *rulesets*)         |
 
-  Scenario: .claude/settings.json allows ./aos commands and never bare cucumber-js
+  Scenario: .claude/settings.json allows ./aos commands and never bare npm or cucumber-js
     Then the committed .claude/settings.json allows the repository launcher commands
-    And a .claude/settings.json that allows "Bash(npx cucumber-js *)" is rejected
+
+  Scenario Outline: a .claude/settings.json that allows <rule> is rejected
+    Then a .claude/settings.json that allows "<rule>" is rejected
+
+    Examples:
+      | rule                     |
+      | Bash(npm run *)          |
+      | Bash(npm test)           |
+      | Bash(npx cucumber-js *)  |
 
   Scenario: .claude/settings.json hooks validate and point to existing scripts
     Then the committed .claude/settings.json has valid hooks pointing to existing files
-    And a .claude/settings.json hook with an unknown event or missing script is rejected
+
+  Scenario Outline: a broken copy of .claude/settings.json hooks is rejected: <defect>
+    Then a .claude/settings.json hook copy broken with "<defect>" is rejected
+
+    Examples:
+      | defect                        |
+      | unknown event                 |
+      | missing script                |
+      | directory path                |
+      | pre-tool points to formatter  |
+      | bash guard matcher is Read    |
+      | unanchored relative path      |
 
   Scenario Outline: guard-bash hook handles "<command>" with exit code <code>
     When the guard-bash hook checks the Bash command "<command>"
     Then the guard-bash hook exits with code <code>
 
     Examples:
-      | command                                      | code |
-      | npm test                                     | 2    |
-      | npm run typecheck                            | 2    |
-      | npx cucumber-js features/a.feature           | 2    |
-      | ./aos -- npm run test:files -- x.feature     | 0    |
-      | '$LAUNCHER/aos' -- npm test                  | 0    |
-      | npx cucumber-js --profile replay x.feature   | 0    |
-      | git status --short                           | 0    |
+      | command                                    | code |
+      | npm test                                   | 2    |
+      | npm run lint                               | 2    |
+      | npm --silent test                          | 2    |
+      | npm --prefix . run lint                    | 2    |
+      | npx cucumber-js features/a.feature         | 2    |
+      | npx --no-install cucumber-js x.feature     | 2    |
+      | cd foo && npm test                         | 2    |
+      | echo ok \| npm test                        | 2    |
+      | ./aos -- npm run test:files -- x.feature   | 0    |
+      | '$LAUNCHER/aos' -- npm test                | 0    |
+      | echo 'a; npm test'                         | 0    |
+      | npx cucumber-js --profile replay x.feature | 0    |
+      | git status --short                         | 0    |
+
+  Scenario: guard-bash hook allows double-quoted launcher, malformed JSON, empty stdin, and works from nested directories
+    Then the guard-bash hook handles edge inputs and nested execution via CLAUDE_PROJECT_DIR
+
+  Scenario: format-edited hook formats in-repo files with spaces and skips external aliases and protected paths
+    Then the format-edited hook respects hard links, symlinks, protected paths, and nested directories
 
   Scenario Outline: skill <file> has a valid frontmatter, matching folder name, and no banned guidance
     Given the committed file ".claude/skills/<file>"
@@ -114,10 +145,23 @@ Feature: .claude descriptive files
     Then it has a valid rule frontmatter with non-empty paths and a prompt
 
     Examples:
-      | file              |
-      | testing.md        |
-      | sandbox-and-ci.md |
+      | file               |
+      | testing.md         |
+      | sandbox-and-ci.md  |
       | rattle-and-docs.md |
 
   Scenario: a rule without paths is rejected
     Then a rule frontmatter without paths is rejected
+
+  Scenario: dev-mcp.json example defines a read-only official GitHub MCP server
+    Then the committed docs/examples/dev-mcp.json is a valid read-only GitHub MCP config
+
+  Scenario Outline: a broken copy of docs/examples/dev-mcp.json is rejected: <defect>
+    Then a copy of docs/examples/dev-mcp.json broken with "<defect>" is rejected
+
+    Examples:
+      | defect                |
+      | gh mcp                |
+      | missing read-only arg |
+      | missing read-only env |
+      | hardcoded token       |

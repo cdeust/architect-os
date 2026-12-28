@@ -28,4 +28,4 @@ Follow three phases for every code change: **Make it work**, **Make it right**, 
 - **Guard context:** delegate broad reads or parallel reviews so the main session stays focused.
 - **Clean worktrees:** keep local worktrees minimal and remove merged, clean ones when finished; leave uncommitted work for a decision.
 - **Verify before committing:** run targeted scenarios, `./aos -- npm run lint`, `./aos -- npm run arch`, and pre-PR `./aos -- npm run check` (or report honestly what could not run inside a sandbox).
-- **Commit on a branch:** make small ordered commits with imperative subjects and no attribution trailers. Never push directly to `main`; open a pull request through the repository workflow.
+- **Commit on a branch:** make small ordered commits with imperative subjects and no attribution trailers. Never push directly to the default branch; open a pull request through the repository workflow.

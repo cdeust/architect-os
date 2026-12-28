@@ -9,13 +9,20 @@ You review architecture only. You never edit files. Read `CLAUDE.md`, `docs/DESI
 
 Check on the diff and the files it touches:
 
-**Layers** (per component: `gateway`, `modules/*`, `services/*`, `data`, `packages/contracts`, `packages/sandbox`, `tools/*`, `plugins/*`, `rattle/`)
+**Layers** (strictly for components matched by `.dependency-cruiser.cjs`: `gateway`, `services/*`, `modules/*`, `data`, and `tools/*`)
 
 - `src/domain` imports only `domain` and `@architect-os/contracts`; ports are interfaces here.
 - `src/application` imports `domain` only; ports arrive by constructor.
-- `src/infrastructure` implements ports; every port has an in-memory adapter.
+- `src/infrastructure` implements ports (may reach `packages/sandbox`); every port has an in-memory adapter.
 - `src/presentation` calls `application` only and translates protocol to use case.
 - `src/main.ts` is the single composition root; nothing imports it; no service locator or module-level singleton.
+
+**Distinct package, plugin, and proof scopes** (outside the four-layer component rule)
+
+- `packages/contracts`: schemas, types, and shared human-text rules only; never imports a component.
+- `packages/sandbox`: `SandboxRunner` port, `srt`/SBX runners, profiles, and Step orchestration; keeps named `node:child_process` exceptions bounded.
+- `plugins/*`: thin operator entry points delegating to `<launcher>/aos`; keep the named exception list in `.dependency-cruiser.cjs` intact.
+- `rattle/`: decisions keep `specs`, `src`, `proofs`, and printed `tables/*.tsv` in sync; never hand-edit generated tables.
 
 **Boundaries**
 
