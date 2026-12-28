@@ -1,5 +1,5 @@
 // PostToolUse hook of Edit and Write: format the file just edited, the way the lint of the repository checks it.
-// Prettier reads .prettierignore from the root of the checkout, so a file that the lint leaves alone is left alone here.
+// Prettier reads .prettierignore and .gitignore from the root of the checkout, so a file that the lint leaves alone is left alone here.
 // It takes no other settings than those of the root: it would run a prettier.config.mjs written beside the file. After
 // `--`, a file whose name looks like an option is still a file.
 import { spawnSync } from 'node:child_process';
