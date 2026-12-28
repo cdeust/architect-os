@@ -263,10 +263,10 @@ When(
 
     const policy = {
       step: {
-        build: { model: 'claude-sonnet-5-5', effort: 'high', limitSeconds: 60 },
+        build: { model: 'claude-sonnet-5-6', effort: 'high', limitSeconds: 60 },
         scouts: [],
         checks: [{ name: 'test', command: ['node', '-e', 'process.exit(0)'], limitSeconds: 60 }],
-        reviews: [{ name: 'security', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 60 }],
+        reviews: [{ name: 'security', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 60 }],
         parallel: 1,
       },
       scout_questions: {},
@@ -595,7 +595,7 @@ When(
         type: 'assistant',
         message: {
           id: 'msg_build',
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           usage: { input_tokens: 10, output_tokens: 5 },
         },
       }),
@@ -614,7 +614,7 @@ When(
           cache_read_input_tokens: 50,
           cache_creation_input_tokens: 10,
         },
-        modelUsage: { 'claude-sonnet-5-5': { costUSD: 0.25 } },
+        modelUsage: { 'claude-sonnet-5-6': { costUSD: 0.25 } },
       }),
     ].join('\n');
 
@@ -635,7 +635,7 @@ When(
         type: 'assistant',
         message: {
           id: 'msg_review',
-          model: 'claude-opus-5-5',
+          model: 'claude-opus-5-6',
           usage: { input_tokens: 10, output_tokens: 5 },
         },
       }),
@@ -654,7 +654,7 @@ When(
           cache_read_input_tokens: 20,
           cache_creation_input_tokens: 5,
         },
-        modelUsage: { 'claude-opus-5-5': { costUSD: 0.125 } },
+        modelUsage: { 'claude-opus-5-6': { costUSD: 0.125 } },
         structured_output: reviewVerdict,
       }),
     ].join('\n');
@@ -1026,8 +1026,8 @@ function assertDeliveryHead(s: E2EState, body: string): void {
 /** The sessions and their costs, and the admission receipt, which the report shows. */
 function assertSessions(s: E2EState, body: string): void {
   assert.ok(body.includes('### Sessions'), body);
-  assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
-  assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
+  assert.ok(body.includes('| `build` | `claude-sonnet-5-6` | `high` |'), body);
+  assert.ok(body.includes('| `review (security)` | `claude-opus-5-6` | `high` |'), body);
   assert.ok(body.includes('| Total |  |  |'), body);
   assert.ok(body.includes('0.3750'), body);
   assert.ok(body.includes(`- Admission receipt (SHA-256): \`${s.approvedSha256}\``), body);
@@ -1144,8 +1144,8 @@ When(
     const normal = run('normal');
     assert.equal(normal.code, 0, normal.stderr);
     const policy = JSON.parse(readFileSync(normal.policy, 'utf8'));
-    assert.equal(policy.step.build.model, 'claude-sonnet-5-5');
-    assert.equal(policy.step.reviews[0].model, 'claude-opus-5-5');
+    assert.equal(policy.step.build.model, 'claude-sonnet-5-6');
+    assert.equal(policy.step.reviews[0].model, 'claude-opus-5-6');
     assert.equal(policy.step.reviews[0].name, 'acceptance');
     assert.equal(Object.hasOwn(policy.step.reviews[0], 'dimension'), false);
     assert.deepEqual(policy.step.checks, [acceptance]);
@@ -1241,8 +1241,8 @@ When(
         w.rubric_sha256,
       ]),
       [
-        ['build', 'claude-sonnet-5-5', undefined],
-        ['review:acceptance', 'claude-opus-5-5', undefined],
+        ['build', 'claude-sonnet-5-6', undefined],
+        ['review:acceptance', 'claude-opus-5-6', undefined],
       ],
     );
     // The usual plugin route must bind exactly the proof the manual route displays. The authority

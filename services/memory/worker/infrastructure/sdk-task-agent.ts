@@ -11,13 +11,6 @@ import type { AgentEnd, AgentRun, TaskAgent } from '../task-worker.js';
 /** The in-process MCP server through which the agent reaches the platform: its tools relay to the gateway. */
 const SERVER = 'platform';
 
-/**
- * The tool through which Claude Code gives the output of `outputFormat`. The tools of an agent are an allow-list that
- * removes it too: with `agent` and `tools`, the request upstream carries no StructuredOutput (probed against a local
- * fake upstream, journal §29), so the agent is given it with its own tools.
- */
-const STRUCTURED_OUTPUT = 'StructuredOutput';
-
 /** How much of the end of the error output of the Claude Code process a failure quotes, in characters. */
 const ERROR_OUTPUT_END = 800;
 
@@ -68,13 +61,6 @@ async function resultOf(stream: AsyncIterable<SDKMessage>): Promise<SDKResultMes
  * with them and `settingSources: []`, neither `strictMcpConfig`, nor `tools: []`, nor `permissionMode` changed what
  * it was offered, a `.mcp.json` in the cwd was not loaded, and a call of Bash, never offered, was refused. Those three
  * options are not set: they would be code without an effect. The sandbox stays the boundary (profile `worker`).
- *
- * `mcpServersDelivery` is set to `'initialize'`, the delivery that a future release makes the default: the servers
- * that Claude Code runs or connects to reach it in the initialize request, not on its command line, where their `env`
- * and `headers` can be read by the other users of the machine (sdk.d.ts, `Options.mcpServersDelivery`). Today the
- * only server is in process, which the option does not affect: it is set so that the worker is already on the
- * coming default, and so that a server of another kind added here never reaches a command line (the owner's
- * decision of 17 November 2026, docs/claude-code-watch.md).
  */
 export class SdkTaskAgent implements TaskAgent {
   /**
@@ -107,10 +93,9 @@ export class SdkTaskAgent implements TaskAgent {
       prompt: JSON.stringify({ tool: run.tool, input: run.input }),
       options: {
         agent: name,
-        agents: { [name]: { description, prompt, tools: [...tools, STRUCTURED_OUTPUT], model } },
+        agents: { [name]: { description, prompt, tools: [...tools], model } },
         mcpServers: { [SERVER]: server },
-        mcpServersDelivery: 'initialize',
-        allowedTools: [...tools, STRUCTURED_OUTPUT],
+        allowedTools: [...tools],
         settingSources: [],
         persistSession: false,
         maxTurns: run.maxTurns,

@@ -1,8 +1,8 @@
 Feature: Configurable model preset with an unchanged Anthropic default
 
-  Scenario: the committed model preset routes Fable 5.2, Sonnet/Haiku, and Opus 5.5
+  Scenario: the committed model preset routes Fable 5.2, Sonnet/Haiku, and Opus 5.6
     When I load the default model preset
-    Then the model preset defines the Anthropic Fable 5.2, Sonnet/Haiku, and Opus 5.5 routing
+    Then the model preset defines the Anthropic Fable 5.2, Sonnet/Haiku, and Opus 5.6 routing
 
   Scenario: a custom override path replaces the default model preset without code changes
     Given a custom model preset override file

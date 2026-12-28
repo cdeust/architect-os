@@ -94,26 +94,26 @@ function makeRefusedRecord(
     sessions: [
       {
         role: 'build',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         effort: 'medium',
         completed: true,
         exitCode: 0,
         stopped: false,
         durationSeconds: 10,
         costUsd: 0.05,
-        costByModel: { 'claude-sonnet-5-5': 0.05 },
+        costByModel: { 'claude-sonnet-5-6': 0.05 },
       },
       {
         role: 'review',
         name: 'quality',
-        model: 'claude-opus-5-5',
+        model: 'claude-opus-5-6',
         effort: 'high',
         completed: true,
         exitCode: 0,
         stopped: false,
         durationSeconds: 12,
         costUsd: 0.08,
-        costByModel: { 'claude-opus-5-5': 0.08 },
+        costByModel: { 'claude-opus-5-6': 0.08 },
       },
     ],
     checks: [
@@ -306,10 +306,10 @@ function refusedFirstPass(
 const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before282 = false) =>
   function (this: SandboxWorld, nextName: string) {
     const admitted = admitFirstPass(this, version, 'delivery', {
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+      build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+      scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+      reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
       acceptance: ['AC-001'],
     });
     const { 'plan.md': _document, ...bundle } = admitted.files;
@@ -574,10 +574,10 @@ Given(
     );
     commitAllInFixture(worktree, 'the source the sessions quote');
     const first = admitFirstPass(this, 2, name, {
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+      build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+      scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+      reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
     });
     const published = join(worktree, 'steps', name);
     const retained = join(

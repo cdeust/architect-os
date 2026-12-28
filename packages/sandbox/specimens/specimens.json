@@ -4,7 +4,8 @@
     {
       "id": "review-anchor",
       "tool": "review.json",
-      "models": ["claude-opus-5-5"],
+      "models": ["claude-opus-5-6"],
+      "formerModels": ["claude-opus-5-5"],
       "effort": "high",
       "limitSeconds": 900,
       "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
@@ -39,7 +40,8 @@
     {
       "id": "scout-anchor",
       "tool": "scout.json",
-      "models": ["claude-sonnet-5-5"],
+      "models": ["claude-sonnet-5-6"],
+      "formerModels": ["claude-sonnet-5-5"],
       "effort": "medium",
       "limitSeconds": 600,
       "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
@@ -65,7 +67,8 @@
     {
       "id": "build-anchor",
       "tool": "code.json",
-      "models": ["claude-sonnet-5-5"],
+      "models": ["claude-sonnet-5-6"],
+      "formerModels": ["claude-sonnet-5-5"],
       "effort": "medium",
       "limitSeconds": 1800,
       "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
@@ -102,7 +105,8 @@
     {
       "id": "fresh-anchor",
       "tool": "fresh.json",
-      "models": ["claude-sonnet-5-5"],
+      "models": ["claude-sonnet-5-6"],
+      "formerModels": ["claude-sonnet-5-5"],
       "effort": "medium",
       "limitSeconds": 900,
       "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
@@ -196,8 +200,9 @@
     {
       "id": "ci-review-clean-2",
       "tool": "ci-review.json",
-      "models": ["claude-sonnet-5-5"],
-      "served": ["claude-sonnet-5-5"],
+      "models": ["claude-sonnet-5-6"],
+      "formerModels": ["claude-sonnet-5-5"],
+      "served": ["claude-sonnet-5-6"],
       "limitSeconds": 1800,
       "base": "4547b3f594f9000fa4c1201a1ad8f12bc664f093",
       "brief": "ci-review-2/brief.md",
@@ -220,8 +225,9 @@
     {
       "id": "ci-review-defect-2",
       "tool": "ci-review.json",
-      "models": ["claude-sonnet-5-5"],
-      "served": ["claude-sonnet-5-5"],
+      "models": ["claude-sonnet-5-6"],
+      "formerModels": ["claude-sonnet-5-5"],
+      "served": ["claude-sonnet-5-6"],
       "limitSeconds": 1800,
       "base": "4547b3f594f9000fa4c1201a1ad8f12bc664f093",
       "brief": "ci-review-2/brief.md",

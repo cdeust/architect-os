@@ -128,7 +128,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs "request" with default models
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
-    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+    And the generated policy JSON uses build model "claude-sonnet-5-6" and review model "claude-opus-5-6"
 
   Scenario: explicit operator settings reach the sole host feature preparation entry
     Given a stubbed Architect OS deliver workspace
@@ -141,7 +141,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When the operator passes "request" the Spec pins "--spec-revision 2ef5006e3575d58d1e522b448583ac000561327d"
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
-    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+    And the generated policy JSON uses build model "claude-sonnet-5-6" and review model "claude-opus-5-6"
 
   Scenario Outline: a Spec revision cannot be inferred, combined or selected again after request
     Given a stubbed Architect OS deliver workspace
