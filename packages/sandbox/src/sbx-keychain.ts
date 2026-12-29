@@ -78,7 +78,11 @@ export function storedAccount(
 ) {
   const life = new AbortController();
   const authorized = savedGrantSchema.refine((grant) => hasPlanScopes(new Set(grant.scope.split(' '))));
-  const parseGrant = (value: string | null) => authorized.parse(JSON.parse(z.string().parse(value)));
+  // Only explicit consent can replace an identity-only grant. The old ID token is a hint.
+  // hostAccountSession binds the previous client and subject before consent and verifies the
+  // replacement's complete scopes, identity and model before saving or returning access.
+  const parseGrant = (value: string | null, signIn: boolean) =>
+    (signIn ? savedGrantSchema : authorized).parse(JSON.parse(z.string().parse(value)));
   const access = (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) =>
     session.access(active);
   async function use<T>(
@@ -92,7 +96,7 @@ export function storedAccount(
       try {
         item = entry(host.hostId);
         const value = item.getPassword();
-        grant = value === null ? undefined : parseGrant(value);
+        grant = value === null ? undefined : parseGrant(value, signIn);
       } catch {
         throw Error('SBX_KEYCHAIN_UNAVAILABLE');
       }
@@ -121,7 +125,7 @@ export function storedAccount(
         if (!host.previous) return false;
         try {
           // Unlike installation, readiness requires an existing, well-formed grant.
-          const { binding } = parseGrant(entry(host.hostId).getPassword());
+          const { binding } = parseGrant(entry(host.hostId).getPassword(), false);
           return binding.id === host.previous.client_id && binding.subject === host.previous.accountHash;
         } catch {
           return false;

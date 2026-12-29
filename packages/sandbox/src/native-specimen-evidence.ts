@@ -19,6 +19,9 @@ import {
   type SpecimenSources,
 } from './specimen-tool.js';
 import { nativeBackendSchema, type PromptRoute, type Specimens } from './step-admission.js';
+import type { replayApproval } from './sbx-step.js';
+
+export type ReplaySources = SpecimenSources & { approvedPair?: ReturnType<typeof replayApproval> };
 
 const digest = () => z.string().regex(/^[a-f0-9]{64}$/);
 const dockerContext = () =>
@@ -218,9 +221,15 @@ export const nativeSpecimenFile = (
   binding: string,
   attempt: number,
   runId?: number,
+  approval?: string,
 ) => {
   if (backend === 'responses' && runId === undefined) throw Error('ADMIT_SPECIMENS_NOT_HELD');
-  const scope = backend === 'responses' ? binding + '-' + runId : binding;
+  const scope =
+    backend === 'responses'
+      ? binding + '-' + runId
+      : backend === 'docker'
+        ? sha256(JSON.stringify([binding, digest().parse(approval)]))
+        : binding;
   return `native-${specimen}-${model}-${backend}-${scope}-${attempt}.json`;
 };
 
@@ -235,7 +244,7 @@ type Seen = {
 function verifiedNativeSlots(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   backend: NativeSpecimenBackend,
   count: number,
@@ -248,6 +257,12 @@ function verifiedNativeSlots(
   const expected = specimenCase(specimen, inputs);
   const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
   if (bound.prompt_sha256 !== route.prompt_sha256) throw refused();
+  const pair = sources.approvedPair;
+  if (
+    backend === 'docker' &&
+    (!pair || route.model !== (specimen.tool === 'code.json' ? pair.build : pair.review))
+  )
+    throw refused();
   const history: Seen = seen ?? { runs: new Set<string>(), sessions: new Set<string | undefined>() };
   const { runs, sessions } = history;
   const hashes: string[] = [];
@@ -260,6 +275,7 @@ function verifiedNativeSlots(
       bound.binding_sha256,
       attempt,
       recording?.run_id ?? seen?.qualification?.runId,
+      pair?.host_policy_sha256,
     );
     const raw = sources.readEvidence(file);
     if (raw === undefined || evidenceRefusal(raw) !== undefined) throw refused();
@@ -282,15 +298,14 @@ function verifiedNativeSlots(
       (receipt, i) =>
         receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
     );
+    let provenance = true;
     if (e.backend === 'docker') {
       context ??= e.host;
-      if (
-        context.launcher_commit !== e.host.launcher_commit ||
-        context.host_policy_sha256 !== e.host.host_policy_sha256 ||
-        e.receipts.some((receipt) => receipt.inputTokens === null || receipt.outputTokens === null) ||
-        (history.witness && !history.witness(context, file, e.run, raw))
-      )
-        throw refused();
+      provenance =
+        context.launcher_commit === e.host.launcher_commit &&
+        context.host_policy_sha256 === e.host.host_policy_sha256 &&
+        e.receipts.every((receipt) => receipt.inputTokens !== null && receipt.outputTokens !== null) &&
+        (!history.witness || history.witness(context, file, e.run, raw));
     }
     const role =
       specimen.tool === 'review.json'
@@ -328,6 +343,7 @@ function verifiedNativeSlots(
         distinct,
         oracle,
         cohort,
+        provenance,
       }) !== 'held'
     )
       throw refused();
@@ -342,7 +358,7 @@ function verifiedNativeSlots(
 export function checkRecordedReplays(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   backend: NativeSpecimenBackend,
   recording?: Cohort,
@@ -362,7 +378,7 @@ export function checkRecordedReplays(
 export function verifyNativeSpecimen(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: PromptRoute,
   backend: NativeSpecimenBackend,
   seen?: Seen,
@@ -388,6 +404,7 @@ export function verifyNativeSpecimen(
         binding: bound.binding_sha256,
         evidence: hashes,
         qualification: seen?.qualification?.digest,
+        approval: context?.host_policy_sha256,
       }),
     ),
     cases_sha256: sha256(JSON.stringify([expected])),
@@ -399,7 +416,7 @@ export function verifyNativeSpecimen(
 function recordedPrefix(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   backend: NativeSpecimenBackend,
   recording?: Cohort,
@@ -415,6 +432,7 @@ function recordedPrefix(
       bound.binding_sha256,
       i,
       recording?.run_id,
+      sources.approvedPair?.host_policy_sha256,
     );
     const present = sources.readEvidence(file) !== undefined;
     if (!present) gap = true;
@@ -438,7 +456,7 @@ function recordedPrefix(
  * other role even when the current one is about to reserve its very first observation. */
 export function includePeerReplays(
   specimens: readonly Specimen[],
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   host: ReplayHostContext,
   runs: Set<string>,
@@ -446,9 +464,7 @@ export function includePeerReplays(
   const tool = route.tool === 'code.json' ? 'review.json' : 'code.json';
   const peers = specimens.filter((s) => s.tool === tool && s.retired === undefined);
   if (!peers.length) throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
-  const [model] = z
-    .tuple([codexModelSchema])
-    .parse(codexModelSchema.options.filter((m) => m !== route.model));
+  const model = tool === 'review.json' ? sources.approvedPair!.review : sources.approvedPair!.build;
   for (const peer of peers) {
     const inputs = {
       brief: sources.readInput(peer.brief),
@@ -475,7 +491,7 @@ export function includePeerReplays(
 export function nextNativeSpecimenAttempt(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   backend: NativeSpecimenBackend,
   recording?: Cohort,
@@ -501,6 +517,7 @@ export function nextNativeSpecimenAttempt(
       bound.binding_sha256,
       count + 1,
       recording?.run_id,
+      sources.approvedPair?.host_policy_sha256,
     ),
   };
 }

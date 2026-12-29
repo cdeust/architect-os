@@ -1,5 +1,7 @@
 import { codexModelSchema } from './step-file.js';
-import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
+import { readdirSync, realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
+import type { Readable, Writable } from 'node:stream';
+import { readApprovalLine } from './decision-line.js';
 import { join, relative, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -138,16 +140,120 @@ function policyDigest(host: HostAccount, budget: z.infer<typeof budgetSchema>) {
     .update(JSON.stringify([host.hostId, host.previous, budget]))
     .digest('hex');
 }
-function requirePolicy(host: HostAccount, budget: z.infer<typeof budgetSchema>, expected?: string) {
-  if (expected !== undefined && expected !== policyDigest(host, budget))
+function requirePolicy(
+  runtime: string,
+  host: HostAccount,
+  budget: z.infer<typeof budgetSchema>,
+  expected?: string,
+) {
+  if (expected !== undefined && expected !== currentPolicy(runtime, policyDigest(host, budget)))
     throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
 }
 
-/** Fingerprint only the installed identity and validated local limits. Never read credentials here. */
-export function dockerHostPolicy(runtime: string) {
+/** Only the operator can open the next series. Its name is determined by the previous
+ * decision. No caller-supplied counter, mutable pointer or selection of older grants. */
+const replayDecision = () =>
+  z
+    .strictObject({
+      previous: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .nullable(),
+      launcher_commit: z.string().regex(/^[a-f0-9]{40}$/),
+      host_policy_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      build: codexModelSchema,
+      review: codexModelSchema,
+    })
+    .refine((pair) => pair.build !== pair.review);
+const approvalRequired = 'NATIVE_SPECIMEN_APPROVAL_REQUIRED';
+const ledger = (runtime: string) => privateStateDirectory(runtime, ['sbx', 'docker-qualifications']);
+const successor = (previous: string | null) => (previous ?? 'first') + '.json';
+function lastDecision(runtime: string) {
+  const dir = ledger(runtime);
+  const entries = readdirSync(dir);
+  const files = new Set(entries);
+  let latest: { digest: string; value: z.infer<ReturnType<typeof replayDecision>> } | undefined;
+  let previous: string | null = null;
+  for (const _ of entries) {
+    const name = successor(previous);
+    if (!files.delete(name)) throw Error(approvalRequired);
+    const text = readPrivateText(join(dir, name), process.getuid!(), approvalRequired);
+    const { value, digest } = z
+      .strictObject({ value: replayDecision(), digest: z.string() })
+      .parse(settingJson(text));
+    if (value.previous !== previous || digest !== sha256(JSON.stringify(value)))
+      throw Error(approvalRequired);
+    latest = { value, digest };
+    previous = digest;
+  }
+  return latest;
+}
+function installedPolicy(runtime: string) {
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   return policyDigest(installedAccountHost(dir), budget);
+}
+
+function activeDecision(runtime: string, policy: string) {
+  const decision = lastDecision(runtime);
+  if (!decision) return undefined;
+  if (decision.value.host_policy_sha256 !== policy) throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+  return decision;
+}
+
+// Host readiness may be checked before approval. Replay and admission require replayApproval.
+function currentPolicy(runtime: string, policy: string) {
+  const active = activeDecision(runtime, policy);
+  return active ? active.digest : policy;
+}
+export function dockerHostPolicy(runtime: string) {
+  return currentPolicy(runtime, installedPolicy(runtime));
+}
+
+export function replayApproval(runtime: string) {
+  const current = activeDecision(runtime, installedPolicy(runtime));
+  if (!current) throw Error(approvalRequired);
+  const { launcher_commit, build, review } = current.value;
+  return { launcher_commit, host_policy_sha256: current.digest, build, review };
+}
+
+export async function approveReplayPair(
+  runtime: string,
+  root: string,
+  build: string,
+  review: string,
+  terminal: {
+    stdin: Readable & { isTTY?: boolean };
+    stdout: Writable & { isTTY?: boolean };
+  },
+) {
+  if (!terminal.stdin.isTTY || !terminal.stdout.isTTY) throw Error(approvalRequired);
+  function proposal() {
+    if (selectedNativeBackend(runtime) !== 'docker') throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+    return replayDecision().parse({
+      previous: lastDecision(runtime)?.digest ?? null,
+      launcher_commit: replayCommit(root, runtime),
+      host_policy_sha256: installedPolicy(runtime),
+      build,
+      review,
+    });
+  }
+  const candidate = proposal();
+  const text = JSON.stringify(candidate);
+  const digest = sha256(text);
+  terminal.stdout.write(
+    text +
+      '\nConfirm included usage only. Type this digest to authorize a new replay series: ' +
+      digest +
+      '\n',
+  );
+  if ((await readApprovalLine(terminal.stdin)) !== digest) throw Error(approvalRequired);
+  if (JSON.stringify(proposal()) !== text) throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+  writeFileSync(
+    join(ledger(runtime), successor(candidate.previous)),
+    JSON.stringify({ value: candidate, digest }) + '\n',
+    { mode: 0o600, flag: 'wx' },
+  );
 }
 
 /** Re-read the installed account's visible models, never the client's bundled catalogue.
@@ -162,7 +268,12 @@ export async function replayModels(
 ) {
   const dir = privateStateDirectory(runtime, ['sbx']);
   const host = installedAccountHost(dir);
-  requirePolicy(host, budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json')))), expectedPolicy);
+  requirePolicy(
+    runtime,
+    host,
+    budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json')))),
+    expectedPolicy,
+  );
   const session = open(host, config.model, dir);
   try {
     return await session.catalogue(AbortSignal.timeout(config.limitSeconds * 1000));
@@ -172,12 +283,20 @@ export async function replayModels(
 }
 export const replayWitnessRefusal = 'NATIVE_SPECIMEN_WITNESS';
 
+export function requiresReplayApproval(backend: z.infer<typeof nativeBackendSchema> | undefined) {
+  return backend === 'docker';
+}
+
 export function replayHostContext(
   backend: z.infer<typeof nativeBackendSchema>,
   root: string,
   runtime: string,
 ) {
-  if (backend !== 'docker') return undefined;
+  if (!requiresReplayApproval(backend)) return undefined;
+  return { launcher_commit: replayCommit(root, runtime), host_policy_sha256: dockerHostPolicy(runtime) };
+}
+
+function replayCommit(root: string, runtime: string) {
   if (!validMountPath(runtime)) throw Error('NATIVE_SPECIMEN_MOUNT_PATH');
   // Use the same Git deadline and closed environment as committedTree.
   const commit = hostGit(
@@ -187,7 +306,7 @@ export function replayHostContext(
     machineIndependentGitEnvironment(),
     60_000,
   );
-  return { launcher_commit: commit.toString().trim(), host_policy_sha256: dockerHostPolicy(runtime) };
+  return commit.toString().trim();
 }
 
 function witnessPath(runtime: string, slot: string) {
@@ -290,7 +409,7 @@ async function runSbxStep<T>(
   const model = codexModelSchema.parse(request.config.model);
   // A Docker execution may reuse its host registration, never initialize or replace it.
   const host = docker ? installedAccountHost(dir) : accountHost(dir);
-  requirePolicy(host, budget, expectedPolicy);
+  requirePolicy(runtime, host, budget, expectedPolicy);
   const session = account(host, model, dir);
   try {
     // The local grant may have changed since admission. Check its binding before launching Docker.
@@ -388,7 +507,7 @@ export async function sbxReviewReady(
     const docker = nativeBackend(dir, snapshot, runtime);
     if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend) return false;
     const host = installedAccountHost(dir);
-    requirePolicy(host, budget, expectedPolicy);
+    requirePolicy(runtime, host, budget, expectedPolicy);
     const session = open(host, codexModelSchema.parse(config.model), dir);
     try {
       return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));

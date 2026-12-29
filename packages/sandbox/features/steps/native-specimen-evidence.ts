@@ -17,6 +17,7 @@ import {
 } from '../../src/native-specimen-evidence.js';
 import type { PromptRoute } from '../../src/step-admission.js';
 const dockerContext = { launcher_commit: 'a'.repeat(40), host_policy_sha256: 'b'.repeat(64) };
+const approvedPair = { ...dockerContext, build: 'gpt-6.2-astra', review: 'gpt-6.2-sol' } as const;
 const witnessed = () => true;
 function dockerSeries(kind: string, source = specimenSources()) {
   const review = kind.includes('review') || kind === 'duplicate session';
@@ -64,7 +65,8 @@ function dockerSeries(kind: string, source = specimenSources()) {
   const files = new Map<string, string>();
   const slots = new Set<string>();
   for (let i = 1; i <= specimen.threshold.replays; i++) {
-    slots.add(`native-${specimen.id}-${model}-docker-${bound.binding_sha256}-${i}.json`);
+    const scope = sha256(JSON.stringify([bound.binding_sha256, approvedPair.host_policy_sha256]));
+    slots.add(`native-${specimen.id}-${model}-docker-${scope}-${i}.json`);
     const row: NativeSpecimenEvidence = {
       version: 1,
       provider: 'openai',
@@ -140,12 +142,21 @@ function dockerSeries(kind: string, source = specimenSources()) {
       }
     }
     files.set(
-      nativeSpecimenFile(specimen.id, model, 'docker', bound.binding_sha256, i),
+      nativeSpecimenFile(
+        specimen.id,
+        model,
+        'docker',
+        bound.binding_sha256,
+        i,
+        undefined,
+        approvedPair.host_policy_sha256,
+      ),
       kind === 'malformed evidence' && i === 2 ? '{' : JSON.stringify(row),
     );
   }
   const fixture = {
     ...source,
+    approvedPair,
     readEvidence: (file: string) =>
       file.startsWith('native-') ? files.get(file) : source.readEvidence(file),
   };
@@ -194,6 +205,55 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
     series.set(file, JSON.stringify(record));
   }
   assert.doesNotThrow(admit);
+  // Even an identical file copied under a new decision's filename cannot migrate its witness.
+  const shifted = { ...approvedPair, host_policy_sha256: 'd'.repeat(64) };
+  const migrated = new Map<string, string>();
+  for (const [file, text] of series) {
+    const r = JSON.parse(text);
+    migrated.set(
+      nativeSpecimenFile(
+        r.specimen,
+        r.model,
+        'docker',
+        r.binding_sha256,
+        r.attempt,
+        undefined,
+        shifted.host_policy_sha256,
+      ),
+      text,
+    );
+    assert.ok(!migrated.has(file));
+  }
+  assert.throws(
+    () =>
+      provenSpecimens(
+        {
+          ...sources,
+          approvedPair: shifted,
+          readEvidence: (file) => migrated.get(file) ?? sources.readEvidence(file),
+        },
+        routes,
+        'docker',
+        undefined,
+        witnessed,
+      ),
+    refused,
+  );
+  for (const pair of [
+    undefined,
+    { ...approvedPair, build: approvedPair.review },
+    { ...approvedPair, review: approvedPair.build },
+    { ...approvedPair, launcher_commit: '5'.repeat(40) },
+    { ...approvedPair, host_policy_sha256: '6'.repeat(64) },
+  ]) {
+    assert.throws(
+      () => provenSpecimens({ ...sources, approvedPair: pair }, routes, 'docker', undefined, witnessed),
+      refused,
+    );
+  }
+  assert.throws(() =>
+    nativeSpecimenFile('build-anchor', approvedPair.build, 'docker', build.bound.binding_sha256, 1),
+  );
   assert.deepEqual(
     admit().map((p) => p.role),
     routes.map((r) => r.role),
@@ -250,6 +310,7 @@ Then(
           JSON.stringify({
             binding: bound.binding_sha256,
             evidence: [...files.values()].map((text) => sha256(text)),
+            approval: approvedPair.host_policy_sha256,
           }),
         ),
         cases_sha256: sha256(JSON.stringify([kase])),
@@ -287,6 +348,7 @@ Then(
             readEvidence: (file: string) => files.get(file) ?? legacy.readEvidence(file),
           }),
           nativeBackend: () => 'docker' as const,
+          replayApproval: () => approvedPair,
           replayWitness: witnessed,
         };
         const step = parseStepFile({
@@ -294,6 +356,21 @@ Then(
           reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 90 }],
         });
         preflightStepPolicy(step, host);
+        let privateReads = 0;
+        assert.throws(
+          () =>
+            preflightStepPolicy(step, {
+              ...host,
+              nativeBackend: () => 'sbx',
+              replayApproval: () => {
+                privateReads++;
+                return approvedPair;
+              },
+            }),
+          refused,
+        );
+        assert.equal(privateReads, 0);
+        assert.throws(() => preflightStepPolicy(step, { ...host, replayApproval: undefined }), refused);
         assert.throws(() => preflightStepPolicy(step, { ...host, replayWitness: () => false }), refused);
         assert.throws(() => preflightStepPolicy(step, { ...host, nativeBackend: undefined }), refused);
         // A host without native support still distinguishes unreadable evidence from a missing proof.
@@ -682,6 +759,18 @@ Then(
     }
     const priorRecords = records.size;
     const ports: NativeSpecimenPorts = {
+      approveReplayPair: async () => assert.fail('automatic approval'),
+      replayApproval: (runtime) => {
+        assert.equal(runtime, base);
+        assert.equal(backend, 'docker');
+        if (kind === 'approval missing') throw Error('NATIVE_SPECIMEN_APPROVAL_REQUIRED');
+        if (kind === 'approval stale') return { ...approvedPair, launcher_commit: 'c'.repeat(40) };
+        if (kind === 'approval policy changed')
+          return { ...approvedPair, host_policy_sha256: 'd'.repeat(64) };
+        if (kind.endsWith('approval reversed'))
+          return { ...approvedPair, build: approvedPair.review, review: approvedPair.build };
+        return approvedPair;
+      },
       replayWitness: (runtime) => (context, file, text) => {
         assert.equal(runtime, base);
         assert.equal(backend, 'docker');
@@ -816,7 +905,18 @@ Then(
         assert.equal(dockerProbes, backend === 'docker' ? reservations.size + 1 : 0);
         assert.equal(catalogueProbes, dockerProbes);
         assert.equal(runtime, base);
-        assert.equal(file, nativeSpecimenFile(id, model, backend, bound.binding_sha256, runs));
+        assert.equal(
+          file,
+          nativeSpecimenFile(
+            id,
+            model,
+            backend,
+            bound.binding_sha256,
+            runs,
+            undefined,
+            approvedPair.host_policy_sha256,
+          ),
+        );
         assert.deepEqual(subject, {
           run: 'r' + String(runs).padStart(6, '0'),
           attempt: runs,
@@ -867,7 +967,31 @@ Then(
       const refusal = (reason: string) =>
         assert.equal(stderr, 'architect-os native specimens: ' + reason + '\n');
       if (kind === 'bad arguments') {
+        let confirmations = 0;
+        const approval = {
+          ...proc,
+          argv: ['node', 'native-specimens', 'approve-pair', approvedPair.build, approvedPair.review],
+        };
+        assert.equal(
+          await runNativeSpecimens(approval, {
+            ...ports,
+            approveReplayPair: async (runtime, root, build, review, terminal) => {
+              assert.deepEqual(
+                [runtime, root, build, review],
+                [base, PKG, approvedPair.build, approvedPair.review],
+              );
+              assert.equal(terminal, approval);
+              confirmations++;
+            },
+          }),
+          0,
+        );
+        assert.equal(confirmations, 1);
         for (const args of [
+          ['approve-pair', '', model],
+          ['approve-pair', model],
+          ['approve-pair', model, model, backend],
+          ['other', model, model],
           ['show', id, model, backend],
           ['replay', '', model, backend],
           ['replay', id, model, backend, 'other'],
@@ -993,6 +1117,11 @@ Then(
           'catalogue failure': 'NATIVE_SPECIMEN_CATALOGUE_UNAVAILABLE',
           'drift before reserve': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
           'backend drift': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'approval missing': 'NATIVE_SPECIMEN_APPROVAL_REQUIRED',
+          'approval stale': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'approval policy changed': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'approval reversed': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'review approval reversed': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
           'no active peer': 'NATIVE_SPECIMEN_UNAVAILABLE',
           'orphan reservation': 'NATIVE_SPECIMEN_RESERVED',
           'review orphan peer': 'NATIVE_SPECIMEN_RESERVED',

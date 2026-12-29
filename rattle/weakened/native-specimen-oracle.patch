@@ -4,11 +4,11 @@ Refused: planning_route/proofs/Properties.antt
 
 --- a/planning_route/src/main.rt
 +++ b/planning_route/src/main.rt
-@@ -378,5 +378,5 @@
+@@ -379,5 +379,5 @@
      ensures { result ≡ specs.native_replay it }
  {
--    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
-+    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.cohort { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+-    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort && it.provenance { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
++    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.cohort && it.provenance { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
  }
 
 
@@ -17,7 +17,7 @@ Refused: planning_route/proofs/Properties.antt
 @@ -186,5 +186,5 @@
 
  abbrev pub native_replay : NativeReplayFacts → NativeReplayDecision
--native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle (cond it.cohort ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
-+native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.cohort ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
+-native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle (cond it.cohort (cond it.provenance ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
++native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.cohort (cond it.provenance ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
 
  abbrev pub native_replay_name : NativeReplayDecision → List ℕ

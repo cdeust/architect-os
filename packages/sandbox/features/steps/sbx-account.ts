@@ -712,6 +712,141 @@ import { keychainEntry, storedAccount } from '../../src/sbx-keychain.js';
 import { savedGrantSchema, type SavedGrant } from '../../src/sbx-account.js';
 
 Then(
+  'a private host requesting an explicit {string} replacement keeps silent access closed',
+  async function (kind: string) {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'grant-repair-')));
+    const issuer = 'https://auth.openai.com',
+      client = 'oaiapp_fixture',
+      model = 'gpt-6.2-astra';
+    const previous = { issuer, client_id: client, accountHash: sha('fixture') } as const;
+    const prior = JSON.stringify({
+      binding: {
+        id: client,
+        subject: kind === 'wrong prior' ? sha('other') : previous.accountHash,
+        nonce: 'prior',
+        iat: 1,
+      },
+      access: 'old',
+      refresh: 'old-refresh',
+      idToken: kind === 'malformed prior' ? '' : 'prior-id',
+      expires: Number.MAX_SAFE_INTEGER,
+      scope: 'openid profile',
+      verifiedModel: model,
+    });
+    let saved = prior,
+      nonce = '',
+      pending: Promise<void> | undefined;
+    const events: string[] = [];
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const scope = 'offline_access resource.invoke chatgpt.tokens.use.direct';
+    const account = storedAccount(
+      {
+        hostId: 'urn:uuid:00000000-0000-4000-8000-000000000000',
+        previous,
+        registered: () => assert.fail('new registration'),
+        consentPage: (origin) => {
+          events.push('consent');
+          pending = (async () => {
+            const page = await fetch(origin, { redirect: 'manual' });
+            const p = new URL(page.headers.get('location')!).searchParams;
+            assert.equal(p.get('client_id'), client);
+            assert.equal(p.get('id_token_hint'), 'prior-id');
+            nonce = p.get('nonce')!;
+            const callback = new URL(p.get('redirect_uri')!);
+            assert.equal(callback.hostname, '127.0.0.1');
+            callback.search = new URLSearchParams({ code: 'fixture', state: p.get('state')! }).toString();
+            const result = await fetch(callback, { redirect: 'error' });
+            assert.equal(result.status, 200);
+          })();
+        },
+      },
+      model,
+      dir,
+      () => ({
+        getPassword: () => saved,
+        setPassword: (value) => {
+          events.push('saved');
+          saved = value;
+        },
+        deletePassword: () => assert.fail('unexpected deletion'),
+      }),
+      async (url, options) => {
+        if (url === issuer + '/api/accounts/oauth/token') {
+          const body = options!.body as URLSearchParams;
+          assert.equal(body.get('client_id'), client);
+          assert.equal(body.get('grant_type'), 'authorization_code');
+          assert.equal(body.has('refresh_token'), false);
+          events.push('code');
+          const jwt = await new SignJWT({ nonce })
+            .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
+            .setIssuer(issuer)
+            .setAudience(client)
+            .setSubject(kind === 'changed subject' ? 'other' : 'fixture')
+            .setIssuedAt()
+            .setExpirationTime('60s')
+            .sign(privateKey);
+          return Response.json({
+            token_type: 'Bearer',
+            access_token: 'new',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+            id_token: jwt,
+            scope: kind === 'missing scope' ? 'openid' : scope,
+          });
+        }
+        if (String(url) === issuer + '/.well-known/jwks.json') {
+          events.push('identity');
+          return Response.json({
+            keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'fixture', alg: 'RS256' }],
+          });
+        }
+        assert.equal(url, 'https://api.openai.com/v1/models');
+        assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer new');
+        events.push('catalogue');
+        return Response.json({ models: [{ slug: model, visibility: 'list' }] });
+      },
+    );
+    const signal = AbortSignal.timeout(5000);
+    try {
+      const refused = { message: 'SBX_KEYCHAIN_UNAVAILABLE' };
+      assert.equal(await account.ready(signal), false);
+      await assert.rejects(account.access(signal), refused);
+      await assert.rejects(account.catalogue(signal), refused);
+      assert.deepEqual(events, []);
+      if (kind === 'same account') {
+        await account.signIn(signal);
+        assert.deepEqual(events, ['consent', 'code', 'identity', 'catalogue', 'saved']);
+        assert.equal(JSON.parse(saved).scope, scope);
+        assert.equal(await account.ready(signal), true);
+        assert.equal(await account.access(signal), 'new');
+      } else {
+        await assert.rejects(account.signIn(signal), {
+          message:
+            kind === 'missing scope'
+              ? 'SBX_ACCOUNT_GRANT'
+              : kind === 'malformed prior'
+                ? refused.message
+                : 'SBX_ACCOUNT_IDENTITY',
+        });
+        assert.deepEqual(
+          events,
+          kind === 'missing scope'
+            ? ['consent', 'code']
+            : kind === 'changed subject'
+              ? ['consent', 'code', 'identity']
+              : [],
+        );
+        assert.equal(saved, prior);
+      }
+      await pending;
+    } finally {
+      account.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+Then(
   'the host credential store handles {string} without a consent or token disclosure',
   async function (kind: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rotation-')));

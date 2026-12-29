@@ -11,6 +11,8 @@ import {
 } from './step-admission.js';
 import {
   replayHostContext,
+  replayApproval,
+  approveReplayPair,
   replayModels,
   inspectReplayHost,
   replayWitness,
@@ -68,6 +70,8 @@ export interface NativeSpecimenPorts {
   inspectReplayHost: typeof inspectReplayHost;
   replayModels: typeof replayModels;
   replayHostContext: typeof replayHostContext;
+  replayApproval: typeof replayApproval;
+  approveReplayPair: typeof approveReplayPair;
   retainReplayObservation: typeof retainReplayObservation;
   replayWitness: typeof replayWitness;
   ready: typeof sbxReviewReady;
@@ -88,6 +92,8 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   inspectReplayHost,
   replayModels,
   replayHostContext,
+  replayApproval,
+  approveReplayPair,
   retainReplayObservation,
   replayWitness,
   ready: sbxReviewReady,
@@ -143,6 +149,10 @@ async function replay(
   const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
   const route = schema.safeParse({ provider: 'openai', model, backend });
   try {
+    if (!direct && verb === 'approve-pair' && id && model && backend === undefined) {
+      await ports.approveReplayPair(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, PKG, id, model, proc);
+      return 0;
+    }
     if (verb !== 'replay' || !id || extra.length || !route.success) throw Error('NATIVE_SPECIMEN_USAGE');
     const chosen = route.data;
     const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
@@ -154,6 +164,7 @@ async function replay(
       committed = ports.committed(PKG);
     const sources = {
       ...committed,
+      approvedPair: host ? ports.replayApproval(runtime) : undefined,
       readEvidence: (file: string) => {
         const raw = deps.readEvidence(file);
         // A crash between reservation and recording leaves a consumed slot in either role.
@@ -174,6 +185,14 @@ async function replay(
       specimen.effort === 'max'
     )
       throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
+    const pair = sources.approvedPair;
+    if (
+      pair &&
+      (pair.launcher_commit !== host!.launcher_commit ||
+        pair.host_policy_sha256 !== host!.host_policy_sha256 ||
+        chosen.model !== (specimen.tool === 'code.json' ? pair.build : pair.review))
+    )
+      throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     const inputs = {
       brief: committed.readInput(specimen.brief),
       patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),

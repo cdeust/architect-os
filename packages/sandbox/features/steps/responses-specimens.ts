@@ -243,6 +243,8 @@ function replayFixture() {
       inspectReplayHost: async () => assert.fail('private host inspection on direct route'),
       replayModels: async () => assert.fail('subscription catalogue on direct route'),
       reserved: () => assert.fail('private slot inspection on direct route'),
+      replayApproval: () => assert.fail('private selection on direct route'),
+      approveReplayPair: async () => assert.fail('approval on direct route'),
       build: async () => assert.fail('subscription build'),
       review: async () => assert.fail('subscription review'),
     };
@@ -439,7 +441,10 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
   assert.equal(fixture.state.admission, anchor('build-anchor').specimen.threshold.replays);
   assert.equal(fixture.state.checker, fixture.state.admission);
   const qualified = await qualificationFixture(fixture.records).verify();
-  const proofs = checkProof(qualified);
+  let proofs!: ReturnType<typeof checkProof>;
+  assert.doesNotThrow(() => {
+    proofs = checkProof(qualified);
+  });
   for (const proof of proofs) assert.equal(Object.hasOwn(proof, 'host_policy_sha256'), false);
   const client = responsesClient(specimenSources().readLauncher);
   assert.deepEqual(

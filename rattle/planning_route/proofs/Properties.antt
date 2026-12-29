@@ -58,7 +58,7 @@ pub container_network_closed : (it : ContainerFacts) → it.network ≡ false �
 container_network_closed it f0 = grind_qf
 
 pub native_replay_requires_all : (it : NativeReplayFacts) → native_replay it ≡ ReplayHeld
-    → (it.binding ≡ true) × (it.terminal ≡ true) × (it.receipts ≡ true) × (it.role ≡ true) × (it.distinct ≡ true) × (it.oracle ≡ true) × (it.cohort ≡ true)
+    → (it.binding ≡ true) × (it.terminal ≡ true) × (it.receipts ≡ true) × (it.role ≡ true) × (it.distinct ≡ true) × (it.oracle ≡ true) × (it.cohort ≡ true) × (it.provenance ≡ true)
 native_replay_requires_all it witness = grind_qf
 
 pub native_replay_oracle_required : (it : NativeReplayFacts) → it.oracle ≡ false → native_replay it ≡ ReplayRefused
@@ -66,6 +66,9 @@ native_replay_oracle_required it f0 = grind_qf
 
 pub native_replay_cohort_required : (it : NativeReplayFacts) → it.cohort ≡ false → native_replay it ≡ ReplayRefused
 native_replay_cohort_required it f0 = grind_qf
+
+pub native_replay_provenance_required : (it : NativeReplayFacts) → it.provenance ≡ false → native_replay it ≡ ReplayRefused
+native_replay_provenance_required it f0 = grind_qf
 
 pub hosted_must_draft : (it : PublicationFacts) → it.hosted ≡ true → draft_publication it ≡ MustDraft
 hosted_must_draft it f0 = grind_qf

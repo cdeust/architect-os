@@ -103,3 +103,6 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | hidden         |
       | unavailable    |
       | changed policy |
+
+  Scenario: Only an operator may start another private series
+    Then a private replay approval names both roles and preserves every earlier slot

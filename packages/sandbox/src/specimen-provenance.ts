@@ -3,18 +3,14 @@
 // et `specimens/evidence/`), tels que `npm run specimens -- check` les vérifie, et seulement de ceux qu'il dit tenus.
 // Pour chaque rôle que l'étape lance, chaque spécimen de son outil qui nomme son modèle doit être `held` ; la preuve
 // porte alors le cas de chacun, son attendu, et l'observé, égal à l'attendu puisque chaque rejeu compté l'a rendu.
-import {
-  specimenCase,
-  verifySpecimens,
-  type SpecimenSources,
-  type VerifiedSpecimens,
-} from './specimen-tool.js';
+import { specimenCase, verifySpecimens, type VerifiedSpecimens } from './specimen-tool.js';
 import type { PromptRoute, Specimens } from './step-admission.js';
 import { sha256 } from './step-record.js';
 import {
   verifyNativeSpecimen,
   type NativeSpecimenBackend,
   type ReplayHostContext,
+  type ReplaySources,
 } from './native-specimen-evidence.js';
 import { qualificationSlots, type VerifiedQualification } from './openai-qualification.js';
 import type { ReplayWitness } from './sbx-step.js';
@@ -28,7 +24,7 @@ import type { ReplayWitness } from './sbx-step.js';
  * dimension dont aucun rejeu ne rend la grille).
  */
 export function provenSpecimens(
-  sources: SpecimenSources,
+  sources: ReplaySources,
   routes: readonly PromptRoute[],
   nativeBackend?: NativeSpecimenBackend,
   qualification?: VerifiedQualification,
@@ -54,6 +50,11 @@ export function provenSpecimens(
     runs: new Set<string>(),
     sessions: new Set<string | undefined>(),
     witness(context: ReplayHostContext, file: string, run: string, raw: string) {
+      if (
+        context.host_policy_sha256 !== sources.approvedPair!.host_policy_sha256 ||
+        context.launcher_commit !== sources.approvedPair!.launcher_commit
+      )
+        return false;
       hostContext ??= JSON.stringify(context);
       if (hostContext !== JSON.stringify(context) || !witness?.(context, file, raw)) return false;
       const digest = sha256(raw);

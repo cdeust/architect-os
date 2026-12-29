@@ -124,6 +124,11 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | orphan reservation        |
       | review orphan peer        |
       | retired peer ignored held |
+      | approval missing          |
+      | approval stale            |
+      | approval policy changed   |
+      | approval reversed         |
+      | review approval reversed  |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script

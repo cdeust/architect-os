@@ -178,3 +178,14 @@ Feature: Host-only subscription account for a Step
       | identity |
       | same account |
       | foreign account |
+
+  Scenario Outline: Only explicit consent can replace a stored identity-only grant
+    Then a private host requesting an explicit "<case>" replacement keeps silent access closed
+
+    Examples:
+      | case            |
+      | same account    |
+      | missing scope   |
+      | changed subject |
+      | wrong prior     |
+      | malformed prior |

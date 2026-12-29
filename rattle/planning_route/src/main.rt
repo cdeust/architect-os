@@ -372,12 +372,13 @@ pub struct NativeReplayFacts {
     distinct: bool,
     oracle: bool,
     cohort: bool,
+    provenance: bool,
 }
 #[total]
 pub fn native_replay(it: NativeReplayFacts) -> NativeReplayDecision
     ensures { result ≡ specs.native_replay it }
 {
-    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort && it.provenance { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
 }
 
 #[total]
@@ -394,15 +395,15 @@ struct NativeReplayTable;
 impl Decision for NativeReplayTable {
     ghost name = { specs.native_replay_section.name };
     ghost title = { specs.native_replay_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 8 };
     ghost answer = { specs.native_replay_answer };
 
     #[total]
     fn name() -> &'static str { "native_replay\t" }
     #[total]
-    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tanswer" }
+    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tprovenance\tanswer" }
     #[total]
-    fn columns() -> usize { 7 }
+    fn columns() -> usize { 8 }
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         native_replay_name(native_replay(NativeReplayFacts {
@@ -413,6 +414,7 @@ impl Decision for NativeReplayTable {
             distinct: cells[4],
             oracle: cells[5],
             cohort: cells[6],
+            provenance: cells[7],
         }))
     }
 }
