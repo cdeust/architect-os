@@ -51,7 +51,7 @@ type ForgeJob = z.infer<ReturnType<typeof jobSchema>>;
 /** A job with its identifier, which is also that of its check run. */
 type JobRow = ForgeJob & { id: number };
 
-/** source: the annotation of job 162191646971 of cdeust/architect-os, 29 December 2026 (docs/design/journal/490.md). */
+/** source: the annotation of job 162191646971 of cdeust/architect-os, 29 December 2026 (docs/design/journal/494.md). */
 const NO_MACHINE = 'The job was not acquired by Runner of type hosted';
 
 /** `gh` ends with 1 when a request failed; its other codes, 4 without a credential, are not about the forge. https://cli.github.com/manual/gh_help_exit-codes */

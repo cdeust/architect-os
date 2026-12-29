@@ -175,7 +175,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     const job = pages[0].jobs.find((found: { name: string }) => found.name === name);
     Object.assign(job, { runner_name: null, steps: [], conclusion: 'cancelled' });
     gh.answers('annotations', String(job.id), { stdout: kind === 'cancelled trial' ? '[]' : NO_MACHINE });
-    // Once read, job-retry.yml has started a second attempt, which found a machine.
+    // Once read, a person has started a second attempt, which found a machine.
     const second = { id: 42, head_sha: commit, status: 'completed', run_attempt: 2 };
     gh.answers('attempt', '42/1', {
       stdout: JSON.stringify(pages),
