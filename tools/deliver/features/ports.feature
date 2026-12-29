@@ -1083,6 +1083,20 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the gh forge answers the attempt of "7/2" with '[{"jobs":[{"name":"linux","runner_name":"r","conclusion":"failure","id":21}],"total_count":1}]'
       Then the effective jobs of the gh run for "linux" have the state "failed"
 
+    # expected because: the annotation is not read before every job has its result, so the reason of a job without a machine is not known yet
+    Scenario Outline: a required job lost its machine and a job that is not required is <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the run of "7" with '{"id":7,"head_sha":"0000000000000000000000000000000000000021","status":"completed","run_attempt":1}'
+      And the gh forge answers the attempt of "7/1" with '[{"jobs":[{"name":"macos","runner_name":null,"conclusion":"cancelled","id":21,"steps":[]},{"name":"lint","runner_name":"r","conclusion":<conclusion>,"id":22,"steps":[]}],"total_count":2}]'
+      And the gh forge answers the annotations of "21" with '[{"message":"The job was not acquired by Runner of type hosted"}]'
+      Then the effective jobs of the gh run for "macos" have the state "<state>"
+
+      Examples:
+        | case             | conclusion | state     |
+        | without a result | null       | waiting   |
+        | ended            | "success"  | no-runner |
+
     Scenario: lack of a proven attempt stops delivery before a rerun request
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"

@@ -96,6 +96,7 @@ function jobsState(
   )
     return 'failed';
   if (jobs.some((job) => job.noMachine)) return 'no-runner';
-  // GitHub can end the run in one answer before it ends its jobs in another.
-  return jobs.some((job) => job.conclusion === null) ? 'waiting' : 'stopped';
+  // GitHub can end the run in one answer before it ends its jobs in another. Any job counts here, required or not: the
+  // reason of a job without a machine is read once they all have their result (gh-forge.ts, `settled`).
+  return run.jobs.some((job) => job.conclusion === null) ? 'waiting' : 'stopped';
 }

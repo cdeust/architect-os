@@ -80,6 +80,8 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | completed | gate-linux=success/runner, gate-macos=cancelled/norunner, other=cancelled/nomachine     | stopped   |
         | completed | gate-linux=null/norunner, gate-macos=cancelled/nomachine                                | no-runner |
         | completed | gate-linux=null/norunner, gate-macos=cancelled/norunner                                 | waiting   |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner, other=null/runner              | waiting   |
+        | completed | gate-linux=success/runner, gate-macos=failure/runner/failed-step, other=null/runner       | failed    |
         | completed | gate-linux=cancelled/runner, gate-macos=cancelled/nomachine                             | failed    |
 
     Scenario Outline: only the required jobs count, whatever the jobs listed before them
