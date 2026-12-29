@@ -25,6 +25,9 @@ function fixture(trial: string) {
   let source = intentText;
   if (trial === 'intent above 64 KiB') source += '\n'.repeat(65_536);
   if (trial === 'final spaces in intent') source = source.replace('Low.\n', 'Low.  \n');
+  // The sign a reader puts in place of bytes that are no text: the accepted text holds it, the file does or not.
+  if (trial === 'replacement sign in intent' || trial === 'other bytes under the sign')
+    source = source.replace('Low.', 'Low \ufffd.');
   const intentForm = loadIntentForm();
   const binding = {
     source_sha256: sha256(source),
@@ -131,6 +134,12 @@ function fixture(trial: string) {
   if (trial.startsWith('changed ') && trial !== 'changed route')
     files[dir + trial.slice('changed '.length)] = Buffer.from('other\n');
   if (trial === 'invalid intent UTF-8') files[page] = Buffer.from([255]);
+  if (trial === 'other bytes under the sign')
+    files[page] = Buffer.concat(
+      source
+        .split('\ufffd')
+        .flatMap((part, at) => (at ? [Buffer.from([255]), Buffer.from(part)] : [Buffer.from(part)])),
+    );
   const reads: string[] = [];
   const trees: string[] = [];
   const commits: string[] = [];

@@ -136,6 +136,7 @@ const FINGERPRINT_LENGTH = 64;
  * `_`, so that the two never meet.
  */
 const nameOf = (id: string): string => (id.length <= FINGERPRINT_LENGTH ? id : `_${digest(id)}`);
+const FINGERPRINT_NAME = /^_[0-9a-f]{64}$/;
 
 /** How much is read at a time; every block is read. */
 const BLOCK_BYTES = 65_536;
@@ -269,15 +270,16 @@ export class FsStore implements Store {
 
   /**
    * The identifiers the files `<name><suffix>` of a folder are named after, sorted: by `nameOf` alone, the name they are
-   * read under. A name that is no identifier is the fingerprint of a question of the ledger, or of nothing.
+   * read under. A fingerprint is one of a question of the ledger, or of nothing. Any other file is not of the desk (a
+   * copy by macOS leaves `._a.json` beside `a.json`): it is neither read nor listed.
    */
   private idsIn(folder: string, suffix: string): string[] {
     return readdirSync(folder)
       .filter((file) => file.endsWith(suffix))
       .map((file) => file.slice(0, -suffix.length))
       .flatMap((name) => {
-        const id = IDENTIFIER.test(name) ? name : this.questionNamed(name)?.id;
-        return id !== undefined && nameOf(id) === name ? [id] : [];
+        if (IDENTIFIER.test(name)) return nameOf(name) === name ? [name] : [];
+        return FINGERPRINT_NAME.test(name) ? (this.questionNamed(name)?.id ?? []) : [];
       })
       .sort();
   }

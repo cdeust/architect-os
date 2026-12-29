@@ -54,6 +54,8 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | bad intent feature         | refused  |
       | other intent receipt       | refused  |
       | invalid intent UTF-8       | refused  |
+      | replacement sign in intent | prepared |
+      | other bytes under the sign | refused  |
       | substituted policy         | refused  |
       | changed route              | refused  |
       | forge failure              | refused  |

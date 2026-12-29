@@ -108,13 +108,13 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     await verifyTree(reader, expected, [intent, ...spec, ...plan], plan);
 
     async function read(path: string) {
-      // Buffer.from refuses a document that is absent. Whether its bytes are a text is told where they are compared: the
-      // digest of the intent, readSpecStage, and the files readPlanStage builds again.
+      // Buffer.from refuses a document that is absent. Its bytes are compared as they are: by the digest of the intent, by
+      // readSpecStage, and with the files readPlanStage builds again. Bytes that are no text never equal those of one.
       return Buffer.from((await reader.file(execution_sha, path))!);
     }
-    const source = (await read(intent)).toString('utf8');
+    const source = await read(intent);
     const form = loadIntentForm();
-    const feature = canonicalIntent(form, parseIntent(form, source)).trim();
+    const feature = canonicalIntent(form, parseIntent(form, source.toString('utf8'))).trim();
     if (
       hash('sha256', source) !== accepted.source_sha256 ||
       hash('sha256', feature) !== accepted.feature_sha256

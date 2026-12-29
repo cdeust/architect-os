@@ -386,3 +386,26 @@ Feature: The file store
     And Science has written "in/_cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.answer.json" in the desk as "x"
     And Science has written "in/ok.answer.json" in the desk as "x"
     Then the evidence file store answer identifiers are "ok"
+
+  # expected because: journal §492, a file the desk did not write says nothing of its questions
+  Scenario Outline: the foreign file <file> among the questions of the ledger is neither read nor listed
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And the evidence file store saves the question "a"
+    And the ledger holds the foreign file "asked/<file>"
+    Then the evidence file store asked identifiers are "a"
+
+    Examples:
+      | file                                                                         |
+      | ._a.json                                                                     |
+      | ._635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0.json      |
+      | _635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0 copy.json |
+      | _a.json                                                                      |
+      | Notes.json                                                                   |
+
+  Scenario: a foreign folder among the questions of the ledger is not listed
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And the evidence file store saves the question "a"
+    And the ledger holds the folder "asked/DIR.json"
+    Then the evidence file store asked identifiers are "a"

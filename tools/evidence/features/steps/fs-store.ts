@@ -342,6 +342,10 @@ Then('the evidence file store source text {string} has {int} MiB', function (nam
   assert.equal(read(storeOf(this).sourceText(name)).length, mib * MEBIBYTE);
 });
 
+Then('the evidence file store asked identifiers are {string}', function (ids: string) {
+  assert.deepEqual(storeOf(this).askedIds(), ids.split(','));
+});
+
 Then('the evidence file store answer identifiers are {string}', function (ids: string) {
   assert.deepEqual(storeOf(this).answerIds(), ids.split(','));
 });
@@ -535,6 +539,11 @@ Then(
 
 Given('the ledger holds the folder {string}', function (file: string) {
   mkdirSync(inLedger(this, file));
+});
+
+/** Its content is no JSON, so that reading it as a question fails. */
+Given('the ledger holds the foreign file {string}', function (file: string) {
+  writeFileSync(inLedger(this, file), 'not of the desk');
 });
 
 Then(
