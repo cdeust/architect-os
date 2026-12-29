@@ -37,29 +37,42 @@ interface Step {
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
+  env?: Record<string, unknown>;
 }
 interface Job {
   uses?: string;
   permissions?: unknown;
   steps?: Step[];
+  /** How its steps start, when it or its workflow changes it. */
+  defaults?: unknown;
+  container?: unknown;
+  env?: Record<string, unknown>;
   /** The environment its workflow gives every job. */
-  shared?: unknown;
+  shared?: Record<string, unknown>;
+}
+
+/** What the readers below ask of the file. */
+interface Workflow {
+  on?: unknown;
+  permissions?: unknown;
+  defaults?: unknown;
+  env?: Record<string, unknown>;
+  jobs?: Record<string, Job>;
 }
 
 /**
  * A workflow as GitHub reads it: a YAML parser gives each job what an alias stands for, a secret included. Text that is
  * no YAML, or an alias of nothing, throws. https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
  */
-const read = (text: string) =>
-  (parse(text) ?? {}) as { on?: unknown; permissions?: unknown; env?: unknown; jobs?: Record<string, Job> };
+const read = (text: string) => (parse(text) ?? {}) as Workflow;
 
 /**
- * Each job of a workflow, by its key, with what GitHub gives it of its workflow: the environment, and the permissions when
- * it says none of its own.
+ * Each job of a workflow, by its key, with what GitHub gives it of its workflow: the environment, and the permissions and
+ * the defaults when it says none of its own.
  */
 export function jobsOf(text: string): Map<string, Job> {
-  const { permissions, env: shared, jobs = {} } = read(text);
-  return new Map(Object.entries(jobs).map(([key, job]) => [key, { permissions, ...job, shared }]));
+  const { permissions, defaults, env: shared, jobs = {} } = read(text);
+  return new Map(Object.entries(jobs).map(([key, job]) => [key, { permissions, defaults, ...job, shared }]));
 }
 
 /** Every text of a part of a workflow, keys included, as written: its JSON would glue the `n` of a line break to a word. */
@@ -102,27 +115,41 @@ export function heldBy(job: Job): string | undefined {
 export const RUNS = ['the change', 'main'] as const;
 
 const MAIN_COMMIT = '${{ job.workflow_sha }}';
-/** What a step starts and where, when it takes no commit. A script of main reads the change, and never runs in it. */
-const SCRIPT = /^(?:python3 -I|bash) (?!\S*\.\.)(?:\.\/)?([\w-]+)\/[\w/.-]+\.(?:py|sh)(?: [^;&|`<>\n]*)?$/;
+/** A command that starts one script of main, in the folder `judge`, and may give it the change to read. */
+const SCRIPT = /^(?:python3 -I|bash) judge\/(?!\S*\.\.)[\w/.-]+\.(?:py|sh)(?: (?:[^;&|`<>\n$]|\$(?!\())*)?$/;
+/** The check of the commit main is taken at, before it is: it starts no file. */
+const COMMIT_CHECK = `printf '%s' "$JUDGE" | grep -Eqx '[0-9a-f]{40}'`;
 
-/** A step that takes a commit: which one, and the folder of its own it goes to. */
-const taken = ({ with: given = {} }: Step) => ({
-  ref: given['ref'],
-  folder: /^[\w-]+$/.exec(String(given['path']))?.[0],
-});
+/** What such a job may say of a step, of a checkout and of an environment. Any other word may start a file: BASH_ENV does. */
+const STEP = ['name', 'id', 'if', 'run', 'env', 'uses', 'with'];
+const CHECKOUT = ['ref', 'path', 'persist-credentials'];
+const GIVEN = ['GH_TOKEN', 'JUDGE', 'RECORD', 'COMMIT', 'PROOF_RUN', 'PROOF_ATTEMPT'];
+
+const saysOnly = (part: object | undefined, words: readonly string[]) =>
+  Object.keys(part ?? {}).every((word) => words.includes(word));
+
+const isCheckout = ({ uses = '' }: Step) => /^actions\/checkout@/i.test(uses);
 
 /**
- * Whether the steps of a job that takes the change and main, each in a folder of its own, start nothing of the change
- * themselves: a step that names its folder gives it to one script of main, and starts nothing else.
+ * Whether a job that takes the change in the folder `judged` and main in `judge` starts nothing but scripts of main.
+ * Every part of it has a form known here, those of the jobs that do so today: what starts a file of the change can be
+ * written in more ways than a list of them would hold.
  */
-function givesToMain(steps: readonly Step[], change: string, main: string): boolean {
-  const names = new RegExp(`(?<![\\w-])${change}(?![\\w-])`);
-  return steps.every(({ uses = '', run, ...rest }) => {
-    if (uses.startsWith('./') || 'working-directory' in rest) return false;
-    if (run === undefined || !textsOf([run, rest]).some((text) => names.test(text))) return true;
-    const command = run.trim();
-    return SCRIPT.exec(command)?.[1] === main && !command.includes('$(');
-  });
+function givesToMain({ steps = [], defaults, container, env, shared }: Job, takes: readonly Step[]): boolean {
+  const folders = takes.map(({ with: given }) => given?.['path']);
+  return (
+    folders.join() === 'judged,judge' &&
+    takes.every(({ with: given }) => saysOnly(given, CHECKOUT)) &&
+    defaults === undefined &&
+    container === undefined &&
+    [env, shared, ...steps.map((step) => step.env)].every((given) => saysOnly(given, GIVEN)) &&
+    steps.every((step) => {
+      const { uses, run = '' } = step;
+      if (!saysOnly(step, STEP)) return false;
+      if (uses !== undefined) return isCheckout(step) || uses.startsWith('actions/attest@');
+      return run === COMMIT_CHECK || SCRIPT.test(run);
+    })
+  );
 }
 
 /**
@@ -131,16 +158,12 @@ function givesToMain(steps: readonly Step[], change: string, main: string): bool
  * commit it judges alone. A job that takes both starts main's when it only gives the change to scripts of main; what such
  * a script runs of the change in its turn is for the card to say. Undefined for what this reader cannot say.
  */
-export function runsOf({ steps = [] }: Job): (typeof RUNS)[number] | undefined {
-  const takes = steps.filter(({ uses }) => uses?.startsWith('actions/checkout@')).map(taken);
-  if (takes.some(({ ref }) => ref !== undefined && ref !== MAIN_COMMIT)) return undefined;
-  const main = takes.find(({ ref }) => ref === MAIN_COMMIT);
-  const change = takes.find(({ ref }) => ref === undefined);
-  if (change === undefined) return 'main';
-  if (main === undefined) return 'the change';
-  if (main.folder === undefined || change.folder === undefined || main.folder === change.folder)
-    return undefined;
-  return givesToMain(steps, change.folder, main.folder) ? 'main' : undefined;
+export function runsOf(job: Job): (typeof RUNS)[number] | undefined {
+  const takes = (job.steps ?? []).filter(isCheckout);
+  const refs = takes.map(({ with: given }) => given?.['ref']);
+  if (refs.every((ref) => ref === MAIN_COMMIT)) return 'main';
+  if (refs.every((ref) => ref === undefined)) return 'the change';
+  return refs[0] === undefined && refs[1] === MAIN_COMMIT && givesToMain(job, takes) ? 'main' : undefined;
 }
 
 /**

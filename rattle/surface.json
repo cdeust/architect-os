@@ -177,6 +177,8 @@
   "tools/deliver/src/infrastructure/file-admissions.ts",
   "tools/deliver/src/infrastructure/file-log.ts",
   "tools/deliver/src/infrastructure/gh-forge.ts",
+  "tools/deliver/src/infrastructure/gh-shapes.ts",
+  "tools/deliver/src/infrastructure/gh-silence.ts",
   "tools/deliver/src/infrastructure/git-repository.ts",
   "tools/deliver/src/infrastructure/host-target.ts",
   "tools/deliver/src/infrastructure/hosted-delivery.ts",

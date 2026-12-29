@@ -1,120 +1,24 @@
 import { z } from 'zod';
 import { effectiveJobs } from '../domain/attempts.js';
-import type {
-  CiJob,
-  CiRun,
-  Forge,
-  PullRequestRefusal,
-  PullRequestRequest,
-  PullRequestResult,
-  RerunAnswer,
-} from '../domain/ports.js';
+import type { CiRun, Forge, PullRequestRequest, PullRequestResult, RerunAnswer } from '../domain/ports.js';
+import {
+  conclusionOf,
+  firstStepFailure,
+  idSchema,
+  jobSchema,
+  objectId,
+  pullSchema,
+  refsSchema,
+  refusal,
+  runsSchema,
+  type JobRow,
+  type Pull,
+} from './gh-shapes.js';
+import { isSilence, orSilence, Unanswered, type ClientAnswer } from './gh-silence.js';
 import { closedEnvironment, runToEnd, type HostEnvironment } from './host-process.js';
-
-// The schemas are built when a call needs them, inside functions: a schema at module level is evaluated once, when the
-// file is loaded, and the mutation run would replay the whole suite for each of its mutants.
-
-/** The identifier of a Git object returned by the forge. */
-const objectId = () => z.string().regex(/^[0-9a-f]{40}$/);
-
-/** The identifier of a run, before it enters a path. */
-function idSchema() {
-  return z.number().int().positive();
-}
-
-function runsSchema() {
-  return z.object({
-    workflow_runs: z.array(
-      z.object({
-        id: idSchema(),
-        name: z.string(),
-        head_sha: z.string(),
-        event: z.string(),
-        head_branch: z.string().nullable(),
-        status: z.string(),
-        run_attempt: idSchema().optional(),
-      }),
-    ),
-  });
-}
-
-function jobSchema() {
-  return z.object({
-    name: z.string(),
-    conclusion: z.string().nullable(),
-    runner_name: z.string().nullable(),
-    steps: z.array(z.object({ name: z.string().optional(), conclusion: z.string().nullable() })).optional(),
-  });
-}
-
-type ForgeJob = z.infer<ReturnType<typeof jobSchema>>;
-/** A job with its identifier, which is also that of its check run. */
-type JobRow = ForgeJob & { id: number };
 
 /** source: the annotation of job 162191646971 of cdeust/architect-os, 29 December 2026 (docs/design/journal/494.md). */
 const NO_MACHINE = 'The job was not acquired by Runner of type hosted';
-
-/** `gh` ends with 1 when a request failed; its other codes, 4 without a credential, are not about the forge. https://cli.github.com/manual/gh_help_exit-codes */
-const REQUEST_FAILED = 1;
-
-/** The forge gave no answer of its own: its servers failed, a limit of requests is reached, or the network is down. */
-class Unanswered extends Error {}
-
-/** GitHub may include an automatic setup and completion around the workflow steps. */
-function firstStepFailure(steps: ForgeJob['steps']): string | undefined {
-  if (steps === undefined) return undefined;
-  const first = steps[0]?.name === 'Set up job' && steps[0].conclusion === 'success' ? 1 : 0;
-  const step = steps[first];
-  if (step?.conclusion !== 'failure' || !step.name) return undefined;
-  const rest = steps.slice(first + 1);
-  return rest.every(
-    (later, i) =>
-      later.conclusion === 'skipped' ||
-      (i === rest.length - 1 && later.name === 'Complete job' && later.conclusion === 'success'),
-  )
-    ? step.name
-    : undefined;
-}
-
-/** The references of the remote whose name starts with the one asked (`git/matching-refs`). */
-function refsSchema() {
-  return z.array(z.object({ ref: z.string(), object: z.object({ sha: z.string() }) }));
-}
-
-/** A pull request as the forge gives it: the fields the delivery checks, and no other. */
-function pullSchema() {
-  return z.object({
-    number: idSchema(),
-    html_url: z.string(),
-    body: z.string().nullish(),
-    state: z.string(),
-    draft: z.boolean(),
-    head: z.object({
-      ref: z.string(),
-      sha: z.string(),
-      // Null when the repository of the head was deleted.
-      repo: z.object({ full_name: z.string() }).nullable(),
-    }),
-    base: z.object({ ref: z.string() }),
-    // The account the forge attributes the pull request to.
-    user: z.object({ login: z.string() }),
-  });
-}
-
-type Pull = z.infer<ReturnType<typeof pullSchema>>;
-
-function conclusionOf(value: string | null): CiJob['conclusion'] {
-  switch (value) {
-    case 'success':
-    case 'failure':
-    case 'cancelled':
-    case 'skipped':
-    case null:
-      return value;
-    default:
-      return 'other';
-  }
-}
 
 /**
  * `Forge` over the GitHub client: every call is `<program> <prefix…> api <arguments>`, started without a shell in
@@ -555,65 +459,6 @@ export class GhForge implements Forge {
     }
     if (finished.status === 0) this.answered = true;
     return finished;
-  }
-}
-
-/**
- * Why the forge refused a new pull request, from the answer of the client (GitHub, « Create a pull request », 422): the
- * destination already holds every commit of the head, merged or not, or another refusal. Nothing of the answer is kept.
- */
-function refusal(out: string): PullRequestRefusal {
-  let json: unknown;
-  try {
-    json = JSON.parse(out);
-  } catch {
-    // Not JSON: an answer that names nothing, read as a refusal of the forge.
-  }
-  const parsed = z.object({ errors: z.array(z.object({ message: z.string() })) }).safeParse(json);
-  const merged =
-    parsed.success && parsed.data.errors.some(({ message }) => message.startsWith('No commits between '));
-  return merged ? 'la destination contient déjà le commit livré' : 'la forge a refusé la pull request';
-}
-
-/** What the client printed, and the code it ended with. */
-type ClientAnswer = NonNullable<ReturnType<typeof runToEnd>>;
-
-/** What `gh` says when no connection was made or it was cut: its own sentence, those of Go, and the status a proxy failed with. */
-const NO_CONNECTION = [
-  /error connecting to |\bEOF$|unexpected end of JSON input/m,
-  /connection (refused|reset by peer|timed out|lost)|operation timed out|broken pipe/,
-  /network is (unreachable|down)|no route to host/,
-  /i\/o timeout|handshake timeout|deadline exceeded|GOAWAY|stream error|server closed idle connection/,
-  /: (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|Request Timeout)/,
-];
-
-/** A certificate that is not accepted, or a proxy that refuses: Go gives its status in words alone. */
-const REFUSED = /certificate|: (Proxy Authentication Required|Unauthorized|Forbidden|Not Found)/;
-
-/**
- * Whether the client failed because the forge gave no answer. `gh api` ends its words with the status of
- * an answer, `gh: Not Found (HTTP 404)` or `gh: HTTP 502`: a server that failed (5xx) and a request made too soon
- * after others (408, 429, or a text that names the limit) can be asked again, every other status is a refusal.
- *
- * Some answers leave no status: a body cut on its way, a 502 that is not the JSON it says. As for git (`isSilence` of
- * git-repository.ts), `answered` decides without knowing each word: once the forge has answered this process, a failure
- * without a status is the network. Before, only the words known here are, and any other stops. `REFUSED` always does. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
- * https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
- */
-function isSilence({ status, err }: ClientAnswer, answered: boolean): boolean {
-  if (status !== REQUEST_FAILED) return false;
-  const code = /HTTP (\d{3})\)?$/m.exec(err)?.[1];
-  if (code !== undefined) return /5\d\d|408|429/.test(code) || /rate limit/i.test(err);
-  return !REFUSED.test(err) && (answered || NO_CONNECTION.some((known) => known.test(err)));
-}
-
-/** What `ask` gives, or 'unanswered' when the forge said nothing. A refusal still throws. */
-function orSilence<T>(ask: () => T): T | 'unanswered' {
-  try {
-    return ask();
-  } catch (error) {
-    if (error instanceof Unanswered) return 'unanswered';
-    throw error;
   }
 }
 

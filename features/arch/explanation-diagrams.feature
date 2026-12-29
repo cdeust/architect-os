@@ -127,6 +127,11 @@ Feature: each explanation answers one question about how architect-os works, dra
       Given the files of the synthetic model of the views
       Then the card "holds" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: read, reads the code, fx-nightly, reads the code, subscription, sign, signs, identity, fx-other, reports
 
+    Scenario: a job of main that only gives the change to scripts of main still runs the files of main
+      Given the files of the synthetic model of the views
+      When the job of main in the copy takes the change too, and only gives it to scripts of main
+      Then the view "docs/diagrams/explain/nightly.svg" they give is the committed one
+
     Scenario: a card that shows every proved program has a row for each, however many there are
       Given the files of the synthetic model of the views
       When the copy proves "fx_a fx_b fx_c fx_d fx_e fx_f fx_g fx_h" too, each on a row of its own
@@ -267,9 +272,22 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job of main that also takes the change, and starts a script of it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a script of it by a path through main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a command after its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a command inside its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and goes into its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a script of it on a second line | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and works in its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in the environment | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it as the shell | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it by a name cut in two | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts it from an action that runs a text | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and has the folder of its commands changed | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and has the folder of every command changed by its workflow | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in its own environment | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in the environment of its workflow | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and runs in a container | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes it a second time in the folder of main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes it by a name in capitals, and starts it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes another repository in the folder of main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | rows of jobs that hold a word | explain/nightly.json: cards[3].parts[0].rows[0] is no job, and its rows say whose files they run |
         | the checks of a workflow that gives none of them | explain/nightly.json: card judges reads no check ci/fx-gate.yml gives from ci/fx-ruleset.json |

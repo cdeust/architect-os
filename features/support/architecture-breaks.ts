@@ -25,22 +25,11 @@ import {
 } from './architecture-copy.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from './architecture-files.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
+import { STARTS_THE_CHANGE } from './files-run-breaks.js';
 
 // Broken copies.
 
 const overviewCard = (c: Copy, i: number) => (c.overview['cards'] as Json[])[i]!;
-
-/** The job of main in the gate of the model takes the change too, each in its folder, and starts `command`. */
-const takesBoth = (c: Copy, command: string) =>
-  rewrite(c, FX_GATE, (text) =>
-    text.replace(
-      / {6}- name: Take the files of main\n(.*\n)(.*\n)(.*\n)/,
-      (_, uses: string, inputs: string, ref: string) =>
-        `      - name: Take the change\n${uses}${inputs}          path: judged\n` +
-        `      - name: Take the files of main\n${uses}${inputs}${ref}          path: judge\n` +
-        `      - run: ${command}\n`,
-    ),
-  );
 
 export const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
@@ -368,18 +357,7 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     ),
   'a job that starts to run the files of the change': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
-  'a job of main that also takes the change, and starts a script of it': (c) =>
-    takesBoth(c, 'python3 -I judged/play.py'),
-  'a job of main that also takes the change, and starts a script of it by a path through main': (c) =>
-    takesBoth(c, 'python3 -I judge/../judged/play.py'),
-  'a job of main that also takes the change, and starts a command after its script': (c) =>
-    takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
-  'a job of main that also takes the change, and goes into its folder': (c) =>
-    takesBoth(c, '|\n          cd judged\n          npm test'),
-  'a job of main that also takes the change, and starts a script of it on a second line': (c) =>
-    takesBoth(c, '|\n          echo one\n          judged/play'),
-  'a job of main that also takes the change, and works in its folder': (c) =>
-    takesBoth(c, 'npm test\n        working-directory: judged'),
+  ...STARTS_THE_CHANGE,
   'a job that takes a commit the reader cannot say': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace('${{ job.workflow_sha }}', 'v1')),
   'rows of jobs that hold a word': (c) =>

@@ -942,6 +942,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a connection idle | Get "https://api.github.com/x": http: server closed idle connection |
         | a proxy not available | Get "https://api.github.com/x": Service Unavailable |
         | a proxy without an answer | Get "https://api.github.com/x": Gateway Timeout |
+        | a proxy asked too soon | Get "https://api.github.com/x": Too Many Requests |
+        | an address that reads like a refusal | Get "https://api.github.com/repos/o/r/git/matching-refs/heads/sentinel/certificate-renewal": EOF |
 
     Scenario Outline: a failure of the client that no other question changes (<case>), or words not known here
       Given a delivery forge of the gh adapter
@@ -972,6 +974,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | something new | unanswered |
         | invalid character looking for beginning of value | unanswered |
         | gh: Something went wrong | unanswered |
+        | Get "https://api.github.com/repos/o/r/git/matching-refs/heads/sentinel/certificate-renewal": something new | unanswered |
 
     Scenario Outline: once the forge has answered, a refusal is still one: <words>
       Given a delivery forge of the gh adapter
@@ -985,6 +988,9 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | gh: HTTP 403 |
         | Get "https://api.github.com/x": Proxy Authentication Required |
         | Get "https://api.github.com/x": Forbidden |
+        | Get "https://api.github.com/x": Bad Request |
+        | Get "https://api.github.com/x": Unauthorized |
+        | Get "https://api.github.com/x": Method Not Allowed |
         | tls: failed to verify certificate: x509: certificate has expired |
 
     Scenario: a refusal after a page that speaks of a rate limit is still a refusal
