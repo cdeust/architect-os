@@ -8,7 +8,7 @@ import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { github, reader, scene, type Scene } from './forge-scene.js';
 import { startGitHub } from './github-server.js';
 import { BRANCH, documentPath, MANY_FILES, REPOSITORY, Story } from './story.js';
-import { Given, Then, When } from './support.js';
+import { Given, Then, When, type LoopWorld } from './support.js';
 
 Given(
   'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request, cut trees and changes of 3001 files',
@@ -89,13 +89,18 @@ Given(
   },
 );
 
-Given('a step branch whose head changes {int} files', function (count: number) {
+/** A step branch whose last `pushes` commits each change the same `count` files. */
+function pushed(world: LoopWorld, count: number, pushes: number): void {
   const told = new Story();
-  told.push(
-    BRANCH,
-    Array.from({ length: count }, (_, index) => `many/${String(index).padStart(4, '0')}.md`),
-  );
-  this.state['forgeContract'] = { story: told } satisfies Scene;
+  const paths = Array.from({ length: count }, (_, index) => `many/${String(index).padStart(4, '0')}.md`);
+  for (let at = 0; at < pushes; at++) told.push(BRANCH, paths);
+  world.state['forgeContract'] = { story: told } satisfies Scene;
+}
+Given('a step branch whose head changes {int} files', function (count: number) {
+  pushed(this, count, 1);
+});
+Given('a step branch whose head changes {int} files it already held', function (count: number) {
+  pushed(this, count, 2);
 });
 
 Given(
@@ -353,16 +358,22 @@ Then('the tree of the head is refused as cut', function () {
   assert.equal(scene(this).refusal, `LOOP_FORGE_UNREADABLE: GET /git/trees/${sha} truncated`);
 });
 
-Given('a pull request of 3001 files whose two ends the API compares from its own head', async function () {
-  const told = new Story();
-  const number = told.open(BRANCH, told.refs[BRANCH]!, { paths: MANY_FILES });
-  this.state['forgeContract'] = { story: told } satisfies Scene;
-  const { headSha } = told.pulls[number - 1]!;
-  (await github(this)).faults.set(`/repos/${REPOSITORY}/compare/`, {
-    status: 200,
-    body: JSON.stringify({ merge_base_commit: { sha: headSha } }),
-  });
-});
+Given(
+  'a pull request of 3001 files, of which {int} are already where the API compares it from',
+  async function (held: number) {
+    const told = new Story();
+    const from = told.change(told.refs[BRANCH]!, MANY_FILES.slice(0, held));
+    const number = told.open(BRANCH, told.refs[BRANCH]!, { paths: MANY_FILES });
+    const pull = told.pulls[number - 1]!;
+    const headSha = told.change(from, MANY_FILES.slice(held));
+    told.pulls[number - 1] = { ...pull, headSha };
+    this.state['forgeContract'] = { story: told } satisfies Scene;
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/compare/`, {
+      status: 200,
+      body: JSON.stringify({ merge_base_commit: { sha: from } }),
+    });
+  },
+);
 
 When(
   'the forge reads the files of the pull request {int} through the API of GitHub',

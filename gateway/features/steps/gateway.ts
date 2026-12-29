@@ -389,7 +389,6 @@ Then(
   function (module: string, call: string, task: string, depth: number, timeoutMs: number) {
     const found = scene(this).seen.find((seen) => seen.call.call === call);
     assert.ok(found, `no call ${call}`);
-    assert.equal(found.call.timeoutMs, timeoutMs);
     assert.deepEqual(found.described, {
       task,
       module,

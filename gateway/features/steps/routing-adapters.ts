@@ -228,7 +228,6 @@ When(
       tool,
       args: JSON.parse(args) as Record<string, unknown>,
       call,
-      timeoutMs: 1000,
       signal: new AbortController().signal,
     });
   },
@@ -282,7 +281,6 @@ When(
         tool,
         args: JSON.parse(args) as Record<string, unknown>,
         call,
-        timeoutMs: 1000,
         signal: new AbortController().signal,
       })
       .then(
@@ -293,6 +291,39 @@ When(
 );
 
 const JUDGE = { mcpServers: { judge: { command: 'node', args: ['modules/judge/dist/src/serve.js'] } } };
+
+Given(
+  'a module host over a module {string} that works {int} seconds on each call',
+  function (module: string, seconds: number) {
+    const runner = new FakeModuleRunner();
+    runner.working.set(module, seconds);
+    const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+    this.cleanups.push(() => host.close());
+    Object.assign(contracts(this), { modules: host, runner });
+  },
+);
+
+When(
+  'the module client calls {string} tool {string} with {string}, and those seconds pass',
+  async function (module: string, tool: string, args: string) {
+    const { runner, modules } = contracts(this);
+    const working = must(must(runner, 'a runner of modules').working.get(module), 'a module that works');
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const answered = must(modules, 'a module client').call({
+      module,
+      tool,
+      args: JSON.parse(args) as Record<string, unknown>,
+      call: 'call-long',
+      signal: new AbortController().signal,
+    });
+    // The module has the call before the time passes: both sides speak over streams of this process.
+    while (must(runner, 'a runner of modules').received.length === 0)
+      await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(working * 1000);
+    contracts(this).answer = await answered;
+  },
+);
 
 /** What a module host of a scenario closes, and whether it is over. */
 interface Closing {
@@ -353,7 +384,7 @@ When(
     const signal = new AbortController().signal;
     for (let time = 0; time < times; time += 1)
       await assert.rejects(
-        modules.call({ module, tool: 'grade', args: {}, call: 'refused', timeoutMs: 1000, signal }),
+        modules.call({ module, tool: 'grade', args: {}, call: 'refused', signal }),
         (error: GatewayError) => error.code === code,
       );
   },
@@ -396,7 +427,6 @@ When(
         tool,
         args: JSON.parse(args) as Record<string, unknown>,
         call,
-        timeoutMs: 1000,
         signal: new AbortController().signal,
       })
       .catch(() => undefined);

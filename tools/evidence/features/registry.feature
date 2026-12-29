@@ -182,6 +182,35 @@ Feature: The registry of DOIs
       | DataCite | https://data.crosscite.org |
       | mEDRA    | https://data.medra.org     |
 
+  # source: https://fetch.spec.whatwg.org/#redirect-status
+  Scenario Outline: an answer <status> sends the request on to its address
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/a" with status <status>, body '' and the address "https://api.crossref.org/a"
+    And the evidence fetch answers the address "https://api.crossref.org/a" with the title "A title"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is found with the title "A title"
+
+    Examples:
+      | status |
+      | 301    |
+      | 302    |
+      | 303    |
+      | 307    |
+      | 308    |
+
+  Scenario Outline: an answer <status> is no redirection, whatever address it names
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/a" with status <status>, body '{"title":"A title"}' and the address "https://api.crossref.org/a"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is <verdict>
+    And the evidence fetch received one request to "https://doi.org/10.1234/a"
+
+    Examples:
+      | status | verdict                                                  |
+      | 200    | "found" titled "A title" of year "none", retracted "false" |
+      | 300    | unavailable with the detail "status 300"                 |
+      | 404    | "unknown" titled "" of year "none", retracted "false"      |
+
   Scenario: a redirection relative to doi.org is followed there
     Given the evidence doi.org adapter over the recorded fetch
     And the evidence fetch redirects "https://doi.org/10.1234/a" to "/10.1234/b"

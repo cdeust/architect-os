@@ -42,7 +42,7 @@ const ASKING: Record<string, (streams: Pick<Sandbox, 'stdin' | 'stdout'>) => Pro
       { profile: 'module', cwd: '.' },
     );
     const { signal } = new AbortController();
-    return (tool) => host.call({ module: 'judge', tool, args: {}, call: tool, timeoutMs: 60_000, signal });
+    return (tool) => host.call({ module: 'judge', tool, args: {}, call: tool, signal });
   },
   data: async ({ stdin, stdout }) => {
     const data = new McpDataClient(await connectOverStreams(stdout, stdin));

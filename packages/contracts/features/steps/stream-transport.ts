@@ -48,6 +48,19 @@ Given('a transport over two streams that serves {string} only', function (method
 Given('a transport of a caller over two streams', function () {
   return open(this, StreamCallerTransport);
 });
+/** Nobody took what the transport says of its end and of its errors: an MCP server that is not connected yet, or not any more. */
+async function unheard(world: object, Kind: typeof StreamTransport<object>): Promise<void> {
+  await open(world, Kind);
+  const { transport } = wire(world);
+  delete transport.onclose;
+  delete transport.onerror;
+}
+Given('a transport of a server over two streams that nobody listens to', function () {
+  return unheard(this, StreamTransport);
+});
+Given('a transport of a caller over two streams that nobody listens to', function () {
+  return unheard(this, StreamCallerTransport);
+});
 
 Given('a transport of a caller over an empty file', function () {
   const file = createReadStream('/dev/null', { autoClose: false });
@@ -198,8 +211,12 @@ Then('the transport is open', function () {
 Then('its input has failed with {string}, which the transport said once', function (message: string) {
   assert.deepEqual([wire(this).input.errored?.message, wire(this).errors], [message, [message]]);
 });
-Then('its input has not failed, and the transport said nothing', function () {
-  assert.deepEqual([wire(this).input.errored, wire(this).errors], [null, []]);
+Then('its input is destroyed without a failure, and the transport said nothing', function () {
+  const { input, errors } = wire(this);
+  assert.deepEqual([input.destroyed, input.errored, errors], [true, null, []]);
+});
+Then('its input is let go', function () {
+  assert.equal(wire(this).input.destroyed, true);
 });
 Then('the transport is closed once, and its file is not', function () {
   const file = fileOf(this);

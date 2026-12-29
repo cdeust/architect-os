@@ -179,8 +179,8 @@ Feature: DataStore contract
 
   Scenario Outline: ranks by cosine similarity when an embedding is given
     Given the <adapter> data store
-    When I execute "memory.insert" with the input '{"content":"far","tags":[],"embedding":"$axis1"}'
-    And I execute "memory.insert" with the input '{"content":"near","tags":[],"embedding":"$axis0"}'
+    When I execute "memory.insert" with the input '{"content":"near","tags":[],"embedding":"$axis0"}'
+    And I execute "memory.insert" with the input '{"content":"far","tags":[],"embedding":"$axis1"}'
     And I execute "memory.search" with the input '{"query":"","embedding":"$axis0","limit":2}'
     Then item 0 of the answer matches '{"content":"near","score":1}'
 

@@ -264,7 +264,7 @@ When(
     const [stdin, stdout] = [new PassThrough(), new PassThrough()];
     const input = { query: 'alpha' };
     const session = new WorkerSession('task-1', tool, input, 4, () => assert.fail('no relay'));
-    await workerServer(session).connect(new StreamClientTransport(stdout, stdin, WORKER_METHODS));
+    await workerServer(session).connect(new StreamClientTransport(stdout, stdin, ...WORKER_METHODS));
     const executable = must(sceneOf(this).executable, 'a Claude Code binary');
     const agent = new SdkTaskAgent({ PATH: process.env['PATH'], HOME: tmpdir() }, executable);
     const ended = serveWorker(AGENT_FILE, stdin, stdout, new PassThrough(), agent);

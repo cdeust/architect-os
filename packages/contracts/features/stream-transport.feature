@@ -81,6 +81,14 @@ Feature: MCP on two streams, one message a line (journal §492)
     And its input receives the line '{"result":"c","id":8}'
     Then it gave the messages '[{"result":"b","id":8}]'
 
+  Scenario: an answer that names no call passes while nobody waits, and one to a call this side answered is not given
+    Given a transport over two streams
+    When it sends the message '{"jsonrpc":"2.0","id":7,"result":"a"}'
+    And its input receives the line '{"result":"b","jsonrpc":"2.0"}'
+    And its input receives the line '{"jsonrpc":"2.0","id":7,"result":"c"}'
+    Then it gave the messages '[]'
+    And the transport is open
+
   Scenario Outline: a call that is cancelled frees at once what was kept of its answer: <what>
     Given a transport over two streams
     When it asks the calls '<calls>'
@@ -125,7 +133,8 @@ Feature: MCP on two streams, one message a line (journal §492)
     When its input receives the line '{"id":7,"method":"tools/call","params":{"x":"~"}}', where "~" stands for 10 characters, in pieces of 1
     And its input receives the line '{"id":8,"method":"tools/callback"}', where "~" stands for 10 characters, in pieces of 1
     And its input receives the line '{"id":9,"method":"ping"}', where "~" stands for 10 characters, in pieces of 1
-    Then it gave the messages '[{"id":7,"method":"tools/call","params":{"x":"xxxxxxxxxx"}},{"jsonrpc":"2.0","id":8,"method":"tools/callb"},{"jsonrpc":"2.0","id":9,"method":"ping"}]'
+    And its input receives the line '{"id":10,"method":"tools/list"}', where "~" stands for 10 characters, in pieces of 1
+    Then it gave the messages '[{"id":7,"method":"tools/call","params":{"x":"xxxxxxxxxx"}},{"jsonrpc":"2.0","id":8,"method":"tools/callb"},{"jsonrpc":"2.0","id":9,"method":"ping"},{"jsonrpc":"2.0","id":10,"method":"tools/list"}]'
 
   Scenario: blanks without an end are not kept
     Given a transport over two streams
@@ -143,6 +152,7 @@ Feature: MCP on two streams, one message a line (journal §492)
     Then it gave a failure "ANSWER_UNREADABLE: longer than the 100 characters of a text" to the call 7
     And it keeps 0 characters of the line under way
     When its input receives '","id":9}}' and the end of its line
+    And its input receives the line '{"jsonrpc":"2.0","id":7,"result":"once more"}'
     And its input receives the line '{"jsonrpc":"2.0","id":8,"result":"next"}'
     Then it gave a failure "ANSWER_UNREADABLE: longer than the 100 characters of a text" to the call 7, then the message '{"jsonrpc":"2.0","id":8,"result":"next"}'
 
@@ -187,16 +197,22 @@ Feature: MCP on two streams, one message a line (journal §492)
 
   Scenario: an answer cut on its last character still names its call
     Given a transport over two streams, where a text holds 100 characters
-    When it asks the calls '[7]'
-    And its input receives the line '{"result":{"text":"~"},"jsonrpc":"2.0","id":7}', where "~" stands for 56 characters, in pieces of 1
+    When it asks the calls '[17]'
+    And its input receives the line '{"result":{"text":"~"},"jsonrpc":"2.0","id":17}', where "~" stands for 55 characters, in pieces of 1
     And its input receives the line '{"id":8,"method":"next"}'
-    Then it gave a failure "ANSWER_UNREADABLE: longer than the 100 characters of a text" to the call 7, then the message '{"id":8,"method":"next"}'
+    Then it gave a failure "ANSWER_UNREADABLE: longer than the 100 characters of a text" to the call 17, then the message '{"id":8,"method":"next"}'
 
   Scenario: a line as long as a text can be is read
     Given a transport over two streams, where a text holds 24 characters
     When it asks the calls '[1]'
     And its input receives the line '{"id":1,"result":"~"}', where "~" stands for 4 characters, in pieces of 1
     Then it gave the messages '[{"id":1,"result":"xxxx"}]'
+
+  Scenario: a line one character longer than a text can be is not, even when its end comes with its last piece
+    Given a transport over two streams, where a text holds 24 characters
+    When it asks the calls '[1]'
+    And its input receives the line '{"id":1,"result":"~"}', where "~" stands for 5 characters, in pieces of 23
+    Then it gave a failure "ANSWER_UNREADABLE: longer than the 24 characters of a text" to the call 1
 
   Scenario: a line that is not a message closes the transport, and what follows is not read
     Given a transport over two streams
@@ -206,13 +222,16 @@ Feature: MCP on two streams, one message a line (journal §492)
   # expected because: journal §492, whoever serves an input that it cannot read says why; a line is never quoted
   Scenario Outline: the input of a transport that closes on a line it cannot read has failed, by name: <what>
     Given a transport over two streams, where a text holds 100 characters
-    When its input receives the line '<line>', where "~" stands for 500 characters, in pieces of 30
+    When it asks the calls '[7]'
+    And its input receives the line '<line>', where "~" stands for 500 characters, in pieces of 30
     Then its input has failed with "<why>", which the transport said once
 
     Examples:
       | what                       | line                                    | why                                 |
       | no beginning of a message  | hello                                   | a line does not begin as a message  |
       | a message that is cut      | {"method":"a"                           | a line is not a message             |
+      | a beginning that is cut    | {"id"                                   | a line ends before it is a message  |
+      | an answer to nobody        | {"result":"~","jsonrpc":"2.0"}          | an answer that no text can hold names no call |
       | a request without its text | {"id":7,"method":"a","params":{"x":"~"} | a request that no text can hold     |
 
   Scenario: the input of a transport that fails is said once, and raises nothing
@@ -220,17 +239,29 @@ Feature: MCP on two streams, one message a line (journal §492)
     When its input fails with "EIO: i/o error, read"
     Then its input has failed with "EIO: i/o error, read", which the transport said once
 
-  Scenario: the input of a transport that closes itself has not failed
+  Scenario: the input of a transport that closes itself is let go, and has not failed
     Given a transport over two streams
     When it closes
-    Then its input has not failed, and the transport said nothing
+    Then its input is destroyed without a failure, and the transport said nothing
+
+  Scenario Outline: a transport that nobody listens to raises nothing: <what>
+    Given a transport <of whom> over two streams that nobody listens to
+    When its input receives the line '<line>'
+    And it closes
+    Then its input is let go
+
+    Examples:
+      | what                             | of whom     | line         |
+      | a server that closes             | of a server | {"method":"a"} |
+      | a server that reads no message   | of a server | hello        |
+      | a caller that reads no message   | of a caller | hello        |
 
   Scenario: what is sent is a line, and a message that no text can hold is a failure for the one who asked
     Given a transport over two streams
     When it sends the message '{"result":"é","jsonrpc":"2.0","id":1}'
     And it sends the message '{"method":"a","params":{}}'
     And it sends an answer to the call 7 that no text can hold
-    Then it wrote the line '{"jsonrpc":"2.0","id":1,"result":"é"}', its identifier first, then the line '{"method":"a","params":{}}'
+    Then it wrote the line '{"id":1,"result":"é","jsonrpc":"2.0"}', its identifier first, then the line '{"method":"a","params":{}}'
     And it wrote a failure "ANSWER_UNWRITABLE: RangeError: Invalid string length" to the call 7
 
   Scenario: a request that no text can hold is refused to the one who makes it, and nothing is written

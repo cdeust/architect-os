@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { LONGEST_TIMER_MS, type ModulesMcpJson } from '@architect-os/contracts';
+import { UNTIL_ANSWERED, type ModulesMcpJson } from '@architect-os/contracts';
 import type { Sandbox, SandboxRunner } from '@architect-os/sandbox';
 import { GatewayError } from '../domain/errors.js';
 import type { ServiceResponse } from '../domain/ports.js';
@@ -27,8 +27,8 @@ interface Link {
  * relaunched is the sandbox of a task. A call launches its module once: a launch that fails is the refusal of that call
  * (SERVICE_UNAVAILABLE), and the next call launches the module again.
  *
- * A call carries its call identifier in `_meta.call`, and its deadline as the `signal` and the `timeout` of the request
- * (node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.d.ts, `RequestOptions`): an aborted call sends
+ * A call carries its call identifier in `_meta.call`, and its deadline as the `signal` of the request, which the router
+ * aborts (node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.d.ts, `RequestOptions`): an aborted call sends
  * `notifications/cancelled` to the module.
  */
 export class ModuleHost implements ModuleClient {
@@ -51,7 +51,7 @@ export class ModuleHost implements ModuleClient {
       response = await link.client.callTool(
         { name: call.tool, arguments: call.args, _meta: { call: call.call } },
         undefined,
-        { signal: call.signal, timeout: Math.min(call.timeoutMs, LONGEST_TIMER_MS) },
+        { signal: call.signal, ...UNTIL_ANSWERED },
       );
     } catch (error) {
       // A call cancelled by its deadline or its task gets its refusal from the router (TaskRouter, `cancelled`).

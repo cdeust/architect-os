@@ -69,5 +69,9 @@ Feature: The two normalisations
   Scenario: a passage is found wherever the text is cut, and only where it is
     Then the evidence passage "beta gamma" is found in "alpha beta gamma delta" cut anywhere, and "beta delta" is not
 
+  # expected because: nodejs.org/api/buffer.html, `buffer.constants.MAX_STRING_LENGTH`, 2^29 - 24 characters on 64 bits
+  Scenario: a passage is found in a text longer than a text of JavaScript can be
+    Then the evidence passage "beta" is found at the end of 17 pieces of 33554432 characters
+
   Scenario: an empty title is in every text
     Then an empty evidence title is found in an empty text

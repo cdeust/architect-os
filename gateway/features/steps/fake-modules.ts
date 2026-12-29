@@ -25,6 +25,8 @@ export class FakeModuleRunner implements SandboxRunner {
   /** The calls whose `notifications/cancelled` reached the module. */
   readonly cancelled: unknown[] = [];
   readonly hanging = new Set<string>();
+  /** How many seconds a module works on each call. */
+  readonly working = new Map<string, number>();
   /** What a module answers instead of its name, its tool and its arguments. */
   readonly answers = new Map<string, Record<string, unknown>>();
   /** Launches still to fail, per module: the sandbox ends before its server answers. */
@@ -98,6 +100,8 @@ export class FakeModuleRunner implements SandboxRunner {
         call: _meta?.['call'],
         client: server.getClientVersion(),
       });
+      const seconds = this.working.get(module);
+      if (seconds !== undefined) await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
       if (this.hanging.has(module))
         await new Promise<void>((resolve) =>
           extra.signal.addEventListener('abort', () => {

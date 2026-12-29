@@ -14,7 +14,7 @@ Feature: the gateway runs the worker of an agent tool for its call, and relays i
     Given the worker gives the output '{"status":"ok","data":{"summary":"s","memories":[]},"evidence":[{"source":"memory","ref":"m1"}],"cost":{"input_tokens":1,"output_tokens":2,"usd":0.5}}'
     When the client calls "agent.recall" for "task-1" with '{"query":"q"}'
     Then the call answers the Result '{"status":"ok","data":{"summary":"s","memories":[]},"evidence":[{"source":"memory","ref":"m1"}],"run_id":"task-1","cost":{"input_tokens":1,"output_tokens":2,"usd":0.5}}'
-    And the worker ran once: '{"task":"task-1","token":"token-1","module":"agent","tool":"recall","call":"call-1","timeoutMs":1500}'
+    And the worker ran once: '{"task":"task-1","token":"token-1","module":"agent","tool":"recall","call":"call-1"}'
     And the worker was given '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
     And the audit log holds "task-1 client agent.recall ok"
     And the task "task-1" is open

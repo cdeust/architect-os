@@ -51,7 +51,7 @@ export async function serveInProcess(call: InProcessCall): Promise<InProcessRun>
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const server = workerServer(session);
-  await server.connect(new StreamClientTransport(stdout, stdin, WORKER_METHODS));
+  await server.connect(new StreamClientTransport(stdout, stdin, ...WORKER_METHODS));
   const agent = new SdkTaskAgent(
     {
       PATH: process.env['PATH'],

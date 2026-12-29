@@ -437,34 +437,50 @@ Then('the delivery adapter includes plan-grounded in its usage', function () {
   assert.match(result.stderr, /plan-grounded/);
 });
 
+/** The flags a request or a delivery of the Step `step` always takes. */
+const stepFields = (ws: DeliverWorkspace, command: 'request' | 'deliver', step: string): string[] =>
+  command === 'request'
+    ? [
+        '--step',
+        step,
+        '--request-out',
+        ws.requestOut,
+        '--policy-out',
+        ws.policyOut,
+        '--bundle-sha256',
+        ws.bundleSha256,
+      ]
+    : ['--worktree', ws.worktree, '--step', step];
+
+When(
+  /^the delivery adapter takes "(request|deliver)" for the Step "(.*)"$/,
+  function (command: 'request' | 'deliver', step: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const feature = command === 'request' ? ['--feature', 'Widget'] : [];
+    this.state['deliverResult'] = runDeliverBin(
+      [command, '--launcher', ws.launcher, ...stepFields(ws, command, step), ...feature],
+      ws.runtimeRoot,
+    );
+  },
+);
+
 When(
   'the delivery adapter takes {string} with options {string}',
   function (command: string, options: string) {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const fields =
-      command === 'request'
-        ? [
-            '--step',
-            'add-widget',
-            '--request-out',
+      command === 'request' || command === 'deliver'
+        ? stepFields(ws, command, 'add-widget')
+        : [
+            '--worktree',
+            ws.worktree,
+            '--session',
+            'sess-1',
+            '--spec-root',
+            ws.specRoot,
+            '--request',
             ws.requestOut,
-            '--policy-out',
-            ws.policyOut,
-            '--bundle-sha256',
-            ws.bundleSha256,
-          ]
-        : command === 'deliver'
-          ? ['--worktree', ws.worktree, '--step', 'add-widget']
-          : [
-              '--worktree',
-              ws.worktree,
-              '--session',
-              'sess-1',
-              '--spec-root',
-              ws.specRoot,
-              '--request',
-              ws.requestOut,
-            ];
+          ];
     this.state['deliverResult'] = runDeliverBin(
       [command, '--launcher', ws.launcher, ...fields, ...options.split(' ')],
       ws.runtimeRoot,

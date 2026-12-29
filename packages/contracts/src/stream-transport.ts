@@ -85,7 +85,7 @@ export class StreamTransport<Message extends object> {
   private readonly calls = new Set<unknown>();
   /** The line under way: what is kept of it, its last characters, and what its beginning says once it does. */
   private line = '';
-  private end = '';
+  private end: string | undefined;
   private beginning: Beginning | undefined;
 
   constructor(
@@ -147,7 +147,7 @@ export class StreamTransport<Message extends object> {
 
   /** Adds a piece to the line under way, when someone reads it. */
   private hold(piece: string): void {
-    this.end = this.end.slice(-END) + piece;
+    this.end = [this.end?.slice(-END), piece].join('');
     if (this.beginning === undefined) {
       this.line += piece;
       this.beginning = this.begun();
@@ -176,7 +176,7 @@ export class StreamTransport<Message extends object> {
     // A name that its end has not reached yet, and that can still be one of those known here.
     if (rest.length === 0 && [...this.serves, ...BARE].some((known) => known.startsWith(method)))
       return undefined;
-    return { method, id, read: rest.length > 0 && this.serves.includes(method) };
+    return { method, id, read: this.serves.includes(method) };
   }
 
   /** Lets a line pass without keeping it when nobody waits for it, or not any more. */
@@ -208,10 +208,10 @@ export class StreamTransport<Message extends object> {
   private message(): Message | undefined {
     const { line, end, beginning } = this;
     this.line = '';
-    this.end = '';
+    this.end = undefined;
     this.beginning = undefined;
     if (beginning === undefined) throw new Error('a line ends before it is a message');
-    const { method, id = lastOf(end), read, lost } = beginning;
+    const { method, id = lastOf(end!), read, lost } = beginning;
     if (read) {
       const message = this.parsed(line);
       const wanted = method !== undefined || this.calls.delete((message as { id?: unknown }).id);
@@ -219,7 +219,7 @@ export class StreamTransport<Message extends object> {
     }
     // Undefined is dropped: a notification has no identifier.
     if (method !== undefined) return this.read(JSON.stringify({ jsonrpc: '2.0', id, method }));
-    if (lost === undefined) return undefined;
+    if (!lost) return undefined;
     if (id === undefined) throw new Error('an answer that no text can hold names no call');
     return this.calls.has(id) ? this.unreadable(id) : undefined;
   }
@@ -239,9 +239,8 @@ export class StreamTransport<Message extends object> {
    */
   private written(message: Message): string {
     try {
-      if (!('id' in message)) return `${JSON.stringify(message)}\n`;
-      const { id, ...members } = message;
-      return `${JSON.stringify({ jsonrpc: '2.0', id, ...members })}\n`;
+      const { id, ...members } = message as { id?: unknown };
+      return `${JSON.stringify({ id, ...members })}\n`;
     } catch (error) {
       if (!('result' in message && 'id' in message)) throw error;
       return `${failure(message.id, `ANSWER_UNWRITABLE: ${String(error)}`)}\n`;

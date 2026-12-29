@@ -139,7 +139,7 @@ export class WorkerHost implements AgentWorkers {
     if (run.signal.aborted) stop();
     const mcp = workerServer(channel);
     try {
-      await mcp.connect(new StreamClientTransport(sandbox.stdout, sandbox.stdin, WORKER_METHODS));
+      await mcp.connect(new StreamClientTransport(sandbox.stdout, sandbox.stdin, ...WORKER_METHODS));
       await sandbox.exited;
     } finally {
       run.signal.removeEventListener('abort', stop);

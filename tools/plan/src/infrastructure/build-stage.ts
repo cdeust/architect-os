@@ -1,4 +1,3 @@
-import { isUtf8 } from 'node:buffer';
 import { hash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -109,9 +108,9 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     await verifyTree(reader, expected, [intent, ...spec, ...plan], plan);
 
     async function read(path: string) {
-      const bytes = await reader.file(execution_sha, path);
-      if (!bytes || !isUtf8(bytes)) return invalid();
-      return Buffer.from(bytes);
+      // Buffer.from refuses a document that is absent. Whether its bytes are a text is told where they are compared: the
+      // digest of the intent, readSpecStage, and the files readPlanStage builds again.
+      return Buffer.from((await reader.file(execution_sha, path))!);
     }
     const source = (await read(intent)).toString('utf8');
     const form = loadIntentForm();

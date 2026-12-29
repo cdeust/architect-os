@@ -55,6 +55,7 @@ class ScriptedRouter implements CallbackRouter {
 
 interface Scene {
   router: ScriptedRouter;
+  reading: Map<string, Promise<void>>;
   host: Server;
   url: string;
   status?: number;
@@ -69,11 +70,12 @@ const answerOf = (world: GatewayWorld) => required(sceneOf(world).answer, 'an an
 
 Given('the callback host over a router that knows the call {string}', async function (call: string) {
   const router = new ScriptedRouter(call);
-  const host = createCallbackHost(router);
+  const reading = new Map<string, Promise<void>>();
+  const host = createCallbackHost(router, reading);
   await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve));
   this.cleanups.push(() => new Promise<void>((resolve) => host.close(() => resolve())));
   const { port } = host.address() as AddressInfo;
-  this.state['callback'] = { router, host, url: `http://127.0.0.1:${port}` } satisfies Scene;
+  this.state['callback'] = { router, reading, host, url: `http://127.0.0.1:${port}` } satisfies Scene;
 });
 
 const bearer = (call: string): Record<string, string> =>
@@ -176,6 +178,12 @@ Then('the router was called for {string}', function (addresses: string) {
       .join(', '),
     addresses,
   );
+});
+
+Then('the callback reads the bodies of {string}', async function (calls: string) {
+  // The status reaches the module before the end of the request reaches the turns.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal([...sceneOf(this).reading.keys()].join(', '), calls);
 });
 
 When('a module gets {string} with the bearer {string}', async function (path: string, call: string) {

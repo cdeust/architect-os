@@ -240,6 +240,17 @@ Feature: Verifying the answers of the desk
     And the registry was asked for "10.1234/a"
     And the evidence rejection of "a" is rejected_at "2026-11-14T12:00:00.000Z", with the fingerprint of its answer and of an absent text
 
+  Scenario: a rejection for a text that was read is not written again either, the text and the answer unchanged
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds the text "a.txt" as "Title A. Something else."
+    And the desk holds the answer "a" citing "10.1234/a" titled "Title A" in the text "a.txt"
+    And the evidence verification runs
+    And the evidence clock now reads "2026-11-14T13:00:00.000Z"
+    When the evidence verification runs
+    Then the verification reports verified "", rejected "a", deferred "" and pending ""
+    And the evidence rejection of "a" is rejected_at "2026-11-14T12:00:00.000Z", with the fingerprint of its answer and of the text "Title A. Something else."
+
   Scenario: a rejected answer that changes is looked at again, and once corrected it is verified and its rejection is gone
     Given the question "a" is in the ledger
     And the registry knows "10.1234/a" as "Title A" of 2020

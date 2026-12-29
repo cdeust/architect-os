@@ -16,6 +16,15 @@ Feature: Tool schemas
   Scenario: has no data operation that carries SQL
     Then no data operation name matches the pattern "sql|query" ignoring case
 
+  Scenario Outline: a list is read on from a place its pages give, and from nothing else: <place>
+    Then the input of "memory.search" after the place '<place>' is <verdict>
+
+    Examples:
+      | place                                                                   | verdict  |
+      | ["2026-11-05T10:00:00.000Z","00000000-0000-4000-8000-000000000000"]     | accepted |
+      | ["2026-11-05T10:00:00.000Z"]                                            | refused  |
+      | ["2026-11-05T10:00:00.000Z","00000000                                   | refused  |
+
   Scenario: validates the worker wire format
     Then the worker output schema accepts:
       """

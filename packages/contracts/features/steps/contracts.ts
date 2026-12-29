@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import {
+  DATA_OPS,
   DATA_OP_NAMES,
   RecallDataSchema,
   RecallInputSchema,
@@ -54,6 +55,14 @@ Then('no data operation name matches the pattern {string} ignoring case', (patte
     [],
   );
 });
+
+Then(
+  'the input of {string} after the place {string} is {word}',
+  (op: 'memory.search', after: string, verdict: string) => {
+    const parsed = DATA_OPS[op].input.safeParse({ query: '', after });
+    assert.equal(parsed.success, verdict === 'accepted');
+  },
+);
 
 Then('the worker output schema accepts:', (json: string) => {
   assert.equal(WorkerOutputSchema.safeParse(JSON.parse(json)).success, true);

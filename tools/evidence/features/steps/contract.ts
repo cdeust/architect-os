@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { constants } from 'node:buffer';
 import {
   QuestionSchema,
   REASON_CODES,
@@ -170,6 +171,15 @@ Then(
     }
     assert.ok(given >= count, String(given));
     assert.ok(kept <= 1, `${kept} blocks were kept`);
+  },
+);
+
+Then(
+  'the evidence passage {string} is found at the end of {int} pieces of {int} characters',
+  function (held: string, count: number, size: number) {
+    assert.ok(count * size > constants.MAX_STRING_LENGTH);
+    const piece = 'x'.repeat(size);
+    assert.equal(holds([...Array<string>(count).fill(piece), held], held), true);
   },
 );
 

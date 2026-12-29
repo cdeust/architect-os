@@ -61,6 +61,16 @@ Feature: Callback of the modules (docs/design/platform-v3-srt.md, §2, Identifia
     And the callback to "judge.third" is answered 200
     And the router was called for "judge.other, judge.first, judge.second, judge.third"
 
+  Scenario: the turns of a call last as long as one of its bodies is read, and leave nothing
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" begins a callback to "judge.second"
+    And the callback to "judge.first" is written to its end
+    Then the callback to "judge.first" is answered 200
+    And the callback reads the bodies of "call-1"
+    When the callback to "judge.second" is written to its end
+    Then the callback to "judge.second" is answered 200
+    And the callback reads the bodies of ""
+
   Scenario: a callback that waits for another one of the same call does not keep it from being read
     When the module of "call-1" posts a callback to "judge.wait"
     And the module of "call-1" posts a callback to "judge.score"

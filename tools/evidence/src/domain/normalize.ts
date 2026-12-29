@@ -4,11 +4,10 @@
 /** Where the text after its last `>` starts. */
 function afterLastTag(chunks: Iterable<string>): number {
   let after = 0;
-  let before = 0;
+  let read = 0;
   for (const chunk of chunks) {
-    const at = chunk.lastIndexOf('>');
-    if (at >= 0) after = before + at + 1;
-    before += chunk.length;
+    read += chunk.length;
+    if (chunk.includes('>')) after = read - chunk.split('>').at(-1)!.length;
   }
   return after;
 }
@@ -27,7 +26,6 @@ function* withoutTags(read: () => Iterable<string>): Generator<string> {
       if (inTag) {
         const end = chunk.indexOf('>', from);
         if (end < 0) break;
-        inTag = false;
         from = end + 1;
       }
       const start = chunk.indexOf('<', from);
@@ -71,8 +69,9 @@ export function* passageForm(chunks: Iterable<string>): Generator<string> {
   let afterBlank = false;
   for (const piece of cutBeforeBlanks(chunks)) {
     const form = piece.normalize('NFKC').replace(/\s+/g, ' ');
-    yield afterBlank && form.startsWith(' ') ? form.slice(1) : form;
-    if (form !== '') afterBlank = form.endsWith(' ');
+    // Every piece but the first starts with the blank it was cut before.
+    yield afterBlank ? form.slice(1) : form;
+    afterBlank = form.endsWith(' ');
   }
 }
 
@@ -85,11 +84,12 @@ export const normalizePassage = (text: string): string => [...passageForm([text]
  */
 export function holds(pieces: Iterable<string>, sought: string): boolean {
   let found = false;
-  let tail = '';
+  let tail: string | undefined;
   for (const piece of pieces) {
-    const window = tail + piece;
+    const window = [tail, piece].join('');
     found ||= window.includes(sought);
-    tail = window.slice(Math.max(0, window.length - sought.length + 1));
+    // As much as `sought` may have begun; `substring` reads a start before the text as its start.
+    tail = window.substring(window.length - sought.length);
   }
   return found;
 }

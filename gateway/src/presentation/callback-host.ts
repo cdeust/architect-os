@@ -79,7 +79,8 @@ const received = (req: IncomingMessage, res: ServerResponse) =>
  * callback can wait for another one of the same call.
  */
 class Turns {
-  private readonly last = new Map<string, Promise<void>>();
+  /** @param last the end of the last body of each call, kept until then. */
+  constructor(private readonly last: Map<string, Promise<void>>) {}
 
   /** Resolves when it is the turn of this body. */
   async wait(call: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -98,9 +99,14 @@ class Turns {
  * unknown or invalidated, `401` before any MCP. Stateless: one server and one transport per request, answers in JSON
  * (node_modules/@modelcontextprotocol/sdk/dist/esm/server/streamableHttp.d.ts, `enableJsonResponse`). The identifier is
  * checked when the turn of the body comes: a call that ended meanwhile is `401`, its body unread.
+ *
+ * @param reading the calls whose bodies are being read; nothing stays there of a call once they are.
  */
-export function createCallbackHost(router: CallbackRouter): HttpServer {
-  const turns = new Turns();
+export function createCallbackHost(
+  router: CallbackRouter,
+  reading = new Map<string, Promise<void>>(),
+): HttpServer {
+  const turns = new Turns(reading);
   return createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/mcp') {
       res.writeHead(404).end();

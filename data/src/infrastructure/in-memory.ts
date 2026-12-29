@@ -168,7 +168,8 @@ export class InMemoryDataStore implements DataStore {
         reserved_at: state.reserved_at,
         events: state.events.map((event) => ({ ...event })),
         artifacts: [...state.artifacts]
-          .sort((a, b) => byteOrder(a.kind, b.kind) || byteOrder(a.name, b.name))
+          // Every artifact of a kind has a name, or none has.
+          .sort((a, b) => byteOrder(a.kind, b.kind) || byteOrder(String(a.name), String(b.name)))
           .map((artifact) => ({ ...artifact })),
       };
     },
@@ -246,11 +247,10 @@ type UsageGroup = Pick<DataOpInput<'usage.append'>, 'task' | 'layer' | 'model'> 
  * empty key; a present one is its UTF-8 bytes after the byte 1, so that it sorts after the absent one, an empty string
  * included, and bytewise among the others.
  */
-const sortKey = (value: string | null | undefined): Buffer =>
-  value === undefined || value === null ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
+const sortKey = (value: string | null): Buffer =>
+  value === null ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
 
-const byteOrder = (a: string | null | undefined, b: string | null | undefined): number =>
-  Buffer.compare(sortKey(a), sortKey(b));
+const byteOrder = (a: string | null, b: string | null): number => Buffer.compare(sortKey(a), sortKey(b));
 
 /** One key per Step of a run: the JSON of the pair, so that no run and step can make the key of another pair. */
 const stepKey = (run: string, step: string): string => JSON.stringify([run, step]);

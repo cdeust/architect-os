@@ -47,7 +47,7 @@ export class InMemoryStore implements Store {
       const text = this.sourceText(name);
       if ('unread' in text) return text;
       if (text.sha256 !== sha256) return { unread: CHANGED };
-      this.ledgerSources.set(sha256, [...text.chunks()].join(''));
+      this.ledgerSources.set(sha256, this.sources.get(name)!);
     }
     this.verifiedRecords.set(record.id, record);
     this.rejections.delete(record.id);

@@ -145,6 +145,12 @@ Feature: Gateway port adapters
     When the data client executes "runs.create", which takes data 3600 seconds
     Then the data answer is 'runs.create {}'
 
+  # What ends a call is its deadline, which aborts its signal
+  Scenario: a module is waited for as long as it works
+    Given a module host over a module "judge" that works 3600 seconds on each call
+    When the module client calls "judge" tool "grade" with '{"x":1}', and those seconds pass
+    Then the module answer is 'judge/grade {"x":1}'
+
   Scenario: McpDataClient forwards a refusal of data as an answer, with its code
     Given the "mcp" data client
     When the data client executes "tasks.get" with '{"task":"task-9"}'

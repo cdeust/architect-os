@@ -64,7 +64,8 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const fingerprintOf = (texts: readonly (SourceText | Unread)[]): string =>
       sha256(
         [
-          'unread' in answer ? '' : answer.raw,
+          // An answer that cannot be read counts as an empty text.
+          'raw' in answer ? answer.raw : undefined,
           ...texts.map((text) => ('unread' in text ? sha256('') : text.sha256)),
         ].join('\n'),
       );

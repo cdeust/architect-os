@@ -127,19 +127,21 @@ const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+/** How many characters `digest` gives. */
+const FINGERPRINT_LENGTH = 64;
+
 /**
  * The name the files of an identifier carry: the identifier, or its fingerprint once it is longer than one, because a
  * file system bounds a name (255 bytes on APFS and ext4) and the desk bounds no identifier. No identifier starts with
  * `_`, so that the two never meet.
  */
-const nameOf = (id: string): string => (id.length <= digest('').length ? id : `_${digest(id)}`);
-const FINGERPRINT_NAME = /^_[0-9a-f]{64}$/;
+const nameOf = (id: string): string => (id.length <= FINGERPRINT_LENGTH ? id : `_${digest(id)}`);
 
 /** How much is read at a time; every block is read. */
 const BLOCK_BYTES = 65_536;
 
 function* decoded(blocks: Iterable<Buffer>): Generator<string> {
-  const decoder = new StringDecoder('utf8');
+  const decoder = new StringDecoder();
   for (const block of blocks) yield decoder.write(block);
   yield decoder.end();
 }
@@ -222,7 +224,7 @@ export class FsStore implements Store {
   rejection(id: string): Rejection | undefined {
     if (!IDENTIFIER.test(id)) return undefined;
     const text = attempt(() => ({ raw: this.text(join(this.out, `${nameOf(id)}.rejected.json`)) }));
-    return 'unread' in text ? undefined : parseRejection(text.raw);
+    return 'raw' in text ? parseRejection(text.raw) : undefined;
   }
   saveRejection(rejection: Rejection): void {
     this.write(join(this.out, `${nameOf(rejection.id)}.rejected.json`), [json(rejection)]);
@@ -267,15 +269,15 @@ export class FsStore implements Store {
 
   /**
    * The identifiers the files `<name><suffix>` of a folder are named after, sorted: by `nameOf` alone, the name they are
-   * read under. A fingerprint is one the ledger asked.
+   * read under. A name that is no identifier is the fingerprint of a question of the ledger, or of nothing.
    */
   private idsIn(folder: string, suffix: string): string[] {
     return readdirSync(folder)
       .filter((file) => file.endsWith(suffix))
       .map((file) => file.slice(0, -suffix.length))
       .flatMap((name) => {
-        if (IDENTIFIER.test(name)) return nameOf(name) === name ? [name] : [];
-        return FINGERPRINT_NAME.test(name) ? (this.questionNamed(name)?.id ?? []) : [];
+        const id = IDENTIFIER.test(name) ? name : this.questionNamed(name)?.id;
+        return id !== undefined && nameOf(id) === name ? [id] : [];
       })
       .sort();
   }

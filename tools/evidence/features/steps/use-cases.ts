@@ -330,12 +330,23 @@ Then(
   },
 );
 
+/** A rejection written at `at`, whose fingerprint covers the answer and the one text it cites. */
+function rejectedAt(current: Scene, id: string, at: string, text: string): void {
+  const rejection = current.store.rejection(id);
+  assert.equal(rejection?.rejected_at, at);
+  assert.equal(rejection?.answer_sha256, sha256([rawOf(current.store, id), sha256(text)].join('\n')));
+}
+
 Then(
   'the evidence rejection of {string} is rejected_at {string}, with the fingerprint of its answer and of an absent text',
   function (id: string, at: string) {
-    const current = scene(this);
-    const rejection = current.store.rejection(id);
-    assert.equal(rejection?.rejected_at, at);
-    assert.equal(rejection?.answer_sha256, sha256([rawOf(current.store, id), sha256('')].join('\n')));
+    rejectedAt(scene(this), id, at, '');
+  },
+);
+
+Then(
+  'the evidence rejection of {string} is rejected_at {string}, with the fingerprint of its answer and of the text {string}',
+  function (id: string, at: string, text: string) {
+    rejectedAt(scene(this), id, at, text);
   },
 );

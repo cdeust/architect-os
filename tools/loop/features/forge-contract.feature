@@ -57,6 +57,11 @@ Feature: the forge of the loop reads one history alike in memory and through the
         | 3000  |
         | 3001  |
 
+    Scenario: a change of more files than the API lists is read whole when it only changes what they hold
+      Given a step branch whose head changes 3001 files it already held
+      When the forge reads the head of the step branch through the API of GitHub
+      Then it reads the 3001 files of the head, as in memory
+
   Rule: what only the API can do is read or refused by name
 
     # source: https://docs.github.com/en/rest/git/trees#get-a-tree, a folder read alone is given whole
@@ -66,10 +71,15 @@ Feature: the forge of the loop reads one history alike in memory and through the
       When the forge reads the tree of the head through the API of GitHub
       Then the tree of the head is refused as cut
 
-    Scenario: a comparison that misses files the API listed is not the change of the pull request
-      Given a pull request of 3001 files whose two ends the API compares from its own head
+    Scenario Outline: a comparison that misses files the API listed is not the change of the pull request: <missed>
+      Given a pull request of 3001 files, of which <held> are already where the API compares it from
       When the forge reads the files of the pull request 1 through the API of GitHub
       Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /pulls/1/files truncated"
+
+      Examples:
+        | missed      | held |
+        | one of them | 1    |
+        | all of them | 3001 |
 
     # expected because: journal §336, a rename changes two paths, and both count
     Scenario: a renamed file is read under both of its names

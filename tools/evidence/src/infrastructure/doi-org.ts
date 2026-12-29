@@ -20,6 +20,16 @@ const METADATA_ORIGINS = [
   'https://data.medra.org',
 ];
 
+/** source: https://fetch.spec.whatwg.org/#redirect-status */
+const REDIRECTIONS = [301, 302, 303, 307, 308];
+
+/** One answer of a service: where it sends the request on, or the text of the record it carries. */
+interface Answered {
+  readonly status: number;
+  readonly location: string | null;
+  readonly text: string | undefined;
+}
+
 /** Every character outside the unreserved set and `/`, as the percent-encoded bytes of its UTF-8 form. */
 function encodeDoi(doi: string): string {
   return doi.replace(/[^A-Za-z0-9._~/-]/gu, (character) =>
@@ -36,7 +46,7 @@ export class DoiOrgRegistry implements Registry {
    * One answer, and where it redirects to. Only a 200 carries the record, and only its body is read, to its end: any
    * other status is a verdict by itself, that a broken body must not change.
    */
-  private async get(url: string): Promise<{ status: number; location: string | null; text: string }> {
+  private async get(url: string): Promise<Answered> {
     const response = await this.fetchUrl(url, {
       method: 'GET',
       redirect: 'manual',
@@ -45,14 +55,13 @@ export class DoiOrgRegistry implements Registry {
         'User-Agent': 'architect-os-evidence/0.1',
       },
     });
-    const redirects = response.status >= 300 && response.status < 400;
     const read = response.status === 200;
     // Let go, so that its connection does not stay open; a body already broken says so again, which changes nothing.
     if (!read) void response.body?.cancel().catch(() => undefined);
     return {
       status: response.status,
-      location: redirects ? response.headers.get('location') : null,
-      text: read ? await response.text() : '',
+      location: REDIRECTIONS.includes(response.status) ? response.headers.get('location') : null,
+      text: read ? await response.text() : undefined,
     };
   }
 
@@ -65,22 +74,23 @@ export class DoiOrgRegistry implements Registry {
     // one: each address is new, on a host the desk knows, and only the next answer says whether it is the last. Such a
     // chain takes one of these four services to misbehave; it keeps an address a turn, and ends with the command.
     const asked = new Set<string>();
-    let answer: { status: number; location: string | null; text: string };
-    do {
+    let answer: Answered;
+    for (;;) {
       if (asked.has(url)) return { kind: 'unavailable', detail: `the redirections come back to ${url}` };
       asked.add(url);
       try {
         answer = await this.get(url);
-        if (answer.location !== null) url = new URL(answer.location, url).href;
+        if (answer.location === null) break;
+        url = new URL(answer.location, url).href;
       } catch (error) {
         return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
       }
       const { origin } = new URL(url);
       if (!METADATA_ORIGINS.includes(origin)) return { kind: 'elsewhere', host: origin };
-    } while (answer.location !== null);
+    }
     const { status, text } = answer;
     if (status === 404) return { kind: 'unknown' };
-    if (status !== 200) return { kind: 'unavailable', detail: `status ${status}` };
+    if (text === undefined) return { kind: 'unavailable', detail: `status ${status}` };
     let body: unknown;
     try {
       body = JSON.parse(text);

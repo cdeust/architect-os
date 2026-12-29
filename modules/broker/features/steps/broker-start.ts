@@ -247,7 +247,8 @@ When('I serve the broker with that configuration over a pair of streams', async 
   s.stdin = pair.stdin;
   s.served = serve({ BROKER_CONFIG: s.config }, pair.stdin, pair.stdout, stderr);
   this.cleanups.push(async () => {
-    pair.stdin.end();
+    // Its client too: one whose broker never answered would wait a minute for `initialize`, and the process with it.
+    await pair.client.close();
     await s.served;
   });
   // A broker that started answers its gateway; one that did not has already given its code.

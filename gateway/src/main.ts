@@ -357,7 +357,7 @@ async function serveUntilStop(
   run.composed = await composeNative({
     files: config.files,
     data: await connectOverStreams(data.stdout, data.stdin),
-    broker: await connectOverStreams(broker.stdout, broker.stdin, ['notifications/message']),
+    broker: await connectOverStreams(broker.stdout, broker.stdin, 'notifications/message'),
     brokerPort: config.brokerPort,
     runners: trackedRunners(host, run.live),
     root: host.root,

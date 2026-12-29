@@ -93,6 +93,16 @@ Given(
   },
 );
 
+Given(
+  'the evidence fetch answers {string} with status {int}, body {string} and the address {string}',
+  function (doi: string, status: number, body: string, location: string) {
+    scene(this.state).fake.answer(
+      `https://doi.org/${doi}`,
+      () => new Response(body, { status, headers: { location } }),
+    );
+  },
+);
+
 Given('the evidence fetch answers {string} with status {int} and no body', function (doi, status: number) {
   scene(this.state).fake.answer(`https://doi.org/${doi as string}`, () => new Response(null, { status }));
 });
