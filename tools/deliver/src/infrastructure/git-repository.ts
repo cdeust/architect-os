@@ -95,17 +95,33 @@ function succeeded(result: Finished<Buffer>, args: string[], allowed: number[]):
 }
 
 /**
+ * What libcurl says, behind `unable to access '<address>': `, when nothing answered or the connection was cut.
+ * https://github.com/curl/curl/tree/curl-8_5_0/lib (strerror.c, connect.c, transfer.c, cf-h1-proxy.c, vtls/openssl.c)
+ */
+const NO_CONNECTION = [
+  /Could not resolve (host|proxy)|Failed to connect to |Could(n't| not) connect to server/,
+  /(timed out|timeout) after |SSL connection timeout|Timeout was reached/,
+  /Empty reply from server|Recv failure|Send failure|Failure when receiving data|Failed sending data/,
+  /transfer closed with|Connection closed abruptly|Proxy CONNECT aborted|SSL_ERROR_SYSCALL|unexpected eof while reading/,
+  /was not closed cleanly|HTTP\/?2 framing layer/,
+];
+/** What git and ssh say of a transfer or a connection that was cut. */
+const CUT =
+  /RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host|Connection (closed|reset|timed out)/;
+/** A server or a proxy that failed, or that is asked too soon. */
+const LATER = /(returned error: |HTTP |response )(5\d\d|408|429)\b/;
+const REFUSED = /(returned error: |HTTP |response )4(?!08|29)\d\d\b|certificate/;
+
+/**
  * Whether git failed because the remote gave no answer: no network, a server that failed, a transfer cut, too many
  * requests. Git ends with 128 for this and for a refusal alike, so its words tell them apart, the addresses it quotes
- * left out. A refusal (4xx from the server or a proxy, except 408 and 429, or a certificate that is not accepted) and
- * any word not known here is a failure that no other question changes.
+ * left out. `unable to access` alone says nothing: git writes it before every failure of libcurl, a proxy setting that
+ * cannot be read included. A refusal (4xx from the server or a proxy, except 408 and 429, or a certificate that is not
+ * accepted) and any word not known here is a failure that no other question changes.
  */
 function isSilence(said: string): boolean {
   const words = said.replaceAll(/'[^'\n]*'/g, '');
-  const refused = /(returned error: |HTTP |response )4(?!08|29)\d\d\b|certificate/;
-  const silent =
-    /unable to access |RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host|Connection (closed|reset|timed out)/;
-  return silent.test(words) && !refused.test(words);
+  return !REFUSED.test(words) && [...NO_CONNECTION, CUT, LATER].some((known) => known.test(words));
 }
 
 /** An entry of the tree of a commit: its path, its object, and whether it is a regular file. */

@@ -271,6 +271,14 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | an empty reply      | fatal: unable to access 'https://h/o.git/': Empty reply from server |
         | a transfer cut      | error: RPC failed; curl 18 transfer closed with 4532 bytes remaining to read\nerror: 4532 bytes of body are still expected\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF |
         | a slow request      | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 408 |
+        | no connection       | fatal: unable to access 'https://h/o.git/': Failed to connect to h port 443 after 0 ms: Couldn't connect to server |
+        | no name of a proxy  | fatal: unable to access 'https://h/o.git/': Could not resolve proxy: p |
+        | a proxy that fails  | fatal: unable to access 'https://h/o.git/': CONNECT tunnel failed, response 502 |
+        | a proxy that hangs up | fatal: unable to access 'https://h/o.git/': Proxy CONNECT aborted |
+        | a connection reset  | fatal: unable to access 'https://h/o.git/': Recv failure: Connection reset by peer |
+        | a handshake cut     | fatal: unable to access 'https://h/o.git/': LibreSSL SSL_connect: SSL_ERROR_SYSCALL in connection to h:443 |
+        | an operation too long | fatal: unable to access 'https://h/o.git/': Operation timed out after 300000 milliseconds with 0 bytes received |
+        | a stream cut        | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2) |
         | an address that reads like a refusal | fatal: unable to access 'https://h/certificate HTTP 404/': The requested URL returned error: 502 |
         | ssh, closed         | Connection closed by 192.0.2.1 port 22\nfatal: Could not read from remote repository. |
         | ssh, reset          | kex_exchange_identification: read: Connection reset by peer\nfatal: Could not read from remote repository. |
@@ -293,6 +301,10 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | no repository             | fatal: repository 'https://h/o.git/' not found |
         | a certificate not accepted | fatal: unable to access 'https://h/o.git/': SSL certificate problem: self signed certificate |
         | words not known           | fatal: something new |
+        | words of curl not known   | fatal: unable to access 'https://h/o.git/': something new |
+        | a proxy setting not read  | fatal: unable to access 'https://h/o.git/': Unsupported proxy syntax in 'a:b:c': Port number was not a decimal number between 0 and 65535 |
+        | too many redirects        | fatal: unable to access 'https://h/o.git/': Maximum (20) redirects followed |
+        | no common version of TLS  | fatal: unable to access 'https://h/o.git/': LibreSSL/3.3.6: error:1404B42E:SSL routines:ST_CONNECT:tlsv1 alert protocol version |
 
     Scenario Outline: git fails in a way the port does not name, in a directory that is not a repository: a fixed message with the exit code
       Given a delivery repository over a directory that is not a repository
@@ -838,10 +850,43 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Examples:
         | case                         | kind | subject                                  | output |
         | its servers failed           | runs | 0000000000000000000000000000000000000021 | {"message":"Server Error","status":"502"} |
-        | its servers failed, no JSON  | jobs | 7                                        | <html>502</html> |
-        | the network is down          | jobs | 7                                        |  |
         | the limit of requests        | runs | 0000000000000000000000000000000000000021 | {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"} |
         | too many requests            | jobs | 7                                        | {"message":"Too many requests","documentation_url":"https://docs.github.com/rest","status":"429"} |
+
+    # expected because: the words gh 2.108.0 said on 29 December 2026 to a local server or proxy that failed in each way
+    Scenario Outline: the client says why the forge gave nothing: <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      Then the gh forge gives the run as "unanswered"
+
+      Examples:
+        | case                        | words |
+        | its servers failed, no JSON | gh: HTTP 502 |
+        | its servers failed          | gh: Server Error (HTTP 500) |
+        | a slow request              | gh: HTTP 408 |
+        | no name resolution          | error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com |
+        | no connection               | Get "https://api.github.com/x": proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused |
+        | a connection cut            | Get "https://api.github.com/x": unexpected EOF |
+        | a connection reset          | Get "https://api.github.com/x": read tcp 127.0.0.1:1->127.0.0.1:2: read: connection reset by peer |
+        | no answer in time           | Get "https://api.github.com/x": net/http: TLS handshake timeout |
+        | a proxy that fails          | Get "https://api.github.com/x": Bad Gateway |
+
+    Scenario Outline: a failure of the client that no other question changes (<case>), or words not known here
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: jobs (exit code 1)"
+
+      Examples:
+        | case                       | words |
+        | a refusal without a body   | gh: HTTP 401 |
+        | a proxy that refuses       | Get "https://api.github.com/x": Proxy Authentication Required |
+        | a certificate not accepted | Get "https://api.github.com/x": tls: failed to verify certificate: x509: certificate signed by unknown authority |
+        | not TLS                    | Get "https://api.github.com/x": tls: first record does not look like a TLS handshake |
+        | words not known            | something new |
+        | no word                    |  |
 
     # expected because: journal 494, only the annotation tells a job without a machine from a job that a person cancelled
     Scenario Outline: a cancelled job without a runner, whose annotations are <case>
@@ -1060,7 +1105,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Examples:
         | code | output                                                                                                    | answer     |
         | 0    | MARKER-9c2e                                                                                               | started    |
-        | 1    | MARKER-9c2e                                                                                               | unanswered |
+        | 1    | MARKER-9c2e                                                                                               | refused    |
         | 1    | {"message":"Server Error","status":"502"}                                                                 | unanswered |
         | 4    |                                                                                                           | refused    |
         | 1    | {"message":"This workflow run is already running","documentation_url":"https://docs.github.com/rest","status":"403"} | refused |

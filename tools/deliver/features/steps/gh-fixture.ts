@@ -14,6 +14,7 @@ interface Answer {
   exit?: number;
   signal?: boolean;
   stdout?: string;
+  stderr?: string;
   then?: Record<string, Answer>;
 }
 

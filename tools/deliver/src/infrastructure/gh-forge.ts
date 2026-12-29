@@ -345,11 +345,11 @@ export class GhForge implements Forge {
   rerunFailed(runId: number): RerunAnswer {
     if (!idSchema().safeParse(runId).success) throw new Error(failure('rerun'));
     const path = `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`;
-    const { status, out } = this.start('rerun', ['--method', 'POST', path], true);
-    if (status === 0) return 'started';
+    const answer = this.start('rerun', ['--method', 'POST', path], true);
+    if (answer.status === 0) return 'started';
     // A credential without the right to start a run says nothing of the run: a program or a person who has it still can.
-    if (/Resource not accessible by /.test(out)) return 'unanswered';
-    return status !== REQUEST_FAILED || refusedBy(out) ? 'refused' : 'unanswered';
+    if (/Resource not accessible by /.test(answer.out)) return 'unanswered';
+    return isSilence(answer) ? 'unanswered' : 'refused';
   }
 
   // https://docs.github.com/en/rest/users/users#get-the-authenticated-user
@@ -538,12 +538,7 @@ export class GhForge implements Forge {
    * Runs `api <args>`; a program that did not run to its end throws, and so does one that exited with a non-zero code,
    * unless `refusable`: its exit code is then given back.
    */
-  private start(
-    method: string,
-    args: string[],
-    refusable = false,
-    input?: string,
-  ): { status: number; out: string } {
+  private start(method: string, args: string[], refusable = false, input?: string): ClientAnswer {
     const finished = runToEnd(
       this.program,
       [...this.prefix, 'api', ...args],
@@ -554,9 +549,7 @@ export class GhForge implements Forge {
     if (finished === undefined) throw new Error(failure(method));
     if (finished.status !== 0 && !refusable) {
       const message = failure(method, finished.status);
-      throw finished.status === REQUEST_FAILED && !refusedBy(finished.out)
-        ? new Unanswered(message)
-        : new Error(message);
+      throw isSilence(finished) ? new Unanswered(message) : new Error(message);
     }
     return finished;
   }
@@ -579,14 +572,31 @@ function refusal(out: string): PullRequestRefusal {
   return merged ? 'la destination contient déjà le commit livré' : 'la forge a refusé la pull request';
 }
 
+/** What the client printed, and the code it ended with. */
+type ClientAnswer = NonNullable<ReturnType<typeof runToEnd>>;
+
+/** What `gh` says when no connection was made or it was cut: its own sentence, those of the `net` packages of Go, and the status a proxy refused with. */
+const NO_CONNECTION = [
+  /^error connecting to /m,
+  /: (unexpected )?EOF$/m,
+  /connection (refused|reset by peer|timed out)|broken pipe|network is unreachable|no route to host/,
+  /i\/o timeout|handshake timeout|deadline exceeded|GOAWAY|stream error|server closed idle connection/,
+  /: (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|Request Timeout)$/m,
+];
+
 /**
- * Whether the forge refused the request itself. `gh api` prints the body of an error, where GitHub writes the status of
- * its answer: 4xx is a refusal, except of a request made too soon after others, which 429 or the address of its page says.
+ * Whether the client failed because the forge gave no answer. `gh api` ends its error with the status of the answer,
+ * `gh: Not Found (HTTP 404)` or `gh: HTTP 502`: a server that failed (5xx) and a request made too soon after others (408,
+ * 429, or 403 with the address of its page) can be asked again, every other status is a refusal. Without a status, only the
+ * words known here say that the network failed: a certificate that is not accepted, or anything else, is a failure that
+ * no other question changes. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
  * https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
  */
-function refusedBy(out: string): boolean {
-  const status = /"status":\s*"(4\d\d)"/.exec(out)?.[1];
-  return status !== undefined && status !== '429' && !/"documentation_url":\s*"[^"]*rate-limit/.test(out);
+function isSilence({ status, out, err }: ClientAnswer): boolean {
+  if (status !== REQUEST_FAILED) return false;
+  const code = /^gh: (?:.*\()?HTTP (\d{3})\)?$/m.exec(err)?.[1];
+  if (code === undefined) return NO_CONNECTION.some((known) => known.test(err));
+  return /^(5\d\d|408|429)$/.test(code) || /"documentation_url":\s*"[^"]*rate-limit/.test(out);
 }
 
 /** What `ask` gives, or 'unanswered' when the forge said nothing. A refusal still throws. */

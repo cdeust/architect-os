@@ -79,7 +79,8 @@ Then(
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
     if (trial === 'undeliverable name') settings.STEP = 'Change';
-    if (trial === 'long name') settings.STEP = 'change-' + 'a'.repeat(100);
+    if (trial === 'long name') settings.STEP = 'change-' + 'a'.repeat(25);
+    if (trial === 'name too long') settings.STEP = 'change-' + 'a'.repeat(26);
     if (trial === 'openai without runner') settings.AOS_STAGE_PROVIDER = 'openai';
     if (trial === 'google without runner') settings.AOS_STAGE_PROVIDER = 'google';
     if (trial === 'unknown stage') settings.STAGE = 'other';

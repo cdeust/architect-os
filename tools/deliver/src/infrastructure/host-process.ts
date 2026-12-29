@@ -71,9 +71,9 @@ export function runToEnd(
   cwd: string,
   environment: Readonly<Record<string, string>>,
   input?: string,
-): Finished | undefined {
+): (Finished & { err: string }) | undefined {
   const finished = runToEndBytes(program, args, cwd, environment, input);
-  return finished && { status: finished.status, out: finished.out.toString() };
+  return finished && { status: finished.status, out: finished.out.toString(), err: finished.err.toString() };
 }
 
 /**

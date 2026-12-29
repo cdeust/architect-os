@@ -1,7 +1,8 @@
 // A stand-in for the GitHub client, for the contract of `Forge` and the scenarios of the command (features/steps/gh-fixture.ts).
 //   node fake-gh.mjs <answers file> api <arguments...>
 // The answers file is a JSON object: the arguments after `api`, joined by a space, to
-//   { "exit": <code, 0 when absent>, "stdout": <text>, "then": <answers that replace the same keys once this one is given> }.
+//   { "exit": <code, 0 when absent>, "stdout": <text>, "stderr": <text>, "then": <answers that replace the same keys once this one is given> }.
+// Without `stderr`, a failure whose body holds a status says it as gh does: `gh: <message> (HTTP <status>)`.
 // An answer with `"signal": true` ends the client on a signal, as a client killed would end.
 // A call that starts with `--paginate --slurp` can be planned without these two arguments: `stdout` is then its page, or
 // its pages separated by a comma, and is printed in the array that `--slurp` puts around them.
@@ -45,5 +46,7 @@ if (post && body && args[3].endsWith('/pulls')) {
 }
 if (answer.signal) process.kill(process.pid, 'SIGKILL');
 process.stdout.write(answer.stdout ?? '');
+const status = answer.exit && /"status":\s*"(\d{3})"/.exec(answer.stdout ?? '')?.[1];
+process.stderr.write(answer.stderr ?? (status ? `gh: fixture (HTTP ${status})\n` : ''));
 if (answer.then !== undefined) writeFileSync(file, JSON.stringify({ ...answers, ...answer.then }));
 process.exitCode = answer.exit ?? 0;

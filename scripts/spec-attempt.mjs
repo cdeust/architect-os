@@ -3,6 +3,7 @@ import { appendFileSync } from 'node:fs';
 
 // Resolve installed packages and the TypeScript loader only after the runtime guard.
 const { provedIn } = await import('@architect-os/sandbox/proved-decisions');
+const { isStepName } = await import('@architect-os/sandbox/step-record');
 const { trialBranch } = await import('../tools/deliver/dist/src/domain/trial.js');
 const { openaiEnabled } = await import('./openai-host.mjs');
 const { settingsForLauncher } = await import('./planning-launcher.mjs');
@@ -47,6 +48,7 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   if (
     env.GITHUB_REPOSITORY !== repository ||
     typeof env.STEP !== 'string' ||
+    !isStepName(env.STEP) ||
     !trialBranch('', env.STEP) ||
     !token ||
     (!/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256) &&

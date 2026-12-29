@@ -1009,7 +1009,7 @@ When('I start cli.ts of the delivery command with no argument', function () {
 Then(
   'cli.ts of the delivery command exited {int} and printed nothing on its standard output',
   function (code: number) {
-    assert.deepEqual(this.state['started'], { status: code, out: '' });
+    assert.deepEqual(this.state['started'], { status: code, out: '', err: '' });
   },
 );
 

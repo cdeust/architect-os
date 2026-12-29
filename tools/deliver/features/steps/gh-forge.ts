@@ -30,6 +30,13 @@ Given(
   },
 );
 
+Given(
+  'the gh forge answers the {word} of {string} with the exit code {int} and the error {string}',
+  function (kind: string, subject: string, code: number, said: string) {
+    ghOf(this).answers(kind, subject, { exit: code, stderr: said });
+  },
+);
+
 Given('the gh forge finds the run {int} of {string}', function (id: number, hash: string) {
   ghOf(this).answers('runs', hash, {
     stdout: JSON.stringify({

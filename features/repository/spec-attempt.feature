@@ -21,6 +21,7 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | openai without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
       | google without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
       | undeliverable name   |          | ATTEMPT_HISTORY_INVALID    |
+      | name too long        |          | ATTEMPT_HISTORY_INVALID    |
       | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
       | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
       | missing count        | GET      | ATTEMPT_HISTORY_INVALID    |
