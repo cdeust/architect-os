@@ -60,7 +60,7 @@ export interface GateRequirement {
   command: string[];
 }
 
-/** The workflow a push of the trial branch starts, the jobs that must be green for the commit, and how long it is asked. */
+/** The workflow a push of the trial branch starts, the jobs that must be green for the commit. */
 export interface CiRequirement {
   workflow: string;
   jobs: string[];
@@ -72,10 +72,6 @@ export interface CiRequirement {
    * aggregate derives their plan again.
    */
   dependencies?: Record<string, JobDependency>;
-  /** How many times a job left without a runner is run again. */
-  attempts: number;
-  /** How many times the run is asked for, `pollSeconds` of the command apart. */
-  polls: number;
 }
 
 export interface JobDependency {

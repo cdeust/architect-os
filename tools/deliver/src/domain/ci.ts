@@ -2,7 +2,7 @@
 import type { CiRequirement, PlannedFamily } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
-export type CiState = 'missing' | 'waiting' | 'green' | 'no-runner' | 'failed';
+export type CiState = 'waiting' | 'green' | 'no-runner' | 'failed';
 
 /**
  * GitHub returns one job per number and suffix. Check the complete names: a suffix may
@@ -31,11 +31,10 @@ function membersOf(jobs: readonly CiJob[], { prefix, suffixes }: PlannedFamily):
  * of a run still going can change, so it is only `waiting`.
  */
 export function ciState(
-  run: CiRun | undefined,
+  run: CiRun,
   requiredJobs: readonly string[],
   dependencies: CiRequirement['dependencies'] = {},
 ): CiState {
-  if (run === undefined) return 'missing';
   const state = jobsState(run, requiredJobs, dependencies);
   return run.completed || state === 'green' ? state : 'waiting';
 }

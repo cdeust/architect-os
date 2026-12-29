@@ -35,6 +35,8 @@ export class InMemoryRepository implements Repository {
   /** `<hash> <path>` of the entries the commit records that are not regular files: links, nested repositories. */
   readonly others = new Set<string>();
   private fetches = 0;
+  /** The fetch from which `moved` and `deleted` are seen: the second, the one before the publication. */
+  changedAt = 2;
 
   /** `hash` is the local head. */
   constructor(
@@ -98,7 +100,7 @@ export class InMemoryRepository implements Repository {
   fetch(): void {
     this.journal.record('fetch');
     this.fetches++;
-    if (this.fetches >= 2) {
+    if (this.fetches >= this.changedAt) {
       for (const branch of this.deleted) this.remotes.delete(branch);
       for (const [branch, hash] of this.moved) this.remotes.set(branch, hash);
     }

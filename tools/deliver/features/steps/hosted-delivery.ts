@@ -143,7 +143,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     const name = kind === 'no Linux runner' ? 'gate / gate-linux' : 'gate / gate-macos';
     const job = pages[0].jobs.find((found: { name: string }) => found.name === name);
     Object.assign(job, { runner_name: null, steps: [], conclusion: 'failure' });
-    gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
+    // Once read, job-retry.yml has started a second attempt, which found a machine.
+    const second = { id: 42, head_sha: commit, status: 'completed', run_attempt: 2 };
+    gh.answers('attempt', '42/1', {
+      stdout: JSON.stringify(pages),
+      then: {
+        [keyOf('run', '42')]: { stdout: JSON.stringify(second) },
+        [keyOf('attempt', '42/2')]: { stdout: reply.stdout },
+      },
+    });
   }
   const pending = { 'macOS still queued': 'gate / gate-macos', 'Linux still running': 'gate / gate-linux' }[
     kind
@@ -151,15 +159,25 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (pending) {
     const file = gh.prefix[1];
     assert.ok(file);
-    const reply = JSON.parse(JSON.parse(readFileSync(file, 'utf8'))[keyOf('jobs', '42')].stdout);
+    const done = JSON.parse(readFileSync(file, 'utf8'))[keyOf('jobs', '42')];
+    const reply = JSON.parse(done.stdout);
     const job = reply.jobs.find((found: { name: string }) => found.name === pending);
     Object.assign(job, { runner_name: null, steps: [], conclusion: null });
-    gh.answers('jobs', '42', { stdout: JSON.stringify(reply) });
+    gh.answers('jobs', '42', {
+      stdout: JSON.stringify(reply),
+      then: { [keyOf('jobs', '42')]: { stdout: done.stdout } },
+    });
   }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
   const trial = 'sentinel/gate-1a-' + commit + '-' + base;
-  if (kind === 'occupied trial')
-    git.git(git.work, 'push', '--quiet', git.bare, commit + ':refs/heads/' + trial);
+  if (kind === 'occupied trial' || kind === 'trial of the job before')
+    git.git(
+      git.work,
+      'push',
+      '--quiet',
+      git.bare,
+      (kind === 'occupied trial' ? parent : commit) + ':refs/heads/' + trial,
+    );
   gh.answers('runs', commit, {
     stdout: JSON.stringify({
       workflow_runs: [
@@ -178,6 +196,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   const execution = kind === 'other start' ? commit : start;
   const deps = commandDependencies(c, '', 'launcher');
   Object.assign(deps.env, {
+    DELIVERY_UNTIL: effect === 'waited' ? 'ci' : 'end',
     GH_TOKEN: 'application',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '123',
@@ -207,7 +226,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     result: { step: 'step', parent: kind === 'other parent' ? commit : parent, commit: hash },
   });
   const published = effect === 'published';
-  assert.equal(code, published ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
+  assert.equal(code, published || effect === 'waited' ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
   if (kind === 'previous failed trial')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + previous).trim(), reverted);
   const remote = git
@@ -222,7 +241,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       ? ['deliver/' + base, 'main']
       : effect === 'stopped'
         ? ['deliver/' + base, 'main', trial]
-        : effect === 'trial'
+        : effect === 'trial' || effect === 'waited'
           ? ['main', trial]
           : ['main'],
   );
@@ -242,8 +261,13 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (['no admission', 'broken configuration'].includes(kind))
     assert.equal(c.stderr, 'BUILD_DELIVERY_CONTEXT_INVALID\n');
   if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
-  if (kind === 'Linux still running') assert.equal(JSON.parse(c.stdout).reason, 'CI sans réponse');
-  if (kind === 'no Linux runner') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
+  if (kind === 'Linux still running' || kind === 'no Linux runner')
+    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
+  if (effect === 'waited') assert.equal(JSON.parse(c.stdout).outcome, 'ready');
+  if (kind === 'occupied trial') {
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + trial).trim(), parent);
+    assert.equal(JSON.parse(c.stdout).reason, "push de la branche d'essai refusé");
+  }
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
   if (kind === 'moved main during CI')
@@ -280,7 +304,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(gh.asked().filter((call) => call.includes('/attempts/2/jobs?')).length, 2);
+    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }
@@ -298,6 +322,7 @@ Then('every hosted publication binding is required', function () {
     result: { step: 'step-p2', commit, parent },
   };
   const env = {
+    DELIVERY_UNTIL: 'end',
     GH_TOKEN: 'app',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '109',
@@ -340,6 +365,7 @@ Then('every hosted publication binding is required', function () {
     assert.throws(() => buildAttempt({ ...env, [name]: undefined }, restored), name);
   }
   for (const change of [
+    { DELIVERY_UNTIL: 'other' },
     { STAGE_ATTEMPT: '1' },
     { EXECUTION_SHA: parent },
     { STEP_HEAD_SHA: 'missing' },

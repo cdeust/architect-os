@@ -31,7 +31,6 @@ export type Reason =
   | "la forge n'agit pas sous l'identité que la cible exige"
   | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
-  | 'le corps de la pull request dépasse la limite de la forge'
   | 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
   | 'une livraison interrompue de ce commit visait une autre cible'
   | "push de la branche d'essai refusé"
@@ -39,8 +38,6 @@ export type Reason =
   | 'le verdict de la porte ne nomme pas ce commit'
   | 'le verdict de la porte ne nomme pas de destination'
   | 'CI rouge'
-  | 'aucun runner après le nombre de tentatives permis'
-  | 'CI sans réponse'
   | 'une branche distante a bougé'
   | 'push refusé'
   | PullRequestRefusal;
@@ -162,7 +159,8 @@ export interface Forge {
     branch: string,
     jobNames?: readonly string[] | 'all',
   ): CiRun | undefined;
-  rerunFailed(id: number): void;
+  /** Asks for the failed jobs of a run again. False: the forge did not take the request, and the run is as it was. */
+  rerunFailed(id: number): boolean;
   /**
    * Opens a pull request from `head` to `base` in the requested draft state and never merges it. The open pull request of the same
    * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing

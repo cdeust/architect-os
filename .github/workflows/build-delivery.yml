@@ -113,6 +113,13 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+    # Two jobs, one after the other. The App token GitHub gives a job lasts one hour and the Gate of the trial has no such
+    # end: the first job pushes the trial and waits for its verdict, the second starts with a token of its own and opens
+    # the pull request (docs/design/journal/494.md).
+    strategy:
+      max-parallel: 1
+      matrix:
+        until: [ci, end]
     environment: delivery
     runs-on: ubuntu-24.04
     steps:
@@ -152,6 +159,7 @@ jobs:
           permission-pull-requests: write
       - name: Restore the reviewed commit and deliver through the trial branch
         env:
+          DELIVERY_UNTIL: ${{ matrix.until }}
           STEP: ${{ inputs.step }}
           STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
           BASE_SHA: ${{ inputs.base_sha }}

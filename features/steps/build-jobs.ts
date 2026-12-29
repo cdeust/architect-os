@@ -199,6 +199,8 @@ export function assertBuildDelivery(doc: unknown) {
         needs: 'gate',
         if: main + " && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt",
         permissions: publisher,
+        // The App token of a job lasts one hour: the job that waits for the trial is not the one that opens the PR.
+        strategy: { 'max-parallel': 1, matrix: { until: ['ci', 'end'] } },
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
         steps: [
@@ -220,6 +222,7 @@ export function assertBuildDelivery(doc: unknown) {
           {
             name: 'Restore the reviewed commit and deliver through the trial branch',
             env: {
+              DELIVERY_UNTIL: '${{ matrix.until }}',
               ...candidate,
               INTENT_SOURCE_SHA256: input('intent_source_sha256'),
               INTENT_FEATURE_SHA256: input('intent_feature_sha256'),

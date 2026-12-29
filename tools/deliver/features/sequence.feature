@@ -661,8 +661,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery log holds exactly the result
 
     Scenario: a CI that is waiting twice then green: two sleeps, none before the first poll
-      Given the delivery setting "requires.ci.polls" is 3
-      And the delivery CI answers "waiting, waiting, green"
+      Given the delivery CI answers "waiting, waiting, green"
       When I deliver "step" until "end"
       Then the delivery acts are:
         """
@@ -706,57 +705,20 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
-    Scenario: a CI that never answers within the polls
-      Given the delivery setting "requires.ci.polls" is 3
-      And the delivery CI answers "waiting"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "CI sans réponse"
-      And the delivery acts are:
-        """
-        fetch
-        push h1 sentinel/gate-1a-step
-        gate
-        sleep 30
-        sleep 30
-        log stopped
-        """
-      And the delivery phases reported are:
-        """
-        préalables
-        branche d'essai
-        porte
-        CI
-        """
-      And the delivery calls named "ci" are:
-        """
-        ci h1 gate sentinel/gate-1a-step
-        ci h1 gate sentinel/gate-1a-step
-        ci h1 gate sentinel/gate-1a-step
-        """
-      And the delivery result is:
-        """
-        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
-        """
+    Scenario: a CI that takes hours: the delivery asks until the verdict, however many times
+      Given the delivery CI answers "waiting" 500 times, then "green"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery clock slept 15000 seconds
 
-    Scenario: a CI with no run at all within the polls
-      Given the delivery setting "requires.ci.polls" is 2
-      And the delivery CI answers "missing"
-      When I deliver "step" until "end"
-      Then the delivery result is:
-        """
-        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":2},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
-        """
-
-    Scenario: a single poll allowed
-      Given the delivery setting "requires.ci.polls" is 1
-      And the delivery CI answers "waiting"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "CI sans réponse"
-      And the delivery clock slept 0 seconds
+    Scenario: a run the forge shows late: the delivery asks until it is there
+      Given the delivery CI answers "missing" 50 times, then "green"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery clock slept 1500 seconds
 
     Scenario: a repeated observation of the rejected attempt does not spend another rerun
       Given the delivery Linux gate has a required producer
-      And the delivery setting "requires.ci.attempts" is 2
       And the delivery CI answers "admission-1, admission-1, accepted-2"
       When I deliver "step" until "ci"
       Then the delivery acts are:
@@ -773,19 +735,17 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
 
     Scenario Outline: a rerun request remains pending through an incomplete forge timeline
       Given the delivery Linux gate has a required producer
-      And the delivery setting "requires.ci.attempts" is 2
       And the delivery CI follows "<timeline>" exactly across a rerun request
       When I deliver "step" until "ci"
-      Then delivery is ready after 2 attempts and <polls> polls, with one rerun
+      Then delivery is ready after 2 attempts and <polls> polls, with 1 rerun
 
       Examples:
         | timeline                                                        | polls |
         | admission-1, missing, accepted-2                                | 3     |
         | admission-unnumbered, admission-unnumbered, waiting, accepted-2 | 4     |
 
-    Scenario: no runner twice then green, with three attempts: two reruns, each followed by a run still waiting
-      Given the delivery setting "requires.ci.attempts" is 3
-      And the delivery CI answers "no-runner, no-runner, green"
+    Scenario: no runner twice then green: two reruns, each followed by a run still waiting
+      Given the delivery CI answers "no-runner, no-runner, green"
       When I deliver "step" until "end"
       Then the delivery acts are:
         """
@@ -818,54 +778,30 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
-    Scenario: no runner at the last permitted attempt: no rerun, stopped
-      Given the delivery setting "requires.ci.attempts" is 3
-      And the delivery CI answers "no-runner"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "aucun runner après le nombre de tentatives permis"
-      And the delivery acts are:
-        """
-        fetch
-        push h1 sentinel/gate-1a-step
-        gate
-        rerun 42
-        sleep 30
-        sleep 30
-        rerun 42
-        sleep 30
-        sleep 30
-        log stopped
-        """
-      And the delivery phases reported are:
-        """
-        préalables
-        branche d'essai
-        porte
-        CI
-        """
-      And the delivery result is:
-        """
-        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"aucun runner après le nombre de tentatives permis"}
-        """
+    Scenario: no machine sixty times: the job is asked for again until it has one
+      Given the delivery CI answers "no-runner" 60 times, then "green"
+      When I deliver "step" until "ci"
+      Then delivery is ready after 61 attempts and 121 polls, with 60 reruns
 
-    Scenario: no runner with a single attempt allowed: no rerun at all
-      Given the delivery setting "requires.ci.attempts" is 1
-      And the delivery CI answers "no-runner"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "aucun runner après le nombre de tentatives permis"
-      And the delivery acts are:
+    Scenario: a request the forge does not take: the delivery asks again and never stops for it
+      Given the delivery CI answers "no-runner" 4 times, then "green"
+      And the forge of the delivery refuses the next 3 requests for a rerun
+      When I deliver "step" until "ci"
+      Then the delivery acts are:
         """
         fetch
         push h1 sentinel/gate-1a-step
         gate
-        log stopped
-        """
-      And the delivery phases reported are:
-        """
-        préalables
-        branche d'essai
-        porte
-        CI
+        rerun 42
+        sleep 30
+        rerun 42
+        sleep 30
+        rerun 42
+        sleep 30
+        rerun 42
+        sleep 30
+        sleep 30
+        log ready
         """
 
     Scenario: no runner, then a job that failed on a step
@@ -888,48 +824,6 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         branche d'essai
         porte
         CI
-        """
-
-    Scenario: no runner on the last poll: no rerun nobody would watch
-      Given the delivery setting "requires.ci.polls" is 3
-      And the delivery setting "requires.ci.attempts" is 5
-      And the delivery CI answers "no-runner"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "CI sans réponse"
-      And the delivery acts are:
-        """
-        fetch
-        push h1 sentinel/gate-1a-step
-        gate
-        rerun 42
-        sleep 30
-        sleep 30
-        log stopped
-        """
-      And the delivery phases reported are:
-        """
-        préalables
-        branche d'essai
-        porte
-        CI
-        """
-      And the delivery result is:
-        """
-        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":2,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
-        """
-
-    Scenario: no runner on the only poll: no rerun at all
-      Given the delivery setting "requires.ci.polls" is 1
-      And the delivery setting "requires.ci.attempts" is 5
-      And the delivery CI answers "no-runner"
-      When I deliver "step" until "end"
-      Then the delivery stopped at the phase "CI" because "CI sans réponse"
-      And the delivery calls named "rerun" are:
-        """
-        """
-      And the delivery result is:
-        """
-        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
         """
 
     Scenario: the seconds between two polls are the ones of the file
@@ -1031,20 +925,17 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery forge holds 1 pull request, none a draft
 
-    Scenario: a head the forge still shows at another commit after the last poll: stopped, the trial branch kept
-      Given the forge of the delivery sequence shows the head of the work branch at another commit for 4 reads
+    Scenario: a head the forge shows at another commit for an hour, while git finds the delivered one
+      Given the forge of the delivery sequence shows the head of the work branch at another commit for 120 reads
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery clock slept 3600 seconds
+
+    Scenario: a work branch somebody moved after the push: stopped, the trial branch kept
+      Given the forge of the delivery sequence shows the head of the work branch at another commit for 1 reads
+      And the delivery remote branch "deliver/step" moves to "p0" once the work branch is pushed
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "publication" because "la tête de la branche de travail n'est pas le commit livré"
-      And the delivery calls named "pullRequest, sleep, delete" are:
-        """
-        pullRequest deliver/step main h1
-        sleep 30
-        pullRequest deliver/step main h1
-        sleep 30
-        pullRequest deliver/step main h1
-        sleep 30
-        pullRequest deliver/step main h1
-        """
       And the delivery forge holds 0 pull requests, none a draft
 
     Scenario Outline: a refusal other than a late head is not asked again: <reason>
@@ -1062,15 +953,11 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | the forge of the delivery sequence answers that the destination holds the commit | la destination contient déjà le commit livré              |
         | a draft pull request from "deliver/step" to "main" is open on the forge of the delivery sequence | une pull request en brouillon est ouverte pour cette tête |
 
-    Scenario: a body longer than the forge takes is refused before any push: the report alone is 65 536 characters
+    Scenario: a description longer than the forge takes is delivered, and says where the commit holds the report
       Given the report of the step is 65536 characters long
       When I deliver "step" until "end"
-      Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
-      And the delivery acts are:
-        """
-        fetch
-        """
-      And the delivery log holds no entry
+      Then the delivery outcome is "delivered"
+      And the body of the delivery pull request holds "The whole description is longer than GitHub takes. This commit holds each part of it:"
 
     Scenario: a body the forge takes, though its report is long, is delivered
       Given the report of the step is 60000 characters long
@@ -1454,15 +1341,11 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         Requirements changed after admission: admitted target SHA-256 `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`, applied target SHA-256 `fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210`.
         """
 
-    Scenario: even the encoded paths must fit before any push
-      Given the delivery commit adds 1000 paths with spaces
+    Scenario: a change of any number of files is delivered
+      Given the delivery commit adds 5000 paths with spaces
       When I deliver "step" until "end"
-      Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
-      And the delivery acts are:
-        """
-        fetch
-        """
-      And the delivery log holds no entry
+      Then the delivery outcome is "delivered"
+      And the body of the delivery pull request holds "- the files changed: the "
 
     Scenario: decoding the inert names recovers the exact Git paths, even for closing words
       Given the delivery file "src/fix.ts" holds "fix" at "h1"

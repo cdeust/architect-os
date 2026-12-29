@@ -772,7 +772,6 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | kind  | subject | call                          | label       |
         | runs  | 0000000000000000000000000000000000000021  | for the run                   | runs        |
         | jobs  | 7       | for the run                   | jobs        |
-        | rerun | 7       | to rerun the run 7            | rerun       |
         | refs  | deliver/step | for a pull request from "deliver/step" | refs |
         | pulls | deliver/step | for a pull request from "deliver/step" | pulls |
 
@@ -907,6 +906,17 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | 0   |
         | -4  |
         | 1.5 |
+
+    Scenario Outline: the forge <answer> a rerun
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the rerun of "7" with the exit code <code> and the output "MARKER-9c2e"
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge says that the rerun was "<answer>"
+
+      Examples:
+        | code | answer  |
+        | 0    | taken   |
+        | 1    | refused |
 
     Scenario: the output of a rerun is not read
       Given a delivery forge of the gh adapter

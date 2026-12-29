@@ -27,8 +27,7 @@ function parseJobs(text: string): CiJob[] {
   });
 }
 
-function parseRun(kind: string, jobs: string): CiRun | undefined {
-  if (kind === 'none') return undefined;
+function parseRun(kind: string, jobs: string): CiRun {
   return { id: 7, completed: kind === 'completed', jobs: parseJobs(jobs) };
 }
 

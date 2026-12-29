@@ -13,11 +13,6 @@ export interface DeliverConfig {
   environment: string[];
   /** The seconds between two questions asked to the forge. */
   pollSeconds: number;
-  /**
-   * How many times the pull request is asked for again, `pollSeconds` apart, while the forge still shows its head at
-   * another commit than the delivered one: GitHub moves the head of a pull request after the push, not with it.
-   */
-  pullRequestPolls: number;
 }
 
 /** Checks a parsed JSON value against the schema of the file; the reason is one line naming each fault. */

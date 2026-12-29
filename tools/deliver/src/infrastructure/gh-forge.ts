@@ -281,13 +281,11 @@ export class GhForge implements Forge {
     return whole ? rows : undefined;
   }
 
-  rerunFailed(runId: number): void {
+  /** GitHub refuses a run that somebody has just started again: what the run says next tells it from any other refusal. */
+  rerunFailed(runId: number): boolean {
     if (!idSchema().safeParse(runId).success) throw new Error(failure('rerun'));
-    this.start('rerun', [
-      '--method',
-      'POST',
-      `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`,
-    ]);
+    const path = `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`;
+    return this.start('rerun', ['--method', 'POST', path], true).status === 0;
   }
 
   // https://docs.github.com/en/rest/users/users#get-the-authenticated-user

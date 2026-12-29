@@ -214,7 +214,8 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         identity: app.identity.bind(app),
         openPullRequest: app.openPullRequest.bind(app),
         run: actions.run.bind(actions),
-        rerunFailed: refuseReplay,
+        // This job can only read Actions. job-retry.yml starts the trial again when it had no machine (journal 490).
+        rerunFailed: () => false,
       },
       gate: repository.gate.bind(repository),
       clock: new TimerClock(deps.setTimer),
@@ -236,7 +237,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
       parseRecord: parseStepRecord,
     });
     deps.stdout.write(JSON.stringify(result) + '\n');
-    return result.outcome === 'delivered' ? 0 : 1;
+    return result.outcome === 'stopped' ? 1 : 0;
   } catch {
     return refuse('BUILD_DELIVERY_REFUSED');
   }

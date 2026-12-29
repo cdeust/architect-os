@@ -272,7 +272,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: two checks of the step, append-only paths, a workflow with one job, and requirements changed after admission
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40},"identity":"operator"}'
+      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"]},"identity":"operator"}'
       And the delivery of that step had append-only paths "docs/design/journal, packages/sandbox/specimens/results.jsonl"
       And the target description changed after admission from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
@@ -302,7 +302,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1},"identity":"operator"}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"]},"identity":"operator"}'
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request mentions no one, names no issue and closes none
       And every row of the tables of the body has as many cells as its header
@@ -517,13 +517,23 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | <invalid-utf8> | matching | rapport d'étape refusé |
         | {bom}# R       | matching | {bom}# R               |
 
-  Rule: the forge takes a body of at most 65 536 characters
+  Rule: the forge takes 65 536 characters: a longer description says where the commit holds each part, and cuts none
 
-    Scenario Outline: a body of <length> characters <fits>
-      Then a body of <length> characters fits the forge: <fits>
+    Scenario: a whole description of 65536 characters is given whole
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the whole description of the step is 65536 characters long
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body is the whole description of 65536 characters
+
+    Scenario Outline: a description of <length> characters after <count> refused
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And a hosted Build that refused the passes "<passes>" delivers that step
+      And the whole description of the step is <length> characters long
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body says where the commit holds each part, and of the refused passes "<said>"
 
       Examples:
-        | length | fits |
-        | 0      | yes  |
-        | 65536  | yes  |
-        | 65537  | no   |
+        | length | count      | passes          | said |
+        | 65537  | no pass    |                 |      |
+        | 65537  | one pass   | step-p1         | the pass |
+        | 200000 | two passes | step-p1, step-p2 | the 2 passes |

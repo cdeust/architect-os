@@ -43,6 +43,8 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /** Fault injection: the forge does not take that many next requests for a rerun, as GitHub of a run just started again. */
+  refusedReruns = 0;
   /**
    * Fault injection: the next request for a pull request throws, before the forge opens it or after, as a process
    * killed or a port that fails there. It fires once.
@@ -129,11 +131,16 @@ export class InMemoryForge implements Forge {
     return run;
   }
 
-  rerunFailed(id: number): void {
+  rerunFailed(id: number): boolean {
     this.journal.record('rerun', id);
+    if (this.refusedReruns > 0) {
+      this.refusedReruns--;
+      return false;
+    }
     for (const [push, run] of this.given) {
       if (run.id === id) this.replayed.set(push, { id, completed: false, jobs: [] });
     }
+    return true;
   }
 
   openPullRequest(request: PullRequestRequest): PullRequestResult {

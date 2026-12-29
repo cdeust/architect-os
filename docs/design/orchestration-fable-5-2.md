@@ -706,7 +706,7 @@ Les pilotes du §13 (HR2 à HR4) gardent leur place : ils mesurent des pièces q
 | 1. Préalables | L'arbre est propre ; le commit avance les deux branches distantes sans les réécrire ; le journal ne fait que grandir | `git` seul : état, ascendance, `numstat` du journal ; le nom de la branche d'essai passe par une expression stricte |
 | 2. Branche d'essai | La CI voit le commit | Un push sans force vers `sentinel/gate-1a-<nom>` |
 | 3. Porte de l'hôte | Elle est verte pour ce commit exact | `npm run gate`, puis le fichier de verdict de la porte, qui n'existe que verte et porte l'empreinte du commit |
-| 4. CI | Les jobs exigés par la cible sont verts pour ce commit : ici le verdict Linux seul, celui de macOS étant exigé par le ruleset sur la pull request (journal §489) | Le run du workflow `gate` retrouvé par l'empreinte ; un job resté sans runner est relancé, en nombre borné ; un job qui a échoué sur une étape arrête la livraison |
+| 4. CI | Les jobs exigés par la cible sont verts pour ce commit : ici le verdict Linux seul, celui de macOS étant exigé par le ruleset sur la pull request (journal §489) | Le run du workflow `gate` retrouvé par l'empreinte ; un job resté sans runner est relancé jusqu'à ce qu'il ait une machine (journal §494) ; un job qui a échoué sur une étape arrête la livraison |
 | 5. Publication | Le même commit, et lui seul, atteint `feat/gate-1a` puis `main` | Les deux branches sont relues juste avant : elles doivent être au parent relevé en phase 1 ; push sans force, par l'empreinte ; l'évaluation du ruleset est lue après chaque push et doit être `pass` |
 | 6. Rangement | Plus de branche d'essai ; le lanceur et le dépôt principal suivent | Suppression de la branche d'essai ; avance rapide des deux arbres |
 

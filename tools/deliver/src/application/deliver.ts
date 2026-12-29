@@ -37,7 +37,6 @@ import {
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import { REPORT_DOCUMENT } from '@architect-os/contracts';
 import {
-  bodyFits,
   committedReport,
   pullRequestBody,
   pullRequestTitle,
@@ -46,8 +45,8 @@ import {
 } from '../domain/pull-request.js';
 import { trialBranch } from '../domain/trial.js';
 
-/** The two cadences of the questions the delivery asks the forge (`tools/deliver/deliver.json`). */
-export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
+/** The time between two questions the delivery asks the forge (`tools/deliver/deliver.json`). */
+export type Pace = Pick<DeliverConfig, 'pollSeconds'>;
 
 export interface DeliverOptions {
   readonly name: string;
@@ -267,8 +266,6 @@ function prerequisites(
     hosted: options.hosted,
     draft: options.draft,
   });
-  // Refused here, before any push, rather than by the forge once the work branch is pushed.
-  if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =
     ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
@@ -329,6 +326,9 @@ function pushTrial(
   repository: Repository,
   createOnly?: true,
 ): Stop | undefined {
+  // The trial of a draft is named after its commit. Already there at that commit, it has its run: the job before this
+  // one pushed it (journal 494). At any other commit it is refused below.
+  if (createOnly && repository.remoteHead(trial) === hash) return undefined;
   start.intend({ kind: 'push', branch: trial });
   if (repository.push(hash, trial, createOnly) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
@@ -382,7 +382,10 @@ function appendedOnly(repository: Repository, base: string, hash: string, path: 
     );
 }
 
-/** Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart. */
+/**
+ * Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart until it decides. Nothing
+ * counts the questions: a job that goes on ends, and one that GitHub gave no machine is asked for again until it has one.
+ */
 async function awaitCi(
   hash: string,
   { requirement: ci, trial, asked }: Awaited,
@@ -396,35 +399,28 @@ async function awaitCi(
     : [...ci.jobs, ...groups.flatMap((group) => group.producers)];
   let requestedAttempt: number | undefined;
   let unnumberedRerunPending = false;
-  for (let poll = 1; poll <= ci.polls; poll++) {
-    if (poll > 1) await clock.sleep(pollSeconds);
-    asked.polls = poll;
+  for (;;) {
+    if (asked.polls > 0) await clock.sleep(pollSeconds);
+    asked.polls++;
     const run = forge.run(hash, ci.workflow, trial, jobNames);
-    if (run !== undefined) {
-      asked.run = run.id;
-      if (asked.attempts === 0) asked.attempts = 1;
-    }
+    if (run === undefined) continue;
+    asked.run = run.id;
+    if (asked.attempts === 0) asked.attempts = 1;
     // The forge can still show the completed attempt immediately after accepting the rerun request.
-    if (run !== undefined && !run.completed) unnumberedRerunPending = false;
-    const state =
-      unnumberedRerunPending || (run?.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY)
-        ? undefined
-        : ciState(run, ci.jobs, ci.dependencies);
+    if (!run.completed) unnumberedRerunPending = false;
+    if (unnumberedRerunPending || (run.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY))
+      continue;
+    const state = ciState(run, ci.jobs, ci.dependencies);
     if (state === 'green') return undefined;
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
-    if (state === 'no-runner' && asked.attempts >= ci.attempts) {
-      return { phase: 'CI', reason: 'aucun runner après le nombre de tentatives permis' };
-    }
-    if (state === 'no-runner' && poll < ci.polls) {
-      // `no-runner` is decided of a run that exists (ciState).
-      const rejected = run as CiRun;
-      forge.rerunFailed(rejected.id);
-      requestedAttempt = rejected.attempt;
+    // A request the forge does not take changes nothing: the next question finds the attempt somebody else started, or
+    // asks again.
+    if (state === 'no-runner' && forge.rerunFailed(run.id)) {
+      requestedAttempt = run.attempt;
       unnumberedRerunPending = requestedAttempt === undefined;
       asked.attempts++;
     }
   }
-  return { phase: 'CI', reason: 'CI sans réponse' };
 }
 
 /**
@@ -461,8 +457,8 @@ async function publish(
 }
 
 /**
- * The pull request, opened or found. While the forge shows its head at another commit, it is asked again,
- * `pollSeconds` apart, at most `pullRequestPolls` times more: GitHub moves the head after the push, not with it.
+ * The pull request, opened or found. While the forge shows its head at another commit, it is asked again, `pollSeconds`
+ * apart, as long as git finds the branch at the delivered one: GitHub moves the head after the push, not with it.
  */
 async function openPullRequest(
   entry: DeliveryEntry,
@@ -480,8 +476,9 @@ async function openPullRequest(
     ...(start.draft ? { draft: start.draft } : {}),
   };
   let opened = ports.forge.openPullRequest(request);
-  for (let poll = 1; poll <= config.pullRequestPolls; poll++) {
-    if (opened.ok || opened.reason !== "la tête de la branche de travail n'est pas le commit livré") break;
+  while (!opened.ok && opened.reason === "la tête de la branche de travail n'est pas le commit livré") {
+    ports.repository.fetch();
+    if (ports.repository.remoteHead(start.work) !== entry.hash) return opened;
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);
   }
@@ -533,7 +530,7 @@ async function play(
   if (refused !== undefined) return refused;
   if (ci !== undefined) {
     progress.phase('rangement');
-    // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
+    // The branch deleted is the trial of this commit, still at it: `deleteRemoteBranch` refuses any other.
     start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial, entry.hash);
   }
@@ -542,7 +539,7 @@ async function play(
 
 /**
  * `target` is what the delivery is told of the repository it delivers to; `config`, how the command works on this host:
- * the two cadences of its questions to the forge.
+ * the time between two of its questions to the forge.
  */
 export async function deliver(
   options: DeliverOptions,

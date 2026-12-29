@@ -38,6 +38,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
       GATE_RESULT: z.literal('success'),
       GITHUB_SHA: revision,
       STEP_HEAD_SHA: revision,
+      DELIVERY_UNTIL: z.enum(['ci', 'end']),
       GH_TOKEN: z.string().trim().min(1),
       GITHUB_TOKEN: z.string().trim().min(1),
     })
@@ -58,7 +59,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     // the live branch by verifyBuildDispatch, and need not be the approved Plan commit.
     delivery: {
       name: result.step,
-      until: 'end' as const,
+      until: context.DELIVERY_UNTIL,
       hosted: { run: context.GITHUB_RUN_ID, attempt: context.GITHUB_RUN_ATTEMPT, ...build },
     },
     branch: 'step/' + build.step,
@@ -82,7 +83,7 @@ export function requireBuildTarget(target: Target, repository: string | undefine
     throw new Error('BUILD_DELIVERY_TARGET_INVALID');
 }
 
-/** No runner for a trial and no proof for a gate both require stopping. This job can only read Actions. */
+/** A Gate without proof stops the delivery: this job plays none. */
 export function refuseReplay(): never {
   throw new Error('BUILD_DELIVERY_REPLAY_FORBIDDEN');
 }

@@ -49,6 +49,7 @@ Then(
   function (names: string, state: string) {
     const required = names.split(', ');
     const run = ghOf(this).forge.run(COMMIT, 'gate', TRIAL, required);
+    assert.ok(run);
     assert.equal(ciState(run, required), state);
   },
 );
@@ -139,7 +140,13 @@ Then(
 );
 
 When('I ask the gh forge to rerun the run {float}', function (id: number) {
-  attempt(this, () => ghOf(this).forge.rerunFailed(id));
+  attempt(this, () => {
+    this.state['rerun'] = ghOf(this).forge.rerunFailed(id) ? 'taken' : 'refused';
+  });
+});
+
+Then('the gh forge says that the rerun was {string}', function (answer: string) {
+  assert.equal(this.state['rerun'], answer);
 });
 
 Then('the gh forge failed with {string}', function (message: string) {
