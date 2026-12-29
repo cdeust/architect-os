@@ -135,13 +135,14 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     stdout: kind === 'stale gate' ? missing : green,
     then: kind === 'changed gate' ? { [keyOf('attempt', '123/2')]: { stdout: missing } } : {},
   });
-  if (kind === 'runner unavailable') {
+  if (kind === 'no Linux runner' || kind === 'no macOS runner') {
     const file = gh.prefix[1];
     assert.ok(file);
     const reply = JSON.parse(readFileSync(file, 'utf8'))[keyOf('attempt', '42/1')];
     const pages = JSON.parse(reply.stdout);
-    const mac = pages[0].jobs.find((job: { name: string }) => job.name === 'gate / gate-macos');
-    Object.assign(mac, { runner_name: null, steps: [], conclusion: 'failure' });
+    const name = kind === 'no Linux runner' ? 'gate / gate-linux' : 'gate / gate-macos';
+    const job = pages[0].jobs.find((found: { name: string }) => found.name === name);
+    Object.assign(job, { runner_name: null, steps: [], conclusion: 'failure' });
     gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
   }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
@@ -230,7 +231,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (['no admission', 'broken configuration'].includes(kind))
     assert.equal(c.stderr, 'BUILD_DELIVERY_CONTEXT_INVALID\n');
   if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
-  if (kind === 'runner unavailable') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
+  if (kind === 'no Linux runner') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
   if (kind === 'moved main during CI')
