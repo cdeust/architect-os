@@ -36,6 +36,31 @@ Feature: The registry of DOIs
     When the evidence registry looks up "10.1234/a!'*b+é?#%\u0001_~.-"
     Then the evidence fetch received one request to "https://doi.org/10.1234/a%21%27%2Ab%2B%C3%A9%3F%23%25%01_~.-"
 
+  # expected because: https://url.spec.whatwg.org/#path-state removes the segments `.` and `..` of a path
+  Scenario Outline: the DOI <doi>, whose address would name another DOI, is unknown and asks nothing
+    Given the evidence doi.org adapter over the recorded fetch
+    When the evidence registry looks up "<doi>"
+    Then the evidence lookup is "unknown" titled "" of year "none", retracted "false"
+    And the evidence fetch received no request
+
+    Examples:
+      | doi                                |
+      | 10.1234/../10.1145/3597503.3639187 |
+      | 10.1234/a/../b                     |
+      | 10.1234/./b                        |
+      | 10.1234/..                         |
+
+  Scenario Outline: the DOI <doi>, whose dots are no segment of its address, is asked as it is
+    Given the evidence doi.org adapter over the recorded fetch
+    When the evidence registry looks up "<doi>"
+    Then the evidence fetch received one request to "https://doi.org/<path>"
+
+    Examples:
+      | doi              | path                 |
+      | 10.1234/...      | 10.1234/...          |
+      | 10.1234/a..b//.c | 10.1234/a..b//.c     |
+      | 10.1234/%2e%2e/b | 10.1234/%252e%252e/b |
+
   Scenario Outline: doi.org is unavailable when <cause>
     Given the evidence doi.org adapter over the recorded fetch
     And the evidence fetch answers "10.1234/odd" with status <status> and body '<body>'

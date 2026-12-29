@@ -287,6 +287,35 @@ Feature: The file store
     And Science has written "in/a.txt" in the desk as "first"
     Then the source "a.txt" replaced by "other" after it was read fails as "it changed while it was read"
 
+  # expected because: `in` is Science's to fill, and what is written there for it must not leave it by a link
+  Scenario: an answer saved for Science follows no link planted where it is written
+    Given a throwaway evidence root
+    And a file outside the desk reads "secret"
+    When the evidence file store is opened
+    And the evidence file store saves the question "q-one"
+    And Science has made "in/q-one.answer.json" in the desk a link to the file outside the desk
+    And Science has made "in/q-one.answer.json.tmp" in the desk a link to the file outside the desk
+    Then the evidence file store saves the answer "q-one"
+    And the evidence root file "desk/in/q-one.answer.json" is the JSON of the answer "q-one"
+    And the file outside the desk still reads "secret"
+    And the evidence root holds exactly these files:
+      | desk/in/q-one.answer.json     |
+      | desk/in/q-one.answer.json.tmp |
+      | desk/out/q-one.question.json  |
+      | ledger/asked/q-one.json       |
+      | outside.txt                   |
+
+  Scenario Outline: an answer to <what> is not saved
+    Given a throwaway evidence root
+    When the evidence file store is opened
+    Then the evidence file store refuses to save the answer "<id>"
+    And the evidence root holds no file
+
+    Examples:
+      | what                             | id            |
+      | a question never asked           | q-one         |
+      | an identifier that is not valid  | ../../outside |
+
   Scenario: a character that a read cuts in two is read whole, and one the text leaves unfinished is replaced
     Given a throwaway evidence root
     And the evidence file store is opened

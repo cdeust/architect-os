@@ -51,8 +51,11 @@ export class DoiOrgRegistry implements Registry {
   }
 
   async lookup(doi: string): Promise<Lookup> {
+    const path = `/${encodeDoi(doi)}`;
+    let url = `https://doi.org${path}`;
+    // A segment `.` or `..` would have the address name another DOI: no address of doi.org names this one.
+    if (new URL(url).pathname !== path) return { kind: 'unknown' };
     const asked = new Set<string>();
-    let url = `https://doi.org/${encodeDoi(doi)}`;
     let answer: { status: number; location: string | null; text: string };
     do {
       if (asked.has(url)) return { kind: 'unavailable', detail: `the redirections come back to ${url}` };

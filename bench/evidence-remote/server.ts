@@ -3,7 +3,7 @@
 // registre et le guichet, et vérifie chaque réponse au dépôt (tools/evidence) avant de répondre à l'outil.
 // Usage : node --import tsx bench/evidence-remote/server.ts <registre> <guichet> <port> <fichier du jeton>
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { constants, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +67,7 @@ function mcp(): McpServer {
     {
       description:
         'The next question waiting for evidence from the published literature, with the reasons of refusal of your last answer to it if there was one. When nothing is pending it waits up to wait_seconds for a question to arrive.',
-      inputSchema: { wait_seconds: z.number().int().min(0).max(900).default(50) },
+      inputSchema: { wait_seconds: z.number().int().min(0).default(50) },
     },
     async ({ wait_seconds }) => {
       const started = Date.now();
@@ -93,9 +93,11 @@ function mcp(): McpServer {
       inputSchema: { answer: EvidenceAnswerSchema },
     },
     async ({ answer }) => {
-      const file = store().answerFile(answer.id);
-      writeFileSync(`${file}.tmp`, `${JSON.stringify(answer, null, 2)}\n`, { mode: 0o600 });
-      renameSync(`${file}.tmp`, file);
+      if (!store().saveAnswer(answer)) {
+        log(`submit_answer ${answer.id} -> never asked`);
+        const reasons = [{ code: 'QUESTION_UNKNOWN', detail: `${answer.id} was never asked` }];
+        return text({ verdict: 'rejected', reasons });
+      }
       const report = await verify({
         store: store(),
         registry: new DoiOrgRegistry(fetch),
@@ -123,12 +125,7 @@ const same = (given: string): boolean => {
 
 async function body(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size > 2 * 1024 * 1024) throw new Error('too large');
-    chunks.push(chunk as Buffer);
-  }
+  for await (const chunk of req) chunks.push(chunk as Buffer);
   const raw = Buffer.concat(chunks).toString('utf8');
   return raw === '' ? undefined : JSON.parse(raw);
 }

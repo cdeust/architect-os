@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import type { Answer } from '../../src/domain/contract.js';
 import {
   openFsStore,
   type FsStore,
@@ -373,6 +374,26 @@ const filesOf = (world: EvidenceWorld): string[] => {
   walk(scene(world).root);
   return files.sort();
 };
+
+const answerOf = (id: string): Answer => ({ id, claims: [], not_found: ['nothing published'] });
+
+Then('the evidence file store saves the answer {string}', function (id: string) {
+  assert.equal(storeOf(this).saveAnswer(answerOf(id)), true);
+});
+
+Then('the evidence file store refuses to save the answer {string}', function (id: string) {
+  assert.equal(storeOf(this).saveAnswer(answerOf(id)), false);
+});
+
+Then('the evidence root file {string} is the JSON of the answer {string}', function (name, id: string) {
+  const file = join(scene(this).root, name as string);
+  assert.ok(lstatSync(file).isFile());
+  assert.equal(readFileSync(file, 'utf8'), json(answerOf(id)));
+});
+
+Then('the evidence root holds no file', function () {
+  assert.deepEqual(filesOf(this), []);
+});
 
 Then('the evidence root holds exactly these files:', function (table: { raw(): string[][] }) {
   assert.deepEqual(

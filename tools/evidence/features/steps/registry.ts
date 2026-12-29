@@ -203,6 +203,10 @@ Then('the evidence fetch received one request to {string}', function (url: strin
   assert.equal(calls[0]?.url, unescape(url));
 });
 
+Then('the evidence fetch received no request', function () {
+  assert.deepEqual(scene(this.state).fake.calls, []);
+});
+
 Then('the evidence fetch request is a GET with exactly the two headers of the design note', function () {
   const init = scene(this.state).fake.calls[0]?.init as RequestInit;
   assert.equal(init.method, 'GET');

@@ -20,6 +20,7 @@ import {
   SOURCE_TEXT_NAME,
   VerifiedSchema,
   parseRejection,
+  type Answer,
   type Question,
   type Rejection,
   type Verified,
@@ -174,6 +175,12 @@ export class FsStore implements Store {
   /** Where Science writes its answer to a question. */
   answerFile(id: string): string {
     return join(this.in, `${nameOf(id)}.answer.json`);
+  }
+  /** Writes in `in` the answer to a question the ledger asked; false, and nothing written, for any other. */
+  saveAnswer(answer: Answer): boolean {
+    if (this.question(answer.id) === undefined) return false;
+    this.write(this.answerFile(answer.id), [json(answer)]);
+    return true;
   }
   question(id: string): Question | undefined {
     return IDENTIFIER.test(id) ? this.questionNamed(nameOf(id)) : undefined;

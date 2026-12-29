@@ -138,7 +138,7 @@ Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus e
 | `ANSWER_INVALID` | la réponse ne se lit pas, n'est pas du JSON ou ne respecte pas le contrat | contrat zod strict |
 | `ANSWER_ID_MISMATCH` | l'identifiant du corps n'est pas celui du fichier | comparaison |
 | `QUESTION_UNKNOWN` | aucune question de cet identifiant au registre | registre |
-| `DOI_UNKNOWN` | le DOI n'existe pas | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 |
+| `DOI_UNKNOWN` | le DOI n'existe pas, ou un segment `.` ou `..` ferait de son adresse celle d'un autre | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 |
 | `DOI_HOST_UNKNOWN` | `doi.org` envoie vers un hôte qui n'est pas un service de métadonnées connu ; il n'est pas interrogé | origine de chaque redirection |
 | `TITLE_MISMATCH` | le DOI désigne un autre article | titre du registre contre titre de la réponse, normalisés |
 | `RETRACTED` | l'article est rétracté | `updated-by` du registre contient une entrée de type `retraction` |
