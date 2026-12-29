@@ -83,6 +83,19 @@ function trustedJob(env) {
   };
 }
 
+// Only these locally created refusals carry a public stage. Never read a message, cause
+// or property from a thrown value to construct a workflow diagnostic.
+const stages = new WeakMap();
+function refusal(code, stage) {
+  const error = Error(code);
+  stages.set(error, stage);
+  return error;
+}
+
+export function identityRefusalStage(mode, error) {
+  return mode === 'identity' ? stages.get(error) : undefined;
+}
+
 // A local mismatch stops before exchange. Only OpenAI verifies the signed JWT and authorizes
 // the workload. No job identity, token or request capability is written to a file or output.
 export function workloadIdentity(env, transport = fetch) {
@@ -90,8 +103,10 @@ export function workloadIdentity(env, transport = fetch) {
   const token = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
   delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  let setup = 'job';
   try {
     const expected = trustedJob(env);
+    setup = 'credentials';
     const provider = env.AOS_OPENAI_IDENTITY_PROVIDER_ID;
     const service = env.AOS_OPENAI_SERVICE_ACCOUNT_ID;
     if (
@@ -107,6 +122,7 @@ export function workloadIdentity(env, transport = fetch) {
       ].some((key) => env[key] !== undefined)
     )
       throw Error();
+    setup = 'github-url';
     const request = new URL(url);
     // Hosted runners obtain identity under *.actions.githubusercontent.com.
     // https://docs.github.com/en/actions/reference/runners/github-hosted-runners
@@ -122,58 +138,69 @@ export function workloadIdentity(env, transport = fetch) {
       throw Error();
     request.searchParams.set('audience', audience);
     return async (signal) => {
+      let stage = 'interrupted';
       try {
         signal.throwIfAborted();
+        stage = 'github-request';
         const options = { signal, redirect: 'error', cache: 'no-store' };
-        const { value } = await boundedJson(
-          await transport(request.href, {
-            ...options,
-            method: 'GET',
-            headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
-          }),
-        );
+        const github = await transport(request.href, {
+          ...options,
+          method: 'GET',
+          headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
+        });
+        stage = github.status === 200 ? 'github-reply' : 'github-http';
+        const { value } = await boundedJson(github);
         const parts = value.split('.');
         if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) throw Error();
         const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        stage = 'github-claims';
         if (
           !Object.entries(expected).every(([key, match]) => claims[key] === match) ||
           !positive(claims.exp) ||
           claims.exp <= Date.now() / 1000
         )
           throw Error();
-        const result = await boundedJson(
-          await transport(tokenEndpoint, {
-            ...options,
-            method: 'POST',
-            headers: { 'content-type': 'application/json', accept: 'application/json' },
-            body: JSON.stringify({
-              grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-              subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-              subject_token: value,
-              identity_provider_id: provider,
-              service_account_id: service,
-            }),
+        stage = 'openai-request';
+        const openai = await transport(tokenEndpoint, {
+          ...options,
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+            subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+            subject_token: value,
+            identity_provider_id: provider,
+            service_account_id: service,
           }),
-        );
+        });
+        stage = openai.status === 200 ? 'openai-reply' : 'openai-http';
+        const result = await boundedJson(openai);
+        stage = 'token-contract';
         if (
           result.token_type !== 'Bearer' ||
           result.issued_token_type !== 'urn:ietf:params:oauth:token-type:access_token' ||
-          result.scope !== 'api.model.request' ||
           !bearer(result.access_token) ||
-          result.refresh_token !== undefined ||
+          result.refresh_token !== undefined
+        )
+          throw Error();
+        stage = 'token-lifetime';
+        if (
           !positive(result.expires_in) ||
           !positive(result.expires_at) ||
           result.expires_at <= Date.now() / 1000 ||
           result.expires_at > claims.exp
         )
           throw Error();
+        stage = 'token-scope';
+        if (result.scope !== 'api.model.request') throw Error();
+        stage = 'interrupted';
         signal.throwIfAborted();
         return result.access_token;
       } catch {
-        throw Error('HOSTED_OPENAI_EXCHANGE_REFUSED');
+        throw refusal('HOSTED_OPENAI_EXCHANGE_REFUSED', stage);
       }
     };
   } catch {
-    throw Error('HOSTED_OPENAI_IDENTITY_REFUSED');
+    throw refusal('HOSTED_OPENAI_IDENTITY_REFUSED', setup);
   }
 }

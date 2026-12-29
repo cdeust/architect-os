@@ -88,7 +88,7 @@ async function generate(env) {
     { step, execution_sha, accepted, provider: expectedProvider },
     forge,
   );
-  const { settings, policy } = settingsForLauncher(provider);
+  const { settings, policy } = await settingsForLauncher(provider);
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
   const model = planningSessions(env, session, settings.session_limit_seconds, provider);

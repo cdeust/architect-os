@@ -11,11 +11,17 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Test the GitHub identity without requesting a model
     Then the direct OpenAI host passes the "identity" contract
 
+  Scenario: Only the identity probe can name the stage of a refusal without showing any reply
+    Then the direct OpenAI host passes the "diagnostics" contract
+
   Scenario: Keep a wrong runner, claim, mapping or credential out of the model path
     Then the direct OpenAI host passes the "authority" contract
 
   Scenario: Bound every request and stop before using a paid fallback
     Then the direct OpenAI host passes the "budget" contract
+
+  Scenario: Reserve both reviewers before submitting either prompt
+    Then the direct OpenAI host passes the "panels" contract
 
   Scenario: Bind a build and an independent review to the actual Git tree and their receipts
     Then the direct OpenAI host passes the "edits" contract
@@ -25,3 +31,12 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
 
   Scenario: Compare a retry with the approved starting tree and keep earlier edits in review
     Then the direct OpenAI host passes the "relaunch" contract
+
+  Scenario: A served malformed Build refuses a real Step with no source edit and known usage
+    Then the direct OpenAI host passes the "invalidBuild" contract
+
+  Scenario: A served invalid Review keeps the checked Build and both receipts through pass_end
+    Then the direct OpenAI host passes the "invalidReview" contract
+
+  Scenario: A transport failure or limit leaves a safe first-stop receipt and never retries
+    Then the direct OpenAI host passes the "interruptions" contract

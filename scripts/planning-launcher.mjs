@@ -8,6 +8,7 @@ import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import {
   preflightResponsesPolicy,
   preflightStepPolicy,
+  productionIssuers,
 } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 
@@ -28,7 +29,7 @@ const sessionSeconds = 7200;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
 const role = (route) => ({ route, ...accounts[route.provider], quota });
 
-export function settingsForLauncher(provider = 'anthropic') {
+export async function settingsForLauncher(provider = 'anthropic') {
   const path = resolve(import.meta.dirname, '../tools/deliver/targets/architect-os.json');
   const worktree = tmpdir();
   const { policy, gated, checks } = readPlanningTarget(path, worktree);
@@ -40,8 +41,8 @@ export function settingsForLauncher(provider = 'anthropic') {
     reviews: [{ name: 'acceptance', ...execution.review, limitSeconds: sessionSeconds }],
     checks: checks.declared,
   });
-  if (provider === 'openai') preflightResponsesPolicy(step);
-  else preflightStepPolicy(step);
+  const issuers = provider === 'openai' ? await preflightResponsesPolicy(step) : productionIssuers;
+  if (provider !== 'openai') preflightStepPolicy(step);
   const settings = {
     bundle_sha256: producer.files['mcp-server/index.js'].sha256,
     prd_context: 'feature',
@@ -55,6 +56,7 @@ export function settingsForLauncher(provider = 'anthropic') {
   // Match feature-request.ts and preserve the exact bytes for the independent Build reader.
   return {
     settings,
+    issuers,
     policy: Buffer.from(JSON.stringify({ step, scout_questions: {} }, null, 2) + '\n'),
   };
 }

@@ -35,6 +35,22 @@ Use a dedicated project in the linked organization. Verify that the organization
 4. Set two **repository Actions variables**, `AOS_OPENAI_IDENTITY_PROVIDER_ID` and `AOS_OPENAI_SERVICE_ACCOUNT_ID`, to the mapping IDs. These are nonsecret identifiers. Keep them free of environment overrides. The reservation and Intent jobs compare the IDs without any permission to obtain a token.
 5. The repository owner runs [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with the default `identity` input. This makes one GitHub identity request and one [OpenAI exchange](https://developers.openai.com/api/reference/workload-identity-federation). It sends no prompt and needs no grant variable. A new dispatch is required after a failure. The [host](../scripts/openai-wif.mjs) checks the job, event, issuer, claims, scope and expiration. OpenAI verifies the signature and the mapping. Only the qualification job and the two OpenAI inference jobs in this route receive `id-token: write`.
 
+### Diagnose a refused identity check
+
+The `identity` probe can print one additional line after `HOSTED_OPENAI_QUALIFICATION_REFUSED`. The value of `HOSTED_OPENAI_IDENTITY_STAGE` names the first check that stopped the probe. It contains no claim, identifier, scope value, token or response text. The `specimens` job never prints this line.
+
+| Stage                                             | What to check                                                                                                                                                                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `job`, `credentials`, `github-url`                | Check the owner dispatch, first attempt, runner, repository variables and job identity configuration. The host stopped before sending a request.                                                                                    |
+| `github-request`, `openai-request`                | The request did not return a response to the host. Check connectivity and interruptions.                                                                                                                                            |
+| `github-http`, `openai-http`                      | The endpoint returned a non-200 status. For the exchange, verify the issuer, audience and mapping against the workflow.                                                                                                             |
+| `github-reply`, `openai-reply`                    | The host could not read the bounded response or decode the GitHub identity.                                                                                                                                                         |
+| `github-claims`                                   | The identity did not match the job or was expired. No exchange took place.                                                                                                                                                          |
+| `token-contract`, `token-lifetime`, `token-scope` | Check the [exchange contract](https://developers.openai.com/api/reference/workload-identity-federation), expiration and restricted permissions. The host requires exactly `api.model.request`. A missing or wider scope also fails. |
+| `interrupted`                                     | The host stopped at a cancellation check.                                                                                                                                                                                           |
+
+If there is no stage, the job log alone does not establish where the exchange stopped. Keep the grant unset until a fresh identity check succeeds. Never print the token or enable request tracing to investigate a refusal.
+
 ## Authorize bounded use and qualify the roles
 
 Only after verifying the funding boundary, the owner sets the repository Actions variable `AOS_OPENAI_GRANT` to a JSON object with exactly these fields. Do not set another value on the environment. The variable is an expiring owner declaration. It contains no token or key.
@@ -51,11 +67,34 @@ Only after verifying the funding boundary, the owner sets the repository Actions
 | `maxTotalTokens`                         | Positive integer ceiling on reserved input and output tokens per job                     |
 | `maxOutputTokens`                        | Positive integer ceiling on output tokens per inference, strictly below `maxTotalTokens` |
 
-[The host](../scripts/openai-host.mjs) counts the requested input using [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and reserves that count plus the full output allowance before sending each request. Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429. It never retries against another credential. Spec, Plan and Build each have their own job budget. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
+[The host](../scripts/openai-host.mjs) measures the input with [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and reserves that count plus the entire output allowance. For a Spec or Plan panel the host checks the account quota, counts every prompt and makes a single reservation for the full panel. An insufficient request or token allowance refuses every member before inference. A reservation covers only that prompt and can be used once. Already submitted requests can consume credit if a later request fails.
 
-Run the owner workflow once with `specimens`. Before the first exchange the job checks that its allowance covers at least six requests and six full output caps plus a positive input for each. Each real input is counted before its request. Only the paths from the committed fixture predicates are in scope for these trials. It checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. Inspect the run, the measured grant use and the `openai-specimens-<run_id>` artifact. A failed run can leave partial evidence. Never combine partial runs or fabricate a missing slot.
+Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429. It never retries against another credential. Spec, Plan and Build each have their own job budget. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
 
-Submit all six unchanged evidence files for review under [the specimen evidence directory](../packages/sandbox/specimens/evidence). Keep the source run, commit and artifact digest with that review. The [verifier](../packages/sandbox/src/native-specimen-evidence.ts) reads the committed files, replays the host oracle and checks the current launcher, model, input, role, usage and unique identities. A change to a pinned client file invalidates its old proof. The API route cannot use workstation evidence. The owner must approve the evidence before the launcher on `main` can accept that route.
+### Import one successful qualification
+
+Run [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with `specimens`. Use a fresh dispatch. The first attempt must succeed. Before the first exchange the job checks for at least six requests and six full output caps plus a positive input for each. It counts each actual input before sending it. The launcher checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. The committed fixture predicates limit the paths it can edit.
+
+1. Inspect the owner, commit, job result and grant usage. Download the original archive named `openai-specimens-<run_id>-1-<manifest_sha256>`. Archives ending in `-partial` are diagnostic only. Never combine attempts.
+2. Check the SHA-256 of the downloaded ZIP against the [artifact digest reported by GitHub](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact). In an empty staging directory, verify the six JSON receipts and the seventh file, `native-openai-<client_sha256>-<run_id>.json`. Its exact bytes must hash to the suffix in the archive name. Check all six slot hashes against the manifest and confirm the same run ID, first attempt and launcher commit throughout. Each receipt name ends in `-<run_id>-<slot_number>.json`.
+3. Prepare one line for the client's import history, `native-openai-<client_sha256>.source.jsonl`. In the staging directory, set `artifact_id` to the verified artifact ID and `manifest` to the manifest path. Use the [artifact response](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) to produce the compact JSON line with the keys in the order shown. Stop on any error or if any field disagrees with the verified download. Keep this command outside the repository so it cannot overwrite an existing history.
+
+   ```sh
+   gh api "repos/cdeust/architect-os/actions/artifacts/$artifact_id" |
+     jq -ce 'select(.expired == false) | {run_id: .workflow_run.id, id, digest}' > "${manifest%-*.json}.source.jsonl"
+   ```
+
+4. Add the seven new files unchanged under [the specimen evidence directory](../packages/sandbox/specimens/evidence). Append the verified line, including its terminating newline, to the matching client history there. Create the history on the first import. Preserve every earlier byte. Submit the files together for owner review with the run URL, launcher commit and archive digest. Admission requires the approved files on `main`.
+
+### Renew an unchanged client
+
+When an [artifact expires](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) or becomes unavailable, check the funding and grant again and dispatch a **new** qualification. A [rerun keeps its run ID](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context) and cannot qualify. Start at Build slot one and repeat the import above. The last line approved for the pinned client selects the active run. A repeated run ID, malformed history, missing slot or unverifiable current artifact blocks admission. The launcher never falls back to earlier entries.
+
+[The launcher](../packages/sandbox/src/openai-qualification.ts) checks the source [run](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run) and artifact against GitHub's public metadata without credentials. A missing, expired, changed or unverifiable source blocks admission. The [verifier](../packages/sandbox/src/native-specimen-evidence.ts) rechecks the committed files, local run and response identities, role, model, input, usage and host oracle. Changes to pinned client files invalidate the old proof. The API route cannot use workstation evidence.
+
+### Inspect a refused Build
+
+Open the refused Build artifact and read `refusal.json`. Its `openai` entries identify the role, model, outcome and verified input and output token counts. A null usage means the host could not establish consumption. An invalid proposal makes no edits. An invalid review preserves the checked Build. The normal Step decision bounds any new pass. An interruption, budget refusal or rate limit stops the job. A recorded reservation alone cannot establish usage or cost.
 
 ## Start the delivery
 

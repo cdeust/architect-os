@@ -196,13 +196,13 @@ export class GhForge implements Forge {
     branch: string,
     jobNames?: readonly string[] | 'all',
   ): CiRun | undefined {
-    const { workflow_runs } = this.read(
+    const runs = this.pages(
       'runs',
-      [`repos/${this.repository}/actions/runs?head_sha=${hash}&per_page=100`],
+      `repos/${this.repository}/actions/runs?head_sha=${hash}`,
       runsSchema(),
-    );
+    ).flatMap((page) => page.workflow_runs);
     // A run of the same commit started by a pull request, or by a push to another branch, is not the run of this push.
-    const mine = workflow_runs.filter(
+    const mine = runs.filter(
       (run) =>
         run.name === workflow && run.head_sha === hash && run.event === 'push' && run.head_branch === branch,
     );
@@ -227,7 +227,7 @@ export class GhForge implements Forge {
     const jobs =
       version.run_attempt !== undefined && version.status === 'completed'
         ? this.effectiveJobs(runPath, version.run_attempt, jobNames === 'all' ? undefined : jobNames)
-        : this.read('jobs', [`${runPath}/jobs?per_page=100`], z.object({ jobs: z.array(jobSchema()) })).jobs;
+        : this.currentJobs(runPath);
     return {
       id: version.id,
       completed: version.status === 'completed',
@@ -250,30 +250,35 @@ export class GhForge implements Forge {
     };
   }
 
+  /** The jobs of a run that goes on. GitHub adds jobs while the pages are read: a list that does not add up shows none. */
+  private currentJobs(path: string): ForgeJob[] {
+    return this.jobRows(`${path}/jobs`) ?? [];
+  }
+
   /** The attempt-specific endpoint binds every row to its attempt, even when the row omits run_attempt. */
   private effectiveJobs(path: string, current: number, names?: readonly string[]): ForgeJob[] {
     return effectiveJobs(current, (attempt) => this.attemptJobs(path, attempt), names);
   }
 
-  /** The jobs of one attempt, every page read; pages whose count or ids do not add up are refused. */
-  private attemptJobs(
-    path: string,
-    attempt: number,
-    row: z.ZodType<ForgeJob & { id: number }> = jobSchema().extend({ id: idSchema() }),
-  ): ForgeJob[] {
-    const pages = this.read(
-      'jobs',
-      ['--paginate', '--slurp', `${path}/attempts/${attempt}/jobs?per_page=100`],
-      z.array(z.object({ total_count: z.number(), jobs: z.array(row) })).min(1),
-    );
-    const rows = pages.flatMap((page) => page.jobs);
-    // Every page states the total for this attempt. Repeated IDs can hide an omitted execution at the same count.
-    if (
-      pages.some((page) => page.total_count !== rows.length) ||
-      new Set(rows.map((row) => row.id)).size !== rows.length
-    )
-      throw new Error(failure('jobs'));
+  /** The jobs of one attempt; a list that does not add up is refused. */
+  private attemptJobs(path: string, attempt: number, row?: z.ZodType<ForgeJob & { id: number }>): ForgeJob[] {
+    const rows = this.jobRows(`${path}/attempts/${attempt}/jobs`, row);
+    if (rows === undefined) throw new Error(failure('jobs'));
     return rows;
+  }
+
+  /** Every job of the list at `path`, or undefined when its pages do not add up. */
+  private jobRows(
+    path: string,
+    row: z.ZodType<ForgeJob & { id: number }> = jobSchema().extend({ id: idSchema() }),
+  ): ForgeJob[] | undefined {
+    const pages = this.pages('jobs', path, z.object({ total_count: z.number(), jobs: z.array(row) }));
+    const rows = pages.flatMap((page) => page.jobs);
+    // Every page states the total. Repeated IDs can hide an omitted execution at the same count.
+    const whole =
+      pages.every((page) => page.total_count === rows.length) &&
+      new Set(rows.map((found) => found.id)).size === rows.length;
+    return whole ? rows : undefined;
   }
 
   rerunFailed(runId: number): void {
@@ -373,11 +378,12 @@ export class GhForge implements Forge {
     }
     const owner = this.repository.split('/')[0] as string;
     const query = [`head=${encodeURIComponent(`${owner}:${head}`)}`, `base=${encodeURIComponent(base)}`];
-    const open = this.read(
+    const open = this.pages(
       'pulls',
-      [`repos/${this.repository}/pulls?${query.join('&')}&state=open&per_page=100`],
+      `repos/${this.repository}/pulls?${query.join('&')}&state=open`,
       z.array(pullSchema()),
     )
+      .flat()
       // A branch of the same name in a fork is not the work branch of this repository.
       .filter(
         (pull) =>
@@ -437,6 +443,15 @@ export class GhForge implements Forge {
     if (pull.body !== request.body)
       return { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
     return { ok: true, number: pull.number, url: pull.html_url, created, author: pull.user.login };
+  }
+
+  /**
+   * Every page of the list at `path`, as `gh api --paginate --slurp` gives them. 30 is the page GitHub serves by default,
+   * said here because `gh` asks for 100 otherwise, which GitHub answers with HTTP 502 for a run of some hundred jobs.
+   */
+  private pages<T>(method: string, path: string, page: z.ZodType<T>): T[] {
+    const sized = `${path}${path.includes('?') ? '&' : '?'}per_page=30`;
+    return this.read(method, ['--paginate', '--slurp', sized], z.array(page).min(1));
   }
 
   /** Runs `api <args>`; its output is read as JSON and checked by `schema`. */

@@ -810,7 +810,7 @@ When(
       [`repos/${TARGET_REPO}/git/matching-refs/heads/${headBranch}`]: {
         stdout: JSON.stringify([{ ref: `refs/heads/${headBranch}`, object: { sha: s.passCommit } }]),
       },
-      [`repos/${TARGET_REPO}/pulls?head=${encodeURIComponent(`${owner}:${headBranch}`)}&base=main&state=open&per_page=100`]:
+      [`repos/${TARGET_REPO}/pulls?head=${encodeURIComponent(`${owner}:${headBranch}`)}&base=main&state=open&per_page=30`]:
         { stdout: JSON.stringify([]) },
       [`--method POST repos/${TARGET_REPO}/pulls`]: {
         stdout: JSON.stringify({

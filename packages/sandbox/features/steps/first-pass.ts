@@ -8,6 +8,7 @@ import * as issuer from '../../src/step-admission-issuer.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
+import type { QualifiedEvidence } from './qualification-fixture.js';
 
 const PKG = resolve(import.meta.dirname, '..', '..');
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -58,7 +59,7 @@ export function issueFirstPass(
   name: string,
   step: Record<string, unknown>,
   launcherTarget?: string,
-  responses?: ReadonlyMap<string, string>,
+  responses?: QualifiedEvidence,
 ): FirstPass {
   const target = launcherTarget ?? plainTarget(root);
   const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
@@ -120,7 +121,7 @@ export function issueFirstPass(
   const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
 
   const held = heldSpecimens();
-  for (const [file, text] of responses ?? []) held.files.set('evidence/' + file, text);
+  for (const [file, text] of responses?.files ?? []) held.files.set('evidence/' + file, text);
   const host: issuer.AdmissionHost = {
     readLauncher,
     launcherRoot: PKG,
@@ -129,7 +130,7 @@ export function issueFirstPass(
     fingerprint: (wt) => fingerprintTree(wt),
     authority: () => authority,
     uid: () => process.getuid?.(),
-    ...(responses && { nativeBackend: () => 'responses' as const }),
+    ...(responses && { nativeBackend: () => 'responses' as const, qualification: responses.qualification }),
     ...(launcherTarget && {
       launcherTarget: () => ({ path: launcherTarget, bytes: readFileSync(launcherTarget) }),
     }),
