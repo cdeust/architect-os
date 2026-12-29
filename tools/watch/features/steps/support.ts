@@ -33,8 +33,6 @@ export interface Answer {
   status?: number;
   body?: string;
   location?: string;
-  /** The answer never comes; the request ends when its signal aborts. */
-  hang?: boolean;
   /** The request fails with an error that carries a text. */
   fails?: string;
   /** The body is this many bytes. */
@@ -57,11 +55,6 @@ export function fakeFetch(answers: ReadonlyMap<string, Answer>, requests: Reques
     requests.push({ url, init });
     const answer = answers.get(url) ?? { status: 404 };
     if (answer.fails !== undefined) return Promise.reject(new TypeError(answer.fails));
-    if (answer.hang === true) {
-      return new Promise<Response>((_, reject) => {
-        init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
-      });
-    }
     const headers: Record<string, string> =
       answer.location === undefined ? {} : { location: answer.location };
     const body =

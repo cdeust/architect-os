@@ -68,18 +68,18 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
     Then it gives the 1300 jobs of that run
 
   Scenario: what the GitHub adapter asks
-    Given a CI of the GitHub adapter that kept 230 runs on "2026-03-02"
+    Given a CI of the GitHub adapter that kept 70 runs on "2026-03-02"
     When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
     Then it sent only these GET requests, each with the token and no redirect followed:
-      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=1 |
-      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=2 |
-      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=3 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=30&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=30&page=2 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=30&page=3 |
 
   Scenario: a last page that is full is known to be the last
-    Given a CI of the GitHub adapter that kept 100 runs on "2026-03-02"
+    Given a CI of the GitHub adapter that kept 30 runs on "2026-03-02"
     When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-15"
     Then it sent only these GET requests, each with the token and no redirect followed:
-      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-15T23:59:59Z&per_page=100&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-15T23:59:59Z&per_page=30&page=1 |
 
   Scenario Outline: an answer that is <answer> is refused by name, never read as fewer failures
     Then GitHub answering <answer> is refused as "<refusal>"
@@ -91,7 +91,6 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with status 429                | METRIC_UNREAD: status 429           |
       | with status 502 and a page     | METRIC_UNREAD: status 502           |
       | with a network error           | METRIC_UNREAD: network              |
-      | nothing in time                | METRIC_UNREAD: network              |
       | with a body that is not JSON   | METRIC_UNREAD: network              |
       | without a count                | METRIC_UNREAD: unexpected shape     |
       | with a run without a commit    | METRIC_UNREAD: unexpected shape     |
@@ -101,7 +100,7 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with a run without an event    | METRIC_UNREAD: unexpected shape     |
       | with fewer runs than announced | METRIC_UNREAD: incomplete list      |
       | with more runs than announced  | METRIC_UNREAD: incomplete list      |
-      | with a full page, 50 announced | METRIC_UNREAD: incomplete list      |
+      | with a full page, 20 announced | METRIC_UNREAD: incomplete list      |
       | with 1001 results for one second | METRIC_UNREAD: too many results     |
 
   Scenario Outline: a job that has the time waits for GitHub: <answer>
@@ -133,34 +132,34 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580"                  |
       | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
 
-  Scenario Outline: a limit that gives no time is waited for twice as long each time, while the hour holds it: <answer>
-    A wait is made whole or not at all: after 31 minutes, the next one of 32 would pass the hour.
+  Scenario Outline: a limit that gives no time is waited for twice as long each time: <answer>
     When GitHub answers <answer> and a message that names the limit, <times> times, to a job that waits
-    Then the job waited "<seconds>" seconds, and has <what>
+    Then the job waited "<seconds>" seconds, and has the run
 
     Examples:
-      | answer                              | times | seconds            | what                      |
-      | 403 with ""                         | 5     | 60 120 240 480 960 | the run                   |
-      | 403 with "x-ratelimit-remaining: 9" | 6     | 60 120 240 480 960 | the refusal of status 403 |
-      | 429 with "x-ratelimit-remaining: 0" | 6     | 60 120 240 480 960 | the refusal of status 429 |
-      | 429 with ""                         | 6     | 60 120 240 480 960 | the refusal of status 429 |
-      | 429 with "retry-after: in 30"       | 2     | 60 120             | the run                   |
-      | 429 with "retry-after: 30 s"        | 2     | 60 120             | the run                   |
+      | answer                              | times | seconds                      |
+      | 403 with ""                         | 5     | 60 120 240 480 960           |
+      | 403 with "x-ratelimit-remaining: 9" | 7     | 60 120 240 480 960 1920 3840 |
+      | 429 with "x-ratelimit-remaining: 0" | 2     | 60 120                       |
+      | 429 with ""                         | 2     | 60 120                       |
+      | 429 with "retry-after: in 30"       | 2     | 60 120                       |
+      | 429 with "retry-after: 30 s"        | 2     | 60 120                       |
 
-  Scenario Outline: a job that GitHub goes on refusing ends, whatever it answers each time: <what>
-    The limit of the hour ends by itself, at a time GitHub gives: it is waited for beside that hour, for one more.
+  # expected because: journal §492, a limit ends by itself, and what a job reads then is what it was asked for
+  Scenario Outline: a job waits until GitHub answers it, however long and however often it refuses: <what>
     When GitHub goes on answering <what> to a job that waits
-    Then the job waited no longer than it has, each wait a whole one, and the refusal is "<refusal>"
+    Then the job made each wait whole, and has the run
 
     Examples:
-      | what                                                | refusal                   |
-      | a limit that says when, each time                   | METRIC_UNREAD: status 403 |
-      | limits that say when and limits that do not         | METRIC_UNREAD: status 429 |
-      | a limit that ends past the hour                     | METRIC_UNREAD: status 403 |
-      | a limit that says when beside the limit of the hour | METRIC_UNREAD: status 429 |
-      | the limit of the hour, over each time               | METRIC_UNREAD: status 403 |
-      | nothing                                             | METRIC_UNREAD: network    |
-      | the limit of the hour, then one without a time      | METRIC_UNREAD: status 429 |
+      | what                                                |
+      | a limit that says when, each time                   |
+      | limits that say when and limits that do not         |
+      | a limit that ends past the hour                     |
+      | a limit that ends past what a timer takes           |
+      | a limit that says when beside the limit of the hour |
+      | the limit of the hour, over each time               |
+      | nothing                                             |
+      | the limit of the hour, then one without a time      |
 
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits

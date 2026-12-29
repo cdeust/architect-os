@@ -168,7 +168,6 @@ function dependencies(
     fetch: fakeFetch(answers.answers, answers.requests),
     clock: () => NOW,
     wait: () => assert.fail('nothing here waits'),
-    limits: answers.limits,
   };
 }
 
@@ -350,7 +349,6 @@ Then(
     await deps.wait(20);
     // source: "as close as possible to the time specified" (nodejs.org/api/timers.html): half of it is no doubt.
     assert.ok(performance.now() - start >= 10, 'the wait is over before its time');
-    assert.deepEqual(deps.limits, { timeoutMs: 30_000, maxBytes: 8 * 1024 * 1024 });
   },
 );
 

@@ -9,7 +9,7 @@ Feature: Preserve the provenance of a scheduled Maintain observation
     Then the Maintain command checks the advisory source and distinguishes writer failures from refusals
 
   Scenario: Only the named advisory dependency can attest its own observation
-    Then the scheduler binding retains authenticated results and accepts only the bounded claims of their attempt
+    Then the scheduler binding retains authenticated results and accepts only the exact claims of their attempt
 
   Scenario: Queue eligibility is specific to the advisory job
     Then scheduling records known results and reads findings only for the configured advisory queue

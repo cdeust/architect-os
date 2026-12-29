@@ -72,8 +72,7 @@ const wireJob = (job: GateJob) => ({
   steps: job.steps.map((step) => ({ ...step, number: 1 })),
 });
 
-/** GitHub as the REST reference writes it: filters by day, the newest first, at most 100 entries a page, and the
- * whole count. */
+/** GitHub as the REST reference writes it: filters by day, the newest first, by pages, and the whole count. */
 export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): typeof fetch {
   const json = (body: unknown, status = 200) =>
     Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -129,9 +128,7 @@ const sceneOf = (world: { state: Record<string, unknown> }): CiScene => world.st
 function build(adapter: string, held: readonly HeldRun[]): CiScene {
   const requests: Request[] = [];
   const ci =
-    adapter === 'GitHub'
-      ? new GithubCi(fakeGithub(held, requests), 'fixture-token', 1000)
-      : new InMemoryCi(held);
+    adapter === 'GitHub' ? new GithubCi(fakeGithub(held, requests), 'fixture-token') : new InMemoryCi(held);
   return { ci, held, requests };
 }
 
@@ -282,9 +279,7 @@ Then(
       table.raw().map(([path]) => ACTIONS + path!),
     );
     for (const { init } of requests) {
-      const { signal, ...rest } = init;
-      assert.ok(signal instanceof AbortSignal);
-      assert.deepEqual(rest, {
+      assert.deepEqual(init, {
         redirect: 'error',
         headers: {
           accept: 'application/vnd.github+json',
@@ -305,11 +300,7 @@ Then(
     let asked = 0;
     const growing = ((input: string, init: RequestInit) =>
       fakeGithub(held.slice(0, asked++ === 0 ? 150 : 151))(input, init)) as typeof fetch;
-    const runs = await new GithubCi(growing, 'fixture', 1000).runs(
-      'gate-push.yml',
-      '2026-03-02',
-      '2026-03-02',
-    );
+    const runs = await new GithubCi(growing, 'fixture').runs('gate-push.yml', '2026-03-02', '2026-03-02');
     assert.deepEqual(
       runs.map(({ id }) => Number(id)).sort((a, b) => a - b),
       held.slice(0, 150).map(({ id }) => Number(id)),
@@ -320,14 +311,12 @@ Then(
 const list = (total: unknown, runs: readonly unknown[]) => () =>
   Promise.resolve(new Response(JSON.stringify({ total_count: total, workflow_runs: runs })));
 const RUN = wireRun(heldRun('1', 'gate-push.yml', '2026-03-01T00:00:00Z', ['success']));
-const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
+const ANSWERS: Record<string, () => Promise<Response>> = {
   'with status 403': () => Promise.resolve(new Response('{}', { status: 403 })),
   'with status 404': () => Promise.resolve(new Response('{}', { status: 404 })),
   'with status 429': () => Promise.resolve(new Response('{}', { status: 429 })),
   'with status 502 and a page': () => Promise.resolve(new Response('<html>', { status: 502 })),
   'with a network error': () => Promise.reject(new TypeError('getaddrinfo private.invalid')),
-  'nothing in time': ({ signal }) =>
-    new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))),
   'with a body that is not JSON': () => Promise.resolve(new Response('<html>')),
   'without a count': list(undefined, [RUN]),
   'with a run without a commit': list(1, [{ ...RUN, head_sha: '' }]),
@@ -337,14 +326,14 @@ const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with a run without an event': list(1, [{ ...RUN, event: undefined }]),
   'with fewer runs than announced': list(2, [RUN]),
   'with more runs than announced': list(1, [RUN, RUN]),
-  'with a full page, 50 announced': list(50, Array<unknown>(100).fill(RUN)),
+  'with a full page, 20 announced': list(20, Array<unknown>(30).fill(RUN)),
   'with 1001 results for one second': list(1001, [RUN]),
 };
 
 Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, refusal: string) => {
   const answers = ANSWERS[answer];
   assert.ok(answers !== undefined, answer);
-  const ci = new GithubCi(((_: string, init: RequestInit) => answers(init)) as typeof fetch, 'fixture', 20);
+  const ci = new GithubCi(answers as typeof fetch, 'fixture');
   await assert.rejects(ci.runs('gate-push.yml', '2026-03-01', '2026-03-01'), {
     constructor: BandsRefusal,
     message: refusal,
@@ -378,7 +367,7 @@ async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
   };
   const left = [...failures];
   const answer = () => (left.length > 0 ? failure(left.shift()!) : list(1, [RUN])());
-  const ci = new GithubCi(answer as typeof fetch, 'fixture', 1000, waiting);
+  const ci = new GithubCi(answer as typeof fetch, 'fixture', waiting);
   try {
     waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
   } catch (error) {
@@ -393,11 +382,11 @@ When(
     this.state['waited'] = await waitedFor(Array<Failure>(Number(times ?? 2)).fill(said));
   },
 );
-/** What GitHub answers a job it goes on refusing, and the waits, in seconds, before the refusal. */
+/** What GitHub answers a job before the run it asks for, and the waits, in seconds. */
 const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
   'a limit that says when, each time': {
     failures: Array<Failure>(5).fill([403, 'retry-after: 900', LIMIT]),
-    waits: [900, 900, 900, 900],
+    waits: [900, 900, 900, 900, 900],
   },
   'limits that say when and limits that do not': {
     failures: [
@@ -407,27 +396,31 @@ const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
       [403, '', LIMIT],
       [429, 'retry-after: 1021'],
     ],
-    waits: [900, 60, 1500, 120],
+    waits: [900, 60, 1500, 120, 1021],
   },
   'a limit that says when beside the limit of the hour': {
     failures: [
       [403, 'retry-after: 5400, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
       [429, 'retry-after: 2'],
     ],
-    waits: [5400],
+    waits: [5400, 4],
   },
   'the limit of the hour, over each time': {
     failures: Array<Failure>(1801).fill([403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000']),
-    waits: Array<number>(1800).fill(4),
+    waits: Array<number>(1801).fill(4),
   },
-  'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [] },
-  nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(900).fill(4) },
+  'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [3601] },
+  'a limit that ends past what a timer takes': {
+    failures: [[403, 'retry-after: 3000000']],
+    waits: [2_147_483.647],
+  },
+  nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(901).fill(4) },
   'the limit of the hour, then one without a time': {
     failures: [
       [403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
       ...Array<Failure>(7).fill([429]),
     ],
-    waits: [1801, 60, 120, 240, 480, 960],
+    waits: [1801, 60, 120, 240, 480, 960, 1920, 3840],
   },
 };
 When('GitHub goes on answering {} to a job that waits', async function (what: string) {
@@ -436,18 +429,17 @@ When('GitHub goes on answering {} to a job that waits', async function (what: st
   this.state['waited'] = await waitedFor(lasting.failures);
   this.state['expected'] = lasting.waits;
 });
-Then(
-  'the job waited no longer than it has, each wait a whole one, and the refusal is {string}',
-  function (refusal: string) {
-    const { waits, refusal: error } = this.state['waited'] as Waited;
-    assert.deepEqual(
-      waits,
-      (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
-    );
-    assert.ok(error instanceof BandsRefusal);
-    assert.equal(error.message, refusal);
-  },
-);
+Then('the job made each wait whole, and has the run', function () {
+  const { waits, runs } = this.state['waited'] as Waited;
+  assert.deepEqual(
+    waits,
+    (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
+  );
+  assert.deepEqual(
+    runs?.map(({ id }) => id),
+    ['1'],
+  );
+});
 Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
   const { waits, runs } = this.state['waited'] as Waited;
   assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);
@@ -456,23 +448,17 @@ Then('the job waited {int} seconds twice, and has the run', function (seconds: n
     ['1'],
   );
 });
-Then(
-  /^the job waited "(.*)" seconds, and has (?:the run|the refusal of status (\d+))$/,
-  function (seconds: string, status: string | null) {
-    const { waits, runs, refusal } = this.state['waited'] as Waited;
-    assert.deepEqual(
-      waits,
-      seconds
-        .split(' ')
-        .filter(Boolean)
-        .map((second) => Number(second) * 1000),
-    );
-    assert.deepEqual(
-      [runs?.map(({ id }) => id), (refusal as Error | undefined)?.message],
-      status === null ? [['1'], undefined] : [undefined, `METRIC_UNREAD: status ${status}`],
-    );
-  },
-);
+Then(/^the job waited "(.*)" seconds, and has the run$/, function (seconds: string) {
+  const { waits, runs } = this.state['waited'] as Waited;
+  assert.deepEqual(
+    waits,
+    seconds.split(' ').map((second) => Number(second) * 1000),
+  );
+  assert.deepEqual(
+    runs?.map(({ id }) => id),
+    ['1'],
+  );
+});
 Then('the job did not wait, and the refusal is {string}', function (refusal: string) {
   const { waits, refusal: error } = this.state['waited'] as Waited;
   assert.deepEqual(waits, []);

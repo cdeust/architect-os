@@ -192,8 +192,7 @@ Then('the advisory receipt {string} parses as {string}', (shape: string, expecte
       exitCode,
       finding,
     });
-  const oversized = { ...context, run: '1'.repeat(1024) };
-  const limit = { ...context, run: '1'.repeat(1024 - Buffer.byteLength(wire(null)) + context.run.length) };
+  const long = { ...context, run: '1'.repeat(4096) };
   const badRun = (run: string) => {
     const source = { ...context, run };
     return { input: wire(null, 'unavailable', source), source };
@@ -215,8 +214,7 @@ Then('the advisory receipt {string} parses as {string}', (shape: string, expecte
     'fractional exit': { input: wire(0.5) },
     'out-of-range exit': { input: wire(256) },
     'exit as text': { input: wire('1') },
-    'too many bytes': { input: wire(null, 'unavailable', oversized), source: oversized },
-    'exactly at the limit': { input: wire(null, 'unavailable', limit), source: limit },
+    'a run of 4096 digits': { input: wire(1, 'confirmed', long), source: long },
     'invalid run': badRun('0'),
     'run suffix': badRun('1a'),
     'run prefix': badRun('a1'),

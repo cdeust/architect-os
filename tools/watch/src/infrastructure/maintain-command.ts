@@ -2,7 +2,7 @@ import { MaintainRefusal } from '../domain/maintain.js';
 import { applyScheduledWatch, type MaintainPorts, type ScheduledWatch } from './scheduled-maintain.js';
 import type { AuditRun } from '../application/advisory-observation.js';
 
-const id = /^[1-9][0-9]{0,31}$/;
+const id = /^[1-9][0-9]*$/;
 const isId = (value: unknown): value is string => typeof value === 'string' && id.test(value);
 export interface ObservedSchedule {
   readonly workflow: string;

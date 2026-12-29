@@ -11,7 +11,7 @@ import { loadTiers } from './application/maintain.js';
 import { readSources } from './application/read.js';
 import { BandsRefusal } from './domain/bands.js';
 import type { Files } from './domain/ports.js';
-import { defaultLimits, FetchSources, type Limits } from './infrastructure/fetch-sources.js';
+import { FetchSources } from './infrastructure/fetch-sources.js';
 import { FsFiles } from './infrastructure/fs-files.js';
 import {
   bandsCommand,
@@ -49,8 +49,6 @@ export interface WatchDependencies {
   readonly clock: () => Date;
   /** Resolves once that many milliseconds are over. */
   readonly wait: (ms: number) => Promise<unknown>;
-  /** The time and size limits per source; a scenario gives small ones. */
-  readonly limits: Limits;
   readonly maintainHost?: ScheduledWatchHost;
   /** The token `watch bands` reads the runs of GitHub Actions with; no other command uses it. */
   readonly ciToken?: string;
@@ -121,7 +119,7 @@ async function command(deps: WatchDependencies): Promise<number> {
   const repository = new FsFiles(root);
   const loaded = loadRegister(repository, parseRegister);
   if (!loaded.ok) return refuse(loaded.reason);
-  const sources = new FetchSources(deps.fetch, deps.limits);
+  const sources = new FetchSources(deps.fetch);
 
   if (name === 'check') {
     const report = await check({ sources, repository, keep }, loaded.register);
@@ -142,9 +140,9 @@ const bandsHost = (deps: WatchDependencies): BandsHost => ({
   warn: (line) => deps.stderr.write(line),
 });
 
-const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies, waiting?: Waiting): GithubCi => {
+const ciOf = ({ fetch: fetchFn, ciToken }: WatchDependencies, waiting?: Waiting): GithubCi => {
   if (!ciToken) throw new BandsRefusal('METRIC_UNREAD', 'GH_TOKEN is not set');
-  return new GithubCi(fetchFn, ciToken, limits.timeoutMs, waiting);
+  return new GithubCi(fetchFn, ciToken, waiting);
 };
 
 /** The commands of the control bands (journal, §406) a person runs. None of them asks a model. */
@@ -282,7 +280,6 @@ export function watchDependencies(proc: WatchProcess): WatchDependencies {
     fetch,
     clock: () => new Date(),
     wait: setTimeout,
-    limits: defaultLimits(),
     ciToken: proc.env?.GH_TOKEN,
   };
 }

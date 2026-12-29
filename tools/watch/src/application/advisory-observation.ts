@@ -15,7 +15,7 @@ const validRun = (r: AuditRun): boolean => digitId(r.run) && digitId(r.attempt);
 const isExitCode = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 255;
 
-/** Canonical transport: only the specified completed process, run and attempt, exit status, and bounded enum. */
+/** Canonical transport: only the specified completed process, run and attempt, exit status, and one of the findings. */
 const wire = (context: AuditRun, status: number | null, finding: Finding) =>
   JSON.stringify({
     version: 1,
@@ -49,7 +49,7 @@ export function parseAdvisoryReceipt(
   { run, attempt }: AuditRun,
 ): Finding | undefined {
   const context = { run, attempt };
-  if (!validRun(context) || typeof input !== 'string' || Buffer.byteLength(input) > 1024) return undefined;
+  if (!validRun(context) || typeof input !== 'string') return undefined;
   if (input === wire(context, 1, 'confirmed')) return 'confirmed';
   if (input === wire(context, 0, 'clear')) return 'clear';
 

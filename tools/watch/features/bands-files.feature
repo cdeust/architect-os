@@ -13,7 +13,7 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
 
     Examples:
       | change                          | text                                                                                             | other           |
-      | the longest baseline            | rolling_30d                                                                                      | rolling_90d     |
+      | a longer baseline               | rolling_30d                                                                                      | rolling_90d     |
       | 2 sigma only logs               | { action: diagnose, tools: 'Read,Grep,Bash(gh run view *)' }                                     | { action: log } |
       | 3 sigma only logs               | { action: propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request] }              | { action: log } |
       | 3 sigma diagnoses, and proposes nothing | propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request]                  | diagnose, tools: 'Read,Grep,Bash(gh run view *)' |
@@ -25,7 +25,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | days |
       | 31   |
       | 45   |
-      | 89   |
+      | 99   |
+      | 100  |
+      | 1200 |
 
   Scenario Outline: a copy with <fault> is refused
     Then a copy of the bands with "<text>" replaced by "<other>" is refused as "<refusal>"
@@ -34,7 +36,6 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | fault                                | text                       | other                                        | refusal                                             |
       | another metric                       | metric: ci_test            | metric: ci_other                             | BANDS_REFUSED: metric                               |
       | a baseline under 30 days             | rolling_30d                | rolling_29d                                  | BANDS_REFUSED: baseline                             |
-      | a baseline over 90 days              | rolling_30d                | rolling_91d                                  | BANDS_REFUSED: baseline                             |
       | words before the baseline            | rolling_30d                | x_rolling_30d                                | BANDS_REFUSED: baseline                             |
       | words after the baseline             | rolling_30d                | rolling_30days                               | BANDS_REFUSED: baseline                             |
       | other rules                          | western_electric           | nelson                                       | BANDS_REFUSED: rules                                |
@@ -109,9 +110,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a dismissal that shipped          | a ledger    | triage.0.decision  | "dismiss"                               | TRIAGE_LEDGER_REFUSED: triage.shipped   |
       | a specimen without a name         | the eval suite | specimens.0.id  | null                                    | TRIAGE_SPECIMENS_REFUSED: specimens.0.id |
 
-  Scenario: the longest answer is accepted, one character more is refused, and the shape given to the model says the same
-    Then a diagnosis whose cause has 4000 characters loads and one of 4001 is refused as "DIAGNOSIS_REFUSED: cause"
-    And the shape given to the model asks for the same fields and the same bounds
+  Scenario: an answer is accepted whatever its length, and the shape given to the model says the same
+    Then a diagnosis whose cause has 100000 characters loads whole
+    And the shape given to the model asks for the same fields
 
   Scenario: the shape of a credential in an answer is refused without repeating it
     Then a diagnosis that quotes a credential is refused as "DIAGNOSIS_CREDENTIAL: cause"
