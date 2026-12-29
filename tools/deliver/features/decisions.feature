@@ -41,7 +41,7 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
     Scenario: a name that ends with a line break
       Then the trial branch for the name "step\n" is refused
 
-  Rule: the state of the CI is decided in order: missing, waiting, green, no-runner, failed
+  Rule: the state of the CI is decided in order: missing, green, waiting while the run goes on, no-runner, failed
 
     Scenario Outline: the state of a run
       Then the CI state of the "<run>" run with the jobs "<jobs>" is "<state>"
@@ -51,7 +51,11 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | none      |                                                                                         | missing   |
         | none      | gate-linux=success/runner, gate-macos=success/runner                                    | missing   |
         | waiting   | gate-linux=null/norunner, gate-macos=null/norunner                                      | waiting   |
-        | waiting   | gate-linux=success/runner, gate-macos=success/runner                                    | waiting   |
+        | waiting   | gate-linux=success/runner, gate-macos=success/runner                                    | green     |
+        | waiting   | gate-linux=success/runner, gate-macos=success/runner, other=null/norunner               | green     |
+        | waiting   | gate-linux=success/runner, gate-macos=null/norunner                                     | waiting   |
+        | waiting   | gate-linux=success/runner                                                               | waiting   |
+        | waiting   | gate-linux=failure/runner/failed-step, gate-macos=success/runner                        | waiting   |
         | completed | gate-linux=success/runner, gate-macos=success/runner                                    | green     |
         | completed | gate-macos=success/runner, gate-linux=success/runner                                    | green     |
         | completed | gate-linux=success/runner, gate-macos=failure/runner/failed-step                        | failed    |

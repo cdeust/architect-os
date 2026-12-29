@@ -40,6 +40,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | revert during CI      | trial     |
       | no Linux runner       | trial     |
       | no macOS runner       | published |
+      | macOS still queued    | published |
+      | Linux still running   | trial     |
       | stale run             | refused   |
       | stale gate            | refused   |
       | partial rerun         | trial     |

@@ -134,7 +134,9 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
       answers('runs', hash, {
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),
       });
-      answers('jobs', String(run.id), { stdout: JSON.stringify({ jobs: run.jobs.map(jobText) }) });
+      answers('jobs', String(run.id), {
+        stdout: JSON.stringify({ total_count: run.jobs.length, jobs: run.jobs.map(jobText) }),
+      });
       answers('run', String(run.id), {
         stdout: JSON.stringify({
           id: run.id,
@@ -153,7 +155,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         stdout: '{}',
         then: {
           [key]: { stdout: runsText(workflow, hash, run.id, 'in_progress') },
-          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ jobs: [] }) },
+          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
         },
       });
     },

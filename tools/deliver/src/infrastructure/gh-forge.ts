@@ -227,7 +227,7 @@ export class GhForge implements Forge {
     const jobs =
       version.run_attempt !== undefined && version.status === 'completed'
         ? this.effectiveJobs(runPath, version.run_attempt, jobNames === 'all' ? undefined : jobNames)
-        : this.read('jobs', [`${runPath}/jobs?per_page=100`], z.object({ jobs: z.array(jobSchema()) })).jobs;
+        : this.currentJobs(runPath, version.status === 'completed');
     return {
       id: version.id,
       completed: version.status === 'completed',
@@ -248,6 +248,16 @@ export class GhForge implements Forge {
         };
       }),
     };
+  }
+
+  /** The first page of the jobs of a run. While the run goes on, a page that does not hold every job shows none. */
+  private currentJobs(path: string, completed: boolean): ForgeJob[] {
+    const { total_count, jobs } = this.read(
+      'jobs',
+      [`${path}/jobs?per_page=100`],
+      z.object({ total_count: z.number(), jobs: z.array(jobSchema()) }),
+    );
+    return completed || total_count === jobs.length ? jobs : [];
   }
 
   /** The attempt-specific endpoint binds every row to its attempt, even when the row omits run_attempt. */

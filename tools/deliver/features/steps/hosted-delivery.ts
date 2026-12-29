@@ -145,6 +145,17 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     Object.assign(job, { runner_name: null, steps: [], conclusion: 'failure' });
     gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
   }
+  const pending = { 'macOS still queued': 'gate / gate-macos', 'Linux still running': 'gate / gate-linux' }[
+    kind
+  ];
+  if (pending) {
+    const file = gh.prefix[1];
+    assert.ok(file);
+    const reply = JSON.parse(JSON.parse(readFileSync(file, 'utf8'))[keyOf('jobs', '42')].stdout);
+    const job = reply.jobs.find((found: { name: string }) => found.name === pending);
+    Object.assign(job, { runner_name: null, steps: [], conclusion: null });
+    gh.answers('jobs', '42', { stdout: JSON.stringify(reply) });
+  }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
   const trial = 'sentinel/gate-1a-' + commit + '-' + base;
   if (kind === 'occupied trial')
@@ -158,7 +169,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
           head_sha: commit,
           event: 'push',
           head_branch: trial,
-          status: 'completed',
+          status: pending ? 'in_progress' : 'completed',
         },
       ],
     }),
@@ -231,6 +242,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (['no admission', 'broken configuration'].includes(kind))
     assert.equal(c.stderr, 'BUILD_DELIVERY_CONTEXT_INVALID\n');
   if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
+  if (kind === 'Linux still running') assert.equal(JSON.parse(c.stdout).reason, 'CI sans réponse');
   if (kind === 'no Linux runner') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
