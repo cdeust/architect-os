@@ -4,7 +4,9 @@ import { basename, join } from 'node:path';
 import type { CodeProcess } from '../../src/code-tool.js';
 import { measureSession } from '../../src/measure.js';
 import { FileStepStore } from '../../src/step-store-file.js';
+import { readRetainedText } from '../../src/step-next-tool.js';
 import {
+  artifactFile,
   InMemoryStepStore,
   passCommitArtifactSchema,
   StepStoreError,
@@ -12,6 +14,7 @@ import {
   type StepRecorder,
   type StepStore,
 } from '../../src/step-store.js';
+import { diskName } from '../../src/step-outputs.js';
 import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
@@ -338,6 +341,40 @@ Then('an OAuth token at its least length is named as one', function () {
     message: 'STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-oauth-token',
   });
 });
+
+Then(
+  'two Steps and two artifacts whose names of 300 letters differ by the last one are each read back',
+  function () {
+    const f = fixture(this);
+    const names = ['a', 'b'].map((last) => 'x'.repeat(299) + last);
+    for (const step of names) {
+      const own = f.store.reserve(step, place(f.root));
+      for (const name of names) own.record('review.dimension', name, `${step} ${name}`);
+    }
+    const again = f.store.reserve('y'.repeat(300), place(f.root));
+    for (const name of names) assert.equal(again.read('review.dimension', name), undefined);
+    refusedWith(() => f.store.reserve(names[0]!, place(f.root)), 'EEXIST');
+    const r = recorder(this);
+    for (const name of names) r.record('review.dimension', name, name);
+    refusedWith(() => r.record('review.dimension', names[0]!, 'other'), 'EEXIST');
+    for (const name of names) {
+      assert.equal(r.read('review.dimension', name), name);
+      // A later pass reads the folder of an earlier one by the names its record holds.
+      if (f.adapter === 'file')
+        assert.equal(readRetainedText(retained(f, 'store'), artifactFile('review.dimension', name)), name);
+    }
+  },
+);
+
+Then(
+  'a name of 255 bytes is its own name on the disk, and one of 256 is a fingerprint no Step can be named',
+  function () {
+    assert.equal(diskName('x'.repeat(255)), 'x'.repeat(255));
+    assert.equal(diskName('é'.repeat(127)), 'é'.repeat(127));
+    assert.match(diskName('x'.repeat(256)), /^_[0-9a-f]{64}$/);
+    assert.match(diskName('é'.repeat(128)), /^_[0-9a-f]{64}$/);
+  },
+);
 
 Then(
   'recording the build report twice is refused with {string} and the first report is kept',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -20,6 +21,15 @@ export interface StepOutputs {
   run: string;
 }
 
+/**
+ * The name an entry of these folders carries on the disk: its own, or its fingerprint when it is longer than the 255
+ * bytes a file system gives a name, because nothing bounds the name of a Step, of a session or of a check. No name of
+ * ours starts with `_`, so that the two never meet.
+ * source: ext4, https://docs.kernel.org/filesystems/ext4/directory.html (`name_len`, 255 bytes); APFS, `getconf NAME_MAX`
+ */
+export const diskName = (name: string): string =>
+  Buffer.byteLength(name) <= 255 ? name : `_${createHash('sha256').update(name).digest('hex')}`;
+
 /** The caller has validated the Step name. The intake supplies no output path. */
 export function reserveStepOutputs(
   env: NodeJS.ProcessEnv,
@@ -31,10 +41,10 @@ export function reserveStepOutputs(
   const root = env.ARCHITECT_OS_RUNTIME_ROOT!;
   const run = env.ARCHITECT_OS_RUN_DIR!;
   const id = basename(run);
-  const retained = join(root, 'state', 'steps', id, name);
+  const retained = join(root, 'state', 'steps', id, diskName(name));
   const tmp = join(run, 'tmp');
   const streamGroup = join(tmp, 'steps');
-  const streams = join(streamGroup, name);
+  const streams = join(streamGroup, diskName(name));
   for (const input of [intake, worktree]) {
     const physical = realpathSync(input);
     for (const output of [retained, streams]) {

@@ -115,6 +115,19 @@ Feature: The StepStore port: what a Step retains, behind a port
       | file      |
       | in-memory |
 
+  Scenario Outline: The <adapter> store keeps a Step and its artifacts under names of any length
+    Given the <adapter> step store
+    When the Step "store" is reserved in the step store
+    Then two Steps and two artifacts whose names of 300 letters differ by the last one are each read back
+
+    Examples:
+      | adapter   |
+      | file      |
+      | in-memory |
+
+  Scenario: A name is changed on the disk only when a file system cannot hold it
+    Then a name of 255 bytes is its own name on the disk, and one of 256 is a fingerprint no Step can be named
+
   Scenario Outline: The <adapter> store refuses to write the same artifact twice and keeps the first
     Given the <adapter> step store
     When the Step "store" is reserved in the step store
