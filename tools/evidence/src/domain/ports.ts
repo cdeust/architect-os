@@ -44,7 +44,8 @@ export interface Store {
   saveRejection(rejection: Rejection): void;
   /**
    * Ledger sources/<sha256>.txt for each text (its name in `in`, by its sha256), verified/<name>.json, then removes
-   * out/<name>.rejected.json. A text that can no longer be read, or changed since, leaves the record unwritten.
+   * out/<name>.rejected.json. A text that can no longer be read, or changed since, leaves the record unwritten
+   * and is what the call gives back. A ledger that cannot be written makes it throw: that says nothing of the text.
    */
   saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined;
   /** From the ledger only. */

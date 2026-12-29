@@ -149,6 +149,18 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     When the host reads the code graph of that repository
     Then the reading failed, with the whole of the stderr of the process
 
+  # expected because: journal §492, a text too long for JavaScript refuses the reading and never ends the command
+  Scenario Outline: the <stream> of the process, when no text can hold it, refuses the reading and leaves nothing behind
+    Given the sandbox code graph whose <case>, over a host that holds no text of more than 4000 bytes
+    When the host reads the code graph of that repository
+    Then the code graph reading failed with "<code>", saying "<said>"
+    And no graph folder is left
+
+    Examples:
+      | stream | case                                                     | code                   | said                                                                          |
+      | output | server writes a line of 5000 characters                  | CODE_GRAPH_INVALID     | a line that cannot be read: Error: no text can hold it                        |
+      | stderr | server ends before it answers, after much on its stderr  | CODE_GRAPH_UNAVAILABLE | the process ended before it answered; its stderr cannot be read: Error: no text can hold it |
+
   Scenario: a text of the server reaches the host as quoted data, never as terminal control
     Given the sandbox code graph whose server reports a version holding terminal escapes
     When the host reads the code graph of that repository

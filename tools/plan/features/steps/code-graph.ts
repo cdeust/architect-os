@@ -60,6 +60,7 @@ type Script =
   | 'short'
   | 'ends'
   | 'ends-noisy'
+  | 'long-line'
   | 'escape-version'
   | 'endless'
   | 'repeat'
@@ -299,6 +300,7 @@ class ScriptedCodebase {
     this.seen.initialize = message.params;
     if (this.script === 'ends' || this.script === 'ends-noisy') return end();
     if (this.script === 'not-json') return void out.write('not json\n');
+    if (this.script === 'long-line') return void out.write(`${'x'.repeat(5000)}\n`);
     if (this.script === 'other-id') return send({ jsonrpc: '2.0', id: message.id! + 1, result: {} });
     if (this.script === 'own-request') return send({ jsonrpc: '2.0', id: message.id, method: 'roots/list' });
     if (this.script === 'rpc-error')
@@ -370,6 +372,7 @@ function arrange(
     parent?: 'absent';
     stuck?: { stop?: boolean; graph?: boolean };
     pages?: GroundingPages;
+    decode?: (bytes: Buffer) => string;
   } = {},
 ): Arranged {
   const repo = scratch(world, 'aos-cb-repo-');
@@ -409,6 +412,7 @@ function arrange(
           ? { ...pin, binary_sha256: 'd'.repeat(64) }
           : { ...pin, version: options.pages?.version ?? pin.version },
     graphParent: options.parent === 'absent' ? join(parent, 'absent') : join(links, 'graphs'),
+    ...(options.decode && { decode: options.decode }),
   });
   world.state['pinned'] = pin.binary_sha256;
   return { graph, repo: join(links, 'repo'), real: repo, parent, server, binary };
@@ -459,6 +463,7 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'server announces more files than it pages': { script: 'short' },
   'server ends before it answers': { script: 'ends' },
   'server ends before it answers, after much on its stderr': { script: 'ends-noisy' },
+  'server writes a line of 5000 characters': { script: 'long-line' },
   'server reports a version holding terminal escapes': { script: 'escape-version' },
   'server pages without end': { script: 'endless' },
   'server repeats its page': { script: 'repeat' },
@@ -476,11 +481,25 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'graph folder cannot be made': { parent: 'absent' },
 };
 
-Given(/^the sandbox code graph whose (.+)$/, function (this: World, which: string) {
-  const options = CASES[which];
-  assert.ok(options !== undefined, `no case named "${which}"`);
-  this.state['arranged'] = arrange(this, 'sandbox', ['a.js', 'b.js', 'c.js'], options);
-});
+Given(
+  /^the sandbox code graph whose (.+?)(?:, over a host that holds no text of more than (\d+) bytes)?$/,
+  function (this: World, which: string, longest?: string) {
+    const options = CASES[which];
+    assert.ok(options !== undefined, `no case named "${which}"`);
+    this.state['arranged'] = arrange(this, 'sandbox', ['a.js', 'b.js', 'c.js'], {
+      ...options,
+      ...(longest && { decode: decodeUpTo(Number(longest)) }),
+    });
+  },
+);
+
+/** Decodes as Node does, which throws on what no text can hold, here from a size a scenario can write. */
+const decodeUpTo =
+  (longest: number) =>
+  (bytes: Buffer): string => {
+    if (bytes.length > longest) throw new Error('no text can hold it');
+    return bytes.toString('utf8');
+  };
 
 const STUCK: Record<string, Parameters<typeof arrange>[3]> = {
   'its sandbox does not stop': { stuck: { stop: true } },

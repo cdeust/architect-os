@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { ask, type Asked } from '../../src/application/ask.js';
 import { verify, type VerifyReport } from '../../src/application/verify.js';
 import { NOT_A_PLAIN_FILE, type Lookup, type Registry } from '../../src/domain/ports.js';
-import type { Unread } from '../../src/domain/reading.js';
+import type { Verified } from '../../src/domain/contract.js';
+import type { SourceText, Unread } from '../../src/domain/reading.js';
 import { InMemoryStore } from '../../src/infrastructure/in-memory-store.js';
 import { Given, Then, When, type EvidenceWorld } from './support.js';
 import { questionOf } from './store.js';
@@ -12,13 +13,39 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 const QUOTE = 'participants answered more comprehension questions correctly';
 
-/** The desk of Science as the in-memory store has it, plus answers that cannot be read as plain files. */
+/**
+ * The desk of Science as the in-memory store has it, plus answers that cannot be read as plain files, and a disk that
+ * fails once: as a text is checked, as it is kept, or as the ledger is written.
+ */
 class DeskStore extends InMemoryStore {
   readonly unreadable = new Set<string>();
+  readonly failsOnce: { checked?: { name: string; code: string }; kept?: string; written?: string } = {};
   override answer(id: string): { readonly raw: string } | Unread {
     return this.unreadable.has(id) ? { unread: NOT_A_PLAIN_FILE } : super.answer(id);
   }
+  override sourceText(name: string): SourceText | Unread {
+    const text = super.sourceText(name);
+    if ('unread' in text) return text;
+    return {
+      sha256: text.sha256,
+      chunks: () => {
+        const { checked } = this.failsOnce;
+        if (checked?.name !== name) return text.chunks();
+        delete this.failsOnce.checked;
+        throw failure(checked.code);
+      },
+    };
+  }
+  override saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined {
+    const { kept, written } = this.failsOnce;
+    delete this.failsOnce.kept;
+    delete this.failsOnce.written;
+    if (written !== undefined) throw failure(written);
+    return kept === undefined ? super.saveVerified(record, texts) : { unread: kept };
+  }
 }
+
+const failure = (code: string): Error => Object.assign(new Error(`${code}: the disk`), { code });
 
 const rawOf = (store: DeskStore, id: string): string => (store.answer(id) as { raw: string }).raw;
 
@@ -100,6 +127,25 @@ Given('the registry sends {string} to the host {string}', function (doi: string,
 Given('the text {string} changes as soon as the registry has answered', function (name: string) {
   const { store, registry } = scene(this);
   registry.meanwhile = () => store.putSource(name, 'another text');
+});
+
+Given(
+  'the text {string} fails with {string} the first time it is checked',
+  function (name: string, code: string) {
+    scene(this).store.failsOnce.checked = { name, code };
+  },
+);
+
+Given('the text {string} fails with {string} the first time it is kept', function (_name, code: string) {
+  scene(this).store.failsOnce.kept = code;
+});
+
+Given('the evidence ledger fails with {string} the first time it is written', function (code: string) {
+  scene(this).store.failsOnce.written = code;
+});
+
+Then('the evidence verification fails with {string}', async function (code: string) {
+  await assert.rejects(verify(deps(this)), { code });
 });
 
 Given('the question {string} is in the ledger', function (id: string) {

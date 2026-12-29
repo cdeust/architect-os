@@ -336,6 +336,55 @@ Feature: Verifying the answers of the desk
     And the evidence rejection of "a" has the reasons:
       | SOURCE_TEXT_MISSING | null | null | a text cannot be kept: it changed while it was read |
 
+  # expected because: journal §492, a text that was not read counts as absent in the fingerprint, whichever read failed
+  Scenario Outline: a text that fails once as it is <read> refuses its answer until the next run, the answer untouched
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds the answer "a" citing "10.1234/a" titled "Title A" in the text "a.txt"
+    And the text "a.txt" fails with "EIO" the first time it is <read>
+    When the evidence verification runs
+    Then the verification reports verified "", rejected "a", deferred "" and pending ""
+    And the evidence rejection of "a" has the reasons:
+      | SOURCE_TEXT_MISSING | <claim> | <source> | <detail> |
+    When the evidence verification runs
+    Then the verification reports verified "a", rejected "", deferred "" and pending ""
+    And the evidence desk holds no rejection of "a"
+
+    Examples:
+      | read    | claim | source | detail                        |
+      | checked | 0     | 0      | a.txt cannot be read: EIO     |
+      | kept    | null  | null   | a text cannot be kept: EIO    |
+
+  Scenario: a text that fails as it is checked leaves the others their place in the fingerprint
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds the text "b.txt" as "another text"
+    And the desk holds the answer "a":
+      """
+      {"id":"a","not_found":[],"claims":[
+        {"statement":"s1","sources":[
+          {"doi":"10.1234/a","title":"Title A","quote":"participants answered more comprehension questions correctly","text":"a.txt"},
+          {"doi":"10.1234/a","title":"Title A","quote":"participants answered more comprehension questions correctly","text":"b.txt"}]}]}
+      """
+    And the text "b.txt" fails with "EIO" the first time it is checked
+    When the evidence verification runs
+    Then the verification reports verified "", rejected "a", deferred "" and pending ""
+    And the evidence rejection of "a" carries the fingerprint of its answer, of the text "Title A. Results: participants answered more comprehension questions correctly. End." and of an absent text
+
+  # expected because: journal §492, a ledger the host cannot write says nothing of the answer
+  Scenario: a ledger that cannot be written ends the run and refuses nothing, and the next run verifies the answer
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds the answer "a" citing "10.1234/a" titled "Title A" in the text "a.txt"
+    And the evidence ledger fails with "ENOSPC" the first time it is written
+    Then the evidence verification fails with "ENOSPC"
+    And the evidence desk holds no rejection of "a"
+    When the evidence verification runs
+    Then the verification reports verified "a", rejected "", deferred "" and pending ""
+
   Scenario: a DOI served by an unknown host is refused, not deferred
     Given the question "a" is in the ledger
     And the registry sends "10.1234/a" to the host "https://elsewhere.invalid"

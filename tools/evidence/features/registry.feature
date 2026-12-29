@@ -140,6 +140,32 @@ Feature: The registry of DOIs
     When the evidence registry looks up "10.1234/odd"
     Then the evidence lookup is unavailable with the detail "fetch failed: Error: terminated"
 
+  # expected because: journal §492, only a 200 carries the record, so only its body can fail the lookup
+  Scenario Outline: the status <status> gives its verdict without its body, which is let go
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/odd" with status <status> and a body that fails with "terminated"
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is <verdict>
+    And the evidence fetch let the body go
+
+    Examples:
+      | status | verdict                                      |
+      | 404    | "unknown" titled "" of year "none", retracted "false" |
+      | 503    | unavailable with the detail "status 503"     |
+
+  Scenario: a redirection is followed without its body
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch redirects "https://doi.org/10.1234/a" to "https://api.crossref.org/a" with a body that fails
+    And the evidence fetch answers the address "https://api.crossref.org/a" with the title "A title"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is found with the title "A title"
+
+  Scenario: a 404 without any body is unknown
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/odd" with status 404 and no body
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is "unknown" titled "" of year "none", retracted "false"
+
   # source: https://citation.doi.org/docs.html, https://support.datacite.org/docs/datacite-content-resolver and
   # https://www.medra.org/en/guide.htm name the service each agency answers with
   Scenario Outline: the metadata service of <agency> is followed

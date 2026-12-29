@@ -26,7 +26,7 @@ import {
   type Verified,
 } from '../domain/contract.js';
 import { CHANGED, NOT_A_PLAIN_FILE, PUBLISHED_NAME, type Store } from '../domain/ports.js';
-import { attempt, type SourceText, type Unread } from '../domain/reading.js';
+import { attempt, unreadFor, type SourceText, type Unread } from '../domain/reading.js';
 
 // Layout of docs/design/evidence-desk.md §3. The ledger is the host's and is authoritative; `out` and `in` are Science's
 // to tamper with: every access to them is by a descriptor opened without following a link.
@@ -144,6 +144,21 @@ function* decoded(blocks: Iterable<Buffer>): Generator<string> {
   yield decoder.end();
 }
 
+/** A text of `in` that failed as it was read: what tells it from a ledger that failed as it was written. */
+class Lost extends Error {
+  constructor(readonly why: Unread) {
+    super(why.unread);
+  }
+}
+
+function* orLost(blocks: Iterable<Buffer>): Generator<Buffer> {
+  try {
+    yield* blocks;
+  } catch (error) {
+    throw new Lost(unreadFor(error));
+  }
+}
+
 export class FsStore implements Store {
   readonly asked: string;
   readonly verifiedDir: string;
@@ -211,11 +226,13 @@ export class FsStore implements Store {
     this.write(join(this.out, `${nameOf(rejection.id)}.rejected.json`), [json(rejection)]);
   }
   saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined {
-    const kept = attempt(() => {
+    try {
       for (const [sha256, name] of texts)
-        this.write(join(this.ledgerSources, `${sha256}.txt`), this.unchanged(name, sha256));
-    });
-    if (kept !== undefined) return kept;
+        this.write(join(this.ledgerSources, `${sha256}.txt`), orLost(this.unchanged(name, sha256)));
+    } catch (error) {
+      if (error instanceof Lost) return error.why;
+      throw error;
+    }
     const name = nameOf(record.id);
     this.write(join(this.verifiedDir, `${name}.json`), [json(record)]);
     // The record is written before the rejection goes: if `out/<name>.rejected.json` is a directory, `unlinkSync` throws

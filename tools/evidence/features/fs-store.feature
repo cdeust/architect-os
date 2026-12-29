@@ -190,6 +190,22 @@ Feature: The file store
     And the evidence root has the file "ledger/verified/a.json"
     And the evidence root has the file "ledger/sources/41a1f654dc79a9ac645afa553c31d51fd115eca8dd1cb9e6c67ae03e52718e8b.txt"
 
+  # expected because: journal §492, a ledger the host cannot write says nothing of the text
+  Scenario: a ledger that cannot take a text makes the verification fail, records nothing, and takes it once repaired
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And the ledger holds a folder where the text "The text." is kept
+    Then verifying "a" with the text "The text." in the evidence file store fails
+    And the evidence file store reads no verified record "a"
+    And the evidence root holds exactly these files:
+      | desk/in/proof.txt |
+    When the folder where the text "The text." is kept is removed
+    And the evidence file store verifies "a" with the text "The text."
+    Then the evidence root holds exactly these files:
+      | desk/in/proof.txt                                                                   |
+      | ledger/sources/e999b1a6b0f904c3177aac84501c7d5ace6a9becb01fe15cab80b3d57b4d4eab.txt |
+      | ledger/verified/a.json                                                              |
+
   Scenario: a record verified without any rejection is saved
     Given a throwaway evidence root
     And the evidence file store is opened

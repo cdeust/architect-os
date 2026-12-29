@@ -32,7 +32,10 @@ function encodeDoi(doi: string): string {
 export class DoiOrgRegistry implements Registry {
   constructor(private readonly fetchUrl: typeof fetch) {}
 
-  /** One answer read to its end, its body included, and where it redirects to. */
+  /**
+   * One answer, and where it redirects to. Only a 200 carries the record, and only its body is read, to its end: any
+   * other status is a verdict by itself, that a broken body must not change.
+   */
   private async get(url: string): Promise<{ status: number; location: string | null; text: string }> {
     const response = await this.fetchUrl(url, {
       method: 'GET',
@@ -43,10 +46,13 @@ export class DoiOrgRegistry implements Registry {
       },
     });
     const redirects = response.status >= 300 && response.status < 400;
+    const read = response.status === 200;
+    // Let go, so that its connection does not stay open; a body already broken says so again, which changes nothing.
+    if (!read) void response.body?.cancel().catch(() => undefined);
     return {
       status: response.status,
       location: redirects ? response.headers.get('location') : null,
-      text: await response.text(),
+      text: read ? await response.text() : '',
     };
   }
 

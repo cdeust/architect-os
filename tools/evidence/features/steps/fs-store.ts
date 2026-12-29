@@ -9,6 +9,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmdirSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -295,6 +296,17 @@ const verify = (world: EvidenceWorld, id: string, text: string): void => {
   );
   assert.equal(lost, undefined);
 };
+
+const keptAs = (world: EvidenceWorld, text: string): string =>
+  join(scene(world).root, 'ledger/sources', `${createHash('sha256').update(text).digest('hex')}.txt`);
+
+Given('the ledger holds a folder where the text {string} is kept', function (text: string) {
+  mkdirSync(keptAs(this, text));
+});
+
+When('the folder where the text {string} is kept is removed', function (text: string) {
+  rmdirSync(keptAs(this, text));
+});
 
 When('the evidence file store verifies {string} with the text {string}', function (id: string, text: string) {
   verify(this, id, text);

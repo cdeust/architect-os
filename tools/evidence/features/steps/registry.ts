@@ -70,6 +70,7 @@ interface Scene {
   fake: FakeFetch;
   registry: Registry;
   lookup?: Lookup;
+  letGo?: boolean;
 }
 
 const scene = (state: Record<string, unknown>): Scene => state['registry'] as Scene;
@@ -92,8 +93,45 @@ Given(
   },
 );
 
-Given('the evidence fetch answers {string} with status 200 and no body', function (doi: string) {
-  scene(this.state).fake.answer(`https://doi.org/${doi}`, () => new Response(null, { status: 200 }));
+Given('the evidence fetch answers {string} with status {int} and no body', function (doi, status: number) {
+  scene(this.state).fake.answer(`https://doi.org/${doi as string}`, () => new Response(null, { status }));
+});
+
+/** A body that fails as it is read, and that fails to be let go as one already broken does. */
+const failing = (init: ResponseInit, message: string, onCancel = (): void => {}): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => controller.error(new Error(message)),
+        cancel: () => {
+          onCancel();
+          throw new Error(message);
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+    init,
+  );
+
+Given(
+  'the evidence fetch answers {string} with status {int} and a body that fails with {string}',
+  function (doi: string, status: number, message: string) {
+    const current = scene(this.state);
+    current.fake.answer(`https://doi.org/${doi}`, () =>
+      failing({ status }, message, () => (current.letGo = true)),
+    );
+  },
+);
+
+Given(
+  'the evidence fetch redirects {string} to {string} with a body that fails',
+  function (url: string, location: string) {
+    scene(this.state).fake.answer(url, () => failing({ status: 302, headers: { location } }, 'terminated'));
+  },
+);
+
+Then('the evidence fetch let the body go', function () {
+  assert.equal(scene(this.state).letGo, true);
 });
 
 /** A JSON record of exactly `size` bytes (padded inside a string), sent as a stream of chunks of `chunk` bytes. */

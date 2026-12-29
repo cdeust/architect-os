@@ -46,6 +46,8 @@ export interface SandboxCodeGraphOptions {
   readonly pin: CodebasePin | undefined;
   /** The folder under which the host makes the private graph folder of a launch: the `tmp` of the run. */
   readonly graphParent: string;
+  /** The text of what the process wrote; it throws on what no JavaScript text can hold. */
+  readonly decode?: (bytes: Buffer) => string;
 }
 
 class Refusal extends Error {
@@ -131,11 +133,12 @@ const FilesCount = z.object({
 
 /**
  * JSON-RPC over the stdio of the sandbox, one message per line (MCP specification, stdio transport). Requests go one at a
- * time: each waits for the answer that carries its id; a notification from the server between them is skipped.
+ * time: each waits for the answer that carries its id; a notification from the server between them is skipped. A text
+ * that cannot be made of what the process wrote is a refusal: it is never thrown by a listener, which would end the host.
  */
 class LineClient {
   private buffered: Buffer[] = [];
-  private readonly lines: string[] = [];
+  private readonly lines: Buffer[] = [];
   private failure: Refusal | undefined;
   private wake: () => void = () => {};
   private id = 0;
@@ -144,22 +147,25 @@ class LineClient {
   constructor(
     private readonly input: Readable,
     private readonly output: Writable,
-    stderr: () => string,
+    stderr: () => Buffer,
+    private readonly decode: (bytes: Buffer) => string,
   ) {
     input.on('data', this.onData);
-    input.on('close', () =>
-      this.fail(
-        new Refusal(
-          'CODE_GRAPH_UNAVAILABLE',
-          `the process ended before it answered; its stderr is ${quoted(stderr())}`,
-        ),
-      ),
-    );
+    input.on('close', () => this.fail(this.ended(stderr)));
   }
 
   /** Ends the reading at once, with the refusal given: an interruption by the operator. */
   interrupt(refusal: Refusal): void {
     this.fail(refusal);
+  }
+
+  private ended(stderr: () => Buffer): Refusal {
+    const ended = 'the process ended before it answered; its stderr';
+    try {
+      return new Refusal('CODE_GRAPH_UNAVAILABLE', `${ended} is ${quoted(this.decode(stderr()))}`);
+    } catch (error) {
+      return new Refusal('CODE_GRAPH_UNAVAILABLE', `${ended} cannot be read: ${String(error)}`);
+    }
   }
 
   notify(method: string): void {
@@ -183,9 +189,17 @@ class LineClient {
   private async line(): Promise<string> {
     for (;;) {
       const next = this.lines.shift();
-      if (next !== undefined) return next;
+      if (next !== undefined) return this.text(next);
       if (this.failure !== undefined) throw this.failure;
       await new Promise<void>((done) => (this.wake = done));
+    }
+  }
+
+  private text(line: Buffer): string {
+    try {
+      return this.decode(line);
+    } catch (error) {
+      throw invalid(`a line that cannot be read: ${String(error)}`);
     }
   }
 
@@ -193,7 +207,7 @@ class LineClient {
   private take(chunk: Buffer): void {
     let start = 0;
     for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
-      this.lines.push(Buffer.concat([...this.buffered, chunk.subarray(start, end)]).toString('utf8'));
+      this.lines.push(Buffer.concat([...this.buffered, chunk.subarray(start, end)]));
       this.buffered = [];
       start = end + 1;
     }
@@ -319,10 +333,10 @@ async function graphFiles(client: LineClient, graph: string): Promise<string[]> 
 }
 
 /** Reads `stream` to its end, so that the pipe never fills, and gives what it held for a diagnostic. */
-function written(stream: Readable): () => string {
+function written(stream: Readable): () => Buffer {
   const chunks: Buffer[] = [];
   stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-  return () => Buffer.concat(chunks).toString('utf8');
+  return () => Buffer.concat(chunks);
 }
 
 /**
@@ -432,7 +446,12 @@ export class SandboxCodeGraph implements CodeGraph {
     project: Projection<T>,
   ): Promise<T> {
     const { version } = producer;
-    const client = new LineClient(sandbox.stdout, sandbox.stdin, written(sandbox.stderr));
+    const client = new LineClient(
+      sandbox.stdout,
+      sandbox.stdin,
+      written(sandbox.stderr),
+      this.options.decode ?? ((bytes) => bytes.toString()),
+    );
     // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
     const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
     if (interruption.aborted) stop();

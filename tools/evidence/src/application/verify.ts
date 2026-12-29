@@ -61,12 +61,14 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const cited = parsed.ok
       ? parsed.value.claims.flatMap((claim) => claim.sources).map(({ text }) => store.sourceText(text))
       : [];
-    const fingerprint = sha256(
-      [
-        'unread' in answer ? '' : answer.raw,
-        ...cited.map((text) => ('unread' in text ? sha256('') : text.sha256)),
-      ].join('\n'),
-    );
+    const fingerprintOf = (texts: readonly (SourceText | Unread)[]): string =>
+      sha256(
+        [
+          'unread' in answer ? '' : answer.raw,
+          ...texts.map((text) => ('unread' in text ? sha256('') : text.sha256)),
+        ].join('\n'),
+      );
+    const fingerprint = fingerprintOf(cited);
     if (store.rejection(id)?.answer_sha256 === fingerprint) {
       rejected.push(id);
       continue;
@@ -99,25 +101,28 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const texts = cited.values();
     const checked = claims.map((claim, claimRank) => ({
       statement: claim.statement,
-      sources: claim.sources.map((source, sourceRank) => ({
-        source,
-        claimRank,
-        sourceRank,
-        lookup: lookupOf(source.doi) as Reachable,
-        text: texts.next().value as SourceText | Unread,
-      })),
+      sources: claim.sources.map((source, sourceRank) => {
+        const lookup = lookupOf(source.doi) as Reachable;
+        const text = texts.next().value as SourceText | Unread;
+        const reasons: Reasons = checkSource(source, lookup, text).map(({ code, detail }) => ({
+          code,
+          claim: claimRank,
+          source: sourceRank,
+          detail,
+        }));
+        return { source, lookup, text, reasons };
+      }),
     }));
     const flat = checked.flatMap((claim) => claim.sources);
-    const reasons: Reasons = flat.flatMap(({ source, claimRank, sourceRank, lookup, text }) =>
-      checkSource(source, lookup, text).map(({ code, detail }) => ({
-        code,
-        claim: claimRank,
-        source: sourceRank,
-        detail,
-      })),
-    );
+    const reasons = flat.flatMap((source) => source.reasons);
     if (reasons.length > 0) {
-      reject(id, fingerprint, reasons);
+      // A text that was fingerprinted, then failed as it was checked, was not read: it counts as such, so that the next
+      // run looks at the answer again.
+      const read = flat.map(({ text, reasons: own }) => {
+        const missing = own.find(({ code }) => code === 'SOURCE_TEXT_MISSING');
+        return missing === undefined ? text : { unread: missing.detail };
+      });
+      reject(id, fingerprintOf(read), reasons);
       continue;
     }
 
@@ -142,7 +147,7 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const lost = store.saveVerified(record, proofs);
     if (lost === undefined) verified.push(id);
     else
-      reject(id, fingerprint, [
+      reject(id, fingerprintOf(cited.map(() => lost)), [
         {
           code: 'SOURCE_TEXT_MISSING',
           claim: null,

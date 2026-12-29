@@ -7,9 +7,14 @@ import { z } from 'zod';
 /** The name of a Step, of a session or of a check: it enters a file name, the expression is what makes it safe. */
 export const StepNameSchema = z.string().regex(/^[a-z][a-z0-9-]*$/);
 
-/** The name of the pass `pass` of the Step `base`: the first pass is the Step itself, a later one is `<base>-p<pass>`. */
+/**
+ * The name of the pass `pass` of the Step `base`: the first pass is the Step itself, a later one is `<base>-p<pass>`, its
+ * base shortened to what the sandbox still reads as a Step name (journal §492).
+ */
 export function passStepName(base: string, pass: number): string {
-  return pass === 1 ? base : StepNameSchema.parse(`${base}-p${pass}`);
+  if (pass === 1) return base;
+  const suffix = `-p${pass}`;
+  return StepNameSchema.parse(base.slice(0, 32 - suffix.length).replace(/-+$/, '') + suffix);
 }
 
 /**

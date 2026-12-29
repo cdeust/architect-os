@@ -13,12 +13,17 @@ export interface SourceText {
   chunks(): Iterable<string>;
 }
 
-/** What `read` gives, or the code of its error (its message when it has none). */
+/** The code of the error of a read (its message when it has none). */
+export function unreadFor(error: unknown): Unread {
+  const { code, message } = error as NodeJS.ErrnoException;
+  return { unread: code ?? message };
+}
+
+/** What `read` gives, or why it gave nothing. */
 export function attempt<T>(read: () => T): T | Unread {
   try {
     return read();
   } catch (error) {
-    const { code, message } = error as NodeJS.ErrnoException;
-    return { unread: code ?? message };
+    return unreadFor(error);
   }
 }
