@@ -48,6 +48,7 @@ const keys: Record<string, (subject: string) => string> = {
     const [run, attempt] = subject.split('/');
     return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`;
   },
+  annotations: (job) => `repos/${REPO}/check-runs/${job}/annotations?per_page=30`,
   rerun: (id) => `--method POST repos/${REPO}/actions/runs/${id}/rerun-failed-jobs`,
   refs: (branch) => `repos/${REPO}/git/matching-refs/heads/${branch}`,
   pulls: (head) =>
@@ -77,6 +78,12 @@ export const pullText = (number: number, head: string, sha: string, draft = fals
   base: { ref: DESTINATION },
   user: { login: author },
 });
+
+/** The annotations of job 162191646971 of cdeust/architect-os, 29 December 2026: two, the first says it. */
+export const NO_MACHINE = JSON.stringify([
+  { message: 'The job was not acquired by Runner of type hosted even after multiple attempts' },
+  { message: 'Due to capacity constraints' },
+]);
 
 const jobText = (job: CiJob) => ({
   name: job.name,
@@ -130,6 +137,10 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     asked,
     environments,
     hasRun(hash: string, run: CiRun) {
+      run.jobs.forEach((job, i) => {
+        if (job.conclusion === 'cancelled' && !job.hadRunner)
+          answers('annotations', String(i + 1), { stdout: job.noMachine ? NO_MACHINE : '[]' });
+      });
       const key = keyOf('runs', hash);
       answers('runs', hash, {
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),

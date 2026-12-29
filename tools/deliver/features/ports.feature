@@ -685,6 +685,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
       And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":<steps>}]}'
+      And the gh forge answers the annotations of "1" with '[]'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"cancelled","hadRunner":<runner>,"failedStep":false}]'
 
       Examples:
@@ -770,10 +771,73 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
       Examples:
         | kind  | subject | call                          | label       |
-        | runs  | 0000000000000000000000000000000000000021  | for the run                   | runs        |
-        | jobs  | 7       | for the run                   | jobs        |
         | refs  | deliver/step | for a pull request from "deliver/step" | refs |
         | pulls | deliver/step | for a pull request from "deliver/step" | pulls |
+
+    Scenario Outline: the forge refuses the question about the <kind>: the fixed message, and nothing it printed
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the <kind> of "<subject>" with the exit code 1 and the output '{"message":"MARKER-9c2e","documentation_url":"https://docs.github.com/rest","status":"404"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: <kind> (exit code 1)"
+      And the message of the gh forge failure holds nothing of "MARKER-9c2e"
+
+      Examples:
+        | kind | subject                                  |
+        | runs | 0000000000000000000000000000000000000021 |
+        | jobs | 7                                        |
+
+    Scenario: a client without a credential is no silence of the forge
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 4 and the output ""
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 4)"
+
+    Scenario Outline: the forge says nothing of the run: <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the <kind> of "<subject>" with the exit code 1 and the output '<output>'
+      Then the gh forge gives the run as "unanswered"
+
+      Examples:
+        | case                         | kind | subject                                  | output |
+        | its servers failed           | runs | 0000000000000000000000000000000000000021 | {"message":"Server Error","status":"502"} |
+        | its servers failed, no JSON  | jobs | 7                                        | <html>502</html> |
+        | the network is down          | jobs | 7                                        |  |
+        | the limit of requests        | runs | 0000000000000000000000000000000000000021 | {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"} |
+        | too many requests            | jobs | 7                                        | {"message":"Too many requests","documentation_url":"https://docs.github.com/rest","status":"429"} |
+
+    # expected because: journal 490, only the annotation tells a job without a machine from a job that a person cancelled
+    Scenario Outline: a cancelled job without a runner, whose annotations are <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":31,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with '<annotations>'
+      Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"cancelled","hadRunner":false<said>,"failedStep":false}]'
+
+      Examples:
+        | case                                  | annotations | said |
+        | that GitHub found no machine          | [{"message":"The job was not acquired by Runner of type hosted even after multiple attempts"}] | ,"noMachine":true |
+        | the same, on the second page          | [{"message":null}],[{"message":"The job was not acquired by Runner of type hosted"}] | ,"noMachine":true |
+        | that a person cancelled               | [{"message":"The run was canceled by @someone."}] | |
+        | a text that quotes the one of GitHub  | [{"message":"Read: The job was not acquired by Runner of type hosted"}] | |
+        | absent                                | [] | |
+
+    Scenario: the annotations of an ended job are read once
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":"failure","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with '[]'
+      When I ask the gh forge for the run
+      And I ask the gh forge for the run
+      Then the gh client was asked:
+        """
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        """
 
     Scenario Outline: a program that prints what is not JSON: the fixed message, and nothing it printed
       Given a delivery forge of the gh adapter
@@ -907,16 +971,20 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | -4  |
         | 1.5 |
 
-    Scenario Outline: the forge <answer> a rerun
+    Scenario Outline: a request for a rerun is <answer>
       Given a delivery forge of the gh adapter
-      And the gh forge answers the rerun of "7" with the exit code <code> and the output "MARKER-9c2e"
+      And the gh forge answers the rerun of "7" with the exit code <code> and the output '<output>'
       When I ask the gh forge to rerun the run 7
       Then the gh forge says that the rerun was "<answer>"
 
       Examples:
-        | code | answer  |
-        | 0    | taken   |
-        | 1    | refused |
+        | code | output                                                                                                    | answer     |
+        | 0    | MARKER-9c2e                                                                                               | started    |
+        | 1    | MARKER-9c2e                                                                                               | unanswered |
+        | 1    | {"message":"Server Error","status":"502"}                                                                 | unanswered |
+        | 4    |                                                                                                           | refused    |
+        | 1    | {"message":"This workflow run is already running","documentation_url":"https://docs.github.com/rest","status":"403"} | refused |
+        | 1    | {"message":"wait","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"} | unanswered |
 
     Scenario: the output of a rerun is not read
       Given a delivery forge of the gh adapter
@@ -1052,7 +1120,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario: an unavailable attempt-specific listing reports the failed operation
       Given a delivery forge of the gh adapter
       And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":7,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"completed","run_attempt":2}]}'
-      And the gh forge answers the attempt of "7/2" with the exit code 1 and the output "fixture attempted listing"
+      And the gh forge answers the attempt of "7/2" with the exit code 1 and the output '{"message":"fixture attempted listing","status":"404"}'
       When I ask the gh forge for a delivery decision
       Then the gh forge failed with "the forge did not answer: jobs (exit code 1)"
 
@@ -1095,6 +1163,16 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery progress of the stream adapter
       When I report the phases "porte, CI" to the delivery progress
       Then the stream of the delivery progress holds 2 lines, each ended by a line break
+
+    Scenario Outline: a wait is reported when it changes
+      Given a delivery progress of the <adapter> adapter
+      When I report the waits "aucun run pour le moment, aucun run pour le moment, la forge n'a pas répondu, aucun run pour le moment" to the delivery progress
+      Then the delivery progress holds the waits "aucun run pour le moment, la forge n'a pas répondu, aucun run pour le moment"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | stream    |
 
   Rule: Gate
 
@@ -1221,6 +1299,12 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I sleep 3600 seconds on the delivery clock
       And I sleep 5 seconds on the delivery clock
       Then the timer delivery clock asked for "3600000, 5000" milliseconds
+
+    # expected because: Node ends at once a timer longer than 2 147 483 647 milliseconds
+    Scenario: a sleep longer than a timer of Node is several timers
+      Given a delivery clock of the timer adapter
+      When I sleep 2147484 seconds on the delivery clock
+      Then the timer delivery clock asked for "2147483647, 353" milliseconds
 
   Rule: DeliveryLog
 

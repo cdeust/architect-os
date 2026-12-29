@@ -5,7 +5,7 @@ import { buildAttempt, refuseReplay, requireBuildTarget } from '../../src/infras
 import type { Target } from '../../src/domain/target.js';
 import { runHostedDelivery } from '../../src/main.js';
 import { commandOf, commandDependencies, commitTarget, rebindReceiptTarget } from './command.js';
-import { ghForge, keyOf, pullText, REPO } from './gh-fixture.js';
+import { ghForge, keyOf, NO_MACHINE, pullText, REPO } from './gh-fixture.js';
 import { Then } from './support.js';
 import { COMMITTED_TARGET } from './target.js';
 
@@ -135,14 +135,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     stdout: kind === 'stale gate' ? missing : green,
     then: kind === 'changed gate' ? { [keyOf('attempt', '123/2')]: { stdout: missing } } : {},
   });
-  if (kind === 'no Linux runner' || kind === 'no macOS runner') {
+  if (['no Linux runner', 'no macOS runner', 'cancelled trial'].includes(kind)) {
     const file = gh.prefix[1];
     assert.ok(file);
     const reply = JSON.parse(readFileSync(file, 'utf8'))[keyOf('attempt', '42/1')];
     const pages = JSON.parse(reply.stdout);
-    const name = kind === 'no Linux runner' ? 'gate / gate-linux' : 'gate / gate-macos';
+    const name = kind === 'no macOS runner' ? 'gate / gate-macos' : 'gate / gate-linux';
     const job = pages[0].jobs.find((found: { name: string }) => found.name === name);
-    Object.assign(job, { runner_name: null, steps: [], conclusion: 'failure' });
+    Object.assign(job, { runner_name: null, steps: [], conclusion: 'cancelled' });
+    gh.answers('annotations', String(job.id), { stdout: kind === 'cancelled trial' ? '[]' : NO_MACHINE });
     // Once read, job-retry.yml has started a second attempt, which found a machine.
     const second = { id: 42, head_sha: commit, status: 'completed', run_attempt: 2 };
     gh.answers('attempt', '42/1', {
@@ -272,6 +273,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
   if (kind === 'moved main during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), commit);
+  if (kind === 'cancelled trial') assert.equal(JSON.parse(c.stdout).reason, 'CI arrêtée sans verdict');
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
   if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);
@@ -281,7 +283,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     .asked()
     .map((request) =>
       request.startsWith(`api repos/${REPO}/actions/`) ||
-      request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`)
+      request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`) ||
+      request.startsWith(`api --paginate --slurp repos/${REPO}/check-runs/`)
         ? 'GITHUB_TOKEN PATH'
         : 'GH_TOKEN PATH',
     );

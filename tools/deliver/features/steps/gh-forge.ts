@@ -49,7 +49,7 @@ Then(
   function (names: string, state: string) {
     const required = names.split(', ');
     const run = ghOf(this).forge.run(COMMIT, 'gate', TRIAL, required);
-    assert.ok(run);
+    assert.ok(run !== undefined && run !== 'unanswered');
     assert.equal(ciState(run, required), state);
   },
 );
@@ -64,7 +64,9 @@ Then('the unfiltered gh run is:', function (text: string) {
 });
 
 Then('the gh run reports the first failed user step as {string}', function (name: string) {
-  const job = ghOf(this).forge.run(COMMIT, 'gate', TRIAL)?.jobs[0];
+  const run = ghOf(this).forge.run(COMMIT, 'gate', TRIAL);
+  assert.ok(run !== undefined && run !== 'unanswered');
+  const job = run.jobs[0];
   assert.ok(job?.failedStep);
   assert.equal(job.firstStepFailure, name || undefined);
 });
@@ -90,6 +92,10 @@ When('I ask the gh forge for a delivery decision', function () {
 
 When('I ask the gh forge for the run', function () {
   attempt(this, () => ghOf(this).forge.run(COMMIT, 'gate', TRIAL));
+});
+
+Then('the gh forge gives the run as {string}', function (answer: string) {
+  assert.equal(ghOf(this).forge.run(COMMIT, 'gate', TRIAL), answer);
 });
 
 When('I ask the gh forge for the canonical name', function () {
@@ -141,7 +147,7 @@ Then(
 
 When('I ask the gh forge to rerun the run {float}', function (id: number) {
   attempt(this, () => {
-    this.state['rerun'] = ghOf(this).forge.rerunFailed(id) ? 'taken' : 'refused';
+    this.state['rerun'] = ghOf(this).forge.rerunFailed(id);
   });
 });
 

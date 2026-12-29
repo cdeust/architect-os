@@ -487,6 +487,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     uses: ./.github/workflows/build-delivery.yml
     with:
       step: ${{ needs.decide.outputs.step_name }}

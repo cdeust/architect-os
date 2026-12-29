@@ -389,7 +389,10 @@ Given(
   'the forge of the delivery command exits {int} for the runs of {string}',
   function (code: number, commit: string) {
     const command = commandOf(this);
-    command.gh.answers('runs', command.git.hashOf(commit), { exit: code, stdout: 'MARKER-9c2e' });
+    command.gh.answers('runs', command.git.hashOf(commit), {
+      exit: code,
+      stdout: JSON.stringify({ message: 'MARKER-9c2e', status: '404' }),
+    });
   },
 );
 

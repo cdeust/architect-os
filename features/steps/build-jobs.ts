@@ -11,7 +11,7 @@ import {
 // Whole job comparisons keep credentials, conditions and command order in the same assertion.
 const main = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
 const read = { contents: 'read', actions: 'read' };
-const publisher = { ...read, 'pull-requests': 'read' };
+const publisher = { ...read, checks: 'read', 'pull-requests': 'read' };
 const token = '${{ github.token }}';
 const key = '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}';
 const input = (name: string) => '${{ inputs.' + name + ' }}';

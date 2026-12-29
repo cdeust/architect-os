@@ -131,12 +131,15 @@ function sessions(record: StepRecordView): string[] {
 
 /**
  * What the delivery required before it opened this pull request: the pull request exists only because each declared
- * requirement held. One the target does not make is said, `none declared`, never left out.
+ * requirement held. One the target does not make is said, `none declared`, never left out. `counted`: each list is
+ * replaced by its length and by where it is written.
  */
-function requirements(delivered: Delivered): string[] {
+function requirements(delivered: Delivered, counted = false): string[] {
   const { step, gate, ci, identity } = delivered.requires;
   const none = 'none declared';
-  const each = (values: readonly string[]): string => values.map(code).join(', ');
+  const target = `in the target description at the SHA-256 ${code(delivered.targetDigests.appliedSha256)}`;
+  const each = (values: readonly string[]): string =>
+    counted ? `${values.length}, ${target}` : values.map(code).join(', ');
   const lines = [
     '',
     '### What the delivery required',
@@ -146,7 +149,10 @@ function requirements(delivered: Delivered): string[] {
       [
         ['Outcome of the step', code(step.outcome)],
         ['Checks of the step, passed', step.checks === 'none' ? none : each(step.checks)],
-        ['Gate of the host, green for this commit', gate === 'none' ? none : code(gate.command.join(' '))],
+        [
+          'Gate of the host, green for this commit',
+          gate === 'none' ? none : counted ? `the command ${target}` : code(gate.command.join(' ')),
+        ],
         [
           'Continuous integration, green for this commit before the work branch was pushed',
           ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
@@ -306,7 +312,7 @@ function shortBody(record: StepRecordView, delivered: Delivered): string {
           `- the ${refused === 1 ? 'pass' : `${refused} passes`} the checks or the reviews refused before this one: the other folders this change adds under ${code('steps/')}, each with its report and its record`,
         ]
       : []),
-    ...requirements(delivered),
+    ...requirements(delivered, true),
     ...notEstablished(delivered),
     '',
   ].join('\n');

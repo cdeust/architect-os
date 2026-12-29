@@ -778,14 +778,14 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
-    Scenario: no machine sixty times: the job is asked for again until it has one
-      Given the delivery CI answers "no-runner" 60 times, then "green"
+    Scenario: no machine forty times: the job is asked for again until it has one
+      Given the delivery CI answers "no-runner" 40 times, then "green"
       When I deliver "step" until "ci"
-      Then delivery is ready after 61 attempts and 121 polls, with 60 reruns
+      Then delivery is ready after 41 attempts and 81 polls, with 40 reruns
 
-    Scenario: a request the forge does not take: the delivery asks again and never stops for it
+    Scenario: a request for a rerun that the forge does not answer is made again
       Given the delivery CI answers "no-runner" 4 times, then "green"
-      And the forge of the delivery refuses the next 3 requests for a rerun
+      And the forge of the delivery answers the next requests for a rerun "unanswered, unanswered, unanswered"
       When I deliver "step" until "ci"
       Then the delivery acts are:
         """
@@ -802,6 +802,68 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         sleep 30
         sleep 30
         log ready
+        """
+
+    Scenario: a refused rerun of a run that somebody else has just started again: the delivery follows that attempt
+      Given the delivery CI answers "no-runner, waiting, green"
+      And the forge of the delivery answers the next requests for a rerun "refused"
+      When I deliver "step" until "ci"
+      Then the delivery acts are:
+        """
+        fetch
+        push h1 sentinel/gate-1a-step
+        gate
+        rerun 42
+        sleep 30
+        sleep 30
+        log ready
+        """
+
+    # expected because: GitHub starts a run again 50 times at most, and refuses a run of more than thirty days
+    Scenario: a refused rerun of a run that stays as it is: stopped, with that reason
+      Given the delivery CI answers "no-runner"
+      And the forge of the delivery answers the next requests for a rerun "refused"
+      When I deliver "step" until "ci"
+      Then the delivery stopped at the phase "CI" because "la forge refuse de relancer la CI"
+      And the delivery acts are:
+        """
+        fetch
+        push h1 sentinel/gate-1a-step
+        gate
+        rerun 42
+        sleep 30
+        log stopped
+        """
+
+    Scenario: jobs stopped without a missing machine, as when a person cancels the run: stopped at once, nothing asked again
+      Given the delivery CI answers "stopped"
+      When I deliver "step" until "ci"
+      Then the delivery stopped at the phase "CI" because "CI arrêtée sans verdict"
+      And the delivery acts are:
+        """
+        fetch
+        push h1 sentinel/gate-1a-step
+        gate
+        log stopped
+        """
+
+    Scenario: a trial branch that somebody removed before its run exists: stopped, with that reason
+      Given the delivery CI answers "missing"
+      And the trial branch leaves the commit after 2 polls
+      When I deliver "step" until "ci"
+      Then the delivery stopped at the phase "CI" because "une branche distante a bougé"
+      And the delivery clock slept 60 seconds
+
+    Scenario: a forge without an answer loses nothing, and each wait is said once
+      Given the delivery CI answers "missing, missing, unanswered, unanswered, no-runner, unanswered, green"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery waits reported are:
+        """
+        aucun run pour le moment
+        la forge n'a pas répondu
+        GitHub n'a pas trouvé de machine, le job doit repartir
+        la forge n'a pas répondu
         """
 
     Scenario: no runner, then a job that failed on a step

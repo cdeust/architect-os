@@ -537,3 +537,10 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | 65537  | no pass    |                 |      |
         | 65537  | one pass   | step-p1         | the pass |
         | 200000 | two passes | step-p1, step-p2 | the 2 passes |
+
+    Scenario: a target that lists thousands of requirements: the short description counts each list and says where it is
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the target of that step lists 3000 checks, 3000 required jobs, 3000 append-only paths and a gate command of 3000 words
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body has fewer than 5000 characters
+      And the body counts 3000 checks, 3000 jobs and 3000 append-only paths, and names the target description for the gate

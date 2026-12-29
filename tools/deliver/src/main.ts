@@ -215,7 +215,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         openPullRequest: app.openPullRequest.bind(app),
         run: actions.run.bind(actions),
         // This job can only read Actions. job-retry.yml starts the trial again when it had no machine (journal 490).
-        rerunFailed: () => false,
+        rerunFailed: () => 'unanswered',
       },
       gate: repository.gate.bind(repository),
       clock: new TimerClock(deps.setTimer),

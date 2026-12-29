@@ -112,6 +112,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # Read why a job of the trial has no machine: GitHub says it in an annotation.
+      checks: read
       pull-requests: read
     # Two jobs, one after the other. The App token GitHub gives a job lasts one hour and the Gate of the trial has no such
     # end: the first job pushes the trial and waits for its verdict, the second starts with a token of its own and opens

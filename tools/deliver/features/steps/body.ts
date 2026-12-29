@@ -384,6 +384,41 @@ Given('the whole description of the step is {int} characters long', function (le
   scene(this).length = length;
 });
 
+Given(
+  'the target of that step lists {int} checks, {int} required jobs, {int} append-only paths and a gate command of {int} words',
+  function (checks: number, jobs: number, paths: number, words: number) {
+    const names = (prefix: string, count: number): string[] =>
+      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+    const state = scene(this);
+    state.requires = {
+      ...REQUIRED,
+      step: { ...REQUIRED.step, checks: names('check', checks) },
+      gate: { command: names('word', words) },
+      ci: { workflow: 'gate-push', jobs: names('job', jobs) },
+    };
+    state.appendOnly = names('path', paths);
+  },
+);
+
+Then('the body has fewer than {int} characters', function (length: number) {
+  assert.ok((scene(this).body as string).length < length);
+});
+
+Then(
+  'the body counts {int} checks, {int} jobs and {int} append-only paths, and names the target description for the gate',
+  function (checks: number, jobs: number, paths: number) {
+    const body = scene(this).body as string;
+    const where = `in the target description at the SHA-256 \`${DEFAULT_TARGET_DIGESTS.appliedSha256}\``;
+    for (const line of [
+      `| Checks of the step, passed | ${checks}, ${where} |`,
+      `| Gate of the host, green for this commit | the command ${where} |`,
+      `| Continuous integration, green for this commit before the work branch was pushed | workflow \`gate-push\`, jobs ${jobs}, ${where} |`,
+      `| Append-only paths | ${paths}, ${where} |`,
+    ])
+      assert.ok(body.includes(`\n${line}\n`), line);
+  },
+);
+
 Then('the body is the whole description of {int} characters', function (length: number) {
   const body = scene(this).body as string;
   assert.equal(body.length, length);

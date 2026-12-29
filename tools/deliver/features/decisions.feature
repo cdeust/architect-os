@@ -1,21 +1,15 @@
 Feature: The decisions of the delivery command (pure: the trial branch, the state of the CI, the plan of what to publish)
 
-  Rule: the trial branch is the prefix and a name of 1 to 31 characters, or a refusal
+  Rule: the trial branch is the prefix and a name, or a refusal
 
     Scenario: a name of one character
       Then the trial branch for the name "a" is "sentinel/gate-1a-a"
-
-    Scenario: a name of 31 characters
-      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcde" is "sentinel/gate-1a-abcdefghijklmnopqrstuvwxyzabcde"
 
     Scenario: a name with digits and dashes after its first letter
       Then the trial branch for the name "step-2-b" is "sentinel/gate-1a-step-2-b"
 
     Scenario: an empty name
       Then the trial branch for the name "" is refused
-
-    Scenario: a name of 32 characters
-      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcdef" is refused
 
     Scenario: a name with an upper-case letter
       Then the trial branch for the name "stEp" is refused
@@ -38,10 +32,13 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
     Scenario: a name that is an option
       Then the trial branch for the name "--force" is refused
 
+    Scenario: a name of three hundred characters
+      Then the trial branch for a name of 300 letters is the prefix and that name
+
     Scenario: a name that ends with a line break
       Then the trial branch for the name "step\n" is refused
 
-  Rule: the state of the CI is decided in order: green, waiting while the run goes on, no-runner, failed
+  Rule: the state of the CI is decided in order: green, waiting while the run goes on, failed, no-runner when GitHub says it found no machine, stopped otherwise
 
     Scenario Outline: the state of a run
       Then the CI state of the "<run>" run with the jobs "<jobs>" is "<state>"
@@ -59,24 +56,31 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | completed | gate-linux=success/runner, gate-macos=failure/runner/failed-step                        | failed    |
         | completed | gate-linux=success/runner                                                               | failed    |
         | completed |                                                                                         | failed    |
-        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner                                | no-runner |
-        | completed | gate-linux=cancelled/norunner, gate-macos=cancelled/norunner                            | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/nomachine                                | no-runner |
+        | completed | gate-linux=cancelled/nomachine, gate-macos=cancelled/nomachine                            | no-runner |
         | completed | gate-linux=success/runner, gate-macos=cancelled/runner                                  | failed    |
         | completed | gate-linux=cancelled/runner, gate-macos=cancelled/norunner                              | failed    |
         | completed | gate-linux=failure/runner/failed-step, gate-macos=cancelled/norunner                    | failed    |
         | completed | gate-linux=success/runner/failed-step, gate-macos=cancelled/norunner                    | failed    |
         | completed | gate-linux=cancelled/norunner/failed-step, gate-macos=cancelled/norunner                | failed    |
         | completed | gate-linux=success/runner, gate-macos=success/runner, lint=failure/runner/failed-step   | green     |
-        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner, lint=failure/runner/failed-step | no-runner |
-        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner, other=cancelled/runner        | no-runner |
-        | completed | gate-linux=success/runner, gate-macos=skipped/norunner                                  | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/nomachine, lint=failure/runner/failed-step | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/nomachine, other=cancelled/runner        | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=skipped/norunner                                  | stopped   |
         | completed | gate-linux=success/runner, gate-macos=skipped/runner                                    | failed    |
-        | completed | gate-linux=success/runner, gate-macos=null/norunner                                     | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=null/norunner                                     | waiting   |
         | completed | gate-linux=success/runner, gate-macos=null/runner                                       | failed    |
-        | completed | gate-linux=success/runner, gate-macos=other/norunner                                    | no-runner |
-        | completed | gate-linux=success/runner, gate-macos=failure/norunner                                  | no-runner |
-        | completed | gate-linux=cancelled/norunner, gate-macos=success/runner, gate-extra=success/runner     | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=other/norunner                                    | stopped   |
+        | completed | gate-linux=success/runner, gate-macos=failure/norunner                                  | stopped   |
+        | completed | gate-linux=cancelled/nomachine, gate-macos=success/runner, gate-extra=success/runner     | no-runner |
         | completed | gate-linux=cancelled/norunner                                                           | failed    |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner                                | stopped   |
+        | completed | gate-linux=cancelled/norunner, gate-macos=cancelled/norunner                            | stopped   |
+        | completed | gate-linux=cancelled/norunner, gate-macos=cancelled/nomachine                           | no-runner |
+        | completed | gate-linux=success/runner, gate-macos=cancelled/norunner, other=cancelled/nomachine     | stopped   |
+        | completed | gate-linux=null/norunner, gate-macos=cancelled/nomachine                                | no-runner |
+        | completed | gate-linux=null/norunner, gate-macos=cancelled/norunner                                 | waiting   |
+        | completed | gate-linux=cancelled/runner, gate-macos=cancelled/nomachine                             | failed    |
 
     Scenario Outline: only the required jobs count, whatever the jobs listed before them
       Then the CI state of the "completed" run with the jobs "<jobs>" and the required jobs "<required>" is "<state>"
@@ -94,10 +98,10 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
       Examples:
         | aggregate                            | a                              | b                  | state     |
         | success/runner                       | success/runner                 | success/runner     | green     |
-        | failure/runner/Require all producers | cancelled/norunner             | success/runner     | no-runner |
+        | failure/runner/Require all producers | cancelled/nomachine             | success/runner     | no-runner |
         | failure/runner/Require all producers | cancelled/runner               | success/runner     | failed    |
         | cancelled/runner/Require all producers | cancelled/norunner           | success/runner     | failed    |
-        | failure/runner/Require all producers | success/runner                 | cancelled/norunner | no-runner |
+        | failure/runner/Require all producers | success/runner                 | cancelled/nomachine | no-runner |
         | failure/runner/Require all producers | failure/runner/failed-step     | cancelled/norunner | failed    |
         | failure/runner/Require all producers | success/runner                 | success/runner     | failed    |
         | failure/runner/Require all producers | cancelled/norunner/failed-step | success/runner     | failed    |
@@ -106,7 +110,7 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | success/runner                       | cancelled/norunner             | success/runner     | failed    |
         | success/runner/failed-step           | success/runner                 | success/runner     | failed    |
         | success/runner                       | success/runner/failed-step     | success/runner     | failed    |
-        | cancelled/norunner                   | cancelled/norunner             | success/runner     | no-runner |
+        | cancelled/nomachine                   | cancelled/nomachine             | success/runner     | no-runner |
 
     Scenario: a missing producer fails the gate
       Then the completed gate with producers "a, b" and jobs "linux=success/runner, a=success/runner, macos=success/runner" is "failed"
@@ -127,12 +131,12 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | one lane, green                        | success/runner                       | , lane-1:m=success/runner, lane-1:r=success/runner                                                 | green     |
         | three lanes, green                     | success/runner                       | , lane-2:r=success/runner, lane-1:m=success/runner, lane-3:m=success/runner, lane-1:r=success/runner, lane-2:m=success/runner, lane-3:r=success/runner | green |
         | no lane under a green aggregate        | success/runner                       |                                                                                                    | failed    |
-        | no lane, the aggregate got no runner   | cancelled/norunner                   |                                                                                                    | no-runner |
+        | no lane, the aggregate got no runner   | cancelled/nomachine                   |                                                                                                    | no-runner |
         | no lane, the aggregate red on its own  | failure/runner/failed-step           |                                                                                                    | failed    |
         | a lane that failed, aggregate green    | success/runner                       | , lane-1:m=failure/runner/failed-step, lane-1:r=skipped/norunner                                   | failed    |
         | a lane cancelled, aggregate green      | success/runner                       | , lane-1:m=cancelled/norunner, lane-1:r=skipped/norunner                                           | failed    |
-        | a lane that never got a runner         | failure/runner/Require all producers | , lane-1:m=cancelled/norunner, lane-1:r=skipped/norunner                                           | no-runner |
-        | the second lane never got a runner     | failure/runner/Require all producers | , lane-1:m=success/runner, lane-1:r=success/runner, lane-2:m=success/runner, lane-2:r=cancelled/norunner | no-runner |
+        | a lane that never got a runner         | failure/runner/Require all producers | , lane-1:m=cancelled/nomachine, lane-1:r=skipped/norunner                                           | no-runner |
+        | the second lane never got a runner     | failure/runner/Require all producers | , lane-1:m=success/runner, lane-1:r=success/runner, lane-2:m=success/runner, lane-2:r=cancelled/nomachine | no-runner |
         | a lane that failed a step              | failure/runner/Require all producers | , lane-1:m=failure/runner/failed-step, lane-1:r=skipped/norunner                                   | failed    |
         | every lane green, the aggregate red    | failure/runner/Require all producers | , lane-1:m=success/runner, lane-1:r=success/runner                                                 | failed    |
         | a lane without its second job          | success/runner                       | , lane-1:m=success/runner                                                                          | failed    |
@@ -168,8 +172,8 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | no lane under a green aggregate       | success/runner                       | success/runner     | , lane-${{ matrix.lane }}=skipped/norunner, unit-1=success/runner                                                   | failed    |
         | a unit that failed, aggregate green   | success/runner                       | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |
         | a unit that failed                    | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |
-        | a unit that never got a runner        | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=cancelled/norunner                                                                  | no-runner |
-        | the plan never got a runner           | failure/runner/Require all producers | cancelled/norunner | , lane-${{ matrix.lane }}=skipped/norunner, unit-${{ matrix.unit }}=skipped/norunner                                 | no-runner |
+        | a unit that never got a runner        | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=cancelled/nomachine                                                                  | no-runner |
+        | the plan never got a runner           | failure/runner/Require all producers | cancelled/nomachine | , lane-${{ matrix.lane }}=skipped/norunner, unit-${{ matrix.unit }}=skipped/norunner                                 | no-runner |
         | an expression that ran                | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=success/runner                                                     | failed    |
         | an expression that failed             | cancelled/norunner                   | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=failure/norunner                                                   | failed    |
         | a skipped job of another name         | success/runner                       | success/runner     | , lane-1=success/runner, unit-x=skipped/norunner                                                                    | failed    |

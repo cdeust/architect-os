@@ -38,6 +38,8 @@ export type Reason =
   | 'le verdict de la porte ne nomme pas ce commit'
   | 'le verdict de la porte ne nomme pas de destination'
   | 'CI rouge'
+  | 'CI arrêtée sans verdict'
+  | 'la forge refuse de relancer la CI'
   | 'une branche distante a bougé'
   | 'push refusé'
   | PullRequestRefusal;
@@ -81,6 +83,8 @@ export interface CiJob {
   conclusion: 'success' | 'failure' | 'cancelled' | 'skipped' | 'other' | null;
   /** Whether GitHub ever gave the job a runner. */
   hadRunner: boolean;
+  /** GitHub says that it found no machine for the job: nothing is wrong with the commit, and the job can start again. */
+  noMachine?: true;
   failedStep: boolean;
   /** Only the first user step failed, before any subsequent user step ran. */
   firstStepFailure?: string;
@@ -138,6 +142,9 @@ export interface Repository {
   deleteRemoteBranch(branch: string, expected: string): void;
 }
 
+/** 'refused' is the word of the forge; 'unanswered' says that it gave none, or that this caller does not ask. */
+export type RerunAnswer = 'started' | 'refused' | 'unanswered';
+
 export interface Forge {
   /**
    * The canonical `owner/name` the forge knows this repository under, or undefined when the forge does not know it
@@ -152,15 +159,16 @@ export interface Forge {
   /**
    * The run of `workflow` started by the push of `hash` to `branch`: no run of another event or of another branch, even
    * at the same commit. 'all' reads the effective jobs of every numbered attempt when a family has no fixed membership.
+   * 'unanswered': the forge said nothing of the question, which can be asked again.
    */
   run(
     hash: string,
     workflow: string,
     branch: string,
     jobNames?: readonly string[] | 'all',
-  ): CiRun | undefined;
-  /** Asks for the failed jobs of a run again. False: the forge did not take the request, and the run is as it was. */
-  rerunFailed(id: number): boolean;
+  ): CiRun | 'unanswered' | undefined;
+  /** Asks for the failed jobs of a run again. The run is as it was unless the answer is 'started'. */
+  rerunFailed(id: number): RerunAnswer;
   /**
    * Opens a pull request from `head` to `base` in the requested draft state and never merges it. The open pull request of the same
    * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
@@ -307,7 +315,15 @@ export interface DeliveryLog {
 export interface Progress {
   /** Told when the phase starts. */
   phase(phase: Stage): void;
+  /** Told at each question about the CI that found it held by something else than its own work. */
+  waiting(reason: Waiting): void;
 }
+
+/** What holds the verdict of the CI, besides jobs that go on. */
+export type Waiting =
+  | 'aucun run pour le moment'
+  | "la forge n'a pas répondu"
+  | "GitHub n'a pas trouvé de machine, le job doit repartir";
 
 /** The host's create-only operations for a proposal, separate from final delivery. */
 export interface IntentForge extends Pick<Forge, 'canonicalName' | 'openPullRequest'> {

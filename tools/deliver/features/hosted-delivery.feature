@@ -49,3 +49,4 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | partial rerun         | trial     |
       | changed gate          | trial     |
       | red trial CI          | trial     |
+      | cancelled trial       | trial     |

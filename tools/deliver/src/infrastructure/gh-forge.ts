@@ -7,6 +7,7 @@ import type {
   PullRequestRefusal,
   PullRequestRequest,
   PullRequestResult,
+  RerunAnswer,
 } from '../domain/ports.js';
 import { closedEnvironment, runToEnd, type HostEnvironment } from './host-process.js';
 
@@ -47,6 +48,17 @@ function jobSchema() {
 }
 
 type ForgeJob = z.infer<ReturnType<typeof jobSchema>>;
+/** A job with its identifier, which is also that of its check run. */
+type JobRow = ForgeJob & { id: number };
+
+/** source: the annotation of job 162191646971 of cdeust/architect-os, 29 December 2026 (docs/design/journal/490.md). */
+const NO_MACHINE = 'The job was not acquired by Runner of type hosted';
+
+/** `gh` ends with 1 when a request failed; its other codes, 4 without a credential, are not about the forge. https://cli.github.com/manual/gh_help_exit-codes */
+const REQUEST_FAILED = 1;
+
+/** The forge gave no answer of its own: its servers failed, a limit of requests is reached, or the network is down. */
+class Unanswered extends Error {}
 
 /** GitHub may include an automatic setup and completion around the workflow steps. */
 function firstStepFailure(steps: ForgeJob['steps']): string | undefined {
@@ -111,6 +123,9 @@ function conclusionOf(value: string | null): CiJob['conclusion'] {
  * exit code when there is one.
  */
 export class GhForge implements Forge {
+  /** By job: whether GitHub said that it found no machine. An ended job keeps its annotations. */
+  private readonly unplaced = new Map<number, boolean>();
+
   constructor(
     private readonly repository: string,
     private readonly program: string,
@@ -195,6 +210,20 @@ export class GhForge implements Forge {
     workflow: string,
     branch: string,
     jobNames?: readonly string[] | 'all',
+  ): CiRun | 'unanswered' | undefined {
+    try {
+      return this.pushedRun(hash, workflow, branch, jobNames);
+    } catch (error) {
+      if (error instanceof Unanswered) return 'unanswered';
+      throw error;
+    }
+  }
+
+  private pushedRun(
+    hash: string,
+    workflow: string,
+    branch: string,
+    jobNames?: readonly string[] | 'all',
   ): CiRun | undefined {
     const runs = this.pages(
       'runs',
@@ -235,14 +264,18 @@ export class GhForge implements Forge {
       jobs: jobs.map((job) => {
         const steps = job.steps;
         const firstFailure = firstStepFailure(steps);
+        const hadRunner =
+          Boolean(job.runner_name) ||
+          Boolean(
+            steps?.some((step) => step.name && step.conclusion !== null && step.conclusion !== 'skipped'),
+          );
         return {
           name: job.name,
           conclusion: conclusionOf(job.conclusion),
-          hadRunner:
-            Boolean(job.runner_name) ||
-            Boolean(
-              steps?.some((step) => step.name && step.conclusion !== null && step.conclusion !== 'skipped'),
-            ),
+          hadRunner,
+          ...(!hadRunner && job.conclusion === 'cancelled' && this.foundNoMachine(job.id)
+            ? { noMachine: true as const }
+            : {}),
           failedStep: Boolean(steps?.some((step) => step.conclusion === 'failure')),
           ...(firstFailure === undefined ? {} : { firstStepFailure: firstFailure }),
         };
@@ -250,18 +283,31 @@ export class GhForge implements Forge {
     };
   }
 
+  /** GitHub cancels a job it found no machine for, as a person does, and says which in an annotation. */
+  private foundNoMachine(job: number): boolean {
+    let found = this.unplaced.get(job);
+    if (found === undefined) {
+      const notes = z.array(z.object({ message: z.string().nullable() }));
+      found = this.pages('annotations', `repos/${this.repository}/check-runs/${job}/annotations`, notes)
+        .flat()
+        .some(({ message }) => message?.startsWith(NO_MACHINE));
+      this.unplaced.set(job, found);
+    }
+    return found;
+  }
+
   /** The jobs of a run that goes on. GitHub adds jobs while the pages are read: a list that does not add up shows none. */
-  private currentJobs(path: string): ForgeJob[] {
+  private currentJobs(path: string): JobRow[] {
     return this.jobRows(`${path}/jobs`) ?? [];
   }
 
   /** The attempt-specific endpoint binds every row to its attempt, even when the row omits run_attempt. */
-  private effectiveJobs(path: string, current: number, names?: readonly string[]): ForgeJob[] {
+  private effectiveJobs(path: string, current: number, names?: readonly string[]): JobRow[] {
     return effectiveJobs(current, (attempt) => this.attemptJobs(path, attempt), names);
   }
 
   /** The jobs of one attempt; a list that does not add up is refused. */
-  private attemptJobs(path: string, attempt: number, row?: z.ZodType<ForgeJob & { id: number }>): ForgeJob[] {
+  private attemptJobs(path: string, attempt: number, row?: z.ZodType<JobRow>): JobRow[] {
     const rows = this.jobRows(`${path}/attempts/${attempt}/jobs`, row);
     if (rows === undefined) throw new Error(failure('jobs'));
     return rows;
@@ -270,8 +316,8 @@ export class GhForge implements Forge {
   /** Every job of the list at `path`, or undefined when its pages do not add up. */
   private jobRows(
     path: string,
-    row: z.ZodType<ForgeJob & { id: number }> = jobSchema().extend({ id: idSchema() }),
-  ): ForgeJob[] | undefined {
+    row: z.ZodType<JobRow> = jobSchema().extend({ id: idSchema() }),
+  ): JobRow[] | undefined {
     const pages = this.pages('jobs', path, z.object({ total_count: z.number(), jobs: z.array(row) }));
     const rows = pages.flatMap((page) => page.jobs);
     // Every page states the total. Repeated IDs can hide an omitted execution at the same count.
@@ -281,11 +327,12 @@ export class GhForge implements Forge {
     return whole ? rows : undefined;
   }
 
-  /** GitHub refuses a run that somebody has just started again: what the run says next tells it from any other refusal. */
-  rerunFailed(runId: number): boolean {
+  rerunFailed(runId: number): RerunAnswer {
     if (!idSchema().safeParse(runId).success) throw new Error(failure('rerun'));
     const path = `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`;
-    return this.start('rerun', ['--method', 'POST', path], true).status === 0;
+    const { status, out } = this.start('rerun', ['--method', 'POST', path], true);
+    if (status === 0) return 'started';
+    return status !== REQUEST_FAILED || refusedBy(out) ? 'refused' : 'unanswered';
   }
 
   // https://docs.github.com/en/rest/users/users#get-the-authenticated-user
@@ -488,7 +535,12 @@ export class GhForge implements Forge {
       input,
     );
     if (finished === undefined) throw new Error(failure(method));
-    if (finished.status !== 0 && !refusable) throw new Error(failure(method, finished.status));
+    if (finished.status !== 0 && !refusable) {
+      const message = failure(method, finished.status);
+      throw finished.status === REQUEST_FAILED && !refusedBy(finished.out)
+        ? new Unanswered(message)
+        : new Error(message);
+    }
     return finished;
   }
 }
@@ -508,6 +560,16 @@ function refusal(out: string): PullRequestRefusal {
   const merged =
     parsed.success && parsed.data.errors.some(({ message }) => message.startsWith('No commits between '));
   return merged ? 'la destination contient déjà le commit livré' : 'la forge a refusé la pull request';
+}
+
+/**
+ * Whether the forge refused the request itself. `gh api` prints the body of an error, where GitHub writes the status of
+ * its answer: 4xx is a refusal, except of a request made too soon after others, which 429 or the address of its page says.
+ * https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+ */
+function refusedBy(out: string): boolean {
+  const status = /"status":\s*"(4\d\d)"/.exec(out)?.[1];
+  return status !== undefined && status !== '429' && !/"documentation_url":\s*"[^"]*rate-limit/.test(out);
 }
 
 /** The one message of a method; the exit code is the only thing of the program it holds. */

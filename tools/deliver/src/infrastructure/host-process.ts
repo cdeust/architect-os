@@ -55,8 +55,8 @@ export function runToEndBytes(
       cwd,
       env: environment,
       stdio: [stdin],
-      // The lists of a whole tree pass here: the default bound (1 MiB) would end git before its end.
-      maxBuffer: 1 << 30,
+      // The lists of a whole tree pass here: the default of Node (1 MiB) would end git before its end.
+      maxBuffer: Infinity,
     }),
   );
   return result.status === null ? undefined : { status: result.status, out: result.stdout };

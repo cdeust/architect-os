@@ -1,6 +1,16 @@
 import { effectiveJobs } from '../domain/attempts.js';
-import type { CiJob, CiRun, Forge, PullRequestRequest, PullRequestResult } from '../domain/ports.js';
+import type {
+  CiJob,
+  CiRun,
+  Forge,
+  PullRequestRequest,
+  PullRequestResult,
+  RerunAnswer,
+} from '../domain/ports.js';
 import type { Journal } from './in-memory-journal.js';
+
+/** What the forge says of a run. */
+type Answered = ReturnType<Forge['run']>;
 
 /** The answer at a turn: the last one is repeated once the list is spent. */
 function answer<T>(answers: readonly T[] | undefined, turn: number): T | undefined {
@@ -31,7 +41,7 @@ interface Pull {
  * kept, numbered from 1; their heads are the branches of `remote`.
  */
 export class InMemoryForge implements Forge {
-  private readonly runs = new Map<string, (CiRun | undefined)[]>();
+  private readonly runs = new Map<string, Answered[]>();
   private readonly runTurns = new Map<string, number>();
   private readonly given = new Map<string, CiRun>();
   private readonly replayed = new Map<string, CiRun>();
@@ -43,8 +53,8 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
-  /** Fault injection: the forge does not take that many next requests for a rerun, as GitHub of a run just started again. */
-  refusedReruns = 0;
+  /** Fault injection: what the forge answers to the next requests for a rerun, which then start nothing. */
+  readonly rerunAnswers: RerunAnswer[] = [];
   /**
    * Fault injection: the next request for a pull request throws, before the forge opens it or after, as a process
    * killed or a port that fails there. It fires once.
@@ -78,7 +88,7 @@ export class InMemoryForge implements Forge {
   }
 
   /** What `run` answers for the push of a commit to a branch, in turn. */
-  script(hash: string, branch: string, runs: (CiRun | undefined)[]): void {
+  script(hash: string, branch: string, runs: Answered[]): void {
     this.runs.set(`${hash} ${branch}`, runs);
   }
 
@@ -100,12 +110,7 @@ export class InMemoryForge implements Forge {
     this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author, body });
   }
 
-  run(
-    hash: string,
-    workflow: string,
-    branch: string,
-    jobNames?: readonly string[] | 'all',
-  ): CiRun | undefined {
+  run(hash: string, workflow: string, branch: string, jobNames?: readonly string[] | 'all'): Answered {
     this.journal.record('ci', hash, workflow, branch);
     const push = `${hash} ${branch}`;
     const recorded = this.attempts.get(push);
@@ -127,20 +132,18 @@ export class InMemoryForge implements Forge {
       return replayed;
     }
     const run = answer(this.runs.get(push), turn(this.runTurns, push));
-    if (run !== undefined) this.given.set(push, run);
+    if (run !== undefined && run !== 'unanswered') this.given.set(push, run);
     return run;
   }
 
-  rerunFailed(id: number): boolean {
+  rerunFailed(id: number): RerunAnswer {
     this.journal.record('rerun', id);
-    if (this.refusedReruns > 0) {
-      this.refusedReruns--;
-      return false;
-    }
+    const injected = this.rerunAnswers.shift();
+    if (injected !== undefined) return injected;
     for (const [push, run] of this.given) {
       if (run.id === id) this.replayed.set(push, { id, completed: false, jobs: [] });
     }
-    return true;
+    return 'started';
   }
 
   openPullRequest(request: PullRequestRequest): PullRequestResult {

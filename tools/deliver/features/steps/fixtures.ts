@@ -86,6 +86,7 @@ export interface ProgressFixture {
   progress: Progress;
   /** What the adapter was told, in order, as the adapter shows it. */
   phases(): string[];
+  waits(): string[];
 }
 
 export interface GateFixture {

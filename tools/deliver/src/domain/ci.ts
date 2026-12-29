@@ -2,7 +2,11 @@
 import type { CiRequirement, PlannedFamily } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
-export type CiState = 'waiting' | 'green' | 'no-runner' | 'failed';
+/**
+ * `no-runner`: GitHub found no machine for a job, which starts again. `stopped`: jobs never ran and GitHub gives no such
+ * reason, as when a person cancels the run; nothing starts them again by itself.
+ */
+export type CiState = 'waiting' | 'green' | 'no-runner' | 'stopped' | 'failed';
 
 /**
  * GitHub returns one job per number and suffix. Check the complete names: a suffix may
@@ -83,7 +87,8 @@ function jobsState(
     jobs.push(job);
   }
   if (jobs.every((job) => job.conclusion === 'success')) return 'green';
-  return jobs.every((job) => !job.failedStep && (job.conclusion === 'success' || !job.hadRunner))
-    ? 'no-runner'
-    : 'failed';
+  if (jobs.some((job) => job.failedStep || (job.conclusion !== 'success' && job.hadRunner))) return 'failed';
+  if (jobs.some((job) => job.noMachine)) return 'no-runner';
+  // GitHub can end the run in one answer before it ends its jobs in another.
+  return jobs.some((job) => job.conclusion === null) ? 'waiting' : 'stopped';
 }

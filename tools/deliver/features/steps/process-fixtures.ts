@@ -95,7 +95,8 @@ export function streamProgress(): StreamProgressFixture {
       text += chunk;
     },
   });
-  return { progress, written: () => text, phases: () => text.split('\n').slice(0, -1) };
+  const lines = (): string[] => text.split('\n').slice(0, -1);
+  return { progress, written: () => text, phases: lines, waits: lines };
 }
 
 /** The log of the `file` row, under a home of its own. */

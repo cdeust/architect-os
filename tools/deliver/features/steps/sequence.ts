@@ -6,7 +6,7 @@ import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
 import { resumption } from '../../src/domain/intents.js';
-import type { CiRun, DeliveryIntent } from '../../src/domain/ports.js';
+import type { CiRun, DeliveryIntent, Forge, RerunAnswer } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -86,8 +86,11 @@ const job = (
   failedStep,
 });
 
+/** What GitHub says of a job it found no machine for. */
+const lost = { noMachine: true as const };
+
 /** The runs a scenario can make the forge answer; the id is that of the run all along (a rerun keeps it). */
-function ciRun(kind: string): CiRun | undefined {
+function ciRun(kind: string): ReturnType<Forge['run']> {
   switch (kind) {
     case 'admission-1':
     case 'admission-unnumbered':
@@ -102,13 +105,15 @@ function ciRun(kind: string): CiRun | undefined {
             ...job('gate-linux', passed ? 'success' : 'failure', true, !passed),
             ...(passed ? {} : { firstStepFailure: 'Require all producers' }),
           },
-          job('producer', passed ? 'success' : 'cancelled', passed, false),
+          { ...job('producer', passed ? 'success' : 'cancelled', passed, false), ...(passed ? {} : lost) },
           job('gate-macos', 'success', true, false),
         ],
       };
     }
     case 'missing':
       return undefined;
+    case 'unanswered':
+      return 'unanswered';
     case 'waiting':
       return { id: 42, completed: false, jobs: [] };
     case 'green':
@@ -118,6 +123,15 @@ function ciRun(kind: string): CiRun | undefined {
         jobs: [job('gate-linux', 'success', true, false), job('gate-macos', 'success', true, false)],
       };
     case 'no-runner':
+      return {
+        id: 42,
+        completed: true,
+        jobs: [
+          job('gate-linux', 'success', true, false),
+          { ...job('gate-macos', 'cancelled', false, false), ...lost },
+        ],
+      };
+    case 'stopped':
       return {
         id: 42,
         completed: true,
@@ -528,8 +542,22 @@ Given(
   },
 );
 
-Given('the forge of the delivery refuses the next {int} requests for a rerun', function (requests: number) {
-  scene(this).forge.refusedReruns = requests;
+Given('the forge of the delivery answers the next requests for a rerun {string}', function (answers: string) {
+  scene(this).forge.rerunAnswers.push(...(answers.split(', ') as RerunAnswer[]));
+});
+
+Given('the trial branch leaves the commit after {int} polls', function (polls: number) {
+  const { repository, clock } = scene(this);
+  const sleep = clock.sleep.bind(clock);
+  let slept = 0;
+  clock.sleep = async (seconds) => {
+    await sleep(seconds);
+    if (++slept === polls) repository.remotes.delete(TRIAL);
+  };
+});
+
+Then('the delivery waits reported are:', function (expected: string) {
+  assert.deepEqual(scene(this).progress.waits, expected.split('\n'));
 });
 
 Given('the delivery commit records no record of the step', function () {
@@ -827,7 +855,7 @@ Given('the delivery CI follows {string} exactly across a rerun request', functio
   forge.script(commit, TRIAL, timeline.split(', ').map(ciRun));
   forge.rerunFailed = (id) => {
     journal.record('rerun', id);
-    return true;
+    return 'started';
   };
 });
 
