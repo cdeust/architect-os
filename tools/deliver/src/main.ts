@@ -214,6 +214,8 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         identity: app.identity.bind(app),
         openPullRequest: app.openPullRequest.bind(app),
         run: actions.run.bind(actions),
+        // The token of the App ends after an hour, the one of the job with the job: the wait asks with the second.
+        tipOf: actions.tipOf.bind(actions),
         // This job can only read Actions. job-retry.yml starts the trial again when it had no machine (journal 490).
         rerunFailed: () => 'unanswered',
       },

@@ -53,6 +53,8 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /** Fault injection: what the forge answers to the next questions about the tip of a branch. */
+  readonly tips: ReturnType<Forge['tipOf']>[] = [];
   /** Fault injection: what the forge answers to the next requests for a rerun, which then start nothing. */
   readonly rerunAnswers: RerunAnswer[] = [];
   /**
@@ -134,6 +136,11 @@ export class InMemoryForge implements Forge {
     const run = answer(this.runs.get(push), turn(this.runTurns, push));
     if (run !== undefined && run !== 'unanswered') this.given.set(push, run);
     return run;
+  }
+
+  tipOf(branch: string): ReturnType<Forge['tipOf']> {
+    this.journal.record('tipOf', branch);
+    return this.tips.length > 0 ? this.tips.shift() : this.remote.get(branch);
   }
 
   rerunFailed(id: number): RerunAnswer {

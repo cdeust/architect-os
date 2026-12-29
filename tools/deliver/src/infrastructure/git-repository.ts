@@ -96,15 +96,16 @@ function succeeded(result: Finished<Buffer>, args: string[], allowed: number[]):
 
 /**
  * Whether git failed because the remote gave no answer: no network, a server that failed, a transfer cut, too many
- * requests. Git ends with 128 for this and for a refusal alike, so its words tell them apart. A refusal (4xx, a
- * certificate that is not accepted) and any word not known here is a failure that no other question changes.
+ * requests. Git ends with 128 for this and for a refusal alike, so its words tell them apart, the addresses it quotes
+ * left out. A refusal (4xx from the server or a proxy, except 408 and 429, or a certificate that is not accepted) and
+ * any word not known here is a failure that no other question changes.
  */
-function isSilence(words: string): boolean {
-  return (
-    /unable to access '|RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host/.test(
-      words,
-    ) && !/(error: |HTTP )4(?!29)\d\d|certificate/.test(words)
-  );
+function isSilence(said: string): boolean {
+  const words = said.replaceAll(/'[^'\n]*'/g, '');
+  const refused = /(returned error: |HTTP |response )4(?!08|29)\d\d\b|certificate/;
+  const silent =
+    /unable to access |RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host|Connection (closed|reset|timed out)/;
+  return silent.test(words) && !refused.test(words);
 }
 
 /** An entry of the tree of a commit: its path, its object, and whether it is a regular file. */

@@ -101,9 +101,9 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     c.gitProgram = wrapper;
   }
   const noRunYet = kind.startsWith('no run yet');
-  if (kind === 'no run yet, git silent') {
+  if (kind === 'git silent at the end') {
     const wrapper = join(c.home, 'silent-once');
-    // The second fetch is the one of the wait: its server fails, and the next one answers.
+    // The second fetch is the one of the publication: its server fails, and the next one answers.
     writeFileSync(
       wrapper,
       [
@@ -139,14 +139,14 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   };
   const stale = JSON.stringify({ ...run, run_attempt: 3 });
   const answering = { stdout: JSON.stringify(run) };
-  // The servers of GitHub fail for the second question, the one of the wait.
+  // The servers of GitHub fail for the second question, the one of the publication.
   const failing = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('run', '123')]: answering } };
   gh.answers('run', '123', {
     stdout: kind === 'stale run' ? stale : answering.stdout,
     then:
       kind === 'partial rerun'
         ? { [keyOf('run', '123')]: { stdout: stale } }
-        : kind === 'no run yet, GitHub silent'
+        : kind === 'Build jobs unread at the end'
           ? { [keyOf('run', '123')]: failing }
           : {},
   });
@@ -224,11 +224,13 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       ],
     }),
   };
-  gh.answers(
-    'runs',
-    commit,
-    noRunYet ? { stdout: '{"workflow_runs":[]}', then: { [keyOf('runs', commit)]: listed } } : listed,
-  );
+  // The run is missing at the first two questions, where the branch is asked for.
+  const missing2 = { stdout: '{"workflow_runs":[]}', then: { [keyOf('runs', commit)]: listed } };
+  const missing1 = { ...missing2, then: { [keyOf('runs', commit)]: missing2 } };
+  gh.answers('runs', commit, noRunYet ? missing1 : listed);
+  const seen = { stdout: JSON.stringify([{ ref: 'refs/heads/' + trial, object: { sha: commit } }]) };
+  const unread = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('refs', trial)]: seen } };
+  gh.answers('refs', trial, kind === 'no run yet, GitHub silent' ? unread : seen);
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other start' ? commit : start;
   const deps = commandDependencies(c, '', 'launcher');
@@ -301,10 +303,14 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (kind === 'Linux still running' || kind === 'no Linux runner')
     assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
   if (noRunYet) {
-    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
-    const silent = kind !== 'no run yet';
-    assert.ok(c.stderr.includes(silent ? "le dépôt distant n'a pas répondu" : 'aucun run pour le moment'));
+    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 3 });
+    assert.ok(c.stderr.includes('\naucun run pour le moment\n'));
+    assert.equal(c.stderr.includes("la forge n'a pas répondu"), kind !== 'no run yet');
   }
+  assert.equal(
+    c.stderr.includes("le dépôt distant n'a pas répondu"),
+    ['git silent at the end', 'Build jobs unread at the end'].includes(kind),
+  );
   if (effect === 'waited') assert.equal(JSON.parse(c.stdout).outcome, 'ready');
   if (kind === 'occupied trial') {
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + trial).trim(), parent);
@@ -325,7 +331,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     .map((request) =>
       request.startsWith(`api repos/${REPO}/actions/`) ||
       request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`) ||
-      request.startsWith(`api --paginate --slurp repos/${REPO}/check-runs/`)
+      request.startsWith(`api --paginate --slurp repos/${REPO}/check-runs/`) ||
+      request === `api ${keyOf('refs', trial)}`
         ? 'GITHUB_TOKEN PATH'
         : 'GH_TOKEN PATH',
     );
@@ -348,10 +355,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(
-      gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length,
-      kind === 'no run yet' ? 3 : 2,
-    );
+    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }

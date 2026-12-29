@@ -69,7 +69,7 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | completed | gate-linux=success/runner, gate-macos=skipped/norunner                                  | stopped   |
         | completed | gate-linux=success/runner, gate-macos=skipped/runner                                    | failed    |
         | completed | gate-linux=success/runner, gate-macos=null/norunner                                     | waiting   |
-        | completed | gate-linux=success/runner, gate-macos=null/runner                                       | failed    |
+        | completed | gate-linux=success/runner, gate-macos=null/runner                                       | waiting   |
         | completed | gate-linux=success/runner, gate-macos=other/norunner                                    | stopped   |
         | completed | gate-linux=success/runner, gate-macos=failure/norunner                                  | stopped   |
         | completed | gate-linux=cancelled/nomachine, gate-macos=success/runner, gate-extra=success/runner     | no-runner |

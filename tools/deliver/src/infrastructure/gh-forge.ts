@@ -124,7 +124,7 @@ function conclusionOf(value: string | null): CiJob['conclusion'] {
  */
 export class GhForge implements Forge {
   /** By job: whether GitHub said that it found no machine. An ended job keeps its annotations. */
-  private readonly unplaced = new Set<number>();
+  private readonly unplaced = new Map<number, boolean>();
 
   constructor(
     private readonly repository: string,
@@ -261,13 +261,14 @@ export class GhForge implements Forge {
             }),
           )
         : first;
+    const ended = version.status === 'completed';
     const jobs =
-      version.run_attempt !== undefined && version.status === 'completed'
+      version.run_attempt !== undefined && ended
         ? this.effectiveJobs(runPath, version.run_attempt, jobNames === 'all' ? undefined : jobNames)
         : this.currentJobs(runPath);
     return {
       id: version.id,
-      completed: version.status === 'completed',
+      completed: ended,
       ...(version.run_attempt === undefined ? {} : { attempt: version.run_attempt }),
       jobs: jobs.map((job) => {
         const steps = job.steps;
@@ -281,7 +282,8 @@ export class GhForge implements Forge {
           name: job.name,
           conclusion: conclusionOf(job.conclusion),
           hadRunner,
-          ...(!hadRunner && job.conclusion === 'cancelled' && this.foundNoMachine(job.id)
+          // Asked of an ended run only: nothing is decided of a job before, and its annotation can still come.
+          ...(ended && !hadRunner && job.conclusion === 'cancelled' && this.foundNoMachine(job.id)
             ? { noMachine: true as const }
             : {}),
           failedStep: Boolean(steps?.some((step) => step.conclusion === 'failure')),
@@ -291,17 +293,16 @@ export class GhForge implements Forge {
     };
   }
 
-  /**
-   * GitHub cancels a job it found no machine for, as a person does, and says which in an annotation. The annotation is
-   * read once; its absence is read again, since GitHub can still write it.
-   */
+  /** GitHub cancels a job it found no machine for, as a person does, and says which in an annotation. */
   private foundNoMachine(job: number): boolean {
-    if (this.unplaced.has(job)) return true;
-    const notes = z.array(z.object({ message: z.string().nullable() }));
-    const found = this.pages('annotations', `repos/${this.repository}/check-runs/${job}/annotations`, notes)
-      .flat()
-      .some(({ message }) => message?.startsWith(NO_MACHINE));
-    if (found) this.unplaced.add(job);
+    let found = this.unplaced.get(job);
+    if (found === undefined) {
+      const notes = z.array(z.object({ message: z.string().nullable() }));
+      found = this.pages('annotations', `repos/${this.repository}/check-runs/${job}/annotations`, notes)
+        .flat()
+        .some(({ message }) => message?.startsWith(NO_MACHINE));
+      this.unplaced.set(job, found);
+    }
     return found;
   }
 
@@ -336,12 +337,16 @@ export class GhForge implements Forge {
     return whole ? rows : undefined;
   }
 
+  tipOf(branch: string): string | 'unanswered' | undefined {
+    return orSilence(() => this.branchHead(branch));
+  }
+
   rerunFailed(runId: number): RerunAnswer {
     if (!idSchema().safeParse(runId).success) throw new Error(failure('rerun'));
     const path = `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`;
     const { status, out } = this.start('rerun', ['--method', 'POST', path], true);
     if (status === 0) return 'started';
-    // A credential without the right to start a run says nothing of the run: job-retry.yml has that right (journal 490).
+    // A credential without the right to start a run says nothing of the run: a program or a person who has it still can.
     if (/Resource not accessible by /.test(out)) return 'unanswered';
     return status !== REQUEST_FAILED || refusedBy(out) ? 'refused' : 'unanswered';
   }

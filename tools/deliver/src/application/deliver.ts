@@ -321,7 +321,7 @@ async function prerequisites(
 
 /** The branches of the remote, read again: a remote that says nothing is asked again, `pollSeconds` apart. */
 async function fetchAnswered(
-  { repository, clock, progress }: DeliverPorts,
+  { repository, clock, progress }: Pick<DeliverPorts, 'repository' | 'clock' | 'progress'>,
   pollSeconds: number,
 ): Promise<void> {
   while (repository.fetch() === 'unanswered') {
@@ -421,12 +421,17 @@ async function awaitCi(
       continue;
     }
     if (run === undefined) {
-      const answer = repository.fetch();
-      if (answer === 'fetched' && repository.remoteHead(trial) !== hash)
-        return { phase: 'CI', reason: 'une branche distante a bougé' };
-      progress.waiting(
-        answer === 'fetched' ? 'aucun run pour le moment' : "le dépôt distant n'a pas répondu",
-      );
+      const tip = forge.tipOf(trial);
+      if (tip === 'unanswered') {
+        progress.waiting("la forge n'a pas répondu");
+        continue;
+      }
+      if (tip !== hash) {
+        await fetchAnswered({ repository, clock, progress }, pollSeconds);
+        if (repository.remoteHead(trial) !== hash)
+          return { phase: 'CI', reason: 'une branche distante a bougé' };
+      }
+      progress.waiting('aucun run pour le moment');
       continue;
     }
     asked.run = run.id;

@@ -490,6 +490,14 @@ When('I ask the delivery forge to rerun the failed jobs of the run {int}', funct
   forgeOf(this).forge.rerunFailed(id);
 });
 
+Then('the delivery forge shows {string} at {string}', function (branch: string, commit: string) {
+  assert.equal(forgeOf(this).forge.tipOf(branch) ?? 'nothing', commit);
+});
+
+Then('the delivery forge refuses to show {string} with {string}', function (branch: string, message: string) {
+  assert.throws(() => forgeOf(this).forge.tipOf(branch), { message });
+});
+
 Then('the delivery forge has no run of the commit {string}', function (hash: string) {
   assert.equal(forgeOf(this).forge.run(hash, 'gate', TRIAL), undefined);
 });

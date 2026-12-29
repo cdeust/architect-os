@@ -556,6 +556,11 @@ Given('the remote of the delivery gives no answer to the fetches {string}', func
   for (const number of numbers.split(', ')) scene(this).repository.silent.add(Number(number));
 });
 
+Given('the forge of the delivery says once that the trial branch is at {string}', function (tip: string) {
+  const said = tip === 'nothing' ? undefined : tip === 'unanswered' ? tip : hex(tip);
+  scene(this).forge.tips.push(said);
+});
+
 Given('the trial branch leaves the commit after {int} polls', function (polls: number) {
   const { repository, clock } = scene(this);
   const sleep = clock.sleep.bind(clock);

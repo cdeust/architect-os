@@ -866,16 +866,31 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         la forge n'a pas répondu
         """
 
-    Scenario: a remote without an answer while the run is missing loses nothing, and the run decides
+    # expected because: journal 494, the token of the App ends after an hour, so the wait asks nothing of git by itself
+    Scenario: while the run is missing, a forge that shows the trial at the commit is enough
+      Given the delivery CI answers "missing" 500 times, then "green"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery calls named "fetch" are:
+        """
+        fetch
+        """
+
+    Scenario Outline: a forge that <case> while the run is missing loses nothing, and the run decides
       Given the delivery CI answers "missing, missing, green"
-      And the remote of the delivery gives no answer to the fetches "2"
+      And the forge of the delivery says once that the trial branch is at "<tip>"
       When I deliver "step" until "ci"
       Then the delivery outcome is "ready"
       And the delivery waits reported are:
         """
-        le dépôt distant n'a pas répondu
-        aucun run pour le moment
+        <waits>
         """
+
+      Examples:
+        | case                                | tip        | waits |
+        | does not answer                     | unanswered | la forge n'a pas répondu\naucun run pour le moment |
+        | does not show the trial branch yet  | nothing    | aucun run pour le moment |
+        | still shows the trial branch behind | p0         | aucun run pour le moment |
 
     Scenario: a trial branch that moved while the remote gave no answer: stopped at the first answer
       Given the delivery CI answers "missing"
@@ -883,7 +898,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the remote of the delivery gives no answer to the fetches "2, 3, 4"
       When I deliver "step" until "ci"
       Then the delivery stopped at the phase "CI" because "une branche distante a bougé"
-      And the delivery clock slept 90 seconds
+      And the delivery clock slept 120 seconds
 
     Scenario: a run that ended before one of its jobs shows its result is waited for, and said
       Given the delivery CI answers "waiting, ending, green"

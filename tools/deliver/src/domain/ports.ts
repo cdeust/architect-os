@@ -122,7 +122,7 @@ export interface Repository {
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
   /**
-   * Reads the branches of the remote. 'unanswered': the remote said nothing, nothing read before has changed, and the
+   * Reads the branches of the remote. 'unanswered': this reading is not whole, nothing may be decided from it, and the
    * question can be asked again. A refusal throws.
    */
   fetch(): 'fetched' | 'unanswered';
@@ -174,6 +174,11 @@ export interface Forge {
     branch: string,
     jobNames?: readonly string[] | 'all',
   ): CiRun | 'unanswered' | undefined;
+  /**
+   * The commit the forge shows for `branch`, undefined when it shows none. It can show a push late: git alone says that a
+   * branch is not where it was pushed. 'unanswered' as for `run`.
+   */
+  tipOf(branch: string): string | 'unanswered' | undefined;
   /** Asks for the failed jobs of a run again. The run is as it was unless the answer is 'started'. */
   rerunFailed(id: number): RerunAnswer;
   /**

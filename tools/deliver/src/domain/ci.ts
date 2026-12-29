@@ -87,7 +87,12 @@ function jobsState(
     jobs.push(job);
   }
   if (jobs.every((job) => job.conclusion === 'success')) return 'green';
-  if (jobs.some((job) => job.failedStep || (job.conclusion !== 'success' && job.hadRunner))) return 'failed';
+  if (
+    jobs.some(
+      (job) => job.failedStep || (job.hadRunner && job.conclusion !== 'success' && job.conclusion !== null),
+    )
+  )
+    return 'failed';
   if (jobs.some((job) => job.noMachine)) return 'no-runner';
   // GitHub can end the run in one answer before it ends its jobs in another.
   return jobs.some((job) => job.conclusion === null) ? 'waiting' : 'stopped';

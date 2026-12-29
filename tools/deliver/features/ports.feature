@@ -269,7 +269,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | too many requests   | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 429 |
         | no name resolution  | fatal: unable to access 'https://h/o.git/': Could not resolve host: h |
         | an empty reply      | fatal: unable to access 'https://h/o.git/': Empty reply from server |
-        | a transfer cut      | fatal: early EOF |
+        | a transfer cut      | error: RPC failed; curl 18 transfer closed with 4532 bytes remaining to read\nerror: 4532 bytes of body are still expected\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF |
+        | a slow request      | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 408 |
+        | an address that reads like a refusal | fatal: unable to access 'https://h/certificate HTTP 404/': The requested URL returned error: 502 |
+        | ssh, closed         | Connection closed by 192.0.2.1 port 22\nfatal: Could not read from remote repository. |
+        | ssh, reset          | kex_exchange_identification: read: Connection reset by peer\nfatal: Could not read from remote repository. |
         | a failed request    | error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502 |
         | a closed connection | fatal: fetch-pack: unexpected disconnect while reading sideband packet |
         | ssh, no name        | ssh: Could not resolve hostname h: nodename nor servname provided, or not known |
@@ -283,6 +287,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | case                      | words |
         | no right to read          | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 403 |
         | a request it does not take | error: RPC failed; HTTP 400 curl 22 The requested URL returned error: 400 |
+        | a proxy that refuses      | fatal: unable to access 'https://h/o.git/': CONNECT tunnel failed, response 407 |
+        | ssh, no right             | git@h: Permission denied (publickey).\nfatal: Could not read from remote repository. |
         | no credential             | fatal: could not read Username for 'https://h': terminal prompts disabled |
         | no repository             | fatal: repository 'https://h/o.git/' not found |
         | a certificate not accepted | fatal: unable to access 'https://h/o.git/': SSL certificate problem: self signed certificate |
@@ -853,7 +859,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a text that quotes the one of GitHub  | [{"message":"Read: The job was not acquired by Runner of type hosted"}] | |
         | absent                                | [] | |
 
-    Scenario Outline: the annotation of a missing machine is read once, its absence again: <case>
+    Scenario Outline: the annotations of a cancelled job of an ended run are read once: <case>
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
       And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":"failure","runner_name":null,"steps":[]}]}'
@@ -866,13 +872,40 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         api --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30
         api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
-        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30<again>
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         """
 
       Examples:
-        | case   | annotations | again |
-        | there  | [{"message":"The job was not acquired by Runner of type hosted"}] | |
-        | absent | [] | \napi --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30 |
+        | case   | annotations |
+        | there  | [{"message":"The job was not acquired by Runner of type hosted"}] |
+        | absent | [] |
+
+    Scenario Outline: the commit the forge shows for a branch
+      Given a delivery forge of the <adapter> adapter
+      And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      Then the delivery forge shows "deliver/step" at "0000000000000000000000000000000000000021"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | gh        |
+
+    Scenario Outline: a branch the forge does not show
+      Given a delivery forge of the <adapter> adapter
+      And the delivery forge does not see the branch "deliver/step"
+      Then the delivery forge shows "deliver/step" at "nothing"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | gh        |
+
+    Scenario: a forge whose servers failed says nothing of a branch, and a refusal is not a silence
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the refs of "deliver/step" with the exit code 1 and the output '{"status":"502"}'
+      Then the delivery forge shows "deliver/step" at "unanswered"
+      Given the gh forge answers the refs of "deliver/step" with the exit code 1 and the output '{"status":"403"}'
+      Then the delivery forge refuses to show "deliver/step" with "the forge did not answer: refs (exit code 1)"
 
     Scenario Outline: a program that prints what is not JSON: the fixed message, and nothing it printed
       Given a delivery forge of the gh adapter

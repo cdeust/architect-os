@@ -41,8 +41,9 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | moved main during CI  | trial     |
       | revert during CI      | trial     |
       | no run yet            | published |
-      | no run yet, git silent | published |
       | no run yet, GitHub silent | published |
+      | git silent at the end | published |
+      | Build jobs unread at the end | published |
       | no Linux runner       | published |
       | no macOS runner       | published |
       | macOS still queued    | published |
