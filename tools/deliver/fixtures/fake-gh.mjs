@@ -3,6 +3,8 @@
 // The answers file is a JSON object: the arguments after `api`, joined by a space, to
 //   { "exit": <code, 0 when absent>, "stdout": <text>, "then": <answers that replace the same keys once this one is given> }.
 // An answer with `"signal": true` ends the client on a signal, as a client killed would end.
+// A call that starts with `--paginate --slurp` can be planned without these two arguments: `stdout` is then its page, or
+// its pages separated by a comma, and is printed in the array that `--slurp` puts around them.
 // A key that is not there is looked for without its query string, then, for a call that starts with `--method POST`, as
 // those three arguments alone (its fields hold a whole body). A POST nobody planned is accepted and answers `{}`; any
 // other call that nobody planned exits 1 and prints nothing. Each argv received (after the answers file) is appended,
@@ -23,7 +25,10 @@ if (args.includes('--input')) appendFileSync(`${file}.stdin`, readFileSync(0, 'u
 const answers = JSON.parse(readFileSync(file, 'utf8'));
 const key = args.slice(1).join(' ');
 const post = args[1] === '--method' && args[2] === 'POST' ? answers[args.slice(1, 4).join(' ')] : undefined;
-const planned = answers[key] ?? answers[key.split('?')[0]] ?? post;
+const list = key.replace(/^--paginate --slurp /, '');
+const exact = answers[key] ?? answers[key.split('?')[0]];
+const page = list === key ? undefined : (answers[list] ?? answers[list.split('?')[0]]);
+const planned = exact ?? (page && { ...page, stdout: `[${page.stdout ?? ''}]` }) ?? post;
 let answer = planned ?? (args.includes('POST') ? { stdout: '{}' } : { exit: 1 });
 // Only marked fixture bodies echo the raw field, once at creation. Persist that value in the planned
 // list responses, so a later request cannot change what the first POST stored.

@@ -122,7 +122,7 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
         [post + 'git/refs']: { ...reply(ref(HEAD, TIP)), then: { [refs + HEAD]: reply([ref(HEAD, TIP)]) } },
       },
     },
-    [prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=100']: reply([]),
+    [prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=30']: reply([]),
     [post + 'pulls']: reply(pr),
   });
   if (['resume', 'changed', 'unrelated retry'].includes(condition)) {
@@ -133,7 +133,7 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
       tree: { sha: condition === 'changed' ? TREE : UPDATED },
       parents: [{ sha: BASE }],
     });
-    api[prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=100'] = reply([pr]);
+    api[prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=30'] = reply([pr]);
   }
   if (condition === 'failed write') api[post + 'git/trees'] = { ...reply({ sha: UPDATED }), exit: 1 };
   if (condition === 'prefixed id') api[post + 'git/commits'] = reply({ sha: 'x' + TIP });
