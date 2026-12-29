@@ -991,6 +991,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | Get "https://api.github.com/x": Bad Request |
         | Get "https://api.github.com/x": Unauthorized |
         | Get "https://api.github.com/x": Method Not Allowed |
+        | Get "https://api.github.com/x": Not Found |
         | tls: failed to verify certificate: x509: certificate has expired |
 
     Scenario: a refusal after a page that speaks of a rate limit is still a refusal

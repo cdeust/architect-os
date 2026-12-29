@@ -43,12 +43,8 @@ interface Job {
   uses?: string;
   permissions?: unknown;
   steps?: Step[];
-  /** How its steps start, when it or its workflow changes it. */
-  defaults?: unknown;
-  container?: unknown;
-  env?: Record<string, unknown>;
   /** The environment its workflow gives every job. */
-  shared?: Record<string, unknown>;
+  shared?: unknown;
 }
 
 /** What the readers below ask of the file. */
@@ -56,7 +52,7 @@ interface Workflow {
   on?: unknown;
   permissions?: unknown;
   defaults?: unknown;
-  env?: Record<string, unknown>;
+  env?: unknown;
   jobs?: Record<string, Job>;
 }
 
@@ -115,18 +111,22 @@ export function heldBy(job: Job): string | undefined {
 export const RUNS = ['the change', 'main'] as const;
 
 const MAIN_COMMIT = '${{ job.workflow_sha }}';
-/** A command that starts one script of main, in the folder `judge`, and may give it the change to read. */
-const SCRIPT = /^(?:python3 -I|bash) judge\/(?!\S*\.\.)[\w/.-]+\.(?:py|sh)(?: (?:[^;&|`<>\n$]|\$(?!\())*)?$/;
+/** The two checkouts of a job that takes the change, then main, each with its folder and its commit. */
+const BOTH = `judged:,judge:${MAIN_COMMIT}`;
+/** A command that starts one script of main, whose arguments are plain words, or a path in the folder of the runner. */
+const SCRIPT =
+  /^(?:python3 -I|bash) judge\/(?!\S*\.\.)[\w/.-]+\.(?:py|sh)(?: (?:[\w/.-]+|"\$RUNNER_TEMP\/[\w/.-]+"))*$/;
 /** The check of the commit main is taken at, before it is: it starts no file. */
 const COMMIT_CHECK = `printf '%s' "$JUDGE" | grep -Eqx '[0-9a-f]{40}'`;
 
-/** What such a job may say of a step, of a checkout and of an environment. Any other word may start a file: BASH_ENV does. */
+/** What such a job may say of itself, a step, a checkout and the environment of a step. Any other word may start a file: BASH_ENV does. */
+const JOB = ['name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'];
 const STEP = ['name', 'id', 'if', 'run', 'env', 'uses', 'with'];
 const CHECKOUT = ['ref', 'path', 'persist-credentials'];
 const GIVEN = ['GH_TOKEN', 'JUDGE', 'RECORD', 'COMMIT', 'PROOF_RUN', 'PROOF_ATTEMPT'];
 
 const saysOnly = (part: object | undefined, words: readonly string[]) =>
-  Object.keys(part ?? {}).every((word) => words.includes(word));
+  Object.entries(part ?? {}).every(([word, value]) => value === undefined || words.includes(word));
 
 const isCheckout = ({ uses = '' }: Step) => /^actions\/checkout@/i.test(uses);
 
@@ -135,17 +135,14 @@ const isCheckout = ({ uses = '' }: Step) => /^actions\/checkout@/i.test(uses);
  * Every part of it has a form known here, those of the jobs that do so today: what starts a file of the change can be
  * written in more ways than a list of them would hold.
  */
-function givesToMain({ steps = [], defaults, container, env, shared }: Job, takes: readonly Step[]): boolean {
-  const folders = takes.map(({ with: given }) => given?.['path']);
+function givesToMain(job: Job, steps: readonly Step[], takes: readonly Step[]): boolean {
   return (
-    folders.join() === 'judged,judge' &&
+    takes.map(({ with: given }) => `${given?.['path']}:${given?.['ref'] ?? ''}`).join() === BOTH &&
     takes.every(({ with: given }) => saysOnly(given, CHECKOUT)) &&
-    defaults === undefined &&
-    container === undefined &&
-    [env, shared, ...steps.map((step) => step.env)].every((given) => saysOnly(given, GIVEN)) &&
+    saysOnly(job, JOB) &&
     steps.every((step) => {
       const { uses, run = '' } = step;
-      if (!saysOnly(step, STEP)) return false;
+      if (!saysOnly(step, STEP) || !saysOnly(step.env, GIVEN)) return false;
       if (uses !== undefined) return isCheckout(step) || uses.startsWith('actions/attest@');
       return run === COMMIT_CHECK || SCRIPT.test(run);
     })
@@ -159,11 +156,12 @@ function givesToMain({ steps = [], defaults, container, env, shared }: Job, take
  * a script runs of the change in its turn is for the card to say. Undefined for what this reader cannot say.
  */
 export function runsOf(job: Job): (typeof RUNS)[number] | undefined {
-  const takes = (job.steps ?? []).filter(isCheckout);
+  const { steps = [] } = job;
+  const takes = steps.filter(isCheckout);
   const refs = takes.map(({ with: given }) => given?.['ref']);
   if (refs.every((ref) => ref === MAIN_COMMIT)) return 'main';
   if (refs.every((ref) => ref === undefined)) return 'the change';
-  return refs[0] === undefined && refs[1] === MAIN_COMMIT && givesToMain(job, takes) ? 'main' : undefined;
+  return givesToMain(job, steps, takes) ? 'main' : undefined;
 }
 
 /**

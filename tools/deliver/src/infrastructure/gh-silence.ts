@@ -14,7 +14,7 @@ export type ClientAnswer = NonNullable<ReturnType<typeof runToEnd>>;
 
 /** What `gh` says when no connection was made or it was cut: its own sentence and those of Go. */
 const NO_CONNECTION = [
-  /error connecting to |\bEOF$|unexpected end of JSON input/m,
+  /error connecting to |EOF|unexpected end of JSON input/,
   /connection (refused|reset by peer|timed out|lost)|operation timed out|broken pipe/,
   /network is (unreachable|down)|no route to host/,
   /i\/o timeout|handshake timeout|deadline exceeded|GOAWAY|stream error|server closed idle connection/,

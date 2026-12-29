@@ -49,6 +49,10 @@ const WAYS: Record<string, (c: Copy) => void> = {
   'starts a script of it by a path through main': takesBoth('python3 -I judge/../judged/play.py'),
   'starts a command after its script': takesBoth('python3 -I judge/read.py judged; ./judged/play'),
   'starts a command inside its script': takesBoth('bash judge/read.sh $(judged/play)'),
+  'writes a text of the change in its command': takesBoth(`${READS} \${{ github.head_ref }}`),
+  'writes a quoted text of the change in its command': takesBoth(
+    `bash judge/read.sh "\${{ github.event.pull_request.title }}"`,
+  ),
   'goes into its folder': takesBoth('|\n          cd judged\n          npm test'),
   'starts a script of it on a second line': takesBoth(
     '|\n          bash judge/read.sh\n          judged/play',
@@ -73,6 +77,12 @@ const WAYS: Record<string, (c: Copy) => void> = {
   ),
   'names a script of it in the environment of its workflow': takesBoth(READS, (text) =>
     text.replace('jobs:\n', 'env:\n  BASH_ENV: judged/play\njobs:\n'),
+  ),
+  'starts a service': takesBoth(READS, (text) =>
+    text.replace(JOB, `${JOB}    services:\n      any:\n        image: any\n`),
+  ),
+  'takes the files of main at another commit': takesBoth(READS, (text) =>
+    text.replace('${{ job.workflow_sha }}\n          path: judge', 'v1\n          path: judge'),
   ),
   'runs in a container': takesBoth(READS, (text) => text.replace(JOB, `${JOB}    container: any\n`)),
   'takes it a second time in the folder of main': takesBoth(
