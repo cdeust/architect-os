@@ -1931,7 +1931,7 @@ export function stepDependencies(
         // Check every OpenAI role against the same host, then pin it through the actual account opens.
         const hostPolicy =
           chosen === 'docker' ? dockerHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT!) : undefined;
-        if (nativeProofs.some((proof) => proof.docker_policy_sha256 !== hostPolicy))
+        if (nativeProofs.some((proof) => proof.host_policy_sha256 !== hostPolicy))
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
         nativePolicy = hostPolicy;
         nativeBackend = chosen;

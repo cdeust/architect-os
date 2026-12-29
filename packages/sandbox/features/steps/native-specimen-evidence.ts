@@ -71,7 +71,7 @@ function dockerSeries(kind: string) {
       provider: 'openai',
       billing: 'subscription',
       backend: 'docker',
-      docker: { ...dockerContext },
+      host: { ...dockerContext },
       model,
       specimen: specimen.id,
       binding_sha256: bound.binding_sha256,
@@ -119,9 +119,9 @@ function dockerSeries(kind: string) {
       if (kind === 'unknown input usage')
         row.receipts.push({ ...row.receipts[0]!, request: 2, inputTokens: null });
       if (kind === 'unknown output usage') row.receipts[0]!.outputTokens = null;
-      if (kind === 'missing context') Reflect.deleteProperty(row, 'docker');
-      if (kind === 'changed launcher') row.docker.launcher_commit = 'c'.repeat(40);
-      if (kind === 'changed host limits') row.docker.host_policy_sha256 = 'd'.repeat(64);
+      if (kind === 'missing context') Reflect.deleteProperty(row, 'host');
+      if (kind === 'changed launcher') row.host.launcher_commit = 'c'.repeat(40);
+      if (kind === 'changed host limits') row.host.host_policy_sha256 = 'd'.repeat(64);
       if (kind === 'tool failed') row.commands.C1 = { exitCode: 2, stopped: false };
       if (kind === 'missing file') row.sources = {};
       if (kind === 'additional change') row.changed!.push('other.ts');
@@ -166,15 +166,15 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
   const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
   // Decoding an old record must never import a Docker host context into a different backend.
   const first = JSON.parse([...build.files.values()][0]!);
-  const { docker, ...legacy } = first;
+  const { host, ...legacy } = first;
   assert.deepEqual(parseNativeSpecimenEvidence({ ...legacy, backend: 'sbx' }), { ...legacy, backend: 'sbx' });
   assert.throws(() => parseNativeSpecimenEvidence({ ...first, backend: 'sbx' }), { name: 'ZodError' });
   assert.throws(() => parseNativeSpecimenEvidence({ ...legacy, backend: 'unregistered' }), {
     name: 'ZodError',
   });
   for (const field of ['launcher_commit', 'host_policy_sha256']) {
-    for (const value of ['!' + docker[field], docker[field] + '!']) {
-      assert.throws(() => parseNativeSpecimenEvidence({ ...first, docker: { ...docker, [field]: value } }), {
+    for (const value of ['!' + host[field], host[field] + '!']) {
+      assert.throws(() => parseNativeSpecimenEvidence({ ...first, host: { ...host, [field]: value } }), {
         name: 'ZodError',
       });
     }
@@ -182,7 +182,7 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
   const changed = nativeSpecimenBinding(
     build.specimen,
     build.inputs,
-    (file) => build.source.readLauncher(file) + (file === 'src/docker-qualification.ts' ? ' changed' : ''),
+    (file) => build.source.readLauncher(file) + (file === 'src/sbx-step.ts' ? ' changed' : ''),
     build.model,
     'docker',
   );
@@ -205,7 +205,7 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
     const original = new Map(series);
     for (const file of review.files.keys()) {
       const record = JSON.parse(series.get(file)!);
-      record.docker = { ...dockerContext, ...change };
+      record.host = { ...dockerContext, ...change };
       series.set(file, JSON.stringify(record));
     }
     assert.throws(admit, refused);
@@ -245,7 +245,7 @@ Then(
         role: route.role,
         model: { provider: 'openai', model },
         native_backend: 'docker',
-        docker_policy_sha256: dockerContext.host_policy_sha256,
+        host_policy_sha256: dockerContext.host_policy_sha256,
         prompt_sha256: route.prompt_sha256,
         oracle_sha256: sha256(
           JSON.stringify({
@@ -288,14 +288,14 @@ Then(
             readEvidence: (file: string) => files.get(file) ?? legacy.readEvidence(file),
           }),
           nativeBackend: () => 'docker' as const,
-          dockerWitness: witnessed,
+          replayWitness: witnessed,
         };
         const step = parseStepFile({
           build: { provider: 'openai', model, effort: 'high', limitSeconds: 90 },
           reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 90 }],
         });
         preflightStepPolicy(step, host);
-        assert.throws(() => preflightStepPolicy(step, { ...host, dockerWitness: () => false }), refused);
+        assert.throws(() => preflightStepPolicy(step, { ...host, replayWitness: () => false }), refused);
         assert.throws(() => preflightStepPolicy(step, { ...host, nativeBackend: undefined }), refused);
         // A host without native support still distinguishes unreadable evidence from a missing proof.
         assert.throws(
@@ -375,7 +375,6 @@ Then('a native specimen binds every host and guest asset to the subscription cli
             'src/docker-contract.ts',
             'src/docker-runtime.ts',
             worktreeAsset,
-            'src/docker-qualification.ts',
           ]
         : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
       'src/native-specimens.ts',
@@ -480,7 +479,7 @@ import {
   type NativeSpecimenPorts,
 } from '../../src/native-specimens.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
-import { buildSbxStep } from '../../src/sbx-step.js';
+import { buildSbxStep, inspectReplayHost } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
 Then('native replay reads exact committed files and consumes each private reservation once', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-replay-host-')));
@@ -640,14 +639,16 @@ Then(
     let activeContext = dockerContext;
     const witnesses = new Map<string, string>();
     const ports: NativeSpecimenPorts = {
-      dockerWitness: (runtime) => (context, file, text) => {
+      replayWitness: (runtime) => (context, file, text) => {
         assert.equal(runtime, base);
         assert.equal(backend, 'docker');
         assert.ok(records.has(file));
         assert.deepEqual(context, activeContext);
         return witnesses.has(file) && witnesses.get(file) === text;
       },
-      dockerContext: (root, runtime) => {
+      replayHostContext: (selected, root, runtime) => {
+        assert.equal(selected, backend);
+        if (backend !== 'docker') return undefined;
         assert.equal(root, PKG);
         assert.equal(runtime, base);
         assert.equal(backend, 'docker');
@@ -660,7 +661,7 @@ Then(
           activeContext = { ...dockerContext, host_policy_sha256: 'e'.repeat(64) };
         return activeContext;
       },
-      retainDocker: (runtime, file, text) => {
+      retainReplayObservation: (runtime, file, text) => {
         assert.equal(runtime, base);
         assert.equal(backend, 'docker');
         assert.equal(records.has(file), false);
@@ -674,7 +675,7 @@ Then(
         writeEvidence: (file, text) => {
           assert.ok(!records.has(file));
           if (backend === 'docker') {
-            assert.deepEqual(JSON.parse(text).docker, dockerContext);
+            assert.deepEqual(JSON.parse(text).host, dockerContext);
             assert.equal(witnesses.get(file), text);
           }
           records.set(file, text);
@@ -739,13 +740,14 @@ Then(
         }
         return kind !== 'missing account';
       },
-      requireDockerHost: async (policy, seconds) => {
-        assert.deepEqual(policy, pin);
-        assert.equal(seconds, spec.limitSeconds);
-        assert.equal(reservations.size, dockerProbes++);
-        if (kind === 'docker unavailable' || kind === 'review unavailable')
-          throw Error('fixture-access daemon diagnostics');
-      },
+      inspectReplayHost: async (launcher, limit) =>
+        inspectReplayHost(launcher, limit, async (policy, seconds) => {
+          assert.deepEqual(policy, pin);
+          assert.equal(seconds, spec.limitSeconds);
+          assert.equal(reservations.size, dockerProbes++);
+          if (kind === 'docker unavailable' || kind === 'review unavailable')
+            throw Error('fixture-access daemon diagnostics');
+        }),
       reserve: (runtime, file, subject) => {
         assert.equal(dockerProbes, backend === 'docker' ? reservations.size + 1 : 0);
         assert.equal(runtime, base);

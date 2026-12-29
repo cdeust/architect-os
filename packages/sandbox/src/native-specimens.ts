@@ -3,20 +3,22 @@ import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
-import { dockerPolicySchema } from './docker-contract.js';
-import { requireDockerHost } from './docker-runtime.js';
-import {
-  dockerQualificationContext,
-  dockerWitnessRefusal,
-  retainDockerObservation,
-  dockerWitness,
-} from './docker-qualification.js';
 import {
   nativeSpecimenRouteSchema,
   responsesSpecimenRouteSchema,
   freezeStepLauncher,
 } from './step-admission.js';
-import { selectedNativeBackend, sbxReviewReady, buildSbxStep, reviewSbxStep } from './sbx-step.js';
+import {
+  replayHostContext,
+  inspectReplayHost,
+  replayWitness,
+  retainReplayObservation,
+  replayWitnessRefusal,
+  selectedNativeBackend,
+  sbxReviewReady,
+  buildSbxStep,
+  reviewSbxStep,
+} from './sbx-step.js';
 import { privateStateDirectory } from './state-journal.js';
 import { parseTool } from './tool.js';
 import { verdictJsonSchema } from './review-verdict.js';
@@ -56,10 +58,10 @@ export interface NativeSpecimenPorts {
   committed: typeof committedSpecimenSources;
   launcher: typeof committedLauncher;
   backend: typeof selectedNativeBackend;
-  requireDockerHost: typeof requireDockerHost;
-  dockerContext: typeof dockerQualificationContext;
-  retainDocker: typeof retainDockerObservation;
-  dockerWitness: typeof dockerWitness;
+  inspectReplayHost: typeof inspectReplayHost;
+  replayHostContext: typeof replayHostContext;
+  retainReplayObservation: typeof retainReplayObservation;
+  replayWitness: typeof replayWitness;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
@@ -74,10 +76,10 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   committed: committedSpecimenSources,
   launcher: committedLauncher,
   backend: selectedNativeBackend,
-  requireDockerHost,
-  dockerContext: dockerQualificationContext,
-  retainDocker: retainDockerObservation,
-  dockerWitness,
+  inspectReplayHost,
+  replayHostContext,
+  retainReplayObservation,
+  replayWitness,
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
@@ -131,8 +133,8 @@ async function replay(
     const chosen = route.data;
     const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
     if (!direct && ports.backend(runtime) !== chosen.backend) throw Error('NATIVE_SPECIMEN_BACKEND_MISMATCH');
-    const docker = chosen.backend === 'docker' ? ports.dockerContext(PKG, runtime) : undefined;
-    const policyDigest = docker?.host_policy_sha256;
+    const host = ports.replayHostContext(chosen.backend, PKG, runtime);
+    const policyDigest = host?.host_policy_sha256;
     // A pinned launcher and the committed case are independent of the target worktree and any generated evidence.
     const deps = ports.dependencies(proc),
       committed = ports.committed(PKG);
@@ -140,8 +142,8 @@ async function replay(
       ...committed,
       readEvidence: (file: string) => {
         const raw = deps.readEvidence(file);
-        if (docker && raw !== undefined && !ports.dockerWitness(runtime)(docker, file, raw))
-          throw Error(dockerWitnessRefusal);
+        if (host && raw !== undefined && !ports.replayWitness(runtime)(host, file, raw))
+          throw Error(replayWitnessRefusal);
         return raw;
       },
       readLauncher: (file: string) => ports.launcher(file, deps.readLauncher, PKG),
@@ -183,7 +185,7 @@ async function replay(
     );
     if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
-    if (context && JSON.stringify(context) !== JSON.stringify(docker))
+    if (context && JSON.stringify(context) !== JSON.stringify(host))
       throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     if (specimen.tool === 'code.json')
       deps.admitSpecimen({
@@ -215,15 +217,7 @@ async function replay(
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
-      if (chosen.backend === 'docker') {
-        // Check the pinned image on the rootless host before consuming a slot. Launch checks it again.
-        const policy = dockerPolicySchema.parse(JSON.parse(bound.launcher['docker/isolation.json']!));
-        try {
-          await ports.requireDockerHost(policy, config.limitSeconds);
-        } catch {
-          throw Error('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
-        }
-      }
+      if (host) await ports.inspectReplayHost(bound.launcher, config.limitSeconds);
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
       ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));
@@ -313,7 +307,10 @@ async function replay(
         },
         { commands, changed },
       );
-      if (docker && JSON.stringify(ports.dockerContext(PKG, runtime)) !== JSON.stringify(docker))
+      if (
+        host &&
+        JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
+      )
         throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
       const capture = parseNativeSpecimenEvidence({
         version: 1,
@@ -326,7 +323,7 @@ async function replay(
         attempt,
         run,
         ...(direct && { cohort: direct.cohort }),
-        ...(docker && { docker }),
+        ...(host && { host }),
         client: outcome.client,
         ...('sessionId' in outcome && outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
         completed: outcome.measure.completed,
@@ -343,7 +340,7 @@ async function replay(
       const text = rewriteHostPaths(JSON.stringify(capture), deps.hostPaths());
       if (evidenceRefusal(text)) throw Error('NATIVE_SPECIMEN_EVIDENCE_REFUSED');
       // Creation-only; even a served failed replay remains a slot. The verifier cannot pass it or charge the next.
-      if (docker) ports.retainDocker(runtime, filename, text);
+      if (host) ports.retainReplayObservation(runtime, filename, text);
       deps.writeEvidence(filename, text);
       direct?.onEvidence(filename, text);
       let state = 'recorded';

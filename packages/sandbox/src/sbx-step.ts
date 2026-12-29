@@ -12,7 +12,11 @@ import {
 } from './sbx-builder.js';
 import { sbxPolicySchema } from './sbx-vm.js';
 import { dockerPolicySchema } from './docker-contract.js';
-import type { DockerAssets } from './docker-runtime.js';
+import { requireDockerHost, type DockerAssets } from './docker-runtime.js';
+import type { nativeBackendSchema } from './step-admission.js';
+import { machineIndependentGitEnvironment } from './git-closed.js';
+import { hostGit } from './tree-fingerprint.js';
+import { sha256 } from './step-record.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
@@ -145,6 +149,67 @@ export function dockerHostPolicy(runtime: string) {
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   return policyDigest(installedAccountHost(dir), budget);
 }
+export const replayWitnessRefusal = 'NATIVE_SPECIMEN_WITNESS';
+
+export function replayHostContext(
+  backend: z.infer<typeof nativeBackendSchema>,
+  root: string,
+  runtime: string,
+) {
+  if (backend !== 'docker') return undefined;
+  // Use the same Git deadline and closed environment as committedTree.
+  const commit = hostGit(
+    'Docker qualification',
+    root,
+    ['rev-parse', 'HEAD'],
+    machineIndependentGitEnvironment(),
+    60_000,
+  );
+  return { launcher_commit: commit.toString().trim(), host_policy_sha256: dockerHostPolicy(runtime) };
+}
+
+function witnessPath(runtime: string, slot: string) {
+  return join(privateStateDirectory(runtime, ['sbx', 'docker-observations']), sha256(slot));
+}
+
+export function retainReplayObservation(runtime: string, slot: string, raw: string) {
+  writeFileSync(witnessPath(runtime, slot), sha256(raw), { flag: 'wx', mode: 0o600 });
+}
+
+export type ReplayWitness = (
+  context: NonNullable<ReturnType<typeof replayHostContext>>,
+  slot: string,
+  raw: string,
+) => boolean;
+
+/** Recheck the same host's policy and the exact bytes kept before publication. */
+export function replayWitness(runtime: string): ReplayWitness {
+  return (context, slot, raw) => {
+    try {
+      return (
+        context.host_policy_sha256 === dockerHostPolicy(runtime) &&
+        readPrivateText(witnessPath(runtime, slot), process.getuid!(), replayWitnessRefusal) === sha256(raw)
+      );
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** The host adapter owns the pinned engine policy and sanitizes all local diagnostics. */
+export async function inspectReplayHost(
+  launcher: Readonly<Record<string, string>>,
+  seconds: number,
+  inspect = requireDockerHost,
+) {
+  const policy = dockerPolicySchema.parse(settingJson(launcher['docker/isolation.json']!));
+  try {
+    await inspect(policy, seconds);
+  } catch {
+    throw Error('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
+  }
+}
+
 type Account = (
   host: HostAccount,
   model: import('./step-file.js').CodexModel,

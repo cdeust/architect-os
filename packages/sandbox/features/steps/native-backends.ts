@@ -20,12 +20,10 @@ import {
   sbxReviewReady,
   selectedNativeBackend,
   dockerHostPolicy,
+  replayHostContext,
+  replayWitness,
+  retainReplayObservation,
 } from '../../src/sbx-step.js';
-import {
-  dockerQualificationContext,
-  dockerWitness,
-  retainDockerObservation,
-} from '../../src/docker-qualification.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { storedAccount } from '../../src/sbx-keychain.js';
 import { SbxBuilder, SbxReviewer, type SbxSettings } from '../../src/sbx-builder.js';
@@ -331,11 +329,12 @@ Then(
     writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
     gitInFixture(snapshot, ['init', '-q']);
     assert.throws(
-      () => dockerQualificationContext(snapshot, root),
+      () => replayHostContext('docker', snapshot, root),
       /Docker qualification.*git rev-parse HEAD/,
     );
     commitAllInFixture(snapshot, 'launcher');
-    const context = dockerQualificationContext(snapshot, root);
+    const context = replayHostContext('docker', snapshot, root);
+    assert.ok(context);
     const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
     assert.deepEqual(context, {
       launcher_commit: commit,
@@ -347,18 +346,18 @@ Then(
         ]),
       ),
     });
-    const holds = dockerWitness(root);
+    const holds = replayWitness(root);
     assert.equal(typeof holds, 'function');
     const slot = 'native-fixture.json',
-      raw = JSON.stringify({ docker: context, run: 'r000001' });
+      raw = JSON.stringify({ host: context, run: 'r000001' });
     assert.equal(holds(context, slot, raw), false);
-    retainDockerObservation(root, slot, raw);
+    retainReplayObservation(root, slot, raw);
     const path = join(dir, 'docker-observations', sha(slot));
     assert.equal(readFileSync(path, 'utf8'), sha(raw));
     assert.equal(holds(context, slot, raw), true);
     assert.equal(holds(context, slot, raw + ' '), false);
     assert.equal(holds(context, 'another-slot', raw), false);
-    assert.throws(() => retainDockerObservation(root, slot, raw + ' '), { code: 'EEXIST' });
+    assert.throws(() => retainReplayObservation(root, slot, raw + ' '), { code: 'EEXIST' });
     writeFileSync(join(dir, 'limits.json'), JSON.stringify({ ...budget, requests: budget.requests + 1 }));
     assert.equal(holds(context, slot, raw), false);
     writeFileSync(join(dir, 'limits.json'), JSON.stringify(budget));

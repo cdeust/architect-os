@@ -26,7 +26,7 @@ const dockerContext = () =>
     launcher_commit: z.string().regex(/^[0-9a-f]{40}$/),
     host_policy_sha256: digest(),
   });
-export type DockerContext = z.infer<ReturnType<typeof dockerContext>>;
+export type ReplayHostContext = z.infer<ReturnType<typeof dockerContext>>;
 export type NativeSpecimenBackend = z.infer<typeof nativeBackendSchema>;
 const nativeReceipt = () =>
   z.strictObject({
@@ -80,7 +80,7 @@ const evidenceSchema = () => {
       nativeReceipt().extend({ inputTokens: z.int().positive(), outputTokens: z.int().positive() }),
     ]),
   });
-  return z.union([local, local.extend({ backend: z.literal('docker'), docker: dockerContext() }), direct]);
+  return z.union([local, local.extend({ backend: z.literal('docker'), host: dockerContext() }), direct]);
 };
 export type NativeSpecimenEvidence = z.infer<ReturnType<typeof evidenceSchema>>;
 const dockerFiles = [
@@ -106,12 +106,7 @@ const hostFiles = [
   'src/step-tool.ts',
   'src/proved-decisions.ts',
 ];
-const dockerHost = [
-  'src/docker-contract.ts',
-  'src/docker-runtime.ts',
-  'src/docker-worktree.ts',
-  'src/docker-qualification.ts',
-];
+const dockerHost = ['src/docker-contract.ts', 'src/docker-runtime.ts', 'src/docker-worktree.ts'];
 const sbxHost = ['src/sbx-vm.ts'];
 const table = 'repository/rattle/tables/planning_route.tsv';
 const responsesFiles = () => [
@@ -234,7 +229,7 @@ type Seen = {
   runs: Set<string>;
   sessions: Set<string | undefined>;
   qualification?: VerifiedQualification;
-  docker?: (context: DockerContext, file: string, run: string, raw: string) => boolean;
+  witness?: (context: ReplayHostContext, file: string, run: string, raw: string) => boolean;
 };
 
 function verifiedNativeSlots(
@@ -256,7 +251,7 @@ function verifiedNativeSlots(
   const history: Seen = seen ?? { runs: new Set<string>(), sessions: new Set<string | undefined>() };
   const { runs, sessions } = history;
   const hashes: string[] = [];
-  let context: DockerContext | undefined;
+  let context: ReplayHostContext | undefined;
   for (let attempt = 1; attempt <= count; attempt++) {
     const file = nativeSpecimenFile(
       specimen.id,
@@ -288,12 +283,12 @@ function verifiedNativeSlots(
         receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
     );
     if (e.backend === 'docker') {
-      context ??= e.docker;
+      context ??= e.host;
       if (
-        context.launcher_commit !== e.docker.launcher_commit ||
-        context.host_policy_sha256 !== e.docker.host_policy_sha256 ||
+        context.launcher_commit !== e.host.launcher_commit ||
+        context.host_policy_sha256 !== e.host.host_policy_sha256 ||
         e.receipts.some((receipt) => receipt.inputTokens === null || receipt.outputTokens === null) ||
-        (history.docker && !history.docker(context, file, e.run, raw))
+        (history.witness && !history.witness(context, file, e.run, raw))
       )
         throw refused();
     }
@@ -385,7 +380,7 @@ export function verifyNativeSpecimen(
     role: route.role,
     model: { provider: 'openai', model: route.model },
     native_backend: backend,
-    ...(context ? { docker_policy_sha256: context.host_policy_sha256 } : {}),
+    ...(context ? { host_policy_sha256: context.host_policy_sha256 } : {}),
     ...(backend === 'responses' ? { native_client_sha256: bound.client.sha256 } : {}),
     prompt_sha256: bound.prompt_sha256,
     oracle_sha256: sha256(

@@ -695,7 +695,7 @@ Then(
     assert.equal(requireStepAdmission(receipt, s), receipt.approved_sha256);
     const docker = structuredClone(receipt);
     const build = docker.payload.specimens.find((row) => row.role === 'build')!;
-    Object.assign(build, { docker_policy_sha256: 'b'.repeat(64) });
+    Object.assign(build, { host_policy_sha256: 'b'.repeat(64) });
     assert.throws(() => parseStepAdmissionPayload(docker.payload), { name: 'ZodError' });
     build.native_backend = 'docker';
     docker.approved_sha256 = sha(JSON.stringify(parseStepAdmissionPayload(docker.payload)));

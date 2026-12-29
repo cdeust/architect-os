@@ -1743,16 +1743,16 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       const approved = dockerHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
       native.payload.specimens[0]!.native_backend = 'docker';
       assert.throws(write, { name: 'ZodError' });
-      Object.assign(native.payload.specimens[0]!, { docker_policy_sha256: approved });
+      Object.assign(native.payload.specimens[0]!, { host_policy_sha256: approved });
       write();
       assert.throws(() => nativeHost.admit(nativeSubject), { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' });
       assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
       native.payload.specimens[1]!.native_backend = 'docker';
-      Object.assign(native.payload.specimens[1]!, { docker_policy_sha256: 'a'.repeat(64) });
+      Object.assign(native.payload.specimens[1]!, { host_policy_sha256: 'a'.repeat(64) });
       write();
       const stale = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
       assert.throws(() => nativeHost.admit(nativeSubject), stale);
-      Object.assign(native.payload.specimens[1]!, { docker_policy_sha256: approved });
+      Object.assign(native.payload.specimens[1]!, { host_policy_sha256: approved });
       write();
       limits(3);
       assert.throws(() => nativeHost.admit(nativeSubject), stale);
@@ -1805,7 +1805,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         missing.dispose!();
       }
       for (const proof of native.payload.specimens) {
-        Reflect.deleteProperty(proof, 'docker_policy_sha256');
+        Reflect.deleteProperty(proof, 'host_policy_sha256');
         Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
       }
       write();
