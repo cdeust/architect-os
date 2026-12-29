@@ -6,6 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -69,7 +70,7 @@ function mcp(): McpServer {
         'The next question waiting for evidence from the published literature, with the reasons of refusal of your last answer to it if there was one. When nothing is pending it waits up to wait_seconds for a question to arrive.',
       inputSchema: { wait_seconds: z.number().int().min(0).default(50) },
     },
-    async ({ wait_seconds }) => {
+    async ({ wait_seconds }, { signal }) => {
       const started = Date.now();
       for (;;) {
         const found = pending();
@@ -78,7 +79,8 @@ function mcp(): McpServer {
           return text({ pending: true, ...found });
         }
         if (Date.now() - started >= wait_seconds * 1000) break;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        // The client that leaves closes its response, which closes the server of the call: nobody waits any more.
+        await sleep(1000, undefined, { signal });
       }
       const waited = Math.round((Date.now() - started) / 1000);
       log(`next_question -> nothing after ${waited} s`);
