@@ -23,7 +23,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - The gate of a Step of this repository no longer takes the documents of its Plan for programs that decide ([journal 487](docs/design/journal/487.md)). The definition, the policy and the reviewed Plan under `steps/` name the checks that the host plays, so the control of the decision surface asked for them in `rattle/surface.json` and refused the first Plan that the hosted loop merged here. A program under `steps/` is still controlled.
-- A hosted delivery no longer stops because GitHub gave no macOS machine to its trial branch ([journal 489](docs/design/journal/489.md)). From 24 to 29 December, 20 macOS jobs of 64 never started and were cancelled. The trial now waits for the Linux verdict, and `main` still requires the macOS check of the pull request before a merge.
+- A hosted delivery no longer stops because GitHub gave no macOS machine to its trial branch ([journal 489](docs/design/journal/489.md)). From 24 to 29 December, 20 macOS jobs of 64 never started and were cancelled. The trial now waits for the Linux verdict, and `main` still requires the macOS check of the pull request before a merge. The delivery also reads every page of the lists it asks GitHub for: it read the first 100 jobs only, and a run can have 307.
 
 - The hosted Build delivery fixture describes all four producer families of the new Gate instead of treating them as one pre-§453 object. The facts of a scenario, the copied-tree fingerprint, runner observation and bounded report are checked separately as well as through ordinary project fixtures ([journal 457](docs/design/journal/457.md)).
 

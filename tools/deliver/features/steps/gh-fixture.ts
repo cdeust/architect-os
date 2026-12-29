@@ -41,17 +41,17 @@ export interface GhForgeFixture extends ForgeFixture {
 const keys: Record<string, (subject: string) => string> = {
   repo: () => `repos/${REPO}`,
   identity: () => 'graphql -f query=query { viewer { login } }',
-  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
-  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
+  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=30`,
+  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=30`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
   attempt: (subject) => {
     const [run, attempt] = subject.split('/');
-    return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
+    return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`;
   },
   rerun: (id) => `--method POST repos/${REPO}/actions/runs/${id}/rerun-failed-jobs`,
   refs: (branch) => `repos/${REPO}/git/matching-refs/heads/${branch}`,
   pulls: (head) =>
-    `repos/${REPO}/pulls?head=${encodeURIComponent(`${REPO.split('/')[0]}:${head}`)}&base=${DESTINATION}&state=open&per_page=100`,
+    `repos/${REPO}/pulls?head=${encodeURIComponent(`${REPO.split('/')[0]}:${head}`)}&base=${DESTINATION}&state=open&per_page=30`,
   open: () => `--method POST repos/${REPO}/pulls`,
 };
 
@@ -135,7 +135,10 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),
       });
       answers('jobs', String(run.id), {
-        stdout: JSON.stringify({ total_count: run.jobs.length, jobs: run.jobs.map(jobText) }),
+        stdout: JSON.stringify({
+          total_count: run.jobs.length,
+          jobs: run.jobs.map((job, i) => ({ ...jobText(job), id: i + 1 })),
+        }),
       });
       answers('run', String(run.id), {
         stdout: JSON.stringify({

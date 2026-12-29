@@ -626,11 +626,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And I ask the gh forge for a pull request from "deliver/step"
       Then the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         api --method POST repos/cdeust/architect-os/actions/runs/7/rerun-failed-jobs
         api repos/cdeust/architect-os/git/matching-refs/heads/deliver/step
-        api repos/cdeust/architect-os/pulls?head=cdeust%3Adeliver%2Fstep&base=main&state=open&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/pulls?head=cdeust%3Adeliver%2Fstep&base=main&state=open&per_page=30
         api --method POST repos/cdeust/architect-os/pulls -f head=deliver/step -f base=main -f title=Deliver the step step -f body=line one
         @someone -F draft=false
         """
@@ -672,7 +672,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: a job has a runner when its runner name is a string that is not empty
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"gate-linux","conclusion":"success","runner_name":<runner>,"steps":[]}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":<runner>,"steps":[]}]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"success","hadRunner":<had>,"failedStep":false}]'
 
       Examples:
@@ -684,7 +684,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: a named executed step proves runner assignment when the runner name is absent
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":<steps>}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":<steps>}]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"cancelled","hadRunner":<runner>,"failedStep":false}]'
 
       Examples:
@@ -698,7 +698,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: a job without steps has no failed step
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"gate-linux","conclusion":"success","runner_name":<runner>}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":<runner>}]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"success","hadRunner":<observed>,"failedStep":false}]'
 
       Examples:
@@ -709,7 +709,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: a step that failed is a failed step, one that did not is not
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"gate-linux","conclusion":"failure","runner_name":"r","steps":[{"conclusion":"success"},{"conclusion":<step>}]}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"failure","runner_name":"r","steps":[{"conclusion":"success"},{"conclusion":<step>}]}]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"failure","hadRunner":true,"failedStep":<failed>}]'
 
       Examples:
@@ -721,7 +721,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: a conclusion is one of the four, null, or other
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"gate-linux","conclusion":<conclusion>,"runner_name":"r","steps":[]}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":<conclusion>,"runner_name":"r","steps":[]}]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":<expected>,"hadRunner":true,"failedStep":false}]'
 
       Examples:
@@ -739,18 +739,25 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the gh forge answers the jobs of "4" with '{"total_count":0,"jobs":[]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 4, completed "no", with the jobs '[]'
 
-    # expected because: journal 489, a run that goes on can be judged green, so a page that hides a job must show none
-    Scenario Outline: the first page of the jobs of a run, which holds one job of <total>: <status>
+    # expected because: journal 489, a run that goes on can be judged green, so a list that hides a job must show none
+    Scenario Outline: the jobs of a run that goes on, listed in <pages>
       Given a delivery forge of the gh adapter
-      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":4,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"<status>"}]}'
-      And the gh forge answers the jobs of "4" with '{"total_count":<total>,"jobs":[{"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]}'
-      Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 4, completed "<completed>", with the jobs '<jobs>'
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":4,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"in_progress"}]}'
+      And the gh forge answers the jobs of "4" with '<answer>'
+      Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 4, completed "no", with the jobs '<jobs>'
 
       Examples:
-        | status      | completed | total | jobs                                                                               |
-        | in_progress | no        | 1     | [{"name":"gate-linux","conclusion":"success","hadRunner":true,"failedStep":false}] |
-        | in_progress | no        | 2     | []                                                                                 |
-        | completed   | yes       | 2     | [{"name":"gate-linux","conclusion":"success","hadRunner":true,"failedStep":false}] |
+        | pages                             | answer | jobs |
+        | two pages: every job of both      | {"total_count":2,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]},{"total_count":2,"jobs":[{"id":2,"name":"gate-macos","conclusion":null,"runner_name":null,"steps":[]}]} | [{"name":"gate-linux","conclusion":"success","hadRunner":true,"failedStep":false},{"name":"gate-macos","conclusion":null,"hadRunner":false,"failedStep":false}] |
+        | two pages, a job is missing: none | {"total_count":3,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]},{"total_count":3,"jobs":[{"id":2,"name":"gate-macos","conclusion":null,"runner_name":null,"steps":[]}]} | [] |
+        | two pages, the total grew: none   | {"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]},{"total_count":2,"jobs":[{"id":2,"name":"gate-macos","conclusion":null,"runner_name":null,"steps":[]}]} | [] |
+        | two pages, one job twice: none    | {"total_count":2,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]},{"total_count":2,"jobs":[{"id":1,"name":"gate-linux","conclusion":"success","runner_name":"r","steps":[]}]} | [] |
+
+    Scenario: the run of the push is found on the second page of the runs of a commit
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":3,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"pull_request","head_branch":"deliver/step","status":"completed"}]},{"workflow_runs":[{"id":4,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"in_progress"}]}'
+      And the gh forge answers the jobs of "4" with '{"total_count":0,"jobs":[]}'
+      Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 4, completed "no", with the jobs '[]'
 
     Scenario Outline: a program that exits non-zero: the fixed message with the exit code, and nothing it printed
       Given a delivery forge of the gh adapter
@@ -925,7 +932,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then the gh forge failed with "the forge did not answer: run"
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
         api repos/cdeust/architect-os/actions/runs/7
         """
 
@@ -969,8 +976,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=30
         """
 
     Scenario: a complete current attempt makes no request for an older attempt
@@ -983,8 +990,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=30
         """
 
     Scenario: an empty historical attempt does not stop the search for another required job
@@ -1014,22 +1021,22 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         """
 
     Scenario: an in-progress numbered attempt uses the live jobs response
       Given a delivery forge of the gh adapter
       And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":7,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"in_progress","run_attempt":2}]}'
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"linux","runner_name":"live","conclusion":null}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"linux","runner_name":"live","conclusion":null}]}'
       Then the gh run for "linux" is:
         """
         {"id":7,"completed":false,"attempt":2,"jobs":[{"name":"linux","conclusion":null,"hadRunner":true,"failedStep":false}]}
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         """
 
     Scenario: an unavailable attempt-specific listing reports the failed operation
@@ -1042,7 +1049,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario Outline: evidence for the first failed user step
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"name":"linux","runner_name":"r","conclusion":"failure","steps":<steps>}]}'
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"linux","runner_name":"r","conclusion":"failure","steps":<steps>}]}'
       Then the gh run reports the first failed user step as "<name>"
 
       Examples:
