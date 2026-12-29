@@ -89,7 +89,7 @@ export function keepRefusedPasses(folder, refused) {
  * neither the modes nor the owners: only a regular file, at the digest the verified commit gives it, is taken.
  * @param {string} folder @param {Pass} pass
  */
-function restoreRefusedPass(folder, pass) {
+export function restoreRefusedPass(folder, pass) {
   const { run, files } = boundBy(pass);
   const from = passFolder(join(folder, 'passes'), pass);
   try {

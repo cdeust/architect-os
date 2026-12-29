@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import { create } from '../../packages/sandbox/features/steps/bound-run.js';
+import { readRetainedText } from '../../packages/sandbox/src/step-next-tool.js';
 import { diskName } from '../../packages/sandbox/src/step-outputs.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, stored, Then, When } from './helpers.js';
@@ -37,14 +38,21 @@ interface RefusedBuild {
   ): string[];
 }
 
+interface BuildPasses {
+  keepRefusedPasses(folder: string, refused: readonly Pass[]): void;
+  restoreRefusedPass(folder: string, pass: Pass): void;
+}
+
 const VERDICT = 'The verdict of this review.\n';
 const refusedPass = (world: ArchitectWorld) => stored<Refused>(world, 'refused pass');
 
-/** Calls the script of the job as one of its processes would: its runtime root and its run are those of the scenario. */
-async function inTheJob<T>({ env }: Refused, call: (script: RefusedBuild) => T): Promise<T> {
-  const script = (await import(
-    new URL('../../scripts/refused-build.mjs', import.meta.url).href
-  )) as RefusedBuild;
+/** Calls a script as a process of a job would: its runtime root and its run are those of the scenario. */
+async function inTheJob<Script, T>(
+  env: Record<string, string>,
+  name: string,
+  call: (script: Script) => T,
+): Promise<T> {
+  const script = (await import(new URL('../../scripts/' + name, import.meta.url).href)) as Script;
   const before = { ...process.env };
   Object.assign(process.env, env);
   try {
@@ -97,7 +105,7 @@ Given('a refused pass whose review has a name of {int} letters', function (lengt
 When('the job keeps the evidence of that pass', async function () {
   const refused = refusedPass(this);
   const { pass, worktree, parent, output } = refused;
-  refused.kept = await inTheJob(refused, ({ keepRefusedBuild }) =>
+  refused.kept = await inTheJob(refused.env, 'refused-build.mjs', ({ keepRefusedBuild }: RefusedBuild) =>
     keepRefusedBuild({ base: 'change', parent, worktree }, [{ pass, line: {} }], output),
   );
 });
@@ -108,6 +116,24 @@ Then('every file it says it kept is on the disk, the verdict of that review amon
   assert.ok(kept.map((file) => readFileSync(join(output, file), 'latin1')).includes(VERDICT));
 });
 
+When(
+  'the job keeps that pass for the runner that publishes, which puts it back on its machine',
+  async function () {
+    const { env, pass, output } = refusedPass(this);
+    const root = join(output, '..', 'publisher');
+    mkdirSync(join(root, 'state'), { recursive: true, mode: 0o700 });
+    const publisher = create(root, 'rPublsh').env;
+    await inTheJob(env, 'build-passes.mjs', (job: BuildPasses) => job.keepRefusedPasses(output, [pass]));
+    await inTheJob(publisher, 'build-passes.mjs', (job: BuildPasses) => job.restoreRefusedPass(output, pass));
+    this.state['put back'] = join(root, 'state', 'steps', pass.kept.run, pass.step);
+  },
+);
+
+Then('the private state of that machine holds the verdict of that review', function () {
+  const { review } = refusedPass(this);
+  assert.equal(readRetainedText(stored<string>(this, 'put back'), `review.${review}.verdict.json`), VERDICT);
+});
+
 When('no model served that review', function () {
   const { review, streams } = refusedPass(this);
   const line = JSON.stringify({ type: 'result', api_error_status: 429 });
@@ -116,6 +142,8 @@ When('no model served that review', function () {
 
 Then('the job names that review and the incident {string}', async function (incident: string) {
   const refused = refusedPass(this);
-  const said = await inTheJob(refused, ({ unservedSession }) => unservedSession(refused.pass));
+  const said = await inTheJob(refused.env, 'refused-build.mjs', ({ unservedSession }: RefusedBuild) =>
+    unservedSession(refused.pass),
+  );
   assert.deepEqual(said, { session: refused.review, incident });
 });
