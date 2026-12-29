@@ -19,7 +19,8 @@ const ready =
   '# Intent: Keep a verified commit\nAuthor: Fixture\nStatus: ready\n\n## Problem\nA step can be repeated.\n\n## Proposed outcome\nKeep the same SHA.\n\n## Affected users and systems\nEngineers.\n\n## Constraints\nLow.\n';
 
 Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: string, result: string) => {
-  const name = trial === 'long name' ? 'demo-' + 'a'.repeat(27) : 'demo';
+  const letters = { 'long name': 27, 'name too long': 28 }[trial];
+  const name = letters ? 'demo-' + 'a'.repeat(letters) : 'demo';
   const dir = mkdtempSync(join(tmpdir(), 'intent-remote-'));
   const origin = join(dir, 'origin.git');
   const repo = join(dir, 'checkout');
@@ -145,6 +146,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         'offline anthropic': 'GIT_FAILED',
         draft: 'FIELD_VALUE_NOT_ACCEPTED',
         'invalid name': 'REF_INVALID',
+        'name too long': 'REF_INVALID',
         'occupied step': 'REF_OCCUPIED',
         'occupied intent': 'REF_OCCUPIED',
         'moved main': 'BASE_MOVED',

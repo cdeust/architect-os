@@ -24,6 +24,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | retry               | one commit |
       | draft               | unchanged  |
       | invalid name        | unchanged  |
+      | name too long       | unchanged  |
       | occupied step       | unchanged  |
       | occupied intent     | unchanged  |
       | moved main          | unchanged  |
