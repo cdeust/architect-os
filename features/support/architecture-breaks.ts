@@ -292,17 +292,47 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     rewrite(c, FX_NIGHTLY, (text) =>
       text.replace('  read:\n', '  read: &given\n').replace('  sign:\n', '  twin: *given\n  sign:\n'),
     ),
-  'a job with an alias the reader cannot follow': (c) =>
-    rewrite(c, FX_OTHER, (text) => text.replace('steps:\n      - run: report', 'steps: *absent')),
-  'a job with an alias of an anchor written twice': (c) =>
+  'a job that gains the credential by an alias, past a comment at the margin': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n    steps:\n', '  read:\n    steps: &a.1\n      - run: first\n# then\n')
+        .replace('    steps:\n      - run: sign\n', '    steps: # as above\n      *a.1\n'),
+    ),
+  'a job that is another one by an alias, as the guide of GitHub writes it': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n', '  read: &given # one\n')
+        .replace('  sign:\n', '  twin: *given # the same\n  sign:\n'),
+    ),
+  'a job with every right to write, on a card that shows every identity': (c) => {
+    part(c, 'nightly', 'holds')['every'] = ['identity'];
+    rewrite(c, FX_OTHER, (text) => text.replace('jobs:', 'permissions: write-all\njobs:'));
+  },
+  'a job that names the credential in small letters': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', '- run: ${{ secrets.claude_code_oauth_token }}'),
+    ),
+  'a job that names the credential first on a line of an expression': (c) =>
     rewrite(c, FX_OTHER, (text) =>
       text.replace(
-        'jobs:\n  read:\n    steps:\n      - run: report',
-        'env: &given\n  A: one\njobs:\n  read:\n    env: &given\n      A: two\n    steps: *given',
+        '- run: report',
+        "- run: |\n          ${{ format('{0}',\n          secrets.CLAUDE_CODE_OAUTH_TOKEN) }}",
       ),
     ),
-  'a job with an alias in a list': (c) =>
-    rewrite(c, FX_OTHER, (text) => text.replace('- run: report', '- run: report\n      - *given')),
+  'a job that names the credential after quoted braces': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', "- run: ${{ format('}}{0}', secrets.CLAUDE_CODE_OAUTH_TOKEN) }}"),
+    ),
+  'a job that names a secret in brackets': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', "- run: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}"),
+    ),
+  'a job that takes every secret at once': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('- run: report', '- run: ${{ toJSON(secrets) }}')),
+  'a job that takes the credential from the environment of its workflow': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('jobs:', 'env:\n  KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\njobs:'),
+    ),
   'a job without the credential on a card that shows every job': (c) =>
     void rowsOf(part(c, 'nightly', 'holds')).push(
       structuredClone(rowsOf(part(c, 'nightly', 'holds', 1))[1]!),
@@ -346,6 +376,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
   'a job of main that also takes the change, and goes into its folder': (c) =>
     takesBoth(c, '|\n          cd judged\n          npm test'),
+  'a job of main that also takes the change, and starts a script of it on a second line': (c) =>
+    takesBoth(c, '|\n          echo one\n          judged/play'),
   'a job of main that also takes the change, and works in its folder': (c) =>
     takesBoth(c, 'npm test\n        working-directory: judged'),
   'a job that takes a commit the reader cannot say': (c) =>

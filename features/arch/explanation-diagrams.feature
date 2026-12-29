@@ -242,10 +242,16 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job that gains the credential of a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
         | a job that gains the credential by an alias of the steps of another job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#sign |
         | a job that is another one by an alias | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#twin |
-        | a job with an alias the reader cannot follow | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
-        | a job with an alias the reader cannot follow | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
-        | a job with an alias of an anchor written twice | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
-        | a job with an alias in a list | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
+        | a job that gains the credential by an alias, past a comment at the margin | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#sign |
+        | a job that is another one by an alias, as the guide of GitHub writes it | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#twin |
+        | a job that takes the credential from the environment of its workflow | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job with every right to write, on a card that shows every identity | explain/nightly.json: card holds says every identity, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential in small letters | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential first on a line of an expression | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential after quoted braces | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names a secret in brackets | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
+        | a job that names a secret in brackets | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that takes every secret at once | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
         | a job without the credential on a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, and shows .github/workflows/fx-nightly.yml#sign |
         | a schedule the reader cannot say | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
         | a schedule of a second time | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
@@ -262,6 +268,7 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job of main that also takes the change, and starts a script of it by a path through main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a command after its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and goes into its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it on a second line | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and works in its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | rows of jobs that hold a word | explain/nightly.json: cards[3].parts[0].rows[0] is no job, and its rows say whose files they run |

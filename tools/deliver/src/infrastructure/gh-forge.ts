@@ -587,6 +587,9 @@ const NO_CONNECTION = [
   /: (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|Request Timeout)/,
 ];
 
+/** A certificate that is not accepted, or a proxy that refuses: Go gives its status in words alone. */
+const REFUSED = /certificate|: (Proxy Authentication Required|Unauthorized|Forbidden|Not Found)/;
+
 /**
  * Whether the client failed because the forge gave no answer. `gh api` ends its words with the status of
  * an answer, `gh: Not Found (HTTP 404)` or `gh: HTTP 502`: a server that failed (5xx) and a request made too soon
@@ -594,15 +597,14 @@ const NO_CONNECTION = [
  *
  * Some answers leave no status: a body cut on its way, a 502 that is not the JSON it says. As for git (`isSilence` of
  * git-repository.ts), `answered` decides without knowing each word: once the forge has answered this process, a failure
- * without a status is the network. Before, only the words known here are, and any other stops. A certificate that is not
- * accepted always does. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
+ * without a status is the network. Before, only the words known here are, and any other stops. `REFUSED` always does. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
  * https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
  */
-function isSilence({ status, out, err }: ClientAnswer, answered: boolean): boolean {
+function isSilence({ status, err }: ClientAnswer, answered: boolean): boolean {
   if (status !== REQUEST_FAILED) return false;
   const code = /HTTP (\d{3})\)?$/m.exec(err)?.[1];
-  if (code !== undefined) return /5\d\d|408|429/.test(code) || /rate[- ]limit/i.test(out);
-  return !/certificate/.test(err) && (answered || NO_CONNECTION.some((known) => known.test(err)));
+  if (code !== undefined) return /5\d\d|408|429/.test(code) || /rate limit/i.test(err);
+  return !REFUSED.test(err) && (answered || NO_CONNECTION.some((known) => known.test(err)));
 }
 
 /** What `ask` gives, or 'unanswered' when the forge said nothing. A refusal still throws. */

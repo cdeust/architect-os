@@ -142,7 +142,7 @@ class ExplanationReader {
     const from = this.r.string(o['name'], `${where}.name`);
     const job = jobsOf(this.sources.readText(workflow) ?? '').get(from);
     if (job === undefined) this.r.fail(`card ${card} names the job ${from}, which is no job of ${workflow}`);
-    const holds = heldBy(job ?? '');
+    const holds = heldBy(job ?? {});
     if (holds === undefined)
       this.r.fail(`card ${card} names the job ${from}, which reads a secret this reader has no word for`);
     if (job !== undefined && runs !== '' && runsOf(job) !== runs)

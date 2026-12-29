@@ -1,6 +1,7 @@
+import { parse } from 'yaml';
 import type { Sources } from './architecture-reader.js';
 
-// What the views of docs/diagrams/ read of a workflow, without a YAML parser: its jobs, what each one holds, and how
+// What the views of docs/diagrams/ read of a workflow: its jobs, what each one holds, and how
 // often GitHub starts it (journal §447). A view never types a credential nor a schedule: a job that gains a secret, or
 // a workflow whose hours change, makes the committed picture stale until it is drawn again.
 
@@ -31,63 +32,67 @@ const SECRETS = new Map<string, keyof typeof HELD_MEANS | ''>([
     (id) => [`ANTHROPIC_${id}`, ''] as const,
   ),
 ]);
-/** An alias left in the text: this reader cannot say what it stands for. */
-const ALIAS = /(?:^\s*-|[:,[{])\s*\*[A-Za-z_][\w-]*\s*(?:[,\]}#].*)?$/m;
-
-/**
- * The text of a workflow with each alias of a block, `key: *name`, replaced by the lines its anchor, `key: &name`,
- * heads at the same depth: GitHub gives a job what an alias stands for, a secret included. An alias of another form, or
- * whose anchor is not written once, stays, and the job that holds it is refused rather than read without it.
- */
-function followed(text: string): string {
-  const blocks = text.replace(/^( *)([\w-]+): \*([\w-]+) *$/gm, (line, indent: string, key, name) => {
-    const anchors = [...text.matchAll(new RegExp(`&${name}(?![\\w-])`, 'g'))];
-    const block = new RegExp(`^${indent}[\\w-]+: &${name} *\\n((?:(?:${indent} .*)?\\n)+)`, 'm').exec(
-      text,
-    )?.[1];
-    return block === undefined || anchors.length !== 1 ? line : `${indent}${key}:\n${block.trimEnd()}`;
-  });
-  return blocks.replace(/^( *[\w-]+:) &[\w-]+ *$/gm, '$1');
+/** What the readers below ask of a step and of a job; GitHub checks the rest of the file. */
+interface Step {
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+}
+interface Job {
+  uses?: string;
+  permissions?: unknown;
+  steps?: Step[];
+  /** The environment its workflow gives every job. */
+  shared?: unknown;
 }
 
 /**
- * The text of each job of a workflow, by its key: the keys two spaces in under `jobs:`. A job that says no permission of
- * its own ends with those of its workflow, which GitHub gives it.
+ * A workflow as GitHub reads it: a YAML parser gives each job what an alias stands for, a secret included. Text that is
+ * no YAML, or an alias of nothing, throws. https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
  */
-export function jobsOf(workflow: string): Map<string, string> {
-  const text = followed(workflow);
-  const jobs = new Map<string, string>();
-  const shared = /^permissions:\n(?: {2}.*\n)*/m.exec(text)?.[0].replace(/^(?=.)/gm, '    ') ?? '';
-  let key: string | undefined;
-  let inJobs = false;
-  for (const line of text.split('\n')) {
-    if (/^jobs:\s*$/.test(line)) inJobs = true;
-    else if (/^[^\s#]/.test(line)) inJobs = false;
-    if (!inJobs) continue;
-    const head = /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
-    if (head) jobs.set((key = head[1]!), '');
-    else if (key !== undefined && !/^\s*#/.test(line)) jobs.set(key, `${jobs.get(key)!}${line}\n`);
-  }
-  for (const [name, job] of jobs) if (!/^ {4}permissions:/m.test(job)) jobs.set(name, job + shared);
-  return jobs;
+const read = (text: string) =>
+  (parse(text) ?? {}) as { on?: unknown; permissions?: unknown; env?: unknown; jobs?: Record<string, Job> };
+
+/**
+ * Each job of a workflow, by its key, with what GitHub gives it of its workflow: the environment, and the permissions when
+ * it says none of its own.
+ */
+export function jobsOf(text: string): Map<string, Job> {
+  const { permissions, env: shared, jobs = {} } = read(text);
+  return new Map(Object.entries(jobs).map(([key, job]) => [key, { permissions, ...job, shared }]));
 }
 
-/** What a job that keeps an alias may hold: any secret, and none this reader has a word for. */
-const UNREAD = 'alias';
+/** Every text of a part of a workflow, keys included, as written: its JSON would glue the `n` of a line break to a word. */
+function textsOf(part: unknown): string[] {
+  if (typeof part === 'string') return [part];
+  return Object.entries(Object(part)).flatMap(([key, value]) => [key, ...textsOf(value)]);
+}
+
+/** An expression, to its own end: the braces of a quoted text do not close it. */
+const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/g;
+
+/** A use of the secrets that does not name one: all of them at once, or a name computed or quoted. */
+const UNNAMED = 'secrets';
 
 /** What a job reads itself: a job that only calls another workflow hands its secrets over, and holds none. */
-function heldNames(job: string): string[] {
-  if (ALIAS.test(job)) return [UNREAD];
-  if (/^ {4}uses:/m.test(job)) return [];
-  const identity = /^ {6}id-token: write\b/m.test(job) ? [IDENTITY] : [];
-  return [...new Set([...job.matchAll(/\bsecrets\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]!)), ...identity];
+function heldNames(job: Job): string[] {
+  if (job.uses !== undefined) return [];
+  const identity =
+    job.permissions === 'write-all' || Object(job.permissions)['id-token'] === 'write' ? [IDENTITY] : [];
+  const expressions = textsOf(job).flatMap((text) => text.match(EXPRESSION) ?? []);
+  const secrets = expressions.flatMap((expression) =>
+    [...expression.matchAll(/(?<![\w.-])secrets\b(?:\.([\w-]+))?/gi)].map(
+      (m) => m[1]?.toUpperCase() ?? UNNAMED,
+    ),
+  );
+  return [...new Set([...secrets, ...identity])];
 }
 
 /**
  * What a job holds, in words: a secret this list knows, or the identity GitHub gives it to sign with. Undefined when it
  * reads a secret the list does not know, so that one is never drawn as nothing.
  */
-export function heldBy(job: string): string | undefined {
+export function heldBy(job: Job): string | undefined {
   const words = heldNames(job).map((name) => (name === IDENTITY ? IDENTITY : SECRETS.get(name)));
   if (words.includes(undefined)) return undefined;
   return [...new Set(words)].filter((word) => word !== '').join(' + ');
@@ -101,21 +106,21 @@ const MAIN_COMMIT = '${{ job.workflow_sha }}';
 const SCRIPT = /^(?:python3 -I|bash) (?!\S*\.\.)(?:\.\/)?([\w-]+)\/[\w/.-]+\.(?:py|sh)(?: [^;&|`<>\n]*)?$/;
 
 /** A step that takes a commit: which one, and the folder of its own it goes to. */
-const taken = (step: string) => ({
-  ref: /^\s+ref: (.*)$/m.exec(step)?.[1],
-  folder: /^\s+path: ([\w-]+)$/m.exec(step)?.[1],
+const taken = ({ with: given = {} }: Step) => ({
+  ref: given['ref'],
+  folder: /^[\w-]+$/.exec(String(given['path']))?.[0],
 });
 
 /**
  * Whether the steps of a job that takes the change and main, each in a folder of its own, start nothing of the change
  * themselves: a step that names its folder gives it to one script of main, and starts nothing else.
  */
-function givesToMain(steps: readonly string[], change: string, main: string): boolean {
+function givesToMain(steps: readonly Step[], change: string, main: string): boolean {
   const names = new RegExp(`(?<![\\w-])${change}(?![\\w-])`);
-  return steps.every((step) => {
-    if (/^\s*uses: \.\/|\n\s+uses: \.\/|\bworking-directory:/.test(step)) return false;
-    const command = /(?:^|\n\s+)run: ([\s\S]*)$/.exec(step)?.[1]?.trim();
-    if (command === undefined || !names.test(command)) return true;
+  return steps.every(({ uses = '', run, ...rest }) => {
+    if (uses.startsWith('./') || 'working-directory' in rest) return false;
+    if (run === undefined || !textsOf([run, rest]).some((text) => names.test(text))) return true;
+    const command = run.trim();
     return SCRIPT.exec(command)?.[1] === main && !command.includes('$(');
   });
 }
@@ -126,9 +131,8 @@ function givesToMain(steps: readonly string[], change: string, main: string): bo
  * commit it judges alone. A job that takes both starts main's when it only gives the change to scripts of main; what such
  * a script runs of the change in its turn is for the card to say. Undefined for what this reader cannot say.
  */
-export function runsOf(job: string): (typeof RUNS)[number] | undefined {
-  const steps = job.split(/^ {6}- /m).slice(1);
-  const takes = steps.filter((step) => /\buses: actions\/checkout@/.test(step)).map(taken);
+export function runsOf({ steps = [] }: Job): (typeof RUNS)[number] | undefined {
+  const takes = steps.filter(({ uses }) => uses?.startsWith('actions/checkout@')).map(taken);
   if (takes.some(({ ref }) => ref !== undefined && ref !== MAIN_COMMIT)) return undefined;
   const main = takes.find(({ ref }) => ref === MAIN_COMMIT);
   const change = takes.find(({ ref }) => ref === undefined);
@@ -144,10 +148,9 @@ export function runsOf(job: string): (typeof RUNS)[number] | undefined {
  * that only calls another one runs nothing itself. GitHub refuses a workflow that calls itself.
  */
 export function jobsWithSteps(path: string, sources: Pick<Sources, 'readText'>): string[] {
-  return [...jobsOf(sources.readText(path) ?? '')].flatMap(([name, job]) => {
-    const called = /^ {4}uses: \.\/(\S+)/m.exec(job)?.[1];
-    return called === undefined ? [`${path}#${name}`] : jobsWithSteps(called, sources);
-  });
+  return [...jobsOf(sources.readText(path) ?? '')].flatMap(([name, { uses }]) =>
+    uses?.startsWith('./') ? jobsWithSteps(uses.slice(2), sources) : [`${path}#${name}`],
+  );
 }
 
 /** The workflow files of the tree, by their path. */
@@ -158,10 +161,10 @@ function workflows(sources: Pick<Sources, 'listFiles' | 'readText'>): [string, s
 
 /**
  * Every job of the workflows that reads the secret `name`, or that holds an identity, as `<workflow path>#<job>`. A job
- * that keeps an alias is one: what it stands for may be that secret.
+ * that reads the secrets without naming one is of each: it may be that one.
  */
 export function jobsHolding(name: string, sources: Pick<Sources, 'listFiles' | 'readText'>): string[] {
-  const holds = (job: string) => heldNames(job).some((held) => held === name || held === UNREAD);
+  const holds = (job: Job) => heldNames(job).some((held) => held === name || held === UNNAMED);
   return workflows(sources).flatMap(([path, text]) =>
     [...jobsOf(text)].filter(([, job]) => holds(job)).map(([key]) => `${path}#${key}`),
   );
@@ -173,16 +176,10 @@ export const scheduled = (sources: Pick<Sources, 'listFiles' | 'readText'>): str
     .filter(([, text]) => cronsOf(text).length > 0)
     .map(([path]) => path);
 
-/**
- * Every time of the schedule of a workflow, with or without quotes: what its `on:` block writes, never a command of a job
- * that holds the same word. A schedule written on one line, or by an alias, gives a time no cadence below can say.
- */
+/** Every time of the schedule of a workflow. */
 function cronsOf(text: string): string[] {
-  const on = /^(['"]?)on\1:(?:.*\n)(?:(?:[ #].*)?\n)*/m.exec(`${text}\n`)?.[0] ?? '';
-  const live = on.replace(/(^|\s)#.*$/gm, '');
-  return [...live.matchAll(/\bcron['"]?\s*:\s*(.*)$/gm)].map((m) =>
-    m[1]!.trim().replace(/^(['"])(.*)\1$/, '$2'),
-  );
+  const { schedule = [] } = Object(read(text).on) as { schedule?: { cron: unknown }[] };
+  return schedule.map(({ cron }) => String(cron));
 }
 
 /**

@@ -110,7 +110,7 @@ const NO_CONNECTION = [
 const CUT =
   /RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host|Connection (closed|reset|timed out)/;
 /** A server or a proxy that failed, or that is asked too soon. */
-const LATER = /(returned error: |HTTP |response )(5\d\d|408|429)\b/;
+const LATER = /(returned error: |HTTP |response )(5\d\d|408|429)\b|rate limited by /;
 /** An answer that no other question changes, and a disk that is full: curl 23 is a write that failed here. */
 const REFUSED = /(returned error: |HTTP |response )4(?!08|29)\d\d\b|certificate|curl 23\b|No space left/;
 

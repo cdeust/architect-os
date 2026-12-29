@@ -47,6 +47,7 @@ if (post && body && args[3].endsWith('/pulls')) {
 if (answer.signal) process.kill(process.pid, 'SIGKILL');
 process.stdout.write(answer.stdout ?? '');
 const status = answer.exit && /"status":\s*"(\d{3})"/.exec(answer.stdout ?? '')?.[1];
-process.stderr.write(answer.stderr ?? (status ? `gh: fixture (HTTP ${status})\n` : ''));
+const message = /"message":\s*"([^"]*)"/.exec(answer.stdout ?? '')?.[1];
+process.stderr.write(answer.stderr ?? (status ? `gh: ${message} (HTTP ${status})\n` : ''));
 if (answer.then !== undefined) writeFileSync(file, JSON.stringify({ ...answers, ...answer.then }));
 process.exitCode = answer.exit ?? 0;

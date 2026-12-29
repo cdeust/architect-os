@@ -270,6 +270,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | no name resolution  | fatal: unable to access 'https://h/o.git/': Could not resolve host: h |
         | an empty reply      | fatal: unable to access 'https://h/o.git/': Empty reply from server |
         | a transfer cut      | error: RPC failed; curl 18 transfer closed with 4532 bytes remaining to read\nerror: 4532 bytes of body are still expected\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF |
+        | too many requests, git asked again itself | fatal: rate limited by 'https://h/o.git/', please try again later |
         | a slow request      | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 408 |
         | no connection       | fatal: unable to access 'https://h/o.git/': Failed to connect to h port 443 after 0 ms: Couldn't connect to server |
         | no name of a proxy  | fatal: unable to access 'https://h/o.git/': Could not resolve proxy: p |
@@ -982,7 +983,15 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Examples:
         | words |
         | gh: HTTP 403 |
+        | Get "https://api.github.com/x": Proxy Authentication Required |
+        | Get "https://api.github.com/x": Forbidden |
         | tls: failed to verify certificate: x509: certificate has expired |
+
+    Scenario: a refusal after a page that speaks of a rate limit is still a refusal
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the output '{"display_title":"Handle the rate limit"},{"message":"Bad credentials","status":"401"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
 
     # expected because: journal 494, only the annotation tells a job without a machine from a job that a person cancelled
     Scenario Outline: a cancelled job without a runner, whose annotations are <case>
@@ -1210,7 +1219,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | 1    | {"message":"Server Error","status":"502"}                                                                 | unanswered |
         | 4    |                                                                                                           | refused    |
         | 1    | {"message":"This workflow run is already running","documentation_url":"https://docs.github.com/rest","status":"403"} | refused |
-        | 1    | {"message":"wait","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"} | unanswered |
+        | 1    | {"message":"You have exceeded a secondary rate limit","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"} | unanswered |
         | 1    | {"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"} | unanswered |
 
     Scenario: the output of a rerun is not read
