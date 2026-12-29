@@ -338,7 +338,7 @@ async function panelTrial(budget, options = {}) {
     if (url === urls[2] && options.expire) Date.now = () => grant.expiresAt * 1000;
     return response;
   });
-  const dispatcher = providerSessions('api-grant', { openai: openaiGrantSessions(host)(30) });
+  const dispatcher = providerSessions('api-grant', { openai: openaiGrantSessions(host) });
   const role = (model) => ({
     route: { model, provider: 'openai' },
     account: host.account,
@@ -349,7 +349,6 @@ async function panelTrial(budget, options = {}) {
     bundle_sha256: 'a'.repeat(64),
     feature_description: 'Review a proposal',
     plan_step: 'audit',
-    session_limit_seconds: 30,
     drafter: role(build),
     reviewer: role(review),
     panel_reviewer: role('gpt-6.1-sol'),

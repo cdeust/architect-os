@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import { responsesText } from '@architect-os/sandbox';
-import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
+import { LONGEST_TIMER_SECONDS, type SpecAccount, type SpecInvocation } from '@architect-os/contracts';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 import { openaiGrantSessions, openaiSessions } from '../../src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../../src/infrastructure/provider-sessions.js';
@@ -42,7 +42,7 @@ Then('a planning grant binds each reserved reply to the counted prompt and model
     ready: async () => issue !== 'unavailable',
     answer: async () => assert.fail('an individual request escaped the panel'),
     async reserveBatch(prompts, seconds) {
-      assert.equal(seconds, 600);
+      assert.equal(seconds, LONGEST_TIMER_SECONDS);
       assert.deepEqual(prompts, [
         { model: 'author', prompt: 'prompt 0', effort: 'high' },
         { model: 'judge', prompt: 'prompt 1', effort: 'high' },
@@ -68,13 +68,13 @@ Then('a planning grant binds each reserved reply to the counted prompt and model
       });
     },
   };
-  const openai = openaiGrantSessions(session)(600);
+  const openai = openaiGrantSessions(session);
   const dispatcher = providerSessions('api-grant', { openai });
   const refused = { message: 'SPEC_ROUTE_REFUSED' };
   const first = turns[0]!;
   const wrong = { ...first, account: fixture('normal').claudeAccount };
   assert.equal(fixture('normal').dispatcher.reserveBatch, undefined);
-  assert.equal(openaiSessions({ ...session, account: 'local' })(600).reserveBatch, undefined);
+  assert.equal(openaiSessions({ ...session, account: 'local' }).reserveBatch, undefined);
   await assert.rejects(providerSessions('api-grant', {}).reserveBatch!(turns), refused);
   const { reserveBatch: _, ...noReservation } = openai;
   await assert.rejects(
@@ -86,7 +86,7 @@ Then('a planning grant binds each reserved reply to the counted prompt and model
   const permissive = providerSessions('api-grant', { openai: { ...openai, reserveBatch: async () => [] } });
   await assert.rejects(permissive.reserveBatch!([first, wrong]), refused);
   const { reserveBatch: _unused, ...unsupported } = session;
-  await assert.rejects(openaiGrantSessions(unsupported)(600).reserveBatch!(turns), refused);
+  await assert.rejects(openaiGrantSessions(unsupported).reserveBatch!(turns), refused);
   issue = 'unavailable';
   await assert.rejects(dispatcher.reserveBatch!(turns), refused);
   assert.deepEqual(calls, []);
@@ -237,11 +237,11 @@ function fixture(kind: string) {
   const session = {
     account: 'openai-owner',
     ready: async (model: string, seconds: number) =>
-      model === 'gpt-6.2-sol' && seconds === 900 && kind !== 'missing credential',
+      model === 'gpt-6.2-sol' && seconds === LONGEST_TIMER_SECONDS && kind !== 'missing credential',
     async answer(model: string, prompt: string, seconds: number, effort?: SpecInvocation['effort']) {
       sessionCalls++;
       assert.equal(prompt, 'Bounded requirement');
-      assert.equal(seconds, 900);
+      assert.equal(seconds, LONGEST_TIMER_SECONDS);
       assert.equal(effort, 'high');
       if (kind === 'wrong native model') return { model: 'other', text: 'x', session_id: 'resp_ok' };
       if (kind === 'wrong native id') return { model, text: 'x', session_id: 'invented' };
@@ -289,7 +289,7 @@ function fixture(kind: string) {
   };
   const dispatcher = providerSessions('subscription', {
     anthropic: claude,
-    openai: openaiSessions(session)(900),
+    openai: openaiSessions(session),
   });
   return {
     dispatcher,
@@ -460,7 +460,7 @@ Then('the OpenAI adapter checks the account and invocation independently of the 
       calls++;
       return { model: account.route.model, text: 'answer', session_id: 'resp_ok' };
     },
-  })(900);
+  });
   const route = account.route;
   const invocation = requested(account);
   const refused = { message: 'SPEC_ROUTE_REFUSED' };
@@ -513,9 +513,9 @@ Then(
       },
     };
     const mismatch = { message: 'SPEC_BILLING_MISMATCH' };
-    assert.throws(() => openaiSessions(port)(600), mismatch);
-    assert.throws(() => openaiGrantSessions({ ...port, account: 'openai-subscription' })(600), mismatch);
-    const adapter = openaiGrantSessions(port)(600);
+    assert.throws(() => openaiSessions(port), mismatch);
+    assert.throws(() => openaiGrantSessions({ ...port, account: 'openai-subscription' }), mismatch);
+    const adapter = openaiGrantSessions(port);
     assert.equal(adapter.billing, 'api-grant');
     assert.throws(() => providerSessions('subscription', { openai: adapter }), mismatch);
     assert.throws(() => providerSessions('api-grant', { anthropic: adapter }), mismatch);
@@ -540,16 +540,16 @@ Then(
       account: 'openai-api-grant',
     });
     assert.deepEqual(calls, [
-      ['ready', account.route.model, 600],
-      ['ready', account.route.model, 600],
-      ['ready', account.route.model, 600],
-      ['answer', account.route.model, 'Bounded requirement', 600, 'high'],
+      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
+      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
+      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
+      ['answer', account.route.model, 'Bounded requirement', LONGEST_TIMER_SECONDS, 'high'],
     ]);
     function withReceipt(session_id: string) {
       const observed = openaiGrantSessions({
         ...port,
         answer: async (model) => ({ text: 'Plan response', model, session_id }),
-      })(600);
+      });
       return observed.invoke(requested(account), account);
     }
     const long = 'resp_' + 'a'.repeat(4000);
@@ -601,7 +601,6 @@ Then(
       ...original,
       drafter: model.account,
       reviewer: model.claudeAccount,
-      session_limit_seconds: 900,
     };
     const run_id = 'run_host_bound';
     const invocations = [

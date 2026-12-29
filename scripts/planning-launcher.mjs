@@ -20,7 +20,7 @@ const accounts = {
 // No count of turns: 24 stopped a repair in the middle, and what was paid was lost. The producer bounds the drafts (one,
 // and two repairs) and the tries of each section and judge; one review judges every claim (journal 492).
 const quota = Number.MAX_SAFE_INTEGER;
-// One session may last as long as a Step allows one (packages/sandbox/src/step-file.ts): 900 seconds stopped a Build whose
+// One session of the Step may last as long as a Step allows one (packages/sandbox/src/step-file.ts): 900 seconds stopped a Build whose
 // real sessions have lasted 3,302 and 4,465 (journal, §122 and §16).
 const sessionSeconds = 7200;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
@@ -43,7 +43,6 @@ export async function settingsForLauncher(provider = 'anthropic') {
   const settings = {
     bundle_sha256: producer.files['mcp-server/index.js'].sha256,
     prd_context: 'feature',
-    session_limit_seconds: sessionSeconds,
     policy_source: { path, worktree, proof: policy.proof },
     drafter: role(planning.drafter),
     reviewer: role(planning.reviewer),

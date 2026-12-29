@@ -142,20 +142,7 @@ Feature: Spec planning host wire protocol
       | prd_context         | unknown     |
       | request_size        | unbounded   |
 
-  Scenario Outline: Bound each model session of a planning run
-    Then a Spec request takes a session limit of <limit> seconds as "<outcome>"
-
-    Examples:
-      | limit | outcome  |
-      | -1    | rejected |
-      | 0     | rejected |
-      | 1     | accepted |
-      | 7201  | accepted |
-
-  Scenario: A planning request names its session limit as a whole number of seconds
-    Then a Spec request without a session limit is rejected
-
-  Scenario Outline: A planning request sets no number of verdicts and no length of a Step name
+  Scenario Outline: A planning request sets no number of verdicts, no time of a session and no length of a Step name
     Then a Spec request "<change>" is "<outcome>"
 
     Examples:

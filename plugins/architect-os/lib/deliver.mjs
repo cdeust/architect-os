@@ -176,7 +176,6 @@ function handleRequest(flags) {
   }
   // The operator may count the turns. Without a count, the largest the contract admits stops no run.
   const quota = requirePositiveInt(flags.get('quota'), '--quota', Number.MAX_SAFE_INTEGER);
-  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);
   const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
@@ -199,7 +198,6 @@ function handleRequest(flags) {
       plan_step: step,
       prd_context: prdContext,
       request_size: requestSize,
-      session_limit_seconds: sessionLimit,
       drafter: authority,
       reviewer: authority,
     },
@@ -544,7 +542,7 @@ export function main(argv) {
       case 'request':
         return handleRequest(
           options(
-            'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota session-limit build-limit review-limit model-preset fast',
+            'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota build-limit review-limit model-preset fast',
           ),
         );
       case 'plan-start':

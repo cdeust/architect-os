@@ -207,7 +207,6 @@ const config = {
   bundle_sha256: digest,
   feature_description: '  Plan delivery.  ',
   plan_step: 'draft-2',
-  session_limit_seconds: 600,
   drafter: { route, account: 'drafter', billing: 'subscription', quota: 2 },
   reviewer: {
     route: { provider: 'google', model: 'gemini-2' },
@@ -280,24 +279,11 @@ Then(
   },
 );
 
-Then(
-  'a Spec request takes a session limit of {int} seconds as {string}',
-  function (limit: number, outcome: string) {
-    const parsed = specPlanningConfig.safeParse({ ...config, session_limit_seconds: limit });
-    assert.equal(parsed.success, outcome === 'accepted');
-  },
-);
-
-Then('a Spec request without a session limit is rejected', function () {
-  const { session_limit_seconds: _limit, ...request } = config;
-  assert.equal(specPlanningConfig.safeParse(request).success, false);
-  assert.equal(specPlanningConfig.safeParse({ ...config, session_limit_seconds: 1.5 }).success, false);
-});
-
 Then('a Spec request {string} is {string}', function (change: string, outcome: string) {
   const changes: Record<string, object> = {
     'with a Step of 1,000 characters': { plan_step: 'a'.repeat(1000) },
     'with a verdict cap': { verdict_cap: 60 },
+    'with a time of a session': { session_limit_seconds: 600 },
   };
   assert.ok(changes[change]);
   const request = specPlanningConfig.safeParse({ ...config, ...changes[change] });

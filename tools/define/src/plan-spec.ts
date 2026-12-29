@@ -34,7 +34,7 @@ const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <
  */
 export async function runPlanSpec(
   proc: PlanSpecProcess,
-  dispatcher: (limitSeconds: number) => ClaudeModelDispatcher,
+  dispatcher: () => ClaudeModelDispatcher,
   meter: UsageMeter,
   pricing: ApiPricing,
   ledger: (session: string) => CostLedger,
@@ -71,7 +71,7 @@ export async function runPlanSpec(
   }
   let host: ClaudeModelDispatcher;
   try {
-    host = dispatcher(request.session_limit_seconds);
+    host = dispatcher();
   } catch {
     // The dispatcher is made billed as the host's Claude mode: an unknown mode makes none.
     return refuse('SPEC_CLAUDE_AUTH_INVALID', 2);
