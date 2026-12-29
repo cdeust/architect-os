@@ -170,7 +170,7 @@ const timeOf = (second: number): string => new Date(second * 1000).toISOString()
 
 export class GithubCi implements CiRuns {
   /** What the job said last that it waits for, nothing once GitHub answered. */
-  private said = '';
+  private said: string | undefined;
 
   constructor(
     private readonly fetchFn: typeof fetch,
@@ -237,7 +237,7 @@ export class GithubCi implements CiRuns {
     for (;;) {
       const answer = await this.ask(path);
       if ('body' in answer) {
-        this.said = '';
+        this.said = undefined;
         return answer.body;
       }
       const ms = pace?.pause(answer.refused);
