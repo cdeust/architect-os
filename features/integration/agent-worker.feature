@@ -71,6 +71,12 @@ Feature: An agent tool served by its worker through the Agent SDK (docs/design/p
     Then the call failed with the code "WORKER_FAILED", its message naming the exit code 3 within its first 200 characters and ending with that error output, "error: bubblewrap is required for subprocess isolation"
     And the message of the failure quotes every line of that error output
 
+  # expected because: journal §492; the agent has no time of ours, so the end of the gateway is what ends it
+  Scenario: the gateway gone, the worker ends and its Claude Code with it
+    Given a Claude Code binary that never ends
+    When the worker of "recall" is served, and its gateway leaves once Claude Code runs
+    Then the Claude Code process of the worker is gone
+
   Scenario: a Claude Code that fails without a word leaves what the SDK says of it
     Given a fake model that answers only the text "unused"
     And a Claude Code binary that exits with the code 3 without a word

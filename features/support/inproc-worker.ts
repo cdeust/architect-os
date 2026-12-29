@@ -29,7 +29,7 @@ export interface InProcessRun {
   readonly session: WorkerSession;
   readonly exit: number;
   readonly client: unknown;
-  readonly stdinListeners: number;
+  readonly stdinClosed: boolean;
   readonly config: string;
   remove(): void;
 }
@@ -70,7 +70,7 @@ export async function serveInProcess(call: InProcessCall): Promise<InProcessRun>
     session,
     exit,
     client: server.getClientVersion(),
-    stdinListeners: stdin.listenerCount('data'),
+    stdinClosed: stdin.destroyed,
     config,
     remove: () => rmSync(config, { recursive: true, force: true }),
   };

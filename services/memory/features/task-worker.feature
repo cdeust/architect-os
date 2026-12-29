@@ -78,6 +78,17 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     And the channel gives the output '{"status":"ok","data":{},"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0}}' as the arguments of task_complete
     And the channel fails when the gateway refuses the output with "already given"
 
+  # expected because: journal §492; a relay has no time of ours, so what ends it is its answer or the end of the gateway
+  Scenario Outline: the worker ends with its gateway, whatever its agent waits for: <what>
+    Given a worker on its streams, whose agent waits for <what>
+    When the gateway of the worker is gone
+    Then the worker ends within 100 turns of the event loop, saying "Not connected"
+
+    Examples:
+      | what      |
+      | a relay   |
+      | its model |
+
   Scenario Outline: evidence of a relayed answer: <case>
     Then the evidence of the answer '<answer>' from "memory" is '<evidence>'
 

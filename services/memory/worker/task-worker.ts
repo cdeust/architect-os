@@ -19,6 +19,8 @@ export interface PlatformChannel {
   /** The text of the answer of a module tool at its address `<domain>.<tool>`, and whether it is a refusal. */
   relay(address: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
   complete(output: WorkerOutput): Promise<void>;
+  /** Aborted once the gateway is gone: nobody waits for the output any more. */
+  readonly gone: AbortController;
 }
 
 /** One run of the agent of a task profile (agents/<name>.md) for one call. */
@@ -30,6 +32,8 @@ export interface AgentRun {
   readonly outputSchema: Record<string, unknown>;
   readonly maxTurns: number;
   readonly relay: PlatformChannel['relay'];
+  /** What stops the agent: the end of the gateway. */
+  readonly gone: PlatformChannel['gone'];
 }
 
 /** What the agent gives: its structured output and the records it read, or the stop of the SDK at its max_turns. */
@@ -92,6 +96,7 @@ async function outputOf(
       outputSchema: z.toJSONSchema(contract.data, { target: 'draft-07' }) as Record<string, unknown>,
       maxTurns: limits.max_turns,
       relay: (address, args) => channel.relay(address, args),
+      gone: channel.gone,
     });
   } catch (error) {
     return failed('WORKER_FAILED', error instanceof Error ? error.message : String(error));

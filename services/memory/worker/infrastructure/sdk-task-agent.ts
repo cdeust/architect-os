@@ -112,6 +112,8 @@ export class SdkTaskAgent implements TaskAgent {
         settingSources: [],
         persistSession: false,
         maxTurns: run.maxTurns,
+        // The query stops and its process ends with the gateway (sdk.d.ts, `Options.abortController`).
+        abortController: run.gone,
         outputFormat: { type: 'json_schema', schema: run.outputSchema },
         env: this.env,
         pathToClaudeCodeExecutable: this.executable,
