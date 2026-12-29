@@ -339,12 +339,14 @@ export async function requestDraft(r: DraftRequest, env: NodeJS.ProcessEnv): Pro
     );
     const child = await launcher.start(r.provider);
     const output = readCapped(child.stdout, Infinity);
+    // An answer that no text can hold is judged below, with the end of the CLI: here nobody would read its failure.
+    output.catch(() => undefined);
     child.stdin.end(input);
     await child.exited;
-    const [{ code, signal }, stdout] = await Promise.all([child.close(), output]);
+    const { code, signal } = await child.close();
     const base = { exit_code: code, signal, text: null, usage: null };
     try {
-      const reply = parseNative(r.provider, stdout, r.model);
+      const reply = parseNative(r.provider, await output, r.model);
       if (r.provider === 'gemini' && warning)
         return { ...base, usage: reply.usage, failure: 'cli_diagnostic' };
       if (code !== 0) return { ...base, usage: reply.usage, failure: 'process_failed' };

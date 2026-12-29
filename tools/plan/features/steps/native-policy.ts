@@ -232,3 +232,29 @@ Then('a controlled provider respects its environment, output bound and timeout',
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+Then(
+  'a provider that writes {int} MiB fails as an invalid response, and as a failed process when it exits with {int}',
+  async function (mebibytes: number, code: number) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'plan-long-')));
+    try {
+      const dir = join(root, '.local', 'bin');
+      mkdirSync(dir, { recursive: true });
+      const exe = join(dir, 'claude');
+      const answered = async (exit: number) => {
+        writeFileSync(
+          exe,
+          `#!/bin/sh\n/bin/cat >/dev/null\n/bin/dd if=/dev/zero bs=1048576 count=${mebibytes} 2>/dev/null\nexit ${exit}\n`,
+          { mode: 0o700 },
+        );
+        const env = { HOME: root, AOS_PLAN_CLAUDE_BIN: exe };
+        return requestDraft({ ...request, provider: 'claude' }, env);
+      };
+      const failed = { signal: null, text: null, usage: null };
+      assert.deepEqual(await answered(0), { ...failed, exit_code: 0, failure: 'invalid_response' });
+      assert.deepEqual(await answered(code), { ...failed, exit_code: code, failure: 'process_failed' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

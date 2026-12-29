@@ -149,6 +149,7 @@ Feature: Spec planning host wire protocol
       | change                           | outcome  |
       | with a Step of 1,000 characters  | accepted |
       | with a verdict cap               | rejected |
+      | with a time of a session         | rejected |
 
   Scenario Outline: A planning account names how the host pays its turns: <billing>
     Then a Spec request whose accounts are billed "<billing>" is "<outcome>"

@@ -28,7 +28,7 @@ export const CHANGED = 'it changed while it was read';
 export interface Store {
   /** Ledger asked/<name>.json and out/<name>.question.json; <name> is the identifier, or its fingerprint when it is long. */
   saveQuestion(question: Question): void;
-  /** From the ledger only. */
+  /** From the ledger only; a ledger that cannot be read makes it throw. */
   question(id: string): Question | undefined;
   /** Sorted. */
   askedIds(): string[];
@@ -48,7 +48,7 @@ export interface Store {
    * and is what the call gives back. A ledger that cannot be written makes it throw: that says nothing of the text.
    */
   saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined;
-  /** From the ledger only. */
+  /** From the ledger only; a ledger that cannot be read makes it throw. */
   verified(id: string): Verified | undefined;
   /** Sorted. */
   verifiedIds(): string[];

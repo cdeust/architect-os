@@ -282,6 +282,28 @@ Feature: The file store
     And Science has replaced the desk question "a" by another text
     Then the evidence file store reads the question "a" of the ledger
 
+  # expected because: journal §492, a ledger the host cannot read says nothing of the answer: "never asked" would be false
+  Scenario Outline: a <what> of the ledger that cannot be read ends the command, and is read once repaired
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And the evidence file store saves the question "a"
+    And the evidence file store verifies "a" with the text "The text."
+    When the ledger file "<file>" is replaced by a link to itself
+    Then the evidence file store fails to read the <what> "a", for "ELOOP"
+    When the ledger file "<file>" is put back
+    Then the evidence file store reads the <what> "a" again
+
+    Examples:
+      | what            | file            |
+      | question        | asked/a.json    |
+      | verified record | verified/a.json |
+
+  Scenario: a question of the ledger that is a folder ends the command
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And the ledger holds the folder "asked/a.json"
+    Then the evidence file store fails to read the question "a", saying "absent or not a regular file"
+
   Scenario: reading and writing leave no descriptor open
     Given a throwaway evidence root
     And the evidence file store is opened

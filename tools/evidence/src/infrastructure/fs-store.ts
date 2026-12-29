@@ -220,7 +220,9 @@ export class FsStore implements Store {
     });
   }
   rejection(id: string): Rejection | undefined {
-    return parseRejection(this.read(this.out, id, '.rejected.json'));
+    if (!IDENTIFIER.test(id)) return undefined;
+    const text = attempt(() => ({ raw: this.text(join(this.out, `${nameOf(id)}.rejected.json`)) }));
+    return 'unread' in text ? undefined : parseRejection(text.raw);
   }
   saveRejection(rejection: Rejection): void {
     this.write(join(this.out, `${nameOf(rejection.id)}.rejected.json`), [json(rejection)]);
@@ -246,7 +248,8 @@ export class FsStore implements Store {
     return undefined;
   }
   verified(id: string): Verified | undefined {
-    const raw = this.read(this.verifiedDir, id, '.json');
+    if (!IDENTIFIER.test(id)) return undefined;
+    const raw = this.keptText(join(this.verifiedDir, `${nameOf(id)}.json`));
     return raw === undefined ? undefined : VerifiedSchema.parse(JSON.parse(raw));
   }
   verifiedIds(): string[] {
@@ -258,7 +261,7 @@ export class FsStore implements Store {
   }
 
   private questionNamed(name: string): Question | undefined {
-    const raw = this.textOf(join(this.asked, `${name}.json`));
+    const raw = this.keptText(join(this.asked, `${name}.json`));
     return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
   }
 
@@ -274,14 +277,18 @@ export class FsStore implements Store {
       .sort();
   }
 
-  private read(folder: string, id: string, suffix: string): string | undefined {
-    return IDENTIFIER.test(id) ? this.textOf(join(folder, `${nameOf(id)}${suffix}`)) : undefined;
-  }
-
-  /** The text of a file, or undefined when it cannot be read. */
-  private textOf(file: string): string | undefined {
-    const text = attempt(() => ({ raw: this.text(file) }));
-    return 'unread' in text ? undefined : text.raw;
+  /**
+   * The text of a file of the ledger, or undefined when it holds none of that name. The ledger is the host's: a file of
+   * it that is there and cannot be read is a failure of the host, never the absence of what it keeps.
+   */
+  private keptText(file: string): string | undefined {
+    try {
+      return this.text(file);
+    } catch (error) {
+      const cause = (error as Error).cause as NodeJS.ErrnoException | undefined;
+      if (cause?.code === 'ENOENT') return undefined;
+      throw cause ?? error;
+    }
   }
 
   /** The whole text of a file; one that no string can hold fails as its chunks are put together. */
@@ -299,8 +306,8 @@ export class FsStore implements Store {
     let descriptor: number;
     try {
       descriptor = openSync(file, this.flags.O_RDONLY | this.flags.O_NOFOLLOW | this.flags.O_NONBLOCK);
-    } catch {
-      throw new Error(NOT_A_PLAIN_FILE);
+    } catch (cause) {
+      throw new Error(NOT_A_PLAIN_FILE, { cause });
     }
     try {
       const stat = fstatSync(descriptor);

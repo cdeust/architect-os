@@ -9,6 +9,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmdirSync,
   statSync,
   symlinkSync,
@@ -501,3 +502,44 @@ When(
 Then('the evidence process holds as many open descriptors as before', function () {
   assert.equal(openDescriptors(), this.state['descriptors']);
 });
+
+const inLedger = (world: EvidenceWorld, file: string): string => join(scene(world).root, 'ledger', file);
+
+When('the ledger file {string} is replaced by a link to itself', function (file: string) {
+  const path = inLedger(this, file);
+  renameSync(path, `${path}.kept`);
+  symlinkSync(path, path);
+});
+
+When('the ledger file {string} is put back', function (file: string) {
+  const path = inLedger(this, file);
+  renameSync(`${path}.kept`, path);
+});
+
+const ledgerRead = (world: EvidenceWorld, what: string, id: string): unknown =>
+  what === 'question' ? storeOf(world).question(id) : storeOf(world).verified(id);
+
+Then(
+  /^the evidence file store fails to read the (question|verified record) "(.+)", for "(.+)"$/,
+  function (this: EvidenceWorld, what: string, id: string, code: string) {
+    assert.throws(() => ledgerRead(this, what, id), { code });
+  },
+);
+
+Then(
+  /^the evidence file store reads the (question|verified record) "(.+)" again$/,
+  function (this: EvidenceWorld, what: string, id: string) {
+    assert.equal((ledgerRead(this, what, id) as { id: string }).id, id);
+  },
+);
+
+Given('the ledger holds the folder {string}', function (file: string) {
+  mkdirSync(inLedger(this, file));
+});
+
+Then(
+  'the evidence file store fails to read the question {string}, saying {string}',
+  function (id: string, message: string) {
+    assert.throws(() => storeOf(this).question(id), { message });
+  },
+);
