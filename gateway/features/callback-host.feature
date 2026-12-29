@@ -82,6 +82,29 @@ Feature: Callback of the modules (docs/design/platform-v3-srt.md, §2, Identifia
     Then the callback to "judge.second" is answered 401
     And the router was called for ""
 
+  # expected because: journal §492; once it is answered, Node gives a request neither its end nor its close
+  Scenario Outline: a callback refused <status> before its body is read leaves its turn to the next
+    When the module of "call-1" begins a callback to "judge.first" of 5242880 bytes with the header "<header>" set to "<value>"
+    Then the callback to "judge.first" is answered <status>
+    When the module of "call-1" posts a callback to "judge.second"
+    Then the callback to "judge.second" is answered 200
+    And the router was called for "judge.second"
+
+    Examples:
+      | header       | value      | status |
+      | content-type | text/plain | 415    |
+      | accept       | text/plain | 406    |
+
+  Scenario: every callback that waits for its turn when its call ends is 401
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" begins a callback to "judge.second"
+    And the module of "call-1" begins a callback to "judge.third"
+    And the call "call-1" ends
+    And the connection of the callback to "judge.first" is lost
+    Then the callback to "judge.second" is answered 401
+    And the callback to "judge.third" is answered 401
+    And the router was called for ""
+
   Scenario: a module address is called under the call identifier, its structured answer forwarded
     When the module of "call-1" calls back "judge.score" with '{"text":"t"}'
     Then the router called "judge.score" with '{"text":"t"}' for the call "call-1"

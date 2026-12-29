@@ -1,5 +1,10 @@
 import { constants } from 'node:buffer';
-import { createServer, type IncomingMessage, type Server as HttpServer } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type Server as HttpServer,
+  type ServerResponse,
+} from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
@@ -58,9 +63,15 @@ export function callbackServer(router: CallbackRouter, call: string): Server {
   return server;
 }
 
-/** Resolves once nothing more of a body comes in: it was read, or its connection is gone. */
-const received = (req: IncomingMessage) =>
-  new Promise<void>((resolve) => void req.once('end', resolve).once('close', resolve));
+/**
+ * Resolves once nothing more of a body is kept. The request closes when its body was read or its connection is gone;
+ * the response, when it was answered: Node then drops what is left of the body, and may never close the request.
+ */
+const received = (req: IncomingMessage, res: ServerResponse) =>
+  new Promise<void>((resolve) => {
+    req.once('close', resolve);
+    res.once('close', resolve);
+  });
 
 /**
  * The turns at which the bodies of each call are read, one after another: a body waits on its connection, unread, until
@@ -71,9 +82,9 @@ class Turns {
   private readonly last = new Map<string, Promise<void>>();
 
   /** Resolves when it is the turn of this body. */
-  async wait(call: string, req: IncomingMessage): Promise<void> {
+  async wait(call: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const before = this.last.get(call);
-    const read = Promise.all([before, received(req)]).then(() => {
+    const read = Promise.all([before, received(req, res)]).then(() => {
       if (this.last.get(call) === read) this.last.delete(call);
     });
     this.last.set(call, read);
@@ -100,7 +111,7 @@ export function createCallbackHost(router: CallbackRouter): HttpServer {
       res.writeHead(401).end();
       return;
     }
-    void turns.wait(call, req).then(() => {
+    void turns.wait(call, req, res).then(() => {
       if (router.describe(call) === undefined) {
         res.writeHead(401).end();
         return;

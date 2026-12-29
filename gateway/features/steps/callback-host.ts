@@ -100,7 +100,12 @@ interface Post {
 }
 
 /** Opens a callback to a tool under a call, and writes the first half of its body. */
-async function post(world: GatewayWorld, call: string, name: string): Promise<Post> {
+async function post(
+  world: GatewayWorld,
+  call: string,
+  name: string,
+  headers: Record<string, string> = {},
+): Promise<Post> {
   const body = JSON.stringify({
     jsonrpc: '2.0',
     id: 1,
@@ -115,6 +120,7 @@ async function post(world: GatewayWorld, call: string, name: string): Promise<Po
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
       ...bearer(call),
+      ...headers,
     },
   });
   const status = new Promise<number>((resolve) => {
@@ -140,6 +146,12 @@ Given('the router knows the call {string} too', function (call: string) {
 When('the module of {string} begins a callback to {string}', async function (call: string, name: string) {
   await post(this, call, name);
 });
+When(
+  'the module of {string} begins a callback to {string} of {int} bytes with the header {string} set to {string}',
+  async function (call: string, name: string, bytes: number, header: string, value: string) {
+    await post(this, call, name, { 'content-length': String(bytes), [header]: value });
+  },
+);
 When('the module of {string} posts a callback to {string}', async function (call: string, name: string) {
   const { request: sent, rest } = await post(this, call, name);
   sent.end(rest);
