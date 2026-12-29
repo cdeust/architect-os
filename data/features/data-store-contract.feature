@@ -256,3 +256,36 @@ Feature: DataStore contract
     Examples:
       | adapter  |
       | postgres |
+
+  # expected because: a Step keeps the names and the bytes it is given, whatever their size; migration 0011 took the
+  # bounds of 0006 away and left the form of the names
+  Scenario Outline: keeps a Step under a long name, with artifacts of more than a mebibyte
+    Given the <adapter> data store
+    And the variable "large" holds 1048577 bytes in base64
+    When I execute "steps.reserve" with the input '{"run":"<run>","step":"<step>"}'
+    And I execute "steps.recordArtifact" with the input '{"run":"<run>","step":"<step>","kind":"build.report","bytes":"$large"}'
+    And I execute "steps.recordArtifact" with the input '{"run":"<run>","step":"<step>","kind":"check","name":"<step>","bytes":"$large"}'
+    And I execute "steps.get" with the input '{"run":"<run>","step":"<step>"}'
+    Then the answer matches '{"run":"<run>","step":"<step>","artifacts":[{"kind":"build.report","bytes":"$large"},{"kind":"check","name":"<step>","bytes":"$large"}]}'
+
+    @in-memory
+    Examples:
+      | adapter   | step                                                          | run                                                                                                                                                 |
+      | in-memory | change-the-reader-of-the-intent-so-that-it-keeps-the-whole-of | run-of-more-than-one-hundred-and-twenty-eight-characters-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789 |
+
+    @postgres
+    Examples:
+      | adapter  | step                                                          | run                                                                                                                                                 |
+      | postgres | change-the-reader-of-the-intent-so-that-it-keeps-the-whole-of | run-of-more-than-one-hundred-and-twenty-eight-characters-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789 |
+
+  # The form 0011 writes again is still what the database holds the names to.
+  @postgres
+  Scenario Outline: the database refuses <what> that is not of the form of one
+    Given the postgres data store
+    Then the database refuses "<statement>" with SQLSTATE "23514"
+
+    Examples:
+      | what        | statement                                                                                                    |
+      | a run       | INSERT INTO steps (run, step) VALUES ('a b', 's')                                                            |
+      | an empty run | INSERT INTO steps (run, step) VALUES ('', 's')                                                              |
+      | a Step name | INSERT INTO steps (run, step) VALUES ('r', '../s')                                                           |

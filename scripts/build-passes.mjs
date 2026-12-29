@@ -106,8 +106,8 @@ function restoreRefusedPass(folder, pass) {
 
 /**
  * The number that names the pass after a refused one: the next one whose name no folder of `steps/` has in the commit of
- * that pass. A long name is cut to make room for the number (`passStepName`), so another Step can already have it. Read in
- * the commit, never on the disk: the runner that publishes derives the same name.
+ * that pass: another Step can already have the name of a pass (`passStepName`). Read in the commit, never on the disk:
+ * the runner that publishes derives the same name.
  * @param {Admission} admission @param {Pass} refused
  */
 function nextNumber({ base, pass, worktree }, { commit }) {

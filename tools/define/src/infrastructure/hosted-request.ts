@@ -3,7 +3,6 @@ import {
   acceptedIntent,
   canonicalIntent,
   intentProvider,
-  INTENT_MAX_BYTES,
   parseIntent,
   specPlanningConfig,
   type AcceptedIntent,
@@ -29,20 +28,20 @@ export interface DefineDecision {
 }
 
 export interface IntentReader {
-  file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined>;
+  file(sha: string, path: string): Promise<Uint8Array | undefined>;
 }
 
 export type DefineSettings = Omit<SpecPlanningConfig, 'intent_source' | 'feature_description' | 'plan_step'>;
 
-/** Re-read the selected merge through the forge's bounded blob reader. Never execute a step checkout. */
+/** Re-read the selected merge through the forge's blob reader. Never execute a step checkout. */
 export async function readAcceptedIntent(
   { step, execution_sha, accepted: input, provider: expected }: DefineDecision,
   reader: IntentReader,
 ) {
   if (!isStepName(step) || !/^[0-9a-f]{40}$/.test(execution_sha)) throw Error('SPEC_DECISION_INVALID');
   const accepted = acceptedIntent.parse(input);
-  const bytes = await reader.file(execution_sha, `${reviewFolder(step)}/intent.md`, INTENT_MAX_BYTES);
-  if (!bytes || bytes.length > INTENT_MAX_BYTES || !isUtf8(bytes)) throw Error('SPEC_INTENT_FILE_INVALID');
+  const bytes = await reader.file(execution_sha, `${reviewFolder(step)}/intent.md`);
+  if (!bytes || !isUtf8(bytes)) throw Error('SPEC_INTENT_FILE_INVALID');
   const source = Buffer.from(bytes).toString('utf8');
   if (sha256(source) !== accepted.source_sha256) throw Error('SPEC_INTENT_CHANGED');
   const form = loadIntentForm();

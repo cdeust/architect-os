@@ -205,7 +205,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: applies each versioned migration once, in order
     When I migrate twice from the committed migrations directory with an in-memory ledger
-    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql"
+    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_without_bounds.sql"
     And the second migration applies nothing
     And the migration statements include "CREATE EXTENSION IF NOT EXISTS vector"
 
@@ -258,7 +258,6 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM step_artifacts" with SQLSTATE "55000"
     And the database refuses "TRUNCATE step_artifacts" with SQLSTATE "55000"
     And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'check', '', 'x')" with SQLSTATE "23514"
-    And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'build.report', '', decode(repeat('61', 1048577), 'hex'))" with SQLSTATE "23514"
     When I execute "steps.get" with the input '{"run":"r1","step":"s"}'
     Then the answer matches '{"events":[{"seq":0,"phase":"build"}],"artifacts":[{"kind":"build.brief","bytes":"YnJpZWY="}]}'
 

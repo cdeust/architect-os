@@ -1,13 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import {
-  INTENT_MAX_BYTES,
-  parseIntentForm,
-  parsePlanForm,
-  type IntentForm,
-  type PlanForm,
-} from '@architect-os/contracts';
+import { parseIntentForm, parsePlanForm, type IntentForm, type PlanForm } from '@architect-os/contracts';
 import { insideCheckout } from './step-intake.js';
 import { readBoundedFile } from './private-text.js';
 import { checkPrivateDirectory } from './state-journal.js';
@@ -36,8 +30,6 @@ export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
   return parsePlanForm(JSON.parse(readPlanFormText(path)));
 }
 
-export { INTENT_MAX_BYTES };
-
 /** A refusal of the intent file the host can name; any other failure to read it is `INTENT_FILE_REFUSED`. */
 export class IntentFileRefusal extends Error {}
 
@@ -46,8 +38,8 @@ export class IntentFileRefusal extends Error {}
  * the policy the delivery writes beside it (`feature-request.ts`): owned by this account, mode 0700 exactly, reached
  * without a link, outside every checkout; otherwise `INTENT_DIRECTORY_NOT_PRIVATE` or `INTENT_INSIDE_CHECKOUT`. A draft
  * the skill wrote anywhere else is refused by the host, not only advised against by the skill (journal, §191). The file
- * is read by the host's one bounded reader (`readBoundedFile`): a regular file, reached without following a final link,
- * opened without waiting, at most `INTENT_MAX_BYTES` read, strict UTF-8. Throws otherwise.
+ * is read whole by the host's one reader of a named file (`readBoundedFile`): a regular file, reached without following a
+ * final link, opened without waiting, strict UTF-8. Throws otherwise.
  */
 export function readIntentFile(path: string): string {
   const directory = dirname(path);
@@ -60,5 +52,5 @@ export function readIntentFile(path: string): string {
   }
   if (insideCheckout(directory)) throw new IntentFileRefusal('INTENT_INSIDE_CHECKOUT');
   // Its own mode is not read: the directory, private to this account, is what keeps the draft from other accounts.
-  return strict(readBoundedFile(path, INTENT_MAX_BYTES, 'INTENT_FILE_REFUSED', () => true));
+  return strict(readBoundedFile(path, Infinity, 'INTENT_FILE_REFUSED', () => true));
 }

@@ -4,7 +4,6 @@ import { MemoryItemSchema } from './tools.js';
 import { UsageRecordSchema } from './broker.js';
 import { IdSchema } from './ids.js';
 import {
-  STEP_ARTIFACT_MAX_BYTES,
   StepArtifactKindSchema,
   StepEventSchema,
   StepEventTypeSchema,
@@ -103,8 +102,6 @@ export const TaskRecordSchema = z.strictObject({
 });
 export type TaskRecord = z.infer<typeof TaskRecordSchema>;
 
-/** The bytes that a canonical base64 text holds: three per four characters, its padding removed, rounded down. */
-const decodedBytes = (base64: string): number => Math.floor((base64.replace(/=+/, '').length * 3) / 4);
 /** A Step of a run (orchestration §15, step A): the run is the identifier of the run that plays it. */
 const StepKeySchema = z.strictObject({ run: IdSchema, step: StepNameSchema });
 export const StepsReserveInputSchema = StepKeySchema;
@@ -112,16 +109,13 @@ export const StepsGetInputSchema = StepKeySchema;
 export const StepsAppendEventInputSchema = StepKeySchema.extend(StepEventSchema.shape);
 /**
  * One artifact, its bytes in base64 (`bytes`; a report is model text: Postgres text refuses U+0000, bytea keeps
- * every byte), at most STEP_ARTIFACT_MAX_BYTES of them. A kind of a session or a check carries its name, the others
- * none. The schema of the content of each kind is the port's (packages/sandbox/src/step-store.ts), checked before the
- * call.
+ * every byte), whatever their number. A kind of a session or a check carries its name, the others none. The schema of
+ * the content of each kind is the port's (packages/sandbox/src/step-store.ts), checked before the call.
  */
 export const StepsRecordArtifactInputSchema = StepKeySchema.extend({
   kind: StepArtifactKindSchema,
   name: StepNameSchema.optional(),
-  bytes: z.base64().refine((base64) => decodedBytes(base64) <= STEP_ARTIFACT_MAX_BYTES, {
-    error: `more than ${STEP_ARTIFACT_MAX_BYTES} bytes`,
-  }),
+  bytes: z.base64(),
 }).refine((input) => (input.name === undefined) === UNNAMED_STEP_ARTIFACT_KINDS.includes(input.kind), {
   error: 'a kind of a session or a check carries a name, the others none',
 });

@@ -298,37 +298,40 @@ Then(
   },
 );
 
-Then('the artifacts at the bounds of the port are recorded and read back', function () {
-  const f = fixture(this);
-  const r = recorder(this);
-  const accepted: [StepArtifactKind, string | undefined, string][] = [
-    ['build.report', undefined, 'a'.repeat(1_048_576)],
-    ['build.brief', undefined, 'é'.repeat(524_288)],
-    // Below each shape: a prefix without enough characters after it, or a letter GitHub does not use.
-    [
-      'review.brief',
-      undefined,
-      `sk-ant-oat1 sk-ant-${'x'.repeat(7)} ghp_${'a'.repeat(19)} github_pat_${'b'.repeat(19)} ghx_${'c'.repeat(30)}`,
-    ],
-    ['check', 'types', json(check(0, `sk-ant-${'y'.repeat(7)}`))],
-  ];
-  for (const [kind, name, text] of accepted) r.record(kind, name, text);
-  for (const [kind, name, text] of accepted) assert.equal(r.read(kind, name), text, kind);
-  // Each shape alone, at its least length, is refused, in a Step of its own so that nothing else is written there.
-  for (const [step, text] of [
-    ['key', `sk-ant-${'x'.repeat(8)}`],
-    ['github', `gho_${'a'.repeat(20)}`],
-    ['github-s', `ghs_${'a'.repeat(20)}`],
-    ['github-u', `ghu_${'a'.repeat(20)}`],
-    ['github-r', `ghr_${'a'.repeat(20)}`],
-    ['pat', `github_pat_${'b'.repeat(20)}`],
-    ['dash', `sk-ant-${'-_'.repeat(4)}`],
-  ] as const) {
-    const own = f.store.reserve(step, place(f.root));
-    refusedWith(() => own.record('build.report', undefined, text), 'STEP_ARTIFACT_CREDENTIAL');
-    assert.equal(own.read('build.report', undefined), undefined, step);
-  }
-});
+Then(
+  'the artifacts of more than a mebibyte, or just short of a credential, are recorded and read back',
+  function () {
+    const f = fixture(this);
+    const r = recorder(this);
+    const accepted: [StepArtifactKind, string | undefined, string][] = [
+      ['build.report', undefined, 'a'.repeat(1_048_577)],
+      ['build.brief', undefined, 'é'.repeat(524_289)],
+      // Below each shape: a prefix without enough characters after it, or a letter GitHub does not use.
+      [
+        'review.brief',
+        undefined,
+        `sk-ant-oat1 sk-ant-${'x'.repeat(7)} ghp_${'a'.repeat(19)} github_pat_${'b'.repeat(19)} ghx_${'c'.repeat(30)}`,
+      ],
+      ['check', 'types', json(check(0, `sk-ant-${'y'.repeat(7)}`))],
+    ];
+    for (const [kind, name, text] of accepted) r.record(kind, name, text);
+    for (const [kind, name, text] of accepted) assert.equal(r.read(kind, name), text, kind);
+    // Each shape alone, at its least length, is refused, in a Step of its own so that nothing else is written there.
+    for (const [step, text] of [
+      ['key', `sk-ant-${'x'.repeat(8)}`],
+      ['github', `gho_${'a'.repeat(20)}`],
+      ['github-s', `ghs_${'a'.repeat(20)}`],
+      ['github-u', `ghu_${'a'.repeat(20)}`],
+      ['github-r', `ghr_${'a'.repeat(20)}`],
+      ['pat', `github_pat_${'b'.repeat(20)}`],
+      ['dash', `sk-ant-${'-_'.repeat(4)}`],
+    ] as const) {
+      const own = f.store.reserve(step, place(f.root));
+      refusedWith(() => own.record('build.report', undefined, text), 'STEP_ARTIFACT_CREDENTIAL');
+      assert.equal(own.read('build.report', undefined), undefined, step);
+    }
+  },
+);
 
 Then('an OAuth token at its least length is named as one', function () {
   assert.throws(() => recorder(this).record('build.report', undefined, `sk-ant-oat01-${'o'.repeat(8)}`), {
@@ -475,10 +478,6 @@ Then('each refusal of the port names what it refuses', function () {
     });
   says(() => f.store.reserve('Bad', place(f.root)), 'STEP_NAME_INVALID: nom d’étape');
   says(() => r.record('check', undefined, '{}'), 'STEP_ARTIFACT_INVALID: genre ou nom refusé : check');
-  says(
-    () => r.record('build.report', undefined, 'a'.repeat(1_048_577)),
-    'STEP_ARTIFACT_TOO_LARGE: build.report.md : 1048577 octets, au plus 1048576',
-  );
   says(
     () => r.record('build.measure', undefined, '{'),
     "STEP_ARTIFACT_INVALID: build.measure.json n'est pas du JSON",

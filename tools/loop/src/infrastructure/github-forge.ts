@@ -198,16 +198,10 @@ export class GitHubForge implements ForgeReader {
       .map((entry) => entry.path);
   }
 
-  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+  async file(sha: string, path: string): Promise<Uint8Array | undefined> {
     const { truncated, tree } = await this.entries(sha);
     const entry = tree.find((item) => item.path === path);
-    if (
-      truncated ||
-      entry?.type !== 'blob' ||
-      entry.mode !== '100644' ||
-      entry.size === undefined ||
-      entry.size > limit
-    )
+    if (truncated || entry?.type !== 'blob' || entry.mode !== '100644' || entry.size === undefined)
       return undefined;
     const blob = await required(call(this.access, `/git/blobs/${entry.sha}`, blobSchema()));
     const encoded = blob.content.replaceAll('\n', '');

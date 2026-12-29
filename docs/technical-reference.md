@@ -100,13 +100,13 @@ Plan prepares a preview for one Step from an accepted Define handoff, a proposal
 
 ### Hosted intent and Spec
 
-Start **Intent delivery** on `main` with `step` matching `^[a-z][a-z0-9-]{0,31}$` and `intent` containing the complete [Markdown form](../plugins/architect-os/templates/intent.md). The repository owner starts this workflow. The delivery App opens the PR so the developer can approve and merge its exact head into `step/<name>`. That merge starts the [hosted workflow](infrastructure.md#the-loop-on-github). No terminal session supplies answers during Define.
+Start **Intent delivery** on `main` with `step` matching `^[a-z][a-z0-9-]*$` and `intent` containing the complete [Markdown form](../plugins/architect-os/templates/intent.md). The repository owner starts this workflow. The delivery App opens the PR so the developer can approve and merge its exact head into `step/<name>`. That merge starts the [hosted workflow](infrastructure.md#the-loop-on-github). No terminal session supplies answers during Define.
 
 The local alternative for a target with a second declared developer is `./aos -- npm run deliver -- --intent <name> <absolute-file>` from the launcher. GitHub prevents self-approval. With this repository’s sole declared developer as author, the command returns `INTENT_USE_DELIVERY_APP` before writing. The workflow invokes `./aos -- npm run --silent loop -- decide` using GitHub’s event and token. It reports a stage or a named refusal. Neither command approves a document.
 
 The host reads the intent at the selected merge, verifies its original and canonical SHA-256 digests and runs the pinned MCP producer with the launcher’s model preset. The drafter, reviewer and panel reviewer share a 24-turn allowance and a 600-second session. Each turn is one Claude Code session behind the host proxy ([journal 420](design/journal/420.md)). A session that ends without its result, or that another model than the requested one served, stops generation without retrying. Only a reviewed Define can produce a Spec PR. The host checks the structured handoff, the public review receipt and the Markdown rendered from them before delivery.
 
-[Review files](../packages/contracts/src/stage-paths.ts) occupy `steps/_review/<name>/`. The repository accepts three cumulative layouts of nonempty regular Git files with mode `100644`. The intent limit is 64 KiB. Each other file is limited to 1 MiB.
+[Review files](../packages/contracts/src/stage-paths.ts) occupy `steps/_review/<name>/`. The repository accepts three cumulative layouts of nonempty regular Git files with mode `100644`.
 
 | Layout | Files added                                    |
 | ------ | ---------------------------------------------- |

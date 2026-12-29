@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Then } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
+import { type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
 import { withHostedStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
 import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
@@ -31,8 +31,8 @@ function mergedIntent() {
   const accepted = { source_sha256: sha(intent), feature_sha256: sha(feature) };
   const decision = { step: 'audit', execution_sha: 'a'.repeat(40), accepted };
   const reader = {
-    async file(...args: [string, string, number]) {
-      assert.deepEqual(args, [decision.execution_sha, 'steps/_review/audit/intent.md', INTENT_MAX_BYTES]);
+    async file(...args: [string, string]) {
+      assert.deepEqual(args, [decision.execution_sha, 'steps/_review/audit/intent.md']);
       return Buffer.from(intent);
     },
   };

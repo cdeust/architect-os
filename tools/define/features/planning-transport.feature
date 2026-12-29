@@ -94,8 +94,7 @@ Feature: Host the pinned planning server over MCP stdio
       | suffix after commit     | SPEC_DECISION_INVALID                |
       | nonhex commit           | SPEC_DECISION_INVALID                |
       | missing blob            | SPEC_INTENT_FILE_INVALID             |
-      | oversized blob          | SPEC_INTENT_FILE_INVALID             |
-      | exact byte limit        | SPEC_INTENT_CHANGED                  |
+      | other blob above 64 KiB | SPEC_INTENT_CHANGED                  |
       | invalid UTF-8           | SPEC_INTENT_FILE_INVALID             |
       | changed comment         | SPEC_INTENT_CHANGED                  |
       | changed projection      | SPEC_INTENT_CHANGED                  |

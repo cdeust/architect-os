@@ -1,12 +1,10 @@
 // Le port `StepStore` (docs/design/orchestration-fable-5-2.md, §15, étape A) : ce que `npm run step` retient d'une
 // étape, derrière un port. Une étape d'un run se réserve une fois ; chaque artefact est d'un genre nommé, écrit une fois,
-// avec ses octets, après que le port a vérifié son nom, sa taille, l'absence de forme de secret et le schéma de son
-// genre ; les événements s'ajoutent dans l'ordre et ne changent plus. Le vocabulaire (genres, noms, événements) est
+// avec ses octets, après que le port a vérifié son nom, l'absence de forme de secret et le schéma de son genre ; les événements s'ajoutent dans l'ordre et ne changent plus. Le vocabulaire (genres, noms, événements) est
 // celui de `@architect-os/contracts`, que partagent les opérations `steps.*` de `data`. Ni fichier ni processus ici :
 // l'adaptateur des fichiers est `step-store-file.ts` ; l'adaptateur en mémoire est plus bas.
 import { z } from 'zod';
 import {
-  STEP_ARTIFACT_MAX_BYTES,
   StepArtifactKindSchema,
   StepEventSchema,
   StepNameSchema,
@@ -20,7 +18,7 @@ import { buildClaimsSchema } from './build-claims.js';
 import { freshInputsSchema } from './fresh-inputs.js';
 import { factsSchema, rejections } from './scout-facts.js';
 
-export { STEP_ARTIFACT_MAX_BYTES, type StepArtifactKind, type StepEvent };
+export { type StepArtifactKind, type StepEvent };
 
 /** Les arbres que l'étape lit : son état ne doit pas les recouvrir. Seul un adaptateur sur le disque en a l'usage. */
 export interface StepPlace {
@@ -51,7 +49,6 @@ export type StepStoreErrorCode =
   | 'STEP_NAME_INVALID'
   | 'STEP_NOT_RESERVED'
   | 'STEP_ARTIFACT_INVALID'
-  | 'STEP_ARTIFACT_TOO_LARGE'
   | 'STEP_ARTIFACT_CREDENTIAL'
   | 'STEP_EVENT_INVALID';
 
@@ -203,8 +200,7 @@ export function artifactFile(kind: StepArtifactKind, name: string | undefined): 
 
 /**
  * Vérifie un artefact avant toute écriture, dans cet ordre : son genre et son nom (présent pour une session ou un
- * contrôle, absent sinon), sa taille en octets UTF-8, l'absence d'une forme de secret dans son texte, tel qu'il se lit
- * et tel que ses échappes de JSON l'écrivent (`findWrittenCredential` : `\u0073k-ant-` y est `sk-ant-`, et une clé
+ * contrôle, absent sinon), l'absence d'une forme de secret dans son texte, tel qu'il se lit et tel que ses échappes de JSON l'écrivent (`findWrittenCredential` : `\u0073k-ant-` y est `sk-ant-`, et une clé
  * coupée par `\u200b` y est entière, dans un fichier JSON comme dans un brief qui cite des valeurs par `quoted`) ; pour
  * un genre JSON, ensuite, que c'est du JSON, puis le schéma de son genre.
  */
@@ -217,12 +213,6 @@ export function checkArtifact(kind: StepArtifactKind, name: string | undefined, 
   )
     throw new StepStoreError('STEP_ARTIFACT_INVALID', `genre ou nom refusé : ${kind}`);
   const file = artifactFile(kind, name);
-  const bytes = Buffer.byteLength(text);
-  if (bytes > STEP_ARTIFACT_MAX_BYTES)
-    throw new StepStoreError(
-      'STEP_ARTIFACT_TOO_LARGE',
-      `${file} : ${bytes} octets, au plus ${STEP_ARTIFACT_MAX_BYTES}`,
-    );
   refuseCredential(file, text);
   const schema = contentSchemas()[kind];
   if (schema === undefined) return;

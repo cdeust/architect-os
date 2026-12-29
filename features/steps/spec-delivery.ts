@@ -15,7 +15,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 import { readSpecStage } from '../../tools/plan/src/application/spec-stage.js';
 import { packPlanStage, readPlanStage } from '../../tools/plan/src/application/plan-stage.js';
 import { reviewedPlanExample } from '../../tools/plan/features/steps/plan-stage.js';
@@ -85,14 +84,17 @@ function publish(stage: string, trial: string, result: string) {
     if (trial === 'executable intent') git('update-index', '--chmod=+x', folder + '/intent.md');
     git('commit', '-qm', 'accepted intent');
     const reviewed = reviewedFiles();
-    const files = kind === 'plan' ? reviewed.plan : reviewed.spec;
+    const files = {
+      ...(kind === 'plan' ? reviewed.plan : reviewed.spec),
+      ...(trial === 'page above 1 MiB' && { [folder + '/spec.md']: Buffer.from('x'.repeat(1_048_576) + '\n') }),
+    };
     if (kind === 'plan') {
       for (const [file, bytes] of Object.entries(reviewed.spec)) {
         const name = file.slice(folder.length + 1);
         if (trial === 'missing ' + name) continue;
         if (trial === 'linked ' + name) symlinkSync('../../untrusted', join(source, file));
-        else if (trial === 'oversized Define' && name === 'define.json')
-          writeFileSync(join(source, file), Buffer.alloc(STEP_ARTIFACT_MAX_BYTES + 1, 32));
+        else if (trial === 'Define above 1 MiB' && name === 'define.json')
+          writeFileSync(join(source, file), Buffer.alloc(1_048_577, 32));
         else writeFileSync(join(source, file), bytes);
       }
       if (trial === 'other file') writeFileSync(join(source, folder, 'notes'), 'unapproved');
@@ -167,7 +169,7 @@ function publish(stage: string, trial: string, result: string) {
     const preflight: Record<string, string> = {
       original: '',
       'empty intent': 'PATH_OCCUPIED',
-      'oversized Define': 'PATH_OCCUPIED',
+      'Define above 1 MiB': '',
       'missing spec.md': 'PATH_OCCUPIED',
       'missing define.json': 'PATH_OCCUPIED',
       'missing define-review.json': 'PATH_OCCUPIED',
@@ -247,7 +249,6 @@ function publish(stage: string, trial: string, result: string) {
     if (trial === 'hard link') linkSync(page, join(dir, 'target'));
     if (trial === 'executable file') chmodSync(page, 0o755);
     if (trial === 'invalid utf8') writeFileSync(page, Buffer.from([0xff, 10]));
-    if (trial === 'oversized file') writeFileSync(page, 'x'.repeat(STEP_ARTIFACT_MAX_BYTES) + '\n');
     if (trial === 'missing LF') writeFileSync(page, 'missing LF');
     const run = (lose = false) => {
       writeFileSync(output, '');
@@ -304,7 +305,7 @@ function publish(stage: string, trial: string, result: string) {
       for (const [file, bytes] of Object.entries(files)) {
         assert.match(remote('ls-tree', head, '--', file), /^100644 blob /);
         assert.deepEqual(
-          execFileSync('git', ['cat-file', 'blob', head + ':' + file], { cwd: origin }),
+          execFileSync('git', ['cat-file', 'blob', head + ':' + file], { cwd: origin, maxBuffer: Infinity }),
           Buffer.from(bytes),
         );
       }

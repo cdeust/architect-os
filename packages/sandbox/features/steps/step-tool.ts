@@ -2758,6 +2758,10 @@ Then('the stream file {string} holds {}', function (name: string, description: s
   assert.ok(text.includes(composed(description)), `${name} does not hold the refused text`);
 });
 
+Then('the step file {string} holds {} and nothing else', function (name: string, description: string) {
+  assert.ok(readFileSync(stepFile(step(this), name), 'utf8') === composed(description), `${name} is cut`);
+});
+
 Then('no stream file of the step ends in .refused', function () {
   const s = step(this);
   const files = existsSync(s.outputs.streams) ? readdirSync(s.outputs.streams) : [];

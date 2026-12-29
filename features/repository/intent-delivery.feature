@@ -32,7 +32,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | review file         | unchanged  |
       | review alias        | unchanged  |
       | occupied path       | unchanged  |
-      | oversized           | unchanged  |
+      | above 64 KiB        | one commit |
       | rejected push       | unchanged  |
 
   Scenario Outline: the App verifies the pull request on first publication and on retry

@@ -75,11 +75,10 @@ export class InMemoryForge implements ForgeReader {
     return this.known(sha).tree;
   }
 
-  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+  async file(sha: string, path: string): Promise<Uint8Array | undefined> {
     const { tree, files = {} } = this.known(sha);
     if (!Array.isArray(tree) || !tree.includes(path)) return undefined;
-    const bytes = files[path];
-    return bytes && bytes.length <= limit ? bytes : undefined;
+    return files[path];
   }
 
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {

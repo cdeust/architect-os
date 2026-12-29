@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, type IWorld } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES, specPlanningConfig, specHostJournal } from '@architect-os/contracts';
+import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture, noBatch } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
@@ -546,8 +546,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     if (change === 'suffix after commit') decision.execution_sha += 'g';
     if (change === 'nonhex commit') decision.execution_sha = 'g'.repeat(40);
     if (change === 'missing blob') bytes = undefined;
-    if (change === 'oversized blob') bytes = Buffer.alloc(INTENT_MAX_BYTES + 1);
-    if (change === 'exact byte limit') bytes = Buffer.alloc(INTENT_MAX_BYTES);
+    if (change === 'other blob above 64 KiB') bytes = Buffer.alloc(65_537);
     if (change === 'invalid UTF-8') bytes = Buffer.from([255]);
     if (change === 'changed comment') bytes = Buffer.from(source.replace('note', 'changed'));
     if (change === 'changed projection') accepted.feature_sha256 = digest(feature + '\n');
@@ -567,7 +566,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     p.config.prd_context = 'feature';
     const reads: unknown[] = [];
     const reader = {
-      async file(...args: [string, string, number]) {
+      async file(...args: [string, string]) {
         reads.push(args);
         return bytes;
       },
@@ -595,7 +594,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
         outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
       },
     });
-    assert.deepEqual(reads, [['a'.repeat(40), 'steps/_review/guide-reader/intent.md', INTENT_MAX_BYTES]]);
+    assert.deepEqual(reads, [['a'.repeat(40), 'steps/_review/guide-reader/intent.md']]);
     assert.deepEqual(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')), {
       accepted_intent_v1: accepted,
       feature_description: feature,

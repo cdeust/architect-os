@@ -151,7 +151,7 @@ Then('the GitHub forge lists only ordinary non-executable blobs of the requested
   await assert.rejects(forge.regularFiles(head), { message: 'LOOP_FORGE_UNREADABLE: tree ambiguous' });
 });
 
-Then('both forges read only the bytes of a regular file within the requested limit', async function () {
+Then('both forges read every byte of a file, and only of one the tree lists', async function () {
   const story = new Story();
   const path = documentPath('intent');
   const bytes = Buffer.from('abc');
@@ -175,13 +175,12 @@ Then('both forges read only the bytes of a regular file within the requested lim
     body: JSON.stringify({ sha, encoding: 'base64', size: 3, content: 'YWJj' }),
   });
   for (const forge of [new InMemoryForge(story.history()), reader(server)]) {
-    assert.equal(await forge.file(commit, path, bytes.length - 1), undefined);
-    assert.equal(await forge.file(commit, 'missing', bytes.length), undefined);
-    const read = await forge.file(commit, path, bytes.length);
+    assert.equal(await forge.file(commit, 'missing'), undefined);
+    const read = await forge.file(commit, path);
     assert.ok(read);
     assert.deepEqual(Array.from(read), Array.from(bytes));
-    assert.equal(await forge.file(cut, path, bytes.length), undefined);
-    assert.equal(await forge.file(absent, path, bytes.length), undefined);
+    assert.equal(await forge.file(cut, path), undefined);
+    assert.equal(await forge.file(absent, path), undefined);
   }
   assert.deepEqual(
     server.requests.map(({ path }) => path),
@@ -205,7 +204,7 @@ async function readUnknown(forge: ForgeReader, head: string): Promise<Record<str
     branch: await forge.branchHead('step/absent'),
     commit: await refused(forge.commit(UNKNOWN)),
     tree: await refused(forge.tree(UNKNOWN)),
-    file: await refused(forge.file(UNKNOWN, documentPath('intent'), 1)),
+    file: await refused(forge.file(UNKNOWN, documentPath('intent'))),
     into: await forge.pullsInto('step/absent'),
     mergedBy: await refused(forge.mergedBy(999)),
     reviews: await refused(forge.reviews(999)),

@@ -17,11 +17,10 @@ Feature: Each pass of a Step has its own name
       | 10   | change | change-p10  |
       | 1000 | change | change-p1000 |
 
-    Examples: a long base gives way, so that the whole stays a Step name
-      | pass | base                             | name                             |
-      | 2    | abcdefghijklmnopqrstuvwxyz-123   | abcdefghijklmnopqrstuvwxyz-12-p2 |
-      | 2    | abcdefghijklmnopqrstuvwxyz-12    | abcdefghijklmnopqrstuvwxyz-12-p2 |
-      | 10   | abcdefghijklmnopqrstuvwxyz--2345 | abcdefghijklmnopqrstuvwxyz-p10   |
+    Examples: a long base stays whole
+      | pass | base                                     | name                                         |
+      | 1    | abcdefghijklmnopqrstuvwxyz-0123456789-ab | abcdefghijklmnopqrstuvwxyz-0123456789-ab     |
+      | 10   | abcdefghijklmnopqrstuvwxyz-0123456789-ab | abcdefghijklmnopqrstuvwxyz-0123456789-ab-p10 |
 
   Scenario: a base that is no Step name gives none
     Then no later pass of the Step "../change" has a name

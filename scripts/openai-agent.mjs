@@ -5,7 +5,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { codexModelSchema, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { codexModelSchema } from '@architect-os/contracts';
 import { PKG } from '../packages/sandbox/dist/src/code-tool.js';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { beginSourceTransaction } from '../packages/sandbox/dist/src/sbx-builder.js';
@@ -89,14 +89,7 @@ function visibleFile(root, path) {
     const stat = lstatSync(here, { throwIfNoEntry: false });
     if (!stat) return null;
     if (stat.isDirectory()) continue;
-    if (
-      here !== join(root, path) ||
-      !stat.isFile() ||
-      stat.nlink !== 1 ||
-      stat.size > STEP_ARTIFACT_MAX_BYTES ||
-      stat.mode & 0o111
-    )
-      throw Error();
+    if (here !== join(root, path) || !stat.isFile() || stat.nlink !== 1 || stat.mode & 0o111) throw Error();
     return decode(readFileSync(here));
   }
   throw Error();
@@ -126,22 +119,15 @@ function packet(request, reviewing, scope, checked) {
   // Never run pathspecs selected by a model. Resolve names against the commit's own listing.
   const tree = committedTree(worktree, [], undefined, reviewing ? scope.origin : start.commit);
   const selected = tree.entries.filter(({ path }) => path === 'CLAUDE.md' || names.has(path));
-  if (
-    selected.some((entry) => !entry.regular) ||
-    selected.reduce((total, entry) => total + entry.size, 0) > STEP_ARTIFACT_MAX_BYTES
-  )
-    throw Error();
+  if (selected.some((entry) => !entry.regular)) throw Error();
   const blobs = tree.bytes(selected);
   const head = new Map(selected.map((entry, index) => [entry.path, decode(blobs[index])]));
   const rules = head.get('CLAUDE.md');
   if (!rules) throw Error();
-  let size = 0;
   const files = [...names].map((path) => {
     const before = head.get(path) ?? null;
     const after = visibleFile(worktree, path);
     if (!reviewing && after !== before) throw Error();
-    size += Buffer.byteLength(after ?? '');
-    if (size > STEP_ARTIFACT_MAX_BYTES) throw Error();
     return reviewing ? { path, before, after } : { path, before };
   });
   const input = JSON.stringify({ brief, files, ...(reviewing && { changed }) });
@@ -168,8 +154,7 @@ function writes(files, edits) {
   }
   return [...changed].map((path) => {
     const bytes = Buffer.from(current.get(path));
-    if (!bytes.length || bytes.length > STEP_ARTIFACT_MAX_BYTES || current.get(path) === original.get(path))
-      throw Error();
+    if (!bytes.length || current.get(path) === original.get(path)) throw Error();
     return { path, bytes };
   });
 }

@@ -8,7 +8,6 @@ export {
   loadPlanForm,
   readIntentFile,
   IntentFileRefusal,
-  INTENT_MAX_BYTES,
 } from '@architect-os/sandbox';
 
 const planRoot = () => dirname(findPackageJSON(import.meta.url)!);

@@ -9,8 +9,8 @@ Feature: the forge of the loop reads one history alike in memory and through the
     Scenario: the Build can inspect ordinary files without downloading reports
       Then the GitHub forge lists only ordinary non-executable blobs of the requested commit
 
-    Scenario: a file at its exact byte limit is read from the requested tree
-      Then both forges read only the bytes of a regular file within the requested limit
+    Scenario: a file is read whole from the requested tree
+      Then both forges read every byte of a file, and only of one the tree lists
 
     # expected because: journal §336, the contract of the port: one history, every read, the same answer; a review of
     # a deleted account, which the API gives without a user, is no review of an operator

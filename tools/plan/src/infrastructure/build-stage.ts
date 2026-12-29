@@ -4,13 +4,11 @@ import { z } from 'zod';
 import {
   acceptedIntent,
   canonicalIntent,
-  INTENT_MAX_BYTES,
   occupiedFolder,
   parseIntent,
   PLAN_DOCUMENT,
   reviewFolder,
   SPEC_DOCUMENT,
-  STEP_ARTIFACT_MAX_BYTES,
   StepNameSchema,
 } from '@architect-os/contracts';
 import { readPlanStage, type PlanStageExpectation } from '../application/plan-stage.js';
@@ -26,7 +24,7 @@ export interface BuildStageReader {
   ): Promise<{ readonly sha: string; readonly parents: readonly string[]; readonly paths: Listing }>;
   tree(sha: string): Promise<Listing>;
   regularFiles(sha: string): Promise<Listing>;
-  file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined>;
+  file(sha: string, path: string): Promise<Uint8Array | undefined>;
 }
 
 /** The trusted caller supplies the approved revision, its original main base and the launcher's policy. */
@@ -110,12 +108,12 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     const plan = [PLAN_DOCUMENT, 'reviewed-plan.json', 'policy.json'].map((name) => prefix + name);
     await verifyTree(reader, expected, [intent, ...spec, ...plan], plan);
 
-    async function read(path: string, limit: number) {
-      const bytes = await reader.file(execution_sha, path, limit);
-      if (!bytes || bytes.length > limit || !isUtf8(bytes)) return invalid();
+    async function read(path: string) {
+      const bytes = await reader.file(execution_sha, path);
+      if (!bytes || !isUtf8(bytes)) return invalid();
       return Buffer.from(bytes);
     }
-    const source = (await read(intent, INTENT_MAX_BYTES)).toString('utf8');
+    const source = (await read(intent)).toString('utf8');
     const form = loadIntentForm();
     const feature = canonicalIntent(form, parseIntent(form, source)).trim();
     if (
@@ -125,7 +123,7 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
       return invalid();
     async function packet(paths: readonly string[]) {
       const files: Record<string, Buffer> = {};
-      for (const path of paths) files[path] = await read(path, STEP_ARTIFACT_MAX_BYTES);
+      for (const path of paths) files[path] = await read(path);
       return files;
     }
     const scope = await packet(spec);
