@@ -236,6 +236,12 @@ Feature: MCP on two streams, one message a line (journal §492)
       | ends         |
       | is destroyed |
 
+  # expected because: Node never closes an input that is a file, not even at its end (`autoClose: false`)
+  Scenario: the transport of a caller over a file closes at its end
+    Given a transport of a caller over an empty file
+    When that file is read to its end
+    Then the transport is closed once, and its file is not
+
   Scenario: the transport of a caller that it closes itself is closed once
     Given a transport of a caller over two streams
     When it closes

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { PassThrough } from 'node:stream';
+import { createReadStream } from 'node:fs';
+import { PassThrough, type Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { StreamCallerTransport, StreamTransport, type StreamReading } from '@architect-os/contracts';
 
@@ -19,10 +21,11 @@ async function open(
   world: object,
   Kind: typeof StreamTransport<object>,
   reading?: StreamReading,
+  file?: Readable,
 ): Promise<void> {
   const input = new PassThrough();
   const output = new PassThrough();
-  const transport = new Kind(input, output, (line) => JSON.parse(line) as object, reading);
+  const transport = new Kind(file ?? input, output, (line) => JSON.parse(line) as object, reading);
   const opened: Wire = { transport, input, messages: [], written: '', closed: 0 };
   transport.onmessage = (message) => void opened.messages.push(message);
   transport.onclose = () => void (opened.closed += 1);
@@ -42,6 +45,17 @@ Given('a transport over two streams that serves {string} only', function (method
 });
 Given('a transport of a caller over two streams', function () {
   return open(this, StreamCallerTransport);
+});
+
+Given('a transport of a caller over an empty file', function () {
+  const file = createReadStream('/dev/null', { autoClose: false });
+  Object.assign(this, { file });
+  return open(this, StreamCallerTransport, undefined, file);
+});
+const fileOf = (world: object): Readable => (world as { file: Readable }).file;
+When('that file is read to its end', async function () {
+  await finished(fileOf(this));
+  await settled();
 });
 
 async function receive(world: object, text: string, piece: number): Promise<void> {
@@ -174,6 +188,12 @@ Then('it gave no message, and the transport is closed once', function () {
 });
 Then('the transport is open', function () {
   assert.equal(wire(this).closed, 0);
+});
+Then('the transport is closed once, and its file is not', function () {
+  const file = fileOf(this);
+  const left = !file.destroyed;
+  file.destroy();
+  assert.deepEqual([wire(this).closed, left], [1, true]);
 });
 Then('the transport is closed once', function () {
   assert.equal(wire(this).closed, 1);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createReadStream, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { mock } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -210,12 +210,21 @@ Then('the module answered the text {string} flagged as an error', function (valu
   assert.deepEqual(sceneOf(this).answer, text(value, { isError: true }));
 });
 
-When('the module memory is served over an empty file as its stdin', function () {
-  const file = createReadStream('/dev/null', { autoClose: false });
-  this.cleanups.push(() => void file.destroy());
+/** Serves the module over a stdin that no gateway writes. */
+function servedOver(world: ModuleWorld, input: Readable): void {
+  world.cleanups.push(() => void input.destroy());
   const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
-  const ended = serve({ GATEWAY_CALLBACK_URL: 'http://127.0.0.1:1/mcp' }, file, stdout, stderr);
-  this.state['module'] = { received: [], clients: [], stdin, stderr, ended } satisfies Scene;
+  const ended = serve({ GATEWAY_CALLBACK_URL: 'http://127.0.0.1:1/mcp' }, input, stdout, stderr);
+  world.state['module'] = { received: [], clients: [], stdin, stderr, ended } satisfies Scene;
+}
+
+When('the module memory is served over an empty file as its stdin', function () {
+  servedOver(this, createReadStream('/dev/null', { autoClose: false }));
+});
+
+When('the module memory is served over a stdin that fails with {string}', function (message: string) {
+  const stdin = new Readable({ read: () => void stdin.destroy(new Error(message)) });
+  servedOver(this, stdin);
 });
 
 When('the gateway closes the stdin of the module', function () {

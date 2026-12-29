@@ -70,7 +70,7 @@ export const configFile = (env: Readonly<Record<string, string | undefined>>): s
 
 /**
  * The process of the broker, child of the gateway: MCP on stdin and stdout, nothing else written to stdout. It ends when
- * its stdin ends, its parent gone: 0; a broker that cannot start writes why on stderr: 1.
+ * its stdin ends, its parent gone: 0; a broker that cannot start or read its stdin writes why on stderr: 1.
  */
 export async function serve(
   env: Readonly<Record<string, string | undefined>>,
@@ -85,7 +85,9 @@ export async function serve(
     stderr.write(`broker: ${(error as Error).message}\n`);
     return 1;
   }
-  await inputOver(stdin);
+  const failed = await inputOver(stdin);
   await broker.close();
-  return 0;
+  if (failed === null) return 0;
+  stderr.write(`broker: its stdin failed: ${failed.message}\n`);
+  return 1;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
-import { PassThrough, type Readable, type Writable } from 'node:stream';
+import { PassThrough, Readable, type Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
@@ -117,6 +117,11 @@ Given('the data process started with a stdin already ended and read', async func
 
 Given('the data process started with an empty file as its stdin', function () {
   startProcess(this, {}, undefined, createReadStream('/dev/null', { autoClose: false }));
+});
+
+Given('the data process started with a stdin that fails with {string}', function (message: string) {
+  const stdin = new Readable({ read: () => void stdin.destroy(new Error(message)) });
+  startProcess(this, {}, undefined, stdin);
 });
 
 Given('the data process started with the DATABASE_URL {string}', function (url: string) {

@@ -3,12 +3,13 @@ import { finished, type Readable, type Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 /**
- * Resolves once nothing more comes in: the stream ended, closed or failed, now or before. Its `close` alone does not say
- * it, since Node never closes a standard input that is a file (`autoClose`, nodejs.org/api/fs.html), nor its `end`,
- * which a connection that is lost does not give.
+ * Resolves once nothing more comes in: the stream ended, closed or failed, now or before. Gives the error it failed
+ * with; without one, whoever wrote it ended it or is gone. Its `close` alone does not say it, since Node never closes a
+ * standard input that is a file (`autoClose`, nodejs.org/api/fs.html), nor its `end`, which a connection that is lost
+ * does not give.
  */
-export const inputOver = (input: Readable): Promise<void> =>
-  new Promise((resolve) => void finished(input, () => resolve()));
+export const inputOver = (input: Readable): Promise<Error | null> =>
+  new Promise((resolve) => void finished(input, () => resolve(input.errored)));
 
 /** An answer in place of another: the code of JSON-RPC for an internal error, and why, by name. */
 const failure = (id: unknown, message: string): string =>

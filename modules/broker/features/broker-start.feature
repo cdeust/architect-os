@@ -73,6 +73,12 @@ Feature: starting the broker, its process, its descriptive file
     When I serve the broker with that configuration over an empty file as its stdin
     Then serve of the broker gives 0 and its port refuses connections
 
+  Scenario: serve over a stdin that cannot be read gives 1, says why and frees its port
+    Given a broker configuration file with a valid key file and a free port
+    When I serve the broker with that configuration over a stdin that fails with "EIO: i/o error, read"
+    Then serve of the broker gives 1 and wrote "broker: its stdin failed: EIO: i/o error, read"
+    And serve of the broker gives 1 and its port refuses connections
+
   Scenario: serve reports a broker that cannot start and gives 1
     Given a broker configuration file with a key file readable by all
     When I serve the broker with that configuration over a pair of streams
