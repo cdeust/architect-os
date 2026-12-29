@@ -3,7 +3,7 @@ import type { CiRequirement, PlannedFamily } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
 /**
- * `no-runner`: GitHub found no machine for a job, which starts again. `stopped`: jobs never ran and GitHub gives no such
+ * `no-runner`: GitHub found no machine for a job: a rerun can still give it one. `stopped`: jobs never ran and GitHub gives no such
  * reason, as when a person cancels the run; nothing starts them again by itself.
  */
 export type CiState = 'waiting' | 'green' | 'no-runner' | 'stopped' | 'failed';

@@ -843,7 +843,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | the limit of requests        | runs | 0000000000000000000000000000000000000021 | {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"} |
         | too many requests            | jobs | 7                                        | {"message":"Too many requests","documentation_url":"https://docs.github.com/rest","status":"429"} |
 
-    # expected because: journal 490, only the annotation tells a job without a machine from a job that a person cancelled
+    # expected because: journal 494, only the annotation tells a job without a machine from a job that a person cancelled
     Scenario Outline: a cancelled job without a runner, whose annotations are <case>
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
