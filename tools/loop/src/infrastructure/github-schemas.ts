@@ -17,6 +17,9 @@ export const refSchema = () => z.object({ object: z.object({ sha: sha() }) });
 
 export const compareSchema = () => z.object({ status: z.string() });
 
+/** The commit two others both descend from, as their comparison names it. */
+export const mergeBaseSchema = () => z.object({ merge_base_commit: z.object({ sha: sha() }) });
+
 /** A changed file: its name, and its former name when it was renamed. */
 export const fileSchema = () => z.object({ filename: z.string(), previous_filename: z.string().optional() });
 
@@ -65,6 +68,9 @@ export const pullsSchema = () =>
 /** Who merged a pull request: the list does not say, the pull request itself does. */
 export const mergedSchema = () =>
   z.object({ merged_by: z.object({ id: z.number().int().positive() }).nullable() });
+
+/** The two ends of a pull request: the tip of its base and its own head. */
+export const endsSchema = () => z.object({ base: z.object({ sha: sha() }), head: z.object({ sha: sha() }) });
 
 /** A review: a deleted account has no user, and is no operator. */
 export const reviewsSchema = () =>

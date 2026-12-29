@@ -6,7 +6,7 @@ import { migrate } from '../../src/infrastructure/migrate.js';
 import { connectPostgres } from '../../src/infrastructure/pg-pool.js';
 import { loadStatementTable, SqlDataStore } from '../../src/infrastructure/sql-store.js';
 import { MIGRATIONS_DIR, SQL_DIR } from '../../src/main.js';
-import { Given, Then, When, assertMatches, json, scenario, text } from './helpers.js';
+import { Given, Then, When, assertMatches, json, scenario, text, type DataWorld } from './helpers.js';
 
 // --- the executor under test: a DataStore adapter or the DataOperations use cases (both expose execute) ---
 
@@ -55,10 +55,120 @@ When('I execute {string} with:', async function (op: string, input: string) {
 });
 
 When(
+  'I insert {int} memories {string} with the embedding {string}',
+  async function (count: number, content: string, embedding: string) {
+    const data = scenario(this);
+    const input = json(data, JSON.stringify({ content, tags: [], embedding }));
+    for (let at = 0; at < count; at += 1)
+      data.inserted.push(((await data.store.execute('memory.insert', input)) as { id: string }).id);
+  },
+);
+
+/** The items of an answer: a list given whole, or a page of one. */
+const itemsOf = (answer: unknown): Record<string, unknown>[] =>
+  (Array.isArray(answer) ? answer : (answer as { items: unknown }).items) as Record<string, unknown>[];
+
+/** Reads a list to its end, each page after the `next` of the one before, and does `between` after each. */
+async function readPages(
+  world: DataWorld,
+  op: string,
+  input: string,
+  between: () => Promise<unknown> = async () => undefined,
+): Promise<void> {
+  const data = scenario(world);
+  data.pages = [];
+  let place: { after?: string } | undefined = {};
+  while (place !== undefined) {
+    const page = (await data.store.execute(op, { ...(json(data, input) as object), ...place })) as {
+      items: Record<string, unknown>[];
+      next?: string;
+    };
+    data.pages.push(page.items);
+    place = page.next === undefined ? undefined : { after: page.next };
+    await between();
+  }
+}
+
+When(
+  'I read every page of {string} with the input {string}, storing a memory {string} after each',
+  async function (op: string, input: string, content: string) {
+    const data = scenario(this);
+    const memory = json(data, JSON.stringify({ content, tags: [], embedding: '$axis1' }));
+    await readPages(this, op, input, () => data.store.execute('memory.insert', memory));
+  },
+);
+
+When('I read every page of {string} with the input {string}', async function (op: string, input: string) {
+  await readPages(this, op, input);
+});
+
+const sizes = (world: DataWorld): string =>
+  scenario(world)
+    .pages.map((page) => page.length)
+    .join(', ');
+const idsRead = (world: DataWorld): unknown[] =>
+  scenario(world)
+    .pages.flat()
+    .map(({ id }) => id);
+
+Then('the pages hold {string} items', function (expected: string) {
+  assert.equal(sizes(this), expected);
+});
+
+Then(
+  'the pages hold {string} items: the {int} memories stored before, each once, the newest first',
+  function (expected: string, count: number) {
+    const { inserted } = scenario(this);
+    assert.equal(inserted.length, count);
+    assert.equal(sizes(this), expected);
+    assert.deepEqual(idsRead(this), inserted.toReversed());
+  },
+);
+
+Then(
+  'the pages hold the {int} memories "near" then the {int} memories "far", each once',
+  function (near: number, far: number) {
+    const { inserted, pages } = scenario(this);
+    // A memory stored while the pages are read is as far as the others: a later page can give it, once.
+    const read = pages.flat();
+    assert.equal(new Set(idsRead(this)).size, read.length);
+    assert.deepEqual(
+      read.filter(({ id }) => inserted.includes(id as string)).map(({ content }) => content),
+      [...Array<string>(near).fill('near'), ...Array<string>(far).fill('far')],
+    );
+  },
+);
+
+Then('the pages hold {string} items, as one page of 1000 does', async function (expected: string) {
+  const data = scenario(this);
+  assert.equal(sizes(this), expected);
+  assert.deepEqual(data.pages.flat(), itemsOf(await data.store.execute('usage.aggregate', { limit: 1000 })));
+});
+
+When('I append usage records for {int} tasks', async function (count: number) {
+  const { store } = scenario(this);
+  for (let at = 0; at < count; at += 1) {
+    const record = { at: '2026-11-05T10:00:00.000Z', layer: 'broker', task: `t${at}`, status: 200 };
+    await store.execute('usage.append', record);
+  }
+});
+
+When(
   'I execute {string} with the input {string} and it is refused',
   async function (op: string, input: string) {
     const data = scenario(this);
     data.failure = await data.store.execute(op, json(data, input)).then(
+      () => assert.fail(`${op} was expected to be refused`),
+      (error: unknown) => error,
+    );
+  },
+);
+
+When(
+  'I execute {string} with the input {string} after the place {string} and it is refused',
+  async function (op: string, input: string, after: string) {
+    const data = scenario(this);
+    data.failure = await data.store.execute(op, { ...(json(data, input) as object), after }).then(
       () => assert.fail(`${op} was expected to be refused`),
       (error: unknown) => error,
     );
@@ -95,24 +205,24 @@ Then('the answer has no field {string}', function (field: string) {
 });
 
 Then('item {int} of the answer has no field {string}', function (index: number, field: string) {
-  const item = (scenario(this).answer as Record<string, unknown>[])[index];
+  const item = itemsOf(scenario(this).answer)[index];
   assert.ok(item !== undefined, `no item ${index}`);
   assert.equal(Object.hasOwn(item, field), false, `item ${index} has ${field}`);
 });
 
 Then('the answer has {int} items', function (count: number) {
-  assert.equal((scenario(this).answer as unknown[]).length, count);
+  assert.equal(itemsOf(scenario(this).answer).length, count);
 });
 
 Then('item {int} of the answer matches {string}', function (index: number, expected: string) {
   const data = scenario(this);
-  assertMatches((data.answer as unknown[])[index], json(data, expected));
+  assertMatches(itemsOf(data.answer)[index], json(data, expected));
 });
 
 Then('the answer ids are {string}', function (ids: string) {
   const data = scenario(this);
   assert.deepEqual(
-    (data.answer as { id: string }[]).map((m) => m.id),
+    itemsOf(data.answer).map((m) => m['id']),
     text(data, ids).split(', '),
   );
 });

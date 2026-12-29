@@ -418,18 +418,17 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | appendOnly     | "docs/design/journal.md"       | $.appendOnly                                       |
         | skills         | []                             | $.skills                                           |
         | skills         | ["a","a"]                      | $.skills the skills are all different              |
-        | skills         | [""]                           | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["-a"]                         | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["Secure"]                     | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["../x"]                       | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a/b"]                        | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a.md"]                       | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | [":(glob)*"]                   | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a*"]                         | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a b"]                        | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a\\\\b"]                   | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a\\n"]                      | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
-        | skills         | ["a2345678901234567890123456789012345678901234567890123456789012345"] | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | [""]                           | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["-a"]                         | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["Secure"]                     | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["../x"]                       | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a/b"]                        | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a.md"]                       | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | [":(glob)*"]                   | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a*"]                         | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a b"]                        | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a\\\\b"]                   | $.skills.0 a skill name is made of a-z, 0-9 and - |
+        | skills         | ["a\\n"]                      | $.skills.0 a skill name is made of a-z, 0-9 and - |
         | skills         | "secure-api"                   | $.skills a requirement is                          |
         | skills         | "None"                         | $.skills a requirement is                          |
         | skills         | null                           | $.skills a requirement is                          |

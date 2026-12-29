@@ -32,8 +32,8 @@ export interface RootJanitor {
   owner(root: string, device: bigint, below: Below): OwnerState;
   /** The size of the tree at `below`, a directory on `device`; none when it cannot be walked whole. */
   size(root: string, device: bigint, below: Below): TreeSize | undefined;
-  /** The text of a regular file at `below`, of at most `maxBytes`; none otherwise. */
-  read(root: string, device: bigint, below: Below, maxBytes: number): string | undefined;
+  /** The whole text of a regular file at `below`; none otherwise. */
+  read(root: string, device: bigint, below: Below): string | undefined;
   /**
    * A new regular file at `below`, made exclusively with this text, private to the account: `made` once all of it is
    * written. A write that fails midway leaves what it wrote: the caller judges what it reads back.

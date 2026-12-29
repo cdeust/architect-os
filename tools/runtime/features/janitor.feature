@@ -24,7 +24,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor finds the owner "run/r1/owner" released
     And the janitor finds the owners "run/r1/file", "run/r1/lnk" and "run/r1/gone" unknown
     And the janitor finds the owner "run/r1/lnk/r1/owner" unknown
-    And the janitor reads nothing of "run/r1/owner" bounded at 10 bytes, nor of "run/r1/lnk/r1/file" and "run/r1"
+    And the janitor reads nothing of "run/r1/owner", nor of "run/r1/lnk/r1/file" and "run/r1"
 
     Examples:
       | adapter |
@@ -44,11 +44,12 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |
       | memory  |
 
-  Scenario Outline: <adapter>: a regular file is read up to its bound; a link, a longer file or an absent one reads nothing
+  Scenario Outline: <adapter>: a regular file is read whole, whatever its size; a link or an absent one reads nothing
     Given a root janitor of the <adapter> over a root holding the file "state/r.json" reading "12345"
     And that root holds a link "state/l.json" to the file "state/r.json"
-    Then the janitor reads "state/r.json" bounded at 5 bytes as "12345"
-    And the janitor reads nothing of "state/r.json" bounded at 4 bytes, nor of "state/l.json" and "state/gone.json"
+    Then the janitor reads "state/r.json" as "12345"
+    And the janitor reads nothing of "state/l.json", nor of "state/gone.json" and "state"
+    And the janitor reads whole a file of 300000 bytes it created at "state/long.json"
 
     Examples:
       | adapter |
@@ -60,7 +61,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor creates "state/runs/r.json" with "one": made
     And the janitor creates "state/runs/r.json" with "two": exists
     And the janitor creates "state/none/r.json" with "one": failed
-    And the janitor reads "state/runs/r.json" bounded at 10 bytes as "one"
+    And the janitor reads "state/runs/r.json" as "one"
 
     Examples:
       | adapter |

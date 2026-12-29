@@ -5,20 +5,22 @@ The evidence desk: the orchestrator asks factual questions, a librarian answers 
 ## Commands
 
 ```bash
-./aos -- npm run evidence -- ask <ledger> <desk> <id> < question.txt   # prints {"asked":"<id>","question":"<desk>/out/<id>.question.json"}
+./aos -- npm run evidence -- ask <ledger> <desk> <id> < question.txt   # prints {"asked":"<id>","question":"<desk>/out/<name>.question.json"}
 ./aos -- npm run evidence -- verify <ledger> <desk>                    # prints {"verified":[],"rejected":[],"deferred":[],"pending":[]}
 ```
 
-`verify` exits with 0 when nothing is rejected or deferred, 1 otherwise. Any refusal (arguments, a folder, an invalid or repeated question, a missing skill file) exits with 2 and one line `architect-os evidence: <reason>` on stderr. An error nobody foresaw exits with 3 and one line `architect-os evidence: unexpected: <error>`, so that a caller reading the code alone tells a crash from a rejection. `verify` calls `doi.org` and nothing else.
+`verify` exits with 0 when nothing is rejected or deferred, 1 otherwise. Any refusal (arguments, a folder, an invalid or repeated question, a missing skill file) exits with 2 and one line `architect-os evidence: <reason>` on stderr. An error nobody foresaw exits with 3 and one line `architect-os evidence: unexpected: <error>`, so that a caller reading the code alone tells a crash from a rejection. `verify` calls `doi.org` and the metadata services its agencies document (`api.crossref.org`, `data.crosscite.org`, `data.medra.org`), and nothing else.
 
 ## The two folders
 
 Both are outside the repository, of mode 0700, created by the command, and refused if they are not real directories of the current user (a link as the last component is refused).
 
-| Folder     | Who writes what                                                                                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<ledger>` | The host alone, and it is authoritative: `asked/<id>.json`, `verified/<id>.json`, `sources/<sha256>.txt`.                                                                                                      |
-| `<desk>`   | The exchange zone, nothing in it is authoritative. `out/` is written by the host (question copy, `<id>.rejected.json`, `SKILL.md`, `answer.schema.json`); `in/` by Science (`<id>.answer.json`, `<name>.txt`). |
+| Folder     | Who writes what                                                                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<ledger>` | The host alone, and it is authoritative: `asked/<name>.json`, `verified/<name>.json`, `sources/<sha256>.txt`.                                                                                                       |
+| `<desk>`   | The exchange zone, nothing in it is authoritative. `out/` is written by the host (question copy, `<name>.rejected.json`, `SKILL.md`, `answer.schema.json`); `in/` by Science (`<name>.answer.json`, `<paper>.txt`). |
+
+`<name>` is the identifier of the question, or `_` and its SHA-256 once it is longer than a fingerprint: a file system bounds a name, the desk bounds no identifier.
 
 `out` and `in` are flat: the store opens each file without following a link and refuses anything but a plain file with one link.
 

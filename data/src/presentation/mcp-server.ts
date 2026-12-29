@@ -1,8 +1,8 @@
 import type { Readable, Writable } from 'node:stream';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { DATA_OP_NAMES, DATA_OPS } from '@architect-os/contracts';
+import { DATA_OP_NAMES, DATA_OPS, StreamTransport } from '@architect-os/contracts';
 import type { z } from 'zod';
 import type { DataOperations } from '../application/operations.js';
 
@@ -53,4 +53,4 @@ export async function serveDataMcp(operations: DataOperations, transport: Transp
 
 /** The stdio of the data process: stdin and stdout carry MCP and nothing else. */
 export const stdioTransport = (stdin: Readable, stdout: Writable): Transport =>
-  new StdioServerTransport(stdin, stdout);
+  new StreamTransport(stdin, stdout, deserializeMessage);

@@ -21,6 +21,7 @@ const prefix = {
   impacted_processes: ['process'],
 };
 const matches = [{ ...first, calls: ['helper'] }, second];
+const THOUSAND = Array.from({ length: 1000 }, (_, i) => symbol('s'.repeat(400) + i));
 const suffix = {
   candidate_terms: [{ term: 'taxes' }],
   candidate_symbols: [symbol('taxes', 'lexical')],
@@ -142,14 +143,11 @@ function pages(script: string) {
       return [start, page(4, 5, { candidate_symbols: suffix.candidate_symbols })];
     case 'the same verified name twice':
       return [start, middle, page(5, null, { matched_symbols: [first], ...suffix })];
-    case 'more matches than Spec accepts': {
-      // packages/contracts/src/define-grounding.ts admits at most 32 identities for the whole packet.
-      const many = Array.from({ length: 33 }, (_, i) => symbol('s' + i));
+    case 'a thousand matches':
       return [
-        page(0, 32, { matched_symbols: many.slice(0, 32) }, 33, 33),
-        page(32, null, { matched_symbols: many.slice(32) }, 33, 33),
+        page(0, 600, { matched_symbols: THOUSAND.slice(0, 600) }, 1000, 1000),
+        page(600, null, { matched_symbols: THOUSAND.slice(600) }, 1000, 1000),
       ];
-    }
     default:
       throw Error('unknown grounding case ' + script);
   }
@@ -176,7 +174,7 @@ export class GroundingPages {
   }
 
   prepare(args: Record<string, unknown>, directory: string) {
-    const offsets = this.script === 'more matches than Spec accepts' ? [0, 32] : [0, 4, 5];
+    const offsets = this.script === 'a thousand matches' ? [0, 600] : [0, 4, 5];
     assert.deepEqual(args, {
       feature_description: description,
       graph_path: join(directory, 'graph'),
@@ -189,12 +187,15 @@ export class GroundingPages {
 
   async check(graph: SandboxCodeGraph, repo: string, digest: unknown, outcome: string) {
     const reading = graph.grounding(repo, source, description);
-    if (outcome === 'two matches' || outcome === 'no matches') {
+    const read = { 'two matches': [first, second], 'no matches': [], 'a thousand matches': THOUSAND }[
+      outcome
+    ];
+    if (read) {
       assert.deepEqual(await reading, {
         ...source,
         producer: { version: this.version, binary_sha256: digest },
         graph_stats: stats,
-        matched_symbols: outcome === 'two matches' ? [first, second] : [],
+        matched_symbols: read,
       });
     } else {
       const tool = outcome === 'invalid graph' ? 'analyze_codebase' : 'prepare_prd_input';

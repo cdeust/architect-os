@@ -67,7 +67,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then merge plan, then open the pull request of the build from a fork | build      |
         | merge intent, then open the pull request of spec from a fork                     | spec                                |
         | merge intent, then open the pull request of spec, then close it                  | spec                                |
-        | merge intent, then open the pull request of spec, then cut its files             | spec                                |
+        | merge intent, then open the pull request of spec among 3001 files                | spec                                |
         | merge intent, then open the pull request of spec with another file               | spec                                |
         | merge intent, then merge spec, then merge plan, then open a pull request into main from another branch | build |
         | merge intent, then merge spec, then force push the commit below the head         | nothing: LOOP_OUTPUT_EXISTS: spec   |
@@ -265,19 +265,20 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | steps/_review/groß/plan.md        | steps/_review/gross    |
         | ſteps/_review/demo                | steps/_review/demo     |
 
-  Rule: what the forge cannot give whole, and a branch that does not descend from main, trigger nothing
+  Rule: what the forge gives in parts is read whole, and a branch that does not descend from main triggers nothing
 
-    # expected because: journal §336, a tree or a list of files the API cuts is never read as complete
-    Scenario: a tree the forge cuts triggers nothing
+    # expected because: journal §492, a tree or a list of files the API cuts is read to its end by another way: the
+    # decision is the one of the whole history, and a document past the cut is seen
+    Scenario Outline: a history the forge gives in parts, <history>, is decided whole
       Given a step branch cut from main
-      And the step branch then plays "merge intent, then the forge truncates the tree of the head"
-      Then the loop triggers "nothing: LOOP_TREE_TRUNCATED", in memory and through the API of GitHub
+      And the step branch then plays "<history>"
+      Then the loop triggers "<trigger>", in memory and through the API of GitHub
 
-    # expected because: journal §336, a list of the files of a commit the API cuts names the commit
-    Scenario: a commit whose files the forge cuts triggers nothing
-      Given a step branch cut from main
-      And the step branch then plays "merge intent, then the forge truncates the files of the head"
-      Then the loop triggers a refusal of the truncated head, in memory and through the API of GitHub
+      Examples:
+        | history                                                        | trigger                                                  |
+        | merge intent, then the forge cuts every tree after 2 entries   | spec                                                     |
+        | merge intent, then a push of 3001 files                        | spec                                                     |
+        | merge intent among 3001 files                                  | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: OTHER_FILES  |
 
     # expected because: journal §336, the branch descends from main by its first parent: a branch cut from a history
     # main does not share, merged with main or not, is refused; a document the branch holds from main is never its own

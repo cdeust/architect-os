@@ -12,6 +12,7 @@ import { readPrivateText } from './private-text.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { checkPrivateDirectory } from './state-journal.js';
 import { publishStepIntake } from './step-intake.js';
+import { diskName } from './step-outputs.js';
 
 export interface StepNextDependencies {
   /** Les arguments après le nom du script. */
@@ -113,7 +114,7 @@ export function retainedOf(env: NodeJS.ProcessEnv) {
 
 /** Les octets textuels d'un fichier gardé, avant toute lecture du JSON. */
 export function readRetainedText(folder: string, file: string): string | undefined {
-  const path = join(folder, file);
+  const path = join(folder, diskName(file));
   if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return undefined;
   // Stryker disable next-line StringLiteral: équivalent: `guarded` remplace toute erreur de ce lecteur par STEP_NEXT_RETAINED_REFUSED
   return readPrivateText(path, process.getuid!(), 'STEP_NEXT_RETAINED_REFUSED', true);

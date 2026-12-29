@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { WorkerSession } from '../../gateway/src/application/worker-session.js';
 import type { ServiceResponse } from '../../gateway/src/domain/ports.js';
 import { StreamClientTransport } from '../../gateway/src/infrastructure/stream-transport.js';
-import { workerServer } from '../../gateway/src/infrastructure/worker-host.js';
+import { workerServer, WORKER_METHODS } from '../../gateway/src/infrastructure/worker-host.js';
 import { SdkTaskAgent } from '../../services/memory/worker/infrastructure/sdk-task-agent.js';
 import { serveWorker } from '../../services/memory/worker/task-main.js';
 
@@ -29,7 +29,7 @@ export interface InProcessRun {
   readonly session: WorkerSession;
   readonly exit: number;
   readonly client: unknown;
-  readonly stdinListeners: number;
+  readonly stdinClosed: boolean;
   readonly config: string;
   remove(): void;
 }
@@ -51,7 +51,7 @@ export async function serveInProcess(call: InProcessCall): Promise<InProcessRun>
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const server = workerServer(session);
-  await server.connect(new StreamClientTransport(stdout, stdin));
+  await server.connect(new StreamClientTransport(stdout, stdin, ...WORKER_METHODS));
   const agent = new SdkTaskAgent(
     {
       PATH: process.env['PATH'],
@@ -70,7 +70,7 @@ export async function serveInProcess(call: InProcessCall): Promise<InProcessRun>
     session,
     exit,
     client: server.getClientVersion(),
-    stdinListeners: stdin.listenerCount('data'),
+    stdinClosed: stdin.destroyed,
     config,
     remove: () => rmSync(config, { recursive: true, force: true }),
   };

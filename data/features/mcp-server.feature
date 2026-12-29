@@ -73,7 +73,7 @@ Feature: Data MCP server (docs/design/platform-v3-srt.md, brick 1b.3)
     Given the data process served on a pair of streams without DATABASE_URL
     When the client calls "usage.append" with '{"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200,"model":"m1","input_tokens":4}'
     And the client calls "usage.aggregate" with '{}'
-    Then the MCP answer matches '[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":4}]'
+    Then the MCP answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":4}]}'
     When the stdin of the data process ends
     Then the data process ends with 0
     And the data process wrote nothing but MCP on its stdout
@@ -82,6 +82,21 @@ Feature: Data MCP server (docs/design/platform-v3-srt.md, brick 1b.3)
   Scenario: a data process whose stdin ended and was read before it served ends with 0
     Given the data process started with a stdin already ended and read
     Then the data process ends with 0
+
+  # expected because: Node never closes a standard input that is a file, not even at its end (`autoClose: false`)
+  Scenario: a data process whose stdin is a file ends with 0 at its end
+    Given the data process started with an empty file as its stdin
+    Then the data process ends with 0
+
+  Scenario: a data process whose stdin cannot be read ends with 1 and says why on stderr
+    Given the data process started with a stdin that fails with "EIO: i/o error, read"
+    Then the data process ends with 1
+    And the data process wrote "data: its stdin failed: EIO: i/o error, read" on its stderr
+
+  Scenario: a data process that receives a line that is no message ends with 1 and says why on stderr
+    Given the data process started with a stdin that gives the line "hello"
+    Then the data process ends with 1
+    And the data process wrote "data: its stdin failed: a line does not begin as a message" on its stderr
 
   Scenario: a data process that cannot open its store ends with 1 and says why on stderr
     Given the data process started with the DATABASE_URL "postgresql://127.0.0.1:1/none"
@@ -95,8 +110,8 @@ Feature: Data MCP server (docs/design/platform-v3-srt.md, brick 1b.3)
     When the client calls "usage.append" with '{"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200,"model":"m1","input_tokens":4}'
     And the client calls "usage.append" with '{"at":"2026-11-05T10:00:01.000Z","layer":"broker","task":"t1","status":200,"model":"m1","input_tokens":6}'
     And the client calls "usage.aggregate" with '{"task":"t1"}'
-    Then the MCP answer matches '[{"task":"t1","layer":"broker","model":"m1","requests":2,"input_tokens":10}]'
-    And the data process wrote "data: migrations applied: [0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql]" on its stderr
+    Then the MCP answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":2,"input_tokens":10}]}'
+    And the data process wrote "data: migrations applied: [0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_without_bounds.sql, 0012_memory_search_whole.sql]" on its stderr
     When the stdin of the data process ends
     Then the data process ends with 0
     And no connection of the data process to the database of the scenario is left

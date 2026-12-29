@@ -39,6 +39,10 @@ export class DataScenario {
   /** `$name` in a step argument is replaced by `vars[name]`. */
   readonly vars: Record<string, string> = {};
   answer: unknown;
+  /** The pages of the last list read to its end, in order. */
+  pages: Record<string, unknown>[][] = [];
+  /** The ids of the memories stored by a counted step, the oldest first. */
+  readonly inserted: string[] = [];
   failure: unknown;
   baseUrl = '';
   response: { status: number; text: string } | undefined;

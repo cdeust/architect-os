@@ -64,7 +64,6 @@ const rows: readonly Row[] = [
   { label: 'third operand', args: [...fixed, 'extra'], expected: 2, writes: 0 },
   { label: 'zero', args: ['maintain', '0', '2'], expected: 2, writes: 0 },
   { label: 'leading zero', args: ['maintain', '400', '02'], expected: 2, writes: 0 },
-  { label: 'attempt too long', args: ['maintain', '400', '1'.repeat(33)], expected: 2, writes: 0 },
   { label: 'attempt not numeric', args: ['maintain', '400', 'next'], expected: 2, writes: 0 },
   { label: 'unknown job result inside valid snapshot', watch: 'unknown', expected: 2, writes: 0 },
 ];

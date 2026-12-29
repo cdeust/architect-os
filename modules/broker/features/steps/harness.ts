@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import type { HeldAnswer } from '../../../../packages/sandbox/features/held-request.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { LoggingMessageNotificationSchema, type JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { StreamTransport } from '@architect-os/contracts';
 import { start, type StartedBroker } from '../../src/main.js';
 import { loadBrokerConfig, type BrokerConfig } from '../../src/infrastructure/config.js';
 import { stdioTransport } from '../../src/presentation/mcp-server.js';
@@ -17,32 +18,16 @@ import { stdioTransport } from '../../src/presentation/mcp-server.js';
 export const BROKER_JSON = new URL('../../broker.json', import.meta.url).pathname;
 
 /** The client side of a stdio pair: what the gateway does on the broker's stdin and stdout, over streams. */
-export class StreamClientTransport implements Transport {
-  onclose?: () => void;
-  onerror?: (error: Error) => void;
-  onmessage?: (message: JSONRPCMessage) => void;
-  private readonly buffer = new ReadBuffer();
-
+export class StreamClientTransport extends StreamTransport<JSONRPCMessage> implements Transport {
   constructor(
-    private readonly input: Readable,
-    private readonly output: Writable,
-  ) {}
-
-  async start(): Promise<void> {
-    this.input.on('data', (chunk: Buffer) => {
-      this.buffer.append(chunk);
-      for (let message = this.buffer.readMessage(); message !== null; message = this.buffer.readMessage())
-        this.onmessage?.(message);
-    });
+    input: Readable,
+    private readonly stdin: Writable,
+  ) {
+    super(input, stdin, deserializeMessage);
   }
 
-  async send(message: JSONRPCMessage): Promise<void> {
-    if (this.output.writableEnded) throw new Error('stdin of the broker already ended');
-    this.output.write(serializeMessage(message));
-  }
-
-  async close(): Promise<void> {
-    this.output.end();
+  override async close(): Promise<void> {
+    this.stdin.end();
     this.onclose?.();
   }
 }

@@ -60,6 +60,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | request       | --provider anthropic --provider anthropic --feature Widget                            | duplicate option: --provider                  |
       | request       | --prd-context bug --prd-context feature --feature Widget                              | duplicate option: --prd-context               |
       | request       | --draft --feature Widget                                                              | unexpected option for request: --draft        |
+      | request       | --feature Widget --quota 0                                                            | --quota must be a positive integer.           |
+      | request       | --feature Widget --build-limit none                                                   | --build-limit must be a positive integer.     |
+      | request       | --feature Widget --review-limit 1.5                                                   | --review-limit must be a positive integer.    |
       | plan-start    | --codebase /codebase                                                                  | unexpected option for plan-start: --codebase  |
       | plan-resume   | --provider openai                                                                     | unexpected option for plan-resume: --provider |
       | plan-grounded | --codebase /codebase --policy /policy --answer /answer                                | unexpected option for plan-grounded: --answer |
@@ -86,6 +89,22 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | --until ci --draft | --draft cannot be combined with --until.  |
       | --draFt true       | unexpected option for deliver: --draFt    |
       | --provider openai  | unexpected option for deliver: --provider |
+
+  # source: packages/contracts/src/steps.ts, `StepNameSchema`
+  Scenario Outline: a name that no Step can have is refused before the launcher is asked: <command> <name>
+    Given a stubbed Architect OS deliver workspace
+    When the delivery adapter takes "<command>" for the Step "<name>"
+    Then the deliver tool exits with code 2 and stderr containing "Step name must match ^[a-z][a-z0-9-]*$."
+    And the delivery adapter called no launcher
+
+    Examples:
+      | command | name        |
+      | request | 1-widget    |
+      | request | add-widget/ |
+      | request |             |
+      | deliver | 1-widget    |
+      | deliver | add-widget/ |
+      | deliver |             |
 
   Scenario: delivering a draft passes an explicit --draft to the trusted launcher
     Given a stubbed Architect OS deliver workspace

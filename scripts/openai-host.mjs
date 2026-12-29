@@ -8,7 +8,7 @@ import { parseModelPreset } from '@architect-os/contracts';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { responsesText, textRequest } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
-import { boundedJson, workloadIdentity } from './openai-wif.mjs';
+import { acceptedJson, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
 const decide = provedIn('planning_route');
@@ -161,7 +161,7 @@ export function openaiHost(env, transport = fetch) {
     };
   }
   async function countInput(fields, headers, signal, send) {
-    const estimate = await boundedJson(
+    const estimate = await acceptedJson(
       await send(api + '/input_tokens', {
         method: 'POST',
         redirect: 'error',

@@ -22,6 +22,13 @@ Feature: The process of the native gateway
     And a client without a token calling "recall" is refused UNAUTHORIZED
     And the process listens for its clients on 127.0.0.1 and nowhere else
 
+  # expected because: the gateway reads of the broker its usage notifications, and of a module nothing it was not asked
+  Scenario: what the broker says it used reaches data
+    Given a native process with doubles for data, the broker and the sandboxes, on a free port
+    When the native process is started and serving
+    And the broker double of the native process says it used '{"at":"2026-11-05T10:00:00.000Z","task":"t1","status":200,"model":"m1","output_tokens":7}'
+    Then data appended the usage '{"at":"2026-11-05T10:00:00.000Z","task":"t1","status":200,"model":"m1","output_tokens":7,"layer":"broker"}'
+
   Scenario: asked to stop, it ends the open task, closes its ports, then its children, and gives 0
     Given a native process with doubles for data, the broker and the sandboxes, on a free port
     When the native process is started and serving

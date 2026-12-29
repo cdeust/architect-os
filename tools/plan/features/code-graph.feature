@@ -16,7 +16,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | wrong-mode  |
       | unverified  |
 
-  Scenario: Define refuses an oversized snapshot and any failed cleanup
+  Scenario: Define refuses an invalid snapshot and any failed cleanup
     Then the Define projection stops on invalid evidence or a sandbox left behind
 
   Scenario Outline: Define reads a single prepared bundle across the seven ordered lists of Codebase
@@ -67,7 +67,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | premature terms                     | inconsistent feature response |
       | premature candidates                | inconsistent feature response |
       | the same verified name twice        | invalid Define observations   |
-      | more matches than Spec accepts      | too many matches              |
+      | a thousand matches                  | a thousand matches            |
 
   Scenario Outline: contract: the <adapter> adapter reads the files of a repository, sorted, with their producer
     Given the "<adapter>" code graph over a repository holding "src/index.js, 😀.js, README.md, ａ.js, bin/cli.js"
@@ -101,8 +101,8 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     When the host reads the code graph of that repository
     Then the code graph holds exactly "a.js, b.js, c.js, d.js, e.js" from the pinned binary
 
-  Scenario: a frame of exactly the size the protocol allows is read
-    Given the "sandbox" code graph over a repository holding "a.js", sending first a notification of exactly the frame limit
+  Scenario: a frame of more than 32 MiB is read whole
+    Given the "sandbox" code graph over a repository holding "a.js", sending first a notification of more than 32 MiB
     When the host reads the code graph of that repository
     Then the code graph holds exactly "a.js" from the pinned binary
 
@@ -128,8 +128,6 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | server answers a page that is not of files | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
       | server skips rows between two pages        | CODE_GRAPH_INVALID     | query_graph: a page that does not follow the last |
       | server announces more files than it pages  | CODE_GRAPH_INVALID     | query_graph: pages short of the count             |
-      | server writes a frame beyond the limit     | CODE_GRAPH_INVALID     | a frame of more than 33554432 bytes               |
-      | server writes a whole line beyond the limit | CODE_GRAPH_INVALID    | a frame of more than 33554432 bytes               |
       | server ends before it answers              | CODE_GRAPH_UNAVAILABLE | the process ended before it answered              |
       | server pages without end                   | CODE_GRAPH_INVALID     | query_graph: more files than the count            |
       | server repeats its page                    | CODE_GRAPH_INVALID     | query_graph: an id that does not follow the last  |
@@ -146,21 +144,27 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | sandbox refuses to start                   | CODE_GRAPH_UNAVAILABLE | ISOLATION_UNAVAILABLE: scripted refusal           |
       | graph folder cannot be made                | CODE_GRAPH_UNAVAILABLE | no private graph folder:                          |
 
-  Scenario: a process that ends before it answers is named with the last bytes of its stderr, which the host always reads
-    Given the sandbox code graph whose server ends before it answers, after more on its stderr than the host keeps
+  Scenario: a process that ends before it answers is named with the whole of its stderr
+    Given the sandbox code graph whose server ends before it answers, after much on its stderr
     When the host reads the code graph of that repository
-    Then the reading failed, ending with the last bytes of the stderr of the process
+    Then the reading failed, with the whole of the stderr of the process
+
+  # expected because: journal §492, a text too long for JavaScript refuses the reading and never ends the command
+  Scenario Outline: the <stream> of the process, when no text can hold it, refuses the reading and leaves nothing behind
+    Given the sandbox code graph whose <case>, over a host that holds no text of more than 4000 bytes
+    When the host reads the code graph of that repository
+    Then the code graph reading failed with "<code>", saying "<said>"
+    And no graph folder is left
+
+    Examples:
+      | stream | case                                                     | code                   | said                                                                          |
+      | output | server writes a line of 5000 characters                  | CODE_GRAPH_INVALID     | a line that cannot be read: Error: no text can hold it                        |
+      | stderr | server ends before it answers, after much on its stderr  | CODE_GRAPH_UNAVAILABLE | the process ended before it answered; its stderr cannot be read: Error: no text can hold it |
 
   Scenario: a text of the server reaches the host as quoted data, never as terminal control
     Given the sandbox code graph whose server reports a version holding terminal escapes
     When the host reads the code graph of that repository
     Then the refusal names the version as data, with no control character
-
-  Scenario: after a frame beyond the limit the host stops listening to the process
-    Given the sandbox code graph whose server writes a frame beyond the limit
-    When the host reads the code graph of that repository
-    Then the code graph reading failed with "CODE_GRAPH_INVALID"
-    And the host listens no more to the output of the process
 
   Scenario Outline: contract: the <adapter> adapter interrupted before the reading launches nothing
     Given the "<adapter>" code graph of a reading interrupted by "SIGINT" before it starts

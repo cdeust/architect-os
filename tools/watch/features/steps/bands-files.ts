@@ -156,17 +156,12 @@ Then(
 
 const diagnosisWith = (cause: string): string => changed(DOCUMENTS['a diagnosis']!.value, 'cause', cause);
 
-Then(
-  'a diagnosis whose cause has {int} characters loads and one of {int} is refused as {string}',
-  (longest: number, over: number, refusal: string) => {
-    const none = () => undefined;
-    assert.equal(parseDiagnosis(diagnosisWith('x'.repeat(longest)), none).cause.length, longest);
-    refused(() => parseDiagnosis(diagnosisWith('x'.repeat(over)), none), refusal);
-  },
-);
+Then('a diagnosis whose cause has {int} characters loads whole', (length: number) => {
+  assert.equal(parseDiagnosis(diagnosisWith('x'.repeat(length)), () => undefined).cause.length, length);
+});
 
-Then('the shape given to the model asks for the same fields and the same bounds', () => {
-  const text = { type: 'string', minLength: 1, maxLength: 4000 };
+Then('the shape given to the model asks for the same fields', () => {
+  const text = { type: 'string', minLength: 1 };
   assert.deepEqual(JSON.parse(committed('.github/claude-bands/diagnosis.schema.json')), {
     type: 'object',
     additionalProperties: false,

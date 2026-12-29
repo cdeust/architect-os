@@ -40,6 +40,81 @@ Feature: Callback of the modules (docs/design/platform-v3-srt.md, §2, Identifia
     Then the router operated "memory.search" with '{"query":"alpha"}' for the call "call-1"
     And the module got the text '[{"id":"m1"}]' and no error
 
+  # expected because: journal §492; the SDK refuses a body of more than 4 MiB unless told (requestBody.d.ts, 1.32.2)
+  Scenario: a call back of more than 4 MiB reaches the router whole
+    When the module of "call-1" calls back "judge.score" with a text of 5242880 characters
+    Then the router called "judge.score" with a text of 5242880 characters
+    And the module got the text '{"score":1}' with the structured content '{"score":1}' and no error
+
+  # expected because: journal §492; ten bodies sent at once under one identifier ended the process of the gateway
+  Scenario: the bodies of one call are read one after another, and those of another call do not wait for them
+    Given the router knows the call "call-2" too
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" posts a callback to "judge.second"
+    And the module of "call-1" posts a callback to "judge.third"
+    And the module of "call-2" posts a callback to "judge.other"
+    Then the callback to "judge.other" is answered 200
+    And the router was called for "judge.other"
+    When the callback to "judge.first" is written to its end
+    Then the callback to "judge.first" is answered 200
+    And the callback to "judge.second" is answered 200
+    And the callback to "judge.third" is answered 200
+    And the router was called for "judge.other, judge.first, judge.second, judge.third"
+
+  Scenario: the turns of a call last as long as one of its bodies is read, and leave nothing
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" begins a callback to "judge.second"
+    And the callback to "judge.first" is written to its end
+    Then the callback to "judge.first" is answered 200
+    And the callback reads the bodies of "call-1"
+    When the callback to "judge.second" is written to its end
+    Then the callback to "judge.second" is answered 200
+    And the callback reads the bodies of ""
+
+  Scenario: a callback that waits for another one of the same call does not keep it from being read
+    When the module of "call-1" posts a callback to "judge.wait"
+    And the module of "call-1" posts a callback to "judge.score"
+    Then the callback to "judge.score" is answered 200
+    And the callback to "judge.wait" is answered 200
+
+  Scenario: a callback whose connection is lost before its end leaves its turn to the next
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" posts a callback to "judge.second"
+    And the connection of the callback to "judge.first" is lost
+    Then the callback to "judge.second" is answered 200
+    And the router was called for "judge.second"
+
+  Scenario: a callback whose call ends while it waits for its turn is 401, and its body is not read
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" posts a callback to "judge.second"
+    And the call "call-1" ends
+    And the connection of the callback to "judge.first" is lost
+    Then the callback to "judge.second" is answered 401
+    And the router was called for ""
+
+  # expected because: journal §492; once it is answered, Node gives a request neither its end nor its close
+  Scenario Outline: a callback refused <status> before its body is read leaves its turn to the next
+    When the module of "call-1" begins a callback to "judge.first" of 5242880 bytes with the header "<header>" set to "<value>"
+    Then the callback to "judge.first" is answered <status>
+    When the module of "call-1" posts a callback to "judge.second"
+    Then the callback to "judge.second" is answered 200
+    And the router was called for "judge.second"
+
+    Examples:
+      | header       | value      | status |
+      | content-type | text/plain | 415    |
+      | accept       | text/plain | 406    |
+
+  Scenario: every callback that waits for its turn when its call ends is 401
+    When the module of "call-1" begins a callback to "judge.first"
+    And the module of "call-1" begins a callback to "judge.second"
+    And the module of "call-1" begins a callback to "judge.third"
+    And the call "call-1" ends
+    And the connection of the callback to "judge.first" is lost
+    Then the callback to "judge.second" is answered 401
+    And the callback to "judge.third" is answered 401
+    And the router was called for ""
+
   Scenario: a module address is called under the call identifier, its structured answer forwarded
     When the module of "call-1" calls back "judge.score" with '{"text":"t"}'
     Then the router called "judge.score" with '{"text":"t"}' for the call "call-1"

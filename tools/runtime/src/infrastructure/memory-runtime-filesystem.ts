@@ -3,7 +3,7 @@
 // refuse a new entry, paths that cannot be made, a run substituted while it is set up, a sample that finds another
 // directory and a change made between the two passes over the shared directories. It changes nothing on the disk of the host. A link is never followed: on the way to a root or below it, it
 // is unsafe, as the host adapter finds it through the real path.
-import { MARKER_MAX_BYTES, MARKER_NAME } from '#runtime/domain/marker.js';
+import { MARKER_NAME } from '#runtime/domain/marker.js';
 import type {
   DirectoryIdentity,
   DirectoryOutcome,
@@ -156,7 +156,7 @@ export class MemoryRuntimeFilesystem implements RuntimeFilesystem {
   readMarker(root: string): MarkerState {
     const node = this.nodes.get(`${root}/${MARKER_NAME}`);
     if (node === undefined) return { kind: 'absent' };
-    if (node.kind !== 'file' || node.bytes.length > MARKER_MAX_BYTES) return { kind: 'unreadable' };
+    if (node.kind !== 'file') return { kind: 'unreadable' };
     return { kind: 'file', device: node.device, bytes: node.bytes };
   }
 

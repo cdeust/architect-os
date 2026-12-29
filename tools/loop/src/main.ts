@@ -13,7 +13,6 @@ import {
   intentProvider,
   parseIntent,
   parseIntentForm,
-  INTENT_MAX_BYTES,
   type AcceptedIntent,
   type SpecRoute,
 } from '@architect-os/contracts';
@@ -111,7 +110,7 @@ async function bindIntent(
   | 'LOOP_INTENT_INVALID'
 > {
   const form = parseIntentForm(readJson(inputs, 'tools/plan/intent-form.json'));
-  const bytes = await reader.file(commit, documentPath(name, 'intent'), INTENT_MAX_BYTES);
+  const bytes = await reader.file(commit, documentPath(name, 'intent'));
   if (!bytes) return 'LOOP_INTENT_FILE_INVALID';
   if (!isUtf8(bytes)) return 'LOOP_INTENT_INVALID';
   try {

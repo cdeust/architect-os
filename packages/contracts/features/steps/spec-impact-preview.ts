@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
@@ -32,6 +33,31 @@ Then(
     const projection = fixture(name, 'projection') as { impact: Record<string, unknown> };
     const read = readSpecImpactContext(fixture(name, 'expected'), projection, MANIFEST);
     assert.deepEqual(read, { status: 'ok', impact: projection.impact });
+  },
+);
+
+Then(
+  'a Spec impact projection of {int} paths and {int} facts is returned whole',
+  function (paths: number, facts: number) {
+    const long = (length: number, part: string) =>
+      Array.from({ length }, (_, index) => `src/${part.repeat(400)}${index}.js`);
+    const expected = fixture('simple', 'expected') as Record<string, unknown>;
+    const projection = fixture('simple', 'projection') as { impact: Record<string, object> };
+    const snapshot = { ...projection.impact['snapshot'], paths: long(paths, 'p') };
+    const { coverage, producer, version, provenance, approval_binding } = projection.impact;
+    const observed = {
+      coverage,
+      facts: long(facts, 'f').map((caller) => ({ caller, target: caller })),
+      producer,
+      snapshot,
+      version,
+    };
+    const evidence_sha256 = createHash('sha256').update(JSON.stringify(observed)).digest('hex');
+    const impact = { ...observed, evidence_sha256, provenance, approval_binding };
+    assert.deepEqual(
+      readSpecImpactContext({ ...expected, snapshot, evidence_sha256 }, { ...projection, impact }, MANIFEST),
+      { status: 'ok', impact },
+    );
   },
 );
 

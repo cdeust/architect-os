@@ -39,7 +39,7 @@ const blockedClaim = z.strictObject({
   ]),
   claim_id: z
     .string()
-    .regex(/^(?:AC|FR|NFR)-[0-9]{1,9}$/)
+    .regex(/^(?:AC|FR|NFR)-[0-9]+$/)
     .nullable(),
   ordinal: z.int().positive(),
   verdict: z.enum(['PASS', 'SPEC-COMPLETE', 'NEEDS-RUNTIME', 'INCONCLUSIVE', 'FAIL']),
@@ -101,11 +101,11 @@ export const specActionPage = z.object({
   }),
 });
 /**
- * The host's receipt for one reply: the route that served it and the session it answered in. Field names, the session
- * bound and its alphabet are Spec's `PlanReceiptSchema` (ai-architect-mcp-spec 557f8ab,
- * packages/orchestration/src/types/plan-review.ts): printable ASCII without spaces, at most 128 characters.
+ * The host's receipt for one reply: the route that served it and the session it answered in. The field names and the
+ * alphabet of the session are Spec's `PlanReceiptSchema` (ai-architect-mcp-spec 557f8ab,
+ * packages/orchestration/src/types/plan-review.ts): printable ASCII without spaces.
  */
-export const specReceipt = specRoute.extend({ session_id: z.string().regex(/^[\x21-\x7e]{1,128}$/) });
+export const specReceipt = specRoute.extend({ session_id: z.string().regex(/^[\x21-\x7e]+$/) });
 export type SpecReceipt = z.infer<typeof specReceipt>;
 // A native success preserves its exact output bytes. A refusal contains only its diagnostic.
 const nonblank = z.string().regex(/\S/);
@@ -160,20 +160,11 @@ export const specPlanningConfig = z
         proof: z.union([policyProof, z.strictObject({ target_sha256: digest, skills: z.literal('none') })]),
       })
       .optional(),
-    plan_step: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+    plan_step: z.string().regex(/^[a-z][a-z0-9-]*$/),
     prd_context: z
       .enum(['proposal', 'feature', 'bug', 'incident', 'poc', 'mvp', 'release', 'cicd'])
       .optional(),
     request_size: z.enum(['tiny', 'standard']).optional(),
-    /** How long one model session of the run may last, in whole seconds: the operator's bound, required, no default. */
-    session_limit_seconds: z.number().int().positive(),
-    /**
-     * How many judge verdicts the producer's self-check may ask for, the operator's bound: a positive whole number,
-     * required, no default. A reviewed planning run judges every claim and never samples, so more claims stop it; the
-     * verdicts travel in batched judge sessions, which `quota` counts. Spec's `PlanningRequestSchema.verdict_cap`,
-     * given to the bundle as `PRD_GEN_PLAN_VERDICT_CAP`.
-     */
-    verdict_cap: z.number().int().positive().safe(),
     drafter: authority,
     reviewer: authority,
     panel_reviewer: authority.optional(),

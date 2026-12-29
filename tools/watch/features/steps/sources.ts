@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Reading, Reason } from '../../src/domain/ports.js';
-import { FetchSources, type Limits } from '../../src/infrastructure/fetch-sources.js';
+import { FetchSources } from '../../src/infrastructure/fetch-sources.js';
 import { InMemorySources } from '../../src/infrastructure/in-memory-sources.js';
 import {
   fakeFetch,
@@ -17,7 +17,6 @@ interface Scene {
   answers: Map<string, Answer>;
   requests: Request[];
   adapter: string;
-  limits: Limits;
   reading?: Reading;
 }
 
@@ -27,7 +26,6 @@ export const sceneOf = (world: WatchWorld): Scene => {
     answers: new Map<string, Answer>(),
     requests: [],
     adapter: 'fetch',
-    limits: { timeoutMs: 5_000, maxBytes: 1024 },
   } satisfies Scene;
   return world.state['sources'] as Scene;
 };
@@ -55,10 +53,6 @@ Given('the watch source {string} redirects to {string}', function (url: string, 
   Object.assign(answerOf(this, url), { status: 302, location });
 });
 
-Given('the watch source {string} never answers', function (url: string) {
-  answerOf(this, url).hang = true;
-});
-
 Given('the watch source {string} has no body', function (url: string) {
   answerOf(this, url).noBody = true;
 });
@@ -79,18 +73,11 @@ Given('the watch sources are the {word} adapter', function (adapter: string) {
   sceneOf(this).adapter = adapter;
 });
 
-Given(
-  'the watch fetch adapter is limited to {int} milliseconds and {int} bytes',
-  function (timeoutMs: number, maxBytes: number) {
-    sceneOf(this).limits = { timeoutMs, maxBytes };
-  },
-);
-
 /** The adapter under test, built when the scenario reads, from the answers it gave. */
 export function adapterOf(world: WatchWorld): { fetch(url: string): Promise<Reading> } {
   const scene = sceneOf(world);
   if (scene.adapter === 'fetch') {
-    return new FetchSources(fakeFetch(scene.answers, scene.requests), scene.limits);
+    return new FetchSources(fakeFetch(scene.answers, scene.requests));
   }
   const table = new Map<string, Reading>();
   for (const [url, answer] of scene.answers) {
@@ -113,6 +100,11 @@ Then('the watch reading is the text {string}', function (text: string) {
   assert.deepEqual(sceneOf(this).reading, { kind: 'text', text: unescape(text) });
 });
 
+Then('the watch reading is a text of {int} characters', function (count: number) {
+  const { reading } = sceneOf(this);
+  assert.equal(reading?.kind === 'text' && reading.text.length, count);
+});
+
 Then('the watch reading is unreadable because {string}', function (reason: string) {
   assert.deepEqual(sceneOf(this).reading, { kind: 'unreadable', reason: reason as Reason });
 });
@@ -133,7 +125,7 @@ Then(
     for (const { init } of requests) {
       assert.deepEqual(init.headers, { accept: 'text/plain, text/markdown, application/json' });
       assert.equal(init.redirect, 'manual');
-      assert.ok(init.signal instanceof AbortSignal);
+      assert.equal(init.signal, undefined);
       assert.equal(init.method, undefined);
       assert.equal(init.body, undefined);
       assert.equal(init.credentials, undefined);

@@ -3,7 +3,6 @@
 // https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions
 // https://developers.openai.com/api/reference/workload-identity-federation
 import './require-run.mjs';
-import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 
 const repository = 'cdeust/architect-os';
 const ref = 'refs/heads/main';
@@ -14,9 +13,9 @@ const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
 const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 
-// As for sbx-account, bound even a failed exchange. Neither OAuth error descriptions nor a
+// The JSON of an accepted answer, read whole. Neither OAuth error descriptions nor a
 // provider's non-JSON response are safe diagnostics for a public workflow.
-export async function boundedJson(response) {
+export async function acceptedJson(response) {
   if (
     response.status !== 200 ||
     response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json'
@@ -24,14 +23,7 @@ export async function boundedJson(response) {
     await response.body?.cancel();
     throw Error('HOSTED_OPENAI_REPLY_INVALID');
   }
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > STEP_ARTIFACT_MAX_BYTES) throw Error('HOSTED_OPENAI_REPLY_INVALID');
-    chunks.push(chunk);
-  }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer()));
 }
 
 function trustedJob(env) {
@@ -149,7 +141,7 @@ export function workloadIdentity(env, transport = fetch) {
           headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
         });
         stage = github.status === 200 ? 'github-reply' : 'github-http';
-        const { value } = await boundedJson(github);
+        const { value } = await acceptedJson(github);
         const parts = value.split('.');
         if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) throw Error();
         const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
@@ -174,7 +166,7 @@ export function workloadIdentity(env, transport = fetch) {
           }),
         });
         stage = openai.status === 200 ? 'openai-reply' : 'openai-http';
-        const result = await boundedJson(openai);
+        const result = await acceptedJson(openai);
         stage = 'token-contract';
         if (
           result.token_type !== 'Bearer' ||

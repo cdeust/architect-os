@@ -10,8 +10,6 @@
 export const MARKER_NAME = '.architect-os-runtime-root';
 export const MARKER_HEADER = 'architect-os-runtime-root/v2';
 const ENVIRONMENT_KEY = 'environment=';
-/** No valid marker is longer: the header, the key and the longest name, with their line ends, fit well under it. */
-export const MARKER_MAX_BYTES = 256;
 const LF = 0x0a;
 
 export type MarkerReading =
@@ -28,10 +26,10 @@ const allowed = (byte: number): boolean => byte === LF || (byte >= 0x20 && byte 
  * empty name. The name is returned as written; whether the policy knows it is the caller's question.
  */
 export function readMarker(bytes: Uint8Array): MarkerReading {
-  if (bytes.length > MARKER_MAX_BYTES || bytes[bytes.length - 1] !== LF || !bytes.every(allowed)) {
+  if (bytes[bytes.length - 1] !== LF || !bytes.every(allowed)) {
     return { kind: 'invalid' };
   }
-  const lines = String.fromCharCode(...bytes.subarray(0, bytes.length - 1)).split('\n');
+  const lines = new TextDecoder().decode(bytes.subarray(0, bytes.length - 1)).split('\n');
   if (lines[0] !== MARKER_HEADER || lines.length > 2) return { kind: 'invalid' };
   const line = lines[1];
   if (line === undefined) return { kind: 'no-environment' };

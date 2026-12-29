@@ -208,35 +208,48 @@ Then('the janitor sizes nothing for {string} and {string}', function (first: str
     assert.equal(f.janitor.size(f.root, f.identity.device, split(path)), undefined, path);
 });
 
-Then(
-  'the janitor reads {string} bounded at {int} bytes as {string}',
-  function (path: string, bound: number, text: string) {
-    const f = fixture(this);
-    assert.equal(
-      closing(() => f.janitor.read(f.root, f.identity.device, split(path), bound)),
-      text,
-    );
-    assert.equal(
-      closing(() => f.janitor.read(f.root, f.identity.device + 1n, split(path), bound)),
-      undefined,
-    );
-  },
-);
+Then('the janitor reads {string} as {string}', function (path: string, text: string) {
+  const f = fixture(this);
+  assert.equal(
+    closing(() => f.janitor.read(f.root, f.identity.device, split(path))),
+    text,
+  );
+  assert.equal(
+    closing(() => f.janitor.read(f.root, f.identity.device + 1n, split(path))),
+    undefined,
+  );
+});
 
 Then(
-  'the janitor reads nothing of {string} bounded at {int} bytes, nor of {string} and {string}',
-  function (path: string, bound: number, second: string, third: string) {
+  'the janitor reads nothing of {string}, nor of {string} and {string}',
+  function (path: string, second: string, third: string) {
     const f = fixture(this);
     assert.equal(
-      closing(() => f.janitor.read(f.root, f.identity.device, split(path), bound)),
+      closing(() => f.janitor.read(f.root, f.identity.device, split(path))),
       undefined,
     );
     for (const other of [second, third])
       assert.equal(
-        closing(() => f.janitor.read(f.root, f.identity.device, split(other), 100)),
+        closing(() => f.janitor.read(f.root, f.identity.device, split(other))),
         undefined,
         other,
       );
+  },
+);
+
+Then(
+  'the janitor reads whole a file of {int} bytes it created at {string}',
+  function (size: number, path: string) {
+    const { janitor, root, identity } = fixture(this);
+    const text = 'a'.repeat(size);
+    assert.equal(
+      closing(() => janitor.create(root, identity.device, split(path), text)),
+      'made',
+    );
+    assert.equal(
+      closing(() => janitor.read(root, identity.device, split(path))),
+      text,
+    );
   },
 );
 
@@ -293,7 +306,7 @@ Then('every operation of the janitor refuses the path {string}', function (path:
   assert.equal(f.janitor.names(f.root, device, below), undefined);
   assert.equal(f.janitor.owner(f.root, device, below), 'unknown');
   assert.equal(f.janitor.size(f.root, device, below), undefined);
-  assert.equal(f.janitor.read(f.root, device, below, 10), undefined);
+  assert.equal(f.janitor.read(f.root, device, below), undefined);
   assert.equal(f.janitor.create(f.root, device, below, 'x'), 'failed');
   assert.equal(f.janitor.remove(f.root, f.identity, below), false);
   assert.equal(f.janitor.rename(f.root, f.identity, below, ['run', 'r9']), false);
@@ -310,7 +323,7 @@ Then(
     assert.equal(f.janitor.names(f.root, other, below), undefined);
     assert.equal(f.janitor.owner(f.root, other, [...below, 'owner']), 'unknown');
     assert.equal(f.janitor.size(f.root, other, below), undefined);
-    assert.equal(f.janitor.read(f.root, other, [...below, 'a'], 10), undefined);
+    assert.equal(f.janitor.read(f.root, other, [...below, 'a']), undefined);
     assert.equal(f.janitor.create(f.root, other, ['state', 'runs', 'x.json'], 'x'), 'failed');
     assert.equal(f.janitor.remove(f.root, elsewhere, below), false);
     assert.equal(f.janitor.rename(f.root, elsewhere, below, ['run', 'r2']), false);
@@ -326,7 +339,7 @@ Then(
     const device = f.identity.device;
     assert.equal(f.janitor.names(f.root, device, [link]), undefined);
     assert.equal(f.janitor.names(f.root, device, [link, 'sub']), undefined);
-    assert.equal(f.janitor.read(f.root, device, [link, name], 10), undefined);
+    assert.equal(f.janitor.read(f.root, device, [link, name]), undefined);
     assert.equal(f.janitor.create(f.root, device, [link, 'new.json'], 'x'), 'failed');
     assert.equal(f.janitor.size(f.root, device, [link]), undefined);
     assert.equal(f.janitor.size(f.root, device, [link, 'sub']), undefined);

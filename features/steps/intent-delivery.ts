@@ -12,7 +12,6 @@ import {
 import { parse } from 'yaml';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { INTENT_MAX_BYTES } from '@architect-os/contracts';
 import { ROOT, Then } from './helpers.js';
 
 const ready =
@@ -62,7 +61,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       });
     let intent = ready;
     if (trial === 'draft') intent = ready.replace('ready', 'draft');
-    if (trial === 'oversized') intent += 'a'.repeat(INTENT_MAX_BYTES);
+    if (trial === 'above 64 KiB') intent += 'a'.repeat(65_536);
     const [kind = '', provider] = trial.split(' ');
     const grant = [
       'granted',
@@ -155,7 +154,6 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         'review file': 'PATH_OCCUPIED',
         'review alias': 'PATH_OCCUPIED',
         'occupied path': 'PATH_OCCUPIED',
-        oversized: 'FILE_INVALID',
         'rejected push': 'GIT_FAILED',
       };
       assert.equal(answer.stderr.trim(), 'INTENT_' + failures[trial]);

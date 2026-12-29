@@ -7,17 +7,10 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "intent"
     Then Plan feature intake produces the normal binding in new private files
 
-  Scenario: an intent file of exactly the size bound is read
-    When Plan feature intake is invoked with "intent at the size limit"
-    Then Plan feature intake accepts the intent at its size limit
-
-  Scenario: an intent far over the size bound is refused without a byte read past the bound
+  Scenario: an intent of more than a mebibyte is read whole
     When Plan feature intake is invoked with "intent of a mebibyte"
-    Then Plan feature intake refuses with "INTENT_FILE_REFUSED" and no files of its own
-    And Plan feature intake read at most 65537 bytes of the intent, through one descriptor opened without following a link or waiting, then closed
-
-  Scenario: the intent reader names its own refusal of a file over the bound
-    Then the intent reader itself refuses an intent one byte over the bound with "INTENT_FILE_REFUSED"
+    Then Plan feature intake gives Spec the whole of the intent
+    And Plan feature intake read the intent once, through one descriptor opened without following a link or waiting, then closed
 
   Scenario: a check the target declares by its command is written into the policy as the target writes it
     When Plan feature intake is invoked with "declared check"
@@ -125,7 +118,6 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | intent in a linked directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
       | intent inside a checkout      | INTENT_INSIDE_CHECKOUT          |
       | intent in a missing directory | INTENT_FILE_REFUSED             |
-      | intent over the size limit    | INTENT_FILE_REFUSED             |
       | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
       | intent with an unreadable form | INTENT_FORM_INVALID            |
       | billing in the descriptor     | FEATURE_REQUEST_INVALID         |

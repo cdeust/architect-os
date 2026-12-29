@@ -44,7 +44,7 @@ export function parseApiPricing(raw: unknown): ApiPricing {
  * read as a command. The usage journal is data the proxy wrote from an answer: any other value reads as `unknown`
  * (docs/design/journal/283.md).
  */
-export const usageModelId = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+export const usageModelId = /^[a-z0-9][a-z0-9.-]*$/;
 
 /**
  * The answers left unpriced, by model. A record of zod skips a key named `__proto__` without an issue

@@ -8,7 +8,6 @@ import {
   planningProof,
   reviewFolder,
   StepNameSchema,
-  STEP_ARTIFACT_MAX_BYTES,
   SPEC_DOCUMENT,
 } from '@architect-os/contracts';
 import { runHostedPlan } from '../tools/define/dist/src/planning.js';
@@ -33,9 +32,8 @@ async function specFiles({ step, execution_sha }, reader) {
   const spec = {};
   for (const name of [SPEC_DOCUMENT, 'define.json', 'define-review.json']) {
     const path = folder + name;
-    const bytes = await reader.file(execution_sha, path, STEP_ARTIFACT_MAX_BYTES);
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength > STEP_ARTIFACT_MAX_BYTES)
-      throw Error('PLAN_SPEC_FILE_INVALID');
+    const bytes = await reader.file(execution_sha, path);
+    if (!(bytes instanceof Uint8Array)) throw Error('PLAN_SPEC_FILE_INVALID');
     spec[path] = Buffer.from(bytes);
   }
   return spec;
@@ -46,7 +44,7 @@ async function specFiles({ step, execution_sha }, reader) {
  */
 function launcherPolicy(bytes) {
   try {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength > STEP_ARTIFACT_MAX_BYTES) throw Error();
+    if (!(bytes instanceof Uint8Array)) throw Error();
     const policy = Buffer.from(bytes);
     readStepInputs(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(policy));
     return policy;

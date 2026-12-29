@@ -1,32 +1,29 @@
-import { isUtf8 } from 'node:buffer';
 import { hash } from 'node:crypto';
 import { z } from 'zod';
 import {
   acceptedIntent,
   canonicalIntent,
-  INTENT_MAX_BYTES,
   occupiedFolder,
   parseIntent,
   PLAN_DOCUMENT,
   reviewFolder,
   SPEC_DOCUMENT,
-  STEP_ARTIFACT_MAX_BYTES,
   StepNameSchema,
 } from '@architect-os/contracts';
 import { readPlanStage, type PlanStageExpectation } from '../application/plan-stage.js';
 import { loadIntentForm, loadPlanForm } from './forms.js';
 import { readStepInputs } from './step-inputs.js';
 
-type Listing = readonly string[] | 'truncated';
-
 /** The forge's first-parent deltas include both sides of renames. No checkout or executable input. */
 export interface BuildStageReader {
-  commit(
-    sha: string,
-  ): Promise<{ readonly sha: string; readonly parents: readonly string[]; readonly paths: Listing }>;
-  tree(sha: string): Promise<Listing>;
-  regularFiles(sha: string): Promise<Listing>;
-  file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined>;
+  commit(sha: string): Promise<{
+    readonly sha: string;
+    readonly parents: readonly string[];
+    readonly paths: readonly string[];
+  }>;
+  tree(sha: string): Promise<readonly string[]>;
+  regularFiles(sha: string): Promise<readonly string[]>;
+  file(sha: string, path: string): Promise<Uint8Array | undefined>;
 }
 
 /** The trusted caller supplies the approved revision, its original main base and the launcher's policy. */
@@ -45,7 +42,7 @@ function invalid(): never {
 
 const pathList = z.array(z.string().nonempty());
 
-function complete(list: Listing) {
+function complete(list: readonly string[]) {
   const paths = pathList.parse(list);
   if (new Set(paths).size !== paths.length) return invalid();
   return paths;
@@ -110,14 +107,14 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     const plan = [PLAN_DOCUMENT, 'reviewed-plan.json', 'policy.json'].map((name) => prefix + name);
     await verifyTree(reader, expected, [intent, ...spec, ...plan], plan);
 
-    async function read(path: string, limit: number) {
-      const bytes = await reader.file(execution_sha, path, limit);
-      if (!bytes || bytes.length > limit || !isUtf8(bytes)) return invalid();
-      return Buffer.from(bytes);
+    async function read(path: string) {
+      // Buffer.from refuses a document that is absent. Its bytes are compared as they are: by the digest of the intent, by
+      // readSpecStage, and with the files readPlanStage builds again. Bytes that are no text never equal those of one.
+      return Buffer.from((await reader.file(execution_sha, path))!);
     }
-    const source = (await read(intent, INTENT_MAX_BYTES)).toString('utf8');
+    const source = await read(intent);
     const form = loadIntentForm();
-    const feature = canonicalIntent(form, parseIntent(form, source)).trim();
+    const feature = canonicalIntent(form, parseIntent(form, source.toString('utf8'))).trim();
     if (
       hash('sha256', source) !== accepted.source_sha256 ||
       hash('sha256', feature) !== accepted.feature_sha256
@@ -125,7 +122,7 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
       return invalid();
     async function packet(paths: readonly string[]) {
       const files: Record<string, Buffer> = {};
-      for (const path of paths) files[path] = await read(path, STEP_ARTIFACT_MAX_BYTES);
+      for (const path of paths) files[path] = await read(path);
       return files;
     }
     const scope = await packet(spec);

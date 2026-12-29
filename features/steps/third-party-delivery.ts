@@ -1114,8 +1114,6 @@ When(
         feature_description: 'Render a heading',
         plan_step: 'check-heading',
         request_size: 'tiny',
-        session_limit_seconds: 30,
-        verdict_cap: 10,
         drafter: actor,
         reviewer: actor,
       },

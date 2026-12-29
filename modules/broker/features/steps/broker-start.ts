@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,7 +15,7 @@ import { once } from 'node:events';
 import { connect, createServer } from 'node:net';
 import os, { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { configFile, serve, start, type StartedBroker } from '../../src/main.js';
@@ -246,7 +247,8 @@ When('I serve the broker with that configuration over a pair of streams', async 
   s.stdin = pair.stdin;
   s.served = serve({ BROKER_CONFIG: s.config }, pair.stdin, pair.stdout, stderr);
   this.cleanups.push(async () => {
-    pair.stdin.end();
+    // Its client too: one whose broker never answered would wait a minute for `initialize`, and the process with it.
+    await pair.client.close();
     await s.served;
   });
   // A broker that started answers its gateway; one that did not has already given its code.
@@ -280,6 +282,42 @@ When('I serve the broker with that configuration over a stdin that ends at once'
     await s.served;
   });
 });
+
+When('I serve the broker with that configuration over an empty file as its stdin', function () {
+  const s = scenario(this);
+  const file = createReadStream('/dev/null', { autoClose: false });
+  s.served = serve({ BROKER_CONFIG: s.config }, file, new PassThrough(), new PassThrough());
+  this.cleanups.push(async () => {
+    file.destroy();
+    await s.served;
+  });
+});
+
+function serveOver(world: BrokerWorld, stdin: Readable): void {
+  const s = scenario(world);
+  const stderr = new PassThrough();
+  stderr.on('data', (chunk: Buffer) => (s.stderr += chunk.toString('utf8')));
+  s.served = serve({ BROKER_CONFIG: s.config }, stdin, new PassThrough(), stderr);
+  world.cleanups.push(async () => {
+    stdin.destroy();
+    await s.served;
+  });
+}
+When(
+  'I serve the broker with that configuration over a stdin that fails with {string}',
+  function (message: string) {
+    const stdin = new Readable({ read: () => void stdin.destroy(new Error(message)) });
+    serveOver(this, stdin);
+  },
+);
+When(
+  'I serve the broker with that configuration over a stdin that gives the line {string}',
+  function (line: string) {
+    const stdin = new PassThrough();
+    stdin.write(`${line}\n`);
+    serveOver(this, stdin);
+  },
+);
 
 /** The worker spends the granted token once, on the broker of the scenario's configuration (the upstream is unreachable). */
 async function spend(world: BrokerWorld) {
@@ -323,9 +361,9 @@ const refuses = (port: number) =>
     (error: NodeJS.ErrnoException) => error.code === 'ECONNREFUSED',
   );
 
-Then('serve of the broker gives 0 and its port refuses connections', async function () {
+Then('serve of the broker gives {int} and its port refuses connections', async function (code: number) {
   const s = scenario(this);
-  assert.equal(await s.served, 0);
+  assert.equal(await s.served, code);
   assert.equal(await refuses(s.port), true);
 });
 

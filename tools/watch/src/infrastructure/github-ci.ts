@@ -1,6 +1,7 @@
 // The real `CiRuns` adapter (journal, §406): the runs GitHub Actions kept of this repository, read with the token of the
 // job. It only sends GET requests to one host, follows no redirect, and gives back typed fields. An answer it cannot
 // read whole is a refusal by name, never a shorter list: a missing page would read as fewer failures.
+import { LONGEST_TIMER_MS } from '@architect-os/contracts';
 import { z } from 'zod';
 import { BandsRefusal } from '../domain/bands.js';
 import type { Decide } from '../domain/decision.js';
@@ -8,25 +9,24 @@ import type { GateJob, GateRun } from '../domain/gate-runs.js';
 import type { CiRuns } from '../domain/ports.js';
 
 const REPOSITORY = 'https://api.github.com/repos/cdeust/architect-os/actions';
-/** source: docs.github.com/en/rest/actions/workflow-runs: 100 entries a page, 1,000 results for a filtered search. */
-const PAGE = 100;
+/** Every page is read. GitHub answers 502 to pages of 100 jobs of a run that has 307 (docs/design/journal/492.md). */
+const PAGE = 30;
+/**
+ * What one search gives, whatever its pages: a longer time is searched in two halves.
+ * source: docs.github.com/en/rest/actions/workflow-runs: 1,000 results for a filtered search.
+ */
 const SEARCH_MAX = 1000;
 
 /**
- * How long one call waits for GitHub, an hour, whatever GitHub says and however often: as long as the longest limit that
- * gives its end. The limit of the hour is waited for beside it, for an hour too: a call lasts two of them at most.
- */
-const WAIT_MS = 3_600_000;
-/**
  * The first wait for a limit that gives no time; each one after it is twice as long.
  * source: "Otherwise, wait for at least one minute before retrying. If your request continues to fail due to a secondary
- * rate limit, wait for an exponentially increasing amount of time between retries, and throw an error after a specific
- * number of retries" (the page below). The number is that of the waits that end within the hour.
+ * rate limit, wait for an exponentially increasing amount of time between retries" (the page below).
  */
 const UNSAID_MS = 60_000;
 /**
- * The shortest wait. source: the same page: 1,000 requests an hour for each repository with the token of a job, 3.6
- * seconds each.
+ * The shortest wait before a call is made again the first time; each one after it is at least twice as long, whatever
+ * GitHub says. source: the same page: 1,000 requests an hour for each repository with the token of a job, 3.6 seconds
+ * each. An outage that is asked about at that pace would take them all from the other jobs of the repository.
  */
 const PAUSE_MS = 4_000;
 /** source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js). */
@@ -37,6 +37,8 @@ export interface Waiting {
   readonly clock: () => Date;
   readonly wait: (ms: number) => Promise<unknown>;
   readonly decide: Decide;
+  /** Where the job says what it waits for: one that says nothing for hours looks stuck. */
+  readonly say: (text: string) => void;
 }
 
 /** What GitHub answered in place of a body. */
@@ -49,23 +51,21 @@ interface Refused {
 type Answer = { readonly body: unknown } | { readonly said: string; readonly refused?: Refused };
 const SILENCE = { status: 0, headers: new Headers() };
 
-/** How long one call still waits for GitHub. */
-class Patience {
-  private until: number;
-  private beside = WAIT_MS;
+/**
+ * When one call is made again: never before the time GitHub names, and less and less often. A limit ends by itself, and
+ * so does an outage: the call is made until GitHub answers it, and nothing here counts the waits, nor adds them up. A
+ * token that has ended is no outage: GitHub answers 401, which is a refusal. When GitHub answers nobody for good, no fact
+ * says so on this side: the time of the job ends it, `timeout-minutes` of codebase-scan.yml.
+ */
+class Pace {
+  private least = PAUSE_MS;
   private unsaid = UNSAID_MS;
 
-  constructor(private readonly waiting: Pick<Waiting, 'clock' | 'decide'>) {
-    this.until = waiting.clock().getTime() + WAIT_MS;
-  }
+  constructor(private readonly waiting: Pick<Waiting, 'clock' | 'decide'>) {}
 
-  /**
-   * How long to wait before the call is made again; undefined when GitHub answered no, or when that wait, which is never
-   * made shorter, would pass the time of this call.
-   */
+  /** How long to wait before the call is made again; undefined when GitHub answered no. */
   pause(refused: Refused | undefined): number | undefined {
     const { clock, decide } = this.waiting;
-    const now = clock().getTime();
     const answered = refused !== undefined;
     const { status, headers } = refused ?? SILENCE;
     const after = secondsOf(headers, 'retry-after');
@@ -79,9 +79,12 @@ class Patience {
       spent: headers.get('x-ratelimit-remaining') === '0' && reset !== undefined,
       names_a_limit: answered && SECONDARY.test(refused.text),
     });
-    const ms = Math.max(PAUSE_MS, this.asked(kind, Number(after) * 1000, Number(reset) * 1000 - now));
-    const facts = { asked_again: kind !== 'never', fits: now + ms <= this.until };
-    return decide('patience', facts) === 'waits' ? ms : undefined;
+    if (kind === 'never') return undefined;
+    const left = Number(reset) * 1000 - clock().getTime();
+    const asked = Math.max(this.least, this.asked(kind, Number(after) * 1000, left));
+    this.least *= 2;
+    // Past what a timer takes, the call is made again at its end, and GitHub says anew how long is left.
+    return Math.min(asked, LONGEST_TIMER_MS);
   }
 
   /** The wait of each kind, from the one GitHub names and from the time left until the second it names. */
@@ -92,23 +95,15 @@ class Patience {
       case 'retry_after':
         return after;
       case 'reset':
-        return this.besideTheHour(reset);
+        return reset;
       case 'later_of_both':
-        return Math.max(after, this.besideTheHour(reset));
+        return Math.max(after, reset);
       case 'longer':
         this.unsaid *= 2;
         return this.unsaid / 2;
       default:
-        return PAUSE_MS;
+        return 0;
     }
-  }
-
-  /** The limit of the hour ends by itself: its wait is added to the time of the call, for an hour of them in all. */
-  private besideTheHour(ms: number): number {
-    const added = Math.min(Math.max(ms, PAUSE_MS), this.beside);
-    this.beside -= added;
-    this.until += added;
-    return ms;
   }
 }
 
@@ -174,10 +169,12 @@ const secondOf = (day: string, time: string): number => Date.parse(`${day}T${tim
 const timeOf = (second: number): string => new Date(second * 1000).toISOString().replace('.000Z', 'Z');
 
 export class GithubCi implements CiRuns {
+  /** What the job said last that it waits for, nothing once GitHub answered. */
+  private said: string | undefined;
+
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly token: string,
-    private readonly timeoutMs: number,
     /** Without it, a limit is a refusal said at once: a person waits, or a job that ends before the limit does. */
     private readonly waiting?: Waiting,
   ) {}
@@ -234,19 +231,25 @@ export class GithubCi implements CiRuns {
     return parsed.data;
   }
 
-  /** The answer GitHub gives. A job that has the time asks again what GitHub did not answer, for an hour. */
+  /** The answer GitHub gives. A job that has the time asks again what GitHub did not answer, until it does. */
   private async get(path: string): Promise<unknown> {
-    const patience = this.waiting && new Patience(this.waiting);
+    const pace = this.waiting && new Pace(this.waiting);
     for (;;) {
       const answer = await this.ask(path);
-      if ('body' in answer) return answer.body;
-      const ms = patience?.pause(answer.refused);
+      if ('body' in answer) {
+        this.said = undefined;
+        return answer.body;
+      }
+      const ms = pace?.pause(answer.refused);
       if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', answer.said);
+      if (answer.said !== this.said) this.waiting!.say(`waiting for GitHub: ${answer.said}`);
+      this.said = answer.said;
       await this.waiting!.wait(ms);
     }
   }
 
   private async ask(path: string): Promise<Answer> {
+    let text: string;
     try {
       const response = await this.fetchFn(REPOSITORY + path, {
         redirect: 'error',
@@ -255,15 +258,19 @@ export class GithubCi implements CiRuns {
           authorization: `Bearer ${this.token}`,
           'x-github-api-version': '2022-11-28',
         },
-        signal: AbortSignal.timeout(this.timeoutMs),
       });
       const { status, headers } = response;
-      if (status === 200) return { body: await response.json() };
+      text = await response.text();
       // The message is read to know a limit from a refusal, and is not repeated.
-      return { said: `status ${status}`, refused: { status, headers, text: await response.text() } };
+      if (status !== 200) return { said: `status ${status}`, refused: { status, headers, text } };
     } catch {
       // The text of the error is not kept: it can carry the address and what the network answered.
       return { said: 'network' };
+    }
+    try {
+      return { body: JSON.parse(text) as unknown };
+    } catch {
+      return { said: 'not JSON' };
     }
   }
 }

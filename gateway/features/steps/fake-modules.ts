@@ -25,6 +25,8 @@ export class FakeModuleRunner implements SandboxRunner {
   /** The calls whose `notifications/cancelled` reached the module. */
   readonly cancelled: unknown[] = [];
   readonly hanging = new Set<string>();
+  /** How many seconds a module works on each call. */
+  readonly working = new Map<string, number>();
   /** What a module answers instead of its name, its tool and its arguments. */
   readonly answers = new Map<string, Record<string, unknown>>();
   /** Launches still to fail, per module: the sandbox ends before its server answers. */
@@ -36,6 +38,7 @@ export class FakeModuleRunner implements SandboxRunner {
   /** The modules whose sandbox ended, in order. */
   readonly ended: string[] = [];
   private readonly live = new Map<string, () => void>();
+  private readonly outputs = new Map<string, PassThrough>();
   private gate: Promise<void> | undefined;
 
   /** Holds the launches from now on: each is recorded, then waits for the returned function to be called. */
@@ -97,6 +100,8 @@ export class FakeModuleRunner implements SandboxRunner {
         call: _meta?.['call'],
         client: server.getClientVersion(),
       });
+      const seconds = this.working.get(module);
+      if (seconds !== undefined) await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
       if (this.hanging.has(module))
         await new Promise<void>((resolve) =>
           extra.signal.addEventListener('abort', () => {
@@ -112,7 +117,13 @@ export class FakeModuleRunner implements SandboxRunner {
     });
     await server.connect(new StdioServerTransport(stdin, stdout));
     this.live.set(module, () => finish({ code: null, signal: 'SIGKILL' }));
+    this.outputs.set(module, stdout);
     return sandbox;
+  }
+
+  /** Has a module write what is not MCP on its stdout, its sandbox up. */
+  garble(module: string): void {
+    this.outputs.get(module)?.write('this is not MCP\n');
   }
 
   /** Kills the sandbox of a module, as a crash would. */

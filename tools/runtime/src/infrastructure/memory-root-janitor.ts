@@ -135,11 +135,9 @@ export class MemoryRootJanitor implements RootJanitor {
     return walk(this.pathOf(below)!) ? { bytes, entries } : undefined;
   }
 
-  read(_root: string, device: bigint, below: Below, maxBytes: number): string | undefined {
+  read(_root: string, device: bigint, below: Below): string | undefined {
     const node = this.nodes.get(this.pathOf(below)!);
-    return node?.kind === 'file' && node.device === device && Buffer.byteLength(node.text) <= maxBytes
-      ? node.text
-      : undefined;
+    return node?.kind === 'file' && node.device === device ? node.text : undefined;
   }
 
   create(_root: string, device: bigint, below: Below, text: string): Creation {

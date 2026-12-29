@@ -8,6 +8,10 @@ Feature: Host the pinned planning server over MCP stdio
       | with panel    |
       | without panel |
 
+  # expected because: journal §492; the client of the SDK closes at 10 MiB unless told (client/stdio.d.ts, 1.32.2)
+  Scenario: A tool response of more than 10 MiB is read whole
+    Then the planning transport reads a response that repeats a text of 11534336 characters
+
   Scenario Outline: A tool response must be a single successful text part
     Then the planning transport refuses the "<reply>" response
 
@@ -94,8 +98,7 @@ Feature: Host the pinned planning server over MCP stdio
       | suffix after commit     | SPEC_DECISION_INVALID                |
       | nonhex commit           | SPEC_DECISION_INVALID                |
       | missing blob            | SPEC_INTENT_FILE_INVALID             |
-      | oversized blob          | SPEC_INTENT_FILE_INVALID             |
-      | exact byte limit        | SPEC_INTENT_CHANGED                  |
+      | other blob above 64 KiB | SPEC_INTENT_CHANGED                  |
       | invalid UTF-8           | SPEC_INTENT_FILE_INVALID             |
       | changed comment         | SPEC_INTENT_CHANGED                  |
       | changed projection      | SPEC_INTENT_CHANGED                  |

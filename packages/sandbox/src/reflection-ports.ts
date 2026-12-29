@@ -4,6 +4,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, renameSync, wr
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { readPrivateText } from './private-text.js';
+import { diskName } from './step-outputs.js';
 
 /** La base d'erreurs : son texte, `undefined` si elle manque, et son remplacement entier. */
 export interface ErrorBaseStore {
@@ -103,7 +104,7 @@ export function fileReflectionSources(worktree: () => string, state: string, uid
       return (file: string) => {
         try {
           // Stryker disable next-line StringLiteral: équivalent: le message du refus est jeté par le catch qui suit.
-          return readPrivateText(join(folder, file), uid, 'REFLECTION_KEPT_UNREADABLE');
+          return readPrivateText(join(folder, diskName(file)), uid, 'REFLECTION_KEPT_UNREADABLE');
         } catch {
           // Refusé par `readPrivateText` ou absent : pas un fichier de la tentative.
         }

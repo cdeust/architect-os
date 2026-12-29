@@ -11,6 +11,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { USAGE_LOGGER } from '@architect-os/contracts';
 import {
   NativeLauncher,
   SrtSandboxRunner,
@@ -112,6 +113,8 @@ interface Scene {
   log?: (name: string, text: string) => void;
   data?: ChildDouble;
   broker?: ChildDouble;
+  /** The MCP server the broker double answers with. */
+  brokerServer?: Server;
   garbledBroker: boolean;
   /** Every operation data was asked, in order. */
   asked: { tool: string; args: unknown }[];
@@ -331,6 +334,7 @@ function startProcess(world: GatewayWorld): void {
               child.stdin.once('data', () => child.stdout.write('this is not MCP\n'));
             else {
               const server = await serveOn(child, 'broker', async () => {});
+              current.brokerServer = server;
               world.cleanups.push(() => server.close());
             }
           }
@@ -524,6 +528,20 @@ Then('nothing listens on the callback port of the native process any more', asyn
 
 const asked = (current: Scene, tool: string): Record<string, unknown>[] =>
   current.asked.filter((call) => call.tool === tool).map((call) => call.args as Record<string, unknown>);
+
+When('the broker double of the native process says it used {string}', async function (record: string) {
+  await scene(this).brokerServer!.sendLoggingMessage({
+    level: 'info',
+    logger: USAGE_LOGGER,
+    data: JSON.parse(record) as unknown,
+  });
+});
+
+Then('data appended the usage {string}', async function (record: string) {
+  const current = scene(this);
+  await until(() => asked(current, 'usage.append').length > 0, 'the usage to reach data');
+  assert.deepEqual(asked(current, 'usage.append'), [JSON.parse(record)]);
+});
 
 Then('the open task was ended {string} by data', function (ending: string) {
   assert.deepEqual(

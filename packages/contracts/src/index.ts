@@ -6,6 +6,8 @@ export * from './steps.js';
 export * from './stage-paths.js';
 export * from './broker.js';
 export * from './ids.js';
+export * from './timers.js';
+export * from './stream-transport.js';
 export * from './modules.js';
 export * from './evidence.js';
 export * from './define.js';
@@ -21,7 +23,6 @@ export * from './fold.js';
 export * from './spec-pipeline.js';
 export { acceptanceIdSchema, ticketsSchema } from './tickets.js';
 export {
-  BEHAVIOR_CONTRACT_MAX_BYTES,
   readModernizationBehaviorContract,
   type ModernizationBehaviorContract,
 } from './modernization-behavior-contract.js';

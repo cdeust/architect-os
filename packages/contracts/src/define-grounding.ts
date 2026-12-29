@@ -5,7 +5,6 @@ const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const display = z
   .string()
   .min(1)
-  .max(384)
   .refine((value) => !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value));
 const relative = display.refine(
   (value) =>
@@ -21,22 +20,19 @@ export const defineGrounding = z
     tree: oid,
     producer: z.strictObject({ version: display, binary_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
     graph_stats: z.strictObject({ nodes: count, edges: count, communities: count, processes: count }),
-    matched_symbols: z
-      .array(
-        z.strictObject({
-          qualified_name: display,
-          file_path: relative,
-          match_mode: z.enum(['verbatim', 'exact_name']),
-        }),
-      )
-      .max(32),
+    matched_symbols: z.array(
+      z.strictObject({
+        qualified_name: display,
+        file_path: relative,
+        match_mode: z.enum(['verbatim', 'exact_name']),
+      }),
+    ),
   })
   .refine(
     (value) =>
       value.commit.length === value.tree.length &&
       new Set(value.matched_symbols.map((symbol) => symbol.qualified_name)).size ===
-        value.matched_symbols.length &&
-      Buffer.byteLength(JSON.stringify(value)) <= 8 * 1024,
+        value.matched_symbols.length,
   );
 
 export type DefineGrounding = z.infer<typeof defineGrounding>;

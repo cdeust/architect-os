@@ -54,15 +54,6 @@ Feature: The contract of the evidence answer
       $.claims.0.sources.0.quote Too small: expected string to have >=40 characters
       """
 
-  Scenario: a quote of 601 characters is refused
-    Given a valid evidence answer
-    And the evidence answer quote has 601 characters
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.claims.0.sources.0.quote Too big: expected string to have <=600 characters
-      """
-
   Scenario Outline: a quote of <length> characters is accepted
     Given a valid evidence answer
     And the evidence answer quote has <length> characters
@@ -72,7 +63,7 @@ Feature: The contract of the evidence answer
     Examples:
       | length |
       | 40     |
-      | 600    |
+      | 5000   |
 
   Scenario: a DOI that is not a DOI is refused
     Given a valid evidence answer
@@ -80,21 +71,12 @@ Feature: The contract of the evidence answer
     When the evidence answer is parsed
     Then the evidence answer is refused with:
       """
-      $.claims.0.sources.0.doi Invalid string: must match pattern /^10\.\d{4,9}\/\S+$/
+      $.claims.0.sources.0.doi Invalid string: must match pattern /^10\.\d{4,}\/\S+$/
       """
 
-  Scenario: a DOI of 201 characters is refused
+  Scenario: a DOI of 1000 characters is accepted
     Given a valid evidence answer
-    And the evidence answer DOI has 201 characters
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.claims.0.sources.0.doi Too big: expected string to have <=200 characters
-      """
-
-  Scenario: a DOI of 200 characters is accepted
-    Given a valid evidence answer
-    And the evidence answer DOI has 200 characters
+    And the evidence answer DOI has 1000 characters
     When the evidence answer is parsed
     Then the evidence answer is accepted
 
@@ -108,7 +90,7 @@ Feature: The contract of the evidence answer
       | doi                           |
       | 10.1016/S0140-6736(97)11096-0 |
       | 10.48550/arXiv.1706.03762     |
-      | 10.123456789/x                |
+      | 10.1234567890/x               |
 
   Scenario Outline: the DOI <doi> is refused
     Given a valid evidence answer
@@ -116,13 +98,12 @@ Feature: The contract of the evidence answer
     When the evidence answer is parsed
     Then the evidence answer is refused with:
       """
-      $.claims.0.sources.0.doi Invalid string: must match pattern /^10\.\d{4,9}\/\S+$/
+      $.claims.0.sources.0.doi Invalid string: must match pattern /^10\.\d{4,}\/\S+$/
       """
 
     Examples:
       | doi          |
       | 10.123/x     |
-      | 10.1234567890/x |
       | 10.1234/     |
       | 10.1234/a b  |
       | x10.1234/ab  |
@@ -149,7 +130,7 @@ Feature: The contract of the evidence answer
     When the evidence answer is parsed
     Then the evidence answer is refused with:
       """
-      $.claims.0.sources.0.text Invalid string: must match pattern /^[A-Za-z0-9._-]{1,120}\.txt$/
+      $.claims.0.sources.0.text Invalid string: must match pattern /^[A-Za-z0-9._-]+\.txt$/
       """
 
     Examples:
@@ -165,20 +146,11 @@ Feature: The contract of the evidence answer
       | a!.txt           |
       | é.txt            |
 
-  Scenario: a text name of 120 characters before .txt is accepted
+  Scenario: a text name of 1000 characters before .txt is accepted
     Given a valid evidence answer
-    And the evidence answer text name has 120 characters before ".txt"
+    And the evidence answer text name has 1000 characters before ".txt"
     When the evidence answer is parsed
     Then the evidence answer is accepted
-
-  Scenario: a text name of 121 characters before .txt is refused
-    Given a valid evidence answer
-    And the evidence answer text name has 121 characters before ".txt"
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.claims.0.sources.0.text Invalid string: must match pattern /^[A-Za-z0-9._-]{1,120}\.txt$/
-      """
 
   Scenario: an answer that is not JSON is refused
     Given the evidence answer text is "this is not json"
@@ -208,7 +180,7 @@ Feature: The contract of the evidence answer
     When the evidence answer is parsed
     Then the evidence answer is refused with:
       """
-      $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]{0,62}$/
+      $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/
       """
 
     Examples:
@@ -223,42 +195,25 @@ Feature: The contract of the evidence answer
       | a!     |
       |        |
 
-  Scenario: an identifier of 63 characters is accepted
+  Scenario: an identifier of 1000 characters is accepted
     Given a valid evidence answer
-    And the evidence answer id has 63 characters
+    And the evidence answer id has 1000 characters
     When the evidence answer is parsed
     Then the evidence answer is accepted
 
-  Scenario: an identifier of 64 characters is refused
+  Scenario: a statement of 5000 characters is accepted
     Given a valid evidence answer
-    And the evidence answer id has 64 characters
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]{0,62}$/
-      """
-
-  Scenario: a statement of 601 characters is refused
-    Given a valid evidence answer
-    And the evidence answer statement has 601 characters
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.claims.0.statement Too big: expected string to have <=600 characters
-      """
-
-  Scenario: a statement of 600 characters is accepted
-    Given a valid evidence answer
-    And the evidence answer statement has 600 characters
+    And the evidence answer statement has 5000 characters
     When the evidence answer is parsed
     Then the evidence answer is accepted
 
-  Scenario: the nine reason codes are listed in the order of the design note
+  Scenario: the ten reason codes are listed in the order of the design note
     Then the evidence reason codes are:
       | ANSWER_INVALID      |
       | ANSWER_ID_MISMATCH  |
       | QUESTION_UNKNOWN    |
       | DOI_UNKNOWN         |
+      | DOI_HOST_UNKNOWN    |
       | TITLE_MISMATCH      |
       | RETRACTED           |
       | SOURCE_TEXT_MISSING |
