@@ -44,6 +44,7 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | no run yet, GitHub silent | published |
       | no run yet, branch late | published |
       | git silent at the end | published |
+      | head late, main moved | published |
       | Build jobs unread at the end | published |
       | no Linux runner       | published |
       | no macOS runner       | published |

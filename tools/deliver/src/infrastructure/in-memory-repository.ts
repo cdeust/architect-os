@@ -101,8 +101,17 @@ export class InMemoryRepository implements Repository {
     return [...this.addresses];
   }
 
-  fetch(): 'fetched' | 'unanswered' {
+  fetch(): 'unanswered' | undefined {
     this.journal.record('fetch');
+    return this.read();
+  }
+
+  refresh(): 'unanswered' | undefined {
+    this.journal.record('refresh');
+    return this.read();
+  }
+
+  private read(): 'unanswered' | undefined {
     if (this.silent.has(++this.asked)) return 'unanswered';
     this.fetches++;
     if (this.fetches >= this.changedAt) {
@@ -110,7 +119,7 @@ export class InMemoryRepository implements Repository {
       for (const [branch, hash] of this.moved) this.remotes.set(branch, hash);
     }
     this.fetched = new Map(this.remotes);
-    return 'fetched';
+    return undefined;
   }
 
   remoteHead(branch: string): string | undefined {

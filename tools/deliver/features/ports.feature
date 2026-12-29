@@ -278,7 +278,21 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a connection reset  | fatal: unable to access 'https://h/o.git/': Recv failure: Connection reset by peer |
         | a handshake cut     | fatal: unable to access 'https://h/o.git/': LibreSSL SSL_connect: SSL_ERROR_SYSCALL in connection to h:443 |
         | an operation too long | fatal: unable to access 'https://h/o.git/': Operation timed out after 300000 milliseconds with 0 bytes received |
-        | a stream cut        | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2) |
+        | a stream cut        | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 15 was not closed cleanly: INTERNAL_ERROR (err 2) |
+        | a stream reset | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 5 was reset |
+        | frames cut | fatal: unable to access 'https://h/o.git/': Error in the HTTP2 framing layer |
+        | no connection, newer curl | fatal: unable to access 'https://h/o.git/': Could not connect to server |
+        | a connection that died | fatal: unable to access 'https://h/o.git/': Connection died, tried 5 times before giving up |
+        | a handshake too long | fatal: unable to access 'https://h/o.git/': SSL connection timeout |
+        | no time left | fatal: unable to access 'https://h/o.git/': Timeout was reached |
+        | a question not sent | fatal: unable to access 'https://h/o.git/': Send failure: Broken pipe |
+        | a question not sent to a proxy | fatal: unable to access 'https://h/o.git/': Failed sending CONNECT to proxy |
+        | an answer not received | fatal: unable to access 'https://h/o.git/': Failure when receiving data from the peer |
+        | a connection closed | fatal: unable to access 'https://h/o.git/': Connection closed abruptly |
+        | GnuTLS, handshake cut | fatal: unable to access 'https://h/o.git/': gnutls_handshake() failed: The TLS connection was non-properly terminated. |
+        | GnuTLS, answer cut | fatal: unable to access 'https://h/o.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated. |
+        | GnuTLS, no more to read | fatal: unable to access 'https://h/o.git/': GnuTLS recv error (-54): Error in the pull function. |
+        | OpenSSL, answer cut | fatal: unable to access 'https://h/o.git/': OpenSSL SSL_read: error:0A000126:SSL routines::unexpected eof while reading, errno 0 |
         | an address that reads like a refusal | fatal: unable to access 'https://h/certificate HTTP 404/': The requested URL returned error: 502 |
         | ssh, closed         | Connection closed by 192.0.2.1 port 22\nfatal: Could not read from remote repository. |
         | ssh, reset          | kex_exchange_identification: read: Connection reset by peer\nfatal: Could not read from remote repository. |
@@ -306,6 +320,27 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | too many redirects        | fatal: unable to access 'https://h/o.git/': Maximum (20) redirects followed |
         | no common version of TLS  | fatal: unable to access 'https://h/o.git/': LibreSSL/3.3.6: error:1404B42E:SSL routines:ST_CONNECT:tlsv1 alert protocol version |
 
+    Scenario: a git that ends well has read the remote, whatever it says on the way
+      Given a delivery repository over a git that succeeds and says "warning: Connection reset by peer, trying again"
+      Then the delivery repository reads its remote
+
+    # expected because: journal 494, the settings are the same for every question, so what changed since the answer is the network
+    Scenario Outline: once the remote has answered, a failure to reach it is asked again, whatever its words, and a refusal is not
+      Given a delivery repository over a git that fails and says "<words>"
+      And the git of the delivery repository answered its first question
+      Then the fetch of the delivery repository is "unanswered"
+      Given a delivery repository over a git that fails and says "<refusal>"
+      And the git of the delivery repository answered its first question
+      Then calling "fetch" on the delivery repository throws "git fetch exited with code 128"
+
+      Examples:
+        | words | refusal |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: something new |
+        | fatal: unable to access 'https://h/o.git/': GnuTLS, handshake failed: something new | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 403 |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: unable to access 'https://h/o.git/': SSL certificate problem: certificate has expired |
+        | fatal: unable to access 'https://h/o.git/': something new | error: RPC failed; curl 23 Failure writing output to destination |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: write error: No space left on device\nfatal: fetch-pack: unexpected disconnect while reading sideband packet |
+
     Scenario Outline: git fails in a way the port does not name, in a directory that is not a repository: a fixed message with the exit code
       Given a delivery repository over a directory that is not a repository
       Then calling "<method>" on the delivery repository throws "<message>"
@@ -327,6 +362,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I call "<method>" on the delivery repository
       Then git was asked "<argv>"
       And git saw the terminal prompt variable "0"
+      And git was asked to speak the language "C"
 
       Examples:
         | method             | argv                                                           |
@@ -835,11 +871,30 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | runs | 0000000000000000000000000000000000000021 |
         | jobs | 7                                        |
 
-    Scenario: a client without a credential is no silence of the forge
+    # expected because: gh ends with 1 when a request failed, and with 4 when it has no credential to ask with
+    Scenario: a client without a credential is no silence of the forge, even after an answer
       Given a delivery forge of the gh adapter
-      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 4 and the output ""
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 4 and the output ""
       When I ask the gh forge for the run
-      Then the gh forge failed with "the forge did not answer: runs (exit code 4)"
+      Then the gh forge failed with "the forge did not answer: jobs (exit code 4)"
+
+    Scenario: a failure of the client is no answer of the forge: the same words still stop the next question
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the rerun of "7" with the exit code 1 and the error 'something new'
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error 'something new'
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge says that the rerun was "refused"
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
+
+    Scenario: the annotations of a cancelled job are refused: the fixed message
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":31,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with the exit code 1 and the output '{"message":"Not Found","status":"404"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: annotations (exit code 1)"
 
     Scenario Outline: the forge says nothing of the run: <case>
       Given a delivery forge of the gh adapter
@@ -851,13 +906,13 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | case                         | kind | subject                                  | output |
         | its servers failed           | runs | 0000000000000000000000000000000000000021 | {"message":"Server Error","status":"502"} |
         | the limit of requests        | runs | 0000000000000000000000000000000000000021 | {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"} |
+        | a limit without its page     | jobs | 7                                        | {"message":"You have exceeded a secondary rate limit","status":"403"} |
         | too many requests            | jobs | 7                                        | {"message":"Too many requests","documentation_url":"https://docs.github.com/rest","status":"429"} |
 
     # expected because: the words gh 2.108.0 said on 29 December 2026 to a local server or proxy that failed in each way
     Scenario Outline: the client says why the forge gave nothing: <case>
       Given a delivery forge of the gh adapter
-      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
-      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error '<words>'
       Then the gh forge gives the run as "unanswered"
 
       Examples:
@@ -871,8 +926,53 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a connection reset          | Get "https://api.github.com/x": read tcp 127.0.0.1:1->127.0.0.1:2: read: connection reset by peer |
         | no answer in time           | Get "https://api.github.com/x": net/http: TLS handshake timeout |
         | a proxy that fails          | Get "https://api.github.com/x": Bad Gateway |
+        | a body cut | unexpected EOF |
+        | an empty body | unexpected end of JSON input |
+        | no connection in time | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: i/o timeout |
+        | macOS, no connection in time | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: operation timed out |
+        | no network | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: network is unreachable |
+        | macOS, no network | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: network is down |
+        | no route | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: no route to host |
+        | a question not sent | Get "https://api.github.com/x": write tcp 192.0.2.1:1->192.0.2.2:443: write: broken pipe |
+        | no time left | Get "https://api.github.com/x": context deadline exceeded |
+        | a connection lost | Get "https://api.github.com/x": http2: client connection lost |
+        | a connection put to rest | Get "https://api.github.com/x": http2: server sent GOAWAY and closed the connection |
+        | a stream cut | stream error: stream ID 1; INTERNAL_ERROR; received from peer |
+        | a connection idle | Get "https://api.github.com/x": http: server closed idle connection |
+        | a proxy not available | Get "https://api.github.com/x": Service Unavailable |
+        | a proxy without an answer | Get "https://api.github.com/x": Gateway Timeout |
 
     Scenario Outline: a failure of the client that no other question changes (<case>), or words not known here
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error '<words>'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
+
+      Examples:
+        | case                       | words |
+        | a refusal without a body   | gh: HTTP 401 |
+        | a refusal that quotes a status | gh: The hook answered HTTP 502 (HTTP 422) |
+        | a proxy that refuses       | Get "https://api.github.com/x": Proxy Authentication Required |
+        | a certificate not accepted | Get "https://api.github.com/x": tls: failed to verify certificate: x509: certificate signed by unknown authority |
+        | not TLS                    | Get "https://api.github.com/x": tls: first record does not look like a TLS handshake |
+        | words not known            | something new |
+        | an address that reads like a cut | Get "https://api.github.com/repos/o/EOF/x": something new |
+        | no word                    |  |
+
+    # expected because: journal 494, once the forge has answered (its runs, here), a failure without a status is the network
+    Scenario Outline: once the forge has answered, a failure without a status is asked again, whatever its words, and a refusal is not
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      Then the gh forge gives the run as "<answer>"
+
+      Examples:
+        | words | answer |
+        | something new | unanswered |
+        | invalid character looking for beginning of value | unanswered |
+        | gh: Something went wrong | unanswered |
+
+    Scenario Outline: once the forge has answered, a refusal is still one: <words>
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
       And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
@@ -880,13 +980,9 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then the gh forge failed with "the forge did not answer: jobs (exit code 1)"
 
       Examples:
-        | case                       | words |
-        | a refusal without a body   | gh: HTTP 401 |
-        | a proxy that refuses       | Get "https://api.github.com/x": Proxy Authentication Required |
-        | a certificate not accepted | Get "https://api.github.com/x": tls: failed to verify certificate: x509: certificate signed by unknown authority |
-        | not TLS                    | Get "https://api.github.com/x": tls: first record does not look like a TLS handshake |
-        | words not known            | something new |
-        | no word                    |  |
+        | words |
+        | gh: HTTP 403 |
+        | tls: failed to verify certificate: x509: certificate has expired |
 
     # expected because: journal 494, only the annotation tells a job without a machine from a job that a person cancelled
     Scenario Outline: a cancelled job without a runner, whose annotations are <case>
@@ -1083,6 +1179,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery forge over the program "/nonexistent/gh"
       When I ask the gh forge for the run
       Then the gh forge failed with "the forge did not answer: runs"
+
+    Scenario: a program that cannot be started asks for no rerun: the fixed message
+      Given a delivery forge over the program "/nonexistent/gh"
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge failed with "the forge did not answer: rerun"
 
     Scenario Outline: an identifier that is not a positive integer never reaches the client
       Given a delivery forge of the gh adapter
@@ -1447,6 +1548,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I sleep 3600 seconds on the delivery clock
       And I sleep 5 seconds on the delivery clock
       Then the timer delivery clock asked for "3600000, 5000" milliseconds
+
+    Scenario: a sleep of no time starts no timer
+      Given a delivery clock of the timer adapter
+      When I sleep 0 seconds on the delivery clock
+      Then the timer delivery clock asked for "" milliseconds
 
     # expected because: Node ends at once a timer longer than 2 147 483 647 milliseconds
     Scenario: a sleep longer than a timer of Node is several timers

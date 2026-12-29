@@ -88,7 +88,7 @@ export function refuseReplay(): never {
   throw new Error('BUILD_DELIVERY_REPLAY_FORBIDDEN');
 }
 
-/** Deliver fetches before both the trial and the final publication, including when reusing a branch. */
+/** Deliver fetches before both the trial and the final publication, including when reusing a branch, and refreshes after a push. */
 export class HostedRepository extends GitRepository {
   private evidence: GateVerdict | undefined;
 
@@ -100,8 +100,8 @@ export class HostedRepository extends GitRepository {
     super(...args);
   }
 
-  override fetch(): 'fetched' | 'unanswered' {
-    if (super.fetch() === 'unanswered') return 'unanswered';
+  override fetch(): 'unanswered' | undefined {
+    if (this.refresh() === 'unanswered') return 'unanswered';
     const { hash, destination, run, attempt, branch, head, provider } = this.build;
     if (this.actions.verifyBuildJobs(run, attempt, destination, provider) === 'unanswered')
       return 'unanswered';
@@ -113,7 +113,7 @@ export class HostedRepository extends GitRepository {
     )
       throw new Error();
     this.evidence = { hash, destination };
-    return 'fetched';
+    return undefined;
   }
 
   gate(): Gate {

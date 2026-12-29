@@ -122,10 +122,13 @@ export interface Repository {
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
   /**
-   * Reads the branches of the remote. 'unanswered': this reading is not whole, nothing may be decided from it, and the
+   * Reads the branches of the remote, and what the host requires before a push or a publication: a hosted delivery then
+   * refuses a destination that moved. 'unanswered': this reading is not whole, nothing may be decided from it, and the
    * question can be asked again. A refusal throws.
    */
-  fetch(): 'fetched' | 'unanswered';
+  fetch(): 'unanswered' | undefined;
+  /** Reads the branches of the remote and nothing else, once a branch is pushed: a move of another one stops nothing. */
+  refresh(): 'unanswered' | undefined;
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
   isAncestor(ancestor: string, descendant: string): boolean;
@@ -147,10 +150,10 @@ export interface Repository {
 }
 
 /**
- * 'refused': the forge does not start this run again. 'unanswered': it said nothing of the run, or this caller does not
+ * 'refused': the forge does not start this run again. Undefined: it said nothing of the run, or this caller does not
  * ask, or has no right to: another program can still start it.
  */
-export type RerunAnswer = 'started' | 'refused' | 'unanswered';
+export type RerunAnswer = 'started' | 'refused' | undefined;
 
 export interface Forge {
   /**

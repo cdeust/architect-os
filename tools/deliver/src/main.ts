@@ -217,7 +217,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         // The token of the App ends after an hour, the one of the job with the job: the wait asks with the second.
         tipOf: actions.tipOf.bind(actions),
         // This job can only read Actions. A person starts the trial again when it had no machine (journal 494).
-        rerunFailed: () => 'unanswered',
+        rerunFailed: () => undefined,
       },
       gate: repository.gate.bind(repository),
       clock: new TimerClock(deps.setTimer),

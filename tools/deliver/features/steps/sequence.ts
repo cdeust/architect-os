@@ -131,6 +131,9 @@ function ciRun(kind: string): ReturnType<Forge['run']> {
           { ...job('gate-macos', 'cancelled', false, false), ...lost },
         ],
       };
+    case 'no-runner-1':
+    case 'no-runner-2':
+      return { ...(ciRun('no-runner') as CiRun), attempt: Number(kind.slice(-1)) };
     case 'ending':
       return {
         id: 42,
@@ -549,7 +552,8 @@ Given(
 );
 
 Given('the forge of the delivery answers the next requests for a rerun {string}', function (answers: string) {
-  scene(this).forge.rerunAnswers.push(...(answers.split(', ') as RerunAnswer[]));
+  const said = answers.split(', ').map((answer) => (answer === 'unanswered' ? undefined : answer));
+  scene(this).forge.rerunAnswers.push(...(said as RerunAnswer[]));
 });
 
 Given('the remote of the delivery gives no answer to the fetches {string}', function (numbers: string) {
@@ -846,6 +850,23 @@ Given('the delivery commit to deliver is {string}', function (hash: string) {
 Given('the delivery setting {string} is the text {string}', function (key: string, value: string) {
   setting(this, key, value);
 });
+
+Given(
+  'the delivery setting {string} makes a title of {int} characters',
+  function (key: string, letters: number) {
+    // One letter outside the first plane: GitHub counts characters, not the units of a string.
+    setting(this, key, '😀'.repeat(letters));
+  },
+);
+
+Then(
+  'the title of the delivery pull request has {int} characters and is {word}',
+  function (letters: number, written: string) {
+    const title = scene(this).forge.requests[0]?.title;
+    const end = written === 'short' ? '…' : '😀';
+    assert.equal(title, '😀'.repeat(letters - 1) + end);
+  },
+);
 
 Then('the entry of the delivery says it required the checks {string} of the step', function (names: string) {
   const entry = result(this);

@@ -91,9 +91,18 @@ export function code(value: string): string {
   return `\`${inert(value)}\``;
 }
 
-/** The title: the template of the target description, its `${name}` replaced by the name, made inert. */
+/** GitHub refuses a longer title: `title is too long (maximum is 256 characters)`. */
+const GITHUB_TITLE = 256;
+
+/**
+ * The title: the template of the target description, its `${name}` replaced by the name, made inert. A longer one than
+ * GitHub takes ends with `…`: the work branch is already pushed when GitHub reads it, and the body names the step whole.
+ */
 export function pullRequestTitle(template: string, name: string): string {
-  return inert(template.replace('${name}', name));
+  const letters = [...inert(template.replace('${name}', name))];
+  return letters.length <= GITHUB_TITLE
+    ? letters.join('')
+    : letters.slice(0, GITHUB_TITLE - 1).join('') + '…';
 }
 
 function table(header: readonly string[], rows: readonly (readonly string[])[]): string[] {

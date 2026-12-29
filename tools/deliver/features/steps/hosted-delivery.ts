@@ -123,10 +123,31 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     );
     c.gitProgram = wrapper;
   }
+  if (kind === 'head late, main moved') {
+    const wrapper = join(c.home, 'move-after-push');
+    // Another pull request is merged once the work branch is published, before GitHub shows its head.
+    writeFileSync(
+      wrapper,
+      [
+        '#!/bin/sh',
+        "'" + c.gitProgram + '\' "$@"',
+        'code=$?',
+        'case "$*" in',
+        `  *push*:refs/heads/deliver/*) git -C '${git.work}' push --quiet '${git.bare}' +${commit}:refs/heads/main || exit 1 ;;`,
+        'esac',
+        'exit $code',
+      ].join('\n') + '\n',
+      { mode: 0o755 },
+    );
+    c.gitProgram = wrapper;
+  }
   gh.setIdentity(kind === 'wrong application' ? 'other[bot]' : bot);
   gh.hasBranch('deliver/' + base, commit);
+  const pull = (sha: string) => pullText(1, 'deliver/' + base, sha, kind !== 'ready response', bot);
+  const shown = { stdout: JSON.stringify([pull(commit)]) };
   gh.answers('open', '', {
-    stdout: JSON.stringify(pullText(1, 'deliver/' + base, commit, kind !== 'ready response', bot)),
+    stdout: JSON.stringify(pull(kind === 'head late, main moved' ? parent : commit)),
+    then: kind === 'head late, main moved' ? { [keyOf('pulls', 'deliver/' + base)]: shown } : {},
   });
   const run = {
     id: 123,
@@ -323,7 +344,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   }
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
-  if (kind === 'moved main during CI')
+  if (kind === 'moved main during CI' || kind === 'head late, main moved')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), commit);
   if (kind === 'cancelled trial') assert.equal(JSON.parse(c.stdout).reason, 'CI arrêtée sans verdict');
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
@@ -360,10 +381,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(
-      gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length,
-      kind === 'no run yet, branch late' ? 3 : 2,
-    );
+    // The jobs of the Build are checked where the delivery starts and where it publishes; its waits read branches alone.
+    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }

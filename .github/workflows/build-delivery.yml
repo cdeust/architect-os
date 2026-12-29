@@ -104,27 +104,25 @@ jobs:
           BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}
         run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs
 
-  publish:
+  # Two jobs, one after the other. The App token GitHub gives a job lasts one hour and the Gate of the trial has no such
+  # end: `trial` pushes the trial and waits for its verdict, `publish` starts with a token of its own and opens the pull
+  # request (docs/design/journal/494.md). They play the same steps; DELIVERY_UNTIL says where each one stops.
+  trial:
     needs: gate
     if: >-
       github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
       && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt
-    permissions:
+    permissions: &delivery-permissions
       contents: read
       actions: read
       # Read why a job of the trial has no machine: GitHub says it in an annotation.
       checks: read
       pull-requests: read
-    # Two jobs, one after the other. The App token GitHub gives a job lasts one hour and the Gate of the trial has no such
-    # end: the first job pushes the trial and waits for its verdict, the second starts with a token of its own and opens
-    # the pull request (docs/design/journal/494.md).
-    strategy:
-      max-parallel: 1
-      matrix:
-        until: [ci, end]
     environment: delivery
     runs-on: ubuntu-24.04
-    steps:
+    env:
+      DELIVERY_UNTIL: ci
+    steps: &delivery-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.sha }}
@@ -161,7 +159,6 @@ jobs:
           permission-pull-requests: write
       - name: Restore the reviewed commit and deliver through the trial branch
         env:
-          DELIVERY_UNTIL: ${{ matrix.until }}
           STEP: ${{ inputs.step }}
           STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
           BASE_SHA: ${{ inputs.base_sha }}
@@ -179,3 +176,16 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: ./aos -- node --import tsx scripts/publish-hosted-build.mjs
+
+  publish:
+    needs: [gate, trial]
+    if: >-
+      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && needs.gate.result == 'success' && needs.trial.result == 'success'
+      && inputs.stage_attempt == github.run_attempt
+    permissions: *delivery-permissions
+    environment: delivery
+    runs-on: ubuntu-24.04
+    env:
+      DELIVERY_UNTIL: end
+    steps: *delivery-steps

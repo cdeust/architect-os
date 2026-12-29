@@ -819,6 +819,17 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         log ready
         """
 
+    Scenario: a rerun refused because somebody had started it, whose new attempt has no machine either: it is asked for again
+      Given the delivery CI answers "no-runner-1, no-runner-2, green"
+      And the forge of the delivery answers the next requests for a rerun "refused, unanswered"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery calls named "rerun" are:
+        """
+        rerun 42
+        rerun 42
+        """
+
     # expected because: GitHub starts a run again 50 times at most, and refuses a run of more than thirty days
     Scenario: a refused rerun of a run that stays as it is: stopped, with that reason
       Given the delivery CI answers "no-runner"
@@ -872,7 +883,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Given the delivery CI answers "missing" 500 times, then "green"
       When I deliver "step" until "ci"
       Then the delivery outcome is "ready"
-      And the delivery calls named "fetch" are:
+      And the delivery calls named "fetch, refresh" are:
         """
         fetch
         """
@@ -888,6 +899,13 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         le dépôt distant n'a pas répondu
         aucun run pour le moment
         la CI est en cours
+        """
+      And the delivery calls named "fetch, tipOf, refresh" are:
+        """
+        fetch
+        tipOf sentinel/gate-1a-step
+        refresh
+        refresh
         """
 
     Scenario Outline: a forge that <case> while the run is missing loses nothing, and the run decides
@@ -1057,6 +1075,17 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Given the delivery setting "pullRequestTitle" is the text "Step ${name}, delivered"
       When I deliver "step" until "end"
       Then the delivery pull request was asked from "deliver/step" to "main" with the title "Step step, delivered" and the body of the record
+
+    Scenario Outline: a title of <letters> characters is <written>: GitHub takes 256
+      Given the delivery setting "pullRequestTitle" makes a title of <letters> characters
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the title of the delivery pull request has 256 characters and is <written>
+
+      Examples:
+        | letters | written |
+        | 256     | whole   |
+        | 257     | short   |
 
     Scenario: a head the forge shows late at the commit: the pull request is asked again, a poll apart, and opened
       Given the forge of the delivery sequence shows the head of the work branch at another commit for 2 reads

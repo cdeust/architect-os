@@ -240,6 +240,12 @@ Feature: each explanation answers one question about how architect-os works, dra
         | what a job holds typed on its row | explain/nightly.json: cards[1].parts[1].rows[0] types holds, which the file of its job says |
         | a job that reads a secret the reader has no word for | explain/nightly.json: card holds names the job sign, which reads a secret this reader has no word for |
         | a job that gains the credential of a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that gains the credential by an alias of the steps of another job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#sign |
+        | a job that is another one by an alias | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#twin |
+        | a job with an alias the reader cannot follow | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
+        | a job with an alias the reader cannot follow | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job with an alias of an anchor written twice | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
+        | a job with an alias in a list | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
         | a job without the credential on a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, and shows .github/workflows/fx-nightly.yml#sign |
         | a schedule the reader cannot say | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
         | a schedule of a second time | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |

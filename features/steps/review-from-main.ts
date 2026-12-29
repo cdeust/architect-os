@@ -858,6 +858,7 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that ignores the Build digest': (yaml) =>
     at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
   'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),
+  'that publishes without waiting for the trial': (yaml) => at(yaml, 'needs: [gate, trial]', 'needs: gate'),
   'that mixes Build attempts': (yaml) => at(yaml, 'inputs.stage_attempt == github.run_attempt', 'true'),
   'that delegates the App key to the Gate': (yaml) =>
     at(

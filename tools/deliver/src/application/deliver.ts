@@ -323,8 +323,9 @@ async function prerequisites(
 async function fetchAnswered(
   { repository, clock, progress }: Pick<DeliverPorts, 'repository' | 'clock' | 'progress'>,
   pollSeconds: number,
+  read: 'fetch' | 'refresh' = 'fetch',
 ): Promise<void> {
-  while (repository.fetch() === 'unanswered') {
+  while (repository[read]() === 'unanswered') {
     progress.waiting("le dépôt distant n'a pas répondu");
     await clock.sleep(pollSeconds);
   }
@@ -427,7 +428,7 @@ async function awaitCi(
         continue;
       }
       if (tip !== hash) {
-        await fetchAnswered({ repository, clock, progress }, pollSeconds);
+        await fetchAnswered({ repository, clock, progress }, pollSeconds, 'refresh');
         if (repository.remoteHead(trial) !== hash)
           return { phase: 'CI', reason: 'une branche distante a bougé' };
       }
@@ -500,7 +501,8 @@ async function publish(
 
 /**
  * The pull request, opened or found. While the forge shows its head at another commit, it is asked again, `pollSeconds`
- * apart, as long as git finds the branch at the delivered one: GitHub moves the head after the push, not with it.
+ * apart, as long as git finds the branch at the delivered one: GitHub moves the head after the push, not with it. The work
+ * branch is published by then: a destination that moves in the meantime no longer stops the delivery.
  */
 async function openPullRequest(
   entry: DeliveryEntry,
@@ -519,7 +521,7 @@ async function openPullRequest(
   };
   let opened = ports.forge.openPullRequest(request);
   while (!opened.ok && opened.reason === "la tête de la branche de travail n'est pas le commit livré") {
-    await fetchAnswered(ports, config.pollSeconds);
+    await fetchAnswered(ports, config.pollSeconds, 'refresh');
     if (ports.repository.remoteHead(start.work) !== entry.hash) return opened;
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);

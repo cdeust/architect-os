@@ -282,6 +282,27 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     rewrite(c, FX_OTHER, (text) =>
       text.replace('- run: report', '- run: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}'),
     ),
+  'a job that gains the credential by an alias of the steps of another job': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n    steps:\n', '  read:\n    steps: &given\n')
+        .replace('    steps:\n      - run: sign\n', '    steps: *given\n'),
+    ),
+  'a job that is another one by an alias': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text.replace('  read:\n', '  read: &given\n').replace('  sign:\n', '  twin: *given\n  sign:\n'),
+    ),
+  'a job with an alias the reader cannot follow': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('steps:\n      - run: report', 'steps: *absent')),
+  'a job with an alias of an anchor written twice': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace(
+        'jobs:\n  read:\n    steps:\n      - run: report',
+        'env: &given\n  A: one\njobs:\n  read:\n    env: &given\n      A: two\n    steps: *given',
+      ),
+    ),
+  'a job with an alias in a list': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('- run: report', '- run: report\n      - *given')),
   'a job without the credential on a card that shows every job': (c) =>
     void rowsOf(part(c, 'nightly', 'holds')).push(
       structuredClone(rowsOf(part(c, 'nightly', 'holds', 1))[1]!),

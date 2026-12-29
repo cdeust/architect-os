@@ -31,11 +31,31 @@ const SECRETS = new Map<string, keyof typeof HELD_MEANS | ''>([
     (id) => [`ANTHROPIC_${id}`, ''] as const,
   ),
 ]);
+/** An alias left in the text: this reader cannot say what it stands for. */
+const ALIAS = /(?:^\s*-|[:,[{])\s*\*[A-Za-z_][\w-]*\s*(?:[,\]}#].*)?$/m;
+
+/**
+ * The text of a workflow with each alias of a block, `key: *name`, replaced by the lines its anchor, `key: &name`,
+ * heads at the same depth: GitHub gives a job what an alias stands for, a secret included. An alias of another form, or
+ * whose anchor is not written once, stays, and the job that holds it is refused rather than read without it.
+ */
+function followed(text: string): string {
+  const blocks = text.replace(/^( *)([\w-]+): \*([\w-]+) *$/gm, (line, indent: string, key, name) => {
+    const anchors = [...text.matchAll(new RegExp(`&${name}(?![\\w-])`, 'g'))];
+    const block = new RegExp(`^${indent}[\\w-]+: &${name} *\\n((?:(?:${indent} .*)?\\n)+)`, 'm').exec(
+      text,
+    )?.[1];
+    return block === undefined || anchors.length !== 1 ? line : `${indent}${key}:\n${block.trimEnd()}`;
+  });
+  return blocks.replace(/^( *[\w-]+:) &[\w-]+ *$/gm, '$1');
+}
+
 /**
  * The text of each job of a workflow, by its key: the keys two spaces in under `jobs:`. A job that says no permission of
  * its own ends with those of its workflow, which GitHub gives it.
  */
-export function jobsOf(text: string): Map<string, string> {
+export function jobsOf(workflow: string): Map<string, string> {
+  const text = followed(workflow);
   const jobs = new Map<string, string>();
   const shared = /^permissions:\n(?: {2}.*\n)*/m.exec(text)?.[0].replace(/^(?=.)/gm, '    ') ?? '';
   let key: string | undefined;
@@ -52,8 +72,12 @@ export function jobsOf(text: string): Map<string, string> {
   return jobs;
 }
 
+/** What a job that keeps an alias may hold: any secret, and none this reader has a word for. */
+const UNREAD = 'alias';
+
 /** What a job reads itself: a job that only calls another workflow hands its secrets over, and holds none. */
 function heldNames(job: string): string[] {
+  if (ALIAS.test(job)) return [UNREAD];
   if (/^ {4}uses:/m.test(job)) return [];
   const identity = /^ {6}id-token: write\b/m.test(job) ? [IDENTITY] : [];
   return [...new Set([...job.matchAll(/\bsecrets\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]!)), ...identity];
@@ -132,10 +156,14 @@ function workflows(sources: Pick<Sources, 'listFiles' | 'readText'>): [string, s
   return files.map((path) => [path, sources.readText(path) ?? '']);
 }
 
-/** Every job of the workflows that reads the secret `name`, or that holds an identity, as `<workflow path>#<job>`. */
+/**
+ * Every job of the workflows that reads the secret `name`, or that holds an identity, as `<workflow path>#<job>`. A job
+ * that keeps an alias is one: what it stands for may be that secret.
+ */
 export function jobsHolding(name: string, sources: Pick<Sources, 'listFiles' | 'readText'>): string[] {
+  const holds = (job: string) => heldNames(job).some((held) => held === name || held === UNREAD);
   return workflows(sources).flatMap(([path, text]) =>
-    [...jobsOf(text)].filter(([, job]) => heldNames(job).includes(name)).map(([key]) => `${path}#${key}`),
+    [...jobsOf(text)].filter(([, job]) => holds(job)).map(([key]) => `${path}#${key}`),
   );
 }
 

@@ -125,6 +125,8 @@ function conclusionOf(value: string | null): CiJob['conclusion'] {
 export class GhForge implements Forge {
   /** By job: whether GitHub said that it found no machine. An ended job keeps its annotations. */
   private readonly unplaced = new Map<number, boolean>();
+  /** The forge has answered this process once. */
+  private answered = false;
 
   constructor(
     private readonly repository: string,
@@ -348,8 +350,8 @@ export class GhForge implements Forge {
     const answer = this.start('rerun', ['--method', 'POST', path], true);
     if (answer.status === 0) return 'started';
     // A credential without the right to start a run says nothing of the run: a program or a person who has it still can.
-    if (/Resource not accessible by /.test(answer.out)) return 'unanswered';
-    return isSilence(answer) ? 'unanswered' : 'refused';
+    if (/Resource not accessible by /.test(answer.out)) return undefined;
+    return isSilence(answer, this.answered) ? undefined : 'refused';
   }
 
   // https://docs.github.com/en/rest/users/users#get-the-authenticated-user
@@ -549,8 +551,9 @@ export class GhForge implements Forge {
     if (finished === undefined) throw new Error(failure(method));
     if (finished.status !== 0 && !refusable) {
       const message = failure(method, finished.status);
-      throw isSilence(finished) ? new Unanswered(message) : new Error(message);
+      throw isSilence(finished, this.answered) ? new Unanswered(message) : new Error(message);
     }
+    if (finished.status === 0) this.answered = true;
     return finished;
   }
 }
@@ -575,28 +578,31 @@ function refusal(out: string): PullRequestRefusal {
 /** What the client printed, and the code it ended with. */
 type ClientAnswer = NonNullable<ReturnType<typeof runToEnd>>;
 
-/** What `gh` says when no connection was made or it was cut: its own sentence, those of the `net` packages of Go, and the status a proxy refused with. */
+/** What `gh` says when no connection was made or it was cut: its own sentence, those of Go, and the status a proxy failed with. */
 const NO_CONNECTION = [
-  /^error connecting to /m,
-  /: (unexpected )?EOF$/m,
-  /connection (refused|reset by peer|timed out)|broken pipe|network is unreachable|no route to host/,
+  /error connecting to |\bEOF$|unexpected end of JSON input/m,
+  /connection (refused|reset by peer|timed out|lost)|operation timed out|broken pipe/,
+  /network is (unreachable|down)|no route to host/,
   /i\/o timeout|handshake timeout|deadline exceeded|GOAWAY|stream error|server closed idle connection/,
-  /: (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|Request Timeout)$/m,
+  /: (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|Request Timeout)/,
 ];
 
 /**
- * Whether the client failed because the forge gave no answer. `gh api` ends its error with the status of the answer,
- * `gh: Not Found (HTTP 404)` or `gh: HTTP 502`: a server that failed (5xx) and a request made too soon after others (408,
- * 429, or 403 with the address of its page) can be asked again, every other status is a refusal. Without a status, only the
- * words known here say that the network failed: a certificate that is not accepted, or anything else, is a failure that
- * no other question changes. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
+ * Whether the client failed because the forge gave no answer. `gh api` ends its words with the status of
+ * an answer, `gh: Not Found (HTTP 404)` or `gh: HTTP 502`: a server that failed (5xx) and a request made too soon
+ * after others (408, 429, or a text that names the limit) can be asked again, every other status is a refusal.
+ *
+ * Some answers leave no status: a body cut on its way, a 502 that is not the JSON it says. As for git (`isSilence` of
+ * git-repository.ts), `answered` decides without knowing each word: once the forge has answered this process, a failure
+ * without a status is the network. Before, only the words known here are, and any other stops. A certificate that is not
+ * accepted always does. The words were read on gh 2.108.0 in front of a local server (docs/design/journal/494.md).
  * https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
  */
-function isSilence({ status, out, err }: ClientAnswer): boolean {
+function isSilence({ status, out, err }: ClientAnswer, answered: boolean): boolean {
   if (status !== REQUEST_FAILED) return false;
-  const code = /^gh: (?:.*\()?HTTP (\d{3})\)?$/m.exec(err)?.[1];
-  if (code === undefined) return NO_CONNECTION.some((known) => known.test(err));
-  return /^(5\d\d|408|429)$/.test(code) || /"documentation_url":\s*"[^"]*rate-limit/.test(out);
+  const code = /HTTP (\d{3})\)?$/m.exec(err)?.[1];
+  if (code !== undefined) return /5\d\d|408|429/.test(code) || /rate[- ]limit/i.test(out);
+  return !/certificate/.test(err) && (answered || NO_CONNECTION.some((known) => known.test(err)));
 }
 
 /** What `ask` gives, or 'unanswered' when the forge said nothing. A refusal still throws. */

@@ -168,7 +168,8 @@ When('I ask the gh forge to rerun the run {float}', function (id: number) {
 });
 
 Then('the gh forge says that the rerun was {string}', function (answer: string) {
-  assert.equal(this.state['rerun'], answer);
+  assert.equal(this.state['portFailure'], undefined);
+  assert.equal(this.state['rerun'] ?? 'unanswered', answer);
 });
 
 Then('the gh forge failed with {string}', function (message: string) {

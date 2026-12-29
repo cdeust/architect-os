@@ -43,7 +43,8 @@ interface Pull {
 export class InMemoryForge implements Forge {
   private readonly runs = new Map<string, Answered[]>();
   private readonly runTurns = new Map<string, number>();
-  private readonly given = new Map<string, CiRun>();
+  /** The push of each run given, by the id of the run: an answer that is no run has none, and no rerun names it. */
+  private readonly given = new Map<number | undefined, string>();
   private readonly replayed = new Map<string, CiRun>();
   private readonly attempts = new Map<string, { id: number; attempts: readonly (readonly CiJob[])[] }>();
   readonly pulls: Pull[] = [];
@@ -134,7 +135,7 @@ export class InMemoryForge implements Forge {
       return replayed;
     }
     const run = answer(this.runs.get(push), turn(this.runTurns, push));
-    if (run !== undefined && run !== 'unanswered') this.given.set(push, run);
+    this.given.set((Object(run) as Partial<CiRun>).id, push);
     return run;
   }
 
@@ -145,10 +146,9 @@ export class InMemoryForge implements Forge {
 
   rerunFailed(id: number): RerunAnswer {
     this.journal.record('rerun', id);
-    const injected = this.rerunAnswers.shift();
-    if (injected !== undefined) return injected;
-    for (const [push, run] of this.given) {
-      if (run.id === id) this.replayed.set(push, { id, completed: false, jobs: [] });
+    if (this.rerunAnswers.length > 0) return this.rerunAnswers.shift();
+    for (const [given, push] of this.given) {
+      if (given === id) this.replayed.set(push, { id, completed: false, jobs: [] });
     }
     return 'started';
   }

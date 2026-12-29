@@ -158,6 +158,44 @@ const download = [
   },
 ];
 
+/**
+ * What both jobs of the publication play. The App token of a job lasts one hour: the job that waits for the trial is not
+ * the one that opens the pull request, and the second needs the first (docs/design/journal/494.md).
+ */
+const deliverySteps = [
+  ...setup,
+  ...download,
+  {
+    name: 'Mint the repository-scoped delivery token',
+    id: 'app',
+    uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+    with: {
+      'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
+      'private-key': key,
+      owner: 'cdeust',
+      repositories: 'architect-os',
+      'permission-contents': 'write',
+      'permission-pull-requests': 'write',
+    },
+  },
+  {
+    name: 'Restore the reviewed commit and deliver through the trial branch',
+    env: {
+      ...candidate,
+      INTENT_SOURCE_SHA256: input('intent_source_sha256'),
+      INTENT_FEATURE_SHA256: input('intent_feature_sha256'),
+      AOS_STAGE_PROVIDER: input('provider'),
+      DEFINE_GROUNDING_SHA256: input('define_grounding_sha256'),
+      GITHUB_TOKEN: token,
+      GATE_RESULT: '${{ needs.gate.result }}',
+      STEP_HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
+      GH_TOKEN: '${{ steps.app.outputs.token }}',
+      APP_SLUG: '${{ steps.app.outputs.app-slug }}',
+    },
+    run: './aos -- node --import tsx scripts/publish-hosted-build.mjs',
+  },
+];
+
 export function assertBuildDelivery(doc: unknown) {
   assert.deepEqual(doc, {
     name: 'Build delivery',
@@ -195,48 +233,25 @@ export function assertBuildDelivery(doc: unknown) {
           },
         ],
       },
-      publish: {
+      trial: {
         needs: 'gate',
         if: main + " && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt",
         permissions: publisher,
-        // The App token of a job lasts one hour: the job that waits for the trial is not the one that opens the PR.
-        strategy: { 'max-parallel': 1, matrix: { until: ['ci', 'end'] } },
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
-        steps: [
-          ...setup,
-          ...download,
-          {
-            name: 'Mint the repository-scoped delivery token',
-            id: 'app',
-            uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
-            with: {
-              'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
-              'private-key': key,
-              owner: 'cdeust',
-              repositories: 'architect-os',
-              'permission-contents': 'write',
-              'permission-pull-requests': 'write',
-            },
-          },
-          {
-            name: 'Restore the reviewed commit and deliver through the trial branch',
-            env: {
-              DELIVERY_UNTIL: '${{ matrix.until }}',
-              ...candidate,
-              INTENT_SOURCE_SHA256: input('intent_source_sha256'),
-              INTENT_FEATURE_SHA256: input('intent_feature_sha256'),
-              AOS_STAGE_PROVIDER: input('provider'),
-              DEFINE_GROUNDING_SHA256: input('define_grounding_sha256'),
-              GITHUB_TOKEN: token,
-              GATE_RESULT: '${{ needs.gate.result }}',
-              STEP_HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
-              GH_TOKEN: '${{ steps.app.outputs.token }}',
-              APP_SLUG: '${{ steps.app.outputs.app-slug }}',
-            },
-            run: './aos -- node --import tsx scripts/publish-hosted-build.mjs',
-          },
-        ],
+        env: { DELIVERY_UNTIL: 'ci' },
+        steps: deliverySteps,
+      },
+      publish: {
+        needs: ['gate', 'trial'],
+        if:
+          main +
+          " && needs.gate.result == 'success' && needs.trial.result == 'success' && inputs.stage_attempt == github.run_attempt",
+        permissions: publisher,
+        environment: 'delivery',
+        'runs-on': 'ubuntu-24.04',
+        env: { DELIVERY_UNTIL: 'end' },
+        steps: deliverySteps,
       },
     },
   });
