@@ -86,6 +86,15 @@ function attempt(world: DeliverWorld, call: () => unknown): void {
   }
 }
 
+Then(
+  'the jobs of the gh run, all read, have the state {string} for {string}',
+  function (state: string, names: string) {
+    const run = ghOf(this).forge.run(COMMIT, 'gate', TRIAL, 'all');
+    assert.ok(run !== undefined && run !== 'unanswered');
+    assert.equal(ciState(run, names.split(', ')), state);
+  },
+);
+
 When('I ask the gh forge for a delivery decision', function () {
   attempt(this, () => ghOf(this).forge.run(COMMIT, 'gate', TRIAL, ['linux']));
 });

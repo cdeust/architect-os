@@ -1091,6 +1091,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the gh forge answers the attempt of "7/1" with '[{"jobs":[{"name":"macos","runner_name":null,"conclusion":"cancelled","id":21,"steps":[]},{"name":"lint","runner_name":"r","conclusion":<conclusion>,"id":22,"steps":[]}],"total_count":2}]'
       And the gh forge answers the annotations of "21" with '[{"message":"The job was not acquired by Runner of type hosted"}]'
       Then the effective jobs of the gh run for "macos" have the state "<state>"
+      And the jobs of the gh run, all read, have the state "<state>" for "macos"
 
       Examples:
         | case             | conclusion | state     |
