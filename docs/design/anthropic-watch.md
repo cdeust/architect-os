@@ -138,7 +138,7 @@ L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce tex
 | **T** | `read` écrit dans le dépôt une liste d'adresses prise d'une `publication` | Seules sont écrites les adresses `https://assets.claude.com/<40 chiffres hexadécimaux en minuscules>.pdf` qui passent l'expression stricte (ni majuscule, ni autre longueur, ni autre extension, ni autre hôte, ni suite de caractères d'adresse) ; une page sans aucune adresse de cette forme est illisible et rien n'est écrit |
 | **R** | Qui a lu quoi | Le registre porte la date d'une page et d'un changelog, l'historique git de sa liste celle d'un index ; la décision est au relevé, dans l'historique git |
 | **I** | Une requête porte une identité | Aucun secret, aucun jeton, aucun en-tête propre au dépôt ou à son propriétaire |
-| **D** | Une source lente, énorme ou absente | Délai et taille bornés par source ; « illisible », sortie 3, distincte de « en retard » ; une lecture par source et par run, pas de reprise |
+| **D** | Une source lente, énorme ou absente | Une source est lue entière, quelle que soit sa taille, et attendue tant qu'elle répond : le client `fetch` de Node abandonne après 300 secondes de silence, et le temps du job borne le run (journal §492). « illisible », sortie 3, distincte de « en retard » ; une lecture par source et par run, pas de reprise |
 | **E** | Le texte lu est exécuté ou interprété | Jamais : il est haché, ou parcouru par deux expressions (titres de version, adresses). `--keep` l'écrit dans un dossier nommé par l'appelant, hors du dépôt, sous un nom dérivé de l'identifiant du registre |
 
 `watch.yml` n'a aucun secret, `contents: read`, installe sans scripts et ne pousse rien.
