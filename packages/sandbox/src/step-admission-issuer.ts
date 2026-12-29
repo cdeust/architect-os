@@ -54,6 +54,7 @@ import {
 } from './native-specimen-evidence.js';
 import { VerifiedQualification } from './openai-qualification.js';
 import { selectedNativeBackend } from './sbx-step.js';
+import { dockerWitness, type DockerWitness } from './docker-qualification.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -170,6 +171,7 @@ export interface AdmissionHost {
   readonly uid: () => number | undefined;
   /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
   readonly nativeBackend?: () => NativeSpecimenBackend;
+  readonly dockerWitness?: DockerWitness;
   readonly qualification?: VerifiedQualification;
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
@@ -188,6 +190,7 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     uid: () => process.getuid?.(),
     launcherTarget: () => committedLauncherTarget(root),
     nativeBackend: () => selectedNativeBackend(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
+    dockerWitness: dockerWitness(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
     env: process.env,
   };
 }
@@ -491,6 +494,7 @@ function derivedSpecimens(
       routes,
       backend,
       host.qualification,
+      host.dockerWitness,
     );
   } catch (error) {
     return refuse((error as Error).message);

@@ -6,6 +6,12 @@ import { committedTree } from './committed-tree.js';
 import { dockerPolicySchema } from './docker-contract.js';
 import { requireDockerHost } from './docker-runtime.js';
 import {
+  dockerQualificationContext,
+  dockerWitnessRefusal,
+  retainDockerObservation,
+  dockerWitness,
+} from './docker-qualification.js';
+import {
   nativeSpecimenRouteSchema,
   responsesSpecimenRouteSchema,
   freezeStepLauncher,
@@ -51,6 +57,9 @@ export interface NativeSpecimenPorts {
   launcher: typeof committedLauncher;
   backend: typeof selectedNativeBackend;
   requireDockerHost: typeof requireDockerHost;
+  dockerContext: typeof dockerQualificationContext;
+  retainDocker: typeof retainDockerObservation;
+  dockerWitness: typeof dockerWitness;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
@@ -66,6 +75,9 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   launcher: committedLauncher,
   backend: selectedNativeBackend,
   requireDockerHost,
+  dockerContext: dockerQualificationContext,
+  retainDocker: retainDockerObservation,
+  dockerWitness,
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
@@ -119,12 +131,19 @@ async function replay(
     const chosen = route.data;
     const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
     if (!direct && ports.backend(runtime) !== chosen.backend) throw Error('NATIVE_SPECIMEN_BACKEND_MISMATCH');
+    const docker = chosen.backend === 'docker' ? ports.dockerContext(PKG, runtime) : undefined;
+    const policyDigest = docker?.host_policy_sha256;
     // A pinned launcher and the committed case are independent of the target worktree and any generated evidence.
     const deps = ports.dependencies(proc),
       committed = ports.committed(PKG);
     const sources = {
       ...committed,
-      readEvidence: deps.readEvidence,
+      readEvidence: (file: string) => {
+        const raw = deps.readEvidence(file);
+        if (docker && raw !== undefined && !ports.dockerWitness(runtime)(docker, file, raw))
+          throw Error(dockerWitnessRefusal);
+        return raw;
+      },
       readLauncher: (file: string) => ports.launcher(file, deps.readLauncher, PKG),
     };
     const specimen = specimensFileSchema()
@@ -154,7 +173,7 @@ async function replay(
       model: chosen.model,
       prompt_sha256: initial.prompt_sha256,
     };
-    const { attempt, bound, filename, runs } = nextNativeSpecimenAttempt(
+    const { attempt, bound, filename, runs, context } = nextNativeSpecimenAttempt(
       specimen,
       inputs,
       sources,
@@ -164,6 +183,8 @@ async function replay(
     );
     if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
+    if (context && JSON.stringify(context) !== JSON.stringify(docker))
+      throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     if (specimen.tool === 'code.json')
       deps.admitSpecimen({
         specimen: id,
@@ -173,7 +194,7 @@ async function replay(
         native: chosen,
       });
     const run = deps.run();
-    if (direct && runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
+    if (runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
     const config = {
       provider: 'openai' as const,
       model: chosen.model,
@@ -190,7 +211,7 @@ async function replay(
       const ready =
         chosen.backend === 'responses'
           ? await direct!.agent.ready(config)
-          : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend);
+          : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend, policyDigest);
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
@@ -228,7 +249,16 @@ async function replay(
         outcome =
           chosen.backend === 'responses'
             ? await direct!.agent.build(build, scope(specimen.expected.files))
-            : await ports.build(build, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
+            : await ports.build(
+                build,
+                frozen.dir,
+                PKG,
+                runtime,
+                undefined,
+                undefined,
+                chosen.backend,
+                policyDigest,
+              );
         if (outcome.provider !== 'openai') throw Error('NATIVE_SPECIMEN_PROVIDER');
         for (const item of specimen.expected.commands ?? []) {
           const result = await deps.check(workspace.root, bound.launcher)(item.command, item.limitSeconds);
@@ -247,7 +277,16 @@ async function replay(
         outcome =
           chosen.backend === 'responses'
             ? await direct!.agent.review(review, scope(specimen.expected.defects))
-            : await ports.review(review, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
+            : await ports.review(
+                review,
+                frozen.dir,
+                PKG,
+                runtime,
+                undefined,
+                undefined,
+                chosen.backend,
+                policyDigest,
+              );
         const drift = workspace.changes();
         changed = drift.length ? drift : null;
       }
@@ -274,6 +313,8 @@ async function replay(
         },
         { commands, changed },
       );
+      if (docker && JSON.stringify(ports.dockerContext(PKG, runtime)) !== JSON.stringify(docker))
+        throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
       const capture = parseNativeSpecimenEvidence({
         version: 1,
         provider: 'openai',
@@ -285,6 +326,7 @@ async function replay(
         attempt,
         run,
         ...(direct && { cohort: direct.cohort }),
+        ...(docker && { docker }),
         client: outcome.client,
         ...('sessionId' in outcome && outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
         completed: outcome.measure.completed,
@@ -301,6 +343,7 @@ async function replay(
       const text = rewriteHostPaths(JSON.stringify(capture), deps.hostPaths());
       if (evidenceRefusal(text)) throw Error('NATIVE_SPECIMEN_EVIDENCE_REFUSED');
       // Creation-only; even a served failed replay remains a slot. The verifier cannot pass it or charge the next.
+      if (docker) ports.retainDocker(runtime, filename, text);
       deps.writeEvidence(filename, text);
       direct?.onEvidence(filename, text);
       let state = 'recorded';

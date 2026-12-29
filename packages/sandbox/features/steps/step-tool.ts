@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
 import { createHash } from 'node:crypto';
+import { dockerHostPolicy } from '../../src/sbx-step.js';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -1710,15 +1711,59 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         .digest('hex');
       writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
     };
+    // Reading a legacy receipt must not inspect Docker settings or open any account.
+    // This exercises only receipt decoding in the isolated fixture. Neither role is started.
+    const legacyRoot = join(home, 'legacy');
+    mkdirSync(join(legacyRoot, 'state', 'sbx'), { recursive: true, mode: 0o700 });
+    const legacyHost = stepDependencies({
+      ...proc,
+      env: { ...proc.env, ARCHITECT_OS_RUNTIME_ROOT: legacyRoot },
+    });
+    try {
+      write();
+      assert.doesNotThrow(() => assert.equal(legacyHost.admit(nativeSubject), native.approved_sha256));
+    } finally {
+      legacyHost.dispose!();
+    }
     const nativeHost = stepDependencies(proc);
     try {
+      const store = (file: string, value: string) => writeFileSync(join(state, file), value, { mode: 0o600 });
+      store('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
+      store(
+        'registration.json',
+        JSON.stringify({
+          issuer: 'https://auth.openai.com',
+          client_id: 'oaiapp_fixture',
+          accountHash: 'a'.repeat(64),
+        }),
+      );
+      const limits = (requests: number) =>
+        store('limits.json', JSON.stringify({ bytes: 4096, requests, tokens: 14 }));
+      limits(2);
+      const approved = dockerHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
       native.payload.specimens[0]!.native_backend = 'docker';
+      assert.throws(write, { name: 'ZodError' });
+      Object.assign(native.payload.specimens[0]!, { docker_policy_sha256: approved });
       write();
       assert.throws(() => nativeHost.admit(nativeSubject), { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' });
       assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
       native.payload.specimens[1]!.native_backend = 'docker';
+      Object.assign(native.payload.specimens[1]!, { docker_policy_sha256: 'a'.repeat(64) });
       write();
-      assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256);
+      const stale = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
+      assert.throws(() => nativeHost.admit(nativeSubject), stale);
+      Object.assign(native.payload.specimens[1]!, { docker_policy_sha256: approved });
+      write();
+      limits(3);
+      assert.throws(() => nativeHost.admit(nativeSubject), stale);
+      limits(2);
+      assert.doesNotThrow(() => assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256));
+      limits(3);
+      const drift = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
+      assert.equal(await nativeHost.reviewNativeReady!(input.config), false);
+      await assert.rejects(nativeHost.builder.build({ ...input, config: nativeStep.build }), drift);
+      await assert.rejects(nativeHost.reviewNative!({ ...input, reviewSchema: '{}' }), drift);
+      limits(2);
     } finally {
       nativeHost.dispose!();
     }
@@ -1759,8 +1804,10 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       } finally {
         missing.dispose!();
       }
-      for (const proof of native.payload.specimens)
+      for (const proof of native.payload.specimens) {
+        Reflect.deleteProperty(proof, 'docker_policy_sha256');
         Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
+      }
       write();
       assert.throws(() => api.admit(nativeSubject), wrongBackend);
       for (const proof of native.payload.specimens)

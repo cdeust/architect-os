@@ -6,6 +6,8 @@ For a [GitHub run](../README.md#from-an-intent-to-a-spec-pull-request-on-github)
 
 ## Choose a provider
 
+Claude is the default. Choose OpenAI explicitly for a separate Intent. Keep the approved provider and model preset for that delivery.
+
 | Route  | Planning                                                                                                                            | Build and review                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | OpenAI | A private `Provider: openai` Intent, the `openai-subscription` account and three distinct planning models from the actual catalogue | Two different qualified Codex models for construction and read-only acceptance review |
@@ -34,6 +36,8 @@ For included usage only, check [plan eligibility](https://developers.openai.com/
 4. Check the [native prompt evidence](design/journal/468.md). If missing, qualification itself consumes model usage. Set `BACKEND` to `docker` for rootless Docker or `sbx` for SBX. Use the same value throughout. On an authorized, clean trusted launcher, obtain the narrow build receipt with `./aos -- npm run --silent admit -- native-specimen build-anchor gpt-6.2-astra "$BACKEND"`. Set `ARCHITECT_OS_SPECIMEN_EVIDENCE` to the returned private path for the build replay. Use `./aos -- node --import tsx packages/sandbox/src/native-specimens-cli.ts replay build-anchor gpt-6.2-astra "$BACKEND"` and the read-only `replay review-anchor gpt-6.2-sol "$BACKEND"` for the chosen pair. Each replay reserves one slot. Each [case](../packages/sandbox/specimens/specimens.json) needs three independent successful observations. Stop on failure or an uncertain result. Never clear a reservation, fabricate evidence or repeat a slot. The launcher must hold the reviewed evidence in Git before the real request.
 
 For Docker, the host checks the registered account, archive and local Docker installation before reserving an observation. A failure at that point leaves the slot available. Once the slot is reserved it stays consumed even if launch fails. Never switch backends to reuse evidence.
+
+Use the same trusted launcher commit and private runtime for all six Docker observations. A listing in ChatGPT settings alone cannot identify the [installed client and host](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). If the registration or grant is missing, stop before qualification. Keep the original host available through admission. It verifies the [private digests](../packages/sandbox/README.md#rootless-docker) against the reviewed evidence. GitHub can check the public changes and run the usual Gates without access to this host or its credentials.
 
 ## From Intent to a draft
 

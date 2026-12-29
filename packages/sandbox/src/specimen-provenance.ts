@@ -11,8 +11,13 @@ import {
 } from './specimen-tool.js';
 import type { PromptRoute, Specimens } from './step-admission.js';
 import { sha256 } from './step-record.js';
-import { verifyNativeSpecimen, type NativeSpecimenBackend } from './native-specimen-evidence.js';
+import {
+  verifyNativeSpecimen,
+  type NativeSpecimenBackend,
+  type DockerContext,
+} from './native-specimen-evidence.js';
 import { qualificationSlots, type VerifiedQualification } from './openai-qualification.js';
+import type { DockerWitness } from './docker-qualification.js';
 
 /**
  * La preuve de spécimens des rôles `routes`, dérivée des rejeux commités. Lève une erreur dont le message est le code :
@@ -27,6 +32,7 @@ export function provenSpecimens(
   routes: readonly PromptRoute[],
   nativeBackend?: NativeSpecimenBackend,
   qualification?: VerifiedQualification,
+  witness?: DockerWitness,
 ): Specimens {
   let verified: VerifiedSpecimens | undefined;
   try {
@@ -41,6 +47,21 @@ export function provenSpecimens(
     nativeBackend === 'responses'
       ? { runs: new Set<string>(), sessions: new Set<string | undefined>(), qualification }
       : undefined;
+  // Named reviews may cite one identical series. A run cannot belong to two different slots.
+  const slots = new Map<string, string>();
+  let dockerContext: string | undefined;
+  const dockerSeries = () => ({
+    runs: new Set<string>(),
+    sessions: new Set<string | undefined>(),
+    docker(context: DockerContext, file: string, run: string, raw: string) {
+      dockerContext ??= JSON.stringify(context);
+      if (dockerContext !== JSON.stringify(context) || !witness?.(context, file, raw)) return false;
+      const digest = sha256(raw);
+      const previous = slots.get(run);
+      slots.set(run, digest);
+      return previous === undefined || previous === digest;
+    },
+  });
   const held = (specimen: string, model: string) =>
     statuses.some(
       (status) => status.specimen === specimen && status.model === model && status.state === 'held',
@@ -51,7 +72,14 @@ export function provenSpecimens(
       const named = specimens.specimens.filter((s) => s.tool === route.tool && s.retired === undefined);
       if (named.length === 0) throw Error('ADMIT_SPECIMENS_NOT_HELD');
       const proofs = named.map((s) =>
-        verifyNativeSpecimen(s, inputs(s), sources, route, nativeBackend, seen),
+        verifyNativeSpecimen(
+          s,
+          inputs(s),
+          sources,
+          route,
+          nativeBackend,
+          nativeBackend === 'docker' ? dockerSeries() : seen,
+        ),
       );
       const results = proofs.flatMap((p) => p.results);
       const cases = results.map(({ id, input_sha256, expected }) => ({ id, input_sha256, expected }));
@@ -59,6 +87,7 @@ export function provenSpecimens(
         role: route.role,
         model: { provider: 'openai' as const, model: route.model },
         native_backend: nativeBackend,
+        ...(nativeBackend === 'docker' ? { docker_policy_sha256: proofs[0]!.docker_policy_sha256 } : {}),
         ...(nativeBackend === 'responses' ? { native_client_sha256: proofs[0]!.native_client_sha256 } : {}),
         prompt_sha256: route.prompt_sha256,
         oracle_sha256: sha256(JSON.stringify(proofs.map((p) => p.oracle_sha256))),

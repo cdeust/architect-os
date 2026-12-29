@@ -71,3 +71,22 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | review | missing        |
       | build  | other client   |
       | review | other account  |
+      | build  | identity only  |
+      | review | missing invoke |
+      | build  | lookalike use  |
+      | review | no offline     |
+      | build  | scope changed  |
+
+  Scenario: Only the private Docker host can confirm its original committed observation
+    Then the Docker witness checks the Git commit, private account, budget and exact evidence bytes
+
+  Scenario Outline: An admitted Docker policy stays pinned until the actual role opens the account
+    Then a changed Docker "<file>" blocks "<role>" before account access
+    Examples:
+      | file              | role   |
+      | limits.json       | build  |
+      | registration.json | review |
+      | host-id           | build  |
+
+  Scenario: An installed Docker plan grant can rotate without new consent
+    Then the Docker account fixture rotates its expired grant once and verifies the exact model

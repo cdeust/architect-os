@@ -6,7 +6,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
     Then the standalone code entry writes only its required Step diagnostic
     And the standalone code entry writes only its required Step diagnostic
 
-  Scenario: The native Step host releases its admitted launcher
+  Scenario: The native Step host binds both roles to the approved Docker policy and releases its launcher
     Then an isolated Step host binds its fixture receipt and releases the snapshot
 
   Rule: refusals come before any session, with exit code 2 and one line on stderr

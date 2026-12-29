@@ -14,7 +14,19 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
-import { buildSbxStep, reviewSbxStep, sbxReviewReady, selectedNativeBackend } from '../../src/sbx-step.js';
+import {
+  buildSbxStep,
+  reviewSbxStep,
+  sbxReviewReady,
+  selectedNativeBackend,
+  dockerHostPolicy,
+} from '../../src/sbx-step.js';
+import {
+  dockerQualificationContext,
+  dockerWitness,
+  retainDockerObservation,
+} from '../../src/docker-qualification.js';
+import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { storedAccount } from '../../src/sbx-keychain.js';
 import { SbxBuilder, SbxReviewer, type SbxSettings } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
@@ -176,6 +188,14 @@ Then(
             assert.equal(id, identity);
             events.push('read');
             if (grant === 'missing') return null;
+            const scopes: Record<string, string> = {
+              'identity only': 'openid profile email',
+              'missing invoke': 'offline_access chatgpt.tokens.use.direct',
+              'lookalike use': 'offline_access resource.invoke chatgpt.tokens.use.direct.extra',
+              'no offline': 'resource.invoke chatgpt.tokens.use.direct',
+              'scope changed':
+                events.length === 1 ? 'resource.invoke chatgpt.tokens.use.direct offline_access' : 'openid',
+            };
             return JSON.stringify({
               binding: {
                 id: grant === 'other client' ? 'oaiapp_other' : registration.client_id,
@@ -187,7 +207,7 @@ Then(
               refresh: 'fixture-refresh',
               idToken: 'fixture-id',
               expires: Number.MAX_SAFE_INTEGER,
-              scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
+              scope: scopes[grant] ?? 'offline_access resource.invoke chatgpt.tokens.use.direct',
               verifiedModel: model,
             });
           },
@@ -212,7 +232,16 @@ Then(
     };
     const attempt =
       role === 'build'
-        ? buildSbxStep(request, snapshot, snapshot, root, open, (s) => ({ build: () => relay(s) }), 'docker')
+        ? buildSbxStep(
+            request,
+            snapshot,
+            snapshot,
+            root,
+            open,
+            (s) => ({ build: () => relay(s) }),
+            'docker',
+            dockerHostPolicy(root),
+          )
         : reviewSbxStep(
             { ...request, reviewSchema: '{}' },
             snapshot,
@@ -223,11 +252,167 @@ Then(
             'docker',
           );
     const matching = grant === 'matching';
+    const changed = grant === 'scope changed';
     await assert.rejects(attempt, {
-      message: matching ? 'fixture relay reached' : 'SBX_ACCOUNT_UNAVAILABLE',
+      message: matching
+        ? 'fixture relay reached'
+        : changed
+          ? 'SBX_KEYCHAIN_UNAVAILABLE'
+          : 'SBX_ACCOUNT_UNAVAILABLE',
     });
-    assert.deepEqual(events, matching ? ['read', 'relay', 'read', 'close'] : ['read', 'close']);
+    assert.deepEqual(events, matching || changed ? ['read', 'relay', 'read', 'close'] : ['read', 'close']);
     assert.equal(existsSync(join(dir, 'usage.jsonl')), false);
+  },
+);
+
+Then(
+  'the Docker account fixture rotates its expired grant once and verifies the exact model',
+  async function () {
+    const { dir } = fixture(this, 'docker');
+    const scope = 'offline_access resource.invoke chatgpt.tokens.use.direct';
+    let saved = JSON.stringify({
+      binding: { id: registration.client_id, subject: registration.accountHash, nonce: 'fixture', iat: 1 },
+      access: 'old-access',
+      refresh: 'old-refresh',
+      idToken: 'fixture-id',
+      expires: 1,
+      scope,
+      verifiedModel: config.model,
+    });
+    const calls: string[] = [];
+    const session = storedAccount(
+      { hostId: identity, previous: registration, registered: () => assert.fail('unexpected registration') },
+      config.model,
+      dir,
+      () => ({
+        getPassword: () => saved,
+        setPassword: (value) => {
+          saved = value;
+        },
+        deletePassword: () => assert.fail('unexpected revocation'),
+      }),
+      async (url, options) => {
+        calls.push(String(url));
+        if (options?.method === 'POST') {
+          assert.equal((options.body as URLSearchParams).get('grant_type'), 'refresh_token');
+          return Response.json({
+            token_type: 'Bearer',
+            access_token: 'new-access',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+            scope,
+          });
+        }
+        assert.equal(options?.method, 'GET');
+        return Response.json({ models: [{ slug: config.model, visibility: 'list' }] });
+      },
+    );
+    try {
+      const signal = new AbortController().signal;
+      await assert.doesNotReject(async () => {
+        assert.equal(await session.access(signal), 'new-access');
+        assert.equal(await session.access(signal), 'new-access');
+      });
+      assert.deepEqual(calls, [
+        'https://auth.openai.com/api/accounts/oauth/token',
+        'https://api.openai.com/v1/models',
+      ]);
+      assert.equal(JSON.parse(saved).verifiedModel, config.model);
+    } finally {
+      session.close();
+    }
+  },
+);
+
+Then(
+  'the Docker witness checks the Git commit, private account, budget and exact evidence bytes',
+  function () {
+    const { root, dir, snapshot } = fixture(this, 'docker');
+    writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+    gitInFixture(snapshot, ['init', '-q']);
+    assert.throws(
+      () => dockerQualificationContext(snapshot, root),
+      /Docker qualification.*git rev-parse HEAD/,
+    );
+    commitAllInFixture(snapshot, 'launcher');
+    const context = dockerQualificationContext(snapshot, root);
+    const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
+    assert.deepEqual(context, {
+      launcher_commit: commit,
+      host_policy_sha256: sha(
+        JSON.stringify([
+          identity,
+          registration,
+          { bytes: budget.bytes, requests: budget.requests, tokens: budget.tokens },
+        ]),
+      ),
+    });
+    const holds = dockerWitness(root);
+    assert.equal(typeof holds, 'function');
+    const slot = 'native-fixture.json',
+      raw = JSON.stringify({ docker: context, run: 'r000001' });
+    assert.equal(holds(context, slot, raw), false);
+    retainDockerObservation(root, slot, raw);
+    const path = join(dir, 'docker-observations', sha(slot));
+    assert.equal(readFileSync(path, 'utf8'), sha(raw));
+    assert.equal(holds(context, slot, raw), true);
+    assert.equal(holds(context, slot, raw + ' '), false);
+    assert.equal(holds(context, 'another-slot', raw), false);
+    assert.throws(() => retainDockerObservation(root, slot, raw + ' '), { code: 'EEXIST' });
+    writeFileSync(join(dir, 'limits.json'), JSON.stringify({ ...budget, requests: budget.requests + 1 }));
+    assert.equal(holds(context, slot, raw), false);
+    writeFileSync(join(dir, 'limits.json'), JSON.stringify(budget));
+    writeFileSync(
+      join(dir, 'registration.json'),
+      JSON.stringify({ ...registration, accountHash: 'f'.repeat(64) }),
+    );
+    assert.equal(holds(context, slot, raw), false);
+  },
+);
+
+Then(
+  'a changed Docker {string} blocks {string} before account access',
+  async function (file: string, role: string) {
+    const { root, dir, snapshot, request } = fixture(this, 'docker');
+    writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+    const expected = dockerHostPolicy(root);
+    let opened = 0;
+    const probe = () =>
+      sbxReviewReady(
+        config,
+        snapshot,
+        root,
+        () => {
+          opened++;
+          return { ready: async () => true, close: () => {} };
+        },
+        'docker',
+        expected,
+      );
+    assert.equal(await probe(), true);
+    const changed: Record<string, string> = {
+      'limits.json': JSON.stringify({ ...budget, tokens: budget.tokens + 1 }),
+      'registration.json': JSON.stringify({ ...registration, client_id: 'oaiapp_changed' }),
+      'host-id': identity.slice(0, -1) + '1',
+    };
+    writeFileSync(join(dir, file), changed[file]!);
+    assert.equal(await probe(), false);
+    assert.equal(opened, 1);
+    const open = () => assert.fail('stale policy reached credential store');
+    const result =
+      role === 'build'
+        ? buildSbxStep(request, snapshot, snapshot, root, open, undefined, 'docker', expected)
+        : reviewSbxStep(
+            { ...request, reviewSchema: '{}' },
+            snapshot,
+            snapshot,
+            root,
+            open,
+            undefined,
+            'docker',
+            expected,
+          );
+    await assert.rejects(result, { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' });
   },
 );
 

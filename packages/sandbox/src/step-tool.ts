@@ -31,7 +31,13 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import { buildSbxStep, reviewSbxStep, sbxReviewReady, selectedNativeBackend } from './sbx-step.js';
+import {
+  buildSbxStep,
+  dockerHostPolicy,
+  reviewSbxStep,
+  sbxReviewReady,
+  selectedNativeBackend,
+} from './sbx-step.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
 import { provedIn } from './proved-decisions.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
@@ -1803,6 +1809,7 @@ export function stepDependencies(
   let snapshot: ReturnType<typeof freezeStepLauncher> | undefined;
   let target: AdmittedTarget | undefined;
   let nativeBackend: 'sbx' | 'docker' | undefined;
+  let nativePolicy: string | undefined;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -1851,6 +1858,7 @@ export function stepDependencies(
                   undefined,
                   undefined,
                   nativeBackend,
+                  nativePolicy,
                 )
               : new ClaudeBuilder(launch).build(request),
         },
@@ -1866,6 +1874,7 @@ export function stepDependencies(
             proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
             undefined,
             nativeBackend,
+            nativePolicy,
           ),
     reviewNative: direct
       ? (request, change) => {
@@ -1882,6 +1891,7 @@ export function stepDependencies(
             undefined,
             undefined,
             nativeBackend,
+            nativePolicy,
           ),
     check: (command, limitSeconds, inputs, change) => {
       const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
@@ -1918,6 +1928,12 @@ export function stepDependencies(
         const chosen = selectedNativeBackend(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
         if (nativeProofs.some((s) => s.native_backend !== chosen))
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+        // Check every OpenAI role against the same host, then pin it through the actual account opens.
+        const hostPolicy =
+          chosen === 'docker' ? dockerHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT!) : undefined;
+        if (nativeProofs.some((proof) => proof.docker_policy_sha256 !== hostPolicy))
+          throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+        nativePolicy = hostPolicy;
         nativeBackend = chosen;
       }
       // Commit host state only once every input of this admission holds.

@@ -1,7 +1,7 @@
 import { codexModelSchema } from './step-file.js';
 import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   SbxBuilder,
@@ -129,6 +129,22 @@ const budgetSchema = z.strictObject({
   requests: z.int().positive(),
   tokens: z.int().positive(),
 });
+function policyDigest(host: HostAccount, budget: z.infer<typeof budgetSchema>) {
+  return createHash('sha256')
+    .update(JSON.stringify([host.hostId, host.previous, budget]))
+    .digest('hex');
+}
+function requirePolicy(host: HostAccount, budget: z.infer<typeof budgetSchema>, expected?: string) {
+  if (expected !== undefined && expected !== policyDigest(host, budget))
+    throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+}
+
+/** Fingerprint only the installed identity and validated local limits. Never read credentials here. */
+export function dockerHostPolicy(runtime: string) {
+  const dir = privateStateDirectory(runtime, ['sbx']);
+  const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
+  return policyDigest(installedAccountHost(dir), budget);
+}
 type Account = (
   host: HostAccount,
   model: import('./step-file.js').CodexModel,
@@ -167,6 +183,7 @@ async function runSbxStep<T>(
   account: Account,
   use: (settings: SbxSettings) => Promise<T>,
   expectedBackend?: 'sbx' | 'docker',
+  expectedPolicy?: string,
 ) {
   const launcherRelative = relative(request.worktree, realpathSync(launcher));
   if (launcherRelative.split(sep)[0] !== '..') throw Error('SBX_SEPARATE_LAUNCHER_REQUIRED');
@@ -186,6 +203,7 @@ async function runSbxStep<T>(
   const model = codexModelSchema.parse(request.config.model);
   // A Docker execution may reuse its host registration, never initialize or replace it.
   const host = docker ? installedAccountHost(dir) : accountHost(dir);
+  requirePolicy(host, budget, expectedPolicy);
   const session = account(host, model, dir);
   try {
     // The local grant may have changed since admission. Check its binding before launching Docker.
@@ -225,6 +243,7 @@ export async function buildSbxStep(
   account: Account = storedAccount,
   builder: (settings: SbxSettings) => Builder = (settings) => new SbxBuilder(settings),
   expectedBackend?: 'sbx' | 'docker',
+  expectedPolicy?: string,
 ) {
   return runSbxStep(
     request,
@@ -235,6 +254,7 @@ export async function buildSbxStep(
     account,
     (settings) => builder(settings).build(request),
     expectedBackend,
+    expectedPolicy,
   );
 }
 
@@ -248,6 +268,7 @@ export async function reviewSbxStep(
     settings,
   ) => new SbxReviewer(settings),
   expectedBackend?: 'sbx' | 'docker',
+  expectedPolicy?: string,
 ) {
   return runSbxStep(
     request,
@@ -258,6 +279,7 @@ export async function reviewSbxStep(
     account,
     (settings) => reviewer(settings).review(request),
     expectedBackend,
+    expectedPolicy,
   );
 }
 
@@ -270,14 +292,16 @@ export async function sbxReviewReady(
     ...args: Parameters<typeof storedAccount>
   ) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'close'> = storedAccount,
   expectedBackend?: 'sbx' | 'docker',
+  expectedPolicy?: string,
 ): Promise<boolean> {
   try {
     const dir = privateStateDirectory(runtime, ['sbx']);
-    budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
+    const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
     sbxPolicySchema.parse(settingJson(readSetting(join(snapshot, 'sbx/isolation.json'))));
     const docker = nativeBackend(dir, snapshot, runtime);
     if (expectedBackend !== undefined && (docker ? 'docker' : 'sbx') !== expectedBackend) return false;
     const host = installedAccountHost(dir);
+    requirePolicy(host, budget, expectedPolicy);
     const session = open(host, codexModelSchema.parse(config.model), dir);
     try {
       return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));

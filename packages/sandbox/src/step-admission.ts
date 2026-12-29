@@ -61,6 +61,7 @@ const promptProof = z
     model: actor,
     native_backend: nativeBackendSchema.optional(),
     native_client_sha256: sha.optional(),
+    docker_policy_sha256: sha.optional(),
     prompt_sha256: sha,
     // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
     // n'en porte aucune pour une revue sans grille.
@@ -69,6 +70,7 @@ const promptProof = z
     cases_sha256: sha,
     results: z.array(specimen).min(1),
   })
+  .refine((proof) => (proof.native_backend === 'docker') === (proof.docker_policy_sha256 !== undefined))
   .refine((proof) => (proof.native_backend === 'responses') === (proof.native_client_sha256 !== undefined));
 // A direct Step has one host driver. Its Build and Review proofs must pin the same bytes,
 // including when the proof is re-read from the previous admission for a subsequent pass.

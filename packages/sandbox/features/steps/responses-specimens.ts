@@ -432,6 +432,7 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
   assert.equal(fixture.state.checker, fixture.state.admission);
   const qualified = await qualificationFixture(fixture.records).verify();
   const proofs = checkProof(qualified);
+  for (const proof of proofs) assert.equal(Object.hasOwn(proof, 'docker_policy_sha256'), false);
   const client = responsesClient(specimenSources().readLauncher);
   assert.deepEqual(
     proofs.map((p) => [p.native_backend, p.native_client_sha256]),

@@ -21,6 +21,10 @@ const scopes = [
   'resource.invoke',
   'chatgpt.tokens.use.direct',
 ];
+/** A cached sign-in needs the same plan permissions as a freshly exchanged grant. */
+export function hasPlanScopes(granted: ReadonlySet<string>) {
+  return scopes.slice(3).every((scope) => granted.has(scope));
+}
 const digest = (s: string) => createHash('sha256').update(s).digest();
 const fresh = () => randomBytes(32).toString('base64url');
 const clientId = z.string().regex(/^oaiapp_[A-Za-z0-9_-]+$/);
@@ -349,7 +353,7 @@ export function hostAccountSession(
     if (!scope) throw new AccountFailure('SBX_ACCOUNT_GRANT');
     const granted = new Set(scope.split(' '));
     if (
-      !scopes.slice(3).every((s) => granted.has(s)) ||
+      !hasPlanScopes(granted) ||
       (prior &&
         ([...prior.scope.split(' ')].some((s) => !granted.has(s)) ||
           granted.size !== new Set(prior.scope.split(' ')).size ||

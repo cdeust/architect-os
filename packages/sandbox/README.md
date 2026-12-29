@@ -220,6 +220,12 @@ Select Docker explicitly with `{"backend":"docker"}` in the private runtime's `s
 
 Before reserving a native replay slot the host checks the account, cached archive, Linux x64 platform, rootless daemon with systemd and cgroup v2, local [pinned image](docker/isolation.json) and Python. The inspection never pulls an image or starts a container. Launch repeats the checks on the account and Docker host.
 
+For subscription qualification, the installed grant must include `offline_access`, `resource.invoke` and `chatgpt.tokens.use.direct` both at readiness and on access. Check [included usage](../../docs/grounded-delivery.md#openai-subscription) separately. Local request, byte and token limits cannot establish the remaining allowance or the account’s credit settings.
+
+Each Docker observation records its launcher commit and a digest covering the host identity, registration and validated Step limits. The host keeps a digest of the exact evidence bytes under `state/sbx/docker-observations` in the private runtime. The next replay and Step admission require matching evidence on that host. Keep this directory private alongside the reservations. Never recreate a missing digest from a Git file. Changing the launcher between attempts, changing the local policy or reusing a run across Build and Review invalidates the series.
+
+The approved Step receipt carries `docker_policy_sha256` for Docker roles only. Step compares it with the current private policy when reading the receipt and before opening the account for either role. Keep the same host and limits through execution. Older Docker receipts without this binding cannot authorize a Step.
+
 Docker works on a private copy. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
 
 ## Offline verification and review

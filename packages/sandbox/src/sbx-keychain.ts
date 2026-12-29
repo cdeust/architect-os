@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { accountHome } from './account-home.js';
 import {
+  hasPlanScopes,
   hostAccountSession,
   savedGrantSchema,
   visibleSubscriptionModels,
@@ -76,7 +77,8 @@ export function storedAccount(
   io: typeof fetch = fetch,
 ) {
   const life = new AbortController();
-  const parseGrant = (value: string | null) => savedGrantSchema.parse(JSON.parse(z.string().parse(value)));
+  const authorized = savedGrantSchema.refine((grant) => hasPlanScopes(new Set(grant.scope.split(' '))));
+  const parseGrant = (value: string | null) => authorized.parse(JSON.parse(z.string().parse(value)));
   const access = (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) =>
     session.access(active);
   async function use<T>(

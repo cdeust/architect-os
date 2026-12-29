@@ -34,6 +34,11 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | wrong receipt model  |
       | receipt interrupted  |
       | receipt sequence     |
+      | unknown input usage  |
+      | unknown output usage |
+      | missing context      |
+      | changed launcher     |
+      | changed host limits  |
       | tool failed          |
       | missing file         |
       | wrong review verdict |
@@ -42,6 +47,9 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | unsafe credential    |
       | other provider       |
       | dimension absent     |
+
+  Scenario: Docker qualifies independent Build and Review series on the same host and launcher
+    Then Docker refuses mixed qualification contexts and shared executions across native roles
 
   Scenario Outline: A construction specimen receipt binds its native model and backend
     Then a native build specimen receipt refuses substitution "<case>"
@@ -92,6 +100,12 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | wrong backend         |
       | missing admission     |
       | interrupted slot      |
+      | repeated run          |
+      | other launcher        |
+      | other account budget  |
+      | drift during launch   |
+      | lost witness          |
+      | changed evidence      |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script
