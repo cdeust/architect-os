@@ -859,6 +859,18 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a text that quotes the one of GitHub  | [{"message":"Read: The job was not acquired by Runner of type hosted"}] | |
         | absent                                | [] | |
 
+    # expected because: GitHub can end a run before its last job, and write an annotation in between
+    Scenario: the annotations of a cancelled job are not read before every job has its result
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":null,"runner_name":"r","steps":[]}]}'
+      When I ask the gh forge for the run
+      Then the gh client was asked:
+        """
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        """
+
     Scenario Outline: the annotations of a cancelled job of an ended run are read once: <case>
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
@@ -1232,6 +1244,13 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery progress of the stream adapter
       When I report the phases "porte, CI" to the delivery progress
       Then the stream of the delivery progress holds 2 lines, each ended by a line break
+
+    Scenario: the same wait in a later phase is written again
+      Given a delivery progress of the stream adapter
+      When I report the waits "la forge n'a pas répondu, la forge n'a pas répondu" to the delivery progress
+      And I report the phases "publication" to the delivery progress
+      And I report the waits "la forge n'a pas répondu" to the delivery progress
+      Then the stream of the delivery progress holds 3 lines, each ended by a line break
 
     Scenario Outline: a wait is reported when it changes
       Given a delivery progress of the <adapter> adapter

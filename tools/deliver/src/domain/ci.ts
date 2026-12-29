@@ -68,13 +68,15 @@ function jobsState(
         planned.push(...members);
       }
       let producerDidNotSucceed = false;
+      let producerEndedOtherwise = false;
       for (const producer of [...group.producers, ...planned]) {
         const upstream = uniqueJob(producer);
         if (upstream === undefined || upstream.failedStep) return 'failed';
         producerDidNotSucceed ||= upstream.conclusion !== 'success';
+        producerEndedOtherwise ||= upstream.conclusion !== 'success' && upstream.conclusion !== null;
         jobs.push(upstream);
       }
-      if (job.conclusion === 'success' && (producerDidNotSucceed || job.failedStep)) return 'failed';
+      if (job.conclusion === 'success' && (producerEndedOtherwise || job.failedStep)) return 'failed';
       if (
         producerDidNotSucceed &&
         job.hadRunner &&

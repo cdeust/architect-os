@@ -8,6 +8,7 @@ export class StreamProgress implements Progress {
 
   phase(phase: Stage): void {
     this.stream.write(`${phase}\n`);
+    this.last = undefined;
   }
 
   waiting(reason: Waiting): void {

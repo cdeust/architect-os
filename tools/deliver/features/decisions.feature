@@ -98,6 +98,9 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
       Examples:
         | aggregate                            | a                              | b                  | state     |
         | success/runner                       | success/runner                 | success/runner     | green     |
+        | success/runner                       | null/runner                    | success/runner     | waiting   |
+        | success/runner                       | null/norunner                  | success/runner     | waiting   |
+        | success/runner                       | null/runner                    | cancelled/norunner | failed    |
         | failure/runner/Require all producers | cancelled/nomachine             | success/runner     | no-runner |
         | failure/runner/Require all producers | cancelled/runner               | success/runner     | failed    |
         | cancelled/runner/Require all producers | cancelled/norunner           | success/runner     | failed    |

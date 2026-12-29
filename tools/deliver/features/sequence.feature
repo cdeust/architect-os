@@ -863,6 +863,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         aucun run pour le moment
         la forge n'a pas répondu
         GitHub n'a pas trouvé de machine, le job doit repartir
+        la CI est en cours
         la forge n'a pas répondu
         """
 
@@ -874,6 +875,19 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery calls named "fetch" are:
         """
         fetch
+        """
+
+    Scenario: a forge that shows the trial late and a remote without an answer lose nothing together
+      Given the delivery CI answers "missing, waiting, green"
+      And the forge of the delivery says once that the trial branch is at "nothing"
+      And the remote of the delivery gives no answer to the fetches "2"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery waits reported are:
+        """
+        le dépôt distant n'a pas répondu
+        aucun run pour le moment
+        la CI est en cours
         """
 
     Scenario Outline: a forge that <case> while the run is missing loses nothing, and the run decides
@@ -906,6 +920,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery outcome is "ready"
       And the delivery waits reported are:
         """
+        la CI est en cours
         le run est fini, un de ses jobs n'a pas encore de résultat
         """
 
@@ -962,6 +977,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery waits reported are:
         """
+        le dépôt distant n'a pas répondu
         le dépôt distant n'a pas répondu
         """
 

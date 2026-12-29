@@ -230,7 +230,12 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   gh.answers('runs', commit, noRunYet ? missing1 : listed);
   const seen = { stdout: JSON.stringify([{ ref: 'refs/heads/' + trial, object: { sha: commit } }]) };
   const unread = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('refs', trial)]: seen } };
-  gh.answers('refs', trial, kind === 'no run yet, GitHub silent' ? unread : seen);
+  const late = { ...unread, exit: 0, stdout: '[]' };
+  gh.answers(
+    'refs',
+    trial,
+    { 'no run yet, GitHub silent': unread, 'no run yet, branch late': late }[kind] ?? seen,
+  );
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other start' ? commit : start;
   const deps = commandDependencies(c, '', 'launcher');
@@ -305,7 +310,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (noRunYet) {
     assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 3 });
     assert.ok(c.stderr.includes('\naucun run pour le moment\n'));
-    assert.equal(c.stderr.includes("la forge n'a pas répondu"), kind !== 'no run yet');
+    assert.equal(c.stderr.includes("la forge n'a pas répondu"), kind === 'no run yet, GitHub silent');
   }
   assert.equal(
     c.stderr.includes("le dépôt distant n'a pas répondu"),
@@ -355,7 +360,10 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
+    assert.equal(
+      gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length,
+      kind === 'no run yet, branch late' ? 3 : 2,
+    );
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }

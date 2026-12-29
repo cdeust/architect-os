@@ -327,13 +327,14 @@ export interface DeliveryLog {
 export interface Progress {
   /** Told when the phase starts. */
   phase(phase: Stage): void;
-  /** Told at each question whose answer is still missing, when something else than the work of the CI holds it. */
+  /** Told at each question whose answer is still missing. */
   waiting(reason: Waiting): void;
 }
 
-/** What holds the delivery, besides jobs that go on. */
+/** What the delivery waits for. */
 export type Waiting =
   | 'aucun run pour le moment'
+  | 'la CI est en cours'
   | "la forge n'a pas répondu"
   | "le dépôt distant n'a pas répondu"
   | "le run est fini, un de ses jobs n'a pas encore de résultat"

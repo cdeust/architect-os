@@ -445,7 +445,9 @@ async function awaitCi(
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
     if (state === 'stopped') return { phase: 'CI', reason: 'CI arrêtée sans verdict' };
     if (state === 'waiting') {
-      if (run.completed) progress.waiting("le run est fini, un de ses jobs n'a pas encore de résultat");
+      progress.waiting(
+        run.completed ? "le run est fini, un de ses jobs n'a pas encore de résultat" : 'la CI est en cours',
+      );
       continue;
     }
     // The forge also refuses a run that somebody has just started again. The attempt read after the refusal tells: the

@@ -266,6 +266,7 @@ export class GhForge implements Forge {
       version.run_attempt !== undefined && ended
         ? this.effectiveJobs(runPath, version.run_attempt, jobNames === 'all' ? undefined : jobNames)
         : this.currentJobs(runPath);
+    const settled = ended && jobs.every((job) => job.conclusion !== null);
     return {
       id: version.id,
       completed: ended,
@@ -282,8 +283,8 @@ export class GhForge implements Forge {
           name: job.name,
           conclusion: conclusionOf(job.conclusion),
           hadRunner,
-          // Asked of an ended run only: nothing is decided of a job before, and its annotation can still come.
-          ...(ended && !hadRunner && job.conclusion === 'cancelled' && this.foundNoMachine(job.id)
+          // Asked once every job has its result: nothing is decided before, and an annotation can still come.
+          ...(settled && !hadRunner && job.conclusion === 'cancelled' && this.foundNoMachine(job.id)
             ? { noMachine: true as const }
             : {}),
           failedStep: Boolean(steps?.some((step) => step.conclusion === 'failure')),
