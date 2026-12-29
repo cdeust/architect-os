@@ -139,7 +139,7 @@ function cuts(text: string): string[][] {
 Then('the evidence forms of {string} cut anywhere are those of the whole', function (written: string) {
   const text = unescape(written);
   for (const pieces of cuts(text)) {
-    assert.equal([...titleForm(pieces)].join(''), wholeTitle(text), JSON.stringify(pieces));
+    assert.equal([...titleForm(() => pieces)].join(''), wholeTitle(text), JSON.stringify(pieces));
     assert.equal([...passageForm(pieces)].join(''), wholePassage(text), JSON.stringify(pieces));
   }
 });
@@ -154,8 +154,33 @@ Then(
   },
 );
 
+Then(
+  'the evidence title form of a text of {int} blocks after {string} is given as the text is read',
+  function (count: number, start: string) {
+    let read = 0;
+    let given = 0;
+    let kept = 0;
+    const blocks = function* (): Generator<string> {
+      read = 0;
+      for (; read < count; read++) yield read === 0 ? start : ` word${read}`;
+    };
+    for (const piece of titleForm(blocks)) {
+      given += piece === '' ? 0 : 1;
+      kept = Math.max(kept, read - given);
+    }
+    assert.ok(given >= count, String(given));
+    assert.ok(kept <= 1, `${kept} blocks were kept`);
+  },
+);
+
 Then('an empty evidence title is found in an empty text', function () {
-  assert.equal(holds(titleForm([]), ''), true);
+  assert.equal(
+    holds(
+      titleForm(() => []),
+      '',
+    ),
+    true,
+  );
 });
 
 Then('the evidence question stamped {string} is {word}', function (instant: string, verdict: string) {

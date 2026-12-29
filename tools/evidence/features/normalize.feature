@@ -44,6 +44,8 @@ Feature: The two normalisations
       | a tag that nothing closes             | p < 0.05 and a <b                         |
       | a tag opened in a tag                 | a <b <c> d> e                             |
       | a closing sign alone                  | a > b <c> d                               |
+      | a closing sign before a tag           | a ><b> c                                  |
+      | an opening sign after the last tag    | a <b>< c                                  |
       | a run of blanks cut in two            | alpha \u0009\u000a  beta   gamma                  |
       | only blanks                           |    \u000a                                    |
       | a base and its accent                 | caf e\u0301te\u0301 fin                    |
@@ -53,6 +55,16 @@ Feature: The two normalisations
       | letters outside the first plane       | a \ud835\udd38\ud835\udd39 b                |
       | no blank at all                       | \u8c61\ufb01\uff21                          |
       | nothing                               |                                           |
+
+  # expected because: journal §492, no text is held whole; a sign of comparison opens no tag
+  Scenario Outline: what follows a sign that nothing closes is not kept until the end: <start>
+    Then the evidence title form of a text of 1000 blocks after "<start>" is given as the text is read
+
+    Examples:
+      | start     |
+      | plain     |
+      | p < 0.05  |
+      | a <b> c < |
 
   Scenario: a passage is found wherever the text is cut, and only where it is
     Then the evidence passage "beta gamma" is found in "alpha beta gamma delta" cut anywhere, and "beta delta" is not

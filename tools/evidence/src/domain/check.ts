@@ -35,7 +35,12 @@ export function checkSource(
     'unread' in text
       ? text
       : attempt(() => ({
-          title: lookup.kind !== 'found' || holds(titleForm(text.chunks()), normalizeTitle(lookup.title)),
+          title:
+            lookup.kind !== 'found' ||
+            holds(
+              titleForm(() => text.chunks()),
+              normalizeTitle(lookup.title),
+            ),
           quote: holds(passageForm(text.chunks()), normalizePassage(source.quote)),
         }));
   if ('unread' in held) {

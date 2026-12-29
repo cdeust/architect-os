@@ -1,28 +1,43 @@
 // The two normalisations of docs/design/evidence-desk.md §5, made on a text that arrives in chunks: what they give does
 // not depend on where the chunks are cut, and no text is held whole.
 
-/** Everything but the tags: from a `<` to the next `>`. A `<` that nothing closes is not one. */
-function* withoutTags(chunks: Iterable<string>): Generator<string> {
-  let open: string[] = [];
+/** Where the text after its last `>` starts. */
+function afterLastTag(chunks: Iterable<string>): number {
+  let after = 0;
+  let before = 0;
   for (const chunk of chunks) {
-    let rest = chunk;
-    for (;;) {
-      if (open.length > 0) {
-        const end = rest.indexOf('>');
-        if (end < 0) break;
-        open = [];
-        rest = rest.slice(end + 1);
-      }
-      const start = rest.indexOf('<');
-      if (start < 0) break;
-      yield rest.slice(0, start);
-      open = ['<'];
-      rest = rest.slice(start + 1);
-    }
-    if (open.length > 0) open.push(rest);
-    else yield rest;
+    const at = chunk.lastIndexOf('>');
+    if (at >= 0) after = before + at + 1;
+    before += chunk.length;
   }
-  yield* open;
+  return after;
+}
+
+/**
+ * Everything but the tags: from a `<` to the next `>`. A `<` that nothing closes is not one; the text is read a first
+ * time to its last `>`, so that what follows such a `<` is given as it is read, and never kept until the end tells.
+ */
+function* withoutTags(read: () => Iterable<string>): Generator<string> {
+  const untagged = afterLastTag(read());
+  let before = 0;
+  let inTag = false;
+  for (const chunk of read()) {
+    let from = 0;
+    for (;;) {
+      if (inTag) {
+        const end = chunk.indexOf('>', from);
+        if (end < 0) break;
+        inTag = false;
+        from = end + 1;
+      }
+      const start = chunk.indexOf('<', from);
+      inTag = start >= 0 && before + start < untagged;
+      yield chunk.slice(from, inTag ? start : undefined);
+      if (!inTag) break;
+      from = start + 1;
+    }
+    before += chunk.length;
+  }
 }
 
 /**
@@ -42,9 +57,9 @@ function* cutBeforeBlanks(chunks: Iterable<string>): Generator<string> {
   yield kept.join('');
 }
 
-/** Tags removed, NFKC, lower case, letters and digits only. */
-export function* titleForm(chunks: Iterable<string>): Generator<string> {
-  for (const piece of cutBeforeBlanks(withoutTags(chunks)))
+/** Tags removed, NFKC, lower case, letters and digits only. The text is read twice, from its start each time. */
+export function* titleForm(read: () => Iterable<string>): Generator<string> {
+  for (const piece of cutBeforeBlanks(withoutTags(read)))
     yield piece
       .normalize('NFKC')
       .toLowerCase()
@@ -61,7 +76,7 @@ export function* passageForm(chunks: Iterable<string>): Generator<string> {
   }
 }
 
-export const normalizeTitle = (text: string): string => [...titleForm([text])].join('');
+export const normalizeTitle = (text: string): string => [...titleForm(() => [text])].join('');
 export const normalizePassage = (text: string): string => [...passageForm([text])].join('');
 
 /**

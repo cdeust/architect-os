@@ -55,6 +55,9 @@ export class DoiOrgRegistry implements Registry {
     let url = `https://doi.org${path}`;
     // A segment `.` or `..` would have the address name another DOI: no address of doi.org names this one.
     if (new URL(url).pathname !== path) return { kind: 'unknown' };
+    // An address asked again is what ends a chain. Nothing else in an answer tells one that would never end from a long
+    // one: each address is new, on a host the desk knows, and only the next answer says whether it is the last. Such a
+    // chain takes one of these four services to misbehave; it keeps an address a turn, and ends with the command.
     const asked = new Set<string>();
     let answer: { status: number; location: string | null; text: string };
     do {
