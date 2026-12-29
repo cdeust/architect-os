@@ -8,7 +8,7 @@ import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const other = sha('other');
 
-Then('only complete repository-relative Define observations fit the Spec envelope', () => {
+Then('only complete repository-relative Define observations are accepted, however many', () => {
   const symbol = { qualified_name: 'billing.ts::total', file_path: 'src/😀.ts', match_mode: 'verbatim' };
   const source = {
     commit: 'a'.repeat(40),
@@ -41,27 +41,18 @@ Then('only complete repository-relative Define observations fit the Spec envelop
     'src/\nfile',
     'src/\u200bfile',
     'src/\ud800file',
-    'x'.repeat(385),
   ])
     assert.ok(!accepts({ matched_symbols: [{ ...symbol, file_path }] }), file_path);
-  assert.ok(accepts({ matched_symbols: [{ ...symbol, file_path: 'a'.repeat(384) }] }));
   assert.ok(!accepts({ matched_symbols: [symbol, symbol] }));
   assert.ok(!accepts({ matched_symbols: [{ ...symbol, match_mode: 'lexical' }] }));
   for (const binary_sha256 of ['a'.repeat(63), 'F'.repeat(64), 'a'.repeat(65)])
     assert.ok(!accepts({ producer: { ...source.producer, binary_sha256 } }));
-  const matches = Array.from({ length: 32 }, (_, i) => ({ ...symbol, qualified_name: String(i) }));
-  assert.ok(!accepts({ matched_symbols: [...matches, symbol] }));
-  const bounded = { ...source, matched_symbols: matches };
-  let room = 8192 - Buffer.byteLength(JSON.stringify(bounded));
-  for (const entry of matches) {
-    const add = Math.min(380, room);
-    entry.qualified_name += 'x'.repeat(add);
-    room -= add;
-  }
-  assert.equal(Buffer.byteLength(JSON.stringify(bounded)), 8192);
-  assert.ok(accepts(bounded));
-  matches[0]!.qualified_name += 'x';
-  assert.ok(!accepts(bounded));
+  const matches = Array.from({ length: 1000 }, (_, i) => ({
+    ...symbol,
+    qualified_name: 'n'.repeat(400) + i,
+    file_path: 'a'.repeat(400),
+  }));
+  assert.ok(accepts({ matched_symbols: matches }));
 });
 
 function exchange(change: string) {

@@ -130,8 +130,8 @@ and keep the exact returned projection in `projection.json`:
 ```
 
 The command returns the ordinary pending Plan under `plan` and the supplied observation separately under `impact`.
-Each refusal prints no preview, exits 2 and names its cause. A path that is not a regular file of 64 KiB at most
-(missing, a link, a folder, too large) is `PLAN_IMPACT_CONTEXT_UNREADABLE`. A file that is not UTF-8 JSON in the
+Each refusal prints no preview, exits 2 and names its cause. A path that is not a regular file
+(missing, a link, a folder) is `PLAN_IMPACT_CONTEXT_UNREADABLE`. A file that is not UTF-8 JSON in the
 form of the [contract](../packages/contracts/src/spec-impact-preview.ts) is `PLAN_IMPACT_CONTEXT_INVALID`. A
 disagreement with the Plan's run or Step, or between the documents in snapshot (paths in any order),
 acknowledgement or evidence bytes is `PLAN_IMPACT_CONTEXT_MISMATCH`. The observation remains a lower bound,
@@ -150,7 +150,7 @@ When the target declares policy skills, use the [target-aware planning request](
 
 Start with `plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>` to inspect a separate contract without changing the Plan. For a native Plan, put the contract object under `modernization_behavior_contract` in the operator’s policy JSON. Use sourced P0 obligations for transform or reimagine, and a baseline with result references for uplift. Malformed or incomplete opted-in contracts stop the native Plan before an approval prompt; use the standalone preview to see open questions and their supplied notes.
 
-The Plan displays the supplied contract as quoted data alongside the operator’s settings. The standalone file must be regular, with no final symbolic link, and contain valid UTF-8 JSON. The limit is 64 KiB for the file or the compact JSON encoding of the policy field. Supplying both sources to the preview is refused. The manifest binds the policy bytes and the generated `brief.md`, which carries those obligations into Step without changing `step.json` or its gates. The operator’s Plan approval covers the written obligations, not the modernization outcome. No source hash is independently verified here, no validation runs, and the Spec review receipt does not attest this operator-supplied contract. Without the policy key the Plan is unchanged.
+The Plan displays the supplied contract as quoted data alongside the operator’s settings. The standalone file must be regular, with no final symbolic link, and contain valid UTF-8 JSON. Supplying both sources to the preview is refused. The manifest binds the policy bytes and the generated `brief.md`, which carries those obligations into Step without changing `step.json` or its gates. The operator’s Plan approval covers the written obligations, not the modernization outcome. No source hash is independently verified here, no validation runs, and the Spec review receipt does not attest this operator-supplied contract. Without the policy key the Plan is unchanged.
 
 ## Issue the Step admission receipt
 

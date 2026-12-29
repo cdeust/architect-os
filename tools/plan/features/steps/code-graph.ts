@@ -27,11 +27,7 @@ import {
 import type { CodeGraph, CodeGraphResult } from '../../src/domain/code-graph.js';
 import { pinFor, type CodebasePin } from '../../src/infrastructure/codebase-pin.js';
 import { InMemoryCodeGraph } from '../../src/infrastructure/in-memory-code-graph.js';
-import {
-  MAX_FRAME_BYTES,
-  SandboxCodeGraph,
-  STDERR_TAIL_BYTES,
-} from '../../src/infrastructure/sandbox-code-graph.js';
+import { SandboxCodeGraph } from '../../src/infrastructure/sandbox-code-graph.js';
 import { productionCodeGraph, runPlan } from '../../src/main.js';
 import { GroundingPages, PAGED_VERSION } from './grounding-pages.js';
 
@@ -50,7 +46,7 @@ type Script =
   | 'unverified'
   | 'answers'
   | 'pages'
-  | 'frame-limit'
+  | 'long-frame'
   | 'other-version'
   | 'no-version'
   | 'rpc-error'
@@ -62,8 +58,6 @@ type Script =
   | 'not-a-page'
   | 'gap'
   | 'short'
-  | 'oversize'
-  | 'oversize-line'
   | 'ends'
   | 'ends-noisy'
   | 'escape-version'
@@ -309,19 +303,11 @@ class ScriptedCodebase {
     if (this.script === 'own-request') return send({ jsonrpc: '2.0', id: message.id, method: 'roots/list' });
     if (this.script === 'rpc-error')
       return send({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'refused' } });
-    if (this.script === 'oversize') {
-      // A frame one byte past the limit, then its end and a valid answer: neither may be read.
-      out.write(Buffer.alloc(MAX_FRAME_BYTES + 1, 0x20));
-      out.write('\n');
-    }
-    // A frame one byte past the limit with its end in the same chunk, then a valid answer.
-    if (this.script === 'oversize-line')
-      out.write(Buffer.alloc(MAX_FRAME_BYTES + 2, 0x20).fill(10, MAX_FRAME_BYTES + 1));
-    if (this.script === 'frame-limit') {
-      // One chunk: a whole line, then a line of exactly the limit without its end, which the next chunk brings.
+    if (this.script === 'long-frame') {
+      // One chunk: a whole line, then a line of 33 MiB without its end, which the next chunk brings.
       const head = '{"jsonrpc":"2.0","method":"notifications/message","params":"';
       const whole = `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message' })}\n`;
-      out.write(whole + head + 'x'.repeat(MAX_FRAME_BYTES - head.length - 2) + '"}');
+      out.write(whole + head + 'x'.repeat(33 * 1024 * 1024) + '"}');
       out.write('\n');
     }
     const version =
@@ -443,9 +429,9 @@ Given(
 );
 
 Given(
-  'the {string} code graph over a repository holding {string}, sending first a notification of exactly the frame limit',
+  'the {string} code graph over a repository holding {string}, sending first a notification of more than 32 MiB',
   function (this: World, adapter: string, files: string) {
-    this.state['arranged'] = arrange(this, adapter, listed(files), { script: 'frame-limit' });
+    this.state['arranged'] = arrange(this, adapter, listed(files), { script: 'long-frame' });
   },
 );
 
@@ -471,10 +457,8 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'server answers a page that is not of files': { script: 'not-a-page' },
   'server skips rows between two pages': { script: 'gap' },
   'server announces more files than it pages': { script: 'short' },
-  'server writes a frame beyond the limit': { script: 'oversize' },
-  'server writes a whole line beyond the limit': { script: 'oversize-line' },
   'server ends before it answers': { script: 'ends' },
-  'server ends before it answers, after more on its stderr than the host keeps': { script: 'ends-noisy' },
+  'server ends before it answers, after much on its stderr': { script: 'ends-noisy' },
   'server reports a version holding terminal escapes': { script: 'escape-version' },
   'server pages without end': { script: 'endless' },
   'server repeats its page': { script: 'repeat' },
@@ -999,14 +983,14 @@ Then(
   },
 );
 
-Then('the reading failed, ending with the last bytes of the stderr of the process', function (this: World) {
+Then('the reading failed, with the whole of the stderr of the process', function (this: World) {
   const read = readOf(this);
   assert.equal(read.status, 'failed');
   if (read.status !== 'failed') return;
-  const kept = `${'x'.repeat(STDERR_TAIL_BYTES - 3)}END`;
+  const written = `${'x'.repeat(5000)}END`;
   assert.deepEqual(read.error, {
     code: 'CODE_GRAPH_UNAVAILABLE',
-    message: `the process ended before it answered; its stderr ends with ${JSON.stringify(kept)}`,
+    message: `the process ended before it answered; its stderr is ${JSON.stringify(written)}`,
   });
 });
 
@@ -1017,11 +1001,6 @@ Then('the refusal names the version as data, with no control character', functio
   assert.equal(read.error.code, 'CODE_GRAPH_UNPINNED');
   assert.equal(read.error.message, `server version "\\u001b[2J${VERSION}\\u009b", pinned ${VERSION}`);
   assert.doesNotMatch(read.error.message, /[\u0000-\u001f\u007f-\u009f]/);
-});
-
-Then('the host listens no more to the output of the process', function (this: World) {
-  const { server } = this.state['arranged'] as Arranged;
-  assert.equal(server!.out!.listenerCount('data'), 0);
 });
 
 When(

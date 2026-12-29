@@ -86,7 +86,9 @@ function publish(stage: string, trial: string, result: string) {
     const reviewed = reviewedFiles();
     const files = {
       ...(kind === 'plan' ? reviewed.plan : reviewed.spec),
-      ...(trial === 'page above 1 MiB' && { [folder + '/spec.md']: Buffer.from('x'.repeat(1_048_576) + '\n') }),
+      ...(trial === 'page above 1 MiB' && {
+        [folder + '/spec.md']: Buffer.from('x'.repeat(1_048_576) + '\n'),
+      }),
     };
     if (kind === 'plan') {
       for (const [file, bytes] of Object.entries(reviewed.spec)) {

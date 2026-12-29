@@ -4,7 +4,7 @@ Feature: A merged intent starts one reviewed Define independently of Plan
     Then the hosted Define returns the exact two files and cannot resume as a Plan
 
   Scenario: The host and Spec agree on the exact bounds of the Codebase observations
-    Then only complete repository-relative Define observations fit the Spec envelope
+    Then only complete repository-relative Define observations are accepted, however many
 
   Scenario: An incompatible interactive session stops before an operator decision
     Then an interactive startup refusal precedes any intent prompt or graph read
