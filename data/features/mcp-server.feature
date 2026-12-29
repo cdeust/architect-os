@@ -93,6 +93,11 @@ Feature: Data MCP server (docs/design/platform-v3-srt.md, brick 1b.3)
     Then the data process ends with 1
     And the data process wrote "data: its stdin failed: EIO: i/o error, read" on its stderr
 
+  Scenario: a data process that receives a line that is no message ends with 1 and says why on stderr
+    Given the data process started with a stdin that gives the line "hello"
+    Then the data process ends with 1
+    And the data process wrote "data: its stdin failed: a line does not begin as a message" on its stderr
+
   Scenario: a data process that cannot open its store ends with 1 and says why on stderr
     Given the data process started with the DATABASE_URL "postgresql://127.0.0.1:1/none"
     Then the data process ends with 1

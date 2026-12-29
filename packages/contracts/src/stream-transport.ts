@@ -69,7 +69,7 @@ export interface StreamReading {
  * A line is kept only for someone who reads it, whatever its size, and its beginning says for whom. An answer has a
  * reader while its call is under way; a call that is cancelled frees what was kept of its answer. A method has one when
  * this side serves it; otherwise its message arrives without its content. A line that does not begin as a message, or
- * that is not one, closes the transport, and nothing is thrown out of the stream.
+ * that is not one, closes the transport: its input fails with the reason, and nothing is thrown out of the stream.
  *
  * It has the members of the `Transport` of the SDK (shared/transport.d.ts), which the contracts do not import: `read` is
  * its `deserializeMessage`.
@@ -99,6 +99,7 @@ export class StreamTransport<Message extends object> {
   }
 
   async start(): Promise<void> {
+    this.input.on('error', (error) => this.onerror?.(error));
     this.input.on('data', (chunk: Buffer) => this.take(this.decoder.write(chunk)));
   }
 
@@ -137,7 +138,9 @@ export class StreamTransport<Message extends object> {
         if (message !== undefined) this.onmessage!(message);
         this.hold(line);
       }
-    } catch {
+    } catch (error) {
+      // The input has failed, for whoever waits for its end (`inputOver`) as for `onerror`.
+      this.input.destroy(error as Error);
       void this.close();
     }
   }
@@ -210,7 +213,7 @@ export class StreamTransport<Message extends object> {
     if (beginning === undefined) throw new Error('a line ends before it is a message');
     const { method, id = lastOf(end), read, lost } = beginning;
     if (read) {
-      const message = this.read(line);
+      const message = this.parsed(line);
       const wanted = method !== undefined || this.calls.delete((message as { id?: unknown }).id);
       return wanted ? message : undefined;
     }
@@ -219,6 +222,15 @@ export class StreamTransport<Message extends object> {
     if (lost === undefined) return undefined;
     if (id === undefined) throw new Error('an answer that no text can hold names no call');
     return this.calls.has(id) ? this.unreadable(id) : undefined;
+  }
+
+  /** The message of a line kept whole. The refusal does not quote it, as the one of JSON.parse would. */
+  private parsed(line: string): Message {
+    try {
+      return this.read(line);
+    } catch {
+      throw new Error('a line is not a message');
+    }
   }
 
   /**

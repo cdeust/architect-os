@@ -292,15 +292,29 @@ When('I serve the broker with that configuration over an empty file as its stdin
   });
 });
 
+function serveOver(world: BrokerWorld, stdin: Readable): void {
+  const s = scenario(world);
+  const stderr = new PassThrough();
+  stderr.on('data', (chunk: Buffer) => (s.stderr += chunk.toString('utf8')));
+  s.served = serve({ BROKER_CONFIG: s.config }, stdin, new PassThrough(), stderr);
+  world.cleanups.push(async () => {
+    stdin.destroy();
+    await s.served;
+  });
+}
 When(
   'I serve the broker with that configuration over a stdin that fails with {string}',
   function (message: string) {
-    const s = scenario(this);
     const stdin = new Readable({ read: () => void stdin.destroy(new Error(message)) });
-    const stderr = new PassThrough();
-    stderr.on('data', (chunk: Buffer) => (s.stderr += chunk.toString('utf8')));
-    s.served = serve({ BROKER_CONFIG: s.config }, stdin, new PassThrough(), stderr);
-    this.cleanups.push(async () => void (await s.served));
+    serveOver(this, stdin);
+  },
+);
+When(
+  'I serve the broker with that configuration over a stdin that gives the line {string}',
+  function (line: string) {
+    const stdin = new PassThrough();
+    stdin.write(`${line}\n`);
+    serveOver(this, stdin);
   },
 );
 

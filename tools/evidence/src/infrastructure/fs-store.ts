@@ -265,13 +265,16 @@ export class FsStore implements Store {
     return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
   }
 
-  /** The identifiers the files `<name><suffix>` of a folder are named after, sorted. A fingerprint is one the ledger asked. */
+  /**
+   * The identifiers the files `<name><suffix>` of a folder are named after, sorted: by `nameOf` alone, the name they are
+   * read under. A fingerprint is one the ledger asked.
+   */
   private idsIn(folder: string, suffix: string): string[] {
     return readdirSync(folder)
       .filter((file) => file.endsWith(suffix))
       .map((file) => file.slice(0, -suffix.length))
       .flatMap((name) => {
-        if (IDENTIFIER.test(name)) return [name];
+        if (IDENTIFIER.test(name)) return nameOf(name) === name ? [name] : [];
         return FINGERPRINT_NAME.test(name) ? (this.questionNamed(name)?.id ?? []) : [];
       })
       .sort();

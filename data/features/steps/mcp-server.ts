@@ -124,6 +124,12 @@ Given('the data process started with a stdin that fails with {string}', function
   startProcess(this, {}, undefined, stdin);
 });
 
+Given('the data process started with a stdin that gives the line {string}', function (line: string) {
+  const stdin = new PassThrough();
+  stdin.write(`${line}\n`);
+  startProcess(this, {}, undefined, stdin);
+});
+
 Given('the data process started with the DATABASE_URL {string}', function (url: string) {
   startProcess(this, { DATABASE_URL: url });
 });

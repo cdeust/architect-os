@@ -10,6 +10,7 @@ interface Wire {
   readonly transport: StreamTransport<object>;
   readonly input: PassThrough;
   readonly messages: unknown[];
+  readonly errors: string[];
   written: string;
   closed: number;
 }
@@ -26,9 +27,10 @@ async function open(
   const input = new PassThrough();
   const output = new PassThrough();
   const transport = new Kind(file ?? input, output, (line) => JSON.parse(line) as object, reading);
-  const opened: Wire = { transport, input, messages: [], written: '', closed: 0 };
+  const opened: Wire = { transport, input, messages: [], errors: [], written: '', closed: 0 };
   transport.onmessage = (message) => void opened.messages.push(message);
   transport.onclose = () => void (opened.closed += 1);
+  transport.onerror = (error) => void opened.errors.push(error.message);
   output.on('data', (chunk: Buffer) => (opened.written += chunk.toString('utf8')));
   Object.assign(world, { wire: opened });
   await transport.start();
@@ -131,6 +133,10 @@ When('its input is destroyed', async function () {
   wire(this).input.destroy();
   await settled();
 });
+When('its input fails with {string}', async function (message: string) {
+  wire(this).input.destroy(new Error(message));
+  await settled();
+});
 When('it closes', async function () {
   await wire(this).transport.close();
   await settled();
@@ -188,6 +194,12 @@ Then('it gave no message, and the transport is closed once', function () {
 });
 Then('the transport is open', function () {
   assert.equal(wire(this).closed, 0);
+});
+Then('its input has failed with {string}, which the transport said once', function (message: string) {
+  assert.deepEqual([wire(this).input.errored?.message, wire(this).errors], [message, [message]]);
+});
+Then('its input has not failed, and the transport said nothing', function () {
+  assert.deepEqual([wire(this).input.errored, wire(this).errors], [null, []]);
 });
 Then('the transport is closed once, and its file is not', function () {
   const file = fileOf(this);

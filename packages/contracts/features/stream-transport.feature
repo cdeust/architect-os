@@ -203,6 +203,28 @@ Feature: MCP on two streams, one message a line (journal §492)
     When its input receives the line '{"method":"a"' with the line '{"method":"b"}' in the same piece
     Then it gave no message, and the transport is closed once
 
+  # expected because: journal §492, whoever serves an input that it cannot read says why; a line is never quoted
+  Scenario Outline: the input of a transport that closes on a line it cannot read has failed, by name: <what>
+    Given a transport over two streams, where a text holds 100 characters
+    When its input receives the line '<line>', where "~" stands for 500 characters, in pieces of 30
+    Then its input has failed with "<why>", which the transport said once
+
+    Examples:
+      | what                       | line                                    | why                                 |
+      | no beginning of a message  | hello                                   | a line does not begin as a message  |
+      | a message that is cut      | {"method":"a"                           | a line is not a message             |
+      | a request without its text | {"id":7,"method":"a","params":{"x":"~"} | a request that no text can hold     |
+
+  Scenario: the input of a transport that fails is said once, and raises nothing
+    Given a transport over two streams
+    When its input fails with "EIO: i/o error, read"
+    Then its input has failed with "EIO: i/o error, read", which the transport said once
+
+  Scenario: the input of a transport that closes itself has not failed
+    Given a transport over two streams
+    When it closes
+    Then its input has not failed, and the transport said nothing
+
   Scenario: what is sent is a line, and a message that no text can hold is a failure for the one who asked
     Given a transport over two streams
     When it sends the message '{"result":"é","jsonrpc":"2.0","id":1}'

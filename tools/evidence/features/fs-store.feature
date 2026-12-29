@@ -372,6 +372,14 @@ Feature: The file store
       | 64     | by the identifier   | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.question.json                   |
       | 65     | by its fingerprint  | _635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0.question.json |
 
+  # expected because: journal §492, the desk reads the answer to a long identifier under its fingerprint alone
+  Scenario: an answer named by an identifier of 65 characters is not listed, one named by 64 is
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And Science has written "in/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.answer.json" in the desk as "x"
+    And Science has written "in/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.answer.json" in the desk as "x"
+    Then the evidence file store answer identifiers are "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
   Scenario: a fingerprint of no question asked is not listed
     Given a throwaway evidence root
     And the evidence file store is opened

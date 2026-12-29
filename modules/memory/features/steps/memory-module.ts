@@ -227,6 +227,12 @@ When('the module memory is served over a stdin that fails with {string}', functi
   servedOver(this, stdin);
 });
 
+When('the module memory is served over a stdin that gives the line {string}', function (line: string) {
+  const stdin = new PassThrough();
+  stdin.write(`${line}\n`);
+  servedOver(this, stdin);
+});
+
 When('the gateway closes the stdin of the module', function () {
   sceneOf(this).stdin.end();
 });

@@ -58,6 +58,11 @@ Feature: Module memory (docs/design/platform-v3-srt.md, §2, brick 1b.5)
     Then the module ends with the exit code 1
     And the module wrote "memory: its stdin failed: EIO: i/o error, read" on its stderr
 
+  Scenario: the module that receives a line that is no message says why and ends, exit code 1
+    When the module memory is served over a stdin that gives the line "hello"
+    Then the module ends with the exit code 1
+    And the module wrote "memory: its stdin failed: a line does not begin as a message" on its stderr
+
   Scenario: the module without its callback URL does not start: exit code 2
     When the module memory is served without GATEWAY_CALLBACK_URL
     Then the module ends with the exit code 2
