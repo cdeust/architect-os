@@ -6,7 +6,7 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { DataOpName } from '@architect-os/contracts';
 import type { Sandbox } from '@architect-os/sandbox';
 import type { ServiceResponse } from '../../src/domain/ports.js';
-import { McpDataClient } from '../../src/infrastructure/mcp-routing.js';
+import { McpDataClient, toResponse } from '../../src/infrastructure/mcp-routing.js';
 import { ModuleHost } from '../../src/infrastructure/module-host.js';
 import { connectOverStreams } from '../../src/infrastructure/stream-transport.js';
 import { Given, Then, When, required } from './helpers.js';
@@ -59,6 +59,28 @@ Given(
     this.state['ask'] = await asking(await childAnswering(mebibytes * MEBIBYTE));
   },
 );
+
+Given(
+  'a module of the gateway that writes {string} and {int} MiB once it is started',
+  async function (beginning: string, mebibytes: number) {
+    const child = await childAnswering(0);
+    const link = await connectOverStreams(child.stdout, child.stdin);
+    (child.stdout as PassThrough).write(beginning + 'x'.repeat(mebibytes * MEBIBYTE));
+    await new Promise((resolve) => setImmediate(resolve));
+    Object.assign(this.state, { link, stdout: child.stdout });
+    this.state['ask'] = (tool: string) =>
+      link.callTool({ name: tool }).then((answer) => toResponse(answer as Record<string, unknown>));
+  },
+);
+
+Then('the gateway keeps nothing of it', function () {
+  assert.equal((this.state['link'] as { transport: { line: string } }).transport.line, '');
+  assert.equal((this.state['stdout'] as PassThrough).readableLength, 0);
+});
+
+When('the module ends its line with {string}', function (end: string) {
+  (this.state['stdout'] as PassThrough).write(`${end}\n`);
+});
 
 When('the gateway calls the tool "large" of the child, and the tool "small" beside it', async function () {
   const call = ask(this.state);

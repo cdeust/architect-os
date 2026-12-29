@@ -1,5 +1,5 @@
 import { constants } from 'node:buffer';
-import { createServer, type Server as HttpServer } from 'node:http';
+import { createServer, type IncomingMessage, type Server as HttpServer } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
@@ -58,34 +58,65 @@ export function callbackServer(router: CallbackRouter, call: string): Server {
   return server;
 }
 
+/** Resolves once nothing more of a body comes in: it was read, or its connection is gone. */
+const received = (req: IncomingMessage) =>
+  new Promise<void>((resolve) => void req.once('end', resolve).once('close', resolve));
+
+/**
+ * The turns at which the bodies of each call are read, one after another: a body waits on its connection, unread, until
+ * the one before it is whole. Only the reading has turns: a body that is read is handled beside the others, so that a
+ * callback can wait for another one of the same call.
+ */
+class Turns {
+  private readonly last = new Map<string, Promise<void>>();
+
+  /** Resolves when it is the turn of this body. */
+  async wait(call: string, req: IncomingMessage): Promise<void> {
+    const before = this.last.get(call);
+    const read = Promise.all([before, received(req)]).then(() => {
+      if (this.last.get(call) === read) this.last.delete(call);
+    });
+    this.last.set(call, read);
+    await before;
+  }
+}
+
 /**
  * The callback of the modules over streamable HTTP, `POST /mcp`, listened on 127.0.0.1 only, reached through the srt
  * proxy of the profile `module` (§2, T-38). The bearer is the call identifier of the call the module serves: missing,
  * unknown or invalidated, `401` before any MCP. Stateless: one server and one transport per request, answers in JSON
- * (node_modules/@modelcontextprotocol/sdk/dist/esm/server/streamableHttp.d.ts, `enableJsonResponse`).
+ * (node_modules/@modelcontextprotocol/sdk/dist/esm/server/streamableHttp.d.ts, `enableJsonResponse`). The identifier is
+ * checked when the turn of the body comes: a call that ended meanwhile is `401`, its body unread.
  */
 export function createCallbackHost(router: CallbackRouter): HttpServer {
+  const turns = new Turns();
   return createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/mcp') {
       res.writeHead(404).end();
       return;
     }
     const call = req.headers.authorization?.match(/^Bearer (.+)/i)?.[1];
-    if (call === undefined || router.describe(call) === undefined) {
+    if (call === undefined) {
       res.writeHead(401).end();
       return;
     }
-    // In JSON mode the transport keeps no stream once it answered (node_modules/@modelcontextprotocol/sdk/dist/esm/
-    // server/webStandardStreamableHttp.js, `close`): the server and the transport are garbage with the request, nothing
-    // to close. handleRequest answers its own failures, 500 included (node_modules/@hono/node-server/dist/index.mjs,
-    // `getRequestListener`, `handleFetchError`), and a fresh transport always connects: nothing to catch.
-    const transport = new StreamableHTTPServerTransport({
-      enableJsonResponse: true,
-      // The SDK refuses more than 4 MiB unless told, and takes no infinite size: past this one, no text holds the body.
-      maxRequestBodySize: constants.MAX_STRING_LENGTH,
+    void turns.wait(call, req).then(() => {
+      if (router.describe(call) === undefined) {
+        res.writeHead(401).end();
+        return;
+      }
+      // In JSON mode the transport keeps no stream once it answered (node_modules/@modelcontextprotocol/sdk/dist/esm/
+      // server/webStandardStreamableHttp.js, `close`): the server and the transport are garbage with the request, nothing
+      // to close. handleRequest answers its own failures, 500 included (node_modules/@hono/node-server/dist/index.mjs,
+      // `getRequestListener`, `handleFetchError`), and a fresh transport always connects: nothing to catch.
+      const transport = new StreamableHTTPServerTransport({
+        enableJsonResponse: true,
+        // The SDK refuses more than 4 MiB unless told, and takes no infinite size: past this one, no text holds the body.
+        maxRequestBodySize: constants.MAX_STRING_LENGTH,
+      });
+      return callbackServer(router, call)
+        .connect(transport)
+        .then(() => transport.handleRequest(req, res));
     });
-    void callbackServer(router, call)
-      .connect(transport)
-      .then(() => transport.handleRequest(req, res));
   });
 }

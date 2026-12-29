@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { StreamCallerTransport, StreamTransport } from '@architect-os/contracts';
+import { StreamCallerTransport, StreamTransport, type StreamReading } from '@architect-os/contracts';
 
 /** The transport of a scenario, the streams it is over, what it gave and what it wrote. */
 interface Wire {
@@ -15,10 +15,14 @@ const wire = (world: object): Wire => (world as { wire: Wire }).wire;
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
-async function open(world: object, Kind: typeof StreamTransport<object>, longest?: number): Promise<void> {
+async function open(
+  world: object,
+  Kind: typeof StreamTransport<object>,
+  reading?: StreamReading,
+): Promise<void> {
   const input = new PassThrough();
   const output = new PassThrough();
-  const transport = new Kind(input, output, (line) => JSON.parse(line) as object, longest);
+  const transport = new Kind(input, output, (line) => JSON.parse(line) as object, reading);
   const opened: Wire = { transport, input, messages: [], written: '', closed: 0 };
   transport.onmessage = (message) => void opened.messages.push(message);
   transport.onclose = () => void (opened.closed += 1);
@@ -31,7 +35,10 @@ Given('a transport over two streams', function () {
   return open(this, StreamTransport);
 });
 Given('a transport over two streams, where a text holds {int} characters', function (longest: number) {
-  return open(this, StreamTransport, longest);
+  return open(this, StreamTransport, { longest });
+});
+Given('a transport over two streams that serves {string} only', function (methods: string) {
+  return open(this, StreamTransport, { serves: JSON.parse(methods) as string[] });
 });
 Given('a transport of a caller over two streams', function () {
   return open(this, StreamCallerTransport);
@@ -63,11 +70,35 @@ When(
   function (line: string, characters: number, piece: number) {
     return receive(
       this,
-      `${line.replace('~', 'x'.repeat(characters)).replace('<100 blanks>', ' '.repeat(100))}\n`,
+      `${line.replaceAll('~', 'x'.repeat(characters)).replace('<100 blanks>', ' '.repeat(100))}\n`,
       piece,
     );
   },
 );
+/** The other side writes the beginning of a line, then pieces without an end; what the transport keeps of it. */
+When(
+  'its input receives {string}, then {int} pieces {string}',
+  async function (beginning: string, count: number, piece: string) {
+    await receive(this, beginning + piece.repeat(count), piece.length);
+  },
+);
+Then('it keeps {int} characters of the line under way', function (count: number) {
+  assert.equal((wire(this).transport as unknown as { line: string }).line.length, count);
+});
+When('it asks the calls {string}', async function (ids: string) {
+  for (const id of JSON.parse(ids) as number[])
+    await wire(this).transport.send({ jsonrpc: '2.0', id, method: 'tools/call' });
+});
+When('it cancels the call {int}', async function (requestId: number) {
+  await wire(this).transport.send({
+    jsonrpc: '2.0',
+    method: 'notifications/cancelled',
+    params: { requestId },
+  });
+});
+When('it sends another notification', async function () {
+  await wire(this).transport.send({ jsonrpc: '2.0', method: 'notifications/progress', params: {} });
+});
 When('its input receives the line {string}', function (line: string) {
   return receive(this, `${line}\n`, 1000);
 });
@@ -128,6 +159,15 @@ Then(
     assert.deepEqual(wire(this).messages, [failureTo(id, message), JSON.parse(next)]);
   },
 );
+Then('it gave a failure {string} to the call {int}', function (message: string, id: number) {
+  assert.deepEqual(wire(this).messages, [failureTo(id, message)]);
+});
+Then(
+  'it gave the message {string}, where "~" stands for {int} characters',
+  function (line: string, characters: number) {
+    assert.deepEqual(wire(this).messages, [JSON.parse(line.replaceAll('~', 'x'.repeat(characters)))]);
+  },
+);
 Then('it gave no message, and the transport is closed once', function () {
   assert.deepEqual(wire(this).messages, []);
   assert.equal(wire(this).closed, 1);
@@ -141,12 +181,18 @@ Then('the transport is closed once', function () {
 });
 
 const lines = (world: object): string[] => wire(world).written.split('\n');
+Then(
+  'it wrote the line {string}, its identifier first, then the line {string}',
+  function (first: string, second: string) {
+    assert.deepEqual(lines(this).slice(0, 2), [first, second]);
+  },
+);
 Then('it wrote the line {string}', function (line: string) {
   assert.equal(lines(this)[0], line);
 });
 Then('it wrote a failure {string} to the call {int}', function (message: string, id: number) {
-  assert.deepEqual(JSON.parse(lines(this)[1]!), failureTo(id, message));
-  assert.deepEqual(lines(this).slice(2), ['']);
+  assert.deepEqual(JSON.parse(lines(this)[2]!), failureTo(id, message));
+  assert.deepEqual(lines(this).slice(3), ['']);
 });
 Then('it wrote nothing', function () {
   assert.equal(wire(this).written, '');

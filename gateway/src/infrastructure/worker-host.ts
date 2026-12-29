@@ -51,6 +51,9 @@ export const WORKER_TOOLS = [
   },
 ];
 
+/** What a worker asks whose content the gateway reads: its opening, and a tool of the above. */
+export const WORKER_METHODS = ['initialize', 'tools/call'];
+
 const RelaySchema = z.strictObject({ address: z.string(), arguments: z.record(z.string(), z.unknown()) });
 
 const text = (value: string): CallToolResult => ({ content: [{ type: 'text', text: value }] });
@@ -136,7 +139,7 @@ export class WorkerHost implements AgentWorkers {
     if (run.signal.aborted) stop();
     const mcp = workerServer(channel);
     try {
-      await mcp.connect(new StreamClientTransport(sandbox.stdout, sandbox.stdin));
+      await mcp.connect(new StreamClientTransport(sandbox.stdout, sandbox.stdin, WORKER_METHODS));
       await sandbox.exited;
     } finally {
       run.signal.removeEventListener('abort', stop);

@@ -13,3 +13,16 @@ Feature: The streams of a child carry an answer of any size
       | child  | mebibytes |
       | module | 11        |
       | data   | 11        |
+
+  # expected because: journal §492; ten modules that wrote 500 million characters each, asked nothing, ended the gateway
+  Scenario Outline: what a module writes that nobody asked for is not kept, and its next call is answered: <what>
+    Given a module of the gateway that writes '<beginning>' and 11 MiB once it is started
+    Then the gateway keeps nothing of it
+    When the module ends its line with '<end>'
+    Then the gateway calls the tool "small" of the child again, and it answers "small"
+
+    Examples:
+      | what                       | beginning                                    | end                        |
+      | an answer                  | {"result":{"text":"                          | "},"jsonrpc":"2.0","id":7} |
+      | a request                  | {"method":"sampling/createMessage","x":"     | ","jsonrpc":"2.0","id":7}  |
+      | a notification             | {"method":"notifications/message","params":" | ","jsonrpc":"2.0"}         |
