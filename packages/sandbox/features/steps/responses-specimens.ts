@@ -518,6 +518,14 @@ Then('the direct Responses replay refuses a missing or changed qualification fil
   // Without a verified selection there is no Responses filename to look up, even on a miss.
   const guarded = { ...sources, readEvidence: () => assert.fail('read before selecting a dispatch') };
   assert.throws(() => verifyNativeSpecimen(specimen, inputs, guarded, route, 'responses'), refused);
+  // A Responses record in the slot of a local backend is refused by name, with no dispatch selected.
+  const misplaced = { ...sources, readEvidence: () => [...records.values()][0] };
+  for (const backend of localBackends) {
+    const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
+    const slot = { ...route, prompt_sha256: bound.prompt_sha256 };
+    for (const seen of [undefined, { runs: new Set<string>(), sessions: new Set<string | undefined>() }])
+      assert.throws(() => verifyNativeSpecimen(specimen, inputs, misplaced, slot, backend, seen), refused);
+  }
   for (const name of good.files.keys()) {
     const changed = fixture();
     changed.files.delete(name);
