@@ -359,7 +359,7 @@ if (runner) {
             const answer = await network('http://127.0.0.1:' + authProxyPort + '/v1/messages', {
               method: 'POST',
               headers: { 'content-type': 'application/json', 'x-api-key': sessionToken },
-              body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4, messages: [] }),
+              body: JSON.stringify({ model: 'claude-opus-5-6', max_tokens: 4, messages: [] }),
             });
             assert.equal(answer.status, 429);
             stdout.end();

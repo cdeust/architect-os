@@ -42,9 +42,9 @@ mkdirSync(join(job, 'home'), { recursive: true });
 // The models and efforts the committed specimens prove, which the issuer asks for.
 const LIMIT = 600;
 const MODELS = {
-  scout: ['claude-sonnet-5-5', 'low'],
-  build: ['claude-sonnet-5-5', 'medium'],
-  review: ['claude-opus-5-5', 'high'],
+  scout: ['claude-sonnet-5-6', 'low'],
+  build: ['claude-sonnet-5-6', 'medium'],
+  review: ['claude-opus-5-6', 'high'],
 };
 const session = (role) => ({ model: MODELS[role][0], effort: MODELS[role][1], limitSeconds: LIMIT });
 const POLICY = {

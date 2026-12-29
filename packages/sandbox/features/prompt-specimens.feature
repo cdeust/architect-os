@@ -19,19 +19,30 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: every committed specimen is held by its committed replays, bound to the prompts as committed
       When I check the committed specimens against the committed ledger
       Then the check exits with 0 and reports exactly:
-        | held | review-anchor | claude-opus-5-6   |
-        | held | scout-anchor  | claude-sonnet-5-6 |
-        | held | build-anchor  | claude-sonnet-5-6 |
-        | held | fresh-anchor  | claude-sonnet-5-6 |
+        | held    | review-anchor      | claude-opus-5-6   |
+        | retired | review-anchor      | claude-opus-5-5   |
+        | held    | scout-anchor       | claude-sonnet-5-6 |
+        | retired | scout-anchor       | claude-sonnet-5-5 |
+        | held    | build-anchor       | claude-sonnet-5-6 |
+        | retired | build-anchor       | claude-sonnet-5-5 |
+        | held    | fresh-anchor       | claude-sonnet-5-6 |
+        | retired | fresh-anchor       | claude-sonnet-5-5 |
         | retired | ci-review-clean    | claude-sonnet-5-5 |
         | retired | ci-review-defect   | claude-sonnet-5-5 |
         | held    | ci-review-clean-2  | claude-sonnet-5-6 |
+        | retired | ci-review-clean-2  | claude-sonnet-5-5 |
         | held    | ci-review-defect-2 | claude-sonnet-5-6 |
+        | retired | ci-review-defect-2 | claude-sonnet-5-5 |
       And the check lists the lines of other bindings exactly:
-        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
-        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
-        | ci-review-clean-2  | claude-sonnet-5-6 | 4: owed rfKso8Z:held rhlBE1T:held rarfpPE:held   |
-        | ci-review-defect-2 | claude-sonnet-5-6 | 4: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed |
+        | review-anchor      | claude-opus-5-5   | 4: owed r5VEcuu:held rldaCDa:held rsf09xy:held                                            |
+        | scout-anchor       | claude-sonnet-5-5 | 4: owed rpdkrTo:held rXuBRm9:held rXLHvdf:held                                            |
+        | build-anchor       | claude-sonnet-5-5 | 4: owed r252tQQ:held rpXUWPn:held rIipwnH:held                                            |
+        | fresh-anchor       | claude-sonnet-5-6 | 1: rJsc5zv:missed                                                                         |
+        | fresh-anchor       | claude-sonnet-5-5 | 4: owed ruhGQdV:held rJEQkQ3:held rViSGEW:held                                            |
+        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed                                                                    |
+        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed                                                                    |
+        | ci-review-clean-2  | claude-sonnet-5-5 | 5: owed rfKso8Z:held rhlBE1T:held rarfpPE:held rUqaqrq:held                               |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 7: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed rTBpAQK:held rBoZtvl:held r8Ms4II:held |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte

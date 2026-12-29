@@ -2227,6 +2227,7 @@ function launcherCopy(world: SandboxWorld): string {
     'specimens/scout-anchor/brief.md',
     'specimens/build-anchor/brief.md',
     'specimens/fresh-anchor/brief.md',
+    'specimens/fresh-anchor/change.patch',
     'specimens/ci-review/brief.md',
     'specimens/ci-review-2/brief.md',
     'specimens/ci-review/clean.patch',
