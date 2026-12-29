@@ -5,6 +5,8 @@
 import './require-run.mjs';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
+import { codexModelSchema } from '@architect-os/contracts';
 import { findCredentialInBytes } from '@architect-os/sandbox';
 import { findingLevels, ReviewVerdictSchema } from '../packages/sandbox/dist/src/review-verdict.js';
 import { sessionIncident } from '../packages/sandbox/dist/src/specimen-tool.js';
@@ -92,6 +94,45 @@ const SUMMARY = 'refusal.json';
 /** @param {unknown} summary */
 const written = (summary) => JSON.stringify(summary, null, 2) + '\n';
 
+// Only this projection can leave the host before Step has checked and sealed the pass.
+// In particular no answer, provider error, credentials, response id or estimated cost.
+const turn = z.strictObject({
+  role: z.enum(['build', 'review']),
+  model: codexModelSchema,
+  status: z.enum(['served', 'invalid', 'rate_limited', 'budget_refused', 'interrupted']),
+  usage: z
+    .strictObject({ inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative() })
+    .nullable(),
+});
+
+/**
+ * Persist each observation before any edits or subsequent call, even if Step cannot commit
+ * this pass. A later refusal replaces the whole folder and takes these observations with it.
+ * @param {Admission} first @param {string} output
+ */
+export function openaiTrace({ base, parent }, output) {
+  /** @type {z.infer<typeof turn>[]} */
+  const turns = [];
+  /** @type {ReturnType<typeof publicPass>[]} */
+  let passes = [];
+  return {
+    turns,
+    /** @param {typeof passes} lines */
+    retained(lines) {
+      passes = lines;
+    },
+    /** @param {unknown} observation */
+    record(observation) {
+      turns.push(turn.parse(observation));
+      const text = written({ step: base, start: parent, reason: 'BUILD_STOPPED', passes, openai: turns });
+      if (findCredentialInBytes(Buffer.from(text))) throw Error('BUILD_TRACE_REFUSED');
+      const name = SUMMARY + '.draft';
+      writePrivate(output, [{ name, text }]);
+      renameSync(join(output, name), join(output, SUMMARY));
+    },
+  };
+}
+
 /**
  * Keep what explains a Build no pass has ended yet: the commits of its refused passes, the verdicts, the check outputs and
  * the claims their records bind, and the lines of the public log. The folder is replaced whole at each refusal, and names
@@ -100,17 +141,25 @@ const written = (summary) => JSON.stringify(summary, null, 2) + '\n';
  * cannot be kept is named, never thrown, and what was kept before stays.
  * @param {Admission} first @param {readonly { pass: Pass, line: ReturnType<typeof publicPass> }[]} refused
  * @param {string} output
+ * @param {ReturnType<typeof openaiTrace>} [trace]
  * @returns {string[] | 'withheld' | 'unavailable'}
  */
-export function keepRefusedBuild({ base, parent, worktree }, refused, output) {
+export function keepRefusedBuild({ base, parent, worktree }, refused, output, trace) {
   const draft = output + '.draft';
   try {
     const passes = refused.map(({ pass }) => ({ pass, kept: keptOf(pass) }));
     const lines = refused.map(({ line }) => line);
-    const summary = written({ step: base, start: parent, reason: 'BUILD_STOPPED', passes: lines });
+    const summary = written({
+      step: base,
+      start: parent,
+      reason: 'BUILD_STOPPED',
+      passes: lines,
+      openai: trace?.turns,
+    });
     const files = passes.map(({ pass, kept }) => ({ folder: passFolder(draft, pass), kept }));
     files.unshift({ folder: draft, kept: [{ name: SUMMARY, text: summary }] });
     if (files.some(({ kept }) => kept.some(({ text }) => findCredentialInBytes(Buffer.from(text))))) {
+      trace?.retained([]);
       rmSync(output, { recursive: true, force: true });
       return 'withheld';
     }
@@ -120,6 +169,7 @@ export function keepRefusedBuild({ base, parent, worktree }, refused, output) {
     packRefused(worktree, join(draft, 'work.bundle'), { step: base, parent });
     rmSync(output, { recursive: true, force: true });
     renameSync(draft, output);
+    trace?.retained(lines);
     return [
       'work.bundle',
       ...files.flatMap(({ folder, kept }) =>

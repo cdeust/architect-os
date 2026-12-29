@@ -304,6 +304,7 @@ async function withSession<T>(
             checkStartup,
             readPolicy: readPlanningPolicy,
             authorize: (account) => model.authorize(account),
+            ...(model.reserveBatch && { reserveBatch: model.reserveBatch.bind(model) }),
             invoke: (invocation, account) => model.invoke(invocation, account),
           },
           journal,

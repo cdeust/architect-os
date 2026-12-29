@@ -5,7 +5,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { codexModelSchema, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 import { PKG } from '../packages/sandbox/dist/src/code-tool.js';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { beginSourceTransaction } from '../packages/sandbox/dist/src/sbx-builder.js';
@@ -174,7 +174,68 @@ function writes(files, edits) {
   });
 }
 
-export function responsesAgent(host, { origin, files }) {
+// A receipt describes the response, independently of whether it contains a usable proposal
+// or verdict. Neither a projected count nor a reservation is evidence of consumption.
+const observedReceipt = z.object({
+  model: codexModelSchema,
+  request: z.literal(1),
+  terminal: z.enum(['completed', 'failed', 'incomplete', 'interrupted']),
+  inputTokens: z.int().nonnegative().nullable(),
+  outputTokens: z.int().nonnegative().nullable(),
+});
+const served = z.object({
+  session_id: z
+    .string()
+    .max(200)
+    .regex(/^resp_[A-Za-z0-9_-]+$/),
+  receipt: observedReceipt.extend({
+    terminal: z.literal('completed'),
+    inputTokens: z.int().positive(),
+    outputTokens: z.int().positive(),
+  }),
+});
+
+async function response(host, config, system, input, record) {
+  let observed;
+  try {
+    const answer = await host.execute(config, system, input, (receipt) => {
+      const read = observedReceipt.parse(receipt);
+      if (read.model !== config.model) throw Error();
+      observed = read;
+    });
+    const { session_id: sessionId, receipt } = served.parse(answer);
+    if (receipt.model !== config.model || !isDeepStrictEqual(receipt, observed)) throw Error();
+    return { sessionId, receipt, output: answer.text };
+  } catch (error) {
+    const status =
+      error?.message === 'HOSTED_OPENAI_LIMIT_REACHED'
+        ? 'rate_limited'
+        : error?.message === 'HOSTED_OPENAI_BUDGET'
+          ? 'budget_refused'
+          : 'interrupted';
+    record(status, observed);
+    throw error;
+  }
+}
+
+// Only interpretation of model data can refuse a served turn this way. Tree changes, a
+// failed transaction or a failed evidence write remain fatal and never buy another pass.
+function interpret(output, reviewing, files, identity, maxBytes) {
+  try {
+    if (typeof output !== 'string' || Buffer.byteLength(output) > maxBytes) return;
+    const result = JSON.parse(output);
+    const structuredOutput = reviewing ? parseReviewVerdict(result) : undefined;
+    const proposal = reviewing ? undefined : patch.parse(result);
+    const report = reviewing ? output : proposal.report;
+    const updates = reviewing ? undefined : writes(files, proposal.edits);
+    const line = Buffer.from(JSON.stringify({ ...identity, report }) + '\n');
+    if (line.length <= maxBytes) return { report, structuredOutput, updates, line };
+  } catch {
+    // Discard the answer, including any report that came with an invalid edit.
+  }
+}
+
+export function responsesAgent(host, { origin, files }, onUsage = () => {}) {
   if (!/^[a-f0-9]{40}$/.test(origin)) throw Error('BUILD_OPENAI_ORIGIN_INVALID');
   const scope = { origin, files: paths(files) };
   const client = Object.freeze(directClient());
@@ -189,56 +250,43 @@ export function responsesAgent(host, { origin, files }) {
         : buildFormat;
       const system = [systemPrompt, rules, inputRules, format].join('\n\n');
       const started = Date.now();
-      const { text: output, session_id: sessionId, receipt } = await host.execute(config, system, input);
-      if (
-        receipt.model !== config.model ||
-        receipt.terminal !== 'completed' ||
-        receipt.request !== 1 ||
-        !/^resp_[A-Za-z0-9_-]+$/.test(sessionId) ||
-        sessionId.length > 200 ||
-        !Number.isSafeInteger(receipt.inputTokens) ||
-        receipt.inputTokens <= 0 ||
-        !Number.isSafeInteger(receipt.outputTokens) ||
-        receipt.outputTokens <= 0 ||
-        Buffer.byteLength(output) > maxBytes
-      )
-        throw Error();
-      const result = JSON.parse(output);
-      const structuredOutput = reviewing ? parseReviewVerdict(result) : undefined;
-      const proposal = reviewing ? undefined : patch.parse(result);
-      const report = reviewing ? output : proposal.report;
-      const line = Buffer.from(
-        JSON.stringify({
-          provider: 'openai',
-          backend: 'responses',
-          billing: 'api-grant',
-          client,
-          sessionId,
-          receipt,
-          report,
-        }) + '\n',
-      );
+      const model = codexModelSchema.parse(config.model);
+      const record = (status, observed) => {
+        const { inputTokens, outputTokens } = observed ?? {};
+        const known =
+          observed && observed.terminal !== 'interrupted' && inputTokens !== null && outputTokens !== null;
+        onUsage({
+          role: reviewing ? 'review' : 'build',
+          model,
+          status,
+          usage: known ? { inputTokens, outputTokens } : null,
+        });
+      };
+      const { output, sessionId, receipt } = await response(host, config, system, input, record);
+      const identity = { provider: 'openai', backend: 'responses', billing: 'api-grant', client, sessionId };
+      const trace = { ...identity, receipt };
+      const content = interpret(output, reviewing, files, trace, maxBytes);
+      record(content ? 'served' : 'invalid', receipt);
+      const line = content?.line ?? Buffer.from(JSON.stringify({ ...trace, invalid: true }) + '\n');
       if (line.length > maxBytes || !isDeepStrictEqual(fingerprintTree(worktree), start)) throw Error();
-      if (reviewing) {
+      if (!content?.updates) {
         if (!transaction.unchanged()) throw Error();
         onOutput(line);
       } else {
-        transaction.write(writes(files, proposal.edits), () => onOutput(line));
+        transaction.write(content.updates, () => onOutput(line));
       }
       return {
-        provider: 'openai',
-        backend: 'responses',
-        billing: 'api-grant',
-        client,
-        sessionId,
+        ...identity,
         receipts: [receipt],
-        exitCode: 0,
+        // The provider completed the request. Step separately requires a successful
+        // exit to check a change or consume a verdict (sessionSucceeded).
+        exitCode: content ? 0 : 1,
         stopped: false,
         measure: {
           ...measureSession(''),
           completed: true,
-          report,
-          structuredOutput,
+          report: content?.report ?? '',
+          structuredOutput: content?.structuredOutput,
           durationSeconds: Math.round((Date.now() - started) / 1000),
           answers: 1,
           turns: 1,

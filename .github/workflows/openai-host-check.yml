@@ -12,6 +12,7 @@ on:
       - scripts/openai-*.mjs
       - scripts/qualify-openai.mjs
       - packages/sandbox/src/native-specimen*.ts
+      - packages/sandbox/src/openai-qualification.ts
       - packages/sandbox/src/sbx-builder.ts
       - packages/sandbox/src/specimen-tool.ts
       - packages/sandbox/specimens/specimens.json

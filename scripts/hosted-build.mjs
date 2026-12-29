@@ -13,11 +13,7 @@ import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/ma
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
-import {
-  admissionFolder,
-  productionIssuers,
-  responsesIssuers,
-} from '../tools/plan/dist/src/infrastructure/admission.js';
+import { admissionFolder } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
 import { approvedSourceFiles } from './openai-agent.mjs';
@@ -87,7 +83,8 @@ function buildContext() {
  * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
  * `pass` is the number in that name.
  * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
- *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[] }} Admission
+ *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[],
+ *   next?: import('../tools/plan/dist/src/infrastructure/admission.js').IssueNext }} Admission
  */
 
 /**
@@ -103,7 +100,7 @@ export async function admitHostedBuild() {
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
   if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
   const forge = new GitHubForge(access);
-  const { settings, policy } = settingsForLauncher(decision.provider);
+  const { settings, policy, issuers: issuer } = await settingsForLauncher(decision.provider);
   const stage = await readBuildStage(
     {
       ...decision,
@@ -154,7 +151,6 @@ export async function admitHostedBuild() {
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
   if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
-  const issuer = direct ? responsesIssuers : productionIssuers;
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);
   const receipt = issuer.step({ ...request, specimens });
@@ -165,7 +161,7 @@ export async function admitHostedBuild() {
     parent: execution_sha,
     worktree,
     folder,
-    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths }),
+    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths, next: issuer.next }),
     ...receipt,
   };
 }

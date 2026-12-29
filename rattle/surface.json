@@ -87,6 +87,7 @@
   "packages/sandbox/src/native-specimen-evidence.ts",
   "packages/sandbox/src/native-specimens-cli.ts",
   "packages/sandbox/src/native-specimens.ts",
+  "packages/sandbox/src/openai-qualification.ts",
   "packages/sandbox/src/pass-commit.ts",
   "packages/sandbox/src/pass-end.ts",
   "packages/sandbox/src/private-text.ts",
