@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import type { CodeProcess } from '../../src/code-tool.js';
 import { measureSession } from '../../src/measure.js';
 import { FileStepStore } from '../../src/step-store-file.js';
+import { fileReflectionSources } from '../../src/reflection-ports.js';
 import { readRetainedText } from '../../src/step-next-tool.js';
 import {
   artifactFile,
@@ -359,9 +360,12 @@ Then(
     refusedWith(() => r.record('review.dimension', names[0]!, 'other'), 'EEXIST');
     for (const name of names) {
       assert.equal(r.read('review.dimension', name), name);
-      // A later pass reads the folder of an earlier one by the names its record holds.
-      if (f.adapter === 'file')
-        assert.equal(readRetainedText(retained(f, 'store'), artifactFile('review.dimension', name)), name);
+      if (f.adapter === 'in-memory') continue;
+      // A later pass and the reflection read the folder of a Step by the names its record holds.
+      const file = artifactFile('review.dimension', name);
+      assert.equal(readRetainedText(retained(f, 'store'), file), name);
+      const sources = fileReflectionSources(() => f.root, join(f.root, 'state', 'steps'), process.getuid!());
+      assert.equal(sources.attempt(basename(f.run), 'store')!(file), name);
     }
   },
 );
