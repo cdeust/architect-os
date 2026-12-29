@@ -10,6 +10,7 @@ import { codexModelSchema } from '@architect-os/contracts';
 import { findCredentialInBytes } from '@architect-os/sandbox';
 import { findingLevels, ReviewVerdictSchema } from '../packages/sandbox/dist/src/review-verdict.js';
 import { sessionIncident } from '../packages/sandbox/dist/src/specimen-tool.js';
+import { diskName } from '../packages/sandbox/dist/src/step-outputs.js';
 import { packRefused } from './build-bundle.mjs';
 import { keptOf, passFolder, unchanged, writePrivate } from './build-passes.mjs';
 
@@ -82,7 +83,7 @@ export function unservedSession({ step, record }) {
   for (const session of record.sessions) {
     if (session.completed || session.role === 'scout') continue;
     const file = [session.role, session.name, 'stream.jsonl'].filter(Boolean).join('.');
-    const incident = sessionIncident(readFileSync(join(streams, file), 'utf8'));
+    const incident = sessionIncident(readFileSync(join(streams, diskName(file)), 'utf8'));
     if (incident !== undefined) return { session: shown(session), incident };
   }
   return undefined;
@@ -173,7 +174,7 @@ export function keepRefusedBuild({ base, parent, worktree }, refused, output, tr
     return [
       'work.bundle',
       ...files.flatMap(({ folder, kept }) =>
-        kept.map(({ name }) => join(folder, name).slice(draft.length + 1)),
+        kept.map(({ name }) => join(folder, diskName(name)).slice(draft.length + 1)),
       ),
     ];
   } catch {

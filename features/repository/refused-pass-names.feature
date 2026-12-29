@@ -1,0 +1,13 @@
+Feature: What a hosted Build keeps of a refused pass is found whatever the length of a name
+  Nothing bounds the name of a review, and a disk gives a name 255 bytes: Step writes a longer one by its fingerprint, and
+  the job that keeps the pass reads and writes its files the same way.
+
+  Scenario: The evidence of a refused pass has the verdict of a review whose name is too long for a disk
+    Given a refused pass whose review has a name of 300 letters
+    When the job keeps the evidence of that pass
+    Then every file it says it kept is on the disk, the verdict of that review among them
+
+  Scenario: A review whose name is too long for a disk, and that no model served, is named with its incident
+    Given a refused pass whose review has a name of 300 letters
+    When no model served that review
+    Then the job names that review and the incident "rate-limit"

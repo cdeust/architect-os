@@ -16,6 +16,7 @@ import {
   runStepNext,
   stepNextDependencies,
 } from '../packages/sandbox/dist/src/step-next-tool.js';
+import { diskName } from '../packages/sandbox/dist/src/step-outputs.js';
 import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { moveToPass } from './build-bundle.mjs';
 import { verifyHostedCommit } from './hosted-build-result.mjs';
@@ -67,10 +68,11 @@ export function unchanged(pass, kept) {
 /** @param {string} directory @param {Pass} pass the folder of a pass in what leaves the machine */
 export const passFolder = (directory, pass) => join(directory, 'steps', boundBy(pass).run, pass.step);
 
-/** @param {string} folder a folder this call creates @param {readonly Kept[]} files */
+/** Under the names a disk can give them. @param {string} folder a folder this call creates @param {readonly Kept[]} files */
 export function writePrivate(folder, files) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  for (const { name, text } of files) writeFileSync(join(folder, name), text, { flag: 'wx', mode: 0o600 });
+  for (const { name, text } of files)
+    writeFileSync(join(folder, diskName(name)), text, { flag: 'wx', mode: 0o600 });
 }
 
 /**
@@ -95,7 +97,12 @@ function restoreRefusedPass(folder, pass) {
     const kept = [...Object.keys(files), COMMIT].map((name) => ({
       name,
       text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        readBoundedFile(join(from, name), 1024 * 1024, 'BUILD_ARTIFACT_INVALID', ({ nlink }) => nlink === 1),
+        readBoundedFile(
+          join(from, diskName(name)),
+          1024 * 1024,
+          'BUILD_ARTIFACT_INVALID',
+          ({ nlink }) => nlink === 1,
+        ),
       ),
     }));
     writePrivate(privateStateDirectory(runtimeRoot(), ['steps', run, pass.step]), unchanged(pass, kept));
