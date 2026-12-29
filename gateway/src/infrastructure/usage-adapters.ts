@@ -41,7 +41,7 @@ export class McpUsageSink implements UsageSink {
 
   /** A read of the store, which a ping of the MCP session would not reach: available when it does not reject. */
   async available(): Promise<boolean> {
-    // Stryker disable next-line ObjectLiteral: équivalent: la sonde ne lit que l'issue de la lecture ; limit: 1 n'en borne que le coût (défaut 100)
+    // Stryker disable next-line ObjectLiteral: équivalent: la sonde ne lit que l'issue de la lecture ; limit: 1 évite de lire toutes les sommes
     return this.call('usage.aggregate', { limit: 1 }).then(
       () => true,
       () => false,

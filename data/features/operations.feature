@@ -55,13 +55,13 @@ Feature: Data operations
       | with negative tokens       | {"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200,"input_tokens":-1}      |
       | with a field of content    | {"at":"2026-11-05T10:00:00.000Z","layer":"broker","task":"t1","status":200,"content":"x"}          |
 
-  Scenario: bounds the groups of an aggregate: at most 1000, 100 by default
+  Scenario: a caller may ask for any number of groups of an aggregate from 1
     Given data operations over an in-memory store
-    When I execute "usage.aggregate" with the input '{"limit":1001}' and it is refused
-    Then the failure code is "INVALID_INPUT"
     When I execute "usage.aggregate" with the input '{"limit":0}' and it is refused
     Then the failure code is "INVALID_INPUT"
-    When I execute "usage.aggregate" with the input '{"limit":1000}'
+    When I execute "usage.aggregate" with the input '{"limit":1.5}' and it is refused
+    Then the failure code is "INVALID_INPUT"
+    When I execute "usage.aggregate" with the input '{"limit":1000000}'
     Then the answer has 0 items
 
   Scenario Outline: keeps a usage record of the layer <layer>

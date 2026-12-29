@@ -600,13 +600,17 @@ Then(
   },
 );
 
-Then('the call answers a Result {string} for {string}', async function (status: string, task: string) {
-  const got = await outcome(this);
-  assert.ok(got !== undefined && !got.failed, `the call failed: ${String(got?.error)}`);
-  const result = JSON.parse((got.value as ServiceResponse).text) as Record<string, unknown>;
-  assert.equal(result['status'], status);
-  assert.equal(result['run_id'], task);
-});
+Then(
+  'the call answers a Result {string} of {int} evidence for {string}',
+  async function (status: string, count: number, task: string) {
+    const got = await outcome(this);
+    assert.ok(got !== undefined && !got.failed, `the call failed: ${String(got?.error)}`);
+    const result = JSON.parse((got.value as ServiceResponse).text) as Record<string, unknown>;
+    assert.equal(result['status'], status);
+    assert.equal((result['evidence'] as unknown[]).length, count);
+    assert.equal(result['run_id'], task);
+  },
+);
 
 Then('the worker ran once: {string}', function (expected: string) {
   assert.deepEqual(

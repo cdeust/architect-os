@@ -18,20 +18,18 @@ const SERVER = 'platform';
  */
 const STRUCTURED_OUTPUT = 'StructuredOutput';
 
-/** How much of the end of the error output of the Claude Code process a failure quotes, in characters. */
-const ERROR_OUTPUT_END = 800;
-
 /**
  * Why the Claude Code process failed, as the worker says it. The SDK quotes the beginning of the error output of the
  * process, and a process that refuses to start says why at its end (a missing bubblewrap after a page of its own
- * source, journal §55): the failure keeps what the SDK says ended, cut short, and quotes the end of the error output. A process that wrote nothing leaves the message of the SDK as it is.
+ * source, journal §55): the failure keeps what the SDK says ended, and quotes the error output whole. A process that
+ * wrote nothing leaves the message of the SDK as it is.
  */
 function failureOf(error: Error, errorOutput: string): Error {
-  const end = errorOutput.trim();
-  if (end === '') return error;
-  // The SDK writes what ended, then `. stderr:` and a piece of the error output: the piece is dropped, the end is quoted.
+  const said = errorOutput.trim();
+  if (said === '') return error;
+  // The SDK writes what ended, then `. stderr:` and a piece of the error output: the piece is dropped, the whole is quoted.
   const what = error.message.split('. stderr:', 1)[0] as string;
-  return new Error(`${what}; the error output of the agent ends with: ${JSON.stringify(end)}`);
+  return new Error(`${what}; the error output of the agent: ${JSON.stringify(said)}`);
 }
 
 /** Every record of a JSON array answer carrying a string `id` is evidence; its `content`, when text, the excerpt. */
@@ -101,7 +99,7 @@ export class SdkTaskAgent implements TaskAgent {
       ),
     });
     const { name, description, prompt, tools, model } = run.agent;
-    // The end of what the Claude Code process writes on its error output: what a failure of the process quotes.
+    // What the Claude Code process writes on its error output: what a failure of the process quotes.
     let errorOutput = '';
     const stream = query({
       prompt: JSON.stringify({ tool: run.tool, input: run.input }),
@@ -118,7 +116,7 @@ export class SdkTaskAgent implements TaskAgent {
         env: this.env,
         pathToClaudeCodeExecutable: this.executable,
         stderr: (data) => {
-          errorOutput = (errorOutput + data).slice(-ERROR_OUTPUT_END);
+          errorOutput = errorOutput + data;
         },
       },
     });

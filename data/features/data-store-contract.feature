@@ -103,6 +103,31 @@ Feature: DataStore contract
       | adapter  |
       | postgres |
 
+  # expected because: journal §492, a caller that names no quantity gets everything, never a part taken for the whole
+  Scenario Outline: gives every memory and every sum when no limit is asked for
+    Given the <adapter> data store
+    And a unique tag
+    When I insert 120 memories "note $tag" with the embedding "$axis2"
+    And I execute "memory.search" with the input '{"query":"note $tag"}'
+    Then the answer has 120 items
+    When I execute "memory.search" with the input '{"query":"note $tag","limit":60}'
+    Then the answer has 60 items
+    When I execute "memory.search" with the input '{"query":"","embedding":"$axis2","limit":100}'
+    Then the answer has 100 items
+    When I append usage records for 120 tasks
+    And I execute "usage.aggregate" with the input '{}'
+    Then the answer has 120 items
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
   Scenario Outline: ranks by cosine similarity when an embedding is given
     Given the <adapter> data store
     When I execute "memory.insert" with the input '{"content":"far","tags":[],"embedding":"$axis1"}'

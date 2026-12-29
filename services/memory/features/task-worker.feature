@@ -1,7 +1,7 @@
 Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.5)
   The worker of an agent tool takes the input of its call from the gateway on its own stdio, runs the agent of its task
   profile, agents/<name>.md, and gives its output once. Every failure is an output with a named code. Its evidence is
-  cut to its bounds (decision 3), never refused. Scripted agents here: no network, no Anthropic call.
+  given whole. Scripted agents here: no network, no Anthropic call.
 
   Scenario: the committed task profile memory loads, its tools those of the platform and its prompt the body
     When I read the committed task profile "agents/memory.md"
@@ -43,10 +43,10 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     And the task agent got the JSON schema, draft-07, of the data of "recall"
     And a relay of the task agent to "memory.search" reaches the channel
 
-  Scenario: the evidence of an output is cut to its bounds, never refused (decision 3)
-    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 51 evidences of a source of 65, a ref of 257 and an excerpt of 2001 characters
+  Scenario: the evidence of an output is given whole
+    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 1000 evidences of a source of 500, a ref of 3000 and an excerpt of 20000 characters
     When the worker serves '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
-    Then the worker output is "ok" with 50 evidences of a source of 64, a ref of 256 and an excerpt of 2000 characters
+    Then the worker output is "ok" with 1000 evidences of a source of 500, a ref of 3000 and an excerpt of 20000 characters
 
   Scenario: the agent stopped at its max_turns is a failed output with the code the gateway reads, its cost kept
     Given a scripted task agent stopped at its max_turns

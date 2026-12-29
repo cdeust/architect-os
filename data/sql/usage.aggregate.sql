@@ -1,4 +1,4 @@
--- usage.aggregate: M2, the sums per task, layer and model, of one task ($1) or of all ($1 null), at most $2 groups.
+-- usage.aggregate: M2, the sums per task, layer and model, of one task ($1) or of all ($1 null), $2 groups or all ($2 null).
 -- A token count absent from a record counts 0. The order is bytewise (COLLATE "C"), as the in-memory store sorts. The
 -- sums are cast to float8: pg gives a bigint as a string, and a float8 is exact up to 2^53 tokens.
 SELECT task, layer, model,

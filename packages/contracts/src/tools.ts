@@ -11,7 +11,7 @@ export type MemoryItem = z.infer<typeof MemoryItemSchema>;
 
 export const RecallInputSchema = z.object({
   query: z.string().min(1),
-  limit: z.number().int().min(1).max(50).default(5),
+  limit: z.number().int().min(1).optional(),
 });
 export type RecallInput = z.infer<typeof RecallInputSchema>;
 
@@ -69,7 +69,7 @@ export const TOOL_NAMES = Object.keys(TOOLS) as ToolName[];
 export const WorkerOutputSchema = z.object({
   status: ResultStatusSchema,
   data: z.unknown(),
-  evidence: z.array(EvidenceSchema).max(50),
+  evidence: z.array(EvidenceSchema),
   cost: CostSchema,
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });

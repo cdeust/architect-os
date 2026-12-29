@@ -74,16 +74,16 @@ const evidence = (count: number, source: number, ref: number, excerpt: number) =
 const ZERO = { input_tokens: 0, output_tokens: 0, usd: 0 };
 
 Then(
-  'the worker output schema {word} {int} evidence with a source of {int}, a ref of {int} and an excerpt of {int} characters',
-  (verdict: string, count: number, source: number, ref: number, excerpt: number) => {
+  'the worker output schema accepts {int} evidence with a source of {int}, a ref of {int} and an excerpt of {int} characters',
+  (count: number, source: number, ref: number, excerpt: number) => {
     const output = { status: 'ok', data: {}, evidence: evidence(count, source, ref, excerpt), cost: ZERO };
-    assert.equal(WorkerOutputSchema.safeParse(output).success, verdict === 'accepts');
+    assert.equal(WorkerOutputSchema.safeParse(output).success, true);
   },
 );
 
 Then(
-  'the Result schema of recall data {word} {int} evidence with a source of {int}, a ref of {int} and an excerpt of {int} characters',
-  (verdict: string, count: number, source: number, ref: number, excerpt: number) => {
+  'the Result schema of recall data accepts {int} evidence with a source of {int}, a ref of {int} and an excerpt of {int} characters',
+  (count: number, source: number, ref: number, excerpt: number) => {
     const result = {
       status: 'ok',
       data: { summary: 's', memories: [] },
@@ -91,6 +91,6 @@ Then(
       run_id: 'r1',
       cost: ZERO,
     };
-    assert.equal(TOOLS.recall.output.safeParse(result).success, verdict === 'accepts');
+    assert.equal(TOOLS.recall.output.safeParse(result).success, true);
   },
 );

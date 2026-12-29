@@ -55,6 +55,23 @@ When('I execute {string} with:', async function (op: string, input: string) {
 });
 
 When(
+  'I insert {int} memories {string} with the embedding {string}',
+  async function (count: number, content: string, embedding: string) {
+    const data = scenario(this);
+    const input = json(data, JSON.stringify({ content, tags: [], embedding }));
+    for (let at = 0; at < count; at += 1) await data.store.execute('memory.insert', input);
+  },
+);
+
+When('I append usage records for {int} tasks', async function (count: number) {
+  const { store } = scenario(this);
+  for (let at = 0; at < count; at += 1) {
+    const record = { at: '2026-11-05T10:00:00.000Z', layer: 'broker', task: `t${at}`, status: 200 };
+    await store.execute('usage.append', record);
+  }
+});
+
+When(
   'I execute {string} with the input {string} and it is refused',
   async function (op: string, input: string) {
     const data = scenario(this);

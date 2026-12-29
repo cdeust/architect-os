@@ -284,7 +284,7 @@ async function until(done: () => Promise<boolean> | boolean, what: string): Prom
 /** The records data holds, all tasks; none when data is gone. */
 async function stored(world: ArchitectWorld): Promise<number> {
   const response = await must(scene(world).data, 'data')
-    .callTool({ name: 'usage.aggregate', arguments: { limit: 1000 } })
+    .callTool({ name: 'usage.aggregate', arguments: {} })
     .catch(() => undefined);
   const text = (response?.content as { text?: string }[] | undefined)?.[0]?.text ?? '[]';
   return (JSON.parse(text) as { requests: number }[]).reduce((sum, row) => sum + row.requests, 0);

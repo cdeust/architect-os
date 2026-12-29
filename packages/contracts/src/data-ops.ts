@@ -44,7 +44,8 @@ export const MemoryInsertInputSchema = z.object({
 export const MemorySearchInputSchema = z.object({
   query: z.string(),
   embedding: EmbeddingSchema.optional(),
-  limit: z.number().int().min(1).max(50).default(5),
+  /** How many the caller asks for, the closest first; every one without it. */
+  limit: z.number().int().min(1).optional(),
 });
 
 /**
@@ -59,10 +60,10 @@ export type UsageLayer = z.infer<typeof UsageLayerSchema>;
 export const UsageAppendInputSchema = UsageRecordSchema.extend({ layer: UsageLayerSchema });
 export type UsageAppendInput = z.infer<typeof UsageAppendInputSchema>;
 
-/** The sums of M2, per task, layer and model, for one task or all, bounded in rows like every read. */
+/** The sums of M2, per task, layer and model, for one task or all; every group, or as many as the caller asks for. */
 export const UsageAggregateInputSchema = z.strictObject({
   task: UsageRecordSchema.shape.task.optional(),
-  limit: z.number().int().min(1).max(1000).default(100),
+  limit: z.number().int().min(1).optional(),
 });
 const Sum = z.number().int().nonnegative();
 /** One group of M2. `model` is absent for the answers that named none (an error before the model was known). */
@@ -84,8 +85,8 @@ export type TaskEnding = z.infer<typeof TaskEndingSchema>;
 
 export const TasksOpenInputSchema = z.strictObject({
   task: IdSchema,
-  client: z.string().min(1).max(200),
-  profile: z.string().min(1).max(200),
+  client: z.string().min(1),
+  profile: z.string().min(1),
   deadline_at: z.iso.datetime(),
 });
 export const TasksEndInputSchema = z.strictObject({ task: IdSchema, ending: TaskEndingSchema });

@@ -245,32 +245,28 @@ Given(
 );
 
 Then(
-  'the call failed with the code "WORKER_FAILED", its message naming the exit code {int} within its first 200 characters and ending with the end of that error output, {string}',
+  'the call failed with the code "WORKER_FAILED", its message naming the exit code {int} within its first 200 characters and ending with that error output, {string}',
   function (code: number, cause: string) {
     const result = resultOf(this);
     assert.equal(result.status, 'failed');
     assert.equal(result.error?.code, 'WORKER_FAILED', String(result.error?.message));
     const { message } = result.error;
-    const quoted = message.indexOf('; the error output of the agent ends with: "');
+    const quoted = message.indexOf('; the error output of the agent: "');
     assert.ok(quoted > 0 && quoted <= 200, `${quoted}: ${message}`);
     // What ended, in the words of the SDK, without the piece of the error output it carries.
     assert.equal(message.slice(0, quoted), `Claude Code process exited with code ${code}`);
-    // The end of the error output, as a JSON string: its last line, with no new line after it.
+    // The error output, as a JSON string: its last line, with no new line after it.
     assert.ok(message.endsWith(`${cause}"`), message);
   },
 );
 
-Then(
-  'the message of the failure quotes at most 800 characters of that error output, and none of its first lines',
-  function () {
-    const { message } = resultOf(this).error as { message: string };
-    const quoted = JSON.parse(message.slice(message.indexOf('ends with: ') + 'ends with: '.length)) as string;
-    assert.ok(quoted.length <= 800, String(quoted.length));
-    // The page has 200 lines; 800 characters hold its last 25 or so: none of the first hundred.
-    assert.equal(/source-line-\d{1,2} /.test(message), false, message);
-    assert.equal(message.includes('0000000000'), false, message);
-  },
-);
+Then('the message of the failure quotes every line of that error output', function () {
+  const { message } = resultOf(this).error as { message: string };
+  const mark = 'the error output of the agent: ';
+  const quoted = JSON.parse(message.slice(message.indexOf(mark) + mark.length)) as string;
+  const lines = Array.from({ length: 200 }, (_, line) => `source-line-${line} of the binary`);
+  assert.deepEqual(quoted.split('\n').slice(0, -1), ['0'.repeat(400), ...lines]);
+});
 
 Then(
   'the call failed with the code "WORKER_FAILED", its message being what the SDK says, the exit code {int}, and no quotation',
