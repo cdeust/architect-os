@@ -32,6 +32,13 @@ Feature: the forge of the loop reads one history alike in memory and through the
       When the forge reads the pull requests into the step branch through the API of GitHub
       Then it reads 205 pull requests, as in memory
 
+    # source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests, the newest pull request comes first: one
+    # that opens between two pages moves the last one of a page to the next
+    Scenario: a pull request that two pages give is read once
+      Given a step branch into which 95 pull requests were opened, and one more after each page the API lists
+      When the forge reads the pull requests into the step branch through the API of GitHub
+      Then it reads each of the 95 first pull requests once
+
     Scenario: the files of a commit longer than a page are read whole
       Given a step branch whose head changes 250 files
       When the forge reads the head of the step branch through the API of GitHub

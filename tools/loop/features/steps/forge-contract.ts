@@ -43,6 +43,24 @@ Given('a step branch into which {int} pull requests were opened', function (coun
   this.state['forgeContract'] = { story: told } satisfies Scene;
 });
 
+Given(
+  'a step branch into which {int} pull requests were opened, and one more after each page the API lists',
+  async function (count: number) {
+    const told = new Story();
+    const open = () => told.open(BRANCH, told.refs[BRANCH]!, { paths: ['notes/one.md'] });
+    for (let index = 0; index < count; index++) open();
+    const server = await startGitHub(this, REPOSITORY, {
+      history: () => {
+        const history = told.history();
+        const pulls = [...history.pulls].reverse();
+        open();
+        return { ...history, pulls };
+      },
+    });
+    this.state['forgeContract'] = { story: told, github: server } satisfies Scene;
+  },
+);
+
 Given('a step branch on which {int} commits were pushed', function (count: number) {
   const told = new Story();
   for (let index = 0; index < count; index++) told.push(BRANCH, [`notes/${index}.md`]);
@@ -365,6 +383,14 @@ Then('it reads {int} pull requests, as in memory', async function (count: number
   const told = scene(this).story;
   assert.equal((scene(this).answer as unknown[]).length, count);
   assert.deepEqual(scene(this).answer, await new InMemoryForge(told.history()).pullsInto(BRANCH));
+});
+
+Then('it reads each of the {int} first pull requests once', function (count: number) {
+  const numbers = (scene(this).answer as { number: number }[]).map((pull) => pull.number);
+  assert.deepEqual(
+    numbers,
+    Array.from({ length: count }, (_, index) => count - index),
+  );
 });
 
 Then('it reads the {int} files of the head, as in memory', async function (count: number) {

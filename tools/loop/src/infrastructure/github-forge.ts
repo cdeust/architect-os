@@ -247,11 +247,17 @@ export class GitHubForge implements ForgeReader {
     return id === entry.sha ? bytes : undefined;
   }
 
+  /**
+   * Each pull request once: the newest comes first, so one that opens, or moves to this base, between two pages pushes
+   * one already read onto the next. A merged one never leaves the list, since its base can no longer be changed.
+   * source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+   */
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {
-    const pulls = await pages(`/pulls?state=all&base=${encodeURIComponent(branch)}`, (path) =>
+    const listed = await pages(`/pulls?state=all&base=${encodeURIComponent(branch)}`, (path) =>
       required(call(this.access, path, pullsSchema())),
     );
-    return pulls.map((pull) => ({
+    const pulls = new Map(listed.map((pull) => [pull.number, pull]));
+    return [...pulls.values()].map((pull) => ({
       number: pull.number,
       headRef: pull.head.ref,
       headRepository: pull.head.repo?.full_name ?? null,
