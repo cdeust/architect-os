@@ -14,7 +14,6 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | repository skills          | prepared |
       | second parent only         | refused  |
       | substituted commit         | refused  |
-      | truncated commit           | refused  |
       | code added in merge        | refused  |
       | intent edited in Plan      | refused  |
       | code then revert           | refused  |
@@ -36,9 +35,6 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | execution path is a file   | refused  |
       | existing sibling           | prepared |
       | alias in base              | refused  |
-      | truncated base             | refused  |
-      | truncated tree             | refused  |
-      | truncated modes            | refused  |
       | duplicate path             | refused  |
       | duplicate mode             | refused  |
       | empty mode path            | refused  |

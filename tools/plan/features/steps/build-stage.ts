@@ -137,13 +137,13 @@ function fixture(trial: string) {
   const reader: BuildStageReader = {
     async tree(sha) {
       trees.push(sha);
-      if (sha === base) return trial === 'truncated base' ? 'truncated' : baseTree;
+      if (sha === base) return baseTree;
       assert.equal(sha, execution);
-      return trial === 'truncated tree' ? 'truncated' : head;
+      return head;
     },
     async regularFiles(sha) {
       assert.equal(sha, execution);
-      return trial === 'truncated modes' ? 'truncated' : modes;
+      return modes;
     },
     async commit(sha) {
       const repeated = commits.includes(sha);
@@ -154,7 +154,7 @@ function fixture(trial: string) {
       return {
         sha: trial === 'substituted commit' ? base : sha,
         parents: commit.parents,
-        paths: trial === 'truncated commit' ? 'truncated' : commit.paths,
+        paths: commit.paths,
       };
     },
     async file(sha, path) {

@@ -166,7 +166,7 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
     sha,
   };
   const tree = {
-    truncated: problem === 'cut tree',
+    truncated: false,
     tree: paths.map((path) =>
       path === documentPath('intent') ? entry : { path, type: 'blob', mode: '100644', sha: at },
     ),
@@ -196,7 +196,7 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
 Then(
   'an unsuitable tree entry for {string} is refused before downloading a blob',
   function (problem: string) {
-    const noBlob = ['cut tree', 'symlink', 'submodule', 'wrong path', 'missing size'].includes(problem);
+    const noBlob = ['symlink', 'submodule', 'wrong path', 'missing size'].includes(problem);
     assert.equal(
       scene(this).github!.requests.filter((r) => r.path.includes('/git/blobs/')).length,
       noBlob ? 0 : 1,
@@ -225,7 +225,7 @@ Given('the intent of the execution commit has {string}', function (problem: stri
 
 /** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
 async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
-  const server = await startGitHub(world, REPOSITORY, () => told.history());
+  const server = await startGitHub(world, REPOSITORY, told);
   if (told.lastDocument) serveIntent(server, told);
   const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
     string,

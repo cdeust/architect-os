@@ -15,15 +15,15 @@ import { readPlanStage, type PlanStageExpectation } from '../application/plan-st
 import { loadIntentForm, loadPlanForm } from './forms.js';
 import { readStepInputs } from './step-inputs.js';
 
-type Listing = readonly string[] | 'truncated';
-
 /** The forge's first-parent deltas include both sides of renames. No checkout or executable input. */
 export interface BuildStageReader {
-  commit(
-    sha: string,
-  ): Promise<{ readonly sha: string; readonly parents: readonly string[]; readonly paths: Listing }>;
-  tree(sha: string): Promise<Listing>;
-  regularFiles(sha: string): Promise<Listing>;
+  commit(sha: string): Promise<{
+    readonly sha: string;
+    readonly parents: readonly string[];
+    readonly paths: readonly string[];
+  }>;
+  tree(sha: string): Promise<readonly string[]>;
+  regularFiles(sha: string): Promise<readonly string[]>;
   file(sha: string, path: string): Promise<Uint8Array | undefined>;
 }
 
@@ -43,7 +43,7 @@ function invalid(): never {
 
 const pathList = z.array(z.string().nonempty());
 
-function complete(list: Listing) {
+function complete(list: readonly string[]) {
   const paths = pathList.parse(list);
   if (new Set(paths).size !== paths.length) return invalid();
   return paths;

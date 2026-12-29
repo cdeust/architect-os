@@ -1,8 +1,8 @@
 Feature: the forge of the loop reads one history alike in memory and through the API of GitHub
   The decision reads the forge through a port, read only (docs/design/journal/336.md). Its adapters are the memory
   and the REST API of GitHub; the scenarios serve the API on the loopback from the same history the memory holds. An
-  answer the API gives otherwise than it documents, or a status the call does not expect, is refused by name, and a
-  list the API cuts is never read as whole.
+  answer the API gives otherwise than it documents, or a status the call does not expect, is refused by name, and
+  what the API cuts is read whole by another way (docs/design/journal/492.md).
 
   Rule: both adapters give the same answers
 
@@ -15,7 +15,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
     # expected because: journal §336, the contract of the port: one history, every read, the same answer; a review of
     # a deleted account, which the API gives without a user, is no review of an operator
     Scenario: every read of a history agrees
-      Given a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree
+      Given a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request, cut trees and changes of 3001 files
       Then every read of the forge in memory and through the API of GitHub gives the same answer
       And every request carried the token of the run
 
@@ -26,7 +26,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Given a step branch into which 1 pull requests were opened
       Then every read of what the forge does not hold is refused alike in memory and through the API of GitHub
 
-    # expected because: journal §336, the API gives at most 100 items a page: a list is read page after page
+    # expected because: journal §336, a list of the API comes in pages: it is read page after page
     Scenario: a list longer than a page is read whole
       Given a step branch into which 205 pull requests were opened
       When the forge reads the pull requests into the step branch through the API of GitHub
@@ -37,7 +37,32 @@ Feature: the forge of the loop reads one history alike in memory and through the
       When the forge reads the head of the step branch through the API of GitHub
       Then it reads the 250 files of the head, as in memory
 
+    # source: https://docs.github.com/en/rest/commits/commits#get-a-commit, the list of the files of a commit ends at
+    # 3000 and nothing in the answer says so
+    Scenario Outline: a change of <count> files is read whole
+      Given a step branch whose head changes <count> files
+      When the forge reads the head of the step branch through the API of GitHub
+      Then it reads the <count> files of the head, as in memory
+
+      Examples:
+        | count |
+        | 2999  |
+        | 3000  |
+        | 3001  |
+
   Rule: what only the API can do is read or refused by name
+
+    # source: https://docs.github.com/en/rest/git/trees#get-a-tree, a folder read alone is given whole
+    Scenario: a folder that the API cuts even when it is read alone is refused by name
+      Given a step branch whose head changes 1 files
+      And the API cuts a folder of the head even when it is read alone
+      When the forge reads the tree of the head through the API of GitHub
+      Then the tree of the head is refused as cut
+
+    Scenario: a comparison that misses files the API listed is not the change of the pull request
+      Given a pull request of 3001 files whose two ends the API compares from its own head
+      When the forge reads the files of the pull request 1 through the API of GitHub
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /pulls/1/files truncated"
 
     # expected because: journal §336, a rename changes two paths, and both count
     Scenario: a renamed file is read under both of its names
@@ -78,7 +103,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Given a step branch on which 1 commits were pushed
       And the API dates the update "unknown"
       When the forge reads the changes of the step branch through the API of GitHub
-      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=100 malformed"
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=30 malformed"
 
     Scenario: a response that mixes branches only supplies evidence for the requested branch
       Given a step branch on which 1 commits were pushed
@@ -90,7 +115,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Given a step branch on which 1 commits were pushed
       And the API answers the changes of the step branch with a link to "https://elsewhere.invalid/activity?after=1"
       When the forge reads the changes of the step branch through the API of GitHub
-      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=100 foreign link"
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=30 foreign link"
       And the API was asked for the changes of the step branch once
 
     # expected because: journal §336, a commit is forty lower-case hexadecimal digits, and nothing else is read as one
@@ -98,7 +123,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Given a step branch into which 1 pull requests were opened
       And the API lists into the step branch one pull request whose head commit is "<sha>"
       When the forge reads the pull requests into the step branch through the API of GitHub
-      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /pulls?state=all&base=step%2Fdemo&per_page=100&page=1 malformed"
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /pulls?state=all&base=step%2Fdemo&per_page=30&page=1 malformed"
 
       Examples:
         | case               | sha                                       |
