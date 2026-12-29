@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
+import { mock } from 'node:test';
 import type { DataOpName, TaskEnding } from '@architect-os/contracts';
 import type { ServiceResponse } from '../../src/domain/ports.js';
 import type {
@@ -70,6 +71,7 @@ async function fakeData(world: GatewayWorld, state: 'up' | 'down' | 'storeless' 
       }
       return answer(record);
     }
+    if (name === 'runs.create') await new Promise((done) => setTimeout(done, 3_600_000));
     return answer(`${name} ${JSON.stringify(args)}`);
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -308,6 +310,22 @@ Given('a module host over the server of "judge"', function () {
   this.state['module-host-closing'] = { host, over: false } satisfies Closing;
 });
 
+Given('a module host over the server of "judge", whose sandbox refuses to stop', function () {
+  const runner = new FakeModuleRunner();
+  runner.unstoppable.add('judge');
+  const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+  Object.assign(contracts(this), { modules: host, runner });
+});
+
+When('the module {string} writes what is not MCP', async function (module: string) {
+  must(contracts(this).runner, 'a module host').garble(module);
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+Then('the sandboxes that ended are {string}', function (ended: string) {
+  assert.equal(must(contracts(this).runner, 'a module host').ended.join(','), ended);
+});
+
 Given('a module host over the server of "judge", whose launches are held', function () {
   const runner = new FakeModuleRunner();
   // The module does not answer its call: it is stopped under it, as a module at work is.
@@ -445,6 +463,18 @@ When('the data client executes {string} with {string}', async function (op: stri
     JSON.parse(args) as Record<string, unknown>,
   );
 });
+
+When(
+  'the data client executes {string}, which takes data {int} seconds',
+  async function (op: string, seconds: number) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const executed = must(contracts(this).data, 'a data client').execute(op as DataOpName, {});
+    await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(seconds * 1000);
+    contracts(this).answer = await executed;
+  },
+);
 
 Given('the {string} data client while {}', async function (adapter: string, state: string) {
   const down = state === 'data is down';

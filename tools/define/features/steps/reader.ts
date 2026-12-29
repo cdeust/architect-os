@@ -214,6 +214,22 @@ Given('an isolated Define plugin that returns the delivery planning data', funct
   plugin(this, asText({ handoff: delivery }));
 });
 
+Given(
+  'an isolated Define plugin whose handoff holds a requirement of {int} characters',
+  function (this: DefineWorld, characters: number) {
+    const [first, ...others] = delivery.requirements;
+    const requirements = [{ ...first, text: 'x'.repeat(characters) }, ...others];
+    this.state['longReply'] = asText({ handoff: { ...delivery, requirements } });
+    plugin(this, this.state['longReply'] as Reply);
+  },
+);
+
+Then('the Define source gives that requirement whole', async function (this: DefineWorld) {
+  const root = this.state['defineHostRoot'] as string;
+  const { content } = await prdGenSource(process.execPath, root, pinned(this)).getHandoff(runId);
+  assert.ok(JSON.stringify(content) === JSON.stringify((this.state['longReply'] as Reply).content));
+});
+
 Given('an isolated Define plugin that returns delivery tickets', function (this: DefineWorld) {
   const file = (value: unknown) => JSON.stringify(value) + '\n';
   const digest = (input: string) => createHash('sha256').update(input).digest('hex');

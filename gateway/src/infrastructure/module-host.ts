@@ -23,7 +23,7 @@ interface Link {
 /**
  * The modules of topology/modules.mcp.json, each a child of the gateway in its sandbox, its MCP server on stdio
  * (docs/design/platform-v3-srt.md, §2, Un seul transport, brick 1b.4). A module is launched at its first call; a module
- * whose sandbox ended is launched again at its next call. A module shared between tasks is relaunched: what is never
+ * whose sandbox ended, or that wrote what is not MCP, is launched again at its next call. A module shared between tasks is relaunched: what is never
  * relaunched is the sandbox of a task. A call launches its module once: a launch that fails is the refusal of that call
  * (SERVICE_UNAVAILABLE), and the next call launches the module again.
  *
@@ -112,6 +112,12 @@ export class ModuleHost implements ModuleClient {
     }
     const link: Link = { client, sandbox, alive: true };
     void sandbox.exited.then(() => (link.alive = false));
+    // A module that wrote what is not MCP is not read any more (stream-transport.ts): it is stopped, and its next call
+    // launches it again. One that cannot be stopped does not keep the next from starting.
+    client.onclose = () => {
+      link.alive = false;
+      void sandbox.stop().catch(() => undefined);
+    };
     this.links.set(module, link);
     return link;
   }

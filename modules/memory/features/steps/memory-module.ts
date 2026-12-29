@@ -2,48 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { PassThrough, type Readable, type Writable } from 'node:stream';
+import { PassThrough } from 'node:stream';
+import { mock } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import {
-  CallToolRequestSchema,
-  type CallToolResult,
-  type JSONRPCMessage,
-} from '@modelcontextprotocol/sdk/types.js';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { StreamCallerTransport } from '@architect-os/contracts';
 import { serve } from '../../src/main.js';
 import { Given, Then, When, required, type ModuleWorld } from './helpers.js';
-
-/** The gateway end of the stdio of the module: MCP framing over two streams. */
-class StreamTransport implements Transport {
-  onclose?: () => void;
-  onerror?: (error: Error) => void;
-  onmessage?: (message: JSONRPCMessage) => void;
-  private readonly buffer = new ReadBuffer();
-
-  constructor(
-    private readonly input: Readable,
-    private readonly output: Writable,
-  ) {}
-
-  async start(): Promise<void> {
-    this.input.on('data', (chunk: Buffer) => {
-      this.buffer.append(chunk);
-      for (let message = this.buffer.readMessage(); message !== null; message = this.buffer.readMessage())
-        this.onmessage?.(message);
-    });
-  }
-
-  async send(message: JSONRPCMessage): Promise<void> {
-    this.output.write(serializeMessage(message));
-  }
-
-  async close(): Promise<void> {
-    this.onclose?.();
-  }
-}
 
 interface Scene {
   received: { bearer: string | undefined; name: string; args: unknown }[];
@@ -66,15 +34,17 @@ async function fakeCallback(
   received: Scene['received'],
   clients: Scene['clients'],
   answer: CallToolResult,
+  seconds: number,
 ): Promise<string> {
   const http = createServer((req, res) => {
     const server = new Server({ name: 'fake-callback', version: '0.0.0' }, { capabilities: { tools: {} } });
-    server.setRequestHandler(CallToolRequestSchema, (request) => {
+    server.setRequestHandler(CallToolRequestSchema, async (request) => {
       received.push({
         bearer: req.headers.authorization,
         name: request.params.name,
         args: request.params.arguments,
       });
+      if (seconds > 0) await new Promise((done) => setTimeout(done, seconds * 1000));
       return answer;
     });
     const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
@@ -96,13 +66,14 @@ async function served(
   world: ModuleWorld,
   env: Record<string, string>,
   answer?: CallToolResult,
+  seconds = 0,
 ): Promise<void> {
   const received: Scene['received'] = [];
   const clients: Scene['clients'] = [];
   const url =
     answer === undefined
       ? {}
-      : { GATEWAY_CALLBACK_URL: await fakeCallback(world, received, clients, answer) };
+      : { GATEWAY_CALLBACK_URL: await fakeCallback(world, received, clients, answer, seconds) };
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -116,7 +87,7 @@ async function served(
   world.state['module'] = scene;
   if (answer === undefined) return;
   const gateway = new Client({ name: 'test-gateway', version: '0.0.0' });
-  await gateway.connect(new StreamTransport(stdout, stdin));
+  await gateway.connect(new StreamCallerTransport(stdout, stdin, deserializeMessage));
   scene.gateway = gateway;
   world.cleanups.push(() => void stdin.end());
 }
@@ -140,6 +111,30 @@ Given(
 Given('the module memory served with its callback on a fake gateway that answers no text', function () {
   return served(this, {}, { content: [] });
 });
+
+Given(
+  'the module memory served with its callback on a fake gateway that answers after {int} seconds',
+  async function (seconds: number) {
+    await served(this, {}, text('late'), seconds);
+  },
+);
+
+When(
+  'the gateway calls {string} with {string} and the call identifier {string}, and {int} seconds pass',
+  async function (name: string, args: string, call: string, seconds: number) {
+    const scene = sceneOf(this);
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const answered = gatewayOf(this).callTool(
+      { name, arguments: JSON.parse(args), _meta: { call } },
+      undefined,
+      { timeout: 2 * seconds * 1000 },
+    );
+    while (scene.received.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(seconds * 1000);
+    scene.answer = await answered;
+  },
+);
 
 When('the module memory is served without GATEWAY_CALLBACK_URL', function () {
   return served(this, { PATH: '/usr/bin' });

@@ -31,6 +31,12 @@ Feature: Module memory (docs/design/platform-v3-srt.md, §2, brick 1b.5)
     When the gateway calls "search" with '{"query":"q","limit":5}' and the call identifier "call-7"
     Then the module answered the text '' and no error
 
+  # The SDK gives up a request after 60 s unless told (shared/protocol.js, DEFAULT_REQUEST_TIMEOUT_MSEC)
+  Scenario: a call back is waited for as long as the gateway works
+    Given the module memory served with its callback on a fake gateway that answers after 3600 seconds
+    When the gateway calls "search" with '{"query":"q"}' and the call identifier "call-7", and 3600 seconds pass
+    Then the module answered the text 'late' and no error
+
   Scenario: a call without its call identifier calls nothing back
     Given the module memory served with its callback on a fake gateway
     When the gateway calls "search" with '{"query":"q","limit":5}' without a call identifier

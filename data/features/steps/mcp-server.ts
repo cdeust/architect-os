@@ -3,10 +3,10 @@ import { once } from 'node:events';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import { DATA_OP_NAMES } from '@architect-os/contracts';
+import { DATA_OP_NAMES, StreamTransport } from '@architect-os/contracts';
 import { DataOperations } from '../../src/application/operations.js';
 import { InMemoryDataStore } from '../../src/infrastructure/in-memory.js';
 import { connectPostgres } from '../../src/infrastructure/pg-pool.js';
@@ -15,31 +15,16 @@ import { createDataMcpServer } from '../../src/presentation/mcp-server.js';
 import { Given, Then, When, assertMatches, json, scenario, type DataWorld } from './helpers.js';
 
 /** The client side of a stdio pair: what the gateway does on the stdin and stdout of data, over streams. */
-class StreamClientTransport implements Transport {
-  onclose?: () => void;
-  onerror?: (error: Error) => void;
-  onmessage?: (message: JSONRPCMessage) => void;
-  private readonly buffer = new ReadBuffer();
-
+class StreamClientTransport extends StreamTransport<JSONRPCMessage> implements Transport {
   constructor(
-    private readonly input: Readable,
-    private readonly output: Writable,
-  ) {}
-
-  async start(): Promise<void> {
-    this.input.on('data', (chunk: Buffer) => {
-      this.buffer.append(chunk);
-      for (let message = this.buffer.readMessage(); message !== null; message = this.buffer.readMessage())
-        this.onmessage?.(message);
-    });
+    input: Readable,
+    private readonly stdin: Writable,
+  ) {
+    super(input, stdin, deserializeMessage);
   }
 
-  async send(message: JSONRPCMessage): Promise<void> {
-    this.output.write(serializeMessage(message));
-  }
-
-  async close(): Promise<void> {
-    this.output.end();
+  override async close(): Promise<void> {
+    this.stdin.end();
     this.onclose?.();
   }
 }

@@ -36,6 +36,7 @@ export class FakeModuleRunner implements SandboxRunner {
   /** The modules whose sandbox ended, in order. */
   readonly ended: string[] = [];
   private readonly live = new Map<string, () => void>();
+  private readonly outputs = new Map<string, PassThrough>();
   private gate: Promise<void> | undefined;
 
   /** Holds the launches from now on: each is recorded, then waits for the returned function to be called. */
@@ -112,7 +113,13 @@ export class FakeModuleRunner implements SandboxRunner {
     });
     await server.connect(new StdioServerTransport(stdin, stdout));
     this.live.set(module, () => finish({ code: null, signal: 'SIGKILL' }));
+    this.outputs.set(module, stdout);
     return sandbox;
+  }
+
+  /** Has a module write what is not MCP on its stdout, its sandbox up. */
+  garble(module: string): void {
+    this.outputs.get(module)?.write('this is not MCP\n');
   }
 
   /** Kills the sandbox of a module, as a crash would. */

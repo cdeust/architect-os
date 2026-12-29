@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { createServer, type Server as HttpServer } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -78,7 +79,11 @@ export function createCallbackHost(router: CallbackRouter): HttpServer {
     // server/webStandardStreamableHttp.js, `close`): the server and the transport are garbage with the request, nothing
     // to close. handleRequest answers its own failures, 500 included (node_modules/@hono/node-server/dist/index.mjs,
     // `getRequestListener`, `handleFetchError`), and a fresh transport always connects: nothing to catch.
-    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+    const transport = new StreamableHTTPServerTransport({
+      enableJsonResponse: true,
+      // The SDK refuses more than 4 MiB unless told, and takes no infinite size: past this one, no text holds the body.
+      maxRequestBodySize: constants.MAX_STRING_LENGTH,
+    });
     void callbackServer(router, call)
       .connect(transport)
       .then(() => transport.handleRequest(req, res));

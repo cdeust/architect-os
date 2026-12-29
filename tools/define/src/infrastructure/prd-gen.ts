@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import {
@@ -13,6 +14,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { DefineSource } from '../domain/source.js';
+
+/**
+ * The longest message read from the producer: the longest text JavaScript holds. The SDK closes the transport at 10 MiB
+ * unless told (client/stdio.d.ts, `maxBufferSize`); past this one, it closes and the call that waits is refused.
+ */
+const maxBufferSize = constants.MAX_STRING_LENGTH;
 
 /**
  * The operator's pinned producer: the physical `mcp-server/index.js` of the plugin root, started only when its
@@ -47,6 +54,7 @@ export async function readProjection(
     args: [bundle],
     env: { PRD_GEN_SKILL_CONFIG: join(realpathSync(root), 'packages', 'skill', 'skill-config.json') },
     stderr: 'ignore',
+    maxBufferSize,
   });
   const client = new Client({ name: 'architect-os-define', version: '0.1.0' });
   try {
@@ -122,6 +130,7 @@ export async function withPlanningSpec<T>(
             : {}),
         },
         stderr: 'ignore',
+        maxBufferSize,
       });
       await client.connect(transport);
     }

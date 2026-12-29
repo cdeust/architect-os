@@ -40,6 +40,12 @@ Feature: Callback of the modules (docs/design/platform-v3-srt.md, §2, Identifia
     Then the router operated "memory.search" with '{"query":"alpha"}' for the call "call-1"
     And the module got the text '[{"id":"m1"}]' and no error
 
+  # expected because: journal §492; the SDK refuses a body of more than 4 MiB unless told (requestBody.d.ts, 1.32.2)
+  Scenario: a call back of more than 4 MiB reaches the router whole
+    When the module of "call-1" calls back "judge.score" with a text of 5242880 characters
+    Then the router called "judge.score" with a text of 5242880 characters
+    And the module got the text '{"score":1}' with the structured content '{"score":1}' and no error
+
   Scenario: a module address is called under the call identifier, its structured answer forwarded
     When the module of "call-1" calls back "judge.score" with '{"text":"t"}'
     Then the router called "judge.score" with '{"text":"t"}' for the call "call-1"

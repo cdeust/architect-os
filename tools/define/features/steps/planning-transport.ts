@@ -88,6 +88,22 @@ Then('the pinned planning server sees the intended request {string}', async (pan
   }
 });
 
+Then(
+  'the planning transport reads a response that repeats a text of {int} characters',
+  async (characters: number) => {
+    const p = plugin();
+    try {
+      const text = 'x'.repeat(characters);
+      const answer = await withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+        call('inspect', { text }),
+      );
+      assert.ok((JSON.parse(answer) as { args: { text: string } }).args.text === text);
+    } finally {
+      p.dispose();
+    }
+  },
+);
+
 Then('the policy budget reply {string} leaves {string} on resume', async (kind: string, reason: string) => {
   const p = plugin();
   try {

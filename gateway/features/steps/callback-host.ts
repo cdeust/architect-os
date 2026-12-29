@@ -128,6 +128,20 @@ When(
   },
 );
 
+When(
+  'the module of {string} calls back {string} with a text of {int} characters',
+  async function (call: string, name: string, characters: number) {
+    const client = await connected(this, call);
+    sceneOf(this).answer = await client.callTool({ name, arguments: { text: 'x'.repeat(characters) } });
+  },
+);
+
+Then('the router called {string} with a text of {int} characters', function (op: string, characters: number) {
+  const [[, address, args]] = sceneOf(this).router.called as [ScriptedRouter['called'][number]];
+  assert.equal(address, op);
+  assert.equal((args['text'] as string).length, characters);
+});
+
 Then(
   'the router operated {string} with {string} for the call {string}',
   function (op: string, args: string, call: string) {

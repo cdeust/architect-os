@@ -85,7 +85,7 @@ export async function serve(
     stderr.write(`broker: ${(error as Error).message}\n`);
     return 1;
   }
-  if (!stdin.readableEnded) await once(stdin, 'end');
+  if (!stdin.closed) await once(stdin, 'close');
   await broker.close();
   return 0;
 }

@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { Given, Then, When } from '@cucumber/cucumber';
+import { StreamCallerTransport, StreamTransport } from '@architect-os/contracts';
+
+/** The transport of a scenario, the streams it is over, what it gave and what it wrote. */
+interface Wire {
+  readonly transport: StreamTransport<object>;
+  readonly input: PassThrough;
+  readonly messages: unknown[];
+  written: string;
+  closed: number;
+}
+const wire = (world: object): Wire => (world as { wire: Wire }).wire;
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+async function open(world: object, Kind: typeof StreamTransport<object>, longest?: number): Promise<void> {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const transport = new Kind(input, output, (line) => JSON.parse(line) as object, longest);
+  const opened: Wire = { transport, input, messages: [], written: '', closed: 0 };
+  transport.onmessage = (message) => void opened.messages.push(message);
+  transport.onclose = () => void (opened.closed += 1);
+  output.on('data', (chunk: Buffer) => (opened.written += chunk.toString('utf8')));
+  Object.assign(world, { wire: opened });
+  await transport.start();
+}
+
+Given('a transport over two streams', function () {
+  return open(this, StreamTransport);
+});
+Given('a transport over two streams, where a text holds {int} characters', function (longest: number) {
+  return open(this, StreamTransport, longest);
+});
+Given('a transport of a caller over two streams', function () {
+  return open(this, StreamCallerTransport);
+});
+
+async function receive(world: object, text: string, piece: number): Promise<void> {
+  const bytes = Buffer.from(text);
+  for (let at = 0; at < bytes.length; at += piece) wire(world).input.write(bytes.subarray(at, at + piece));
+  await settled();
+}
+
+When(
+  'its input receives {string}, then {string}, one byte at a time',
+  function (first: string, second: string) {
+    return receive(this, `${first}\n${second}\n`, 1);
+  },
+);
+When(
+  'its input receives {string}, {string} and the beginning {string} in one piece',
+  function (first: string, second: string, third: string) {
+    return receive(this, `${first}\n${second}\n${third}`, 1000);
+  },
+);
+When('its input receives {string} and the end of its line', function (rest: string) {
+  return receive(this, `${rest}\n`, 1000);
+});
+When(
+  'its input receives the line {string}, where "~" stands for {int} characters, in pieces of {int}',
+  function (line: string, characters: number, piece: number) {
+    return receive(
+      this,
+      `${line.replace('~', 'x'.repeat(characters)).replace('<100 blanks>', ' '.repeat(100))}\n`,
+      piece,
+    );
+  },
+);
+When('its input receives the line {string}', function (line: string) {
+  return receive(this, `${line}\n`, 1000);
+});
+When(
+  'its input receives the line {string} with the line {string} in the same piece',
+  function (first: string, second: string) {
+    return receive(this, `${first}\n${second}\n`, 1000);
+  },
+);
+When('its input ends', async function () {
+  wire(this).input.end();
+  await settled();
+  await settled();
+});
+When('its input is destroyed', async function () {
+  wire(this).input.destroy();
+  await settled();
+});
+When('it closes', async function () {
+  await wire(this).transport.close();
+  await settled();
+});
+When('it sends the message {string}', async function (message: string) {
+  await wire(this).transport.send(JSON.parse(message) as object);
+});
+
+/** What JavaScript says of a text longer than it holds. */
+const endless = {
+  toJSON: () => {
+    throw new RangeError('Invalid string length');
+  },
+};
+When('it sends an answer to the call {int} that no text can hold', async function (id: number) {
+  await wire(this).transport.send({ jsonrpc: '2.0', id, result: endless });
+});
+Then('sending a request that no text can hold is refused with {string}', async function (message: string) {
+  await assert.rejects(wire(this).transport.send({ jsonrpc: '2.0', id: 1, params: endless }), { message });
+});
+Then(
+  'sending a notification that no text can hold is refused with {string}',
+  async function (message: string) {
+    await assert.rejects(wire(this).transport.send({ jsonrpc: '2.0', result: endless }), { message });
+  },
+);
+
+Then('it gave the messages {string}', function (messages: string) {
+  assert.deepEqual(wire(this).messages, JSON.parse(messages));
+});
+
+const failureTo = (id: number, message: string) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code: -32603, message },
+});
+Then(
+  'it gave a failure {string} to the call {int}, then the message {string}',
+  function (message: string, id: number, next: string) {
+    assert.deepEqual(wire(this).messages, [failureTo(id, message), JSON.parse(next)]);
+  },
+);
+Then('it gave no message, and the transport is closed once', function () {
+  assert.deepEqual(wire(this).messages, []);
+  assert.equal(wire(this).closed, 1);
+});
+Then('the transport is open', function () {
+  assert.equal(wire(this).closed, 0);
+});
+Then('the transport is closed once', function () {
+  assert.equal(wire(this).closed, 1);
+  assert.equal(wire(this).input.destroyed, true);
+});
+
+const lines = (world: object): string[] => wire(world).written.split('\n');
+Then('it wrote the line {string}', function (line: string) {
+  assert.equal(lines(this)[0], line);
+});
+Then('it wrote a failure {string} to the call {int}', function (message: string, id: number) {
+  assert.deepEqual(JSON.parse(lines(this)[1]!), failureTo(id, message));
+  assert.deepEqual(lines(this).slice(2), ['']);
+});
+Then('it wrote nothing', function () {
+  assert.equal(wire(this).written, '');
+});

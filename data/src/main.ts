@@ -60,7 +60,7 @@ export async function serveStdio(
     return 1;
   }
   const server = await serveDataMcp(compose(opened.store).operations, stdioTransport(stdin, stdout));
-  if (!stdin.readableEnded) await once(stdin, 'end');
+  if (!stdin.closed) await once(stdin, 'close');
   await server.close();
   await opened.close();
   return 0;

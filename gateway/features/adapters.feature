@@ -139,6 +139,12 @@ Feature: Gateway port adapters
       | mcp       | data is down                  | data did not answer memory.search          |
       | mcp       | data cannot reach its store   | data cannot reach its store for memory.search |
 
+  # The SDK gives up a request after 60 s unless told (shared/protocol.js, DEFAULT_REQUEST_TIMEOUT_MSEC)
+  Scenario: an operation is waited for as long as data works
+    Given the "mcp" data client
+    When the data client executes "runs.create", which takes data 3600 seconds
+    Then the data answer is 'runs.create {}'
+
   Scenario: McpDataClient forwards a refusal of data as an answer, with its code
     Given the "mcp" data client
     When the data client executes "tasks.get" with '{"task":"task-9"}'
@@ -192,6 +198,19 @@ Feature: Gateway port adapters
     And the module client calls "judge" tool "grade" with '{}' and the call identifier "call-1"
     Then the module host launched 41 sandboxes, and the last answered 'judge/grade {}'
 
+  Scenario Outline: ModuleHost stops a module that writes what is not MCP, and launches it again at its next call: <stop>
+    Given a module host over the server of "judge"<stop>
+    When the module client calls "judge" tool "grade" with '{}' and the call identifier "call-1"
+    And the module "judge" writes what is not MCP
+    And the module client calls "judge" tool "grade" with '{}' and the call identifier "call-2"
+    Then the module host launched 2 sandboxes, and the last answered 'judge/grade {}'
+    And the sandboxes that ended are "<ended>"
+
+    Examples:
+      | stop                             | ended |
+      |                                  | judge |
+      | , whose sandbox refuses to stop  |       |
+
   Scenario: ModuleHost launches nothing once closed
     Given a module host over the server of "judge"
     When the module host is closed
@@ -215,5 +234,5 @@ Feature: Gateway port adapters
   Scenario: a message for a child whose stdin has ended is refused, and nothing is raised on the stream
     Given a stream transport over the streams of a child whose stdin has ended
     When a message is sent on the stream transport
-    Then the sending is refused with "the child is gone: its stdin has ended"
+    Then the sending is refused with "the other side is gone: its stream has ended"
     And no error was raised on the stdin of the child
