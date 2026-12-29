@@ -73,6 +73,12 @@ Feature: modules, their catalogue, their servers and the profiles of the clients
       | catalog.modules.1.version            | "10.20.30" |
       | catalog.modules.2.writes_tables.0    | "memories" |
       | catalog.modules.2.reads_tables.0     | "memories" |
+      | catalog.modules.1.timeout_ms         | 31536000000 |
+      | catalog.modules.1.tools.0.max_result_tokens | 5000000 |
+      | catalog.modules.3.agent.max_turns    | 100000 |
+      | clients.profiles.0.max_duration_ms   | 31536000000 |
+      | clients.profiles.0.max_calls         | 100000000 |
+      | clients.profiles.0.max_depth         | 100000 |
       | catalog.modules.1.tools.0.validator  | "verify" |
       | catalog.modules.1.tools.0.validator  | "spec-lint" |
       | catalog.modules.1.tools.0.validator  | "none" |

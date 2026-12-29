@@ -1,8 +1,7 @@
 Feature: the gateway launches its modules in their sandboxes and routes the calls of a task to them over MCP (docs/design/platform-v3-srt.md, §2, brick 1b.4)
   The gateway loads its topology whole, launches each module of topology/modules.mcp.json through the SandboxRunner at
   its first call, and speaks MCP on its stdio: the call identifier goes in `_meta`, the deadline cancels the request at
-  the module. A module whose sandbox ended is launched again at its next call; after 3 launches in a row without an
-  answer it is unavailable. The tasks are written to the registry of data, over its MCP server. Here the sandboxes are
+  the module. A module whose sandbox ended, or whose launch failed, is launched again at its next call. The tasks are written to the registry of data, over its MCP server. Here the sandboxes are
   fakes whose modules are real MCP servers of the SDK, data runs over its in-memory store, and the time is manual.
 
   Background:
@@ -63,19 +62,11 @@ Feature: the gateway launches its modules in their sandboxes and routes the call
     Then both answers over MCP are 'judge/grade {}'
     And the sandboxes launched are "judge"
 
-  Scenario: after an answer, the launches of a module are counted from zero again
+  Scenario: a module that writes what is not MCP is stopped, and its launch refuses the call
+    Given the sandbox of "judge" writes what is not MCP at its next 1 launches
     When "task-1" calls "judge.grade" over MCP with '{}'
-    And the sandbox of "judge" is killed
-    And the sandbox of "judge" fails its next 2 launches
-    And "task-1" calls "judge.grade" over MCP with '{"again":true}'
-    Then the answer over MCP is 'judge/grade {"again":true}'
-    And the sandboxes launched are "judge, judge, judge, judge"
-
-  Scenario: a module that writes what is not MCP is stopped, and counts as a failed launch
-    Given the sandbox of "judge" writes what is not MCP at its next 3 launches
-    When "task-1" calls "judge.grade" over MCP with '{}'
-    Then the call over MCP is refused with "SERVICE_UNAVAILABLE"
-    And the sandboxes ended are "judge, judge, judge"
+    Then the call over MCP is refused with "SERVICE_UNAVAILABLE" saying "module judge did not start: "
+    And the sandboxes ended are "judge"
 
   Scenario: stopping the gateway stops every module it launched
     When "task-1" calls "judge.grade" over MCP with '{}'
@@ -83,18 +74,11 @@ Feature: the gateway launches its modules in their sandboxes and routes the call
     And the gateway stops its modules
     Then the sandboxes ended are "judge, memory-recall"
 
-  Scenario: a module that fails two launches answers at the third
+  Scenario: a module that failed its launches answers the call that finds it able to start
     Given the sandbox of "judge" fails its next 2 launches
-    When "task-1" calls "judge.grade" over MCP with '{}'
+    When "task-1" calls "judge.grade" over MCP 2 times, each refused saying "module judge did not start: "
+    And "task-1" calls "judge.grade" over MCP with '{}'
     Then the answer over MCP is 'judge/grade {}'
-    And the sandboxes launched are "judge, judge, judge"
-
-  Scenario: a module that fails three launches in a row is unavailable, and is not launched a fourth time
-    Given the sandbox of "judge" fails its next 3 launches
-    When "task-1" calls "judge.grade" over MCP with '{}'
-    Then the call over MCP is refused with "SERVICE_UNAVAILABLE" saying "module judge failed 3 launches in a row"
-    When "task-1" calls "judge.grade" over MCP with '{}'
-    Then the call over MCP is refused with "SERVICE_UNAVAILABLE"
     And the sandboxes launched are "judge, judge, judge"
 
   Scenario: the end of a task is written to the registry of data

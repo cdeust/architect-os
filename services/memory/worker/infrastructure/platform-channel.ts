@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import type { WorkerOutput } from '@architect-os/contracts';
+import { UNTIL_ANSWERED, type WorkerOutput } from '@architect-os/contracts';
 import type { PlatformChannel } from '../task-worker.js';
 
 /** The MCP client of the worker, as the channel uses it. */
@@ -25,8 +25,13 @@ export class McpPlatformChannel implements PlatformChannel {
     return JSON.parse(textOf(await this.client.callTool({ name: 'task_input', arguments: {} })));
   }
 
+  /** The gateway answers at the deadline of the called module at the latest: the worker sets no other. */
   async relay(address: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
-    const answer = await this.client.callTool({ name: 'call', arguments: { address, arguments: args } });
+    const answer = await this.client.callTool(
+      { name: 'call', arguments: { address, arguments: args } },
+      undefined,
+      UNTIL_ANSWERED,
+    );
     return { text: textOf(answer), isError: answer.isError === true };
   }
 

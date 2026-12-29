@@ -32,6 +32,7 @@ import {
 } from '../../src/infrastructure/in-memory-usage.js';
 import { McpDataClient, McpTaskRegistry, RandomIds } from '../../src/infrastructure/mcp-routing.js';
 import { ModuleHost } from '../../src/infrastructure/module-host.js';
+import { TimerScheduler } from '../../src/infrastructure/usage-adapters.js';
 import { StreamClientTransport } from '../../src/infrastructure/stream-transport.js';
 import { TaskSandboxGroups } from '../../src/infrastructure/task-sandboxes.js';
 import { FakeModuleRunner } from './fake-modules.js';
@@ -231,6 +232,39 @@ When(
   },
 );
 
+When('the scheduler of production runs a work after {int} ms', function (ms: number) {
+  const real = globalThis.setTimeout;
+  const set: { ms: number; unreferenced: boolean; ranBefore: number }[] = [];
+  let ran = 0;
+  // Each timer fires as soon as the scheduler has unreferenced it: what is judged is the delays it asked Node for.
+  globalThis.setTimeout = ((work: () => void, delay: number) => {
+    const timer = { ms: delay, unreferenced: false, ranBefore: ran };
+    set.push(timer);
+    return { unref: () => ((timer.unreferenced = true), work()) };
+  }) as unknown as typeof setTimeout;
+  try {
+    new TimerScheduler().after(ms, () => (ran += 1));
+  } finally {
+    globalThis.setTimeout = real;
+  }
+  this.state['scheduled'] = { set, ran };
+});
+
+Then(
+  'it set timers of {string} ms, none keeping the process alive, and the work ran once, at the last',
+  function (timers: string) {
+    const { set, ran } = this.state['scheduled'] as {
+      set: { ms: number; unreferenced: boolean; ranBefore: number }[];
+      ran: number;
+    };
+    assert.deepEqual(
+      set,
+      timers.split(', ').map((ms) => ({ ms: Number(ms), unreferenced: true, ranBefore: 0 })),
+    );
+    assert.equal(ran, 1);
+  },
+);
+
 Given('a module host over no server', function () {
   const runner = new FakeModuleRunner();
   const host = new ModuleHost({ mcpServers: {} }, runner, { profile: 'module', cwd: '.' });
@@ -282,6 +316,38 @@ Given('a module host over the server of "judge", whose launches are held', funct
   Object.assign(contracts(this), { modules: host, runner });
   this.state['module-host-closing'] = { host, release: runner.hold(), over: false } satisfies Closing;
 });
+
+Given(
+  'a module host over the server of "judge", whose next {int} launches fail',
+  function (failures: number) {
+    const runner = new FakeModuleRunner();
+    runner.failing.set('judge', failures);
+    const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+    this.cleanups.push(() => host.close());
+    Object.assign(contracts(this), { modules: host, runner });
+  },
+);
+
+When(
+  'the module client calls {string} {int} times, each refused as {string}',
+  async function (module: string, times: number, code: string) {
+    const modules = must(contracts(this).modules, 'a module client');
+    const signal = new AbortController().signal;
+    for (let time = 0; time < times; time += 1)
+      await assert.rejects(
+        modules.call({ module, tool: 'grade', args: {}, call: 'refused', timeoutMs: 1000, signal }),
+        (error: GatewayError) => error.code === code,
+      );
+  },
+);
+
+Then(
+  'the module host launched {int} sandboxes, and the last answered {string}',
+  function (launches: number, text: string) {
+    assert.equal(must(contracts(this).runner, 'a module host').started.length, launches);
+    assert.equal(contracts(this).answer?.text, text);
+  },
+);
 
 Given(
   'a module host over the server of "judge", whose launches are held and whose next launch fails',

@@ -197,9 +197,6 @@ Given('a broken copy of the intent form {string}', function (defect: string) {
       case 'markdown in title':
         first.title = '## Problem';
         return true;
-      case 'title of 65 characters':
-        first.title = 'A' + 'b'.repeat(63) + 'c';
-        return true;
       case 'section extra field':
         first.hidden = true;
         return true;
@@ -658,8 +655,8 @@ Then('that intent form closes the field {string} to {string}', function (label: 
 Given('a copy of the intent form whose titles reach the edges of the title rule', function () {
   const item = state(this);
   const copy = JSON.parse(readFileSync(defaultIntentFormPath(), 'utf8'));
-  // Every character a title may hold, each kind of first and last character, the shortest and the longest title.
-  const titles = ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(62) + 'c'];
+  // Every character a title may hold, each kind of first and last character, the shortest title and a long one.
+  const titles = ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(620) + 'c'];
   titles.forEach((title, index) => (copy.sections[index].title = title));
   item.path = join(item.root, 'edges.json');
   writeFileSync(item.path, JSON.stringify(copy));
@@ -671,6 +668,6 @@ Then('that intent form is accepted with those titles', function () {
     loadIntentForm(item.path!)
       .sections.slice(0, 5)
       .map(({ title }) => title),
-    ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(62) + 'c'],
+    ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(620) + 'c'],
   );
 });

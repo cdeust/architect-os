@@ -5,7 +5,7 @@ import { worded, type Worded } from './said.js';
 // approves. Each is one descriptive file of `tools/plan` (journal, §191): titles, order, and what is required.
 
 /** A title or a label: one line of words, no Markdown, no comment delimiter, no surrounding space. */
-const title = () => z.string().regex(/^[A-Za-z][A-Za-z0-9 ,'/()-]{0,62}[A-Za-z0-9)]$/);
+const title = () => z.string().regex(/^[A-Za-z][A-Za-z0-9 ,'/()-]*[A-Za-z0-9)]$/);
 /** Guidance written inside an HTML comment of the template: one line, never a comment delimiter. */
 const prompt = () => z.string().regex(/^(?:(?!<!--|-->)[^\n\r])+$/);
 
@@ -90,7 +90,7 @@ export type PlanSectionKey = (typeof PLAN_SECTION_KEYS)[number];
  * No character that Markdown or HTML reads as structure (`*`, `_`, `` ` ``, `[`, `]`, `<`, `>`, `|`, `#`, `\`, `&`,
  * `~`), so the words of the form can only ever be words.
  */
-const sentence = () => z.string().regex(/^[A-Z][A-Za-z0-9 ,.;:'()/-]{0,398}\.$/);
+const sentence = () => z.string().regex(/^[A-Z][A-Za-z0-9 ,.;:'()/-]*\.$/);
 
 /** The words of one rendered document: its heading, what the reader is holding, and the label of its fingerprint. */
 const documentWords = () => z.strictObject({ heading: title(), preface: sentence(), fingerprint: title() });

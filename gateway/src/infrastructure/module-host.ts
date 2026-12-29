@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { ModulesMcpJson } from '@architect-os/contracts';
+import { LONGEST_TIMER_MS, type ModulesMcpJson } from '@architect-os/contracts';
 import type { Sandbox, SandboxRunner } from '@architect-os/sandbox';
 import { GatewayError } from '../domain/errors.js';
 import type { ServiceResponse } from '../domain/ports.js';
@@ -24,8 +24,8 @@ interface Link {
  * The modules of topology/modules.mcp.json, each a child of the gateway in its sandbox, its MCP server on stdio
  * (docs/design/platform-v3-srt.md, §2, Un seul transport, brick 1b.4). A module is launched at its first call; a module
  * whose sandbox ended is launched again at its next call. A module shared between tasks is relaunched: what is never
- * relaunched is the sandbox of a task. After `relaunches` launches in a row without an answer, the module is
- * unavailable for the life of the gateway: SERVICE_UNAVAILABLE.
+ * relaunched is the sandbox of a task. A call launches its module once: a launch that fails is the refusal of that call
+ * (SERVICE_UNAVAILABLE), and the next call launches the module again.
  *
  * A call carries its call identifier in `_meta.call`, and its deadline as the `signal` and the `timeout` of the request
  * (node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.d.ts, `RequestOptions`): an aborted call sends
@@ -33,8 +33,6 @@ interface Link {
  */
 export class ModuleHost implements ModuleClient {
   private readonly links = new Map<string, Link>();
-  /** Launches since the last answer, per module. */
-  private readonly failures = new Map<string, number>();
   /** The launch under way, per module: calls that arrive meanwhile wait for it instead of launching again. */
   private readonly launching = new Map<string, Promise<Link>>();
   /** Once closed, no module is launched any more. */
@@ -44,7 +42,6 @@ export class ModuleHost implements ModuleClient {
     private readonly servers: ModulesMcpJson,
     private readonly runner: SandboxRunner,
     private readonly launch: ModuleLaunch,
-    private readonly relaunches = 3,
   ) {}
 
   async call(call: ModuleCall): Promise<ServiceResponse> {
@@ -54,13 +51,12 @@ export class ModuleHost implements ModuleClient {
       response = await link.client.callTool(
         { name: call.tool, arguments: call.args, _meta: { call: call.call } },
         undefined,
-        { signal: call.signal, timeout: call.timeoutMs },
+        { signal: call.signal, timeout: Math.min(call.timeoutMs, LONGEST_TIMER_MS) },
       );
     } catch (error) {
       // A call cancelled by its deadline or its task gets its refusal from the router (TaskRouter, `cancelled`).
       throw new GatewayError('SERVICE_UNAVAILABLE', `module ${call.module} did not answer: ${String(error)}`);
     }
-    this.failures.set(call.module, 0);
     return toResponse(response);
   }
 
@@ -97,17 +93,11 @@ export class ModuleHost implements ModuleClient {
   private async relaunch(module: string): Promise<Link> {
     const server = this.servers.mcpServers[module];
     if (server === undefined) throw new GatewayError('SERVICE_UNAVAILABLE', `no server for ${module}`);
-    for (;;) {
-      if (this.closed) throw shuttingDown();
-      const failures = this.failures.get(module) ?? 0;
-      if (failures >= this.relaunches)
-        throw new GatewayError(
-          'SERVICE_UNAVAILABLE',
-          `module ${module} failed ${failures} launches in a row`,
-        );
-      this.failures.set(module, failures + 1);
-      const launched = await this.start(module, [server.command, ...server.args]).catch(() => undefined);
-      if (launched !== undefined) return launched;
+    if (this.closed) throw new GatewayError('SERVICE_UNAVAILABLE', 'the gateway is shutting down');
+    try {
+      return await this.start(module, [server.command, ...server.args]);
+    } catch (error) {
+      throw new GatewayError('SERVICE_UNAVAILABLE', `module ${module} did not start: ${String(error)}`);
     }
   }
 
@@ -126,5 +116,3 @@ export class ModuleHost implements ModuleClient {
     return link;
   }
 }
-
-const shuttingDown = () => new GatewayError('SERVICE_UNAVAILABLE', 'the gateway is shutting down');

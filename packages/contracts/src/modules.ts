@@ -9,10 +9,10 @@ import { z } from 'zod';
  */
 
 /** A module: lowercase, digits and dashes, as a directory of modules/ is named. */
-export const ModuleNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
+export const ModuleNameSchema = z.string().regex(/^[a-z][a-z0-9-]*$/);
 /** A table of the registry, schema-qualified when not in `public`, as DATA_OPS.writes names it. */
 const TableNameSchema = z.string().regex(/^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$/);
-const ToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/);
+const ToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const Positive = z.number().int().positive();
 
 export const ModuleToolSchema = z
@@ -28,7 +28,7 @@ export const ModuleToolSchema = z
     kind: z.enum(['data', 'workflow', 'agent']),
     /** Declares the behaviour stable: then it is data or workflow, never agent. */
     stable: z.boolean().default(false),
-    max_result_tokens: Positive.max(100_000),
+    max_result_tokens: Positive,
     validator: z.enum(['schema', 'verify', 'spec-lint', 'citations', 'none']),
     annotations: z.strictObject({ readOnlyHint: z.boolean().optional() }).optional(),
   })
@@ -39,7 +39,7 @@ export const ModuleToolSchema = z
 export const ModuleAgentSchema = z.strictObject({
   profile: z.string().regex(/^[a-z][a-z0-9-]*$/),
   model_min: z.enum(['haiku', 'sonnet', 'opus']),
-  max_turns: Positive.max(200),
+  max_turns: Positive,
   timeout_ms: Positive,
 });
 
@@ -64,7 +64,7 @@ export const ModuleManifestSchema = z
     reads_domains: z.array(z.string().min(1)),
     calls_allowed: z.array(ModuleNameSchema),
     /** The deadline of a call to it: the shortest of this and the deadline of its parent wins. */
-    timeout_ms: Positive.max(3_600_000),
+    timeout_ms: Positive,
   })
   .superRefine((manifest, ctx) => {
     const agentic = manifest.tools.some((tool) => tool.kind === 'agent');
@@ -153,11 +153,11 @@ export const ClientProfileSchema = z.strictObject({
   effort: z.enum(['low', 'medium', 'high']),
   mode: z.enum(['execute', 'catalog']),
   /** The deadline of a task, from which the deadlines of its calls derive. */
-  max_duration_ms: Positive.max(86_400_000),
+  max_duration_ms: Positive,
   /** Calls of modules per task, every depth counted. */
-  max_calls: Positive.max(100_000),
+  max_calls: Positive,
   /** Depth of a call: 1 for a call of the client, the parent's plus one below. */
-  max_depth: Positive.max(32),
+  max_depth: Positive,
   /** The owner's profile: it alone sees the tool that cancels a task. */
   owner: z.boolean().default(false),
 });

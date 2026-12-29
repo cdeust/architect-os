@@ -552,9 +552,9 @@ Then(
       })(600);
       return observed.invoke(requested(account), account);
     }
-    const longest = 'resp_' + 'a'.repeat(123);
-    assert.equal((await withReceipt(longest)).session_id, longest);
-    for (const invalid of ['resp_', 'bad', 'xresp_a', 'resp_a!', 'resp_a ', longest + 'b'])
+    const long = 'resp_' + 'a'.repeat(4000);
+    assert.equal((await withReceipt(long)).session_id, long);
+    for (const invalid of ['resp_', 'bad', 'xresp_a', 'resp_a!', 'resp_a '])
       await assert.rejects(withReceipt(invalid), { message: 'SPEC_NATIVE_RECEIPT_REFUSED' });
   },
 );

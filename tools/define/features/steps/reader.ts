@@ -102,7 +102,7 @@ function changed(which: string): Reply {
     case 'inline arguments':
       return wrap({ ...handoff, acceptance: [{ ...ac[0], argv: ['--until', 'end'] }, ...ac.slice(1)] });
     case 'invalid requirement':
-      fr[0]!.id = 'FR-1234567890';
+      fr[0]!.id = 'FR-1-2';
       break;
     case 'FR prefix':
       fr[0]!.id = 'xFR-001';
@@ -286,7 +286,7 @@ Given('a Define ticket reply changed to {string}', function (this: DefineWorld, 
     'unsafe ticket id': withId('../TICKET-002'),
     'zero ticket id': withId('TICKET-000'),
     'short ticket id': withId('TICKET-02'),
-    'long ticket id': withId('TICKET-0002'),
+    'zero-padded ticket id': withId('TICKET-0002'),
     'suffixed ticket id': withId('TICKET-002-a'),
     'extra ticket command': amend({ command: ['deliver'] }),
     'missing dependencies': amend({ depends_on: undefined }),
@@ -296,6 +296,19 @@ Given('a Define ticket reply changed to {string}', function (this: DefineWorld, 
     handoff: { ...delivery, tickets: variants[change as keyof typeof variants] },
   });
 });
+
+Then(
+  'the ticket schema accepts {string} covering {string} and {string}',
+  function (ticket: string, criterion: string, requirement: string) {
+    const handoff = {
+      ...delivery,
+      requirements: [{ id: requirement, text: 'Read the whole report.' }],
+      acceptance: [{ id: criterion, text: 'The report is whole.', requirement_ids: [requirement] }],
+      tickets: [{ id: ticket, story_points: 1, depends_on: [], acceptance_ids: [criterion] }],
+    };
+    assert.deepEqual(parseDefinePlanningReply(asText({ handoff }).content), { handoff });
+  },
+);
 
 Then('the ticket schema names the refusal for {string}', function (this: DefineWorld, change: string) {
   const reply = this.state['defineReply'] as Reply;

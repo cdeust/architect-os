@@ -50,10 +50,19 @@ Feature: Read a validated Define handoff without answering the gate
       | unsafe ticket id       |
       | zero ticket id         |
       | short ticket id        |
-      | long ticket id         |
+      | zero-padded ticket id  |
       | suffixed ticket id     |
       | extra ticket command   |
       | missing dependencies   |
+
+  Scenario Outline: A ticket numbered <ticket> covers <criterion>, whatever their number of digits
+    Then the ticket schema accepts "<ticket>" covering "<criterion>" and "<requirement>"
+
+    Examples:
+      | ticket         | criterion      | requirement     |
+      | TICKET-999     | AC-1           | FR-1            |
+      | TICKET-1000    | AC-1234567890  | NFR-1234567890  |
+      | TICKET-1000000 | AC-12345678901 | FR-123456789012 |
 
   Scenario: The host accepts a criterion linked to multiple requirements
     Given a Define reply changed to "multiple links"

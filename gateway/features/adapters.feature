@@ -186,6 +186,12 @@ Feature: Gateway port adapters
     When the held launches of the module host go on
     Then the closing of the module host is over, after 1 launch
 
+  Scenario: ModuleHost launches a module at each call as long as it fails, whatever the number of failures
+    Given a module host over the server of "judge", whose next 40 launches fail
+    When the module client calls "judge" 40 times, each refused as "SERVICE_UNAVAILABLE"
+    And the module client calls "judge" tool "grade" with '{}' and the call identifier "call-1"
+    Then the module host launched 41 sandboxes, and the last answered 'judge/grade {}'
+
   Scenario: ModuleHost launches nothing once closed
     Given a module host over the server of "judge"
     When the module host is closed
@@ -193,6 +199,18 @@ Feature: Gateway port adapters
     Then the module call is refused with code "SERVICE_UNAVAILABLE"
     And the module call refusal says "the gateway is shutting down"
     And the module host launched no sandbox
+
+  # A timer of Node set for more than 2^31 - 1 ms fires after 1 ms (nodejs.org/api/timers.html, setTimeout)
+  Scenario Outline: the scheduler of production waits a delay of <ms> ms in timers of <timers>
+    When the scheduler of production runs a work after <ms> ms
+    Then it set timers of "<timers>" ms, none keeping the process alive, and the work ran once, at the last
+
+    Examples:
+      | ms         | timers                 |
+      | 1500       | 1500                   |
+      | 2147483647 | 2147483647             |
+      | 2147483648 | 2147483647, 1          |
+      | 4294967299 | 2147483647, 2147483647, 5 |
 
   Scenario: a message for a child whose stdin has ended is refused, and nothing is raised on the stream
     Given a stream transport over the streams of a child whose stdin has ended

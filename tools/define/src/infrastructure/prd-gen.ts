@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import {
+  UNTIL_ANSWERED,
   planningProof,
   specPolicyBudgetRefusal,
   type SpecPlanningConfig,
@@ -56,6 +57,7 @@ export async function readProjection(
         params: { name: 'get_pipeline_state', arguments: args },
       },
       CallToolResultSchema,
+      UNTIL_ANSWERED,
     );
   } finally {
     await transport.close();
@@ -165,6 +167,7 @@ export async function withPlanningSpec<T>(
           params: { name, arguments: args },
         },
         CallToolResultSchema,
+        UNTIL_ANSWERED,
       );
       const part = response.content[0]!;
       if (response.content.length !== 1 || part.type !== 'text') throw Error(`SPEC_TOOL_REFUSED: ${name}`);

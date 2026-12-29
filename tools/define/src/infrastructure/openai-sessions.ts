@@ -1,7 +1,6 @@
 import {
   MODEL_NAME,
   OPENAI_GRANT_ACCOUNT,
-  specReceipt,
   type SpecAccount,
   type SpecInvocation,
 } from '@architect-os/contracts';
@@ -70,9 +69,7 @@ const sessionsFor =
       if (
         decide('answer', {
           modelMatches: answer.model === model,
-          sessionObserved:
-            /^resp_[a-zA-Z0-9_-]+$/.test(answer.session_id) &&
-            specReceipt.shape.session_id.safeParse(answer.session_id).success,
+          sessionObserved: /^resp_[a-zA-Z0-9_-]+$/.test(answer.session_id),
           textPresent: Boolean(answer.text.trim()),
         }) !== 'accepted'
       )

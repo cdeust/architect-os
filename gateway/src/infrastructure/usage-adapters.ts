@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
-import { USAGE_LOGGER, type UsageAppendInput } from '@architect-os/contracts';
+import { LONGEST_TIMER_MS, USAGE_LOGGER, type UsageAppendInput } from '@architect-os/contracts';
 import { GatewayError } from '../domain/errors.js';
 import type { AppendOutcome, BrokerControl, Scheduler, TaskGrant, UsageSink } from '../domain/ports.js';
 
@@ -79,10 +79,12 @@ export function onUsage(
   });
 }
 
-/** The scheduler of production: a timer that does not keep the gateway alive. */
+/** The scheduler of production: a timer that does not keep the gateway alive, set again for a delay longer than one. */
 export class TimerScheduler implements Scheduler {
   after(ms: number, work: () => void): void {
-    setTimeout(work, ms).unref();
+    const left = ms - LONGEST_TIMER_MS;
+    if (left > 0) setTimeout(() => this.after(left, work), LONGEST_TIMER_MS).unref();
+    else setTimeout(work, ms).unref();
   }
 }
 
