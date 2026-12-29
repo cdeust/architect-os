@@ -140,6 +140,13 @@
                 "name": "sign"
               },
               "to": "signs the result and names the proof"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/job-retry.yml",
+                "name": "retry"
+              },
+              "to": "asks again for a job GitHub had no machine for"
             }
           ]
         },

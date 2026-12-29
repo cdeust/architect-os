@@ -35,6 +35,7 @@ Feature: GitHub workflows
       | owner-approval.yml         |
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
+      | job-retry.yml              |
       | mcp-pair.yml               |
       | openai-host-check.yml      |
       | pull-request-delivery.yml  |
