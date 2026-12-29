@@ -100,7 +100,7 @@ Plan prepares a preview for one Step from an accepted Define handoff, a proposal
 
 ### Hosted intent and Spec
 
-Start **Intent delivery** on `main` with `step` matching `^[a-z][a-z0-9-]*$` and `intent` containing the complete [Markdown form](../plugins/architect-os/templates/intent.md). The repository owner starts this workflow. The delivery App opens the PR so the developer can approve and merge its exact head into `step/<name>`. That merge starts the [hosted workflow](infrastructure.md#the-loop-on-github). No terminal session supplies answers during Define.
+Start **Intent delivery** on `main` with `step` matching `^[a-z][a-z0-9-]{0,31}$` and `intent` containing the complete [Markdown form](../plugins/architect-os/templates/intent.md). The repository owner starts this workflow. The delivery App opens the PR so the developer can approve and merge its exact head into `step/<name>`. That merge starts the [hosted workflow](infrastructure.md#the-loop-on-github). No terminal session supplies answers during Define.
 
 The local alternative for a target with a second declared developer is `./aos -- npm run deliver -- --intent <name> <absolute-file>` from the launcher. GitHub prevents self-approval. With this repository’s sole declared developer as author, the command returns `INTENT_USE_DELIVERY_APP` before writing. The workflow invokes `./aos -- npm run --silent loop -- decide` using GitHub’s event and token. It reports a stage or a named refusal. Neither command approves a document.
 
