@@ -157,6 +157,12 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
   await checkArtifact(build);
   const { commit } = outputs(build);
   const gh = forge(this, build, commit);
+  // The two jobs of build-delivery.yml, each on a machine of its own: the first leaves the trial, and publishes nothing.
+  const origin = join(build.lab, 'origin');
+  const trial = play(build, 'deliver', gh.prefix, 'ci');
+  assert.deepEqual([trial.refusal, trial.status], [undefined, 0], JSON.stringify(trial.printed));
+  assert.equal(gh.created().length, 0);
+  assert.equal(gitInFixture(origin, ['rev-parse', `sentinel/gate-1a-${commit}-${STEP}`]).trim(), commit);
   const { status, refusal, printed, said } = play(build, 'deliver', gh.prefix);
   assert.deepEqual([refusal, status, said], [undefined, 0, []], JSON.stringify(printed));
   const delivered = JSON.parse(printed!.stdout) as { outcome: string; hash: string; published: string[] };
@@ -164,7 +170,6 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
     [delivered.outcome, delivered.hash, delivered.published],
     ['delivered', commit, ['deliver/' + STEP]],
   );
-  const origin = join(build.lab, 'origin');
   const branches = gitInFixture(origin, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
   assert.deepEqual(branches.trim().split('\n'), ['deliver/' + STEP, 'main', 'step/' + STEP]);
   assert.equal(gitInFixture(origin, ['rev-parse', 'deliver/' + STEP]).trim(), commit);

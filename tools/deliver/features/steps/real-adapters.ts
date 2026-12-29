@@ -196,13 +196,47 @@ Given('a delivery repository over a git that records what it is asked', function
   const script = join(directory, 'git');
   writeFileSync(
     script,
-    '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$0.argv"\nprintf \'%s\' "$GIT_TERMINAL_PROMPT" > "$0.prompt"\n',
+    '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$0.argv"\nprintf \'%s\' "$GIT_TERMINAL_PROMPT" > "$0.prompt"\nprintf \'%s\' "$LANGUAGE" > "$0.language"\n',
   );
   chmodSync(script, 0o755);
   this.state['portRepository'] = {
     repository: new GitRepository(directory, 'origin', script, hostOf(this)),
     script,
   };
+});
+
+/** A `git` that says `words` on its standard error and ends well, or as git does for every failure of a remote. */
+Given(
+  'a delivery repository over a git that {word} and says {string}',
+  function (end: string, words: string) {
+    const directory = temporaryDirectory(this);
+    const script = join(directory, 'git');
+    writeFileSync(`${script}.words`, words);
+    writeFileSync(script, `#!/bin/sh\ncat "$0.words" >&2\nexit ${end === 'fails' ? 128 : 0}\n`, {
+      mode: 0o755,
+    });
+    const repository = new GitRepository(directory, 'origin', script, hostOf(this));
+    this.state['portRepository'] = { repository, script };
+  },
+);
+
+Given('the git of the delivery repository answered its first question', function () {
+  const { repository, script } = this.state['portRepository'] as {
+    repository: GitRepository;
+    script: string;
+  };
+  const failing = readFileSync(script);
+  writeFileSync(script, '#!/bin/sh\n');
+  assert.equal(repository.fetch(), undefined);
+  writeFileSync(script, failing);
+});
+
+Then('the delivery repository reads its remote', function () {
+  assert.equal(repositoryOf(this).fetch(), undefined);
+});
+
+Then('the fetch of the delivery repository is {string}', function (answer: string) {
+  assert.equal(repositoryOf(this).fetch(), answer);
 });
 
 When('I call {string} on the delivery repository', function (name: string) {
@@ -245,6 +279,10 @@ Then('git was asked {string}', function (argv: string) {
 
 Then('git saw the terminal prompt variable {string}', function (value: string) {
   assert.equal(readFileSync(`${scriptOf(this)}.prompt`, 'utf8'), value);
+});
+
+Then('git was asked to speak the language {string}', function (value: string) {
+  assert.equal(readFileSync(`${scriptOf(this)}.language`, 'utf8'), value);
 });
 
 // Gate over a process

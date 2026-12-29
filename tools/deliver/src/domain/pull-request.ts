@@ -61,13 +61,11 @@ export interface Delivered {
   draft?: true | undefined;
 }
 
-/** The most characters GitHub takes in the body of a pull request. */
-export const BODY_LIMIT = 65_536;
-
-/** Whether the forge takes a body of that length. */
-export function bodyFits(body: string): boolean {
-  return body.length <= BODY_LIMIT;
-}
+/**
+ * The most characters GitHub takes in the body of a pull request ("body is too long (maximum is 65536 characters)").
+ * A longer description says where the commit holds what it leaves out.
+ */
+const GITHUB_BODY = 65_536;
 
 /**
  * A value made inert as text: no control character (a line break would end a row of a table), no other character a
@@ -93,9 +91,18 @@ export function code(value: string): string {
   return `\`${inert(value)}\``;
 }
 
-/** The title: the template of the target description, its `${name}` replaced by the name, made inert. */
+/** GitHub refuses a longer title: `title is too long (maximum is 256 characters)`. */
+const GITHUB_TITLE = 256;
+
+/**
+ * The title: the template of the target description, its `${name}` replaced by the name, made inert. A longer one than
+ * GitHub takes ends with `…`: the work branch is already pushed when GitHub reads it, and the body names the step whole.
+ */
 export function pullRequestTitle(template: string, name: string): string {
-  return inert(template.replace('${name}', name));
+  const letters = [...inert(template.replace('${name}', name))];
+  return letters.length <= GITHUB_TITLE
+    ? letters.join('')
+    : letters.slice(0, GITHUB_TITLE - 1).join('') + '…';
 }
 
 function table(header: readonly string[], rows: readonly (readonly string[])[]): string[] {
@@ -133,12 +140,15 @@ function sessions(record: StepRecordView): string[] {
 
 /**
  * What the delivery required before it opened this pull request: the pull request exists only because each declared
- * requirement held. One the target does not make is said, `none declared`, never left out.
+ * requirement held. One the target does not make is said, `none declared`, never left out. `counted`: each list is
+ * replaced by its length and by where it is written.
  */
-function requirements(delivered: Delivered): string[] {
+function requirements(delivered: Delivered, counted = false): string[] {
   const { step, gate, ci, identity } = delivered.requires;
   const none = 'none declared';
-  const each = (values: readonly string[]): string => values.map(code).join(', ');
+  const target = `in the target description at the SHA-256 ${code(delivered.targetDigests.appliedSha256)}`;
+  const each = (values: readonly string[]): string =>
+    counted ? `${values.length}, ${target}` : values.map(code).join(', ');
   const lines = [
     '',
     '### What the delivery required',
@@ -148,7 +158,10 @@ function requirements(delivered: Delivered): string[] {
       [
         ['Outcome of the step', code(step.outcome)],
         ['Checks of the step, passed', step.checks === 'none' ? none : each(step.checks)],
-        ['Gate of the host, green for this commit', gate === 'none' ? none : code(gate.command.join(' '))],
+        [
+          'Gate of the host, green for this commit',
+          gate === 'none' ? none : counted ? `the command ${target}` : code(gate.command.join(' ')),
+        ],
         [
           'Continuous integration, green for this commit before the work branch was pushed',
           ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
@@ -263,14 +276,61 @@ export function committedReport(
  * issue at merge made inert (`inertWords`): GitHub reads those words in the description of a pull request and says
  * nothing of a code block or a code span, and this is the one place where no such word can pass, whatever wrote it, a
  * model, a check or the host. The addresses of its links have theirs encoded first (`inertAddress`), so the space never
- * breaks one. The committed report keeps its text.
+ * breaks one. The committed report keeps its text. When the whole is longer than GitHub takes, the description says where
+ * the commit holds each part (`shortBody`): nothing is cut.
  */
 export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
+  const whole = wholeBody(report, record, delivered);
+  return whole.length <= GITHUB_BODY ? whole : shortBody(record, delivered);
+}
+
+/** What asked for this pull request, in one sentence. */
+function origin(record: StepRecordView, { repository, hash, hosted, draft }: Delivered): string {
+  const outcome = `Outcome of the step: ${code(record.outcome)}.`;
+  if (hosted)
+    return `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${repository}/actions/runs/${hosted.run}/attempts/${hosted.attempt}) for ${code(record.step)} at ${code(hash)}. ${outcome}`;
+  return draft
+    ? `Architect OS requested a draft on the workstation for the owner's decision for step ${code(record.step)} at ${code(hash)}. ${outcome}`
+    : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(hash)}. ${outcome}`;
+}
+
+/** A file of the step in the delivered commit, linked. */
+function stepLink(delivered: Delivered, file: string, name = delivered.name): string {
+  return `[${code(`steps/${name}/${file}`)}](${blobAddress(delivered, file, name)})`;
+}
+
+/**
+ * The description of a change whose whole body is longer than GitHub takes: the report, the lists of files, the sessions
+ * and the digests are all in the delivered commit, and it says where. What the commit does not hold stays written here.
+ */
+function shortBody(record: StepRecordView, delivered: Delivered): string {
+  const refused = refusedPasses(delivered).length;
+  const body = [
+    '## Delivery',
+    '',
+    origin(record, delivered),
+    '',
+    'The whole description is longer than GitHub takes. This commit holds each part of it:',
+    '',
+    `- the report of the step: ${stepLink(delivered, REPORT_DOCUMENT)}`,
+    `- its sessions and their costs, the digests of the launcher and the tree the step saw: ${stepLink(delivered, 'record.json')}, which binds the SHA-256 of the report`,
+    `- what was asked: ${stepLink(delivered, 'brief.md')}`,
+    '- the files changed: the "Files changed" page of this pull request',
+    ...(refused
+      ? [
+          `- the ${refused === 1 ? 'pass' : `${refused} passes`} the checks or the reviews refused before this one: the other folders this change adds under ${code('steps/')}, each with its report and its record`,
+        ]
+      : []),
+    ...requirements(delivered, true),
+    ...notEstablished(delivered),
+    '',
+  ].join('\n');
+  return inertWords(body);
+}
+
+function wholeBody(report: string, record: StepRecordView, delivered: Delivered): string {
   const refused = refusedPasses(delivered);
-  const reports = refused.map(
-    (name) =>
-      `[${code(`steps/${name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT, name)})`,
-  );
+  const reports = refused.map((name) => stepLink(delivered, REPORT_DOCUMENT, name));
   const change = refused.length
     ? ` and the change from ${code(delivered.hosted!.start)}`
     : ' and the change from its first parent';
@@ -278,13 +338,9 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     report,
     '## Delivery',
     '',
-    delivered.hosted
-      ? `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${delivered.repository}/actions/runs/${delivered.hosted.run}/attempts/${delivered.hosted.attempt}) for ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
-      : delivered.draft
-        ? `Architect OS requested a draft on the workstation for the owner's decision for step ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
-        : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
+    origin(record, delivered),
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
+    `The report above is ${stepLink(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${stepLink(delivered, 'record.json')} binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
     ...(refused.length
       ? [
           '',
@@ -294,7 +350,7 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     '',
     '### What was asked',
     '',
-    `Brief of this step: [${code(`steps/${delivered.name}/brief.md`)}](${blobAddress(delivered, 'brief.md')}).`,
+    `Brief of this step: ${stepLink(delivered, 'brief.md')}.`,
     ...passFiles(delivered),
     ...sessions(record),
     ...digests('Launcher', record.launcher),

@@ -156,6 +156,7 @@ Feature: the Claude reviews run from the files of the default branch
       | build-delivery.yml         | whose publisher substitutes another provider            |
       | build-delivery.yml         | that ignores the Build digest                           |
       | build-delivery.yml         | that skips the Build Gate                               |
+      | build-delivery.yml         | that publishes without waiting for the trial            |
       | build-delivery.yml         | that mixes Build attempts                               |
       | build-delivery.yml         | started by a pull request event too                     |
       | pull-request-delivery.yml  | started by a pull request event too                     |

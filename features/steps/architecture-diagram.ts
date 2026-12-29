@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { BREAKS } from '../support/architecture-breaks.js';
+import { readsTheChange } from '../support/files-run-breaks.js';
 import {
   type Json,
   brick,
@@ -261,6 +262,10 @@ When('the copy of the files is broken with {}', function (defect: string) {
   const change = BREAKS[defect];
   assert.ok(change, `no defect named "${defect}"`);
   change(copy(this));
+});
+
+When('the job of main in the copy takes the change too, and only gives it to scripts of main', function () {
+  readsTheChange(copy(this));
 });
 
 Then('the views are refused, including: {}', function (reason: string) {

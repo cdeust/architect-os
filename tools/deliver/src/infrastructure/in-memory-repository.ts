@@ -20,6 +20,10 @@ export class InMemoryRepository implements Repository {
    * as a process killed or a port that fails there. It fires once.
    */
   interrupting: { act: 'push' | 'delete'; branch: string; when: 'before' | 'after' } | undefined;
+  /** Fault injection: the next questions to the remote, by number of the fetch, that get no answer. */
+  readonly silent = new Set<number>();
+  /** Every fetch asked, the ones without an answer included. */
+  private asked = 0;
   /** Branches the remote moves, from the second fetch on. */
   readonly moved = new Map<string, string>();
   /** Branches the remote loses, from the second fetch on. */
@@ -35,6 +39,8 @@ export class InMemoryRepository implements Repository {
   /** `<hash> <path>` of the entries the commit records that are not regular files: links, nested repositories. */
   readonly others = new Set<string>();
   private fetches = 0;
+  /** The fetch from which `moved` and `deleted` are seen: the second, the one before the publication. */
+  changedAt = 2;
 
   /** `hash` is the local head. */
   constructor(
@@ -95,14 +101,25 @@ export class InMemoryRepository implements Repository {
     return [...this.addresses];
   }
 
-  fetch(): void {
+  fetch(): 'unanswered' | undefined {
     this.journal.record('fetch');
+    return this.read();
+  }
+
+  refresh(): 'unanswered' | undefined {
+    this.journal.record('refresh');
+    return this.read();
+  }
+
+  private read(): 'unanswered' | undefined {
+    if (this.silent.has(++this.asked)) return 'unanswered';
     this.fetches++;
-    if (this.fetches >= 2) {
+    if (this.fetches >= this.changedAt) {
       for (const branch of this.deleted) this.remotes.delete(branch);
       for (const [branch, hash] of this.moved) this.remotes.set(branch, hash);
     }
     this.fetched = new Map(this.remotes);
+    return undefined;
   }
 
   remoteHead(branch: string): string | undefined {

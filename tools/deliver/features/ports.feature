@@ -258,6 +258,90 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then deleting the delivery remote branch "trial" throws "git push exited with code 128"
       And calling "fetch" on the delivery repository throws "git fetch exited with code 128"
 
+    # expected because: the words git 2.54.0 said on 29 December 2026 to a local server that failed in each way
+    Scenario Outline: a remote that says nothing (<case>) can be asked again
+      Given a delivery repository over a git that fails and says "<words>"
+      Then the fetch of the delivery repository is "unanswered"
+
+      Examples:
+        | case                | words |
+        | a server that fails | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 502 |
+        | too many requests   | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 429 |
+        | no name resolution  | fatal: unable to access 'https://h/o.git/': Could not resolve host: h |
+        | an empty reply      | fatal: unable to access 'https://h/o.git/': Empty reply from server |
+        | a transfer cut      | error: RPC failed; curl 18 transfer closed with 4532 bytes remaining to read\nerror: 4532 bytes of body are still expected\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF |
+        | too many requests, git asked again itself | fatal: rate limited by 'https://h/o.git/', please try again later |
+        | a slow request      | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 408 |
+        | no connection       | fatal: unable to access 'https://h/o.git/': Failed to connect to h port 443 after 0 ms: Couldn't connect to server |
+        | no name of a proxy  | fatal: unable to access 'https://h/o.git/': Could not resolve proxy: p |
+        | a proxy that fails  | fatal: unable to access 'https://h/o.git/': CONNECT tunnel failed, response 502 |
+        | a proxy that hangs up | fatal: unable to access 'https://h/o.git/': Proxy CONNECT aborted |
+        | a connection reset  | fatal: unable to access 'https://h/o.git/': Recv failure: Connection reset by peer |
+        | a handshake cut     | fatal: unable to access 'https://h/o.git/': LibreSSL SSL_connect: SSL_ERROR_SYSCALL in connection to h:443 |
+        | an operation too long | fatal: unable to access 'https://h/o.git/': Operation timed out after 300000 milliseconds with 0 bytes received |
+        | a stream cut        | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 15 was not closed cleanly: INTERNAL_ERROR (err 2) |
+        | a stream reset | fatal: unable to access 'https://h/o.git/': HTTP/2 stream 5 was reset |
+        | frames cut | fatal: unable to access 'https://h/o.git/': Error in the HTTP2 framing layer |
+        | no connection, newer curl | fatal: unable to access 'https://h/o.git/': Could not connect to server |
+        | a connection that died | fatal: unable to access 'https://h/o.git/': Connection died, tried 5 times before giving up |
+        | a handshake too long | fatal: unable to access 'https://h/o.git/': SSL connection timeout |
+        | no time left | fatal: unable to access 'https://h/o.git/': Timeout was reached |
+        | a question not sent | fatal: unable to access 'https://h/o.git/': Send failure: Broken pipe |
+        | a question not sent to a proxy | fatal: unable to access 'https://h/o.git/': Failed sending CONNECT to proxy |
+        | an answer not received | fatal: unable to access 'https://h/o.git/': Failure when receiving data from the peer |
+        | a connection closed | fatal: unable to access 'https://h/o.git/': Connection closed abruptly |
+        | GnuTLS, handshake cut | fatal: unable to access 'https://h/o.git/': gnutls_handshake() failed: The TLS connection was non-properly terminated. |
+        | GnuTLS, answer cut | fatal: unable to access 'https://h/o.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated. |
+        | GnuTLS, no more to read | fatal: unable to access 'https://h/o.git/': GnuTLS recv error (-54): Error in the pull function. |
+        | OpenSSL, answer cut | fatal: unable to access 'https://h/o.git/': OpenSSL SSL_read: error:0A000126:SSL routines::unexpected eof while reading, errno 0 |
+        | an address that reads like a refusal | fatal: unable to access 'https://h/certificate HTTP 404/': The requested URL returned error: 502 |
+        | ssh, closed         | Connection closed by 192.0.2.1 port 22\nfatal: Could not read from remote repository. |
+        | ssh, reset          | kex_exchange_identification: read: Connection reset by peer\nfatal: Could not read from remote repository. |
+        | a failed request    | error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502 |
+        | a closed connection | fatal: fetch-pack: unexpected disconnect while reading sideband packet |
+        | ssh, no name        | ssh: Could not resolve hostname h: nodename nor servname provided, or not known |
+        | ssh, no connection  | ssh: connect to host h port 22: Operation timed out |
+
+    Scenario Outline: a remote that refuses (<case>), or words not known here, throw with the exit code
+      Given a delivery repository over a git that fails and says "<words>"
+      Then calling "fetch" on the delivery repository throws "git fetch exited with code 128"
+
+      Examples:
+        | case                      | words |
+        | no right to read          | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 403 |
+        | a request it does not take | error: RPC failed; HTTP 400 curl 22 The requested URL returned error: 400 |
+        | a proxy that refuses      | fatal: unable to access 'https://h/o.git/': CONNECT tunnel failed, response 407 |
+        | ssh, no right             | git@h: Permission denied (publickey).\nfatal: Could not read from remote repository. |
+        | no credential             | fatal: could not read Username for 'https://h': terminal prompts disabled |
+        | no repository             | fatal: repository 'https://h/o.git/' not found |
+        | a certificate not accepted | fatal: unable to access 'https://h/o.git/': SSL certificate problem: self signed certificate |
+        | words not known           | fatal: something new |
+        | words of curl not known   | fatal: unable to access 'https://h/o.git/': something new |
+        | a proxy setting not read  | fatal: unable to access 'https://h/o.git/': Unsupported proxy syntax in 'a:b:c': Port number was not a decimal number between 0 and 65535 |
+        | too many redirects        | fatal: unable to access 'https://h/o.git/': Maximum (20) redirects followed |
+        | no common version of TLS  | fatal: unable to access 'https://h/o.git/': LibreSSL/3.3.6: error:1404B42E:SSL routines:ST_CONNECT:tlsv1 alert protocol version |
+
+    Scenario: a git that ends well has read the remote, whatever it says on the way
+      Given a delivery repository over a git that succeeds and says "warning: Connection reset by peer, trying again"
+      Then the delivery repository reads its remote
+
+    # expected because: journal 494, the settings are the same for every question, so what changed since the answer is the network
+    Scenario Outline: once the remote has answered, a failure to reach it is asked again, whatever its words, and a refusal is not
+      Given a delivery repository over a git that fails and says "<words>"
+      And the git of the delivery repository answered its first question
+      Then the fetch of the delivery repository is "unanswered"
+      Given a delivery repository over a git that fails and says "<refusal>"
+      And the git of the delivery repository answered its first question
+      Then calling "fetch" on the delivery repository throws "git fetch exited with code 128"
+
+      Examples:
+        | words | refusal |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: something new |
+        | fatal: unable to access 'https://h/o.git/': GnuTLS, handshake failed: something new | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 403 |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: unable to access 'https://h/o.git/': SSL certificate problem: certificate has expired |
+        | fatal: unable to access 'https://h/o.git/': something new | error: RPC failed; curl 23 Failure writing output to destination |
+        | fatal: unable to access 'https://h/o.git/': something new | fatal: write error: No space left on device\nfatal: fetch-pack: unexpected disconnect while reading sideband packet |
+
     Scenario Outline: git fails in a way the port does not name, in a directory that is not a repository: a fixed message with the exit code
       Given a delivery repository over a directory that is not a repository
       Then calling "<method>" on the delivery repository throws "<message>"
@@ -279,6 +363,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I call "<method>" on the delivery repository
       Then git was asked "<argv>"
       And git saw the terminal prompt variable "0"
+      And git was asked to speak the language "C"
 
       Examples:
         | method             | argv                                                           |
@@ -685,6 +770,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
       And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":1,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":<steps>}]}'
+      And the gh forge answers the annotations of "1" with '[]'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"cancelled","hadRunner":<runner>,"failedStep":false}]'
 
       Examples:
@@ -770,11 +856,225 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
       Examples:
         | kind  | subject | call                          | label       |
-        | runs  | 0000000000000000000000000000000000000021  | for the run                   | runs        |
-        | jobs  | 7       | for the run                   | jobs        |
-        | rerun | 7       | to rerun the run 7            | rerun       |
         | refs  | deliver/step | for a pull request from "deliver/step" | refs |
         | pulls | deliver/step | for a pull request from "deliver/step" | pulls |
+
+    Scenario Outline: the forge refuses the question about the <kind>: the fixed message, and nothing it printed
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the <kind> of "<subject>" with the exit code 1 and the output '{"message":"MARKER-9c2e","documentation_url":"https://docs.github.com/rest","status":"404"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: <kind> (exit code 1)"
+      And the message of the gh forge failure holds nothing of "MARKER-9c2e"
+
+      Examples:
+        | kind | subject                                  |
+        | runs | 0000000000000000000000000000000000000021 |
+        | jobs | 7                                        |
+
+    # expected because: gh ends with 1 when a request failed, and with 4 when it has no credential to ask with
+    Scenario: a client without a credential is no silence of the forge, even after an answer
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 4 and the output ""
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: jobs (exit code 4)"
+
+    Scenario: a failure of the client is no answer of the forge: the same words still stop the next question
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the rerun of "7" with the exit code 1 and the error 'something new'
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error 'something new'
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge says that the rerun was "refused"
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
+
+    Scenario: the annotations of a cancelled job are refused: the fixed message
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":31,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with the exit code 1 and the output '{"message":"Not Found","status":"404"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: annotations (exit code 1)"
+
+    Scenario Outline: the forge says nothing of the run: <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the <kind> of "<subject>" with the exit code 1 and the output '<output>'
+      Then the gh forge gives the run as "unanswered"
+
+      Examples:
+        | case                         | kind | subject                                  | output |
+        | its servers failed           | runs | 0000000000000000000000000000000000000021 | {"message":"Server Error","status":"502"} |
+        | the limit of requests        | runs | 0000000000000000000000000000000000000021 | {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"} |
+        | a limit without its page     | jobs | 7                                        | {"message":"You have exceeded a secondary rate limit","status":"403"} |
+        | too many requests            | jobs | 7                                        | {"message":"Too many requests","documentation_url":"https://docs.github.com/rest","status":"429"} |
+
+    # expected because: the words gh 2.108.0 said on 29 December 2026 to a local server or proxy that failed in each way
+    Scenario Outline: the client says why the forge gave nothing: <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error '<words>'
+      Then the gh forge gives the run as "unanswered"
+
+      Examples:
+        | case                        | words |
+        | its servers failed, no JSON | gh: HTTP 502 |
+        | its servers failed          | gh: Server Error (HTTP 500) |
+        | a slow request              | gh: HTTP 408 |
+        | no name resolution          | error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com |
+        | no connection               | Get "https://api.github.com/x": proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused |
+        | a connection cut            | Get "https://api.github.com/x": unexpected EOF |
+        | a connection reset          | Get "https://api.github.com/x": read tcp 127.0.0.1:1->127.0.0.1:2: read: connection reset by peer |
+        | no answer in time           | Get "https://api.github.com/x": net/http: TLS handshake timeout |
+        | a proxy that fails          | Get "https://api.github.com/x": Bad Gateway |
+        | a body cut | unexpected EOF |
+        | an empty body | unexpected end of JSON input |
+        | no connection in time | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: i/o timeout |
+        | macOS, no connection in time | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: operation timed out |
+        | no network | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: network is unreachable |
+        | macOS, no network | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: network is down |
+        | no route | Get "https://api.github.com/x": dial tcp 192.0.2.1:443: connect: no route to host |
+        | a question not sent | Get "https://api.github.com/x": write tcp 192.0.2.1:1->192.0.2.2:443: write: broken pipe |
+        | no time left | Get "https://api.github.com/x": context deadline exceeded |
+        | a connection lost | Get "https://api.github.com/x": http2: client connection lost |
+        | a connection put to rest | Get "https://api.github.com/x": http2: server sent GOAWAY and closed the connection |
+        | a stream cut | stream error: stream ID 1; INTERNAL_ERROR; received from peer |
+        | a connection idle | Get "https://api.github.com/x": http: server closed idle connection |
+        | a proxy not available | Get "https://api.github.com/x": Service Unavailable |
+        | a proxy without an answer | Get "https://api.github.com/x": Gateway Timeout |
+        | a proxy asked too soon | Get "https://api.github.com/x": Too Many Requests |
+        | an address that reads like a refusal | Get "https://api.github.com/repos/o/r/git/matching-refs/heads/sentinel/certificate-renewal": EOF |
+
+    Scenario Outline: a failure of the client that no other question changes (<case>), or words not known here
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the error '<words>'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
+
+      Examples:
+        | case                       | words |
+        | a refusal without a body   | gh: HTTP 401 |
+        | a refusal that quotes a status | gh: The hook answered HTTP 502 (HTTP 422) |
+        | a proxy that refuses       | Get "https://api.github.com/x": Proxy Authentication Required |
+        | a certificate not accepted | Get "https://api.github.com/x": tls: failed to verify certificate: x509: certificate signed by unknown authority |
+        | not TLS                    | Get "https://api.github.com/x": tls: first record does not look like a TLS handshake |
+        | words not known            | something new |
+        | an address that reads like a cut | Get "https://api.github.com/repos/o/EOF/x": something new |
+        | no word                    |  |
+
+    # expected because: journal 494, once the forge has answered (its runs, here), a failure without a status is the network
+    Scenario Outline: once the forge has answered, a failure without a status is asked again, whatever its words, and a refusal is not
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      Then the gh forge gives the run as "<answer>"
+
+      Examples:
+        | words | answer |
+        | something new | unanswered |
+        | invalid character looking for beginning of value | unanswered |
+        | gh: Something went wrong | unanswered |
+        | Get "https://api.github.com/repos/o/r/git/matching-refs/heads/sentinel/certificate-renewal": something new | unanswered |
+
+    Scenario Outline: once the forge has answered, a refusal is still one: <words>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with the exit code 1 and the error '<words>'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: jobs (exit code 1)"
+
+      Examples:
+        | words |
+        | gh: HTTP 403 |
+        | Get "https://api.github.com/x": Proxy Authentication Required |
+        | Get "https://api.github.com/x": Forbidden |
+        | Get "https://api.github.com/x": Bad Request |
+        | Get "https://api.github.com/x": Unauthorized |
+        | Get "https://api.github.com/x": Method Not Allowed |
+        | Get "https://api.github.com/x": Not Found |
+        | tls: failed to verify certificate: x509: certificate has expired |
+
+    Scenario: a refusal after a page that speaks of a rate limit is still a refusal
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with the exit code 1 and the output '{"display_title":"Handle the rate limit"},{"message":"Bad credentials","status":"401"}'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: runs (exit code 1)"
+
+    # expected because: journal 494, only the annotation tells a job without a machine from a job that a person cancelled
+    Scenario Outline: a cancelled job without a runner, whose annotations are <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":1,"jobs":[{"id":31,"name":"gate-linux","conclusion":"cancelled","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with '<annotations>'
+      Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[{"name":"gate-linux","conclusion":"cancelled","hadRunner":false<said>,"failedStep":false}]'
+
+      Examples:
+        | case                                  | annotations | said |
+        | that GitHub found no machine          | [{"message":"The job was not acquired by Runner of type hosted even after multiple attempts"}] | ,"noMachine":true |
+        | the same, on the second page          | [{"message":null}],[{"message":"The job was not acquired by Runner of type hosted"}] | ,"noMachine":true |
+        | that a person cancelled               | [{"message":"The run was canceled by @someone."}] | |
+        | a text that quotes the one of GitHub  | [{"message":"Read: The job was not acquired by Runner of type hosted"}] | |
+        | absent                                | [] | |
+
+    # expected because: GitHub can end a run before its last job, and write an annotation in between
+    Scenario: the annotations of a cancelled job are not read before every job has its result
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":null,"runner_name":"r","steps":[]}]}'
+      When I ask the gh forge for the run
+      Then the gh client was asked:
+        """
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        """
+
+    Scenario Outline: the annotations of a cancelled job of an ended run are read once: <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":"failure","runner_name":null,"steps":[]}]}'
+      And the gh forge answers the annotations of "31" with '<annotations>'
+      When I ask the gh forge for the run
+      And I ask the gh forge for the run
+      Then the gh client was asked:
+        """
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        """
+
+      Examples:
+        | case   | annotations |
+        | there  | [{"message":"The job was not acquired by Runner of type hosted"}] |
+        | absent | [] |
+
+    Scenario Outline: the commit the forge shows for a branch
+      Given a delivery forge of the <adapter> adapter
+      And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      Then the delivery forge shows "deliver/step" at "0000000000000000000000000000000000000021"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | gh        |
+
+    Scenario Outline: a branch the forge does not show
+      Given a delivery forge of the <adapter> adapter
+      And the delivery forge does not see the branch "deliver/step"
+      Then the delivery forge shows "deliver/step" at "nothing"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | gh        |
+
+    Scenario: a forge whose servers failed says nothing of a branch, and a refusal is not a silence
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the refs of "deliver/step" with the exit code 1 and the output '{"status":"502"}'
+      Then the delivery forge shows "deliver/step" at "unanswered"
+      Given the gh forge answers the refs of "deliver/step" with the exit code 1 and the output '{"status":"403"}'
+      Then the delivery forge refuses to show "deliver/step" with "the forge did not answer: refs (exit code 1)"
 
     Scenario Outline: a program that prints what is not JSON: the fixed message, and nothing it printed
       Given a delivery forge of the gh adapter
@@ -896,6 +1196,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I ask the gh forge for the run
       Then the gh forge failed with "the forge did not answer: runs"
 
+    Scenario: a program that cannot be started asks for no rerun: the fixed message
+      Given a delivery forge over the program "/nonexistent/gh"
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge failed with "the forge did not answer: rerun"
+
     Scenario Outline: an identifier that is not a positive integer never reaches the client
       Given a delivery forge of the gh adapter
       When I ask the gh forge to rerun the run <id>
@@ -907,6 +1212,22 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | 0   |
         | -4  |
         | 1.5 |
+
+    Scenario Outline: a request for a rerun is <answer>
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the rerun of "7" with the exit code <code> and the output '<output>'
+      When I ask the gh forge to rerun the run 7
+      Then the gh forge says that the rerun was "<answer>"
+
+      Examples:
+        | code | output                                                                                                    | answer     |
+        | 0    | MARKER-9c2e                                                                                               | started    |
+        | 1    | MARKER-9c2e                                                                                               | refused    |
+        | 1    | {"message":"Server Error","status":"502"}                                                                 | unanswered |
+        | 4    |                                                                                                           | refused    |
+        | 1    | {"message":"This workflow run is already running","documentation_url":"https://docs.github.com/rest","status":"403"} | refused |
+        | 1    | {"message":"You have exceeded a secondary rate limit","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"} | unanswered |
+        | 1    | {"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"} | unanswered |
 
     Scenario: the output of a rerun is not read
       Given a delivery forge of the gh adapter
@@ -923,6 +1244,21 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the gh forge answers the run of "7" with '{"id":7,"head_sha":"0000000000000000000000000000000000000021","status":"completed","run_attempt":2}'
       And the gh forge answers the attempt of "7/2" with '[{"jobs":[{"name":"linux","runner_name":"r","conclusion":"failure","id":21}],"total_count":1}]'
       Then the effective jobs of the gh run for "linux" have the state "failed"
+
+    # expected because: the annotation is not read before every job has its result, so the reason of a job without a machine is not known yet
+    Scenario Outline: a required job lost its machine and a job that is not required is <case>
+      Given a delivery forge of the gh adapter
+      And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
+      And the gh forge answers the run of "7" with '{"id":7,"head_sha":"0000000000000000000000000000000000000021","status":"completed","run_attempt":1}'
+      And the gh forge answers the attempt of "7/1" with '[{"jobs":[{"name":"macos","runner_name":null,"conclusion":"cancelled","id":21,"steps":[]},{"name":"lint","runner_name":"r","conclusion":<conclusion>,"id":22,"steps":[]}],"total_count":2}]'
+      And the gh forge answers the annotations of "21" with '[{"message":"The job was not acquired by Runner of type hosted"}]'
+      Then the effective jobs of the gh run for "macos" have the state "<state>"
+      And the jobs of the gh run, all read, have the state "<state>" for "macos"
+
+      Examples:
+        | case             | conclusion | state     |
+        | without a result | null       | waiting   |
+        | ended            | "success"  | no-runner |
 
     Scenario: lack of a proven attempt stops delivery before a rerun request
       Given a delivery forge of the gh adapter
@@ -1042,7 +1378,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
     Scenario: an unavailable attempt-specific listing reports the failed operation
       Given a delivery forge of the gh adapter
       And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":7,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"completed","run_attempt":2}]}'
-      And the gh forge answers the attempt of "7/2" with the exit code 1 and the output "fixture attempted listing"
+      And the gh forge answers the attempt of "7/2" with the exit code 1 and the output '{"message":"fixture attempted listing","status":"404"}'
       When I ask the gh forge for a delivery decision
       Then the gh forge failed with "the forge did not answer: jobs (exit code 1)"
 
@@ -1085,6 +1421,23 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery progress of the stream adapter
       When I report the phases "porte, CI" to the delivery progress
       Then the stream of the delivery progress holds 2 lines, each ended by a line break
+
+    Scenario: the same wait in a later phase is written again
+      Given a delivery progress of the stream adapter
+      When I report the waits "la forge n'a pas répondu, la forge n'a pas répondu" to the delivery progress
+      And I report the phases "publication" to the delivery progress
+      And I report the waits "la forge n'a pas répondu" to the delivery progress
+      Then the stream of the delivery progress holds 3 lines, each ended by a line break
+
+    Scenario Outline: a wait is reported when it changes
+      Given a delivery progress of the <adapter> adapter
+      When I report the waits "aucun run pour le moment, aucun run pour le moment, la forge n'a pas répondu, aucun run pour le moment" to the delivery progress
+      Then the delivery progress holds the waits "aucun run pour le moment, la forge n'a pas répondu, aucun run pour le moment"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | stream    |
 
   Rule: Gate
 
@@ -1211,6 +1564,17 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I sleep 3600 seconds on the delivery clock
       And I sleep 5 seconds on the delivery clock
       Then the timer delivery clock asked for "3600000, 5000" milliseconds
+
+    Scenario: a sleep of no time starts no timer
+      Given a delivery clock of the timer adapter
+      When I sleep 0 seconds on the delivery clock
+      Then the timer delivery clock asked for "" milliseconds
+
+    # expected because: Node ends at once a timer longer than 2 147 483 647 milliseconds
+    Scenario: a sleep longer than a timer of Node is several timers
+      Given a delivery clock of the timer adapter
+      When I sleep 2147484 seconds on the delivery clock
+      Then the timer delivery clock asked for "2147483647, 353" milliseconds
 
   Rule: DeliveryLog
 

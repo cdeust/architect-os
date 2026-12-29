@@ -214,7 +214,10 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         identity: app.identity.bind(app),
         openPullRequest: app.openPullRequest.bind(app),
         run: actions.run.bind(actions),
-        rerunFailed: refuseReplay,
+        // The token of the App ends after an hour, the one of the job with the job: the wait asks with the second.
+        tipOf: actions.tipOf.bind(actions),
+        // This job can only read Actions. A person starts the trial again when it had no machine (journal 494).
+        rerunFailed: () => undefined,
       },
       gate: repository.gate.bind(repository),
       clock: new TimerClock(deps.setTimer),
@@ -236,7 +239,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
       parseRecord: parseStepRecord,
     });
     deps.stdout.write(JSON.stringify(result) + '\n');
-    return result.outcome === 'delivered' ? 0 : 1;
+    return result.outcome === 'stopped' ? 1 : 0;
   } catch {
     return refuse('BUILD_DELIVERY_REFUSED');
   }

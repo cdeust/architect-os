@@ -37,7 +37,6 @@ import {
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import { REPORT_DOCUMENT } from '@architect-os/contracts';
 import {
-  bodyFits,
   committedReport,
   pullRequestBody,
   pullRequestTitle,
@@ -46,8 +45,8 @@ import {
 } from '../domain/pull-request.js';
 import { trialBranch } from '../domain/trial.js';
 
-/** The two cadences of the questions the delivery asks the forge (`tools/deliver/deliver.json`). */
-export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
+/** The time between two questions the delivery asks the forge (`tools/deliver/deliver.json`). */
+export type Pace = Pick<DeliverConfig, 'pollSeconds'>;
 
 export interface DeliverOptions {
   readonly name: string;
@@ -189,11 +188,12 @@ function repositoryRefusal(repository: Repository, forge: Forge, target: Target)
 }
 
 /** Phase 1. */
-function prerequisites(
+async function prerequisites(
   options: DeliverOptions,
   target: Target,
-  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log' | 'decide'>,
-): Start {
+  pollSeconds: number,
+  ports: DeliverPorts,
+): Promise<Start> {
   const { repository, forge, admissions, parseRecord, log } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
   if (!repository.isClean()) return refuse('arbre non propre');
@@ -237,7 +237,7 @@ function prerequisites(
   const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);
   const admission = record.admission_sha256;
-  repository.fetch();
+  await fetchAnswered(ports, pollSeconds);
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
@@ -267,8 +267,6 @@ function prerequisites(
     hosted: options.hosted,
     draft: options.draft,
   });
-  // Refused here, before any push, rather than by the forge once the work branch is pushed.
-  if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =
     ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
@@ -321,6 +319,18 @@ function prerequisites(
   };
 }
 
+/** The branches of the remote, read again: a remote that says nothing is asked again, `pollSeconds` apart. */
+async function fetchAnswered(
+  { repository, clock, progress }: Pick<DeliverPorts, 'repository' | 'clock' | 'progress'>,
+  pollSeconds: number,
+  read: 'fetch' | 'refresh' = 'fetch',
+): Promise<void> {
+  while (repository[read]() === 'unanswered') {
+    progress.waiting("le dépôt distant n'a pas répondu");
+    await clock.sleep(pollSeconds);
+  }
+}
+
 /** Phase 2. */
 function pushTrial(
   hash: string,
@@ -329,6 +339,9 @@ function pushTrial(
   repository: Repository,
   createOnly?: true,
 ): Stop | undefined {
+  // The trial of a draft is named after its commit. Already there at that commit, it has its run: the job before this
+  // one pushed it (journal 494). At any other commit it is refused below.
+  if (createOnly && repository.remoteHead(trial) === hash) return undefined;
   start.intend({ kind: 'push', branch: trial });
   if (repository.push(hash, trial, createOnly) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
@@ -382,13 +395,16 @@ function appendedOnly(repository: Repository, base: string, hash: string, path: 
     );
 }
 
-/** Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart. */
+/**
+ * Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart until it decides. Nothing
+ * counts the questions. A fact ends the wait when the verdict can no longer come: the trial branch is not at the commit
+ * any more, jobs were stopped for another reason than a missing machine, or the forge refuses to start them again.
+ */
 async function awaitCi(
   hash: string,
   { requirement: ci, trial, asked }: Awaited,
   pollSeconds: number,
-  forge: Forge,
-  clock: Clock,
+  { forge, clock, repository, progress }: DeliverPorts,
 ): Promise<Stop | undefined> {
   const groups = Object.values(ci.dependencies ?? {});
   const jobNames = groups.some((group) => group.plannedProducers !== undefined)
@@ -396,35 +412,58 @@ async function awaitCi(
     : [...ci.jobs, ...groups.flatMap((group) => group.producers)];
   let requestedAttempt: number | undefined;
   let unnumberedRerunPending = false;
-  for (let poll = 1; poll <= ci.polls; poll++) {
-    if (poll > 1) await clock.sleep(pollSeconds);
-    asked.polls = poll;
+  let refused: CiRun | undefined;
+  for (;;) {
+    if (asked.polls > 0) await clock.sleep(pollSeconds);
+    asked.polls++;
     const run = forge.run(hash, ci.workflow, trial, jobNames);
-    if (run !== undefined) {
-      asked.run = run.id;
-      if (asked.attempts === 0) asked.attempts = 1;
+    if (run === 'unanswered') {
+      progress.waiting("la forge n'a pas répondu");
+      continue;
     }
+    if (run === undefined) {
+      const tip = forge.tipOf(trial);
+      if (tip === 'unanswered') {
+        progress.waiting("la forge n'a pas répondu");
+        continue;
+      }
+      if (tip !== hash) {
+        await fetchAnswered({ repository, clock, progress }, pollSeconds, 'refresh');
+        if (repository.remoteHead(trial) !== hash)
+          return { phase: 'CI', reason: 'une branche distante a bougé' };
+      }
+      progress.waiting('aucun run pour le moment');
+      continue;
+    }
+    asked.run = run.id;
+    if (asked.attempts === 0) asked.attempts = 1;
     // The forge can still show the completed attempt immediately after accepting the rerun request.
-    if (run !== undefined && !run.completed) unnumberedRerunPending = false;
-    const state =
-      unnumberedRerunPending || (run?.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY)
-        ? undefined
-        : ciState(run, ci.jobs, ci.dependencies);
+    if (!run.completed) unnumberedRerunPending = false;
+    if (unnumberedRerunPending || (run.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY))
+      continue;
+    const state = ciState(run, ci.jobs, ci.dependencies);
     if (state === 'green') return undefined;
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
-    if (state === 'no-runner' && asked.attempts >= ci.attempts) {
-      return { phase: 'CI', reason: 'aucun runner après le nombre de tentatives permis' };
+    if (state === 'stopped') return { phase: 'CI', reason: 'CI arrêtée sans verdict' };
+    if (state === 'waiting') {
+      progress.waiting(
+        run.completed ? "le run est fini, un de ses jobs n'a pas encore de résultat" : 'la CI est en cours',
+      );
+      continue;
     }
-    if (state === 'no-runner' && poll < ci.polls) {
-      // `no-runner` is decided of a run that exists (ciState).
-      const rejected = run as CiRun;
-      forge.rerunFailed(rejected.id);
-      requestedAttempt = rejected.attempt;
+    // The forge also refuses a run that somebody has just started again. The attempt read after the refusal tells: the
+    // same one, still ended, is a refusal that no other question changes.
+    if (refused !== undefined && refused.attempt === run.attempt)
+      return { phase: 'CI', reason: 'la forge refuse de relancer la CI' };
+    progress.waiting("GitHub n'a pas trouvé de machine, le job doit repartir");
+    const answer = forge.rerunFailed(run.id);
+    refused = answer === 'refused' ? run : undefined;
+    if (answer === 'started') {
+      requestedAttempt = run.attempt;
       unnumberedRerunPending = requestedAttempt === undefined;
       asked.attempts++;
     }
   }
-  return { phase: 'CI', reason: 'CI sans réponse' };
 }
 
 /**
@@ -440,7 +479,7 @@ async function publish(
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
   const { repository } = ports;
-  repository.fetch();
+  await fetchAnswered(ports, config.pollSeconds);
   if (repository.remoteHead(start.work) !== start.remote) {
     return { phase: 'publication', reason: 'une branche distante a bougé' };
   }
@@ -461,8 +500,9 @@ async function publish(
 }
 
 /**
- * The pull request, opened or found. While the forge shows its head at another commit, it is asked again,
- * `pollSeconds` apart, at most `pullRequestPolls` times more: GitHub moves the head after the push, not with it.
+ * The pull request, opened or found. While the forge shows its head at another commit, it is asked again, `pollSeconds`
+ * apart, as long as git finds the branch at the delivered one: GitHub moves the head after the push, not with it. The work
+ * branch is published by then: a destination that moves in the meantime no longer stops the delivery.
  */
 async function openPullRequest(
   entry: DeliveryEntry,
@@ -480,8 +520,9 @@ async function openPullRequest(
     ...(start.draft ? { draft: start.draft } : {}),
   };
   let opened = ports.forge.openPullRequest(request);
-  for (let poll = 1; poll <= config.pullRequestPolls; poll++) {
-    if (opened.ok || opened.reason !== "la tête de la branche de travail n'est pas le commit livré") break;
+  while (!opened.ok && opened.reason === "la tête de la branche de travail n'est pas le commit livré") {
+    await fetchAnswered(ports, config.pollSeconds, 'refresh');
+    if (ports.repository.remoteHead(start.work) !== entry.hash) return opened;
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);
   }
@@ -521,7 +562,7 @@ async function play(
   }
   if (ci !== undefined) {
     progress.phase('CI');
-    const red = await awaitCi(entry.hash, ci, config.pollSeconds, ports.forge, ports.clock);
+    const red = await awaitCi(entry.hash, ci, config.pollSeconds, ports);
     if (red !== undefined) return red;
   }
   if (options.until === 'ci') {
@@ -533,7 +574,7 @@ async function play(
   if (refused !== undefined) return refused;
   if (ci !== undefined) {
     progress.phase('rangement');
-    // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
+    // The branch deleted is the trial of this commit, still at it: `deleteRemoteBranch` refuses any other.
     start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial, entry.hash);
   }
@@ -542,7 +583,7 @@ async function play(
 
 /**
  * `target` is what the delivery is told of the repository it delivers to; `config`, how the command works on this host:
- * the two cadences of its questions to the forge.
+ * the time between two of its questions to the forge.
  */
 export async function deliver(
   options: DeliverOptions,
@@ -551,7 +592,7 @@ export async function deliver(
   ports: DeliverPorts,
 ): Promise<Delivery> {
   ports.progress.phase('préalables');
-  const start = prerequisites(options, target, ports);
+  const start = await prerequisites(options, target, config.pollSeconds, ports);
   if (!start.ok) return { outcome: 'stopped', phase: 'préalables', reason: start.reason };
   const { entry } = start;
   const stop = await play(entry, start, options, target, config, ports);

@@ -5,7 +5,7 @@ import { buildAttempt, refuseReplay, requireBuildTarget } from '../../src/infras
 import type { Target } from '../../src/domain/target.js';
 import { runHostedDelivery } from '../../src/main.js';
 import { commandOf, commandDependencies, commitTarget, rebindReceiptTarget } from './command.js';
-import { ghForge, keyOf, pullText, REPO } from './gh-fixture.js';
+import { ghForge, keyOf, NO_MACHINE, pullText, REPO } from './gh-fixture.js';
 import { Then } from './support.js';
 import { COMMITTED_TARGET } from './target.js';
 
@@ -100,10 +100,54 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     );
     c.gitProgram = wrapper;
   }
+  const noRunYet = kind.startsWith('no run yet');
+  if (kind === 'git silent at the end') {
+    const wrapper = join(c.home, 'silent-once');
+    // The second fetch is the one of the publication: its server fails, and the next one answers.
+    writeFileSync(
+      wrapper,
+      [
+        '#!/bin/sh',
+        'for arg in "$@"; do',
+        '  if [ "$arg" = fetch ]; then',
+        '    echo x >> "$0.fetches"',
+        '    if [ "$(wc -l < "$0.fetches")" -eq 2 ]; then',
+        '      echo "fatal: unable to access \'https://h/\': The requested URL returned error: 502" >&2',
+        '      exit 128',
+        '    fi',
+        '  fi',
+        'done',
+        "exec '" + c.gitProgram + '\' "$@"',
+      ].join('\n') + '\n',
+      { mode: 0o755 },
+    );
+    c.gitProgram = wrapper;
+  }
+  if (kind === 'head late, main moved') {
+    const wrapper = join(c.home, 'move-after-push');
+    // Another pull request is merged once the work branch is published, before GitHub shows its head.
+    writeFileSync(
+      wrapper,
+      [
+        '#!/bin/sh',
+        "'" + c.gitProgram + '\' "$@"',
+        'code=$?',
+        'case "$*" in',
+        `  *push*:refs/heads/deliver/*) git -C '${git.work}' push --quiet '${git.bare}' +${commit}:refs/heads/main || exit 1 ;;`,
+        'esac',
+        'exit $code',
+      ].join('\n') + '\n',
+      { mode: 0o755 },
+    );
+    c.gitProgram = wrapper;
+  }
   gh.setIdentity(kind === 'wrong application' ? 'other[bot]' : bot);
   gh.hasBranch('deliver/' + base, commit);
+  const pull = (sha: string) => pullText(1, 'deliver/' + base, sha, kind !== 'ready response', bot);
+  const shown = { stdout: JSON.stringify([pull(commit)]) };
   gh.answers('open', '', {
-    stdout: JSON.stringify(pullText(1, 'deliver/' + base, commit, kind !== 'ready response', bot)),
+    stdout: JSON.stringify(pull(kind === 'head late, main moved' ? parent : commit)),
+    then: kind === 'head late, main moved' ? { [keyOf('pulls', 'deliver/' + base)]: shown } : {},
   });
   const run = {
     id: 123,
@@ -115,9 +159,17 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     event: 'workflow_run',
   };
   const stale = JSON.stringify({ ...run, run_attempt: 3 });
+  const answering = { stdout: JSON.stringify(run) };
+  // The servers of GitHub fail for the second question, the one of the publication.
+  const failing = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('run', '123')]: answering } };
   gh.answers('run', '123', {
-    stdout: kind === 'stale run' ? stale : JSON.stringify(run),
-    then: kind === 'partial rerun' ? { [keyOf('run', '123')]: { stdout: stale } } : {},
+    stdout: kind === 'stale run' ? stale : answering.stdout,
+    then:
+      kind === 'partial rerun'
+        ? { [keyOf('run', '123')]: { stdout: stale } }
+        : kind === 'Build jobs unread at the end'
+          ? { [keyOf('run', '123')]: failing }
+          : {},
   });
   const jobs = ['loop / build', 'loop / deliver build / gate'].map((name, i) => ({
     name,
@@ -135,15 +187,24 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     stdout: kind === 'stale gate' ? missing : green,
     then: kind === 'changed gate' ? { [keyOf('attempt', '123/2')]: { stdout: missing } } : {},
   });
-  if (kind === 'no Linux runner' || kind === 'no macOS runner') {
+  if (['no Linux runner', 'no macOS runner', 'cancelled trial'].includes(kind)) {
     const file = gh.prefix[1];
     assert.ok(file);
     const reply = JSON.parse(readFileSync(file, 'utf8'))[keyOf('attempt', '42/1')];
     const pages = JSON.parse(reply.stdout);
-    const name = kind === 'no Linux runner' ? 'gate / gate-linux' : 'gate / gate-macos';
+    const name = kind === 'no macOS runner' ? 'gate / gate-macos' : 'gate / gate-linux';
     const job = pages[0].jobs.find((found: { name: string }) => found.name === name);
-    Object.assign(job, { runner_name: null, steps: [], conclusion: 'failure' });
-    gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
+    Object.assign(job, { runner_name: null, steps: [], conclusion: 'cancelled' });
+    gh.answers('annotations', String(job.id), { stdout: kind === 'cancelled trial' ? '[]' : NO_MACHINE });
+    // Once read, a person has started a second attempt, which found a machine.
+    const second = { id: 42, head_sha: commit, status: 'completed', run_attempt: 2 };
+    gh.answers('attempt', '42/1', {
+      stdout: JSON.stringify(pages),
+      then: {
+        [keyOf('run', '42')]: { stdout: JSON.stringify(second) },
+        [keyOf('attempt', '42/2')]: { stdout: reply.stdout },
+      },
+    });
   }
   const pending = { 'macOS still queued': 'gate / gate-macos', 'Linux still running': 'gate / gate-linux' }[
     kind
@@ -151,16 +212,26 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (pending) {
     const file = gh.prefix[1];
     assert.ok(file);
-    const reply = JSON.parse(JSON.parse(readFileSync(file, 'utf8'))[keyOf('jobs', '42')].stdout);
+    const done = JSON.parse(readFileSync(file, 'utf8'))[keyOf('jobs', '42')];
+    const reply = JSON.parse(done.stdout);
     const job = reply.jobs.find((found: { name: string }) => found.name === pending);
     Object.assign(job, { runner_name: null, steps: [], conclusion: null });
-    gh.answers('jobs', '42', { stdout: JSON.stringify(reply) });
+    gh.answers('jobs', '42', {
+      stdout: JSON.stringify(reply),
+      then: { [keyOf('jobs', '42')]: { stdout: done.stdout } },
+    });
   }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
   const trial = 'sentinel/gate-1a-' + commit + '-' + base;
-  if (kind === 'occupied trial')
-    git.git(git.work, 'push', '--quiet', git.bare, commit + ':refs/heads/' + trial);
-  gh.answers('runs', commit, {
+  if (kind === 'occupied trial' || kind === 'trial of the job before')
+    git.git(
+      git.work,
+      'push',
+      '--quiet',
+      git.bare,
+      (kind === 'occupied trial' ? parent : commit) + ':refs/heads/' + trial,
+    );
+  const listed = {
     stdout: JSON.stringify({
       workflow_runs: [
         {
@@ -173,11 +244,24 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
         },
       ],
     }),
-  });
+  };
+  // The run is missing at the first two questions, where the branch is asked for.
+  const missing2 = { stdout: '{"workflow_runs":[]}', then: { [keyOf('runs', commit)]: listed } };
+  const missing1 = { ...missing2, then: { [keyOf('runs', commit)]: missing2 } };
+  gh.answers('runs', commit, noRunYet ? missing1 : listed);
+  const seen = { stdout: JSON.stringify([{ ref: 'refs/heads/' + trial, object: { sha: commit } }]) };
+  const unread = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('refs', trial)]: seen } };
+  const late = { ...unread, exit: 0, stdout: '[]' };
+  gh.answers(
+    'refs',
+    trial,
+    { 'no run yet, GitHub silent': unread, 'no run yet, branch late': late }[kind] ?? seen,
+  );
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other start' ? commit : start;
   const deps = commandDependencies(c, '', 'launcher');
   Object.assign(deps.env, {
+    DELIVERY_UNTIL: effect === 'waited' ? 'ci' : 'end',
     GH_TOKEN: 'application',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '123',
@@ -207,7 +291,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     result: { step: 'step', parent: kind === 'other parent' ? commit : parent, commit: hash },
   });
   const published = effect === 'published';
-  assert.equal(code, published ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
+  assert.equal(code, published || effect === 'waited' ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
   if (kind === 'previous failed trial')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + previous).trim(), reverted);
   const remote = git
@@ -222,7 +306,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       ? ['deliver/' + base, 'main']
       : effect === 'stopped'
         ? ['deliver/' + base, 'main', trial]
-        : effect === 'trial'
+        : effect === 'trial' || effect === 'waited'
           ? ['main', trial]
           : ['main'],
   );
@@ -242,12 +326,27 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (['no admission', 'broken configuration'].includes(kind))
     assert.equal(c.stderr, 'BUILD_DELIVERY_CONTEXT_INVALID\n');
   if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
-  if (kind === 'Linux still running') assert.equal(JSON.parse(c.stdout).reason, 'CI sans réponse');
-  if (kind === 'no Linux runner') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
+  if (kind === 'Linux still running' || kind === 'no Linux runner')
+    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
+  if (noRunYet) {
+    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 3 });
+    assert.ok(c.stderr.includes('\naucun run pour le moment\n'));
+    assert.equal(c.stderr.includes("la forge n'a pas répondu"), kind === 'no run yet, GitHub silent');
+  }
+  assert.equal(
+    c.stderr.includes("le dépôt distant n'a pas répondu"),
+    ['git silent at the end', 'Build jobs unread at the end'].includes(kind),
+  );
+  if (effect === 'waited') assert.equal(JSON.parse(c.stdout).outcome, 'ready');
+  if (kind === 'occupied trial') {
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + trial).trim(), parent);
+    assert.equal(JSON.parse(c.stdout).reason, "push de la branche d'essai refusé");
+  }
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
-  if (kind === 'moved main during CI')
+  if (kind === 'moved main during CI' || kind === 'head late, main moved')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), commit);
+  if (kind === 'cancelled trial') assert.equal(JSON.parse(c.stdout).reason, 'CI arrêtée sans verdict');
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
   if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);
@@ -257,7 +356,9 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     .asked()
     .map((request) =>
       request.startsWith(`api repos/${REPO}/actions/`) ||
-      request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`)
+      request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`) ||
+      request.startsWith(`api --paginate --slurp repos/${REPO}/check-runs/`) ||
+      request === `api ${keyOf('refs', trial)}`
         ? 'GITHUB_TOKEN PATH'
         : 'GH_TOKEN PATH',
     );
@@ -280,7 +381,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(gh.asked().filter((call) => call.includes('/attempts/2/jobs?')).length, 2);
+    // The jobs of the Build are checked where the delivery starts and where it publishes; its waits read branches alone.
+    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }
@@ -298,6 +400,7 @@ Then('every hosted publication binding is required', function () {
     result: { step: 'step-p2', commit, parent },
   };
   const env = {
+    DELIVERY_UNTIL: 'end',
     GH_TOKEN: 'app',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '109',
@@ -340,6 +443,7 @@ Then('every hosted publication binding is required', function () {
     assert.throws(() => buildAttempt({ ...env, [name]: undefined }, restored), name);
   }
   for (const change of [
+    { DELIVERY_UNTIL: 'other' },
     { STAGE_ATTEMPT: '1' },
     { EXECUTION_SHA: parent },
     { STEP_HEAD_SHA: 'missing' },
