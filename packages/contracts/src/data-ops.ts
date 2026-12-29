@@ -18,6 +18,40 @@ export const EMBEDDING_DIMENSION = 384;
 const RunIdSchema = z.uuid();
 const EmbeddingSchema = z.array(z.number()).length(EMBEDDING_DIMENSION);
 
+/**
+ * How many items a page of a list holds when its reader names no `limit`: the rows Postgres itself fetches at a time from
+ * another server (postgresql.org/docs/current/postgres-fdw.html, `fetch_size`). Not a bound on the list: `next` is there
+ * as long as something is left, and the page after it is read with it.
+ */
+const PAGE_ITEMS = 100;
+
+/** Where the page before ended, as its `next` gave it: a JSON array of the values that order the list. */
+const cursorOf = (values: z.ZodType) =>
+  z.string().refine((text) => {
+    try {
+      return values.safeParse(JSON.parse(text)).success;
+    } catch {
+      return false;
+    }
+  }, 'not the `next` of a page of this list');
+
+/** The part of a list a call reads: `limit` items at most, after those of the pages before. */
+const pageOf = (cursor: z.ZodType) => ({
+  limit: z.number().int().min(1).default(PAGE_ITEMS),
+  after: cursorOf(cursor).optional(),
+});
+
+/**
+ * One page of a list in a total order. `next` is present when the list goes on: given as `after`, it reads the page that
+ * follows. What is added between two pages neither moves nor repeats what was there before.
+ */
+const pageSchema = <Item extends z.ZodType>(item: Item) =>
+  z.strictObject({ items: z.array(item), next: z.string().optional() });
+export interface Page<Item> {
+  items: Item[];
+  next?: string;
+}
+
 /** Typed operations of the data component. There is no free-form SQL operation. */
 export const RunsCreateInputSchema = z.object({
   service: z.string(),
@@ -44,8 +78,8 @@ export const MemoryInsertInputSchema = z.object({
 export const MemorySearchInputSchema = z.object({
   query: z.string(),
   embedding: EmbeddingSchema.optional(),
-  /** How many the caller asks for, the closest first; every one without it. */
-  limit: z.number().int().min(1).optional(),
+  // The newest first, by the time each was stored; with an embedding, the closest first. The identifier parts equals.
+  ...pageOf(z.tuple([z.string(), z.uuid()])),
 });
 
 /**
@@ -60,10 +94,10 @@ export type UsageLayer = z.infer<typeof UsageLayerSchema>;
 export const UsageAppendInputSchema = UsageRecordSchema.extend({ layer: UsageLayerSchema });
 export type UsageAppendInput = z.infer<typeof UsageAppendInputSchema>;
 
-/** The sums of M2, per task, layer and model, for one task or all; every group, or as many as the caller asks for. */
+/** The sums of M2, per task, layer and model, for one task or all, a page at a time, in the order of these three. */
 export const UsageAggregateInputSchema = z.strictObject({
   task: UsageRecordSchema.shape.task.optional(),
-  limit: z.number().int().min(1).optional(),
+  ...pageOf(z.tuple([z.string(), UsageLayerSchema, z.string().nullable()])),
 });
 const Sum = z.number().int().nonnegative();
 /** One group of M2. `model` is absent for the answers that named none (an error before the model was known). */
@@ -181,7 +215,7 @@ export const DATA_OPS = {
   },
   'memory.search': {
     input: MemorySearchInputSchema,
-    output: z.array(MemoryItemSchema),
+    output: pageSchema(MemoryItemSchema),
     writes: [],
     reads: ['memory.memories'],
   },
@@ -225,7 +259,7 @@ export const DATA_OPS = {
   },
   'usage.aggregate': {
     input: UsageAggregateInputSchema,
-    output: z.array(UsageAggregateRowSchema),
+    output: pageSchema(UsageAggregateRowSchema),
     writes: [],
     reads: ['usage_records'],
   },
@@ -246,8 +280,10 @@ export const INTERNAL_TOOLS = {
   memory_search: {
     owner: 'memory',
     op: 'memory.search',
-    description: 'Search stored memories by text.',
-    input: MemorySearchInputSchema.pick({ query: true, limit: true }),
+    description:
+      'Search stored memories by text, the newest first, a page at a time. When the answer has `next`, more match: ' +
+      'call again with the same query and `after` set to it.',
+    input: MemorySearchInputSchema.pick({ query: true, limit: true, after: true }),
   },
   memory_insert: {
     owner: 'memory',

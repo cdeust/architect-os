@@ -70,7 +70,7 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
   Scenario: the channel over MCP asks the gateway for the input, relays, and gives the output once
     Given an MCP gateway that answers task_input with '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":2}}'
     Then the channel input is '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":2}}'
-    And the channel relays "memory.search" with '{"query":"q"}' as the call '{"address":"memory.search","arguments":{"query":"q"}}', its answer '[{"id":"m1"}]' and no error
+    And the channel relays "memory.search" with '{"query":"q"}' as the call '{"address":"memory.search","arguments":{"query":"q"}}', its answer '{"items":[{"id":"m1"}]}' and no error
     And the channel relays "memory.search" with '{}' to a refusal '{"code":"FORBIDDEN_CALL"}' flagged as an error
     And the channel relays "memory.search" with '{}' to an answer without text, read as ""
     And the channel relays "memory.search" with '{}' to an answer with no content, read as ""
@@ -82,9 +82,10 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     Then the evidence of the answer '<answer>' from "memory" is '<evidence>'
 
     Examples:
-      | case                                | answer                                                    | evidence                                                                       |
-      | records with an id and a content    | [{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}] | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
-      | a record whose content is no text   | [{"id":"m1","content":3}]                                 | [{"source":"memory","ref":"m1"}]                                               |
-      | one record, not an array            | {"id":"m9"}                                               | [{"source":"memory","ref":"m9"}]                                               |
-      | records without a text id           | [{"id":7},{"content":"x"},null]                           | []                                                                             |
-      | a refusal that is not JSON          | not json                                                  | []                                                                             |
+      | case                              | answer                                                                         | evidence                                                                                        |
+      | records with an id and a content  | {"items":[{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}],"next":"p"} | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
+      | a record whose content is no text | {"items":[{"id":"m1","content":3}]}                                            | [{"source":"memory","ref":"m1"}]                                                                |
+      | one record, not a page            | {"id":"m9"}                                                                    | [{"source":"memory","ref":"m9"}]                                                                |
+      | records without a text id         | {"items":[{"id":7},{"content":"x"},null]}                                      | []                                                                                              |
+      | JSON that is no object            | null                                                                           | []                                                                                              |
+      | a refusal that is not JSON        | not json                                                                       | []                                                                                              |

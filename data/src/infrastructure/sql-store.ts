@@ -24,8 +24,8 @@ const TableSchema = z.strictObject({
       file: z.string().regex(/^[a-z][a-z0-9.-]*\.sql$/),
       /** Input fields bound to $1..$n in order; the suffix `:json` sends the value as JSON text (jsonb, vector). */
       params: z.array(z.string().regex(/^[a-z_]+(:json)?$/)),
-      /** row: the first row (none is NOT_FOUND); rows: every row; value: the `value` column of the first row. */
-      returns: z.enum(['row', 'rows', 'value']),
+      /** row: the first row (none is NOT_FOUND); page: the rows and `next`; value: the `value` of the first row. */
+      returns: z.enum(['row', 'page', 'value']),
     }),
   ),
 });
@@ -103,11 +103,18 @@ export class SqlDataStore implements DataStore {
       if (named !== undefined) throw new DataError(named, `${op}: ${named.toLowerCase().replace('_', ' ')}`);
       throw error;
     }
-    if (statement.returns === 'rows') return rows.map(normalize);
+    if (statement.returns === 'page') return pageFrom(rows, fields['limit'] as number);
     const first = rows[0];
     if (first === undefined) throw new DataError('NOT_FOUND', `${op}: no such record`);
     return statement.returns === 'row' ? normalize(first) : first['value'];
   }
+}
+
+/** The page of `limit` rows, whose last one gives `next` when the statement answered one more: the list goes on. */
+function pageFrom(rows: Record<string, unknown>[], limit: number) {
+  const page = rows.slice(0, limit);
+  const next = rows.length > limit ? { next: String(page.at(-1)!['cursor']) } : {};
+  return { items: page.map(({ cursor: _, ...row }) => normalize(row)), ...next };
 }
 
 /**

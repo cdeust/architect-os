@@ -190,9 +190,9 @@ Feature: SQL store, statement table and migrations
     Given a SQL data store over a recording executor answering no row
     When I execute "memory.search" with the input '{"query":"100%_x","limit":3}'
     And I execute "memory.search" with the input '{"query":"","embedding":[1,2],"limit":2}'
-    Then the recorded statement 0 has the parameters '["100%_x",3]'
+    Then the recorded statement 0 has the parameters '["100%_x",3,null]'
     And the recorded statement 0 contains "ILIKE"
-    And the recorded statement 1 has the parameters '["[1,2]",2]'
+    And the recorded statement 1 has the parameters '["[1,2]",2,null]'
     And the recorded statement 1 contains "<=>"
 
   Scenario: maps declared SQLSTATEs to named failures and an empty answer to NOT_FOUND
@@ -217,7 +217,7 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM usage_records" with SQLSTATE "55000"
     And the database refuses "TRUNCATE usage_records" with SQLSTATE "55000"
     When I execute "usage.aggregate" with the input '{}'
-    Then the answer matches '[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]'
+    Then the answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]}'
 
   @postgres
   Scenario: an ended task cannot change, an open task can only end, and no task is removed

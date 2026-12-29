@@ -64,11 +64,35 @@ Feature: Data operations
     When I execute "usage.aggregate" with the input '{"limit":1000000}'
     Then the answer has 0 items
 
+  Scenario: gives a page of 100 to a reader that names no quantity, and the place of the next one
+    Given data operations over an in-memory store
+    When I insert 201 memories "note" with the embedding "$axis2"
+    And I read every page of "memory.search" with the input '{"query":"note"}'
+    Then the pages hold "100, 100, 1" items: the 201 memories stored before, each once, the newest first
+    When I append usage records for 200 tasks
+    And I read every page of "usage.aggregate" with the input '{}'
+    Then the pages hold "100, 100" items, as one page of 1000 does
+
+  Scenario Outline: refuses a page after what is no place of the list: <op> after <after>
+    Given data operations over an in-memory store
+    When I execute "<op>" with the input '<input>' after the place '<after>' and it is refused
+    Then the failure code is "INVALID_INPUT"
+    And the failure message contains "not the `next` of a page of this list"
+
+    Examples:
+      | op              | input        | after                                         |
+      | memory.search   | {"query":""} | next                                          |
+      | memory.search   | {"query":""} | ["1"]                                         |
+      | memory.search   | {"query":""} | [null,"00000000-0000-4000-8000-000000000000"] |
+      | memory.search   | {"query":""} | ["1","m1"]                                    |
+      | usage.aggregate | {}           | ["t1","broker"]                               |
+      | usage.aggregate | {}           | ["t1","elsewhere",null]                       |
+
   Scenario Outline: keeps a usage record of the layer <layer>
     Given data operations over an in-memory store
     When I execute "usage.append" with the input '{"at":"2026-11-05T10:00:00.000Z","layer":"<layer>","task":"t1","status":200}'
     And I execute "usage.aggregate" with the input '{}'
-    Then the answer matches '[{"task":"t1","layer":"<layer>","requests":1}]'
+    Then the answer matches '{"items":[{"task":"t1","layer":"<layer>","requests":1}]}'
 
     Examples:
       | layer  |

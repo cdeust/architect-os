@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { DataOpInput, DataOpName, MemoryItem, Run, RunEvent } from '@architect-os/contracts';
+import type { DataOpInput, DataOpName, MemoryItem, Page, Run, RunEvent } from '@architect-os/contracts';
 import { DataError } from '../domain/errors.js';
 import type { DataStore } from '../domain/ports.js';
 
@@ -61,7 +61,7 @@ export class InMemoryDataStore implements DataStore {
       this.memories.push({ id, content, tags, score: 0, embedding });
       return { id };
     },
-    'memory.search': ({ query, embedding: wanted, limit }) => {
+    'memory.search': ({ query, embedding: wanted, limit, after }) => {
       const needle = query.toLowerCase();
       const scored: MemoryItem[] = [];
       for (const { embedding, ...item } of this.memories) {
@@ -70,13 +70,24 @@ export class InMemoryDataStore implements DataStore {
         else if (wanted === undefined && item.content.toLowerCase().includes(needle))
           scored.push({ ...item, score: 1 });
       }
-      return scored.sort((a, b) => b.score - a.score).slice(0, limit);
+      const from = cursorFrom<readonly [string, string]>(after);
+      // What Postgres says of a place that is no number, or no time (sql/operations.json, `errors`).
+      if (from !== undefined && Number.isNaN(Number(from[0])))
+        throw new DataError('INVALID_OPERATION', 'memory.search: invalid operation');
+      // The newest first, or the closest first: the greatest rank first, then the identifier, as the two statements do.
+      const rank = (item: MemoryItem, at: number) => (wanted === undefined ? at : item.score);
+      return pageFrom(
+        scored.map((item, at) => ({ item, cursor: [String(rank(item, at)), item.id] as const })),
+        ([a, one], [b, other]) => Number(b) - Number(a) || byteOrder(one, other),
+        limit,
+        from,
+      );
     },
     'usage.append': (record) => {
       this.usage.push({ ...record });
       return { id: randomUUID() };
     },
-    'usage.aggregate': ({ task, limit }) => {
+    'usage.aggregate': ({ task, limit, after }) => {
       const groups = new Map<string, UsageGroup>();
       for (const record of this.usage) {
         if (task !== undefined && record.task !== task) continue;
@@ -95,11 +106,13 @@ export class InMemoryDataStore implements DataStore {
         for (const field of TOKEN_FIELDS) group[field] += record[field] ?? 0;
         groups.set(key, group);
       }
-      return [...groups.values()]
-        .sort(
-          (a, b) => byteOrder(a.task, b.task) || byteOrder(a.layer, b.layer) || byteOrder(a.model, b.model),
-        )
-        .slice(0, limit);
+      return pageFrom(
+        [...groups.values()].map((item) => ({ item, cursor: usageKey(item) })),
+        ([taskA, layerA, modelA], [taskB, layerB, modelB]) =>
+          byteOrder(taskA, taskB) || byteOrder(layerA, layerB) || byteOrder(modelA, modelB),
+        limit,
+        cursorFrom(after),
+      );
     },
     'tasks.open': ({ task, client, profile, deadline_at }) => {
       if (this.tasks.has(task)) throw new DataError('INVALID_OPERATION', 'tasks.open: invalid operation');
@@ -187,6 +200,32 @@ export class InMemoryDataStore implements DataStore {
   }
 }
 
+/** The values that order usage.aggregate. */
+const usageKey = ({ task, layer, model }: UsageGroup): readonly [string, string, string | null] => [
+  task,
+  layer,
+  model ?? null,
+];
+
+/** The place a cursor names; the contract refused one that is not the JSON of its values (data-ops.ts, `cursorOf`). */
+const cursorFrom = <Cursor>(after: string | undefined): Cursor | undefined =>
+  after === undefined ? undefined : (JSON.parse(after) as Cursor);
+
+/** The page of `limit` items after the place `from`, in the order of their cursors. */
+function pageFrom<Item, Cursor extends readonly (string | null)[]>(
+  listed: { item: Item; cursor: Cursor }[],
+  order: (a: Cursor, b: Cursor) => number,
+  limit: number,
+  from: Cursor | undefined,
+): Page<Item> {
+  const left = listed
+    .filter(({ cursor }) => from === undefined || order(cursor, from) > 0)
+    .sort((a, b) => order(a.cursor, b.cursor));
+  const page = left.slice(0, limit);
+  const next = left.length > limit ? { next: JSON.stringify(page.at(-1)!.cursor) } : {};
+  return { items: page.map(({ item }) => item), ...next };
+}
+
 function now(): string {
   return new Date().toISOString();
 }
@@ -207,10 +246,10 @@ type UsageGroup = Pick<DataOpInput<'usage.append'>, 'task' | 'layer' | 'model'> 
  * empty key; a present one is its UTF-8 bytes after the byte 1, so that it sorts after the absent one, an empty string
  * included, and bytewise among the others.
  */
-const sortKey = (value: string | undefined): Buffer =>
-  value === undefined ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
+const sortKey = (value: string | null | undefined): Buffer =>
+  value === undefined || value === null ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
 
-const byteOrder = (a: string | undefined, b: string | undefined): number =>
+const byteOrder = (a: string | null | undefined, b: string | null | undefined): number =>
   Buffer.compare(sortKey(a), sortKey(b));
 
 /** One key per Step of a run: the JSON of the pair, so that no run and step can make the key of another pair. */

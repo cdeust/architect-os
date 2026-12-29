@@ -32,15 +32,15 @@ function failureOf(error: Error, errorOutput: string): Error {
   return new Error(`${what}; the error output of the agent: ${JSON.stringify(said)}`);
 }
 
-/** Every record of a JSON array answer carrying a string `id` is evidence; its `content`, when text, the excerpt. */
+/** Every record of a page, or a record alone, carrying a string `id` is evidence; its `content`, when text, the excerpt. */
 export function evidenceOf(source: string, text: string): Evidence[] {
-  let value: unknown = null;
+  let value = null as { items?: unknown } | null;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text) as typeof value;
   } catch {
     // Not JSON, a refusal in words: no record, so no evidence.
   }
-  return (Array.isArray(value) ? value : [value]).flatMap(
+  return (Array.isArray(value?.items) ? value.items : [value]).flatMap(
     (item: { id?: unknown; content?: unknown } | null) =>
       typeof item?.id === 'string'
         ? [{ source, ref: item.id, ...(typeof item.content === 'string' ? { excerpt: item.content } : {}) }]
