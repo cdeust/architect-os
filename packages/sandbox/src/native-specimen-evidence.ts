@@ -395,8 +395,8 @@ export function verifyNativeSpecimen(
   };
 }
 
-/** Only the producer sees the next slot. A failed earlier slot or a hole refuses before another model call. */
-export function nextNativeSpecimenAttempt(
+/** A prefix, including a complete series, must pass the same checks as at admission. */
+function recordedPrefix(
   specimen: Specimen,
   inputs: SpecimenInputs,
   sources: SpecimenSources,
@@ -429,6 +429,63 @@ export function nextNativeSpecimenAttempt(
     backend,
     count,
     undefined,
+    recording,
+  );
+  return { count, bound, runs, context };
+}
+
+/** The two distinct execution models are fixed by the subscription contract. Check the
+ * other role even when the current one is about to reserve its very first observation. */
+export function includePeerReplays(
+  specimens: readonly Specimen[],
+  sources: SpecimenSources,
+  route: ReplayRoute,
+  host: ReplayHostContext,
+  runs: Set<string>,
+) {
+  const tool = route.tool === 'code.json' ? 'review.json' : 'code.json';
+  const peers = specimens.filter((s) => s.tool === tool && s.retired === undefined);
+  if (!peers.length) throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
+  const [model] = z
+    .tuple([codexModelSchema])
+    .parse(codexModelSchema.options.filter((m) => m !== route.model));
+  for (const peer of peers) {
+    const inputs = {
+      brief: sources.readInput(peer.brief),
+      patch: peer.patch === undefined ? undefined : sources.readInput(peer.patch),
+    };
+    const { prompt_sha256 } = nativeSpecimenBinding(peer, inputs, sources.readLauncher, model, 'docker');
+    const prefix = recordedPrefix(
+      peer,
+      inputs,
+      sources,
+      { tool, provider: 'openai', model, prompt_sha256 },
+      'docker',
+    );
+    if (prefix.context && JSON.stringify(prefix.context) !== JSON.stringify(host))
+      throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+    for (const run of prefix.runs) {
+      if (runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
+      runs.add(run);
+    }
+  }
+}
+
+/** Only the producer sees the next slot. A failed earlier slot or a hole refuses before another model call. */
+export function nextNativeSpecimenAttempt(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  sources: SpecimenSources,
+  route: ReplayRoute,
+  backend: NativeSpecimenBackend,
+  recording?: Cohort,
+) {
+  const { count, bound, runs, context } = recordedPrefix(
+    specimen,
+    inputs,
+    sources,
+    route,
+    backend,
     recording,
   );
   if (count === specimen.threshold.replays) throw Error('NATIVE_SPECIMEN_ALREADY_HELD');

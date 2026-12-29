@@ -90,3 +90,16 @@ Feature: Native Step host binds its selected backend, credentials and returned c
 
   Scenario: An installed Docker plan grant can rotate without new consent
     Then the Docker account fixture rotates its expired grant once and verifies the exact model
+
+  Scenario: Invalid host paths cannot reach a Docker replay
+    Then a Docker replay refuses unsafe mount roots before checking the local installation
+
+  Scenario Outline: The installed Docker host checks current visibility without requesting consent
+    Then a Docker catalogue fixture with "<case>" verifies the private host and closes its session
+
+    Examples:
+      | case           |
+      | listed         |
+      | hidden         |
+      | unavailable    |
+      | changed policy |

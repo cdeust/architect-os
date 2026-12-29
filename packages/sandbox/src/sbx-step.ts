@@ -11,7 +11,7 @@ import {
   type SbxSettings,
 } from './sbx-builder.js';
 import { sbxPolicySchema } from './sbx-vm.js';
-import { dockerPolicySchema } from './docker-contract.js';
+import { dockerPolicySchema, validMountPath } from './docker-contract.js';
 import { requireDockerHost, type DockerAssets } from './docker-runtime.js';
 import type { nativeBackendSchema } from './step-admission.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
@@ -149,6 +149,27 @@ export function dockerHostPolicy(runtime: string) {
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
   return policyDigest(installedAccountHost(dir), budget);
 }
+
+/** Re-read the installed account's visible models, never the client's bundled catalogue.
+ * https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference */
+export async function replayModels(
+  runtime: string,
+  config: SbxReviewRequest['config'],
+  expectedPolicy: string,
+  open: (
+    ...args: Parameters<typeof storedAccount>
+  ) => Pick<ReturnType<typeof storedAccount>, 'catalogue' | 'close'> = storedAccount,
+) {
+  const dir = privateStateDirectory(runtime, ['sbx']);
+  const host = installedAccountHost(dir);
+  requirePolicy(host, budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json')))), expectedPolicy);
+  const session = open(host, config.model, dir);
+  try {
+    return await session.catalogue(AbortSignal.timeout(config.limitSeconds * 1000));
+  } finally {
+    session.close();
+  }
+}
 export const replayWitnessRefusal = 'NATIVE_SPECIMEN_WITNESS';
 
 export function replayHostContext(
@@ -157,6 +178,7 @@ export function replayHostContext(
   runtime: string,
 ) {
   if (backend !== 'docker') return undefined;
+  if (!validMountPath(runtime)) throw Error('NATIVE_SPECIMEN_MOUNT_PATH');
   // Use the same Git deadline and closed environment as committedTree.
   const commit = hostGit(
     'Docker qualification',

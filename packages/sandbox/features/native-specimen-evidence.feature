@@ -70,42 +70,60 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
   Scenario Outline: The explicit native specimen replay never bypasses the host
     Then the native replay command fixture "<case>" keeps subscription evidence and refusal boundaries
     Examples:
-      | case                  |
-      | build held            |
-      | review held           |
-      | sbx held              |
-      | no commands held      |
-      | review checks held    |
-      | bad arguments         |
-      | unknown               |
-      | scout                 |
-      | retired               |
-      | max effort            |
-      | setup failure         |
-      | bad final slot        |
-      | wrong build provider  |
-      | review wrong provider |
-      | wrong session backend |
-      | empty session         |
-      | review empty session  |
-      | unsafe source         |
-      | unsafe prefix         |
-      | unsafe suffix         |
-      | non error             |
-      | missing account       |
-      | docker unavailable    |
-      | review unavailable    |
-      | missing archive       |
-      | damaged archive       |
-      | wrong backend         |
-      | missing admission     |
-      | interrupted slot      |
-      | repeated run          |
-      | other launcher        |
-      | other account budget  |
-      | drift during launch   |
-      | lost witness          |
-      | changed evidence      |
+      | case                      |
+      | build held                |
+      | review held               |
+      | sbx held                  |
+      | no commands held          |
+      | review checks held        |
+      | bad arguments             |
+      | unknown                   |
+      | scout                     |
+      | retired                   |
+      | max effort                |
+      | setup failure             |
+      | bad final slot            |
+      | wrong build provider      |
+      | review wrong provider     |
+      | wrong session backend     |
+      | empty session             |
+      | review empty session      |
+      | unsafe source             |
+      | unsafe prefix             |
+      | unsafe suffix             |
+      | non error                 |
+      | missing account           |
+      | docker unavailable        |
+      | review unavailable        |
+      | missing archive           |
+      | damaged archive           |
+      | wrong backend             |
+      | missing admission         |
+      | interrupted slot          |
+      | repeated run              |
+      | other launcher            |
+      | other account budget      |
+      | drift during launch       |
+      | lost witness              |
+      | changed evidence          |
+      | missing peer model        |
+      | review missing builder    |
+      | catalogue failure         |
+      | drift before reserve      |
+      | review after build held   |
+      | after review held         |
+      | review old launcher       |
+      | review other budget       |
+      | peer duplicate run        |
+      | review peer gap           |
+      | peer interrupted          |
+      | review lost peer witness  |
+      | previous duplicate run    |
+      | backend drift             |
+      | no active peer            |
+      | orphan reservation        |
+      | review orphan peer        |
+      | retired peer ignored held |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script

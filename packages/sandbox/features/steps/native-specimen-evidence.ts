@@ -18,8 +18,7 @@ import {
 import type { PromptRoute } from '../../src/step-admission.js';
 const dockerContext = { launcher_commit: 'a'.repeat(40), host_policy_sha256: 'b'.repeat(64) };
 const witnessed = () => true;
-function dockerSeries(kind: string) {
-  const source = specimenSources();
+function dockerSeries(kind: string, source = specimenSources()) {
   const review = kind.includes('review') || kind === 'duplicate session';
   const specimen = specimensFileSchema()
     .parse(JSON.parse(source.readSpecimens()))
@@ -483,7 +482,7 @@ import { buildSbxStep, inspectReplayHost } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
 Then('native replay reads exact committed files and consumes each private reservation once', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-replay-host-')));
-  const { launcher, reserve } = nativeSpecimenPorts();
+  const { launcher, reserve, reserved } = nativeSpecimenPorts();
   try {
     gitInFixture(root, ['init', '-q']);
     mkdirSync(join(root, 'policy'));
@@ -504,7 +503,12 @@ Then('native replay reads exact committed files and consumes each private reserv
     const slot = 'native-slot.json';
     const path = join(root, 'state', 'sbx', 'native-specimen-reservations', slot);
     const subject = { run: 'r000001', attempt: 1, subject: sha256(text) };
+    assert.equal(reserved(root, slot), false);
     reserve(root, slot, subject);
+    assert.equal(reserved(root, slot), true);
+    assert.equal(reserved(root, 'other.json'), false);
+    symlinkSync('absent', join(dirname(path), 'broken.json'));
+    assert.equal(reserved(root, 'broken.json'), true);
     assert.throws(() => reserve(root, slot, { ...subject, run: 'r000002' }), { code: 'EEXIST' });
     assert.equal(readFileSync(path, 'utf8'), JSON.stringify(subject) + '\n');
     if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
@@ -531,7 +535,14 @@ Then(
     const manifestData = JSON.parse(original.readSpecimens());
     const selected = manifestData.specimens.find((s: { id: string }) => s.id === id);
     if (kind === 'max effort') selected.effort = 'max';
+    if (kind === 'retired peer ignored held') {
+      const peer = manifestData.specimens.find((s: { id: string }) => s.id === 'review-anchor');
+      manifestData.specimens.push({ ...peer, id: 'old-review', retired: 'journal §223: old case' });
+    }
     if (kind === 'retired') selected.retired = 'journal §223: old case';
+    if (kind === 'no active peer')
+      manifestData.specimens.find((s: { id: string }) => s.id === 'review-anchor').retired =
+        'journal §223: old case';
     if (kind === 'no commands held') delete selected.expected.commands;
     if (kind === 'review checks held')
       selected.checks = [{ name: 'lint', command: ['node', 'lint.mjs'], limitSeconds: 30 }];
@@ -635,9 +646,41 @@ Then(
         durationSeconds: 1,
       },
     });
-    let dockerProbes = 0;
+    let dockerProbes = 0,
+      catalogueProbes = 0;
     let activeContext = dockerContext;
     const witnesses = new Map<string, string>();
+    const hasPeer = [
+      'review after build held',
+      'after review held',
+      'review old launcher',
+      'review other budget',
+      'peer duplicate run',
+      'review peer gap',
+      'peer interrupted',
+      'review lost peer witness',
+      'previous duplicate run',
+    ].includes(kind);
+    if (hasPeer) {
+      if (kind === 'previous duplicate run') {
+        const [file, text] = dockerSeries('valid build', source).files.entries().next().value!;
+        const prior = JSON.stringify({ ...JSON.parse(text), run: 'r100001' });
+        records.set(file, prior);
+        witnesses.set(file, prior);
+      }
+      const peer = dockerSeries(review ? 'valid build' : 'valid review', source);
+      for (const [file, text] of peer.files) {
+        const row = JSON.parse(text);
+        if (kind === 'review peer gap' && row.attempt === 2) continue;
+        if (kind !== 'peer duplicate run') row.run = 'r10000' + row.attempt;
+        if (kind === 'review old launcher') row.host.launcher_commit = 'c'.repeat(40);
+        if (kind === 'review other budget') row.host.host_policy_sha256 = 'f'.repeat(64);
+        if (kind === 'peer interrupted' && row.attempt === 3) row.receipts[0].terminal = 'interrupted';
+        records.set(file, JSON.stringify(row));
+        if (kind !== 'review lost peer witness') witnesses.set(file, JSON.stringify(row));
+      }
+    }
+    const priorRecords = records.size;
     const ports: NativeSpecimenPorts = {
       replayWitness: (runtime) => (context, file, text) => {
         assert.equal(runtime, base);
@@ -656,7 +699,8 @@ Then(
           activeContext = { ...dockerContext, launcher_commit: 'd'.repeat(40) };
         if (
           (records.size && kind === 'other account budget') ||
-          (invocations && kind === 'drift during launch')
+          (invocations && kind === 'drift during launch') ||
+          (catalogueProbes && kind === 'drift before reserve')
         )
           activeContext = { ...dockerContext, host_policy_sha256: 'e'.repeat(64) };
         return activeContext;
@@ -727,7 +771,7 @@ Then(
       launcher: (file, read) => read(file),
       backend: () => {
         if (kind in errors) throw errors[kind];
-        return kind === 'wrong backend' ? 'sbx' : backend;
+        return kind === 'wrong backend' || (catalogueProbes && kind === 'backend drift') ? 'sbx' : backend;
       },
       ready: async (_config, dir, _root, _open, _backend, policyHash) => {
         assert.equal(policyHash, backend === 'docker' ? dockerContext.host_policy_sha256 : undefined);
@@ -748,8 +792,29 @@ Then(
           if (kind === 'docker unavailable' || kind === 'review unavailable')
             throw Error('fixture-access daemon diagnostics');
         }),
+      replayModels: async (runtime, role, policy) => {
+        assert.equal(runtime, base);
+        assert.equal(role.model, model);
+        assert.equal(role.limitSeconds, spec.limitSeconds);
+        assert.equal(policy, dockerContext.host_policy_sha256);
+        assert.equal(dockerProbes, ++catalogueProbes);
+        if (kind === 'catalogue failure') throw Error('fixture-access detail');
+        if (kind === 'missing peer model' || kind === 'review missing builder') return [model];
+        return ['gpt-6.2-astra', 'gpt-6.2-sol'];
+      },
+      reserved: (runtime, file) => {
+        assert.equal(runtime, base);
+        assert.equal(backend, 'docker');
+        assert.equal(records.has(file), false);
+        return (
+          (kind === 'orphan reservation' || kind === 'review orphan peer') &&
+          file.startsWith('native-build-anchor-') &&
+          file.endsWith('-1.json')
+        );
+      },
       reserve: (runtime, file, subject) => {
         assert.equal(dockerProbes, backend === 'docker' ? reservations.size + 1 : 0);
+        assert.equal(catalogueProbes, dockerProbes);
         assert.equal(runtime, base);
         assert.equal(file, nativeSpecimenFile(id, model, backend, bound.binding_sha256, runs));
         assert.deepEqual(subject, {
@@ -822,6 +887,24 @@ Then(
         assert.equal(await runNativeSpecimens({ ...proc, argv }, ports), 2);
         refusal('NATIVE_SPECIMEN_UNAVAILABLE');
         assert.equal(reads, 0);
+      } else if (hasPeer && !kind.endsWith(' held')) {
+        assert.equal(await runNativeSpecimens(proc, ports), 2);
+        assert.equal(records.size, priorRecords);
+        assert.equal(reservations.size, 0);
+        assert.equal(invocations, 0);
+        assert.equal(catalogueProbes, 0);
+        assert.equal(stdout, '');
+        refusal(
+          {
+            'review old launcher': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+            'review other budget': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+            'peer duplicate run': 'NATIVE_SPECIMEN_DUPLICATE_RUN',
+            'previous duplicate run': 'NATIVE_SPECIMEN_DUPLICATE_RUN',
+            'review peer gap': 'NATIVE_SPECIMEN_SLOT_GAP',
+            'peer interrupted': 'NATIVE_SPECIMEN_REFUSED',
+            'review lost peer witness': 'NATIVE_SPECIMEN_WITNESS',
+          }[kind]!,
+        );
       } else if (kind.endsWith(' held') || kind === 'bad final slot') {
         const threshold = spec.threshold.replays;
         for (let attempt = 1; attempt <= threshold; attempt++) {
@@ -852,7 +935,8 @@ Then(
         }
         assert.equal(invocations, threshold);
         assert.equal(admissions, review ? 0 : threshold);
-        assert.equal(records.size, threshold);
+        assert.equal(records.size, priorRecords + threshold);
+        assert.equal(catalogueProbes, backend === 'docker' ? threshold : 0);
         assert.equal(await runNativeSpecimens(proc, ports), 2);
         assert.equal(invocations, threshold);
         if (kind !== 'bad final slot') refusal('NATIVE_SPECIMEN_ALREADY_HELD');
@@ -904,6 +988,14 @@ Then(
         const expected: Record<string, string> = {
           'wrong backend': 'NATIVE_SPECIMEN_BACKEND_MISMATCH',
           'missing account': 'NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE',
+          'missing peer model': 'NATIVE_SPECIMEN_MODEL_UNAVAILABLE',
+          'review missing builder': 'NATIVE_SPECIMEN_MODEL_UNAVAILABLE',
+          'catalogue failure': 'NATIVE_SPECIMEN_CATALOGUE_UNAVAILABLE',
+          'drift before reserve': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'backend drift': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+          'no active peer': 'NATIVE_SPECIMEN_UNAVAILABLE',
+          'orphan reservation': 'NATIVE_SPECIMEN_RESERVED',
+          'review orphan peer': 'NATIVE_SPECIMEN_RESERVED',
           'docker unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'review unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'missing archive': 'SBX_ARCHIVE_REQUIRED',
@@ -919,8 +1011,13 @@ Then(
       }
       for (const dir of [...roots, ...frozen]) assert.ok(!existsSync(dir), dir);
       assert.equal(disposed, workspaces);
-      if (kind !== 'lost witness') assert.equal(witnesses.size, backend === 'docker' ? records.size : 0);
+      if (kind !== 'lost witness' && kind !== 'review lost peer witness')
+        assert.equal(witnesses.size, backend === 'docker' ? records.size : 0);
       if (kind === 'wrong backend') assert.equal(workspaces, 0);
+      if (['orphan reservation', 'review orphan peer', 'no active peer'].includes(kind)) {
+        assert.equal(workspaces, 0);
+        assert.equal(catalogueProbes, 0);
+      }
       if (kind === 'missing admission') assert.equal(ready, 0);
       if (kind === 'docker unavailable' || kind === 'review unavailable') assert.equal(dockerProbes, 1);
       if (['missing account', 'missing archive', 'damaged archive'].includes(kind))

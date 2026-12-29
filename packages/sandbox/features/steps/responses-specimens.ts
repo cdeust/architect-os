@@ -226,7 +226,13 @@ function replayFixture() {
         hostPaths: () => ({ root: '/fixture', home: '/home/fixture' }),
       }),
       launcher: (file, read) => read(file),
-      committed: () => sources,
+      committed: () => ({
+        ...sources,
+        readInput: (file) => {
+          assert.ok(file === specimen.brief || file === specimen.patch, 'unexpected input from another role');
+          return sources.readInput(file);
+        },
+      }),
       reserve: (_runtime, file, subject) => {
         assert.equal(subject.subject, bound.binding_sha256);
         assert.ok(!reservations.has(file));
@@ -235,6 +241,8 @@ function replayFixture() {
       backend: () => assert.fail('subscription backend read'),
       ready: async () => assert.fail('subscription preflight'),
       inspectReplayHost: async () => assert.fail('private host inspection on direct route'),
+      replayModels: async () => assert.fail('subscription catalogue on direct route'),
+      reserved: () => assert.fail('private slot inspection on direct route'),
       build: async () => assert.fail('subscription build'),
       review: async () => assert.fail('subscription review'),
     };

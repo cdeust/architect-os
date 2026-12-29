@@ -618,6 +618,16 @@ When(
   },
 );
 
+When('the committed launcher of this checkout runs the native replay command without arguments', function () {
+  const entry = join(ROOT, 'packages/sandbox/src/native-specimens-cli.ts');
+  start(
+    this,
+    join(ROOT, 'aos'),
+    ['--', process.execPath, '--import', import.meta.resolve('tsx'), entry],
+    launcher(this).work,
+  );
+});
+
 When('the launcher copy runs its socket room check from the working directory', function () {
   const { copy, work } = launcher(this);
   start(this, join(copy, 'aos'), ['--', process.execPath, join(copy, ROOM_CHECK)], work);

@@ -434,6 +434,12 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       When the committed launcher of this checkout runs the gateway entry from the working directory
       Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
 
+    Scenario: the native replay command refuses a long root before a Build can reach the model
+      Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=hosted-runner\n"
+      And the runtime root of the launcher leaves no room for the socket of a sandbox
+      When the committed launcher of this checkout runs the native replay command without arguments
+      Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
+
     Scenario: the socket room check, loaded by plain Node from a copy with no node_modules, refuses the same root
       Given the launcher copy holds the socket room check of this checkout
       And the runtime root of the launcher leaves no room for the socket of a sandbox

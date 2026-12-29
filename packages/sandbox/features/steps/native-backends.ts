@@ -26,6 +26,7 @@ import {
 } from '../../src/sbx-step.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { storedAccount } from '../../src/sbx-keychain.js';
+import { nativeSpecimenPorts } from '../../src/native-specimens.js';
 import { SbxBuilder, SbxReviewer, type SbxSettings } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
 import { dockerPolicySchema } from '../../src/docker-contract.js';
@@ -318,6 +319,103 @@ Then(
       assert.equal(JSON.parse(saved).verifiedModel, config.model);
     } finally {
       session.close();
+    }
+  },
+);
+
+Then('a Docker replay refuses unsafe mount roots before checking the local installation', function () {
+  const { root, snapshot } = fixture(this, 'docker');
+  for (const bad of [root + ',suffix', root + ':suffix', root + '/..', 'relative']) {
+    assert.throws(() => replayHostContext('docker', snapshot, bad), {
+      message: 'NATIVE_SPECIMEN_MOUNT_PATH',
+    });
+  }
+});
+
+Then(
+  'a Docker catalogue fixture with {string} verifies the private host and closes its session',
+  async function (kind: string) {
+    const { root, dir } = fixture(this, 'docker');
+    writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+    const policy = dockerHostPolicy(root);
+    if (kind === 'changed policy')
+      writeFileSync(join(dir, 'limits.json'), JSON.stringify({ ...budget, bytes: budget.bytes + 1 }));
+    const events: string[] = [];
+    const timeout = mock.method(AbortSignal, 'timeout');
+    try {
+      const result = nativeSpecimenPorts().replayModels(root, config, policy, (host, model, path) => {
+        events.push('open');
+        assert.equal(path, dir);
+        assert.equal(model, config.model);
+        assert.equal(host.hostId, identity);
+        assert.deepEqual(host.previous, registration);
+        const session = storedAccount(
+          host,
+          model,
+          path,
+          (id) => {
+            assert.equal(id, identity);
+            return {
+              getPassword: () =>
+                JSON.stringify({
+                  binding: {
+                    id: registration.client_id,
+                    subject: registration.accountHash,
+                    nonce: 'fixture',
+                    iat: 1,
+                  },
+                  access: 'fixture-access',
+                  refresh: 'fixture-refresh',
+                  idToken: 'fixture-id',
+                  expires: Number.MAX_SAFE_INTEGER,
+                  scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
+                  verifiedModel: model,
+                }),
+              setPassword: () => assert.fail('unexpected write'),
+              deletePassword: () => assert.fail('unexpected revocation'),
+            };
+          },
+          async (url, options) => {
+            assert.equal(String(url), 'https://api.openai.com/v1/models');
+            assert.equal(options?.method, 'GET');
+            assert.equal(options?.cache, 'no-store');
+            assert.equal(options?.redirect, 'error');
+            assert.equal(options?.signal?.aborted, false);
+            assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer fixture-access');
+            events.push('read');
+            if (kind === 'unavailable') throw Error('catalogue offline');
+            return Response.json({
+              models: [{ slug: model, visibility: kind === 'hidden' ? 'hide' : 'list' }],
+            });
+          },
+        );
+        return {
+          catalogue: async (signal) => {
+            assert.equal(signal, timeout.mock.calls[0]!.result);
+            try {
+              return await session.catalogue(signal);
+            } finally {
+              events.push('done');
+            }
+          },
+          close: () => {
+            events.push('close');
+            session.close();
+          },
+        };
+      });
+      if (kind === 'changed policy')
+        await assert.rejects(result, { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' });
+      else if (kind === 'unavailable') await assert.rejects(result, { message: 'catalogue offline' });
+      else assert.deepEqual(await result, kind === 'hidden' ? [] : [config.model]);
+      assert.deepEqual(events, kind === 'changed policy' ? [] : ['open', 'read', 'done', 'close']);
+      assert.deepEqual(
+        timeout.mock.calls.map((c) => c.arguments),
+        kind === 'changed policy' ? [] : [[31000]],
+      );
+      assert.equal(existsSync(join(dir, 'usage.jsonl')), false);
+    } finally {
+      timeout.mock.restore();
     }
   },
 );

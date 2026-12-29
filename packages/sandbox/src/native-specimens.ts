@@ -1,8 +1,9 @@
 /** Explicit owner-run native prompt replay. No API key, Claude session, or synthetic evidence can enter this command. */
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
+import { codexModelSchema } from './step-file.js';
 import {
   nativeSpecimenRouteSchema,
   responsesSpecimenRouteSchema,
@@ -10,6 +11,7 @@ import {
 } from './step-admission.js';
 import {
   replayHostContext,
+  replayModels,
   inspectReplayHost,
   replayWitness,
   retainReplayObservation,
@@ -34,6 +36,7 @@ import {
 } from './specimen-tool.js';
 import {
   nextNativeSpecimenAttempt,
+  includePeerReplays,
   nativeSpecimenBinding,
   parseNativeSpecimenEvidence,
   checkRecordedReplays,
@@ -53,18 +56,24 @@ function committedLauncher(file: string, read: (file: string) => string, root: s
   return current;
 }
 
+function reservationPath(runtime: string, filename: string) {
+  return join(privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']), filename);
+}
+
 export interface NativeSpecimenPorts {
   dependencies: typeof specimenDependencies;
   committed: typeof committedSpecimenSources;
   launcher: typeof committedLauncher;
   backend: typeof selectedNativeBackend;
   inspectReplayHost: typeof inspectReplayHost;
+  replayModels: typeof replayModels;
   replayHostContext: typeof replayHostContext;
   retainReplayObservation: typeof retainReplayObservation;
   replayWitness: typeof replayWitness;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
+  reserved(runtime: string, filename: string): boolean;
   reserve(
     runtime: string,
     filename: string,
@@ -77,15 +86,20 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   launcher: committedLauncher,
   backend: selectedNativeBackend,
   inspectReplayHost,
+  replayModels,
   replayHostContext,
   retainReplayObservation,
   replayWitness,
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
+  reserved: (runtime, filename) =>
+    lstatSync(reservationPath(runtime, filename), { throwIfNoEntry: false }) !== undefined,
   reserve(runtime, filename, subject) {
-    const reserved = privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']);
-    writeFileSync(join(reserved, filename), JSON.stringify(subject) + '\n', { mode: 0o600, flag: 'wx' });
+    writeFileSync(reservationPath(runtime, filename), JSON.stringify(subject) + '\n', {
+      mode: 0o600,
+      flag: 'wx',
+    });
   },
 });
 export function runNativeSpecimens(
@@ -142,15 +156,17 @@ async function replay(
       ...committed,
       readEvidence: (file: string) => {
         const raw = deps.readEvidence(file);
+        // A crash between reservation and recording leaves a consumed slot in either role.
+        if (host && raw === undefined && ports.reserved(runtime, file))
+          throw Error('NATIVE_SPECIMEN_RESERVED');
         if (host && raw !== undefined && !ports.replayWitness(runtime)(host, file, raw))
           throw Error(replayWitnessRefusal);
         return raw;
       },
       readLauncher: (file: string) => ports.launcher(file, deps.readLauncher, PKG),
     };
-    const specimen = specimensFileSchema()
-      .parse(JSON.parse(committed.readSpecimens()))
-      .specimens.find((s) => s.id === id);
+    const { specimens } = specimensFileSchema().parse(JSON.parse(committed.readSpecimens()));
+    const specimen = specimens.find((s) => s.id === id);
     if (
       !specimen ||
       (specimen.tool !== 'code.json' && specimen.tool !== 'review.json') ||
@@ -187,6 +203,7 @@ async function replay(
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
     if (context && JSON.stringify(context) !== JSON.stringify(host))
       throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+    if (host) includePeerReplays(specimens, sources, promptRoute, host, runs);
     if (specimen.tool === 'code.json')
       deps.admitSpecimen({
         specimen: id,
@@ -217,7 +234,22 @@ async function replay(
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
-      if (host) await ports.inspectReplayHost(bound.launcher, config.limitSeconds);
+      if (host) {
+        await ports.inspectReplayHost(bound.launcher, config.limitSeconds);
+        let visible: string[];
+        try {
+          visible = await ports.replayModels(runtime, config, host.host_policy_sha256);
+        } catch {
+          throw Error('NATIVE_SPECIMEN_CATALOGUE_UNAVAILABLE');
+        }
+        if (!codexModelSchema.options.every((model) => visible.includes(model)))
+          throw Error('NATIVE_SPECIMEN_MODEL_UNAVAILABLE');
+        if (
+          ports.backend(runtime) !== chosen.backend ||
+          JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
+        )
+          throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+      }
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
       ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));

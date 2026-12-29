@@ -40,7 +40,8 @@ export interface DockerLaunch {
   readonly gid: number;
   readonly policy: DockerPolicy;
 }
-const exactPath = (path: string) => isAbsolute(path) && normalize(path) === path && !/[\0\r\n,:]/.test(path);
+export const validMountPath = (path: string) =>
+  isAbsolute(path) && normalize(path) === path && !/[\0\r\n,:]/.test(path);
 // Every pair is checked in both directions. An ancestor can expose the whole workspace
 // just as a descendant can make a host-only resource writable through the workspace.
 function overlaps(roots: string[]) {
@@ -53,7 +54,7 @@ export function dockerMounts(launch: DockerLaunch): readonly Mount[] {
   const roots = [workspace, kit, guest, socket, empty];
   if (launch.dependencies !== undefined) roots.push(launch.dependencies);
   if (
-    ![...roots, ...Object.values(reservedSources)].every(exactPath) ||
+    ![...roots, ...Object.values(reservedSources)].every(validMountPath) ||
     overlaps(roots) ||
     !equal(Object.keys(reservedSources).sort(), [...reserved].sort()) ||
     !['build', 'review'].includes(role) ||
