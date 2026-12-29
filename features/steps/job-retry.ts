@@ -15,6 +15,8 @@ const DRIVER = [
   'def gh(args):',
   '    print("call " + " ".join(args), file=sys.stderr)',
   '    if "POST" in args:',
+  '        if os.environ["REFUSED"] == "yes":',
+  '            raise RuntimeError("HTTP 403")',
   '        return "{}"',
   '    return json.dumps(answers[" ".join(args)])',
   'print(ci_job_retry.retry(gh, "o/r", "41", os.environ["ATTEMPT"]))',
@@ -47,6 +49,10 @@ interface Situation {
   attempt?: number;
   /** The last attempt of the run, when it is not the one that ended. */
   last?: number;
+  event?: 'push';
+  /** The heads of the open pull requests of the run now; the commit of the run when absent. */
+  heads?: string[];
+  refused?: true;
 }
 
 const SITUATIONS: Record<string, Situation> = {
@@ -55,11 +61,18 @@ const SITUATIONS: Record<string, Situation> = {
     pages: [[linux], [macos]],
     notes: [['x'], [NOTE]],
   },
-  'macOS had no machine, for the sixtieth time': { pages: [[macos]], attempt: 60 },
+  'macOS had no machine, for the fortieth time': { pages: [[macos]], attempt: 40 },
   'macOS had no machine and a test failed on Linux': {
     pages: [[{ ...linux, conclusion: 'failure' }, macos]],
   },
   'macOS and a lane had no machine': { pages: [[macos, lane]] },
+  'macOS and a lane had no machine and a test failed': {
+    pages: [[{ ...linux, conclusion: 'failure' }, macos, lane]],
+  },
+  'macOS had no machine and the pull request has a newer commit': { pages: [[macos]], heads: ['b'] },
+  'macOS had no machine and the pull request is closed': { pages: [[macos]], heads: [] },
+  'macOS had no machine on a trial branch': { pages: [[macos]], heads: [], event: 'push' },
+  'GitHub refuses a new attempt': { pages: [[macos]], refused: true },
   'macOS had no machine and somebody started it again': { pages: [[macos]], last: 2 },
   'a test failed on macOS': { pages: [[{ ...macos, conclusion: 'failure' }]] },
   'somebody cancelled macOS while it waited': { pages: [[macos]], notes: [['The run was canceled by @o.']] },
@@ -69,14 +82,20 @@ const SITUATIONS: Record<string, Situation> = {
   'macOS was cancelled after a step, with the words of GitHub': { pages: [[{ ...macos, steps: [step] }]] },
 };
 
-function run({ pages, notes = [[NOTE]], attempt = 1, last = attempt }: Situation, answered: boolean): Ran {
+function run(situation: Situation, answered: boolean): Ran {
+  const { pages, notes = [[NOTE]], attempt = 1, last = attempt, heads = ['a'] } = situation;
   const list = (path: string) => `--paginate --slurp repos/o/r/${path}?per_page=30`;
   const noted = notes.map((page) => page.map((message) => ({ message })));
   const answers = {
     [list(`actions/runs/41/attempts/${attempt}/jobs`)]: pages.map((jobs) => ({ jobs })),
     [list('check-runs/7/annotations')]: noted,
     [list('check-runs/9/annotations')]: noted,
-    'repos/o/r/actions/runs/41': { run_attempt: last },
+    'repos/o/r/actions/runs/41': {
+      run_attempt: last,
+      event: situation.event ?? 'pull_request',
+      head_sha: 'a',
+      pull_requests: heads.map((sha) => ({ head: { sha } })),
+    },
   };
   const ended = withInput(JSON.stringify(answered ? answers : {}), (stdin) =>
     spawnSync('python3', ['-c', DRIVER], {
@@ -86,6 +105,7 @@ function run({ pages, notes = [[NOTE]], attempt = 1, last = attempt }: Situation
         PATH: process.env['PATH'] ?? '',
         SCRIPTS: join(ROOT, 'scripts'),
         ATTEMPT: String(attempt),
+        REFUSED: situation.refused ? 'yes' : 'no',
         PYTHONDONTWRITEBYTECODE: '1',
       },
     }),
@@ -113,6 +133,10 @@ Then('the job retry fails and has asked GitHub for nothing', function () {
   assert.deepEqual(stored<Ran>(this, 'job retry'), { code: 1, out: '', posts: [] });
 });
 
+Then('the job retry fails after its request {string}', function (request: string) {
+  assert.deepEqual(stored<Ran>(this, 'job retry'), { code: 1, out: '', posts: [request] });
+});
+
 const WORKFLOWS = join(ROOT, '.github/workflows');
 interface Workflow {
   name: string;
@@ -126,7 +150,7 @@ interface Workflow {
       'runs-on'?: string;
       strategy?: unknown;
       permissions?: unknown;
-      steps?: { run?: string; with?: Record<string, unknown> }[];
+      steps?: { run?: string; with?: Record<string, unknown>; env?: Record<string, string> }[];
     }
   >;
 }
@@ -167,6 +191,12 @@ function assertJobRetry(text: string): void {
   assert.equal(job?.steps?.length, 2);
   assert.equal(job?.steps?.[0]?.with?.['ref'], '${{ job.workflow_sha }}');
   assert.equal(job?.steps?.[1]?.run, 'python3 -I scripts/ci_job_retry.py');
+  assert.deepEqual(job?.steps?.[1]?.env, {
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    RUN_ID: '${{ github.event.workflow_run.id }}',
+    RUN_ATTEMPT: '${{ github.event.workflow_run.run_attempt }}',
+  });
 }
 
 const committed = () => readFileSync(join(WORKFLOWS, 'job-retry.yml'), 'utf8');
@@ -180,6 +210,9 @@ const FAULTS: Record<string, (yaml: string) => string> = {
   'started by a pull request too': (yaml) => yaml.replace('on:\n', 'on:\n  pull_request_target:\n'),
   'with a write permission on the contents': (yaml) => yaml.replace('contents: read', 'contents: write'),
   'with a secret': (yaml) => yaml.replace('github.token', 'secrets.PAT'),
+  'that names its own attempt': (yaml) =>
+    yaml.replace('github.event.workflow_run.run_attempt', 'github.run_attempt'),
+  'that names its own run': (yaml) => yaml.replace('github.event.workflow_run.id', 'github.run_id'),
   'running the script of the commit of the run': (yaml) =>
     yaml.replace('ref: ${{ job.workflow_sha }}', () => 'ref: ${{ github.event.workflow_run.head_sha }}'),
   'starting again what a pull request left behind': (yaml) =>

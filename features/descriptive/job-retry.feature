@@ -11,10 +11,14 @@ Feature: a job that GitHub gave no machine is started again
       | situation                                                 | request                                 | said                                  |
       | macOS had no machine                                      | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
       | macOS had no machine, on the second page of the jobs      | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
-      | macOS had no machine, for the sixtieth time               | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
+      | macOS had no machine, for the fortieth time               | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
       | macOS had no machine and a test failed on Linux           | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
       | macOS and a lane had no machine                           | repos/o/r/actions/runs/41/rerun-failed-jobs | started again: gate-macos, gate-lane |
+      | macOS and a lane had no machine and a test failed         | repos/o/r/actions/runs/41/rerun-failed-jobs | started again: gate-macos, gate-lane |
       | macOS had no machine and somebody started it again        |                                         | a newer attempt has started           |
+      | macOS had no machine and the pull request has a newer commit |                                      | no open pull request has this commit as its head |
+      | macOS had no machine and the pull request is closed       |                                         | no open pull request has this commit as its head |
+      | macOS had no machine on a trial branch                    | repos/o/r/actions/jobs/7/rerun          | started again: gate-macos             |
       | a test failed on macOS                                    |                                         | every job had a machine               |
       | somebody cancelled macOS while it waited                  |                                         | every job had a machine               |
       | macOS was cancelled on its machine, with the words of GitHub |                                      | every job had a machine               |
@@ -23,6 +27,11 @@ Feature: a job that GitHub gave no machine is started again
   Scenario: a call that GitHub refuses stops the job retry, which has started nothing
     When the job retry reads the end of a gate where "GitHub does not answer"
     Then the job retry fails and has asked GitHub for nothing
+
+  # expected because: GitHub starts a run again 50 times at most, and not after 30 days
+  Scenario: a new attempt that GitHub refuses ends the job retry in red
+    When the job retry reads the end of a gate where "GitHub refuses a new attempt"
+    Then the job retry fails after its request "repos/o/r/actions/jobs/7/rerun"
 
   Scenario: job-retry.yml runs at the end of each workflow that needs macOS, from main, with the permissions it names
     Then the job retry workflow satisfies its rules
@@ -38,3 +47,5 @@ Feature: a job that GitHub gave no machine is started again
       | with a secret                                 |
       | running the script of the commit of the run   |
       | starting again what a pull request left behind |
+      | that names its own attempt                    |
+      | that names its own run                        |
