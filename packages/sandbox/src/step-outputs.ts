@@ -23,8 +23,9 @@ export interface StepOutputs {
 
 /**
  * The name an entry of these folders carries on the disk: its own, or its fingerprint when it is longer than the 255
- * bytes a file system gives a name, because nothing bounds the name of a Step, of a session or of a check. No name of
- * ours starts with `_`, so that the two never meet.
+ * bytes a file system gives a name. The file and the record of a Step still refuse a name beyond 32 characters
+ * (step-file.ts, step-record.ts): this does not count on it. No name of ours starts with `_`, so that the two never
+ * meet.
  * Whoever reads a file kept there names it by this too. The folder of a Step played from a folder has its own name: that
  * one was on a disk already.
  * source: ext4, https://docs.kernel.org/filesystems/ext4/directory.html (`name_len`, 255 bytes); APFS, `getconf NAME_MAX`
