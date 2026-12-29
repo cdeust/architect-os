@@ -8,7 +8,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the target description is accepted
       And the accepted target description asks for a pull request on "cdeust/architect-os" to "main" from a branch under "deliver/", titled "Deliver the step ${name}", by the remote "origin"
-      And the accepted target description requires the gate "npm run gate" and the jobs "gate / gate-linux, gate / gate-macos" of the workflow "gate-push"
+      And the accepted target description requires the gate "npm run gate" and the jobs "gate / gate-linux" of the workflow "gate-push"
       And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
@@ -111,10 +111,12 @@ Feature: The target description of this repository, tools/deliver/targets/archit
         | ["x","1x"]   | 11    | unique names | failed |
         | ["x","-1x"]  | 11    | all jobs     | green  |
 
-    Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete prefix of each Linux division
+    Scenario: the committed Linux check ignores the macOS job, which main requires of the pull request, and an unrelated job, but reserves the complete prefix of each Linux division
       When the committed target description is loaded
       Then the target description is accepted
       And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / sign, gate-linux, gate-macos, custom" with "gate / gate-macos" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / sign, gate-linux, gate-macos, custom" with "gate / gate-linux" failing as "failed"
       And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-plan, gate / gate-linux-evidence, gate / gate-linux-units, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-cucumber-1, gate / gate-linux-first-1 / work, gate / gate-linux-lane-1 / work, gate / gate-linux-unit-1 / work, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
 
     Scenario: the committed aggregate binds the Linux producers and the families the run plans to its admission step

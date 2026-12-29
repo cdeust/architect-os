@@ -45,7 +45,7 @@ const LOG = 'state/deliveries.jsonl';
 const LOG_TEMPLATE = '${state}/deliveries.jsonl';
 /** Where a launcher commits its target description. */
 const TARGET = 'tools/deliver/targets/architect-os.json';
-/** The two jobs the committed target requires: the verdict jobs of gate-run.yml, under the job that calls it. */
+/** The verdict jobs of gate-run.yml, under the job that calls it: the committed target requires the first. */
 const LINUX = 'gate / gate-linux';
 const MACOS = 'gate / gate-macos';
 
@@ -1170,7 +1170,11 @@ Given(
     };
     assert.ok(Object.hasOwn(configurations, groups), groups);
     const dependencies = configurations[groups as keyof typeof configurations];
-    if (Object.hasOwn(dependencies, MACOS)) names.push('mac-preflight');
+    if (Object.hasOwn(dependencies, MACOS)) {
+      names.push('mac-preflight');
+      // The committed target requires the Linux verdict alone: a second group needs its job required too.
+      changeTarget(commandOf(this), 'requires.ci.jobs', [LINUX, MACOS]);
+    }
     changeTarget(commandOf(this), 'requires.ci.dependencies', dependencies);
     if (pair === 'complete') names.push('lane-1-mutation');
     const jobs = names.map((name) => ({

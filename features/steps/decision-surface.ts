@@ -50,7 +50,8 @@ const RUNS = /\b(?:python3 -I|node(?: --import tsx)?) (?:judge\/|review-config\/
 const COMPILED = /(?:^|\/)__pycache__\//;
 const WORKFLOWS = '.github/workflows/';
 const DOCUMENT = 'docs/engineering.md';
-const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
+/** The documents, the documents of a delivery (its reviewed Plan and its policy name the checks that the host plays) and the features. */
+const DESCRIBES = /^docs\/|^steps\/.+\.json$|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
 
 type Files = Readonly<Record<string, string>>;
 let read: Files | undefined;

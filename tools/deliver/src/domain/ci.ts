@@ -26,14 +26,26 @@ function membersOf(jobs: readonly CiJob[], { prefix, suffixes }: PlannedFamily):
   return names;
 }
 
-/** A dependent job can run solely to report that GitHub never assigned its producer a runner. */
+/**
+ * The required jobs alone decide: once they are green, the delivery waits for no other job of the run. Any other answer
+ * of a run still going can change, so it is only `waiting`.
+ */
 export function ciState(
   run: CiRun | undefined,
   requiredJobs: readonly string[],
   dependencies: CiRequirement['dependencies'] = {},
 ): CiState {
   if (run === undefined) return 'missing';
-  if (!run.completed) return 'waiting';
+  const state = jobsState(run, requiredJobs, dependencies);
+  return run.completed || state === 'green' ? state : 'waiting';
+}
+
+/** A dependent job can run solely to report that GitHub never assigned its producer a runner. */
+function jobsState(
+  run: CiRun,
+  requiredJobs: readonly string[],
+  dependencies: NonNullable<CiRequirement['dependencies']>,
+): CiState {
   const uniqueJob = (name: string): CiJob | undefined => {
     const matches = run.jobs.filter((job) => job.name === name);
     return matches.length === 1 ? matches[0] : undefined;

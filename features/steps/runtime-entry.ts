@@ -1580,22 +1580,24 @@ Given(
         ['repos/' + REPO]: {
           stdout: JSON.stringify({ full_name: REPO }),
         },
-        ['repos/' + REPO + '/actions/runs?head_sha=' + hash + '&per_page=100']: {
-          stdout: JSON.stringify({
-            workflow_runs: [
-              {
-                id: 42,
-                name: ci.workflow,
-                head_sha: hash,
-                event: 'push',
-                head_branch: 'sentinel/gate-1a-step',
-                status: 'completed',
-                run_attempt: 1,
-              },
-            ],
-          }),
+        ['--paginate --slurp repos/' + REPO + '/actions/runs?head_sha=' + hash + '&per_page=30']: {
+          stdout: JSON.stringify([
+            {
+              workflow_runs: [
+                {
+                  id: 42,
+                  name: ci.workflow,
+                  head_sha: hash,
+                  event: 'push',
+                  head_branch: 'sentinel/gate-1a-step',
+                  status: 'completed',
+                  run_attempt: 1,
+                },
+              ],
+            },
+          ]),
         },
-        ['--paginate --slurp repos/' + REPO + '/actions/runs/42/attempts/1/jobs?per_page=100']: {
+        ['--paginate --slurp repos/' + REPO + '/actions/runs/42/attempts/1/jobs?per_page=30']: {
           stdout: JSON.stringify([{ total_count: jobs.length, jobs }]),
         },
       }),
