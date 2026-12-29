@@ -11,6 +11,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   reads: they say what a decision is told. What describes them has none: the documents, those of a delivery under
   `steps/` included, whose Plan names the checks that the host plays, and the features with their steps.
   The areas of the scan name every folder, so what they name says nothing: they have their part because the scan reads them.
+  A rule `Edit(...)` of the settings of Claude Code says who may write a file, and reads none: it gives no part either.
 
   What reads a table can be a module: who asks it then writes an import, and never the path of a table (journal §453).
   So a file also has a part when it imports a module that names the programs: TypeScript writes `.js` for its `.ts`, and a
@@ -235,6 +236,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
+      | scripts/new.sh            | printf \"Edit(`cat rattle/tables/gate_admission.tsv`)\"       | scripts/new.sh            |
 
     Examples: it asks what reads a table, or starts a program that does
       | file                            | line                                                                            | left out                        |
@@ -309,6 +311,26 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
       | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
+
+  Scenario: a rule of the settings of Claude Code that refuses an edit has no part in a decision
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"] } }
+      """
+    Then rattle/surface.json leaves out "nothing"
+
+  Scenario Outline: the settings of Claude Code have a part in a decision with <what>
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"], "allow": ["<rule>"] }, "statusLine": { "command": "<command>" } }
+      """
+    Then rattle/surface.json leaves out ".claude/settings.json"
+
+    Examples:
+      | what                                    | rule                         | command                                          |
+      | a command that starts a program         | Bash(true)                   | python3 -I rattle/surface.py                     |
+      | a command written like a rule of edits  | Bash(true)                   | printf '\\"Edit(' && (cat rattle/tables/new.tsv) |
+      | a rule that lets a session read a table | Bash(cat rattle/tables/*)    | true                                             |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
