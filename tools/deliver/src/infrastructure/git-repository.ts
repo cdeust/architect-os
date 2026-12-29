@@ -61,13 +61,15 @@ export function closedGit(
   host: HostEnvironment,
   args: string[],
   credential?: TokenCredential,
-): Finished<Buffer> {
+): Finished<Buffer> & { err: Buffer } {
   const finished = runToEndBytes(
     git,
     [...closedGitOptions(), ...args],
     cwd,
     hostConfiguredGitEnvironment(closedEnvironment(host, {}), {
       GIT_TERMINAL_PROMPT: '0',
+      // `isSilence` reads what git says of a failure: in English, whatever language the host asks for.
+      LANGUAGE: 'C',
       ...(credential === undefined ? {} : tokenConfiguration(credential)),
     }),
   );
@@ -90,6 +92,19 @@ function succeeded(result: Finished<Buffer>, args: string[], allowed: number[]):
   if (result.status !== 0 && !allowed.includes(result.status))
     throw new Error(`git ${args[0]} exited with code ${result.status}`);
   return result;
+}
+
+/**
+ * Whether git failed because the remote gave no answer: no network, a server that failed, a transfer cut, too many
+ * requests. Git ends with 128 for this and for a refusal alike, so its words tell them apart. A refusal (4xx, a
+ * certificate that is not accepted) and any word not known here is a failure that no other question changes.
+ */
+function isSilence(words: string): boolean {
+  return (
+    /unable to access '|RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host/.test(
+      words,
+    ) && !/(error: |HTTP )4(?!29)\d\d|certificate/.test(words)
+  );
 }
 
 /** An entry of the tree of a commit: its path, its object, and whether it is a regular file. */
@@ -124,7 +139,7 @@ export function treeEntries(listing: Buffer, matches: (path: string) => boolean)
 /**
  * `Repository` over git, in the delivery worktree: admission checks and fixed argv started without a shell,
  * with a closed environment: the variables of the descriptive file that the host sets, those of
- * packages/sandbox/git-closed.json, and `GIT_TERMINAL_PROMPT=0`. Nothing git prints is returned or shown: a method
+ * packages/sandbox/git-closed.json, `GIT_TERMINAL_PROMPT=0` and `LANGUAGE=C`. Nothing git prints is returned or shown: a method
  * gives the fact its port names, and a failure the port does not name throws a fixed message with the exit code.
  */
 export class GitRepository implements Repository {
@@ -175,9 +190,13 @@ export class GitRepository implements Repository {
       .filter((line) => line.length > 0);
   }
 
-  fetch(): void {
+  fetch(): 'fetched' | 'unanswered' {
     // A `.gitmodules` of the tree can ask git to fetch inside a nested repository, with its own configuration.
-    this.run(['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote as string]);
+    const args = ['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote as string];
+    const finished = this.start(args);
+    if (finished.status !== 0 && isSilence(finished.err.toString())) return 'unanswered';
+    succeeded(finished, args, []);
+    return 'fetched';
   }
 
   remoteHead(branch: string): string | undefined {
@@ -251,7 +270,7 @@ export class GitRepository implements Repository {
   }
 
   /** Runs git and gives its exit code; throws only when git did not run to its end (not found, or a signal). */
-  private start(args: string[]): Finished<Buffer> {
+  private start(args: string[]): Finished<Buffer> & { err: Buffer } {
     return closedGit(this.git, this.worktree, this.host, args, this.credential);
   }
 }

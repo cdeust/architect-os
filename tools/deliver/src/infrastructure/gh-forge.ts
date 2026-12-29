@@ -124,7 +124,7 @@ function conclusionOf(value: string | null): CiJob['conclusion'] {
  */
 export class GhForge implements Forge {
   /** By job: whether GitHub said that it found no machine. An ended job keeps its annotations. */
-  private readonly unplaced = new Map<number, boolean>();
+  private readonly unplaced = new Set<number>();
 
   constructor(
     private readonly repository: string,
@@ -154,8 +154,20 @@ export class GhForge implements Forge {
     ).data.viewer.login;
   }
 
-  /** A publication may only inherit both successful jobs from this very attempt. No earlier jobs fill gaps. */
-  verifyBuildJobs(run: number, attempt: number, destination: string, provider?: 'openai'): void {
+  /**
+   * A publication may only inherit both successful jobs from this very attempt. No earlier jobs fill gaps. Throws when
+   * they are not proven; 'unanswered' proves nothing, and the question can be asked again.
+   */
+  verifyBuildJobs(
+    run: number,
+    attempt: number,
+    destination: string,
+    provider?: 'openai',
+  ): 'unanswered' | undefined {
+    return orSilence(() => this.provenBuildJobs(run, attempt, destination, provider));
+  }
+
+  private provenBuildJobs(run: number, attempt: number, destination: string, provider?: 'openai'): undefined {
     const path = `repos/${this.repository}/actions/runs/${run}`;
     this.read(
       'run',
@@ -203,6 +215,7 @@ export class GhForge implements Forge {
       const [job, ...duplicates] = jobs.filter((row) => row.name === name);
       if (!proof.safeParse(job).success || duplicates.length !== 0) throw new Error(failure('jobs'));
     }
+    return undefined;
   }
 
   run(
@@ -211,12 +224,7 @@ export class GhForge implements Forge {
     branch: string,
     jobNames?: readonly string[] | 'all',
   ): CiRun | 'unanswered' | undefined {
-    try {
-      return this.pushedRun(hash, workflow, branch, jobNames);
-    } catch (error) {
-      if (error instanceof Unanswered) return 'unanswered';
-      throw error;
-    }
+    return orSilence(() => this.pushedRun(hash, workflow, branch, jobNames));
   }
 
   private pushedRun(
@@ -283,16 +291,17 @@ export class GhForge implements Forge {
     };
   }
 
-  /** GitHub cancels a job it found no machine for, as a person does, and says which in an annotation. */
+  /**
+   * GitHub cancels a job it found no machine for, as a person does, and says which in an annotation. The annotation is
+   * read once; its absence is read again, since GitHub can still write it.
+   */
   private foundNoMachine(job: number): boolean {
-    let found = this.unplaced.get(job);
-    if (found === undefined) {
-      const notes = z.array(z.object({ message: z.string().nullable() }));
-      found = this.pages('annotations', `repos/${this.repository}/check-runs/${job}/annotations`, notes)
-        .flat()
-        .some(({ message }) => message?.startsWith(NO_MACHINE));
-      this.unplaced.set(job, found);
-    }
+    if (this.unplaced.has(job)) return true;
+    const notes = z.array(z.object({ message: z.string().nullable() }));
+    const found = this.pages('annotations', `repos/${this.repository}/check-runs/${job}/annotations`, notes)
+      .flat()
+      .some(({ message }) => message?.startsWith(NO_MACHINE));
+    if (found) this.unplaced.add(job);
     return found;
   }
 
@@ -332,6 +341,8 @@ export class GhForge implements Forge {
     const path = `repos/${this.repository}/actions/runs/${runId}/rerun-failed-jobs`;
     const { status, out } = this.start('rerun', ['--method', 'POST', path], true);
     if (status === 0) return 'started';
+    // A credential without the right to start a run says nothing of the run: job-retry.yml has that right (journal 490).
+    if (/Resource not accessible by /.test(out)) return 'unanswered';
     return status !== REQUEST_FAILED || refusedBy(out) ? 'refused' : 'unanswered';
   }
 
@@ -570,6 +581,16 @@ function refusal(out: string): PullRequestRefusal {
 function refusedBy(out: string): boolean {
   const status = /"status":\s*"(4\d\d)"/.exec(out)?.[1];
   return status !== undefined && status !== '429' && !/"documentation_url":\s*"[^"]*rate-limit/.test(out);
+}
+
+/** What `ask` gives, or 'unanswered' when the forge said nothing. A refusal still throws. */
+function orSilence<T>(ask: () => T): T | 'unanswered' {
+  try {
+    return ask();
+  } catch (error) {
+    if (error instanceof Unanswered) return 'unanswered';
+    throw error;
+  }
 }
 
 /** The one message of a method; the exit code is the only thing of the program it holds. */

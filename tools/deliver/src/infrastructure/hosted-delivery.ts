@@ -100,10 +100,11 @@ export class HostedRepository extends GitRepository {
     super(...args);
   }
 
-  override fetch(): void {
-    super.fetch();
+  override fetch(): 'fetched' | 'unanswered' {
+    if (super.fetch() === 'unanswered') return 'unanswered';
     const { hash, destination, run, attempt, branch, head, provider } = this.build;
-    this.actions.verifyBuildJobs(run, attempt, destination, provider);
+    if (this.actions.verifyBuildJobs(run, attempt, destination, provider) === 'unanswered')
+      return 'unanswered';
     if (
       !isDeepStrictEqual(
         [this.head(), this.remoteHead('main'), this.remoteHead(branch)],
@@ -112,6 +113,7 @@ export class HostedRepository extends GitRepository {
     )
       throw new Error();
     this.evidence = { hash, destination };
+    return 'fetched';
   }
 
   gate(): Gate {

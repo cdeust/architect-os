@@ -20,6 +20,10 @@ export class InMemoryRepository implements Repository {
    * as a process killed or a port that fails there. It fires once.
    */
   interrupting: { act: 'push' | 'delete'; branch: string; when: 'before' | 'after' } | undefined;
+  /** Fault injection: the next questions to the remote, by number of the fetch, that get no answer. */
+  readonly silent = new Set<number>();
+  /** Every fetch asked, the ones without an answer included. */
+  private asked = 0;
   /** Branches the remote moves, from the second fetch on. */
   readonly moved = new Map<string, string>();
   /** Branches the remote loses, from the second fetch on. */
@@ -97,14 +101,16 @@ export class InMemoryRepository implements Repository {
     return [...this.addresses];
   }
 
-  fetch(): void {
+  fetch(): 'fetched' | 'unanswered' {
     this.journal.record('fetch');
+    if (this.silent.has(++this.asked)) return 'unanswered';
     this.fetches++;
     if (this.fetches >= this.changedAt) {
       for (const branch of this.deleted) this.remotes.delete(branch);
       for (const [branch, hash] of this.moved) this.remotes.set(branch, hash);
     }
     this.fetched = new Map(this.remotes);
+    return 'fetched';
   }
 
   remoteHead(branch: string): string | undefined {

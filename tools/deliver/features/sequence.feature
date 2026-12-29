@@ -866,6 +866,34 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         la forge n'a pas répondu
         """
 
+    Scenario: a remote without an answer while the run is missing loses nothing, and the run decides
+      Given the delivery CI answers "missing, missing, green"
+      And the remote of the delivery gives no answer to the fetches "2"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery waits reported are:
+        """
+        le dépôt distant n'a pas répondu
+        aucun run pour le moment
+        """
+
+    Scenario: a trial branch that moved while the remote gave no answer: stopped at the first answer
+      Given the delivery CI answers "missing"
+      And the trial branch leaves the commit after 1 polls
+      And the remote of the delivery gives no answer to the fetches "2, 3, 4"
+      When I deliver "step" until "ci"
+      Then the delivery stopped at the phase "CI" because "une branche distante a bougé"
+      And the delivery clock slept 90 seconds
+
+    Scenario: a run that ended before one of its jobs shows its result is waited for, and said
+      Given the delivery CI answers "waiting, ending, green"
+      When I deliver "step" until "ci"
+      Then the delivery outcome is "ready"
+      And the delivery waits reported are:
+        """
+        le run est fini, un de ses jobs n'a pas encore de résultat
+        """
+
     Scenario: no runner, then a job that failed on a step
       Given the delivery CI answers "no-runner, failed"
       When I deliver "step" until "end"
@@ -895,6 +923,32 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery clock slept 7 seconds
 
   Rule: the publication
+
+    Scenario: a remote without an answer, before the trial and before the publication, is asked again until it answers
+      Given the remote of the delivery gives no answer to the fetches "1, 2, 4"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery acts are:
+        """
+        fetch
+        sleep 30
+        fetch
+        sleep 30
+        fetch
+        push h1 sentinel/gate-1a-step
+        gate
+        fetch
+        sleep 30
+        fetch
+        push h1 deliver/step
+        pullRequest deliver/step main h1
+        delete sentinel/gate-1a-step
+        log delivered
+        """
+      And the delivery waits reported are:
+        """
+        le dépôt distant n'a pas répondu
+        """
 
     Scenario: a work branch that appeared on the remote since the first fetch
       Given the delivery remote branch "deliver/step" moves to "p0" after the first fetch
@@ -992,6 +1046,13 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery outcome is "delivered"
       And the delivery clock slept 3600 seconds
+
+    Scenario: a remote without an answer while the forge shows a late head is asked again
+      Given the forge of the delivery sequence shows the head of the work branch at another commit for 1 reads
+      And the remote of the delivery gives no answer to the fetches "3"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery clock slept 60 seconds
 
     Scenario: a work branch somebody moved after the push: stopped, the trial branch kept
       Given the forge of the delivery sequence shows the head of the work branch at another commit for 1 reads

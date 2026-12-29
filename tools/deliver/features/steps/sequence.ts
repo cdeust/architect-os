@@ -131,6 +131,12 @@ function ciRun(kind: string): ReturnType<Forge['run']> {
           { ...job('gate-macos', 'cancelled', false, false), ...lost },
         ],
       };
+    case 'ending':
+      return {
+        id: 42,
+        completed: true,
+        jobs: [job('gate-linux', 'success', true, false), job('gate-macos', null, false, false)],
+      };
     case 'stopped':
       return {
         id: 42,
@@ -544,6 +550,10 @@ Given(
 
 Given('the forge of the delivery answers the next requests for a rerun {string}', function (answers: string) {
   scene(this).forge.rerunAnswers.push(...(answers.split(', ') as RerunAnswer[]));
+});
+
+Given('the remote of the delivery gives no answer to the fetches {string}', function (numbers: string) {
+  for (const number of numbers.split(', ')) scene(this).repository.silent.add(Number(number));
 });
 
 Given('the trial branch leaves the commit after {int} polls', function (polls: number) {

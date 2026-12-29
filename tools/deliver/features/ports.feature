@@ -258,6 +258,36 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then deleting the delivery remote branch "trial" throws "git push exited with code 128"
       And calling "fetch" on the delivery repository throws "git fetch exited with code 128"
 
+    # expected because: the words git 2.54.0 said on 29 December 2026 to a local server that failed in each way
+    Scenario Outline: a remote that says nothing (<case>) can be asked again
+      Given a delivery repository over a git that fails and says "<words>"
+      Then the fetch of the delivery repository is "unanswered"
+
+      Examples:
+        | case                | words |
+        | a server that fails | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 502 |
+        | too many requests   | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 429 |
+        | no name resolution  | fatal: unable to access 'https://h/o.git/': Could not resolve host: h |
+        | an empty reply      | fatal: unable to access 'https://h/o.git/': Empty reply from server |
+        | a transfer cut      | fatal: early EOF |
+        | a failed request    | error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502 |
+        | a closed connection | fatal: fetch-pack: unexpected disconnect while reading sideband packet |
+        | ssh, no name        | ssh: Could not resolve hostname h: nodename nor servname provided, or not known |
+        | ssh, no connection  | ssh: connect to host h port 22: Operation timed out |
+
+    Scenario Outline: a remote that refuses (<case>), or words not known here, throw with the exit code
+      Given a delivery repository over a git that fails and says "<words>"
+      Then calling "fetch" on the delivery repository throws "git fetch exited with code 128"
+
+      Examples:
+        | case                      | words |
+        | no right to read          | fatal: unable to access 'https://h/o.git/': The requested URL returned error: 403 |
+        | a request it does not take | error: RPC failed; HTTP 400 curl 22 The requested URL returned error: 400 |
+        | no credential             | fatal: could not read Username for 'https://h': terminal prompts disabled |
+        | no repository             | fatal: repository 'https://h/o.git/' not found |
+        | a certificate not accepted | fatal: unable to access 'https://h/o.git/': SSL certificate problem: self signed certificate |
+        | words not known           | fatal: something new |
+
     Scenario Outline: git fails in a way the port does not name, in a directory that is not a repository: a fixed message with the exit code
       Given a delivery repository over a directory that is not a repository
       Then calling "<method>" on the delivery repository throws "<message>"
@@ -823,11 +853,11 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | a text that quotes the one of GitHub  | [{"message":"Read: The job was not acquired by Runner of type hosted"}] | |
         | absent                                | [] | |
 
-    Scenario: the annotations of an ended job are read once
+    Scenario Outline: the annotation of a missing machine is read once, its absence again: <case>
       Given a delivery forge of the gh adapter
       And the gh forge finds the run 7 of "0000000000000000000000000000000000000021"
       And the gh forge answers the jobs of "7" with '{"total_count":2,"jobs":[{"id":31,"name":"a","conclusion":"cancelled","runner_name":null,"steps":[]},{"id":32,"name":"b","conclusion":"failure","runner_name":null,"steps":[]}]}'
-      And the gh forge answers the annotations of "31" with '[]'
+      And the gh forge answers the annotations of "31" with '<annotations>'
       When I ask the gh forge for the run
       And I ask the gh forge for the run
       Then the gh client was asked:
@@ -836,8 +866,13 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
         api --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30
         api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=30
-        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=30<again>
         """
+
+      Examples:
+        | case   | annotations | again |
+        | there  | [{"message":"The job was not acquired by Runner of type hosted"}] | |
+        | absent | [] | \napi --paginate --slurp repos/cdeust/architect-os/check-runs/31/annotations?per_page=30 |
 
     Scenario Outline: a program that prints what is not JSON: the fixed message, and nothing it printed
       Given a delivery forge of the gh adapter
@@ -985,6 +1020,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | 4    |                                                                                                           | refused    |
         | 1    | {"message":"This workflow run is already running","documentation_url":"https://docs.github.com/rest","status":"403"} | refused |
         | 1    | {"message":"wait","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"} | unanswered |
+        | 1    | {"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"} | unanswered |
 
     Scenario: the output of a rerun is not read
       Given a delivery forge of the gh adapter

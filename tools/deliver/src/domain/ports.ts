@@ -121,7 +121,11 @@ export interface Repository {
   changedPaths(parent: string, hash: string): readonly string[];
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
-  fetch(): void;
+  /**
+   * Reads the branches of the remote. 'unanswered': the remote said nothing, nothing read before has changed, and the
+   * question can be asked again. A refusal throws.
+   */
+  fetch(): 'fetched' | 'unanswered';
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
   isAncestor(ancestor: string, descendant: string): boolean;
@@ -142,7 +146,10 @@ export interface Repository {
   deleteRemoteBranch(branch: string, expected: string): void;
 }
 
-/** 'refused' is the word of the forge; 'unanswered' says that it gave none, or that this caller does not ask. */
+/**
+ * 'refused': the forge does not start this run again. 'unanswered': it said nothing of the run, or this caller does not
+ * ask, or has no right to: another program can still start it.
+ */
 export type RerunAnswer = 'started' | 'refused' | 'unanswered';
 
 export interface Forge {
@@ -315,14 +322,16 @@ export interface DeliveryLog {
 export interface Progress {
   /** Told when the phase starts. */
   phase(phase: Stage): void;
-  /** Told at each question about the CI that found it held by something else than its own work. */
+  /** Told at each question whose answer is still missing, when something else than the work of the CI holds it. */
   waiting(reason: Waiting): void;
 }
 
-/** What holds the verdict of the CI, besides jobs that go on. */
+/** What holds the delivery, besides jobs that go on. */
 export type Waiting =
   | 'aucun run pour le moment'
   | "la forge n'a pas répondu"
+  | "le dépôt distant n'a pas répondu"
+  | "le run est fini, un de ses jobs n'a pas encore de résultat"
   | "GitHub n'a pas trouvé de machine, le job doit repartir";
 
 /** The host's create-only operations for a proposal, separate from final delivery. */

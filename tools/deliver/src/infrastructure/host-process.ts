@@ -39,7 +39,7 @@ export function closedEnvironment(
 /**
  * Runs `program` in `cwd` and waits for its end, with `environment` as its whole environment: nothing of this process
  * is added to it. Its input is optional and given by `withInput`, never through a pipe; both outputs are pipes of this
- * call, and its standard error is captured and dropped, neither returned nor shown. `undefined`: the program did not run
+ * call, and its standard error is captured apart, for a caller that reads it and never shows it. `undefined`: the program did not run
  * to its end (it could not be started, or a signal ended it); a program that exited with a non-zero code is a `Finished`
  * like another.
  */
@@ -49,7 +49,7 @@ export function runToEndBytes(
   cwd: string,
   environment: Readonly<Record<string, string>>,
   input?: string,
-): Finished<Buffer> | undefined {
+): (Finished<Buffer> & { err: Buffer }) | undefined {
   const result = withInput(input, (stdin) =>
     spawnSync(program, args, {
       cwd,
@@ -59,7 +59,9 @@ export function runToEndBytes(
       maxBuffer: Infinity,
     }),
   );
-  return result.status === null ? undefined : { status: result.status, out: result.stdout };
+  return result.status === null
+    ? undefined
+    : { status: result.status, out: result.stdout, err: result.stderr };
 }
 
 /** Text protocol of the host callers that expect text, such as the GitHub JSON response. */

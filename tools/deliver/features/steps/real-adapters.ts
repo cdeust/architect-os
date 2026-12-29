@@ -205,6 +205,19 @@ Given('a delivery repository over a git that records what it is asked', function
   };
 });
 
+/** A `git` that says `words` on its standard error and ends as git does for every failure of a remote. */
+Given('a delivery repository over a git that fails and says {string}', function (words: string) {
+  const directory = temporaryDirectory(this);
+  const script = join(directory, 'git');
+  writeFileSync(`${script}.words`, words);
+  writeFileSync(script, '#!/bin/sh\ncat "$0.words" >&2\nexit 128\n', { mode: 0o755 });
+  this.state['portRepository'] = { repository: new GitRepository(directory, 'origin', script, hostOf(this)) };
+});
+
+Then('the fetch of the delivery repository is {string}', function (answer: string) {
+  assert.equal(repositoryOf(this).fetch(), answer);
+});
+
 When('I call {string} on the delivery repository', function (name: string) {
   callOf(name)(repositoryOf(this));
 });

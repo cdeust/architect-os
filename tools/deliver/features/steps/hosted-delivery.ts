@@ -100,6 +100,29 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     );
     c.gitProgram = wrapper;
   }
+  const noRunYet = kind.startsWith('no run yet');
+  if (kind === 'no run yet, git silent') {
+    const wrapper = join(c.home, 'silent-once');
+    // The second fetch is the one of the wait: its server fails, and the next one answers.
+    writeFileSync(
+      wrapper,
+      [
+        '#!/bin/sh',
+        'for arg in "$@"; do',
+        '  if [ "$arg" = fetch ]; then',
+        '    echo x >> "$0.fetches"',
+        '    if [ "$(wc -l < "$0.fetches")" -eq 2 ]; then',
+        '      echo "fatal: unable to access \'https://h/\': The requested URL returned error: 502" >&2',
+        '      exit 128',
+        '    fi',
+        '  fi',
+        'done',
+        "exec '" + c.gitProgram + '\' "$@"',
+      ].join('\n') + '\n',
+      { mode: 0o755 },
+    );
+    c.gitProgram = wrapper;
+  }
   gh.setIdentity(kind === 'wrong application' ? 'other[bot]' : bot);
   gh.hasBranch('deliver/' + base, commit);
   gh.answers('open', '', {
@@ -115,9 +138,17 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     event: 'workflow_run',
   };
   const stale = JSON.stringify({ ...run, run_attempt: 3 });
+  const answering = { stdout: JSON.stringify(run) };
+  // The servers of GitHub fail for the second question, the one of the wait.
+  const failing = { exit: 1, stdout: '{"status":"502"}', then: { [keyOf('run', '123')]: answering } };
   gh.answers('run', '123', {
-    stdout: kind === 'stale run' ? stale : JSON.stringify(run),
-    then: kind === 'partial rerun' ? { [keyOf('run', '123')]: { stdout: stale } } : {},
+    stdout: kind === 'stale run' ? stale : answering.stdout,
+    then:
+      kind === 'partial rerun'
+        ? { [keyOf('run', '123')]: { stdout: stale } }
+        : kind === 'no run yet, GitHub silent'
+          ? { [keyOf('run', '123')]: failing }
+          : {},
   });
   const jobs = ['loop / build', 'loop / deliver build / gate'].map((name, i) => ({
     name,
@@ -179,7 +210,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       git.bare,
       (kind === 'occupied trial' ? parent : commit) + ':refs/heads/' + trial,
     );
-  gh.answers('runs', commit, {
+  const listed = {
     stdout: JSON.stringify({
       workflow_runs: [
         {
@@ -192,7 +223,12 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
         },
       ],
     }),
-  });
+  };
+  gh.answers(
+    'runs',
+    commit,
+    noRunYet ? { stdout: '{"workflow_runs":[]}', then: { [keyOf('runs', commit)]: listed } } : listed,
+  );
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other start' ? commit : start;
   const deps = commandDependencies(c, '', 'launcher');
@@ -264,6 +300,11 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
   if (kind === 'Linux still running' || kind === 'no Linux runner')
     assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
+  if (noRunYet) {
+    assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
+    const silent = kind !== 'no run yet';
+    assert.ok(c.stderr.includes(silent ? "le dépôt distant n'a pas répondu" : 'aucun run pour le moment'));
+  }
   if (effect === 'waited') assert.equal(JSON.parse(c.stdout).outcome, 'ready');
   if (kind === 'occupied trial') {
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + trial).trim(), parent);
@@ -307,7 +348,10 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
-    assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
+    assert.equal(
+      gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length,
+      kind === 'no run yet' ? 3 : 2,
+    );
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }

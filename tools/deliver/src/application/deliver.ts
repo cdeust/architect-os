@@ -188,11 +188,12 @@ function repositoryRefusal(repository: Repository, forge: Forge, target: Target)
 }
 
 /** Phase 1. */
-function prerequisites(
+async function prerequisites(
   options: DeliverOptions,
   target: Target,
-  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log' | 'decide'>,
-): Start {
+  pollSeconds: number,
+  ports: DeliverPorts,
+): Promise<Start> {
   const { repository, forge, admissions, parseRecord, log } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
   if (!repository.isClean()) return refuse('arbre non propre');
@@ -236,7 +237,7 @@ function prerequisites(
   const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);
   const admission = record.admission_sha256;
-  repository.fetch();
+  await fetchAnswered(ports, pollSeconds);
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
@@ -316,6 +317,17 @@ function prerequisites(
     intend: (effect) =>
       log.intend({ step: options.name, hash, admission, target: options.targetSha256, effect }),
   };
+}
+
+/** The branches of the remote, read again: a remote that says nothing is asked again, `pollSeconds` apart. */
+async function fetchAnswered(
+  { repository, clock, progress }: DeliverPorts,
+  pollSeconds: number,
+): Promise<void> {
+  while (repository.fetch() === 'unanswered') {
+    progress.waiting("le dépôt distant n'a pas répondu");
+    await clock.sleep(pollSeconds);
+  }
 }
 
 /** Phase 2. */
@@ -409,10 +421,12 @@ async function awaitCi(
       continue;
     }
     if (run === undefined) {
-      repository.fetch();
-      if (repository.remoteHead(trial) !== hash)
+      const answer = repository.fetch();
+      if (answer === 'fetched' && repository.remoteHead(trial) !== hash)
         return { phase: 'CI', reason: 'une branche distante a bougé' };
-      progress.waiting('aucun run pour le moment');
+      progress.waiting(
+        answer === 'fetched' ? 'aucun run pour le moment' : "le dépôt distant n'a pas répondu",
+      );
       continue;
     }
     asked.run = run.id;
@@ -425,7 +439,10 @@ async function awaitCi(
     if (state === 'green') return undefined;
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
     if (state === 'stopped') return { phase: 'CI', reason: 'CI arrêtée sans verdict' };
-    if (state === 'waiting') continue;
+    if (state === 'waiting') {
+      if (run.completed) progress.waiting("le run est fini, un de ses jobs n'a pas encore de résultat");
+      continue;
+    }
     // The forge also refuses a run that somebody has just started again. The attempt read after the refusal tells: the
     // same one, still ended, is a refusal that no other question changes.
     if (refused !== undefined && refused.attempt === run.attempt)
@@ -454,7 +471,7 @@ async function publish(
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
   const { repository } = ports;
-  repository.fetch();
+  await fetchAnswered(ports, config.pollSeconds);
   if (repository.remoteHead(start.work) !== start.remote) {
     return { phase: 'publication', reason: 'une branche distante a bougé' };
   }
@@ -495,7 +512,7 @@ async function openPullRequest(
   };
   let opened = ports.forge.openPullRequest(request);
   while (!opened.ok && opened.reason === "la tête de la branche de travail n'est pas le commit livré") {
-    ports.repository.fetch();
+    await fetchAnswered(ports, config.pollSeconds);
     if (ports.repository.remoteHead(start.work) !== entry.hash) return opened;
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);
@@ -566,7 +583,7 @@ export async function deliver(
   ports: DeliverPorts,
 ): Promise<Delivery> {
   ports.progress.phase('préalables');
-  const start = prerequisites(options, target, ports);
+  const start = await prerequisites(options, target, config.pollSeconds, ports);
   if (!start.ok) return { outcome: 'stopped', phase: 'préalables', reason: start.reason };
   const { entry } = start;
   const stop = await play(entry, start, options, target, config, ports);
