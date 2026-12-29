@@ -19,6 +19,7 @@ const ready =
   '# Intent: Keep a verified commit\nAuthor: Fixture\nStatus: ready\n\n## Problem\nA step can be repeated.\n\n## Proposed outcome\nKeep the same SHA.\n\n## Affected users and systems\nEngineers.\n\n## Constraints\nLow.\n';
 
 Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: string, result: string) => {
+  const name = trial === 'long name' ? 'demo-' + 'a'.repeat(27) : 'demo';
   const dir = mkdtempSync(join(tmpdir(), 'intent-remote-'));
   const origin = join(dir, 'origin.git');
   const repo = join(dir, 'checkout');
@@ -87,12 +88,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       event,
       JSON.stringify({
         inputs: {
-          step:
-            trial === 'invalid name'
-              ? '../demo'
-              : trial === 'too long to deliver'
-                ? 'abcdefghijklmnopqrstuvwxyzabcdef'
-                : 'demo',
+          step: trial === 'invalid name' ? '../demo' : name,
           intent,
         },
       }),
@@ -149,7 +145,6 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         'offline anthropic': 'GIT_FAILED',
         draft: 'FIELD_VALUE_NOT_ACCEPTED',
         'invalid name': 'REF_INVALID',
-        'too long to deliver': 'REF_INVALID',
         'occupied step': 'REF_OCCUPIED',
         'occupied intent': 'REF_OCCUPIED',
         'moved main': 'BASE_MOVED',
@@ -165,13 +160,13 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       assert.equal(readFileSync(output, 'utf8'), '');
     } else {
       assert.equal(answer.status, 0, answer.stderr);
-      const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/demo').split('\t')[0]!;
-      const expected = 'name=demo\nhead=' + head + '\n';
+      const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/' + name).split('\t')[0]!;
+      const expected = 'name=' + name + '\nhead=' + head + '\n';
       assert.equal(readFileSync(output, 'utf8'), expected);
       assert.equal(git('rev-parse', head + '^'), base);
-      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/demo/intent.md');
+      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/' + name + '/intent.md');
       assert.equal(
-        execFileSync('git', ['show', head + ':steps/_review/demo/intent.md'], {
+        execFileSync('git', ['show', head + ':steps/_review/' + name + '/intent.md'], {
           cwd: repo,
           encoding: 'utf8',
         }),
@@ -181,8 +176,8 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         refs().split('\n').sort(),
         [
           base + '\trefs/heads/main',
-          base + '\trefs/heads/step/demo',
-          head + '\trefs/heads/intent/demo',
+          base + '\trefs/heads/step/' + name,
+          head + '\trefs/heads/intent/' + name,
         ].sort(),
       );
       if (trial === 'retry') {

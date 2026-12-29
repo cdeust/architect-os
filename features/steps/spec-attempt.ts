@@ -78,7 +78,8 @@ Then(
     const reserve = await guard();
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
-    if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdef';
+    if (trial === 'undeliverable name') settings.STEP = 'Change';
+    if (trial === 'long name') settings.STEP = 'change-' + 'a'.repeat(100);
     if (trial === 'openai without runner') settings.AOS_STAGE_PROVIDER = 'openai';
     if (trial === 'google without runner') settings.AOS_STAGE_PROVIDER = 'google';
     if (trial === 'unknown stage') settings.STAGE = 'other';
@@ -150,7 +151,7 @@ Then(
         conclusion: 'neutral',
         external_id:
           label === 'Spec'
-            ? ['177:2', env.STEP, env.INTENT_FEATURE_SHA256, env.DEFINE_GROUNDING_SHA256].join(':')
+            ? ['177:2', settings.STEP, env.INTENT_FEATURE_SHA256, env.DEFINE_GROUNDING_SHA256].join(':')
             : '177:2',
       });
       assert.ok(output.title && output.summary);
