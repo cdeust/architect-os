@@ -104,11 +104,10 @@ Feature: The store of questions, answers and verified records
       | fs        | a b     |
       | fs        |         |
 
-  Scenario Outline: the Store publishes a name of 120 characters and refuses one of 121 for <adapter>
+  Scenario Outline: the Store publishes a name of 200 characters for <adapter>
     Given the evidence store adapter "<adapter>"
-    When the evidence file of 120 characters is published
-    Then the evidence file of 120 characters is read back
-    And publishing the evidence file of 121 characters is refused
+    When the evidence file of 200 characters is published
+    Then the evidence file of 200 characters is read back
 
     Examples:
       | adapter   |

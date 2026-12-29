@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 // The contracts of the evidence desk, docs/design/evidence-desk.md §4. What Science writes is data: it is parsed against these.
 
-export const EVIDENCE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const EVIDENCE_ID = /^[a-z0-9][a-z0-9-]*$/;
 /** The `text` of a source: a bare file name of the `in` folder of the desk. */
-export const EVIDENCE_TEXT_NAME = /^[A-Za-z0-9._-]{1,120}\.txt$/;
+export const EVIDENCE_TEXT_NAME = /^[A-Za-z0-9._-]+\.txt$/;
 
 /** The nine reason codes of §5, in the order of the table. */
 export const EVIDENCE_REASON_CODES = [
@@ -22,18 +22,15 @@ export type EvidenceReasonCode = (typeof EVIDENCE_REASON_CODES)[number];
 
 const identifier = z.string().regex(EVIDENCE_ID);
 const instant = z.iso.datetime({ offset: true });
-const doi = z
-  .string()
-  .max(200)
-  .regex(/^10\.\d{4,9}\/\S+$/);
-const quote = z.string().min(40).max(600);
-const statement = z.string().min(1).max(600);
+const doi = z.string().regex(/^10\.\d{4,}\/\S+$/);
+const quote = z.string().min(40);
+const statement = z.string().min(1);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const rank = z.int().min(0).nullable();
 
 export const EvidenceQuestionSchema = z.strictObject({
   id: identifier,
-  question: z.string().min(1).max(2000),
+  question: z.string().min(1),
   asked_at: instant,
 });
 export type EvidenceQuestion = z.infer<typeof EvidenceQuestionSchema>;
@@ -59,7 +56,7 @@ export type EvidenceAnswer = z.infer<typeof EvidenceAnswerSchema>;
 
 export const EvidenceVerifiedSchema = z.strictObject({
   id: identifier,
-  question: z.string().min(1).max(2000),
+  question: z.string().min(1),
   verified_at: instant,
   level: z.literal('quote_in_supplied_text'),
   claims: z.array(

@@ -5,7 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readSync,
+  readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -27,10 +27,6 @@ import { PUBLISHED_NAME, type Store } from '../domain/ports.js';
 
 // Layout of docs/design/evidence-desk.md §3. The ledger is the host's and is authoritative; `out` and `in` are Science's
 // to tamper with: every access to them is by a descriptor opened without following a link.
-
-const MEBIBYTE = 1024 * 1024;
-const MAX_TEXT_BYTES = 5 * MEBIBYTE;
-const MAX_JSON_BYTES = MEBIBYTE;
 
 /** The flags of `node:fs` constants the store uses; `O_NOFOLLOW` and `O_NONBLOCK` are undefined where the platform has none. */
 export interface OpenConstants {
@@ -158,7 +154,7 @@ export class FsStore implements Store {
     this.write(join(this.out, `${question.id}.question.json`), json(question));
   }
   question(id: string): Question | undefined {
-    const raw = this.read(this.asked, id, '.json', MAX_TEXT_BYTES);
+    const raw = this.read(this.asked, id, '.json');
     return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
   }
   askedIds(): string[] {
@@ -168,13 +164,13 @@ export class FsStore implements Store {
     return idsIn(this.in, '.answer.json');
   }
   answer(id: string): string | undefined {
-    return this.read(this.in, id, '.answer.json', MAX_JSON_BYTES);
+    return this.read(this.in, id, '.answer.json');
   }
   sourceText(name: string): string | undefined {
-    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), MAX_TEXT_BYTES) : undefined;
+    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name)) : undefined;
   }
   rejection(id: string): Rejection | undefined {
-    return parseRejection(this.read(this.out, id, '.rejected.json', MAX_JSON_BYTES));
+    return parseRejection(this.read(this.out, id, '.rejected.json'));
   }
   saveRejection(rejection: Rejection): void {
     this.write(join(this.out, `${rejection.id}.rejected.json`), json(rejection));
@@ -192,7 +188,7 @@ export class FsStore implements Store {
     }
   }
   verified(id: string): Verified | undefined {
-    const raw = this.read(this.verifiedDir, id, '.json', MAX_TEXT_BYTES);
+    const raw = this.read(this.verifiedDir, id, '.json');
     return raw === undefined ? undefined : VerifiedSchema.parse(JSON.parse(raw));
   }
   verifiedIds(): string[] {
@@ -203,16 +199,15 @@ export class FsStore implements Store {
     this.write(join(this.out, name), content);
   }
 
-  private read(folder: string, id: string, suffix: string, limit: number): string | undefined {
-    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`), limit) : undefined;
+  private read(folder: string, id: string, suffix: string): string | undefined {
+    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`)) : undefined;
   }
 
   /**
    * Opened without following a link and without blocking (a FIFO opens at once), then judged on the descriptor itself:
-   * never a check by path followed by a read. The read holds `limit + 1` bytes at most whatever the file grows to after
-   * the `fstat`; more than `limit` bytes is absent.
+   * never a check by path followed by a read. The file is read whole.
    */
-  private readFile(file: string, limit: number): string | undefined {
+  private readFile(file: string): string | undefined {
     let descriptor: number;
     try {
       descriptor = openSync(file, this.flags.O_RDONLY | this.flags.O_NOFOLLOW | this.flags.O_NONBLOCK);
@@ -222,10 +217,7 @@ export class FsStore implements Store {
     try {
       const stat = fstatSync(descriptor);
       if (!stat.isFile() || stat.nlink !== 1) return undefined;
-      // One read: of a regular file it gives the bytes asked for or all that remain, and never more than the buffer.
-      const buffer = Buffer.alloc(limit + 1);
-      const length = readSync(descriptor, buffer, 0, buffer.length, null);
-      return length > limit ? undefined : buffer.toString('utf8', 0, length);
+      return readFileSync(descriptor, 'utf8');
     } finally {
       closeSync(descriptor);
     }

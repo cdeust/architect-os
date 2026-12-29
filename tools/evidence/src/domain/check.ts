@@ -28,7 +28,7 @@ export function checkSource(
   if (text === undefined) {
     reasons.push({
       code: 'SOURCE_TEXT_MISSING',
-      detail: `${source.text} is absent, not a regular file or too large`,
+      detail: `${source.text} is absent or not a regular file`,
     });
     return reasons;
   }

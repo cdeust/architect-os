@@ -18,12 +18,11 @@ Feature: The registry of DOIs
       | in-memory | 10.1234/does-not-exist-xyz     | unknown     |                                                                                                                        | none | false     |
       | in-memory | 10.1234/down                   | unavailable |                                                                                                                        | none | false     |
 
-  Scenario: doi.org receives one plain GET with the two headers and the signal of a limit of 20 s
+  Scenario: doi.org receives one plain GET with the two headers and no limit of time
     Given the evidence doi.org adapter over the recorded fetch
     When the evidence registry looks up "10.1145/3597503.3639187"
     Then the evidence fetch received one request to "https://doi.org/10.1145/3597503.3639187"
     And the evidence fetch request is a GET with exactly the two headers of the design note
-    And the evidence fetch request carries the signal made for a limit of 20000 ms
 
   Scenario: the parentheses of a DOI are percent-encoded
     Given the evidence doi.org adapter over the recorded fetch
@@ -69,17 +68,7 @@ Feature: The registry of DOIs
       | size    | chunk   |
       | 1048576 | 1048576 |
       | 1048576 | 4096    |
-
-  Scenario Outline: a body of <size> bytes sent in chunks of <chunk> bytes is unavailable
-    Given the evidence doi.org adapter over the recorded fetch
-    And the evidence fetch answers "10.1234/odd" with a JSON body of <size> bytes sent in chunks of <chunk> bytes
-    When the evidence registry looks up "10.1234/odd"
-    Then the evidence lookup is unavailable with the detail "body is larger than 1 MiB"
-
-    Examples:
-      | size    | chunk   |
-      | 1048577 | 1048577 |
-      | 1228800 | 614400  |
+      | 5242880 | 614400  |
 
   Scenario: a thrown fetch is unavailable and names its cause
     Given the evidence doi.org adapter over the recorded fetch

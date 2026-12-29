@@ -20,8 +20,6 @@ interface Call {
 /** A fetch that serves the recorded answers of doi.org, a 404 for one DOI, a 503 for another; it keeps its calls. */
 class FakeFetch {
   readonly calls: Call[] = [];
-  readonly timeouts: number[] = [];
-  readonly signal = new AbortController().signal;
   private readonly routes = new Map<string, () => Response | Promise<Response>>([
     [`https://doi.org/${ARTICLE}`, () => new Response(fixture('crossref-article.json'))],
     [
@@ -32,12 +30,6 @@ class FakeFetch {
     ['https://doi.org/10.1234/does-not-exist-xyz', () => new Response('Not found', { status: 404 })],
     ['https://doi.org/10.1234/down', () => new Response('Unavailable', { status: 503 })],
   ]);
-
-  /** The injected `AbortSignal.timeout`: it keeps the delay it was asked for and hands out one known signal. */
-  readonly timeout = (ms: number): AbortSignal => {
-    this.timeouts.push(ms);
-    return this.signal;
-  };
 
   readonly fetch: typeof fetch = (input, init) => {
     const url = String(input);
@@ -80,14 +72,13 @@ const scene = (state: Record<string, unknown>): Scene => state['registry'] as Sc
 
 Given('the evidence registry adapter {string}', function (adapter: string) {
   const fake = new FakeFetch();
-  const registry =
-    adapter === 'doi-org' ? new DoiOrgRegistry(fake.fetch, fake.timeout) : new InMemoryRegistry(KNOWN);
+  const registry = adapter === 'doi-org' ? new DoiOrgRegistry(fake.fetch) : new InMemoryRegistry(KNOWN);
   this.state['registry'] = { fake, registry } satisfies Scene;
 });
 
 Given('the evidence doi.org adapter over the recorded fetch', function () {
   const fake = new FakeFetch();
-  this.state['registry'] = { fake, registry: new DoiOrgRegistry(fake.fetch, fake.timeout) } satisfies Scene;
+  this.state['registry'] = { fake, registry: new DoiOrgRegistry(fake.fetch) } satisfies Scene;
 });
 
 Given(
@@ -180,13 +171,7 @@ Then('the evidence fetch request is a GET with exactly the two headers of the de
     Accept: 'application/vnd.citationstyles.csl+json',
     'User-Agent': 'architect-os-evidence/0.1',
   });
-  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method', 'signal']);
-});
-
-Then('the evidence fetch request carries the signal made for a limit of 20000 ms', function () {
-  const { calls, timeouts, signal } = scene(this.state).fake;
-  assert.deepEqual(timeouts, [20000]);
-  assert.equal((calls[0]?.init as RequestInit).signal, signal);
+  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method']);
 });
 
 Then('the evidence lookup is found with the title {string}', function (title: string) {

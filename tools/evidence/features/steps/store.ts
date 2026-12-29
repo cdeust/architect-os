@@ -211,14 +211,10 @@ Then('the refused evidence file {string} left nothing behind', function (name: s
   assert.deepEqual(harness(this).filesHeld(), []);
 });
 
-When('the evidence file of 120 characters is published', function () {
-  harness(this).store.publish('p'.repeat(120), 'long');
+When('the evidence file of 200 characters is published', function () {
+  harness(this).store.publish('p'.repeat(200), 'long');
 });
 
-Then('the evidence file of 120 characters is read back', function () {
-  assert.equal(harness(this).publishedFile('p'.repeat(120)), 'long');
-});
-
-Then('publishing the evidence file of 121 characters is refused', function () {
-  assert.throws(() => harness(this).store.publish('p'.repeat(121), 'x'), /not a name of a published file/);
+Then('the evidence file of 200 characters is read back', function () {
+  assert.equal(harness(this).publishedFile('p'.repeat(200)), 'long');
 });

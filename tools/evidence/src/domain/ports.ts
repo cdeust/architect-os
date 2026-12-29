@@ -14,7 +14,7 @@ export interface Registry {
 }
 
 /** A file the host publishes in `out`: a bare name, neither `.` nor `..`. */
-export const PUBLISHED_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,120}$/;
+export const PUBLISHED_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
 
 /** Layout of docs/design/evidence-desk.md §3: the ledger is the host's and authoritative; `out` and `in` are the desk. */
 export interface Store {
@@ -28,7 +28,7 @@ export interface Store {
   answerIds(): string[];
   /** The raw text of in/<id>.answer.json. */
   answer(id: string): string | undefined;
-  /** A file of `in` named like the `text` of a source: a regular file of 5 MiB at most, else undefined. */
+  /** A file of `in` named like the `text` of a source: a regular file, read whole, else undefined. */
   sourceText(name: string): string | undefined;
   /** out/<id>.rejected.json; a file that does not parse against the contract reads as absent. */
   rejection(id: string): Rejection | undefined;

@@ -89,13 +89,11 @@ Feature: The file store
     And Science has made "in/hard.txt" in the desk a hard link to the file outside the desk
     Then the evidence file store source text "hard.txt" is absent
 
-  Scenario: a source of 5 MiB is read and one byte more is not
+  Scenario: a source of any size is read whole
     Given a throwaway evidence root
     And the evidence file store is opened
-    And Science has written "in/exact.txt" in the desk as a text of 5 MiB and 0 bytes
-    And Science has written "in/over.txt" in the desk as a text of 5 MiB and 1 bytes
-    Then the evidence file store source text "exact.txt" has 5 MiB
-    And the evidence file store source text "over.txt" is absent
+    And Science has written "in/long.txt" in the desk as a text of 12 MiB
+    Then the evidence file store source text "long.txt" has 12 MiB
 
   Scenario: a source that is a folder is not read
     Given a throwaway evidence root
@@ -125,13 +123,11 @@ Feature: The file store
       | d/a.txt       |
       | in/x.json     |
 
-  Scenario: a source name of 120 characters before .txt is read and one of 121 is not
+  Scenario: a source name of 200 characters before .txt is read
     Given a throwaway evidence root
     And the evidence file store is opened
-    And Science has written a source whose name has 120 characters before ".txt"
-    And Science has written a source whose name has 121 characters before ".txt"
-    Then the evidence file store source text of a name of 120 characters is "named"
-    And the evidence file store source text of a name of 121 characters is "absent"
+    And Science has written a source whose name has 200 characters before ".txt"
+    Then the evidence file store source text of a name of 200 characters is "named"
 
   Scenario: a source name may hold underscores, dots and hyphens
     Given a throwaway evidence root
@@ -217,21 +213,19 @@ Feature: The file store
     Then the evidence file store answer identifiers are "b-2,gone,ok"
     And the evidence file store reads no answer "gone"
 
-  Scenario: an answer that is a link, a hard link, a folder or too large reads as absent
+  Scenario: an answer that is a link, a hard link or a folder reads as absent, one of any size is read whole
     Given a throwaway evidence root
     And the evidence file store is opened
     And a file outside the desk reads "secret"
     And Science has made "in/link.answer.json" in the desk a link to the file outside the desk
     And Science has made "in/hard.answer.json" in the desk a hard link to the file outside the desk
     And Science has made "in/folder.answer.json" in the desk a folder
-    And Science has written "in/big.answer.json" in the desk as a text of 1 MiB and 1 bytes
-    And Science has written "in/exact.answer.json" in the desk as a text of 1 MiB and 0 bytes
+    And Science has written "in/big.answer.json" in the desk as a text of 3 MiB
     Then the evidence file store reads no answer "link"
     And the evidence file store reads no answer "hard"
     And the evidence file store reads no answer "folder"
-    And the evidence file store reads no answer "big"
     And the evidence file store reads no answer "missing"
-    And the evidence file store reads an answer "exact" of 1 MiB
+    And the evidence file store reads an answer "big" of 3 MiB
 
   Scenario: an identifier that is not valid reads nothing, even where a file would be found
     Given a throwaway evidence root
@@ -254,16 +248,14 @@ Feature: The file store
     And the evidence file store reads no rejection "b"
     And the evidence file store reads no rejection "missing"
 
-  Scenario: a rejection that is a link or too large reads as absent, one of 1 MiB is read
+  Scenario: a rejection that is a link reads as absent, one of more than 1 MiB is read
     Given a throwaway evidence root
     And the evidence file store is opened
     And a file outside the desk holds the rejection "a"
     And Science has made "out/a.rejected.json" in the desk a link to the file outside the desk
     And Science has written the rejection "b" padded to 1048577 bytes
-    And Science has written the rejection "c" padded to 1048576 bytes
     Then the evidence file store reads no rejection "a"
-    And the evidence file store reads no rejection "b"
-    And the evidence file store reads the rejection "c"
+    And the evidence file store reads the rejection "b"
 
   Scenario: the question comes from the ledger, never from the desk
     Given a throwaway evidence root

@@ -179,9 +179,9 @@ Given('Science has written {string} in the desk as {string}', function (name: st
 });
 
 Given(
-  'Science has written {string} in the desk as a text of {int} MiB and {int} bytes',
-  function (name: string, mib: number, extra: number) {
-    writeFileSync(inDesk(this, name), 'x'.repeat(mib * MEBIBYTE + extra));
+  'Science has written {string} in the desk as a text of {int} MiB',
+  function (name: string, mib: number) {
+    writeFileSync(inDesk(this, name), 'x'.repeat(mib * MEBIBYTE));
   },
 );
 
@@ -393,7 +393,7 @@ Given(
 Then(
   'the evidence file store source text of a name of {int} characters is {string}',
   function (length: number, text: string) {
-    assert.equal(storeOf(this).sourceText(`${'n'.repeat(length)}.txt`), text === 'absent' ? undefined : text);
+    assert.equal(storeOf(this).sourceText(`${'n'.repeat(length)}.txt`), text);
   },
 );
 

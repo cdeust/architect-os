@@ -5,8 +5,6 @@ import type { Lookup, Registry } from '../domain/ports.js';
 const TITLE = z.string().regex(/[\p{L}\p{N}]/u);
 const ISSUED = z.object({ 'date-parts': z.tuple([z.tuple([z.int()], z.unknown())], z.unknown()) });
 const RETRACTION = z.looseObject({ type: z.literal('retraction') });
-const TIMEOUT_MS = 20_000;
-const MAX_BODY_BYTES = 1024 * 1024;
 
 /** Every character outside the unreserved set and `/`, as the percent-encoded bytes of its UTF-8 form. */
 function encodeDoi(doi: string): string {
@@ -17,24 +15,8 @@ function encodeDoi(doi: string): string {
   );
 }
 
-/** The whole body, or undefined as soon as it passes MAX_BODY_BYTES (the stream is then cancelled). */
-async function readLimited(body: ReadableStream<Uint8Array> | null): Promise<Buffer | undefined> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) return undefined;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
-
 export class DoiOrgRegistry implements Registry {
-  /** `timeout` is `AbortSignal.timeout`, injected so that the limit can be seen. */
-  constructor(
-    private readonly fetchUrl: typeof fetch,
-    private readonly timeout: (ms: number) => AbortSignal,
-  ) {}
+  constructor(private readonly fetchUrl: typeof fetch) {}
 
   async lookup(doi: string): Promise<Lookup> {
     let response: Response;
@@ -45,18 +27,16 @@ export class DoiOrgRegistry implements Registry {
           Accept: 'application/vnd.citationstyles.csl+json',
           'User-Agent': 'architect-os-evidence/0.1',
         },
-        signal: this.timeout(TIMEOUT_MS),
       });
     } catch (error) {
       return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
     }
     if (response.status === 404) return { kind: 'unknown' };
     if (response.status !== 200) return { kind: 'unavailable', detail: `status ${response.status}` };
-    const bytes = await readLimited(response.body);
-    if (bytes === undefined) return { kind: 'unavailable', detail: 'body is larger than 1 MiB' };
+    const text = await response.text();
     let body: unknown;
     try {
-      body = JSON.parse(bytes.toString('utf8'));
+      body = JSON.parse(text);
     } catch {
       return { kind: 'unavailable', detail: 'body is not JSON' };
     }

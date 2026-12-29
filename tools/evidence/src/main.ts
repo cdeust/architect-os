@@ -107,7 +107,7 @@ async function command(deps: EvidenceDependencies): Promise<number> {
     if (!store.ok) return refuse(store.reason);
     const report = await verify({
       store: store.value,
-      registry: new DoiOrgRegistry(deps.fetch, (ms) => AbortSignal.timeout(ms)),
+      registry: new DoiOrgRegistry(deps.fetch),
       clock: deps.clock,
       sha256: (content) => createHash('sha256').update(content).digest('hex'),
     });

@@ -159,7 +159,7 @@ Feature: Verifying the answers of the desk
     When the evidence verification runs
     Then the verification reports verified "", rejected "a", deferred "" and pending ""
     And the evidence rejection of "a" has the reasons:
-      | ANSWER_INVALID | null | null | not a plain file of 1 MiB at most |
+      | ANSWER_INVALID | null | null | not a plain file |
     And the evidence rejection of "a" is rejected_at "2026-11-14T12:00:00.000Z" for the answer ""
 
   Scenario: the reasons of each source carry the ranks of its claim and of itself, and are all given
@@ -183,7 +183,7 @@ Feature: Verifying the answers of the desk
     And the registry was asked for "10.1234/a,10.1234/r,10.1234/nope"
     And the evidence rejection of "a" has the reasons:
       | RETRACTED           | 1 | 1 | the registry lists a retraction                    |
-      | SOURCE_TEXT_MISSING | 1 | 1 | missing.txt is absent, not a regular file or too large |
+      | SOURCE_TEXT_MISSING | 1 | 1 | missing.txt is absent or not a regular file |
       | DOI_UNKNOWN         | 1 | 2 | 10.1234/nope is not registered                        |
       | QUOTE_ABSENT        | 1 | 2 | the quote is not in wrong.txt                      |
     And the evidence ledger holds no verified record of "a"

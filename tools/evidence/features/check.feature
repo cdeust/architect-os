@@ -39,7 +39,7 @@ Feature: The reasons to refuse a source
     When the evidence source is checked
     Then the evidence reasons are:
       | code                | detail                                                  |
-      | SOURCE_TEXT_MISSING | a.txt is absent, not a regular file or too large |
+      | SOURCE_TEXT_MISSING | a.txt is absent or not a regular file |
 
   Scenario: the text does not hold the registry title
     Given the evidence registry knows it as "Attention Is All You Need"
@@ -99,7 +99,7 @@ Feature: The reasons to refuse a source
       | code                | detail                                                   |
       | TITLE_MISMATCH      | registry title: Deep Residual Learning                   |
       | RETRACTED           | the registry lists a retraction                          |
-      | SOURCE_TEXT_MISSING | a.txt is absent, not a regular file or too large |
+      | SOURCE_TEXT_MISSING | a.txt is absent or not a regular file |
 
   Scenario: a source that holds up has no reason
     Given the evidence registry knows it as "Attention Is All You Need"
