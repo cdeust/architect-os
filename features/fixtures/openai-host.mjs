@@ -350,7 +350,6 @@ async function panelTrial(budget, options = {}) {
     feature_description: 'Review a proposal',
     plan_step: 'audit',
     session_limit_seconds: 30,
-    verdict_cap: 30,
     drafter: role(build),
     reviewer: role(review),
     panel_reviewer: role('gpt-6.1-sol'),

@@ -947,7 +947,7 @@ Then(
       ws.policyOut,
       '',
     ]);
-    const authority = { account: 'operator', quota: 24 };
+    const authority = { account: 'operator', quota: Number.MAX_SAFE_INTEGER };
     assert.deepEqual(JSON.parse(call.args.at(-1)), {
       input: {
         bundle_sha256: ws.bundleSha256,
@@ -955,7 +955,6 @@ Then(
         plan_step: 'add-widget',
         prd_context: 'feature',
         session_limit_seconds: 600,
-        verdict_cap: 60,
         drafter: authority,
         reviewer: authority,
       },
@@ -1179,8 +1178,6 @@ When('the operator supplies explicit feature preparation settings', function () 
       '3',
       '--session-limit',
       '15',
-      '--verdict-cap',
-      '4',
       '--build-limit',
       '30',
       '--review-limit',
@@ -1206,7 +1203,6 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
       prd_context: 'bug',
       request_size: 'tiny',
       session_limit_seconds: 15,
-      verdict_cap: 4,
       drafter: authority,
       reviewer: authority,
     },

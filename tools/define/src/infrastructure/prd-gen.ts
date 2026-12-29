@@ -112,7 +112,9 @@ export async function withPlanningSpec<T>(
           PRD_GEN_SKILL_CONFIG: join(plugin, 'packages', 'skill', 'skill-config.json'),
           PRD_GEN_PLAN_DRAFTER: routeEnv(config.drafter.route),
           PRD_GEN_PLAN_REVIEWER: routeEnv(config.reviewer.route),
-          PRD_GEN_PLAN_VERDICT_CAP: String(config.verdict_cap),
+          // The pinned Spec refuses to plan without this number and stops a review of more claims: the largest one its
+          // schema admits (`PlanningRequestSchema.verdict_cap`, a safe integer) lets it judge every claim.
+          PRD_GEN_PLAN_VERDICT_CAP: String(Number.MAX_SAFE_INTEGER),
           ...(config.panel_reviewer
             ? { PRD_GEN_PLAN_PANEL_REVIEWER: routeEnv(config.panel_reviewer.route) }
             : {}),

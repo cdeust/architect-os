@@ -17,7 +17,7 @@ Use the operator's trusted workstation configuration and ask only for missing in
 - The absolute path to the verified Codebase binary for grounded planning. Keep both MCPs on the same approved revisions throughout the run.
 - The selected provider, model preset, limits and publication mode. If `request` refuses a route because its witnesses are missing, report that refusal before planning. The shipped fast preset lacks evidence for its Haiku build. A custom preset's refusal can cover the entire proof. Identify a failed role only when the host names it. Never change a provider, switch between fast and normal or increase a limit without the operator's choice.
 
-All three planning roles share the account limit. The workstation command defaults to 24 turns. A repaired Define has taken 32 or 33 turns in the project's replays (`docs/design/journal/425.md`). Pass the operator's chosen `--quota` when supplied and explain the risk of stopping early. This limit cannot verify whether the subscription has included usage remaining.
+All three planning roles share the account limit. Without `--quota` no count of turns stops the run. A repaired Define has taken 32 or 33 turns in the project's replays (`docs/design/journal/425.md`). Pass the operator's chosen `--quota` when supplied and explain the risk of stopping early. This limit cannot verify whether the subscription has included usage remaining.
 
 ## Provider and route
 

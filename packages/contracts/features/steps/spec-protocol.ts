@@ -76,7 +76,7 @@ Then('a Spec refusal preserves public claim references and rejects private or am
   };
   const blocked_claims = [
     claim,
-    { claim_type: 'fr_traceability', claim_id: 'FR-123456789', ordinal: 2, verdict: 'INCONCLUSIVE' },
+    { claim_type: 'fr_traceability', claim_id: 'FR-12345678901', ordinal: 2, verdict: 'INCONCLUSIVE' },
     { claim_type: 'performance', claim_id: 'NFR-02', ordinal: 3, verdict: 'NEEDS-RUNTIME' },
     { claim_type: 'test_coverage', claim_id: null, ordinal: 4, verdict: 'SPEC-COMPLETE' },
     { claim_type: 'architecture', claim_id: null, ordinal: 5, verdict: 'PASS' },
@@ -99,7 +99,7 @@ Then('a Spec refusal preserves public claim references and rejects private or am
     { rationale: 'private' },
     { ordinal: 0 },
     { ordinal: 1.5 },
-    ...['!AC-1', 'AC-1!', 'AC-1\n', 'AC-', 'AC-1234567890', 'AC-a', 'TEST-private'].map((claim_id) => ({
+    ...['!AC-1', 'AC-1!', 'AC-1\n', 'AC-', 'AC-a', 'TEST-private'].map((claim_id) => ({
       claim_id,
     })),
   ]) {
@@ -177,13 +177,12 @@ Then('a Spec journal receipt rejects model {string}', function (model: string) {
 const sessions: Record<string, string> = {
   'an empty session': '',
   'a space in the session': 'session 1',
-  'a session of 129 characters': 'a'.repeat(129),
   'a delete character': 'session\x7f',
   'a non-ASCII session': 'sessión',
   'a line feed after the session': 'session\n',
   'an exclamation mark': '!',
   'a tilde': '~',
-  'a session of 128 characters': 'a'.repeat(128),
+  'a session of 1,000 characters': 'a'.repeat(1000),
   'a UUID': '0b7c2f3e-6f3d-4a39-9d55-0d9c4f6d1e2a',
 };
 
@@ -209,7 +208,6 @@ const config = {
   feature_description: '  Plan delivery.  ',
   plan_step: 'draft-2',
   session_limit_seconds: 600,
-  verdict_cap: 30,
   drafter: { route, account: 'drafter', billing: 'subscription', quota: 2 },
   reviewer: {
     route: { provider: 'google', model: 'gemini-2' },
@@ -296,14 +294,14 @@ Then('a Spec request without a session limit is rejected', function () {
   assert.equal(specPlanningConfig.safeParse({ ...config, session_limit_seconds: 1.5 }).success, false);
 });
 
-Then('a Spec request takes a verdict cap of {float} as {string}', function (cap: number, outcome: string) {
-  assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: cap }).success, outcome === 'accepted');
-});
-
-Then('a Spec request without a verdict cap is rejected', function () {
-  const { verdict_cap: _cap, ...request } = config;
-  assert.equal(specPlanningConfig.safeParse(request).success, false);
-  assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: '30' }).success, false);
+Then('a Spec request {string} is {string}', function (change: string, outcome: string) {
+  const changes: Record<string, object> = {
+    'with a Step of 1,000 characters': { plan_step: 'a'.repeat(1000) },
+    'with a verdict cap': { verdict_cap: 60 },
+  };
+  assert.ok(changes[change]);
+  const request = specPlanningConfig.safeParse({ ...config, ...changes[change] });
+  assert.equal(request.success, outcome === 'accepted');
 });
 
 Then('a Spec request rejects field {string} with value {string}', function (field: string, value: string) {

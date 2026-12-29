@@ -99,20 +99,19 @@ Feature: Spec planning host wire protocol
       | !draft |
       | draft! |
 
-  Scenario Outline: A receipt names the session it answered in, as Spec bounds it
+  Scenario Outline: A receipt names the session it answered in, of any length
     Then a Spec receipt with "<session>" is "<outcome>"
 
     Examples:
       | session                        | outcome  |
       | an empty session               | rejected |
       | a space in the session         | rejected |
-      | a session of 129 characters    | rejected |
       | a delete character             | rejected |
       | a non-ASCII session            | rejected |
       | a line feed after the session  | rejected |
       | an exclamation mark            | accepted |
       | a tilde                        | accepted |
-      | a session of 128 characters    | accepted |
+      | a session of 1,000 characters  | accepted |
       | a UUID                         | accepted |
 
   Scenario: A receipt carries the route and the session, nothing else
@@ -156,20 +155,13 @@ Feature: Spec planning host wire protocol
   Scenario: A planning request names its session limit as a whole number of seconds
     Then a Spec request without a session limit is rejected
 
-  Scenario Outline: Bound the verdicts of a planning review
-    Then a Spec request takes a verdict cap of <cap> as "<outcome>"
+  Scenario Outline: A planning request sets no number of verdicts and no length of a Step name
+    Then a Spec request "<change>" is "<outcome>"
 
     Examples:
-      | cap              | outcome  |
-      | -1               | rejected |
-      | 0                | rejected |
-      | 1                | accepted |
-      | 1.5              | rejected |
-      | 9007199254740991 | accepted |
-      | 9007199254740992 | rejected |
-
-  Scenario: A planning request names its verdict cap, with no default
-    Then a Spec request without a verdict cap is rejected
+      | change                           | outcome  |
+      | with a Step of 1,000 characters  | accepted |
+      | with a verdict cap               | rejected |
 
   Scenario Outline: A planning account names how the host pays its turns: <billing>
     Then a Spec request whose accounts are billed "<billing>" is "<outcome>"
