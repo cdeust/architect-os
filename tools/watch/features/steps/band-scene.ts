@@ -28,6 +28,7 @@ export interface BandScene {
   /** The seconds GitHub asks to wait before each of its first answers, and how long the last command waited. */
   limited?: number[];
   waited?: number[];
+  jobFailure?: { page: number; kind: 'gateway' | 'network' };
   /** The addresses the last command asked GitHub for. */
   asked: string[];
   code: number;
@@ -126,6 +127,15 @@ export async function run(
   const answer = ((input: string, init: RequestInit) => {
     if (scene.missing !== undefined && input.includes(scene.missing))
       return Promise.resolve(new Response('{}', { status: 404 }));
+    if (
+      scene.jobFailure !== undefined &&
+      input.includes('/jobs?') &&
+      new URL(input).searchParams.get('page') === String(scene.jobFailure.page)
+    ) {
+      requests.push({ url: input, init });
+      if (scene.jobFailure.kind === 'network') return Promise.reject(new Error('private network error'));
+      return Promise.resolve(new Response('private response body', { status: 502 }));
+    }
     const after = scene.limited?.shift();
     return after === undefined
       ? github(input, init)

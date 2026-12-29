@@ -17,6 +17,7 @@ import {
   bandsCommand,
   detectJob,
   holdJob,
+  logOf,
   refusing,
   required,
   shippedCommand,
@@ -25,7 +26,7 @@ import {
   type Outputs,
 } from './infrastructure/bands-command.js';
 import { decisionsOf } from './infrastructure/decision-table.js';
-import { GithubCi, type Waiting } from './infrastructure/github-ci.js';
+import { BAND_READS, GithubCi, type ReadPolicy } from './infrastructure/github-ci.js';
 import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
 import { watchNeeds } from './infrastructure/github-needs.js';
 import { parseTiers } from './infrastructure/maintain-schema.js';
@@ -142,9 +143,9 @@ const bandsHost = (deps: WatchDependencies): BandsHost => ({
   warn: (line) => deps.stderr.write(line),
 });
 
-const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies, waiting?: Waiting): GithubCi => {
+const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies, policy: ReadPolicy): GithubCi => {
   if (!ciToken) throw new BandsRefusal('METRIC_UNREAD', 'GH_TOKEN is not set');
-  return new GithubCi(fetchFn, ciToken, limits.timeoutMs, waiting);
+  return new GithubCi(fetchFn, ciToken, limits.timeoutMs, policy);
 };
 
 /** The commands of the control bands (journal, §406) a person runs. None of them asks a model. */
@@ -157,7 +158,7 @@ function bands(
   return refusing(host, () => {
     switch (name) {
       case 'bands':
-        return bandsCommand(operands, host, ciOf(deps));
+        return bandsCommand(operands, host, ciOf(deps, BAND_READS));
       case 'triage':
         return triageCommand(operands, host, new FsFiles(deps.cwd));
       case 'shipped':
@@ -226,7 +227,15 @@ export const runBandsJob = (
   deps: WatchDependencies = watchDependencies(proc),
 ): Promise<number> =>
   hosted(proc, deps, 'bands.yml', {
-    detect: ({ host, output }) => detectJob(host, ciOf(deps), output),
+    detect: ({ host, output }) => {
+      const ci = ciOf(deps, {
+        ...BAND_READS,
+        unread(facts) {
+          logOf(host)('metric-unread', facts);
+        },
+      });
+      return detectJob(host, ci, output);
+    },
     hold: async ({ env, host, output, queue }) => {
       const { findCredential } = await import('@architect-os/sandbox');
       const input = {

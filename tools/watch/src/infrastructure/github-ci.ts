@@ -11,6 +11,13 @@ const REPOSITORY = 'https://api.github.com/repos/cdeust/architect-os/actions';
 /** source: docs.github.com/en/rest/actions/workflow-runs: 100 entries a page, 1,000 results for a filtered search. */
 const PAGE = 100;
 const SEARCH_MAX = 1000;
+/**
+ * GitHub's documented default for "List jobs for a workflow run". On 28 December 2026,
+ * gate-push run 51849517033 gave HTTP 502 at 100 and 50 jobs per page, then all 210
+ * jobs at 30. The scan has a separate time budget and keeps its existing request size.
+ * https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+ */
+export const BAND_READS = { jobsPerPage: 30 } as const;
 
 /**
  * How long one call waits for GitHub, an hour, whatever GitHub says and however often: as long as the longest limit that
@@ -173,14 +180,31 @@ const secondOf = (day: string, time: string): number => Date.parse(`${day}T${tim
 /** The time of a second, as GitHub writes and compares it. */
 const timeOf = (second: number): string => new Date(second * 1000).toISOString().replace('.000Z', 'Z');
 
+type ListSource = { source: 'workflow_runs'; workflow: string } | { source: 'jobs'; run: string };
+type Location =
+  { source: 'attempt'; run: string; attempt: number } | (ListSource & { page: number; perPage: number });
+
+/** A reader that refuses at once, with an optional record of a request GitHub did not answer. */
+interface ImmediateReads {
+  readonly jobsPerPage?: typeof BAND_READS.jobsPerPage;
+  readonly unread?: (facts: Location & { reason: string }) => void;
+}
+
+export type ReadPolicy = Waiting | ImmediateReads;
+
 export class GithubCi implements CiRuns {
+  private readonly waiting?: Waiting;
+  private readonly immediate?: ImmediateReads;
+
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly token: string,
     private readonly timeoutMs: number,
-    /** Without it, a limit is a refusal said at once: a person waits, or a job that ends before the limit does. */
-    private readonly waiting?: Waiting,
-  ) {}
+    policy: ReadPolicy = {},
+  ) {
+    if ('wait' in policy) this.waiting = policy;
+    else this.immediate = policy;
+  }
 
   async runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]> {
     const found = await this.search(workflow, secondOf(from, '00:00:00'), secondOf(to, '23:59:59'));
@@ -191,7 +215,7 @@ export class GithubCi implements CiRuns {
   /** The runs created from one second to another: in two halves when they are more than one search gives, and so on. */
   private async search(workflow: string, first: number, last: number): Promise<GateRun[]> {
     const path = `/workflows/${workflow}/runs?created=${timeOf(first)}..${timeOf(last)}`;
-    const found = await this.all(path, 'workflow_runs', runSchema(), SEARCH_MAX);
+    const found = await this.all(path, { source: 'workflow_runs', workflow }, runSchema(), SEARCH_MAX);
     if (found !== undefined) return found;
     if (first === last) throw new BandsRefusal('METRIC_UNREAD', 'too many results');
     const middle = Math.floor((first + last) / 2);
@@ -200,29 +224,35 @@ export class GithubCi implements CiRuns {
   }
 
   async conclusion(run: string, attempt: number): Promise<string | null> {
-    const answer = await this.get(`/runs/${run}/attempts/${attempt}`);
+    const answer = await this.get(`/runs/${run}/attempts/${attempt}`, { source: 'attempt', run, attempt });
     return this.read(z.object({ conclusion: nullable() }), answer).conclusion;
   }
 
   async jobs(run: string): Promise<readonly GateJob[]> {
-    return (await this.all(`/runs/${run}/jobs?filter=all`, 'jobs', jobSchema(), Infinity))!;
+    return (await this.all(`/runs/${run}/jobs?filter=all`, { source: 'jobs', run }, jobSchema(), Infinity))!;
   }
 
   /** Every page of a list, whose length must be the one GitHub announces; undefined when it announces more than `most`. */
   private async all<T>(
     path: string,
-    key: string,
+    list: ListSource,
     schema: z.ZodType<T>,
     most: number,
   ): Promise<T[] | undefined> {
+    const key = list.source;
     const entries: T[] = [];
+    const perPage = key === 'jobs' ? (this.immediate?.jobsPerPage ?? PAGE) : PAGE;
     for (let page = 1; ; page++) {
-      const answer = await this.get(`${path}&per_page=${PAGE}&page=${page}`);
+      const answer = await this.get(`${path}&per_page=${perPage}&page=${page}`, {
+        ...list,
+        page,
+        perPage,
+      });
       const { total_count: total } = this.read(z.object({ total_count: z.int().min(0) }), answer);
       if (total > most) return undefined;
       const read = this.read(z.object({ [key]: z.array(schema) }), answer)[key] as T[];
       entries.push(...read);
-      if (read.length === PAGE && entries.length < total) continue;
+      if (read.length === perPage && entries.length < total) continue;
       if (entries.length !== total) throw new BandsRefusal('METRIC_UNREAD', 'incomplete list');
       return entries;
     }
@@ -235,13 +265,18 @@ export class GithubCi implements CiRuns {
   }
 
   /** The answer GitHub gives. A job that has the time asks again what GitHub did not answer, for an hour. */
-  private async get(path: string): Promise<unknown> {
+  private async get(path: string, location: Location): Promise<unknown> {
     const patience = this.waiting && new Patience(this.waiting);
     for (;;) {
       const answer = await this.ask(path);
       if ('body' in answer) return answer.body;
       const ms = patience?.pause(answer.refused);
-      if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', answer.said);
+      if (ms === undefined) {
+        // Only identifiers and counts from the request plus a status or 'network'.
+        // Never forward a URL, response body, header or exception to the artifact.
+        this.immediate?.unread?.({ ...location, reason: answer.said });
+        throw new BandsRefusal('METRIC_UNREAD', answer.said);
+      }
       await this.waiting!.wait(ms);
     }
   }
