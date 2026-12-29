@@ -28,11 +28,13 @@ const PAGE_ITEMS = 100;
 /** Where the page before ended, as its `next` gave it: a JSON array of the values that order the list. */
 const cursorOf = (values: z.ZodType) =>
   z.string().refine((text) => {
+    let place: unknown;
     try {
-      return values.safeParse(JSON.parse(text)).success;
+      place = JSON.parse(text);
     } catch {
-      return false;
+      // A text that is no JSON names no place, and undefined is none.
     }
+    return values.safeParse(place).success;
   }, 'not the `next` of a page of this list');
 
 /** The part of a list a call reads: `limit` items at most, after those of the pages before. */
