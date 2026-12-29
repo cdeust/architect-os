@@ -358,7 +358,7 @@ const failure = (said: Failure): Promise<Response> => {
   return Promise.resolve(new Response(text, { status, headers: lines }));
 };
 /** Asks for a list that GitHub gives after these failures, on a clock that the waits alone move. */
-async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
+async function waitedFor(failures: readonly Failure[], next: readonly Failure[] = []): Promise<Waited> {
   const waited: Waited = { waits: [], said: [] };
   const from = Date.parse('2026-03-31T05:43:00Z');
   const waiting = {
@@ -372,6 +372,8 @@ async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
   const ci = new GithubCi(answer as typeof fetch, 'fixture', waiting);
   try {
     waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
+    left.push(...next);
+    if (next.length > 0) waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
   } catch (error) {
     waited.refusal = error;
   }
@@ -398,6 +400,13 @@ When('GitHub answers a job that waits, in this order:', async function (table: D
     }),
   );
 });
+When(
+  'GitHub answers a job that waits after {int} times {int}, then the next question after {int} times {int}',
+  async function (times: number, status: number, again: number, then: number) {
+    const failures = (count: number, code: number) => Array<Failure>(count).fill([code]);
+    this.state['waited'] = await waitedFor(failures(times, status), failures(again, then));
+  },
+);
 Then('the job said:', function (table: DataTable) {
   assert.deepEqual(
     (this.state['waited'] as Waited).said,

@@ -182,6 +182,13 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | waiting for GitHub: network    |
       | waiting for GitHub: status 403 |
 
+  Scenario: a job says again why it waits when GitHub answered in between
+    When GitHub answers a job that waits after 2 times 503, then the next question after 2 times 503
+    Then the job waited "4 8 4 8" seconds, and has the run
+    And the job said:
+      | waiting for GitHub: status 503 |
+      | waiting for GitHub: status 503 |
+
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits
     Then the job did not wait, and the refusal is "<refusal>"

@@ -169,7 +169,7 @@ const secondOf = (day: string, time: string): number => Date.parse(`${day}T${tim
 const timeOf = (second: number): string => new Date(second * 1000).toISOString().replace('.000Z', 'Z');
 
 export class GithubCi implements CiRuns {
-  /** What the job said last that it waits for. */
+  /** What the job said last that it waits for, nothing once GitHub answered. */
   private said = '';
 
   constructor(
@@ -236,7 +236,10 @@ export class GithubCi implements CiRuns {
     const pace = this.waiting && new Pace(this.waiting);
     for (;;) {
       const answer = await this.ask(path);
-      if ('body' in answer) return answer.body;
+      if ('body' in answer) {
+        this.said = '';
+        return answer.body;
+      }
       const ms = pace?.pause(answer.refused);
       if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', answer.said);
       if (answer.said !== this.said) this.waiting!.say(`waiting for GitHub: ${answer.said}`);
