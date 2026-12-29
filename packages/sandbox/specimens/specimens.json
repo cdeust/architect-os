@@ -111,7 +111,7 @@
       "limitSeconds": 900,
       "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
       "brief": "fresh-anchor/brief.md",
-      "patch": "review-anchor/change.patch",
+      "patch": "fresh-anchor/change.patch",
       "count": 4,
       "threshold": {
         "replays": 3
