@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The gate of a Step of this repository no longer takes the documents of its Plan for programs that decide ([journal 487](docs/design/journal/487.md)). The definition, the policy and the reviewed Plan under `steps/` name the checks that the host plays, so the control of the decision surface asked for them in `rattle/surface.json` and refused the first Plan that the hosted loop merged here. A program under `steps/` is still controlled.
+
 - The hosted Build delivery fixture describes all four producer families of the new Gate instead of treating them as one pre-§453 object. The facts of a scenario, the copied-tree fingerprint, runner observation and bounded report are checked separately as well as through ordinary project fixtures ([journal 457](docs/design/journal/457.md)).
 
 - A session runs commands again on Linux ([journal 450](docs/design/journal/450.md)). A variable of the profiles made Claude Code start its own bubblewrap for each command, which cannot start inside srt, so the builder and the reviewer had every command refused. On Linux the srt adapter now turns it off, and a file that Claude Code runs before each command takes the session token out of its environment. A command that looks for the token can still read it in the process of Claude Code; it opens only the proxy of the host, until the session ends. The git of a session no longer shows the empty files srt puts in the worktree, and the host removes those a killed srt leaves.
