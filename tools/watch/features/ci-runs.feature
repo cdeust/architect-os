@@ -91,7 +91,7 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with status 429                | METRIC_UNREAD: status 429           |
       | with status 502 and a page     | METRIC_UNREAD: status 502           |
       | with a network error           | METRIC_UNREAD: network              |
-      | with a body that is not JSON   | METRIC_UNREAD: network              |
+      | with a body that is not JSON   | METRIC_UNREAD: not JSON             |
       | without a count                | METRIC_UNREAD: unexpected shape     |
       | with a run without a commit    | METRIC_UNREAD: unexpected shape     |
       | with a commit of 41 characters | METRIC_UNREAD: unexpected shape     |
@@ -106,21 +106,22 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
   Scenario Outline: a job that has the time waits for GitHub: <answer>
     It is 05:43:00 for the job, and later after each wait. The list is then read as if nothing had happened.
     When GitHub answers <answer>, twice, to a job that waits
-    Then the job waited <seconds> seconds twice, and has the run
+    Then the job waited "<seconds>" seconds, and has the run
 
     Examples:
       | answer                                                                              | seconds |
-      | 403 with "retry-after: 30"                                                          | 30      |
-      | 429 with "retry-after: 7"                                                           | 7       |
-      | 429 with "retry-after: 0"                                                           | 4       |
-      | 503 with "retry-after: 120"                                                         | 120     |
-      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000"                  | 4       |
-      | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 30      |
-      | 503 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 30      |
-      | 500 with ""                                                                         | 4       |
-      | 500 with "" and a message that names the limit                                      | 4       |
-      | 599 with ""                                                                         | 4       |
-      | nothing                                                                             | 4       |
+      | 403 with "retry-after: 30"                                                          | 30 30   |
+      | 429 with "retry-after: 7"                                                           | 7 8     |
+      | 429 with "retry-after: 0"                                                           | 4 8     |
+      | 503 with "retry-after: 120"                                                         | 120 120 |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000"                  | 4 8     |
+      | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 30 30   |
+      | 503 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 30 30   |
+      | 500 with ""                                                                         | 4 8     |
+      | 500 with "" and a message that names the limit                                      | 4 8     |
+      | 599 with ""                                                                         | 4 8     |
+      | nothing                                                                             | 4 8     |
+      | 200 with "" and a body that is not JSON                                              | 4 8     |
 
   Scenario Outline: a job waits for the limit of the hour to end: <answer>
     When GitHub answers <answer>, 1 time, to a job that waits
@@ -160,6 +161,26 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | the limit of the hour, over each time               |
       | nothing                                             |
       | the limit of the hour, then one without a time      |
+
+  # expected because: journal §492; every 4 seconds, an outage took 900 of the 1,000 requests of the hour, without a word
+  Scenario: a job that waits says why, once at each change of the reason, and never what the network said
+    When GitHub answers a job that waits, in this order:
+      | nothing            |
+      | nothing            |
+      | 503                |
+      | 502                |
+      | 502                |
+      | 200 that is no JSON |
+      | nothing            |
+      | 403 for 90 seconds |
+    Then the job waited "4 8 16 32 64 128 256 512" seconds, and has the run
+    And the job said:
+      | waiting for GitHub: network    |
+      | waiting for GitHub: status 503 |
+      | waiting for GitHub: status 502 |
+      | waiting for GitHub: not JSON   |
+      | waiting for GitHub: network    |
+      | waiting for GitHub: status 403 |
 
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits

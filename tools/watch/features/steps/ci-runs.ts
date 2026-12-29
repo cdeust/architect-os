@@ -342,6 +342,7 @@ Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, r
 
 interface Waited {
   waits: number[];
+  said: string[];
   runs?: readonly GateRun[];
   refusal?: unknown;
 }
@@ -358,11 +359,12 @@ const failure = (said: Failure): Promise<Response> => {
 };
 /** Asks for a list that GitHub gives after these failures, on a clock that the waits alone move. */
 async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
-  const waited: Waited = { waits: [] };
+  const waited: Waited = { waits: [], said: [] };
   const from = Date.parse('2026-03-31T05:43:00Z');
   const waiting = {
     clock: () => new Date(waited.waits.reduce((sum, ms) => sum + ms, from)),
     wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
+    say: (text: string) => void waited.said.push(text),
     decide: decisionsOf(new FsFiles(REPOSITORY), 'github_wait'),
   };
   const left = [...failures];
@@ -375,13 +377,42 @@ async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
   }
   return waited;
 }
+const TEXTS: Record<string, string> = {
+  '': '{}',
+  ' and a message that names the limit': LIMIT,
+  ' and a body that is not JSON': '<html>',
+};
+const IN_ORDER: Record<string, Failure> = {
+  nothing: null,
+  '503': [503],
+  '502': [502],
+  '200 that is no JSON': [200, '', '<html>'],
+  '403 for 90 seconds': [403, 'retry-after: 90'],
+};
+When('GitHub answers a job that waits, in this order:', async function (table: DataTable) {
+  this.state['waited'] = await waitedFor(
+    table.raw().map(([name]) => {
+      const said = IN_ORDER[name!];
+      assert.ok(said !== undefined, `no answer is named "${name}"`);
+      return said;
+    }),
+  );
+});
+Then('the job said:', function (table: DataTable) {
+  assert.deepEqual(
+    (this.state['waited'] as Waited).said,
+    table.raw().map(([line]) => line),
+  );
+});
 When(
-  /^GitHub answers (?:(\d+) with "([^"]*)"( and a message that names the limit)?|nothing), (?:twice|(\d+) times?), to a job that waits$/,
+  /^GitHub answers (?:(\d+) with "([^"]*)"( and a message that names the limit| and a body that is not JSON)?|nothing), (?:twice|(\d+) times?), to a job that waits$/,
   async function (status: string | null, headers: string | null, named: string | null, times: string | null) {
-    const said: Failure = status === null ? null : [Number(status), headers!, named ? LIMIT : '{}'];
+    const said: Failure = status === null ? null : [Number(status), headers!, TEXTS[named ?? '']];
     this.state['waited'] = await waitedFor(Array<Failure>(Number(times ?? 2)).fill(said));
   },
 );
+/** Less and less often: twice the wait before, more than an hour after ten. */
+const DOUBLED = [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192];
 /** What GitHub answers a job before the run it asks for, and the waits, in seconds. */
 const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
   'a limit that says when, each time': {
@@ -403,18 +434,18 @@ const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
       [403, 'retry-after: 5400, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
       [429, 'retry-after: 2'],
     ],
-    waits: [5400, 4],
+    waits: [5400, 8],
   },
   'the limit of the hour, over each time': {
-    failures: Array<Failure>(1801).fill([403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000']),
-    waits: Array<number>(1801).fill(4),
+    failures: Array<Failure>(12).fill([403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000']),
+    waits: DOUBLED,
   },
   'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [3601] },
   'a limit that ends past what a timer takes': {
     failures: [[403, 'retry-after: 3000000']],
     waits: [2_147_483.647],
   },
-  nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(901).fill(4) },
+  nothing: { failures: Array<Failure>(12).fill(null), waits: DOUBLED },
   'the limit of the hour, then one without a time': {
     failures: [
       [403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
@@ -435,14 +466,6 @@ Then('the job made each wait whole, and has the run', function () {
     waits,
     (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
   );
-  assert.deepEqual(
-    runs?.map(({ id }) => id),
-    ['1'],
-  );
-});
-Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
-  const { waits, runs } = this.state['waited'] as Waited;
-  assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);
   assert.deepEqual(
     runs?.map(({ id }) => id),
     ['1'],

@@ -24,8 +24,9 @@ const SEARCH_MAX = 1000;
  */
 const UNSAID_MS = 60_000;
 /**
- * The shortest wait. source: the same page: 1,000 requests an hour for each repository with the token of a job, 3.6
- * seconds each.
+ * The shortest wait before a call is made again the first time; each one after it is at least twice as long, whatever
+ * GitHub says. source: the same page: 1,000 requests an hour for each repository with the token of a job, 3.6 seconds
+ * each. An outage that is asked about at that pace would take them all from the other jobs of the repository.
  */
 const PAUSE_MS = 4_000;
 /** source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js). */
@@ -36,6 +37,8 @@ export interface Waiting {
   readonly clock: () => Date;
   readonly wait: (ms: number) => Promise<unknown>;
   readonly decide: Decide;
+  /** Where the job says what it waits for: one that says nothing for hours looks stuck. */
+  readonly say: (text: string) => void;
 }
 
 /** What GitHub answered in place of a body. */
@@ -49,10 +52,13 @@ type Answer = { readonly body: unknown } | { readonly said: string; readonly ref
 const SILENCE = { status: 0, headers: new Headers() };
 
 /**
- * When one call is made again. A limit ends by itself: the call is made until GitHub answers it, and nothing here counts
- * the waits, nor adds them up.
+ * When one call is made again: never before the time GitHub names, and less and less often. A limit ends by itself, and
+ * so does an outage: the call is made until GitHub answers it, and nothing here counts the waits, nor adds them up. A
+ * token that has ended is no outage: GitHub answers 401, which is a refusal. When GitHub answers nobody for good, no fact
+ * says so on this side: the time of the job ends it, `timeout-minutes` of codebase-scan.yml.
  */
 class Pace {
+  private least = PAUSE_MS;
   private unsaid = UNSAID_MS;
 
   constructor(private readonly waiting: Pick<Waiting, 'clock' | 'decide'>) {}
@@ -75,7 +81,8 @@ class Pace {
     });
     if (kind === 'never') return undefined;
     const left = Number(reset) * 1000 - clock().getTime();
-    const asked = Math.max(PAUSE_MS, this.asked(kind, Number(after) * 1000, left));
+    const asked = Math.max(this.least, this.asked(kind, Number(after) * 1000, left));
+    this.least *= 2;
     // Past what a timer takes, the call is made again at its end, and GitHub says anew how long is left.
     return Math.min(asked, LONGEST_TIMER_MS);
   }
@@ -95,7 +102,7 @@ class Pace {
         this.unsaid *= 2;
         return this.unsaid / 2;
       default:
-        return PAUSE_MS;
+        return 0;
     }
   }
 }
@@ -162,6 +169,9 @@ const secondOf = (day: string, time: string): number => Date.parse(`${day}T${tim
 const timeOf = (second: number): string => new Date(second * 1000).toISOString().replace('.000Z', 'Z');
 
 export class GithubCi implements CiRuns {
+  /** What the job said last that it waits for. */
+  private said = '';
+
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly token: string,
@@ -229,11 +239,14 @@ export class GithubCi implements CiRuns {
       if ('body' in answer) return answer.body;
       const ms = pace?.pause(answer.refused);
       if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', answer.said);
+      if (answer.said !== this.said) this.waiting!.say(`waiting for GitHub: ${answer.said}`);
+      this.said = answer.said;
       await this.waiting!.wait(ms);
     }
   }
 
   private async ask(path: string): Promise<Answer> {
+    let text: string;
     try {
       const response = await this.fetchFn(REPOSITORY + path, {
         redirect: 'error',
@@ -244,12 +257,17 @@ export class GithubCi implements CiRuns {
         },
       });
       const { status, headers } = response;
-      if (status === 200) return { body: await response.json() };
+      text = await response.text();
       // The message is read to know a limit from a refusal, and is not repeated.
-      return { said: `status ${status}`, refused: { status, headers, text: await response.text() } };
+      if (status !== 200) return { said: `status ${status}`, refused: { status, headers, text } };
     } catch {
       // The text of the error is not kept: it can carry the address and what the network answered.
       return { said: 'network' };
+    }
+    try {
+      return { body: JSON.parse(text) as unknown };
+    } catch {
+      return { said: 'not JSON' };
     }
   }
 }

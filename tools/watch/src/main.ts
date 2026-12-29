@@ -246,8 +246,9 @@ export const runScanJob = (
   hosted(proc, deps, 'codebase-scan.yml', {
     // Its time limit is longer than a limit of GitHub: a day whose parts nobody chose is a day nothing is read.
     select: ({ env, host, output }) => {
-      const { clock, wait } = deps;
-      const ci = ciOf(deps, { clock, wait, decide: decisionsOf(host.repository, 'github_wait') });
+      const { clock, wait, stderr } = deps;
+      const say = (text: string) => void stderr.write(`architect-os watch: ${text}\n`);
+      const ci = ciOf(deps, { clock, wait, say, decide: decisionsOf(host.repository, 'github_wait') });
       return selectJob(host, ci, new FsFiles(stateOf(env)), output);
     },
     hold: ({ env, host, queue }) =>
