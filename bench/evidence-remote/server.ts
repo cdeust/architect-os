@@ -93,12 +93,12 @@ function mcp(): McpServer {
       inputSchema: { answer: EvidenceAnswerSchema },
     },
     async ({ answer }) => {
-      const file = join(desk, 'in', `${answer.id}.answer.json`);
+      const file = store().answerFile(answer.id);
       writeFileSync(`${file}.tmp`, `${JSON.stringify(answer, null, 2)}\n`, { mode: 0o600 });
       renameSync(`${file}.tmp`, file);
       const report = await verify({
         store: store(),
-        registry: new DoiOrgRegistry(fetch, (ms) => AbortSignal.timeout(ms)),
+        registry: new DoiOrgRegistry(fetch),
         clock: () => new Date(),
         sha256: (content) => createHash('sha256').update(content).digest('hex'),
       });

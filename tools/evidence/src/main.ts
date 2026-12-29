@@ -95,9 +95,7 @@ async function command(deps: EvidenceDependencies): Promise<number> {
     if (!store.ok) return refuse(store.reason);
     const asked = ask({ store: store.value, clock: deps.clock, skill: skill.value }, id, question);
     if (!asked.ok) return refuse(`${asked.code}: ${asked.detail}`);
-    deps.stdout.write(
-      `${JSON.stringify({ asked: id, question: join(store.value.out, `${id}.question.json`) })}\n`,
-    );
+    deps.stdout.write(`${JSON.stringify({ asked: id, question: store.value.questionFile(id) })}\n`);
     return 0;
   }
 

@@ -33,3 +33,29 @@ Feature: The two normalisations
       beta
       """
     Then the evidence normal form is "alpha beta"
+
+  # expected because: journal §492, a text is read in blocks, and what it holds does not depend on where they are cut
+  Scenario Outline: the forms of a text do not depend on where it is cut: <case>
+    Then the evidence forms of "<text>" cut anywhere are those of the whole
+
+    Examples:
+      | case                                  | text                                      |
+      | a tag cut in two                      | <i>Deep</i> x<b>Learning</b> y            |
+      | a tag that nothing closes             | p < 0.05 and a <b                         |
+      | a tag opened in a tag                 | a <b <c> d> e                             |
+      | a closing sign alone                  | a > b <c> d                               |
+      | a run of blanks cut in two            | alpha \u0009\u000a  beta   gamma                  |
+      | only blanks                           |    \u000a                                    |
+      | a base and its accent                 | caf e\u0301te\u0301 fin                    |
+      | a space that carries an accent        | a \u0301b  \u0301 c                        |
+      | a sign that becomes a blank           | a\u00a8b \u2003\u00a8 c                    |
+      | a final sigma, alone or in a word     | \u039f\u0394\u039f\u03a3 \u03a3 \u0391\u03a3a \u03a3\u0301 b |
+      | letters outside the first plane       | a \ud835\udd38\ud835\udd39 b                |
+      | no blank at all                       | \u8c61\ufb01\uff21                          |
+      | nothing                               |                                           |
+
+  Scenario: a passage is found wherever the text is cut, and only where it is
+    Then the evidence passage "beta gamma" is found in "alpha beta gamma delta" cut anywhere, and "beta delta" is not
+
+  Scenario: an empty title is in every text
+    Then an empty evidence title is found in an empty text

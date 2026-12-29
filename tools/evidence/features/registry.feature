@@ -12,13 +12,15 @@ Feature: The registry of DOIs
       | doi-org   | 10.48550/arXiv.1706.03762      | found       | Attention Is All You Need                                                                                              | 2017 | false     |
       | doi-org   | 10.1234/does-not-exist-xyz     | unknown     |                                                                                                                        | none | false     |
       | doi-org   | 10.1234/down                   | unavailable |                                                                                                                        | none | false     |
+      | doi-org   | 10.1234/elsewhere              | elsewhere   |                                                                                                                        | none | false     |
       | in-memory | 10.1145/3597503.3639187        | found       | Using an LLM to Help With Code Understanding                                                                           | 2024 | false     |
       | in-memory | 10.1016/S0140-6736(97)11096-0  | found       | RETRACTED: Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children | 1998 | true      |
       | in-memory | 10.48550/arXiv.1706.03762      | found       | Attention Is All You Need                                                                                              | 2017 | false     |
       | in-memory | 10.1234/does-not-exist-xyz     | unknown     |                                                                                                                        | none | false     |
       | in-memory | 10.1234/down                   | unavailable |                                                                                                                        | none | false     |
+      | in-memory | 10.1234/elsewhere              | elsewhere   |                                                                                                                        | none | false     |
 
-  Scenario: doi.org receives one plain GET with the two headers and no limit of time
+  Scenario: doi.org receives one plain GET with the two headers, no limit of time, and follows nothing by itself
     Given the evidence doi.org adapter over the recorded fetch
     When the evidence registry looks up "10.1145/3597503.3639187"
     Then the evidence fetch received one request to "https://doi.org/10.1145/3597503.3639187"
@@ -105,3 +107,61 @@ Feature: The registry of DOIs
       | not a list            | {"title":"A title","updated-by":{"type":"retraction"}}                | false     |
       | a retraction          | {"title":"A title","updated-by":[{"type":"retraction"}]}              | true      |
       | after malformed items | {"title":"A title","updated-by":[3,null,{"type":"retraction"}]}       | true      |
+
+  # expected because: journal §492, a body cut in the middle is a registry that did not answer, for that DOI alone
+  Scenario: a body cut before its end is unavailable
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch cuts the body of "10.1234/odd" with "terminated"
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is unavailable with the detail "fetch failed: Error: terminated"
+
+  # source: https://citation.doi.org/docs.html, https://support.datacite.org/docs/datacite-content-resolver and
+  # https://www.medra.org/en/guide.htm name the service each agency answers with
+  Scenario Outline: the metadata service of <agency> is followed
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch redirects "https://doi.org/10.1234/a" to "<service>/10.1234/a"
+    And the evidence fetch answers the address "<service>/10.1234/a" with the title "A title"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is found with the title "A title"
+    And the evidence fetch asked, in order, for "https://doi.org/10.1234/a <service>/10.1234/a"
+
+    Examples:
+      | agency   | service                    |
+      | Crossref | https://api.crossref.org   |
+      | DataCite | https://data.crosscite.org |
+      | mEDRA    | https://data.medra.org     |
+
+  Scenario: a redirection relative to doi.org is followed there
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch redirects "https://doi.org/10.1234/a" to "/10.1234/b"
+    And the evidence fetch answers the address "https://doi.org/10.1234/b" with the title "A title"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is found with the title "A title"
+
+  Scenario Outline: a redirection to <case> is not followed
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch redirects "https://doi.org/10.1234/a" to "<location>"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup names the host "<host>"
+    And the evidence fetch received one request to "https://doi.org/10.1234/a"
+
+    Examples:
+      | case                                | location                          | host                            |
+      | an unknown host                     | https://elsewhere.invalid/a       | https://elsewhere.invalid       |
+      | a loopback service                  | http://127.0.0.1:8080/a           | http://127.0.0.1:8080           |
+      | a known host without encryption     | http://api.crossref.org/a         | http://api.crossref.org         |
+      | a host that starts like a known one | https://doi.org.elsewhere.invalid | https://doi.org.elsewhere.invalid |
+
+  Scenario: redirections that come back to an address already asked end there
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch redirects "https://doi.org/10.1234/a" to "https://api.crossref.org/a"
+    And the evidence fetch redirects "https://api.crossref.org/a" to "https://doi.org/10.1234/a"
+    When the evidence registry looks up "10.1234/a"
+    Then the evidence lookup is unavailable with the detail "the redirections come back to https://doi.org/10.1234/a"
+    And the evidence fetch asked, in order, for "https://doi.org/10.1234/a https://api.crossref.org/a"
+
+  Scenario: a redirection without an address is unavailable
+    Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/odd" with status 302 and body ''
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is unavailable with the detail "status 302"

@@ -39,7 +39,7 @@ Feature: The reasons to refuse a source
     When the evidence source is checked
     Then the evidence reasons are:
       | code                | detail                                                  |
-      | SOURCE_TEXT_MISSING | a.txt is absent or not a regular file |
+      | SOURCE_TEXT_MISSING | a.txt cannot be read: absent or not a regular file |
 
   Scenario: the text does not hold the registry title
     Given the evidence registry knows it as "Attention Is All You Need"
@@ -99,10 +99,27 @@ Feature: The reasons to refuse a source
       | code                | detail                                                   |
       | TITLE_MISMATCH      | registry title: Deep Residual Learning                   |
       | RETRACTED           | the registry lists a retraction                          |
-      | SOURCE_TEXT_MISSING | a.txt is absent or not a regular file |
+      | SOURCE_TEXT_MISSING | a.txt cannot be read: absent or not a regular file |
 
   Scenario: a source that holds up has no reason
     Given the evidence registry knows it as "Attention Is All You Need"
     And the evidence source text is "Attention Is All You Need. the dominant sequence transduction models are recurrent."
     When the evidence source is checked
     Then the evidence source has no reason
+
+  Scenario: a text that fails while it is read is refused, even once it has given the title and the passage
+    Given the evidence registry knows it as "Attention Is All You Need"
+    And the evidence source text fails with "it changed while it was read" once it is read
+    When the evidence source is checked
+    Then the evidence reasons are:
+      | code                | detail                                               |
+      | SOURCE_TEXT_MISSING | a.txt cannot be read: it changed while it was read |
+
+  Scenario: a DOI that doi.org sends to an unknown host is refused, and the passage is still searched
+    Given the evidence registry sends to the host "https://elsewhere.invalid"
+    And the evidence source text is "nothing here"
+    When the evidence source is checked
+    Then the evidence reasons are:
+      | code             | detail                                                                                          |
+      | DOI_HOST_UNKNOWN | doi.org sends 10.1234/abc to https://elsewhere.invalid, which is no known metadata service |
+      | QUOTE_ABSENT     | the quote is not in a.txt                                                                       |

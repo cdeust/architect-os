@@ -159,7 +159,7 @@ Feature: Verifying the answers of the desk
     When the evidence verification runs
     Then the verification reports verified "", rejected "a", deferred "" and pending ""
     And the evidence rejection of "a" has the reasons:
-      | ANSWER_INVALID | null | null | not a plain file |
+      | ANSWER_INVALID | null | null | the answer cannot be read: absent or not a regular file |
     And the evidence rejection of "a" is rejected_at "2026-11-14T12:00:00.000Z" for the answer ""
 
   Scenario: the reasons of each source carry the ranks of its claim and of itself, and are all given
@@ -183,7 +183,7 @@ Feature: Verifying the answers of the desk
     And the registry was asked for "10.1234/a,10.1234/r,10.1234/nope"
     And the evidence rejection of "a" has the reasons:
       | RETRACTED           | 1 | 1 | the registry lists a retraction                    |
-      | SOURCE_TEXT_MISSING | 1 | 1 | missing.txt is absent or not a regular file |
+      | SOURCE_TEXT_MISSING | 1 | 1 | missing.txt cannot be read: absent or not a regular file |
       | DOI_UNKNOWN         | 1 | 2 | 10.1234/nope is not registered                        |
       | QUOTE_ABSENT        | 1 | 2 | the quote is not in wrong.txt                      |
     And the evidence ledger holds no verified record of "a"
@@ -311,3 +311,37 @@ Feature: Verifying the answers of the desk
     Then the verification reports verified "a", rejected "", deferred "" and pending ""
     And the evidence desk holds no rejection of "a"
 
+  # expected because: journal §492, a read that fails belongs to the answer that needed it
+  Scenario: an answer that cannot be read is refused alone, between two that are verified
+    Given the question "a" is in the ledger
+    And the question "b" is in the ledger
+    And the question "c" is in the ledger
+    And the desk holds the answer "a" that finds nothing
+    And the answer file of "b" is not a plain file
+    And the desk holds the answer "c" that finds nothing
+    When the evidence verification runs
+    Then the verification reports verified "a,c", rejected "b", deferred "" and pending ""
+
+  Scenario: a text that changes before it is kept refuses its answer alone, and nothing is recorded of it
+    Given the question "a" is in the ledger
+    And the question "b" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds the answer "a" citing "10.1234/a" titled "Title A" in the text "a.txt"
+    And the text "a.txt" changes as soon as the registry has answered
+    And the desk holds the answer "b" that finds nothing
+    When the evidence verification runs
+    Then the verification reports verified "b", rejected "a", deferred "" and pending ""
+    And the evidence ledger holds no verified record of "a"
+    And the evidence rejection of "a" has the reasons:
+      | SOURCE_TEXT_MISSING | null | null | a text cannot be kept: it changed while it was read |
+
+  Scenario: a DOI served by an unknown host is refused, not deferred
+    Given the question "a" is in the ledger
+    And the registry sends "10.1234/a" to the host "https://elsewhere.invalid"
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds the answer "a" citing "10.1234/a" titled "Title A" in the text "a.txt"
+    When the evidence verification runs
+    Then the verification reports verified "", rejected "a", deferred "" and pending ""
+    And the evidence rejection of "a" has the reasons:
+      | DOI_HOST_UNKNOWN | 0 | 0 | doi.org sends 10.1234/a to https://elsewhere.invalid, which is no known metadata service |

@@ -6,6 +6,20 @@ const TITLE = z.string().regex(/[\p{L}\p{N}]/u);
 const ISSUED = z.object({ 'date-parts': z.tuple([z.tuple([z.int()], z.unknown())], z.unknown()) });
 const RETRACTION = z.looseObject({ type: z.literal('retraction') });
 
+/**
+ * doi.org sends a request for metadata to the service of the agency that registered the DOI. These are the ones it
+ * documents for CSL JSON, and the only hosts the desk asks.
+ * source: https://citation.doi.org/docs.html (Crossref, DataCite, mEDRA; api.crossref.org)
+ * source: https://support.datacite.org/docs/datacite-content-resolver (data.crosscite.org)
+ * source: https://www.medra.org/en/guide.htm (data.medra.org)
+ */
+const METADATA_ORIGINS = [
+  'https://doi.org',
+  'https://api.crossref.org',
+  'https://data.crosscite.org',
+  'https://data.medra.org',
+];
+
 /** Every character outside the unreserved set and `/`, as the percent-encoded bytes of its UTF-8 form. */
 function encodeDoi(doi: string): string {
   return doi.replace(/[^A-Za-z0-9._~/-]/gu, (character) =>
@@ -18,22 +32,43 @@ function encodeDoi(doi: string): string {
 export class DoiOrgRegistry implements Registry {
   constructor(private readonly fetchUrl: typeof fetch) {}
 
+  /** One answer read to its end, its body included, and where it redirects to. */
+  private async get(url: string): Promise<{ status: number; location: string | null; text: string }> {
+    const response = await this.fetchUrl(url, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        Accept: 'application/vnd.citationstyles.csl+json',
+        'User-Agent': 'architect-os-evidence/0.1',
+      },
+    });
+    const redirects = response.status >= 300 && response.status < 400;
+    return {
+      status: response.status,
+      location: redirects ? response.headers.get('location') : null,
+      text: await response.text(),
+    };
+  }
+
   async lookup(doi: string): Promise<Lookup> {
-    let response: Response;
-    try {
-      response = await this.fetchUrl(`https://doi.org/${encodeDoi(doi)}`, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/vnd.citationstyles.csl+json',
-          'User-Agent': 'architect-os-evidence/0.1',
-        },
-      });
-    } catch (error) {
-      return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
-    }
-    if (response.status === 404) return { kind: 'unknown' };
-    if (response.status !== 200) return { kind: 'unavailable', detail: `status ${response.status}` };
-    const text = await response.text();
+    const asked = new Set<string>();
+    let url = `https://doi.org/${encodeDoi(doi)}`;
+    let answer: { status: number; location: string | null; text: string };
+    do {
+      if (asked.has(url)) return { kind: 'unavailable', detail: `the redirections come back to ${url}` };
+      asked.add(url);
+      try {
+        answer = await this.get(url);
+        if (answer.location !== null) url = new URL(answer.location, url).href;
+      } catch (error) {
+        return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
+      }
+      const { origin } = new URL(url);
+      if (!METADATA_ORIGINS.includes(origin)) return { kind: 'elsewhere', host: origin };
+    } while (answer.location !== null);
+    const { status, text } = answer;
+    if (status === 404) return { kind: 'unknown' };
+    if (status !== 200) return { kind: 'unavailable', detail: `status ${status}` };
     let body: unknown;
     try {
       body = JSON.parse(text);

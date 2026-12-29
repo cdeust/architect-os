@@ -144,15 +144,16 @@ Feature: The file store
     And the evidence file store verifies "a" with the text "the text"
     And the evidence file store publishes "SKILL.md" with "the skill"
     Then the evidence root holds exactly these files:
+      | desk/in/proof.txt                                                                   |
       | desk/out/SKILL.md                                                                   |
       | desk/out/a.question.json                                                            |
       | desk/out/b.rejected.json                                                            |
       | ledger/asked/a.json                                                                 |
-      | ledger/sources/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.txt |
+      | ledger/sources/41a1f654dc79a9ac645afa553c31d51fd115eca8dd1cb9e6c67ae03e52718e8b.txt |
       | ledger/verified/a.json                                                              |
     And every file of the evidence root is of mode 600
     And the evidence root file "desk/out/SKILL.md" reads "the skill"
-    And the evidence root file "ledger/sources/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.txt" reads "the text"
+    And the evidence root file "ledger/sources/41a1f654dc79a9ac645afa553c31d51fd115eca8dd1cb9e6c67ae03e52718e8b.txt" reads "the text"
     And the evidence root file "desk/out/a.question.json" is the JSON of the question "a"
     And the evidence root file "ledger/asked/a.json" is the JSON of the question "a"
     And the evidence root file "desk/out/b.rejected.json" is the JSON of the rejection "b"
@@ -187,14 +188,15 @@ Feature: The file store
     And Science has made "out/a.rejected.json" in the desk a folder
     Then verifying "a" with the text "the text" in the evidence file store fails
     And the evidence root has the file "ledger/verified/a.json"
-    And the evidence root has the file "ledger/sources/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.txt"
+    And the evidence root has the file "ledger/sources/41a1f654dc79a9ac645afa553c31d51fd115eca8dd1cb9e6c67ae03e52718e8b.txt"
 
   Scenario: a record verified without any rejection is saved
     Given a throwaway evidence root
     And the evidence file store is opened
     When the evidence file store verifies "a" with the text "the text"
     Then the evidence root holds exactly these files:
-      | ledger/sources/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.txt |
+      | desk/in/proof.txt                                                                   |
+      | ledger/sources/41a1f654dc79a9ac645afa553c31d51fd115eca8dd1cb9e6c67ae03e52718e8b.txt |
       | ledger/verified/a.json                                                              |
 
   Scenario: only the names of the answers are listed, and only those of the pattern
@@ -271,3 +273,41 @@ Feature: The file store
     When the evidence file store reads the source "paper.txt" 40 times and publishes "note.txt" 40 times
     Then the evidence process holds as many open descriptors as before
 
+  # expected because: journal §492, a file that opens and cannot be read is a value, not the end of the verification
+  Scenario: an answer or a text that opens and cannot be read says why, and leaves no descriptor open
+    Given a throwaway evidence root
+    And the evidence file store is opened with files that open and cannot be read
+    And Science has written "in/a.answer.json" in the desk as "x"
+    And Science has written "in/a.txt" in the desk as "x"
+    Then the evidence file store cannot read the answer "a" nor the source "a.txt", for "EBADF"
+
+  Scenario: a text replaced after it was fingerprinted is not taken for the one that was
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And Science has written "in/a.txt" in the desk as "first"
+    Then the source "a.txt" replaced by "other" after it was read fails as "it changed while it was read"
+
+  Scenario: a character that a read cuts in two is read whole, and one the text leaves unfinished is replaced
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And Science has written "in/cut.txt" in the desk as the bytes "61e2"
+    And Science has written "in/euro.txt" in the desk as 65535 letters and the sign "€"
+    Then the evidence file store source text "cut.txt" has 2 characters
+    And the evidence file store source text "euro.txt" ends with "x€"
+
+  Scenario Outline: the files of an identifier of <length> characters are named <named>
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    Then the question of an identifier of <length> characters is in "<file>"
+
+    Examples:
+      | length | named               | file                                                                                             |
+      | 64     | by the identifier   | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.question.json                   |
+      | 65     | by its fingerprint  | _635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0.question.json |
+
+  Scenario: a fingerprint of no question asked is not listed
+    Given a throwaway evidence root
+    And the evidence file store is opened
+    And Science has written "in/_cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.answer.json" in the desk as "x"
+    And Science has written "in/ok.answer.json" in the desk as "x"
+    Then the evidence file store answer identifiers are "ok"

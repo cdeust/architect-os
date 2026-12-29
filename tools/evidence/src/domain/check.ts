@@ -1,6 +1,7 @@
 import type { ReasonCode, Source } from './contract.js';
-import { normalizePassage, normalizeTitle } from './normalize.js';
+import { holds, normalizePassage, normalizeTitle, passageForm, titleForm } from './normalize.js';
 import type { Lookup } from './ports.js';
+import { attempt, type SourceText, type Unread } from './reading.js';
 
 export interface Reason {
   code: ReasonCode;
@@ -14,28 +15,37 @@ export interface Reason {
 export function checkSource(
   source: Source,
   lookup: Exclude<Lookup, { kind: 'unavailable' }>,
-  text: string | undefined,
+  text: SourceText | Unread,
 ): Reason[] {
   const reasons: Reason[] = [];
   if (lookup.kind === 'unknown') {
     reasons.push({ code: 'DOI_UNKNOWN', detail: `${source.doi} is not registered` });
+  } else if (lookup.kind === 'elsewhere') {
+    reasons.push({
+      code: 'DOI_HOST_UNKNOWN',
+      detail: `doi.org sends ${source.doi} to ${lookup.host}, which is no known metadata service`,
+    });
   } else {
     if (normalizeTitle(source.title) !== normalizeTitle(lookup.title)) {
       reasons.push({ code: 'TITLE_MISMATCH', detail: `registry title: ${lookup.title}` });
     }
     if (lookup.retracted) reasons.push({ code: 'RETRACTED', detail: 'the registry lists a retraction' });
   }
-  if (text === undefined) {
-    reasons.push({
-      code: 'SOURCE_TEXT_MISSING',
-      detail: `${source.text} is absent or not a regular file`,
-    });
+  const held =
+    'unread' in text
+      ? text
+      : attempt(() => ({
+          title: lookup.kind !== 'found' || holds(titleForm(text.chunks()), normalizeTitle(lookup.title)),
+          quote: holds(passageForm(text.chunks()), normalizePassage(source.quote)),
+        }));
+  if ('unread' in held) {
+    reasons.push({ code: 'SOURCE_TEXT_MISSING', detail: `${source.text} cannot be read: ${held.unread}` });
     return reasons;
   }
-  if (lookup.kind === 'found' && !normalizeTitle(text).includes(normalizeTitle(lookup.title))) {
+  if (!held.title) {
     reasons.push({ code: 'TEXT_NOT_OF_DOI', detail: `${source.text} does not contain the registry title` });
   }
-  if (!normalizePassage(text).includes(normalizePassage(source.quote))) {
+  if (!held.quote) {
     reasons.push({ code: 'QUOTE_ABSENT', detail: `the quote is not in ${source.text}` });
   }
   return reasons;

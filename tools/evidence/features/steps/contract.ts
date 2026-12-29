@@ -7,8 +7,14 @@ import {
   type Parsed,
   type Answer,
 } from '../../src/domain/contract.js';
-import { normalizePassage, normalizeTitle } from '../../src/domain/normalize.js';
-import { Given, Then, When } from './support.js';
+import {
+  holds,
+  normalizePassage,
+  normalizeTitle,
+  passageForm,
+  titleForm,
+} from '../../src/domain/normalize.js';
+import { Given, Then, When, unescape } from './support.js';
 
 const BASE = {
   id: 'quantum-1',
@@ -109,6 +115,47 @@ When('the evidence passage is normalised:', function (passage: string) {
 
 Then('the evidence normal form is {string}', function (expected: string) {
   assert.equal(this.state['normalised'], expected);
+});
+
+/** The two forms as docs/design/evidence-desk.md §5 words them, on a text held whole. */
+const wholeTitle = (text: string): string =>
+  text
+    .replace(/<[^>]*>/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+const wholePassage = (text: string): string => text.normalize('NFKC').replace(/\s+/g, ' ');
+
+/** The text in one piece, in two at every place, and character by character; a character is never cut. */
+function cuts(text: string): string[][] {
+  const characters = [...text];
+  return [
+    [text],
+    characters,
+    ...characters.map((_, at) => [characters.slice(0, at).join(''), characters.slice(at).join('')]),
+  ];
+}
+
+Then('the evidence forms of {string} cut anywhere are those of the whole', function (written: string) {
+  const text = unescape(written);
+  for (const pieces of cuts(text)) {
+    assert.equal([...titleForm(pieces)].join(''), wholeTitle(text), JSON.stringify(pieces));
+    assert.equal([...passageForm(pieces)].join(''), wholePassage(text), JSON.stringify(pieces));
+  }
+});
+
+Then(
+  'the evidence passage {string} is found in {string} cut anywhere, and {string} is not',
+  function (held: string, text: string, absent: string) {
+    for (const pieces of cuts(text)) {
+      assert.equal(holds(pieces, held), true, JSON.stringify(pieces));
+      assert.equal(holds(pieces, absent), false, JSON.stringify(pieces));
+    }
+  },
+);
+
+Then('an empty evidence title is found in an empty text', function () {
+  assert.equal(holds(titleForm([]), ''), true);
 });
 
 Then('the evidence question stamped {string} is {word}', function (instant: string, verdict: string) {

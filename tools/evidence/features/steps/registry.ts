@@ -17,6 +17,8 @@ interface Call {
   init: RequestInit | undefined;
 }
 
+const redirection = (location: string): Response => new Response('', { status: 302, headers: { location } });
+
 /** A fetch that serves the recorded answers of doi.org, a 404 for one DOI, a 503 for another; it keeps its calls. */
 class FakeFetch {
   readonly calls: Call[] = [];
@@ -28,6 +30,7 @@ class FakeFetch {
     ],
     [`https://doi.org/${ARXIV}`, () => new Response(fixture('datacite-arxiv.json'))],
     ['https://doi.org/10.1234/does-not-exist-xyz', () => new Response('Not found', { status: 404 })],
+    ['https://doi.org/10.1234/elsewhere', () => redirection('https://elsewhere.invalid/10.1234/elsewhere')],
     ['https://doi.org/10.1234/down', () => new Response('Unavailable', { status: 503 })],
   ]);
 
@@ -60,6 +63,7 @@ const KNOWN: ReadonlyMap<string, Lookup> = new Map<string, Lookup>([
   ],
   [ARXIV, { kind: 'found', title: 'Attention Is All You Need', year: 2017, retracted: false }],
   ['10.1234/down', { kind: 'unavailable', detail: 'down' }],
+  ['10.1234/elsewhere', { kind: 'elsewhere', host: 'https://elsewhere.invalid' }],
 ]);
 
 interface Scene {
@@ -114,6 +118,41 @@ Given(
     );
   },
 );
+
+Given('the evidence fetch redirects {string} to {string}', function (url: string, location: string) {
+  scene(this.state).fake.answer(url, () => redirection(location));
+});
+
+Given(
+  'the evidence fetch answers the address {string} with the title {string}',
+  function (url, title: string) {
+    scene(this.state).fake.answer(url as string, () => new Response(JSON.stringify({ title })));
+  },
+);
+
+Given('the evidence fetch cuts the body of {string} with {string}', function (doi: string, message: string) {
+  scene(this.state).fake.answer(
+    `https://doi.org/${doi}`,
+    () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start: (controller) => controller.enqueue(Buffer.from('{"title":"A ti')),
+          pull: (controller) => controller.error(new Error(message)),
+        }),
+      ),
+  );
+});
+
+Then('the evidence lookup names the host {string}', function (host: string) {
+  assert.deepEqual(scene(this.state).lookup, { kind: 'elsewhere', host });
+});
+
+Then('the evidence fetch asked, in order, for {string}', function (urls: string) {
+  assert.deepEqual(
+    scene(this.state).fake.calls.map(({ url }) => url),
+    urls.split(' '),
+  );
+});
 
 Given('the evidence fetch fails for {string} with {string}', function (doi: string, message: string) {
   scene(this.state).fake.answer(`https://doi.org/${doi}`, () => {
@@ -171,7 +210,8 @@ Then('the evidence fetch request is a GET with exactly the two headers of the de
     Accept: 'application/vnd.citationstyles.csl+json',
     'User-Agent': 'architect-os-evidence/0.1',
   });
-  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method']);
+  assert.equal(init.redirect, 'manual');
+  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method', 'redirect']);
 });
 
 Then('the evidence lookup is found with the title {string}', function (title: string) {

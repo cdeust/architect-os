@@ -207,12 +207,13 @@ Feature: The contract of the evidence answer
     When the evidence answer is parsed
     Then the evidence answer is accepted
 
-  Scenario: the nine reason codes are listed in the order of the design note
+  Scenario: the ten reason codes are listed in the order of the design note
     Then the evidence reason codes are:
       | ANSWER_INVALID      |
       | ANSWER_ID_MISMATCH  |
       | QUESTION_UNKNOWN    |
       | DOI_UNKNOWN         |
+      | DOI_HOST_UNKNOWN    |
       | TITLE_MISMATCH      |
       | RETRACTED           |
       | SOURCE_TEXT_MISSING |

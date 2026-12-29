@@ -6,12 +6,13 @@ export const EVIDENCE_ID = /^[a-z0-9][a-z0-9-]*$/;
 /** The `text` of a source: a bare file name of the `in` folder of the desk. */
 export const EVIDENCE_TEXT_NAME = /^[A-Za-z0-9._-]+\.txt$/;
 
-/** The nine reason codes of §5, in the order of the table. */
+/** The ten reason codes of §5, in the order of the table. */
 export const EVIDENCE_REASON_CODES = [
   'ANSWER_INVALID',
   'ANSWER_ID_MISMATCH',
   'QUESTION_UNKNOWN',
   'DOI_UNKNOWN',
+  'DOI_HOST_UNKNOWN',
   'TITLE_MISMATCH',
   'RETRACTED',
   'SOURCE_TEXT_MISSING',

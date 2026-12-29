@@ -1,6 +1,7 @@
 import { checkSource } from '../domain/check.js';
 import { parseAnswer, type Answer, type Parsed, type Rejection, type Verified } from '../domain/contract.js';
 import type { Clock, Lookup, Registry, Store } from '../domain/ports.js';
+import type { SourceText, Unread } from '../domain/reading.js';
 
 export interface VerifyDependencies {
   readonly store: Store;
@@ -26,8 +27,6 @@ type Reasons = Rejection['reasons'];
 type Reachable = Exclude<Lookup, { kind: 'unavailable' }>;
 type Found = Extract<Lookup, { kind: 'found' }>;
 
-const MISSING = 'not a plain file';
-
 /**
  * Every answer of the desk whose question is not verified yet, in the order of the store (docs/design/evidence-desk.md
  * §5 and §7). One lookup per DOI for the whole run, made one after the other.
@@ -52,14 +51,22 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
   };
 
   for (const id of answered.filter((answerId) => !alreadyVerified.has(answerId))) {
-    const raw = store.answer(id);
-    const parsed: Parsed<Answer> = raw === undefined ? { ok: false, issues: MISSING } : parseAnswer(raw);
+    const answer = store.answer(id);
+    const parsed: Parsed<Answer> =
+      'unread' in answer
+        ? { ok: false, issues: `the answer cannot be read: ${answer.unread}` }
+        : parseAnswer(answer.raw);
     // The texts an answer cites belong to its fingerprint: a rejection repaired by replacing a text alone, the answer
     // untouched, is looked at again.
     const cited = parsed.ok
       ? parsed.value.claims.flatMap((claim) => claim.sources).map(({ text }) => store.sourceText(text))
       : [];
-    const fingerprint = sha256([raw ?? '', ...cited.map((text) => sha256(text ?? ''))].join('\n'));
+    const fingerprint = sha256(
+      [
+        'unread' in answer ? '' : answer.raw,
+        ...cited.map((text) => ('unread' in text ? sha256('') : text.sha256)),
+      ].join('\n'),
+    );
     if (store.rejection(id)?.answer_sha256 === fingerprint) {
       rejected.push(id);
       continue;
@@ -97,7 +104,7 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
         claimRank,
         sourceRank,
         lookup: lookupOf(source.doi) as Reachable,
-        text: texts.next().value,
+        text: texts.next().value as SourceText | Unread,
       })),
     }));
     const flat = checked.flatMap((claim) => claim.sources);
@@ -114,7 +121,7 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
       continue;
     }
 
-    // No reason: every lookup is a `found` and every text is present.
+    // No reason: every lookup is a `found` and every text was read.
     const proofs = new Map<string, string>();
     const record: Verified = {
       id,
@@ -125,15 +132,24 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
         statement: claim.statement,
         sources: claim.sources.map(({ source, lookup, text }) => {
           const { title, year } = lookup as Found;
-          const sha = sha256(text as string);
-          proofs.set(sha, text as string);
+          const sha = (text as SourceText).sha256;
+          proofs.set(sha, source.text);
           return { doi: source.doi, title, year, quote: source.quote, text_sha256: sha };
         }),
       })),
       not_found,
     };
-    store.saveVerified(record, proofs);
-    verified.push(id);
+    const lost = store.saveVerified(record, proofs);
+    if (lost === undefined) verified.push(id);
+    else
+      reject(id, fingerprint, [
+        {
+          code: 'SOURCE_TEXT_MISSING',
+          claim: null,
+          source: null,
+          detail: `a text cannot be kept: ${lost.unread}`,
+        },
+      ]);
   }
 
   const pending = store.askedIds().filter((id) => !alreadyVerified.has(id) && !answered.includes(id));

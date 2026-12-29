@@ -8,6 +8,8 @@ import { Given, Then, stored } from './helpers.js';
 
 // A FIFO cannot be made from `node:fs`: the root steps run `mkfifo`, as repository.ts runs its commands.
 
+const ABSENT = { unread: 'absent or not a regular file' };
+
 interface Desk {
   desk: string;
   store: FsStore;
@@ -32,11 +34,11 @@ Given('Science has made the FIFO {string} in the desk store', function (name: st
 });
 
 Then('the desk store reads no source text {string}', function (name: string) {
-  assert.equal(desk(this).store.sourceText(name), undefined);
+  assert.deepEqual(desk(this).store.sourceText(name), ABSENT);
 });
 
 Then('the desk store reads no answer {string}', function (id: string) {
-  assert.equal(desk(this).store.answer(id), undefined);
+  assert.deepEqual(desk(this).store.answer(id), ABSENT);
 });
 
 Then('the desk store lists the answer identifiers {string}', function (ids: string) {
