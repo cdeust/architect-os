@@ -33,7 +33,10 @@ NO_MACHINE = "The job was not acquired by Runner of type hosted"
 
 
 def gh_api(args: list[str]) -> str:
-    return subprocess.run(["gh", "api", *args], stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout
+    # A byte that is no text, in the name of a job for example, must not hide what the others say.
+    return subprocess.run(
+        ["gh", "api", *args], stdout=subprocess.PIPE, encoding="utf-8", errors="replace", check=True
+    ).stdout
 
 
 def pages(gh: Gh, path: str) -> list[Any]:

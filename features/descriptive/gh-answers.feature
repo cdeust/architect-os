@@ -14,6 +14,7 @@ Feature: What gh says is read whole, whatever its bytes
       | .github/claude-scan/report.py             |
       | .github/claude-security-review/publish.py |
       | rattle/record.py                          |
+      | scripts/ci_job_retry.py                   |
       | scripts/ci_review_input.py                |
       | scripts/ci_review_runs.py                 |
 
@@ -29,5 +30,6 @@ Feature: What gh says is read whole, whatever its bytes
       | .github/claude-scan/report.py             |
       | .github/claude-security-review/publish.py |
       | rattle/record.py                          |
+      | scripts/ci_job_retry.py                   |
       | scripts/ci_review_input.py                |
       | scripts/ci_review_runs.py                 |

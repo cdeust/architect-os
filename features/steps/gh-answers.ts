@@ -41,6 +41,11 @@ const READERS: Record<string, { answer: string; asked: string; said: unknown }> 
     asked: 'module["verified"](pathlib.Path("manifest"), "o/r")',
     said: [{ verificationResult: 'a \uFFFD b' }],
   },
+  'scripts/ci_job_retry.py': {
+    answer: '[[{"message": "a BYTE b"}], [{"message": "c"}]]',
+    asked: 'module["pages"](module["gh_api"], "repos/o/r/check-runs/1/annotations")',
+    said: [[{ message: 'a \uFFFD b' }], [{ message: 'c' }]],
+  },
   'scripts/ci_review_input.py': {
     answer: '{"filename": "a BYTE b"}\n{"filename": "c", "previous_filename": null}\n',
     asked: 'module["listed_files"](module["gh_api"], "o/r", 1)',

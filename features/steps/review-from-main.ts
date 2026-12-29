@@ -40,6 +40,8 @@ import { withInput } from '@architect-os/sandbox/child-input';
  */
 const WORKFLOWS = '.github/workflows';
 const RUN = '${{ github.sha }}';
+/** The commit that the file of the job was read at: for an event served from the default branch, one of that branch. */
+const OWN_FILE = '${{ job.workflow_sha }}';
 /** The events GitHub serves from the default branch, with its last commit as the commit of the run. */
 const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_run'];
 /**
@@ -737,8 +739,8 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
           if (step.uses?.startsWith('actions/checkout@') === true) {
             const ref = step.with?.['ref'];
             assert.ok(
-              ref === undefined || ref === RUN,
-              `${file}: job ${id} checks out ${String(ref)}, not the commit of its run`,
+              ref === undefined || ref === RUN || ref === OWN_FILE,
+              `${file}: job ${id} checks out ${String(ref)}, neither the commit of its run nor that of its file`,
             );
           }
           if (step.uses !== undefined && ACTION.test(step.uses) && privileged) {
