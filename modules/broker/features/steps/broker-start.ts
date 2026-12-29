@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -277,6 +278,16 @@ When('I serve the broker with that configuration over a stdin that ends at once'
   pair.stdin.end();
   s.served = serve({ BROKER_CONFIG: s.config }, pair.stdin, pair.stdout, new PassThrough());
   this.cleanups.push(async () => {
+    await s.served;
+  });
+});
+
+When('I serve the broker with that configuration over an empty file as its stdin', function () {
+  const s = scenario(this);
+  const file = createReadStream('/dev/null', { autoClose: false });
+  s.served = serve({ BROKER_CONFIG: s.config }, file, new PassThrough(), new PassThrough());
+  this.cleanups.push(async () => {
+    file.destroy();
     await s.served;
   });
 });

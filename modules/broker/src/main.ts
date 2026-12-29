@@ -1,5 +1,5 @@
-import { once } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
+import { inputOver } from '@architect-os/contracts';
 import type { Relay } from '@architect-os/sandbox';
 import { BrokerService } from './application/broker-service.js';
 import { RequestCounts, SpendBound } from './domain/bounds.js';
@@ -85,7 +85,7 @@ export async function serve(
     stderr.write(`broker: ${(error as Error).message}\n`);
     return 1;
   }
-  if (!stdin.closed) await once(stdin, 'close');
+  await inputOver(stdin);
   await broker.close();
   return 0;
 }

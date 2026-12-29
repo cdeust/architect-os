@@ -48,6 +48,11 @@ Feature: Module memory (docs/design/platform-v3-srt.md, §2, brick 1b.5)
     When the gateway closes the stdin of the module
     Then the module ends with the exit code 0
 
+  # expected because: Node never closes a standard input that is a file, not even at its end (`autoClose: false`)
+  Scenario: the module whose stdin is a file ends at its end, exit code 0
+    When the module memory is served over an empty file as its stdin
+    Then the module ends with the exit code 0
+
   Scenario: the module without its callback URL does not start: exit code 2
     When the module memory is served without GATEWAY_CALLBACK_URL
     Then the module ends with the exit code 2

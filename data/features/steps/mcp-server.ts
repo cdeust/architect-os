@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createReadStream } from 'node:fs';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -53,7 +54,12 @@ async function serveOver(world: DataWorld, operations: DataOperations): Promise<
 }
 
 /** Runs serveStdio on a pair of streams, collecting what it writes on stdout and stderr. */
-function startProcess(world: DataWorld, env: Record<string, string>, stdin = new PassThrough()) {
+function startProcess(
+  world: DataWorld,
+  env: Record<string, string>,
+  stdin = new PassThrough(),
+  file?: Readable,
+) {
   const stdout = new PassThrough();
   const stderr = new PassThrough();
   const written = { out: [] as string[], err: [] as string[] };
@@ -63,7 +69,7 @@ function startProcess(world: DataWorld, env: Record<string, string>, stdin = new
     written.out.push(chunk.toString('utf8'));
     tap.write(chunk);
   });
-  const exit = serveStdio(env, stdin, stdout, stderr);
+  const exit = serveStdio(env, file ?? stdin, stdout, stderr);
   world.cleanups.push(async () => {
     stdin.end();
     await exit;
@@ -107,6 +113,10 @@ Given('the data process started with a stdin already ended and read', async func
   stdin.end();
   await once(stdin, 'end');
   startProcess(this, {}, stdin);
+});
+
+Given('the data process started with an empty file as its stdin', function () {
+  startProcess(this, {}, undefined, createReadStream('/dev/null', { autoClose: false }));
 });
 
 Given('the data process started with the DATABASE_URL {string}', function (url: string) {

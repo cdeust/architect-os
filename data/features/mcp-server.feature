@@ -83,6 +83,11 @@ Feature: Data MCP server (docs/design/platform-v3-srt.md, brick 1b.3)
     Given the data process started with a stdin already ended and read
     Then the data process ends with 0
 
+  # expected because: Node never closes a standard input that is a file, not even at its end (`autoClose: false`)
+  Scenario: a data process whose stdin is a file ends with 0 at its end
+    Given the data process started with an empty file as its stdin
+    Then the data process ends with 0
+
   Scenario: a data process that cannot open its store ends with 1 and says why on stderr
     Given the data process started with the DATABASE_URL "postgresql://127.0.0.1:1/none"
     Then the data process ends with 1

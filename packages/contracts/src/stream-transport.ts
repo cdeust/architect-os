@@ -1,6 +1,14 @@
 import { constants } from 'node:buffer';
-import type { Readable, Writable } from 'node:stream';
+import { finished, type Readable, type Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+
+/**
+ * Resolves once nothing more comes in: the stream ended, closed or failed, now or before. Its `close` alone does not say
+ * it, since Node never closes a standard input that is a file (`autoClose`, nodejs.org/api/fs.html), nor its `end`,
+ * which a connection that is lost does not give.
+ */
+export const inputOver = (input: Readable): Promise<void> =>
+  new Promise((resolve) => void finished(input, () => resolve()));
 
 /** An answer in place of another: the code of JSON-RPC for an internal error, and why, by name. */
 const failure = (id: unknown, message: string): string =>
@@ -229,13 +237,14 @@ export class StreamTransport<Message extends object> {
 }
 
 /**
- * The same for the side that calls. It closes with its input, whichever side ended it: the other side is gone, and every
- * call that waits for its answer is refused at once (shared/protocol.js, `_onclose`), however long it was ready to wait.
+ * The same for the side that calls. It closes once its input is over, whichever side ended it: the other side is gone,
+ * and every call that waits for its answer is refused at once (shared/protocol.js, `_onclose`), however long it was
+ * ready to wait.
  */
 export class StreamCallerTransport<Message extends object> extends StreamTransport<Message> {
   override async start(): Promise<void> {
     await super.start();
-    this.input.on('close', () => this.onclose?.());
+    void inputOver(this.input).then(() => this.onclose?.());
   }
 
   /** Who started the other side stops it. */

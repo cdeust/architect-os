@@ -67,6 +67,12 @@ Feature: starting the broker, its process, its descriptive file
     When I serve the broker with that configuration over a stdin that had ended, its end already read
     Then serve of the broker gives 0 and its port refuses connections
 
+  # expected because: Node never closes a standard input that is a file, not even at its end (`autoClose: false`)
+  Scenario: serve over a stdin that is a file gives 0 at its end and frees its port
+    Given a broker configuration file with a valid key file and a free port
+    When I serve the broker with that configuration over an empty file as its stdin
+    Then serve of the broker gives 0 and its port refuses connections
+
   Scenario: serve reports a broker that cannot start and gives 1
     Given a broker configuration file with a key file readable by all
     When I serve the broker with that configuration over a pair of streams

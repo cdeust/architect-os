@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { PassThrough } from 'node:stream';
@@ -208,6 +208,14 @@ Then('the module answered the text {string} and no error', function (value: stri
 
 Then('the module answered the text {string} flagged as an error', function (value: string) {
   assert.deepEqual(sceneOf(this).answer, text(value, { isError: true }));
+});
+
+When('the module memory is served over an empty file as its stdin', function () {
+  const file = createReadStream('/dev/null', { autoClose: false });
+  this.cleanups.push(() => void file.destroy());
+  const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+  const ended = serve({ GATEWAY_CALLBACK_URL: 'http://127.0.0.1:1/mcp' }, file, stdout, stderr);
+  this.state['module'] = { received: [], clients: [], stdin, stderr, ended } satisfies Scene;
 });
 
 When('the gateway closes the stdin of the module', function () {
