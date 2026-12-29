@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import {
   dockerCreateArguments,
+  dockerPolicySchema,
   dockerRootless,
   requireDockerInspection,
   type DockerLaunch,
@@ -121,33 +122,15 @@ export class DockerInterrupted extends Error {
     super('DOCKER_INTERRUPTED');
   }
 }
-/** Requires an admitted host and local daemon. No real provider token enters Docker. */
-export async function withDockerContainer<T>(
-  workspace: string,
-  role: DockerRole,
-  assets: DockerAssets,
-  seconds: number,
-  proxyPort: number,
-  use: (container: DockerContainer) => Promise<T>,
-  host: DockerHost = productionDockerHost(),
-) {
-  requireAdmittedRun();
-  checkSbxWorktree(workspace);
+
+function dockerHostUid(host: DockerHost) {
   const hostUid = host.getuid?.();
   if (hostUid === undefined || hostUid <= 0) throw Error('DOCKER_HOST_UID');
-  const uid = 10001,
-    gid = 10001;
-  const { policy } = assets;
   if (host.platform !== 'linux' || host.arch !== 'x64') throw Error('DOCKER_PLATFORM_UNSUPPORTED');
-  for (const asset of [
-    assets.archive,
-    assets.bootstrap,
-    assets.guest,
-    assets.install,
-    assets.delta,
-    process.env.ARCHITECT_OS_RUNTIME_ROOT!,
-  ])
-    localOutside(workspace, asset);
+  return hostUid;
+}
+
+function dockerClient(host: DockerHost, hostUid: number) {
   const docker =
     ['/usr/bin/docker', '/usr/local/bin/docker'].find(host.exists) ?? fail('DOCKER_CLI_REQUIRED');
   const env = {
@@ -164,6 +147,81 @@ export async function withDockerContainer<T>(
       throw Error('DOCKER_COMMAND_FAILED');
     }
   };
+  const probe = async (args: string[], signal: AbortSignal): Promise<unknown> => {
+    const raw = await checked(args, signal);
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw Error('DOCKER_COMMAND_FAILED');
+    }
+  };
+  async function inspect(input: DockerPolicy, signal: AbortSignal) {
+    const pin = dockerPolicySchema.safeParse(input);
+    if (!pin.success) throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
+    const policy = pin.data;
+    const daemon = await probe(['info', '--format', '{{json .SecurityOptions}}'], signal);
+    const cgroup = await checked(['info', '--format', '{{.CgroupDriver}}/{{.CgroupVersion}}'], signal);
+    const rootless = dockerRootless(daemon, cgroup);
+    if (!rootless) throw Error('DOCKER_ROOTLESS_REQUIRED');
+    const image = await probe(['image', 'inspect', policy.image], signal);
+    // Docker Hub may omit the registry, the official library namespace or both.
+    const node = policy.image.slice(policy.image.lastIndexOf('/') + 1);
+    if (
+      !Array.isArray(image) ||
+      image.length !== 1 ||
+      typeof image[0]?.Id !== 'string' ||
+      !/^sha256:[a-f0-9]{64}$/.test(image[0].Id) ||
+      !Array.isArray(image[0].RepoDigests) ||
+      ![policy.image, node, 'docker.io/' + node, 'library/' + node].some((ref) =>
+        image[0].RepoDigests.includes(ref),
+      ) ||
+      image[0].Architecture !== policy.architecture ||
+      image[0].Os !== 'linux'
+    )
+      throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
+    const python =
+      ['/usr/bin/python3', '/usr/local/bin/python3'].find(host.exists) ?? fail('DOCKER_PYTHON_REQUIRED');
+    return { policy, rootless, imageId: image[0].Id, python };
+  }
+  return { docker, env, command, checked, inspect };
+}
+
+/** Read-only before a replay reservation. Launch always repeats the inspection on its own deadline. */
+export async function requireDockerHost(
+  policy: DockerPolicy,
+  seconds: number,
+  host: DockerHost = productionDockerHost(),
+): Promise<void> {
+  requireAdmittedRun();
+  const client = dockerClient(host, dockerHostUid(host));
+  await client.inspect(policy, AbortSignal.timeout(seconds * 1000));
+}
+
+/** Requires an admitted host and local daemon. No real provider token enters Docker. */
+export async function withDockerContainer<T>(
+  workspace: string,
+  role: DockerRole,
+  assets: DockerAssets,
+  seconds: number,
+  proxyPort: number,
+  use: (container: DockerContainer) => Promise<T>,
+  host: DockerHost = productionDockerHost(),
+) {
+  requireAdmittedRun();
+  checkSbxWorktree(workspace);
+  const hostUid = dockerHostUid(host);
+  const uid = 10001,
+    gid = 10001;
+  for (const asset of [
+    assets.archive,
+    assets.bootstrap,
+    assets.guest,
+    assets.install,
+    assets.delta,
+    process.env.ARCHITECT_OS_RUNTIME_ROOT!,
+  ])
+    localOutside(workspace, asset);
+  const { docker, env, command, checked, inspect } = dockerClient(host, hostUid);
   const stop = new AbortController(),
     signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
@@ -180,27 +238,7 @@ export async function withDockerContainer<T>(
     signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
   for (const sig of signals) process.on(sig, interrupt);
   try {
-    const daemon = JSON.parse(await checked(['info', '--format', '{{json .SecurityOptions}}'], signal));
-    const cgroup = await checked(['info', '--format', '{{.CgroupDriver}}/{{.CgroupVersion}}'], signal);
-    const rootless = dockerRootless(daemon, cgroup);
-    if (!rootless) throw Error('DOCKER_ROOTLESS_REQUIRED');
-    const image = JSON.parse(await checked(['image', 'inspect', policy.image], signal));
-    // Docker Hub may omit the registry, the official library namespace or both.
-    const node = policy.image.slice(policy.image.lastIndexOf('/') + 1);
-    if (
-      !Array.isArray(image) ||
-      image.length !== 1 ||
-      typeof image[0]?.Id !== 'string' ||
-      !Array.isArray(image[0].RepoDigests) ||
-      ![policy.image, node, 'docker.io/' + node, 'library/' + node].some((ref) =>
-        image[0].RepoDigests.includes(ref),
-      ) ||
-      image[0].Architecture !== policy.architecture ||
-      image[0].Os !== 'linux'
-    )
-      throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
-    const python =
-      ['/usr/bin/python3', '/usr/local/bin/python3'].find(host.exists) ?? fail('DOCKER_PYTHON_REQUIRED');
+    const { policy, python, imageId, rootless } = await inspect(assets.policy, signal);
     await command(
       python,
       ['-I', assets.install, assets.archive, kit, policy.archiveSha512, policy.clientSha256],
@@ -255,7 +293,7 @@ export async function withDockerContainer<T>(
       const inspected = JSON.parse(await checked(['inspect', id], signal));
       if (!Array.isArray(inspected) || inspected.length !== 1 || inspected[0]?.Id !== id)
         throw Error('DOCKER_INSPECTION_REFUSED');
-      requireDockerInspection(launch, image[0].Id, inspected[0], rootless);
+      requireDockerInspection(launch, imageId, inspected[0], rootless);
       const result = await use({
         name,
         signal,
@@ -279,7 +317,7 @@ export async function withDockerContainer<T>(
         ended[0].State.ExitCode !== 0
       )
         throw Error('DOCKER_CLIENT_FAILED');
-      requireDockerInspection(launch, image[0].Id, ended[0], rootless);
+      requireDockerInspection(launch, imageId, ended[0], rootless);
       return { name, result, base: staged.sha256 };
     });
   } catch (e) {

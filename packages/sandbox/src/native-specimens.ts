@@ -3,6 +3,8 @@ import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
+import { dockerPolicySchema } from './docker-contract.js';
+import { requireDockerHost } from './docker-runtime.js';
 import {
   nativeSpecimenRouteSchema,
   responsesSpecimenRouteSchema,
@@ -48,6 +50,7 @@ export interface NativeSpecimenPorts {
   committed: typeof committedSpecimenSources;
   launcher: typeof committedLauncher;
   backend: typeof selectedNativeBackend;
+  requireDockerHost: typeof requireDockerHost;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
@@ -62,6 +65,7 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   committed: committedSpecimenSources,
   launcher: committedLauncher,
   backend: selectedNativeBackend,
+  requireDockerHost,
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
@@ -190,6 +194,15 @@ async function replay(
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
+      if (chosen.backend === 'docker') {
+        // Check the pinned image on the rootless host before consuming a slot. Launch checks it again.
+        const policy = dockerPolicySchema.parse(JSON.parse(bound.launcher['docker/isolation.json']!));
+        try {
+          await ports.requireDockerHost(policy, config.limitSeconds);
+        } catch {
+          throw Error('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
+        }
+      }
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
       ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));

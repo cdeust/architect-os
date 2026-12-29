@@ -133,7 +133,7 @@ type Account = (
   host: HostAccount,
   model: import('./step-file.js').CodexModel,
   dir: string,
-) => Pick<ReturnType<typeof storedAccount>, 'access' | 'close'>;
+) => Pick<ReturnType<typeof storedAccount>, 'ready' | 'access' | 'close'>;
 
 /** Trusted host choice; absence preserves the SBX route, malformed values never fall back. */
 function backendChoice(dir: string): 'sbx' | 'docker' {
@@ -184,9 +184,14 @@ async function runSbxStep<T>(
       .srt.network.allowedDomains.includes(registry);
   const journal = new StateJournal(runtime, '${state}/sbx/usage.jsonl');
   const model = codexModelSchema.parse(request.config.model);
-  const host = accountHost(dir);
+  // A Docker execution may reuse its host registration, never initialize or replace it.
+  const host = docker ? installedAccountHost(dir) : accountHost(dir);
   const session = account(host, model, dir);
   try {
+    // The local grant may have changed since admission. Check its binding before launching Docker.
+    // The relay still acquires access under the rotation lock for each actual request.
+    if (docker && !(await session.ready(AbortSignal.timeout(request.config.limitSeconds * 1000))))
+      throw Error('SBX_ACCOUNT_UNAVAILABLE');
     let signInRequired = false;
     const outcome = await use({
       allowRegistry,

@@ -554,6 +554,7 @@ Then(
         durationSeconds: 1,
       },
     });
+    let dockerProbes = 0;
     const ports: NativeSpecimenPorts = {
       dependencies: () => ({
         ...specimenDependencies(proc),
@@ -619,7 +620,15 @@ Then(
         }
         return kind !== 'missing account';
       },
+      requireDockerHost: async (policy, seconds) => {
+        assert.deepEqual(policy, pin);
+        assert.equal(seconds, spec.limitSeconds);
+        assert.equal(reservations.size, dockerProbes++);
+        if (kind === 'docker unavailable' || kind === 'review unavailable')
+          throw Error('fixture-access daemon diagnostics');
+      },
       reserve: (runtime, file, subject) => {
+        assert.equal(dockerProbes, backend === 'docker' ? reservations.size + 1 : 0);
         assert.equal(runtime, base);
         assert.equal(file, nativeSpecimenFile(id, model, backend, bound.binding_sha256, runs));
         assert.deepEqual(subject, {
@@ -745,6 +754,8 @@ Then(
         const expected: Record<string, string> = {
           'wrong backend': 'NATIVE_SPECIMEN_BACKEND_MISMATCH',
           'missing account': 'NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE',
+          'docker unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
+          'review unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'missing archive': 'SBX_ARCHIVE_REQUIRED',
           'damaged archive': 'SBX_ARCHIVE_DIGEST',
           'missing admission': 'SPECIMEN_ADMISSION_REQUIRED',
@@ -760,6 +771,9 @@ Then(
       assert.equal(disposed, workspaces);
       if (kind === 'wrong backend') assert.equal(workspaces, 0);
       if (kind === 'missing admission') assert.equal(ready, 0);
+      if (kind === 'docker unavailable' || kind === 'review unavailable') assert.equal(dockerProbes, 1);
+      if (['missing account', 'missing archive', 'damaged archive'].includes(kind))
+        assert.equal(dockerProbes, 0);
       assert.ok(!stdout.includes('fixture-access') && !stderr.includes('fixture-access'));
     } finally {
       stream.destroy();
@@ -803,6 +817,20 @@ Then(
       mkdirSync(state, { recursive: true, mode: 0o700 });
       mkdirSync(cache, { recursive: true });
       writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend }), { mode: 0o600 });
+      if (backend === 'docker') {
+        writeFileSync(join(state, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', {
+          mode: 0o600,
+        });
+        writeFileSync(
+          join(state, 'registration.json'),
+          JSON.stringify({
+            issuer: 'https://auth.openai.com',
+            client_id: 'oaiapp_fixture',
+            accountHash: 'a'.repeat(64),
+          }),
+          { mode: 0o600 },
+        );
+      }
       writeFileSync(join(state, 'limits.json'), JSON.stringify({ bytes: 1, tokens: 1, requests: 1 }), {
         mode: 0o600,
       });
@@ -829,7 +857,7 @@ Then(
               frozen.dir,
               PKG,
               root,
-              () => ({ access: async () => assert.fail(), close: () => {} }),
+              () => ({ ready: async () => true, access: async () => assert.fail(), close: () => {} }),
               undefined,
               backend,
             ),

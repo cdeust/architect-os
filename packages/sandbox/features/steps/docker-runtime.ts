@@ -27,6 +27,7 @@ import { dockerCreateArguments, type DockerLaunch, type DockerRole } from '../..
 import {
   DockerInterrupted,
   productionDockerHost,
+  requireDockerHost,
   withDockerContainer,
   withDockerRelay,
   type DockerAssets,
@@ -49,6 +50,7 @@ const initial = (launch: DockerLaunch) => ({
 type Inspection = ReturnType<typeof initial>;
 
 interface Trial {
+  preflight?: DockerAssets['policy'];
   role?: DockerRole;
   modules?: string;
   local?: boolean;
@@ -57,7 +59,7 @@ interface Trial {
   uid?: number | null;
   prepare?: (work: string, assets: DockerAssets) => DockerAssets;
   missing?: 'docker' | 'python3';
-  probe?: 'failure' | 'rootful' | 'signal';
+  probe?: 'failure' | 'rootful' | 'signal' | 'wrong cgroup' | 'malformed';
   images?: unknown;
   created?: string | Error;
   before?: (valid: Inspection) => unknown;
@@ -223,11 +225,12 @@ async function exercise(trial: Trial = {}, expected?: string) {
               assert.deepEqual(args, ['info', '--format', '{{json .SecurityOptions}}']);
               if (trial.probe === 'signal') interrupt('SIGINT');
               if (trial.probe === 'failure' || trial.probe === 'signal') throw Error('private daemon stderr');
+              if (trial.probe === 'malformed') return output('private daemon reply');
               return output(JSON.stringify(trial.probe === 'rootful' ? [] : ['name=rootless']));
             }
             events.push('cgroup');
             assert.deepEqual(args, ['info', '--format', '{{.CgroupDriver}}/{{.CgroupVersion}}']);
-            return output('systemd/2');
+            return output(trial.probe === 'wrong cgroup' ? 'systemd/1' : 'systemd/2');
           }
           case 'image':
             events.push('image');
@@ -292,32 +295,34 @@ async function exercise(trial: Trial = {}, expected?: string) {
     let failure: unknown;
     let value;
     try {
-      value = await withDockerContainer(
-        work,
-        role,
-        trial.prepare?.(work, assets) ?? assets,
-        30,
-        0,
-        async (container) => {
-          events.push('use');
-          assert.equal(container.name, launch?.name);
-          assert.equal(container.uid, guestUid);
-          assert.equal(container.signal, active);
-          if (trial.attach) {
-            const child = container.pipes();
-            const closed = once(child, 'close');
-            child.stdin.end('fixture');
-            let response = '';
-            for await (const bytes of child.stdout) response += bytes;
-            assert.deepEqual(await closed, [0, null]);
-            assert.equal(response, 'fixture');
-          }
-          if (trial.interrupt) interrupt(trial.interrupt);
-          if (trial.useError) throw trial.useError;
-          return 'answer';
-        },
-        host,
-      );
+      const start = () =>
+        withDockerContainer(
+          work,
+          role,
+          trial.prepare?.(work, assets) ?? assets,
+          30,
+          0,
+          async (container) => {
+            events.push('use');
+            assert.equal(container.name, launch?.name);
+            assert.equal(container.uid, guestUid);
+            assert.equal(container.signal, active);
+            if (trial.attach) {
+              const child = container.pipes();
+              const closed = once(child, 'close');
+              child.stdin.end('fixture');
+              let response = '';
+              for await (const bytes of child.stdout) response += bytes;
+              assert.deepEqual(await closed, [0, null]);
+              assert.equal(response, 'fixture');
+            }
+            if (trial.interrupt) interrupt(trial.interrupt);
+            if (trial.useError) throw trial.useError;
+            return 'answer';
+          },
+          host,
+        );
+      value = trial.preflight ? await requireDockerHost(trial.preflight, 30, host) : await start();
     } catch (error) {
       failure = error;
     }
@@ -325,6 +330,9 @@ async function exercise(trial: Trial = {}, expected?: string) {
     if (expected) {
       assert.ok(failure instanceof Error, 'Expected ' + expected);
       assert.equal(failure.message, expected);
+    } else if (trial.preflight) {
+      assert.ifError(failure);
+      assert.equal(value, undefined);
     } else {
       assert.ifError(failure);
       const base = digest(JSON.stringify([['source', 'file', digest('original'), false]]));
@@ -332,7 +340,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
     }
     for (const sig of signals) assert.deepEqual(process.listeners(sig), original.get(sig));
     if (active) {
-      assert.equal(active.aborted, true);
+      assert.equal(active.aborted, !trial.preflight);
       assert.deepEqual(
         deadlines.mock.calls.map((call) => call.arguments[0]),
         cleanup ? [30000, 60000] : [30000],
@@ -372,6 +380,7 @@ Then('Docker checks the host admission before touching a worktree or daemon', as
   const stderr = mock.method(process.stderr, 'write', () => true);
   try {
     delete process.env.ARCHITECT_OS_ADMISSION_BINDING;
+    await assert.rejects(requireDockerHost(policy, 30), { message: 'refused' });
     await assert.rejects(
       withDockerContainer(
         '',
@@ -392,11 +401,11 @@ Then('Docker checks the host admission before touching a worktree or daemon', as
     );
     assert.deepEqual(
       exit.mock.calls.map((call) => call.arguments),
-      [[2]],
+      [[2], [2]],
     );
     assert.deepEqual(
       stderr.mock.calls.map((call) => call.arguments),
-      [['aos: RUNTIME_ENTRY_REQUIRED\n']],
+      [['aos: RUNTIME_ENTRY_REQUIRED\n'], ['aos: RUNTIME_ENTRY_REQUIRED\n']],
     );
   } finally {
     process.env.ARCHITECT_OS_ADMISSION_BINDING = binding;
@@ -404,6 +413,41 @@ Then('Docker checks the host admission before touching a worktree or daemon', as
     stderr.mock.restore();
   }
 });
+
+Then(
+  'Docker checks {string} before reservation and reports {string} without starting a guest',
+  async (kind: string, result: string) => {
+    const cases: Record<string, Trial> = {
+      ready: { local: true },
+      'root user': { uid: 0 },
+      'unsupported platform': { platform: 'darwin' },
+      'unsupported CPU': { arch: 'arm64' },
+      'missing CLI': { missing: 'docker' },
+      'inaccessible daemon': { probe: 'failure' },
+      'rootful daemon': { probe: 'rootful' },
+      'wrong cgroup': { probe: 'wrong cgroup' },
+      'malformed reply': { probe: 'malformed' },
+      'missing image': { images: [] },
+      'wrong image': { images: [{ ...image, RepoDigests: [policy.image + '0'] }] },
+      'malformed image id': { images: [{ ...image, Id: 'invalid' }] },
+      'invalid pin': { preflight: { ...policy, image: '--help' } },
+      'missing Python': { missing: 'python3' },
+    };
+    assert.ok(Object.hasOwn(cases, kind));
+    const { events } = await exercise(
+      { preflight: policy, ...cases[kind] },
+      result === 'ready' ? undefined : result,
+    );
+    const expected = ['security', 'cgroup', 'image'];
+    if (['root user', 'unsupported platform', 'unsupported CPU', 'missing CLI', 'invalid pin'].includes(kind))
+      assert.deepEqual(events, []);
+    else if (['inaccessible daemon', 'malformed reply'].includes(kind))
+      assert.deepEqual(events, ['security']);
+    else if (['rootful daemon', 'wrong cgroup'].includes(kind))
+      assert.deepEqual(events, ['security', 'cgroup']);
+    else assert.deepEqual(events, expected);
+  },
+);
 
 Then(
   'the Docker {string} host uses the {string} digest with {string} dependencies',
@@ -481,6 +525,10 @@ Then('Docker stops on missing commands, failed probes, rootful daemons and unpin
     [image, image],
     [null],
     [{ ...image, Id: 0 }],
+    [{ ...image, Id: [imageId] }],
+    [{ ...image, Id: 'x' + imageId }],
+    [{ ...image, Id: imageId + 'x' }],
+    [{ ...image, Id: imageId.slice(1) }],
     [{ ...image, RepoDigests: policy.image }],
     [{ ...image, RepoDigests: ['proxy/' + policy.image] }],
     [{ ...image, RepoDigests: [policy.image + '0'] }],

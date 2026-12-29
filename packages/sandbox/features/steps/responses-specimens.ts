@@ -234,6 +234,7 @@ function replayFixture() {
       },
       backend: () => assert.fail('subscription backend read'),
       ready: async () => assert.fail('subscription preflight'),
+      requireDockerHost: async () => assert.fail('Docker preflight on direct route'),
       build: async () => assert.fail('subscription build'),
       review: async () => assert.fail('subscription review'),
     };

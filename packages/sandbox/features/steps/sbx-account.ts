@@ -515,6 +515,7 @@ Then(
             assert.equal(statSync(join(state, 'host-id')).mode & 0o777, 0o600);
             assert.deepEqual(host.previous, kind === 'existing registration' ? reg : undefined);
             return {
+              ready: async () => assert.fail('unexpected Docker preflight'),
               access: async () => {
                 if (kind === 'temporary account transport') throw Error('SBX_ACCOUNT_TRANSPORT');
                 if (kind === 'non-error refusal') throw { message: 'SBX_SIGN_IN_REQUIRED' };

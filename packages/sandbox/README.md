@@ -214,7 +214,15 @@ The host user’s unlocked store is the trust boundary. Other native application
 
 The retained build stream nests native claims under `guest` and includes the host’s VM removal receipt. The final native agent message is retained in the private Step build report. The Step record includes the selected provider, model, effort, client version, binary digest and observed response usage. The monetary cost of subscription inference is unknown.
 
-On Linux x64, the explicitly selected rootless Docker backend works on a private copy. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
+## Rootless Docker
+
+Select Docker explicitly with `{"backend":"docker"}` in the private runtime's `state/sbx/backend.json` (mode `0600`). Build and Review require an existing host identity, registration and matching grant in the host credential store. Neither role initializes the account. The guest has no access to the store.
+
+Before reserving a native replay slot the host checks the account, cached archive, Linux x64 platform, rootless daemon with systemd and cgroup v2, local [pinned image](docker/isolation.json) and Python. The inspection never pulls an image or starts a container. Launch repeats the checks on the account and Docker host.
+
+Docker works on a private copy. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
+
+## Offline verification and review
 
 For offline verification, set `ARCHITECT_OS_TEST_CODEX_ARCHIVE` to the pinned archive and run `./aos -- npx cucumber-js --profile replay bench/sbx/native-builder.feature --format summary`. The CLI fixture supplies the provider and identity service in memory, performs the loopback callbacks and runs the installed native binary. Each run removes and checks its VM. The historical Antigravity probe is documented in [the bench](../../bench/sbx/antigravity.md).
 

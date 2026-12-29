@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -14,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { buildSbxStep, reviewSbxStep, sbxReviewReady, selectedNativeBackend } from '../../src/sbx-step.js';
+import { storedAccount } from '../../src/sbx-keychain.js';
 import { SbxBuilder, SbxReviewer, type SbxSettings } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
 import { dockerPolicySchema } from '../../src/docker-contract.js';
@@ -28,8 +30,9 @@ const registration = {
   issuer: 'https://auth.openai.com',
   client_id: 'oaiapp_fixture',
   accountHash: 'a'.repeat(64),
-};
+} as const;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const identity = 'urn:uuid:00000000-0000-4000-8000-000000000000';
 
 function fixture(world: SandboxWorld, backend?: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-step-')));
@@ -134,9 +137,105 @@ Then(
 );
 
 Then(
+  'Docker refuses {string} without {string} before opening the account or the client',
+  async function (role: 'build' | 'review', missing: string) {
+    const { root, dir, snapshot, request } = fixture(this, 'docker');
+    if (missing === 'registration.json') {
+      writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+      rmSync(join(dir, missing));
+    }
+    const state = () =>
+      readdirSync(dir)
+        .sort()
+        .map((name) => [name, readFileSync(join(dir, name), 'utf8')]);
+    const before = state();
+    const open = () => assert.fail('an incomplete Docker installation reached the credential store');
+    const launch = () => assert.fail('an incomplete Docker installation reached the client');
+    const result =
+      role === 'build'
+        ? buildSbxStep(request, snapshot, snapshot, root, open, launch, 'docker')
+        : reviewSbxStep({ ...request, reviewSchema: '{}' }, snapshot, snapshot, root, open, launch, 'docker');
+    await assert.rejects(result, { message: 'SBX_SIGN_IN_REQUIRED' });
+    assert.deepEqual(state(), before);
+  },
+);
+
+Then(
+  'Docker {string} reaches the relay with a {string} fixture only when the binding matches',
+  async function (role: 'build' | 'review', grant: string) {
+    const { root, dir, snapshot, request } = fixture(this, 'docker');
+    writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+    const events: string[] = [];
+    const open: NonNullable<Parameters<typeof reviewSbxStep>[4]> = (host, model, directory) => {
+      const session = storedAccount(
+        host,
+        model,
+        directory,
+        (id) => ({
+          getPassword: () => {
+            assert.equal(id, identity);
+            events.push('read');
+            if (grant === 'missing') return null;
+            return JSON.stringify({
+              binding: {
+                id: grant === 'other client' ? 'oaiapp_other' : registration.client_id,
+                subject: grant === 'other account' ? 'b'.repeat(64) : registration.accountHash,
+                nonce: 'fixture',
+                iat: 1,
+              },
+              access: 'fixture-access',
+              refresh: 'fixture-refresh',
+              idToken: 'fixture-id',
+              expires: Number.MAX_SAFE_INTEGER,
+              scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
+              verifiedModel: model,
+            });
+          },
+          setPassword: () => assert.fail('unexpected credential write'),
+          deletePassword: () => assert.fail('unexpected deletion'),
+        }),
+        async () => assert.fail('unexpected sign-in or refresh'),
+      );
+      return {
+        ...session,
+        close: () => {
+          events.push('close');
+          session.close();
+        },
+      };
+    };
+    const relay = async (settings: SbxSettings): Promise<never> => {
+      events.push('relay');
+      assert.ok(settings.docker);
+      assert.equal(await settings.access(new AbortController().signal), 'fixture-access');
+      throw Error('fixture relay reached');
+    };
+    const attempt =
+      role === 'build'
+        ? buildSbxStep(request, snapshot, snapshot, root, open, (s) => ({ build: () => relay(s) }), 'docker')
+        : reviewSbxStep(
+            { ...request, reviewSchema: '{}' },
+            snapshot,
+            snapshot,
+            root,
+            open,
+            (s) => ({ review: () => relay(s) }),
+            'docker',
+          );
+    const matching = grant === 'matching';
+    await assert.rejects(attempt, {
+      message: matching ? 'fixture relay reached' : 'SBX_ACCOUNT_UNAVAILABLE',
+    });
+    assert.deepEqual(events, matching ? ['read', 'relay', 'read', 'close'] : ['read', 'close']);
+    assert.equal(existsSync(join(dir, 'usage.jsonl')), false);
+  },
+);
+
+Then(
   'the Step launcher gives {string} its {string} settings and closes the account',
   async function (role: string, backend: 'sbx' | 'docker') {
     const { root, dir, snapshot, sbx, docker, request } = fixture(this, backend);
+    if (backend === 'docker') writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
     const halted = Error('reached the selected native client');
     let opened = 0,
       closed = 0,
@@ -144,9 +243,15 @@ Then(
     const open: NonNullable<Parameters<typeof reviewSbxStep>[4]> = (host, model, directory) => {
       opened++;
       assert.deepEqual(host.previous, registration);
+      if (backend === 'docker') {
+        assert.equal(host.hostId, identity);
+        assert.equal(host.consentPage, undefined);
+        assert.throws(() => host.registered(registration), { message: 'SBX_ACCOUNT_CHANGED' });
+      }
       assert.equal(directory, dir);
       assert.equal(model, config.model);
       return {
+        ready: async () => true,
         access: async () => assert.fail('unexpected credential request'),
         close: () => {
           closed++;

@@ -2,6 +2,25 @@ Feature: Only an inspected, local rootless Docker guest can run
   Scenario: The host binds the real process and filesystem primitives and requires an admitted run
     Then Docker checks the host admission before touching a worktree or daemon
 
+  Scenario Outline: Check the Docker host with read-only operations before reserving an observation
+    Then Docker checks "<host>" before reservation and reports "<result>" without starting a guest
+    Examples:
+      | host                 | result                       |
+      | ready                | ready                        |
+      | root user            | DOCKER_HOST_UID              |
+      | unsupported platform | DOCKER_PLATFORM_UNSUPPORTED  |
+      | unsupported CPU      | DOCKER_PLATFORM_UNSUPPORTED  |
+      | missing CLI          | DOCKER_CLI_REQUIRED          |
+      | inaccessible daemon  | DOCKER_COMMAND_FAILED        |
+      | rootful daemon       | DOCKER_ROOTLESS_REQUIRED     |
+      | wrong cgroup         | DOCKER_ROOTLESS_REQUIRED     |
+      | malformed reply      | DOCKER_COMMAND_FAILED        |
+      | missing image        | DOCKER_PINNED_IMAGE_REQUIRED |
+      | wrong image          | DOCKER_PINNED_IMAGE_REQUIRED |
+      | malformed image id   | DOCKER_PINNED_IMAGE_REQUIRED |
+      | invalid pin          | DOCKER_PINNED_IMAGE_REQUIRED |
+      | missing Python       | DOCKER_PYTHON_REQUIRED       |
+
   Scenario: The proxy relay closes both sockets on timeout or error and drains live peers on exit
     Then the Docker relay limits connections, forwards only to loopback and disposes its peers
 

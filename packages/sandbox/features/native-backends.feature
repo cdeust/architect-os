@@ -49,3 +49,25 @@ Feature: Native Step host binds its selected backend, credentials and returned c
 
   Scenario: Review readiness never creates a replacement host for an existing registration
     Then native review preflight checks "missing host" on the selected backend before opening a grant
+
+  Scenario Outline: Docker execution cannot register a missing host or account after preflight
+    Then Docker refuses "<role>" without "<file>" before opening the account or the client
+
+    Examples:
+      | role   | file              |
+      | build  | host-id           |
+      | build  | registration.json |
+      | review | host-id           |
+      | review | registration.json |
+
+  Scenario Outline: Docker rechecks the saved account at launch and the host keeps the grant
+    Then Docker "<role>" reaches the relay with a "<grant>" fixture only when the binding matches
+
+    Examples:
+      | role   | grant          |
+      | build  | matching       |
+      | review | matching       |
+      | build  | missing        |
+      | review | missing        |
+      | build  | other client   |
+      | review | other account  |

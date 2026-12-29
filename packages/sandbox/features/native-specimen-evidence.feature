@@ -85,6 +85,8 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | unsafe suffix         |
       | non error             |
       | missing account       |
+      | docker unavailable    |
+      | review unavailable    |
       | missing archive       |
       | damaged archive       |
       | wrong backend         |
