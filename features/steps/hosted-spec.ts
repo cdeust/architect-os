@@ -178,7 +178,7 @@ interface Launcher {
 async function launcherSettings(): Promise<Launcher> {
   const { settingsForLauncher } = (await import(
     pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href
-  )) as { settingsForLauncher(): Launcher };
+  )) as { settingsForLauncher(): Promise<Launcher> };
   return settingsForLauncher();
 }
 

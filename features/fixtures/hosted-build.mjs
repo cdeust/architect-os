@@ -27,7 +27,7 @@ const inputs = () => readdirSync(process.env.RUNNER_TEMP).filter((name) => name.
 let folder;
 const repository = 'cdeust/architect-os';
 const operator = JSON.parse(readFileSync('tools/deliver/targets/architect-os.json', 'utf8')).operators[0];
-const { settings, policy } = settingsForLauncher();
+const { settings, policy } = await settingsForLauncher();
 const drafter = settings.drafter.route;
 const reviewer = settings.reviewer.route;
 const page = reviewFolder(step) + '/';

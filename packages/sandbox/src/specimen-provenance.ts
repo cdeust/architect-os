@@ -12,6 +12,7 @@ import {
 import type { PromptRoute, Specimens } from './step-admission.js';
 import { sha256 } from './step-record.js';
 import { verifyNativeSpecimen, type NativeSpecimenBackend } from './native-specimen-evidence.js';
+import { qualificationSlots, type VerifiedQualification } from './openai-qualification.js';
 
 /**
  * La preuve de spécimens des rôles `routes`, dérivée des rejeux commités. Lève une erreur dont le message est le code :
@@ -25,6 +26,7 @@ export function provenSpecimens(
   sources: SpecimenSources,
   routes: readonly PromptRoute[],
   nativeBackend?: NativeSpecimenBackend,
+  qualification?: VerifiedQualification,
 ): Specimens {
   let verified: VerifiedSpecimens | undefined;
   try {
@@ -37,13 +39,13 @@ export function provenSpecimens(
   // A single provider response cannot qualify two independent roles, even under different bindings.
   const seen =
     nativeBackend === 'responses'
-      ? { runs: new Set<string>(), sessions: new Set<string | undefined>() }
+      ? { runs: new Set<string>(), sessions: new Set<string | undefined>(), qualification }
       : undefined;
   const held = (specimen: string, model: string) =>
     statuses.some(
       (status) => status.specimen === specimen && status.model === model && status.state === 'held',
     );
-  return routes.map((route) => {
+  const result = routes.map((route) => {
     if (route.provider === 'openai') {
       if (!nativeBackend) throw Error('ADMIT_SPECIMENS_NOT_HELD');
       const named = specimens.specimens.filter((s) => s.tool === route.tool && s.retired === undefined);
@@ -88,4 +90,6 @@ export function provenSpecimens(
       results: cases.map((kase) => ({ ...kase, observed: kase.expected })),
     };
   });
+  if (seen && seen.runs.size !== qualificationSlots.length) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+  return result;
 }

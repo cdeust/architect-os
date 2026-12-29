@@ -54,6 +54,7 @@ jobs:
           echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       # Each replay gets a fresh run directory. The host checks the slots against specimens/specimens.json.
       - name: Check identity and run the chosen qualification
+        id: replay
         env:
           AOS_OPENAI_MODE: ${{ inputs.mode }}
           AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}
@@ -62,6 +63,7 @@ jobs:
         shell: bash
         run: |
           ./aos -- bash -e -o pipefail <<'ADMITTED'
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
             node --import tsx scripts/qualify-openai.mjs
             if [ "$AOS_OPENAI_MODE" = specimens ]; then
               for slot in build-anchor:1 build-anchor:2 build-anchor:3 review-anchor:1 review-anchor:2 review-anchor:3; do
@@ -73,6 +75,6 @@ jobs:
         if: always() && inputs.mode == 'specimens'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: openai-specimens-${{ github.run_id }}
+          name: openai-specimens-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.replay.outputs.manifest || 'partial' }}
           path: ${{ runner.temp }}/openai-specimens/
           if-no-files-found: error

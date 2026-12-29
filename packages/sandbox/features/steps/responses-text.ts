@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
-import { readTextReply, responsesText } from '../../src/responses-text.js';
+import { readTextReply, responsesText, textRequest } from '../../src/responses-text.js';
 import { ZodError } from 'zod';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
+
+Then('the input counter drops the reasoning field when planning specifies no effort', () => {
+  const request = JSON.parse(textRequest('gpt-6.2-sol', 'trusted', 'counted').toString('utf8'));
+  assert.equal(Object.hasOwn(request, 'reasoning'), false);
+  assert.deepEqual(request.input, [{ role: 'user', content: [{ type: 'input_text', text: 'counted' }] }]);
+});
 
 function fixture(kind: string) {
   let calls = 0;

@@ -284,10 +284,12 @@ export function assertOpenAIQualification(doc: unknown) {
           { ...host(true), if: "inputs.mode == 'specimens'" },
           {
             name: 'Check identity and run the chosen qualification',
+            id: 'replay',
             env: { ...openaiVariables, AOS_OPENAI_MODE: input('mode') },
             shell: 'bash',
             run: [
               "./aos -- bash -e -o pipefail <<'ADMITTED'",
+              '  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
               '  node --import tsx scripts/qualify-openai.mjs',
               '  if [ "$AOS_OPENAI_MODE" = specimens ]; then',
               '    for slot in build-anchor:1 build-anchor:2 build-anchor:3 review-anchor:1 review-anchor:2 review-anchor:3; do',
@@ -303,7 +305,7 @@ export function assertOpenAIQualification(doc: unknown) {
             if: "always() && inputs.mode == 'specimens'",
             uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
             with: {
-              name: 'openai-specimens-${{ github.run_id }}',
+              name: "openai-specimens-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.replay.outputs.manifest || 'partial' }}",
               path: '${{ runner.temp }}/openai-specimens/',
               'if-no-files-found': 'error',
             },

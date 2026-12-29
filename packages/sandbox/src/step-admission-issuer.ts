@@ -47,7 +47,12 @@ import { boundTargetSkills } from './git-destination-tree.js';
 import { readBoundedFile, readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
-import { nativeSpecimenBinding, type NativeSpecimenBackend } from './native-specimen-evidence.js';
+import {
+  nativeSpecimenBinding,
+  responsesClient,
+  type NativeSpecimenBackend,
+} from './native-specimen-evidence.js';
+import { VerifiedQualification } from './openai-qualification.js';
 import { selectedNativeBackend } from './sbx-step.js';
 import {
   launcherFilesOf,
@@ -165,6 +170,7 @@ export interface AdmissionHost {
   readonly uid: () => number | undefined;
   /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
   readonly nativeBackend?: () => NativeSpecimenBackend;
+  readonly qualification?: VerifiedQualification;
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
   readonly env?: NodeJS.ProcessEnv;
@@ -480,7 +486,12 @@ function derivedSpecimens(
         throw Error('ADMIT_SPECIMENS_NOT_HELD');
       }
     }
-    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, routes, backend);
+    derived = provenSpecimens(
+      { ...committed, readLauncher: host.readLauncher },
+      routes,
+      backend,
+      host.qualification,
+    );
   } catch (error) {
     return refuse((error as Error).message);
   }
@@ -497,6 +508,16 @@ export function preflightStepPolicy(step: StepFile, host: AdmissionHost = produc
     return refuse('ADMIT_STEP_REFUSED');
   }
   derivedSpecimens({ step, launcher: readableLauncher(host, step) }, host);
+}
+
+/** Recheck GitHub before trusting the owner's committed evidence, before any paid operation. */
+export async function qualifiedResponsesHost(step: StepFile, host: AdmissionHost, transport: typeof fetch) {
+  const committed = committedSpecimens(host);
+  const client = responsesClient(host.readLauncher);
+  const qualification = await VerifiedQualification.fromGitHub(committed, client.sha256, transport);
+  const qualified = { ...host, qualification };
+  preflightStepPolicy(step, qualified);
+  return qualified;
 }
 
 /** Les fichiers du lanceur que Step lira pour cette étape, ou le refus nommé quand l'un d'eux ne se lit pas. */

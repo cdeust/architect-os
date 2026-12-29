@@ -33,6 +33,10 @@ Feature: Host the pinned planning server over MCP stdio
     Given a bound run for the runtime entry check
     Then native planning validates admission, routes the subscription turn and releases the session
 
+  Scenario: The trusted planning launcher forwards grant reservation to the Spec host
+    Given a bound run for the runtime entry check
+    Then native planning saves the grant reservation before invoking its single-use turn
+
   Scenario Outline: A producer cannot start a reviewed workflow without both exact projections
     Then the planning transport refuses a producer missing "<projection>" before starting its pipeline
 
