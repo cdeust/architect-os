@@ -25,7 +25,7 @@ import {
 } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
-import { MARKER_MAX_BYTES, MARKER_NAME } from '#runtime/domain/marker.js';
+import { MARKER_NAME } from '#runtime/domain/marker.js';
 import type {
   DirectoryIdentity,
   DirectoryOutcome,
@@ -138,21 +138,21 @@ export class NodeRuntimeFilesystem implements RuntimeFilesystem {
     return state;
   }
 
-  /** The bytes of an open marker, read to its end: exactly the size its stat gives, and no more than a marker can hold. */
+  /** The bytes of an open marker, read to its end: exactly the size its stat gives. */
   private readOpened(descriptor: number): MarkerState {
     const stats = this.calls.fstat(descriptor);
     // A pipe, a device or a directory, as the open descriptor shows it.
     if (!stats.isFile()) return { kind: 'unreadable' };
-    // One byte more than a marker can hold: a file too long, or that grew after its stat, reads as too long.
-    const buffer = new Uint8Array(MARKER_MAX_BYTES + 1);
+    // One byte more than its stat gives: a file that grew after it shows.
+    const buffer = new Uint8Array(Number(stats.size) + 1);
     let length = 0;
     for (;;) {
       const read = this.calls.read(descriptor, buffer, length, buffer.length - length);
       if (read === 0) break;
       length += read;
     }
-    // A file too long, or that shrank or grew after its stat, is not a marker read whole.
-    if (BigInt(length) !== stats.size || length > MARKER_MAX_BYTES) return { kind: 'unreadable' };
+    // A file that shrank or grew after its stat is not a marker read whole.
+    if (BigInt(length) !== stats.size) return { kind: 'unreadable' };
     return { kind: 'file', device: stats.dev, bytes: buffer.subarray(0, length) };
   }
 

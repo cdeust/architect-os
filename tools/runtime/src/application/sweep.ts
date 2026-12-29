@@ -31,7 +31,6 @@ import {
   OWNER_NAME,
   RECEIPT_NAME,
   RETIRED_SUFFIX,
-  RECORD_MAX_BYTES,
   recordedInstant,
   RUN_NAME,
   RUN_RECORD_SCHEMA,
@@ -67,7 +66,7 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
   // Stryker disable next-line ArrayDeclaration: équivalent: chaque nom listé est filtré par RUN_NAME ou par le suffixe d'un enregistrement, qu'aucun élément du tableau du mutant ne satisfait
   const listed = (below: Below): readonly string[] => janitor.names(root, device, below) ?? [];
   const recordOf = (path: Below): Date | undefined =>
-    recordedInstant(janitor.read(root, device, path, RECORD_MAX_BYTES), RUN_RECORD_SCHEMA, 'endedAt');
+    recordedInstant(janitor.read(root, device, path), RUN_RECORD_SCHEMA, 'endedAt');
 
   for (const name of listed(['run'])) {
     if (!RUN_NAME.test(name)) continue;
@@ -77,7 +76,7 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     // A run that cannot be measured whole (a directory of another device in it) is not removed either.
     if (size === undefined) continue;
     const recordPath = [...RUNS_RECORDS, `${name}${RECORD_SUFFIX}`];
-    const receipt = janitor.read(root, device, [...run, RECEIPT_NAME], RECORD_MAX_BYTES);
+    const receipt = janitor.read(root, device, [...run, RECEIPT_NAME]);
     const record = runRecordText({
       run: name,
       admittedAt: admittedAtOf(receipt),
@@ -118,11 +117,7 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     const aside = [...CACHE_RECORDS, `${cache}${RETIRED_SUFFIX}`];
     // A cache an interrupted pass set aside goes first.
     if (!janitor.remove(root, identity, aside) || live) continue;
-    const created = recordedInstant(
-      janitor.read(root, device, recordPath, RECORD_MAX_BYTES),
-      CACHE_RECORD_SCHEMA,
-      'createdAt',
-    );
+    const created = recordedInstant(janitor.read(root, device, recordPath), CACHE_RECORD_SCHEMA, 'createdAt');
     if (created === undefined || !expired(created, now(), deps.retention.cacheSeconds[cache])) continue;
     // Set aside, removed, then its record: the admission makes the cache again, and records that creation.
     if (
