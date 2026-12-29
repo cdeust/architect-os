@@ -9,7 +9,6 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       Then the target description is accepted
       And the accepted target description asks for a pull request on "cdeust/architect-os" to "main" from a branch under "deliver/", titled "Deliver the step ${name}", by the remote "origin"
       And the accepted target description requires the gate "npm run gate" and the jobs "gate / gate-linux" of the workflow "gate-push"
-      And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
     Scenario: the committed file writes each of its three requirements: the checks of the step, its gate, its CI

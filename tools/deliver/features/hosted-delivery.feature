@@ -21,6 +21,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | occupied work branch  | stopped   |
       | ready response        | stopped   |
       | occupied trial        | trial     |
+      | trial of the job before | published |
+      | green jobs            | waited    |
       | no admission          | refused   |
       | broken launcher       | refused   |
       | broken configuration  | refused   |
@@ -38,12 +40,19 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | reverted step         | refused   |
       | moved main during CI  | trial     |
       | revert during CI      | trial     |
-      | no Linux runner       | trial     |
+      | no run yet            | published |
+      | no run yet, GitHub silent | published |
+      | no run yet, branch late | published |
+      | git silent at the end | published |
+      | head late, main moved | published |
+      | Build jobs unread at the end | published |
+      | no Linux runner       | published |
       | no macOS runner       | published |
       | macOS still queued    | published |
-      | Linux still running   | trial     |
+      | Linux still running   | published |
       | stale run             | refused   |
       | stale gate            | refused   |
       | partial rerun         | trial     |
       | changed gate          | trial     |
       | red trial CI          | trial     |
+      | cancelled trial       | trial     |

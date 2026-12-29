@@ -6,7 +6,7 @@ import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
 import { resumption } from '../../src/domain/intents.js';
-import type { CiRun, DeliveryIntent } from '../../src/domain/ports.js';
+import type { CiRun, DeliveryIntent, Forge, RerunAnswer } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -86,8 +86,11 @@ const job = (
   failedStep,
 });
 
+/** What GitHub says of a job it found no machine for. */
+const lost = { noMachine: true as const };
+
 /** The runs a scenario can make the forge answer; the id is that of the run all along (a rerun keeps it). */
-function ciRun(kind: string): CiRun | undefined {
+function ciRun(kind: string): ReturnType<Forge['run']> {
   switch (kind) {
     case 'admission-1':
     case 'admission-unnumbered':
@@ -102,13 +105,15 @@ function ciRun(kind: string): CiRun | undefined {
             ...job('gate-linux', passed ? 'success' : 'failure', true, !passed),
             ...(passed ? {} : { firstStepFailure: 'Require all producers' }),
           },
-          job('producer', passed ? 'success' : 'cancelled', passed, false),
+          { ...job('producer', passed ? 'success' : 'cancelled', passed, false), ...(passed ? {} : lost) },
           job('gate-macos', 'success', true, false),
         ],
       };
     }
     case 'missing':
       return undefined;
+    case 'unanswered':
+      return 'unanswered';
     case 'waiting':
       return { id: 42, completed: false, jobs: [] };
     case 'green':
@@ -118,6 +123,24 @@ function ciRun(kind: string): CiRun | undefined {
         jobs: [job('gate-linux', 'success', true, false), job('gate-macos', 'success', true, false)],
       };
     case 'no-runner':
+      return {
+        id: 42,
+        completed: true,
+        jobs: [
+          job('gate-linux', 'success', true, false),
+          { ...job('gate-macos', 'cancelled', false, false), ...lost },
+        ],
+      };
+    case 'no-runner-1':
+    case 'no-runner-2':
+      return { ...(ciRun('no-runner') as CiRun), attempt: Number(kind.slice(-1)) };
+    case 'ending':
+      return {
+        id: 42,
+        completed: true,
+        jobs: [job('gate-linux', 'success', true, false), job('gate-macos', null, false, false)],
+      };
+    case 'stopped':
       return {
         id: 42,
         completed: true,
@@ -184,14 +207,14 @@ Given(
         requires: {
           step: { outcome: 'passed', checks: 'none' },
           gate: { command: ['npm', 'run', 'gate'] },
-          ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
+          ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'] },
           identity: 'operator',
         },
         appendOnly: ['docs/design/journal.md'],
         skills: 'none',
       },
       targetSha256: DEFAULT_TARGET_SHA,
-      config: { pollSeconds: 30, pullRequestPolls: 3 },
+      config: { pollSeconds: 30 },
       commit: hex(commit),
       parent: hex(parent),
       journal,
@@ -448,6 +471,15 @@ Given(
   },
 );
 
+Given(
+  'the delivery remote branch {string} moves to {string} once the work branch is pushed',
+  function (branch: string, hash: string) {
+    const { repository } = scene(this);
+    repository.moved.set(branch, hex(hash));
+    repository.changedAt = 3;
+  },
+);
+
 Given('the delivery remote branch {string} is deleted after the first fetch', function (branch: string) {
   scene(this).repository.deleted.add(branch);
 });
@@ -509,6 +541,42 @@ Given(
 Given('the delivery CI answers {string}', function (kinds: string) {
   const { forge, commit } = scene(this);
   forge.script(commit, TRIAL, kinds.split(', ').map(ciRun));
+});
+
+Given(
+  'the delivery CI answers {string} {int} times, then {string}',
+  function (kind: string, times: number, last: string) {
+    const { forge, commit } = scene(this);
+    forge.script(commit, TRIAL, [...Array.from({ length: times }, () => ciRun(kind)), ciRun(last)]);
+  },
+);
+
+Given('the forge of the delivery answers the next requests for a rerun {string}', function (answers: string) {
+  const said = answers.split(', ').map((answer) => (answer === 'unanswered' ? undefined : answer));
+  scene(this).forge.rerunAnswers.push(...(said as RerunAnswer[]));
+});
+
+Given('the remote of the delivery gives no answer to the fetches {string}', function (numbers: string) {
+  for (const number of numbers.split(', ')) scene(this).repository.silent.add(Number(number));
+});
+
+Given('the forge of the delivery says once that the trial branch is at {string}', function (tip: string) {
+  const said = tip === 'nothing' ? undefined : tip === 'unanswered' ? tip : hex(tip);
+  scene(this).forge.tips.push(said);
+});
+
+Given('the trial branch leaves the commit after {int} polls', function (polls: number) {
+  const { repository, clock } = scene(this);
+  const sleep = clock.sleep.bind(clock);
+  let slept = 0;
+  clock.sleep = async (seconds) => {
+    await sleep(seconds);
+    if (++slept === polls) repository.remotes.delete(TRIAL);
+  };
+});
+
+Then('the delivery waits reported are:', function (expected: string) {
+  assert.deepEqual(scene(this).progress.waits, expected.split('\n'));
 });
 
 Given('the delivery commit records no record of the step', function () {
@@ -783,6 +851,23 @@ Given('the delivery setting {string} is the text {string}', function (key: strin
   setting(this, key, value);
 });
 
+Given(
+  'the delivery setting {string} makes a title of {int} characters',
+  function (key: string, letters: number) {
+    // One letter outside the first plane: GitHub counts characters, not the units of a string.
+    setting(this, key, '😀'.repeat(letters));
+  },
+);
+
+Then(
+  'the title of the delivery pull request has {int} characters and is {word}',
+  function (letters: number, written: string) {
+    const title = scene(this).forge.requests[0]?.title;
+    const end = written === 'short' ? '…' : '😀';
+    assert.equal(title, '😀'.repeat(letters - 1) + end);
+  },
+);
+
 Then('the entry of the delivery says it required the checks {string} of the step', function (names: string) {
   const entry = result(this);
   assert.ok('checks' in entry);
@@ -804,18 +889,21 @@ When('the delivery repository pushes {string} to {string}', function (hash: stri
 Given('the delivery CI follows {string} exactly across a rerun request', function (timeline: string) {
   const { forge, commit, journal } = scene(this);
   forge.script(commit, TRIAL, timeline.split(', ').map(ciRun));
-  forge.rerunFailed = (id) => journal.record('rerun', id);
+  forge.rerunFailed = (id) => {
+    journal.record('rerun', id);
+    return 'started';
+  };
 });
 
 Then(
-  'delivery is ready after {int} attempts and {int} polls, with one rerun',
-  function (attempts: number, polls: number) {
+  'delivery is ready after {int} attempts and {int} polls, with {int} rerun(s)',
+  function (attempts: number, polls: number, reruns: number) {
     const delivered = result(this);
     assert.equal(delivered.outcome, 'ready');
     assert.deepEqual(delivered.ci, { run: 42, attempts, polls });
     assert.deepEqual(
       scene(this).journal.calls.filter((call) => call.startsWith('rerun ')),
-      ['rerun 42'],
+      Array.from({ length: reruns }, () => 'rerun 42'),
     );
   },
 );

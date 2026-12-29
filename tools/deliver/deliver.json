@@ -1,5 +1,5 @@
 {
-  "description": "La commande de livraison sur ce poste, quelle que soit sa cible (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : où le verdict de la porte et le journal des livraisons sont écrits, et les deux cadences des questions posées à la forge (`pollSeconds` entre deux questions, `pullRequestPolls` questions pour une pull request dont la forge montre encore la tête à un autre commit). La clé `environment` est la liste fermée des noms des variables de l'hôte que la commande donne à git et au client de la forge, avec ce que chacun pose lui-même : aucune autre ne passe (§14, « Un environnement fermé pour git »). Ce qu'une livraison doit à un dépôt (le dépôt, sa destination, ses branches, la porte et la CI qu'il exige, ses fichiers en ajout seul) est la description de sa cible : pour ce dépôt, tools/deliver/targets/architect-os.json.",
+  "description": "La commande de livraison sur ce poste, quelle que soit sa cible (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : où le verdict de la porte et le journal des livraisons sont écrits, et le temps entre deux questions posées à la forge (`pollSeconds` : à une minute, l'attente d'un run de 307 jobs, lu en 12 requêtes, tient dans les 1 000 requêtes par heure que GitHub donne à un dépôt, docs/design/journal/494.md). La clé `environment` est la liste fermée des noms des variables de l'hôte que la commande donne à git et au client de la forge, avec ce que chacun pose lui-même : aucune autre ne passe (§14, « Un environnement fermé pour git »). Ce qu'une livraison doit à un dépôt (le dépôt, sa destination, ses branches, la porte et la CI qu'il exige, ses fichiers en ajout seul) est la description de sa cible : pour ce dépôt, tools/deliver/targets/architect-os.json.",
   "gateLog": "reports/deliver-gate.log",
   "log": "${state}/deliveries.jsonl",
   "environment": [
@@ -14,6 +14,5 @@
     "GH_TOKEN",
     "GITHUB_TOKEN"
   ],
-  "pollSeconds": 30,
-  "pullRequestPolls": 6
+  "pollSeconds": 60
 }

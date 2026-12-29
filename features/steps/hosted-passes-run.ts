@@ -84,7 +84,13 @@ export function outputs(build: HostedBuild): { commit: string; digest: string } 
   return { commit, digest };
 }
 
-export function play(build: HostedBuild, mode: Job, script: readonly string[]): Ended {
+/** `until`: which of the two jobs of the publisher plays, the one that waits for the trial or the one that ends the delivery. */
+export function play(
+  build: HostedBuild,
+  mode: Job,
+  script: readonly string[],
+  until: 'ci' | 'end' = 'end',
+): Ended {
   const { job, temp, env } = newRunner(build, mode);
   if (mode !== 'build') transfer(uploaded(build, 'candidate'), join(temp, 'candidate'));
   const { commit, digest } = outputs(build);
@@ -125,6 +131,7 @@ export function play(build: HostedBuild, mode: Job, script: readonly string[]): 
         ...(mode === 'deliver'
           ? {
               APP_SLUG: 'aos-livraison-cdeust',
+              DELIVERY_UNTIL: until,
               GH_TOKEN: 'application',
               GITHUB_TOKEN: 'actions',
               GATE_RESULT: 'success',

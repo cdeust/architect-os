@@ -1,16 +1,16 @@
 Feature: what the git of the delivery receives, and the programs it does not start
   The delivery starts git with the names of the key `environment` of its descriptive file that the host sets, and
-  GIT_TERMINAL_PROMPT=0; and with no file monitor and no hook of the repository
+  GIT_TERMINAL_PROMPT=0 and LANGUAGE=C; and with no file monitor and no hook of the repository
   (docs/design/orchestration-fable-5-2.md §14, « Un environnement fermé pour git »). A fake git, the program of the
   adapter, records the names of its environment; a real git shows the hook.
 
-  Rule: every call receives exactly the names of the list that the host sets, and GIT_TERMINAL_PROMPT
+  Rule: every call receives exactly the names of the list that the host sets, GIT_TERMINAL_PROMPT and LANGUAGE
 
-    Scenario Outline: the call <method> receives the names of the list that the host sets, the prompt variable, and nothing else
+    Scenario Outline: the call <method> receives the names of the list that the host sets, the prompt and language variables, and nothing else
       Given the host of the delivery repository sets "PATH=/bin,HOME=/home/x,LANG=C,GH_TOKEN=t,GITHUB_TOKEN=u,NODE_OPTIONS=--no-warnings,GIT_DIR=/nowhere,GIT_EXEC_PATH=/nowhere"
       And a delivery repository over a git that records the names of its environment
       When I call "<method>" on the delivery repository
-      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GITHUB_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, HOME, LANG, PATH"
+      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GITHUB_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, HOME, LANG, LANGUAGE, PATH"
 
       Examples:
         | method             |
@@ -27,13 +27,13 @@ Feature: what the git of the delivery receives, and the programs it does not sta
       Given the host of the delivery repository sets "GH_TOKEN=t"
       And a delivery repository over a git that records the names of its environment
       When I call "head" on the delivery repository
-      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT"
+      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, LANGUAGE"
 
     Scenario: a name of the list that the host sets empty is received, empty
       Given the host of the delivery repository sets "GH_TOKEN="
       And a delivery repository over a git that records the names of its environment
       When I call "head" on the delivery repository
-      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT"
+      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, LANGUAGE"
 
   Rule: a hook of the repository is not run by the delivery
 

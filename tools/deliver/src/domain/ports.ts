@@ -31,7 +31,6 @@ export type Reason =
   | "la forge n'agit pas sous l'identité que la cible exige"
   | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
-  | 'le corps de la pull request dépasse la limite de la forge'
   | 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
   | 'une livraison interrompue de ce commit visait une autre cible'
   | "push de la branche d'essai refusé"
@@ -39,8 +38,8 @@ export type Reason =
   | 'le verdict de la porte ne nomme pas ce commit'
   | 'le verdict de la porte ne nomme pas de destination'
   | 'CI rouge'
-  | 'aucun runner après le nombre de tentatives permis'
-  | 'CI sans réponse'
+  | 'CI arrêtée sans verdict'
+  | 'la forge refuse de relancer la CI'
   | 'une branche distante a bougé'
   | 'push refusé'
   | PullRequestRefusal;
@@ -84,6 +83,8 @@ export interface CiJob {
   conclusion: 'success' | 'failure' | 'cancelled' | 'skipped' | 'other' | null;
   /** Whether GitHub ever gave the job a runner. */
   hadRunner: boolean;
+  /** GitHub says that it found no machine for the job: nothing is wrong with the commit, and the job can start again. */
+  noMachine?: true;
   failedStep: boolean;
   /** Only the first user step failed, before any subsequent user step ran. */
   firstStepFailure?: string;
@@ -120,7 +121,14 @@ export interface Repository {
   changedPaths(parent: string, hash: string): readonly string[];
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
-  fetch(): void;
+  /**
+   * Reads the branches of the remote, and what the host requires before a push or a publication: a hosted delivery then
+   * refuses a destination that moved. 'unanswered': this reading is not whole, nothing may be decided from it, and the
+   * question can be asked again. A refusal throws.
+   */
+  fetch(): 'unanswered' | undefined;
+  /** Reads the branches of the remote and nothing else, once a branch is pushed: a move of another one stops nothing. */
+  refresh(): 'unanswered' | undefined;
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
   isAncestor(ancestor: string, descendant: string): boolean;
@@ -141,6 +149,12 @@ export interface Repository {
   deleteRemoteBranch(branch: string, expected: string): void;
 }
 
+/**
+ * 'refused': the forge does not start this run again. Undefined: it said nothing of the run, or this caller does not
+ * ask, or has no right to: another program can still start it.
+ */
+export type RerunAnswer = 'started' | 'refused' | undefined;
+
 export interface Forge {
   /**
    * The canonical `owner/name` the forge knows this repository under, or undefined when the forge does not know it
@@ -155,14 +169,21 @@ export interface Forge {
   /**
    * The run of `workflow` started by the push of `hash` to `branch`: no run of another event or of another branch, even
    * at the same commit. 'all' reads the effective jobs of every numbered attempt when a family has no fixed membership.
+   * 'unanswered': the forge said nothing of the question, which can be asked again.
    */
   run(
     hash: string,
     workflow: string,
     branch: string,
     jobNames?: readonly string[] | 'all',
-  ): CiRun | undefined;
-  rerunFailed(id: number): void;
+  ): CiRun | 'unanswered' | undefined;
+  /**
+   * The commit the forge shows for `branch`, undefined when it shows none. It can show a push late: git alone says that a
+   * branch is not where it was pushed. 'unanswered' as for `run`.
+   */
+  tipOf(branch: string): string | 'unanswered' | undefined;
+  /** Asks for the failed jobs of a run again. The run is as it was unless the answer is 'started'. */
+  rerunFailed(id: number): RerunAnswer;
   /**
    * Opens a pull request from `head` to `base` in the requested draft state and never merges it. The open pull request of the same
    * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
@@ -309,7 +330,18 @@ export interface DeliveryLog {
 export interface Progress {
   /** Told when the phase starts. */
   phase(phase: Stage): void;
+  /** Told at each question whose answer is still missing. */
+  waiting(reason: Waiting): void;
 }
+
+/** What the delivery waits for. */
+export type Waiting =
+  | 'aucun run pour le moment'
+  | 'la CI est en cours'
+  | "la forge n'a pas répondu"
+  | "le dépôt distant n'a pas répondu"
+  | "le run est fini, un de ses jobs n'a pas encore de résultat"
+  | "GitHub n'a pas trouvé de machine, le job doit repartir";
 
 /** The host's create-only operations for a proposal, separate from final delivery. */
 export interface IntentForge extends Pick<Forge, 'canonicalName' | 'openPullRequest'> {

@@ -43,8 +43,8 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
 
       Examples:
         | case                      | gate                                 | ci                                                                    | demands                                                        |
-        | a gate and two jobs       | {"command":["npm","run","gate"]}     | {"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90} | {"gate":"declared","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]}} |
-        | no gate and one job       | "none"                               | {"workflow":"ci","jobs":["test"],"attempts":1,"polls":1}             | {"gate":"none","ci":{"workflow":"ci","jobs":["test"]}}         |
+        | a gate and two jobs       | {"command":["npm","run","gate"]}     | {"workflow":"gate","jobs":["gate-linux","gate-macos"]} | {"gate":"declared","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]}} |
+        | no gate and one job       | "none"                               | {"workflow":"ci","jobs":["test"]}             | {"gate":"none","ci":{"workflow":"ci","jobs":["test"]}}         |
         | a gate and no integration | {"command":["npm","run","gate"]}     | "none"                                                                | {"gate":"declared","ci":"none"}                                |
         | neither                   | "none"                               | "none"                                                                | {"gate":"none","ci":"none"}                                    |
 
@@ -79,7 +79,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"","suffixes":["x"]}]}}          |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[]}]}}           |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x","x"]}]}}    |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["a","b","c","d","e"]}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[]}}                                     |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}}       |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[1]}]}}       |
@@ -116,11 +115,11 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
 
       Examples:
         | case                | suffixes                              | verdict                                                                                     |
+        | five of them        | '["a","b","c","d","e"]'               | accepted                                                                                    |
         | nothing             | '[""]'                                | accepted                                                                                    |
-        | 64 characters       | a list of one string of 64 characters | accepted                                                                                    |
-        | 65 characters       | a list of one string of 65 characters | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
-        | a control character | '["a\\nb"]'                           | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
-        | an escape alone     | '["\\u001b"]'                         | refused with a reason holding "a suffix is at most 64 characters, none a control character" |
+        | 500 characters      | a list of one string of 500 characters | accepted                                                                                   |
+        | a control character | '["a\\nb"]'                           | refused with a reason holding "a suffix holds no control character" |
+        | an escape alone     | '["\\u001b"]'                         | refused with a reason holding "a suffix holds no control character" |
 
     Scenario Outline: two planned namespaces may share letters but may never own the same job
       Given a delivery target of the base form
@@ -228,7 +227,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | workPrefix     | "w-"                                                   |
         | workPrefix     | "feat/"                                                |
         | pullRequestTitle | "${name}"                                            |
-        | pullRequestTitle | "${name}: a title of sixty-four characters exactly, no more, and " |
+        | pullRequestTitle | "${name}: a title longer than the sixty-four characters once allowed, whole" |
         | remote         | "a"                                                    |
         | remote         | "a.b_c/d-e"                                            |
         | trialPrefix    | "sentinel/"                                            |
@@ -239,26 +238,23 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | trialPrefix    | "feat/gate-1a-"                                        |
         | trialPrefix    | "gate-"                                               |
         | requires.ci.jobs   | ["a"]                                                  |
-        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h"]                      |
+        | requires.step.checks | ["a","b","c","d","e","f","g","h","i"]               |
+        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h","i"]                     |
         | appendOnly     | []                                                     |
         | appendOnly     | ["docs/design/journal.md","packages/sandbox/specimens/evidence"] |
-        | appendOnly     | ["a","b","c","d","e","f","g","h"]                      |
+        | appendOnly     | ["a","b","c","d","e","f","g","h","i"]                     |
         | requires.gate.command    | ["a"]                                                  |
-        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p"] |
-        | requires.ci.attempts     | 1                                                      |
-        | requires.ci.attempts     | 10                                                     |
-        | requires.ci.polls        | 1                                                      |
-        | requires.ci.polls        | 600                                                    |
+        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] |
         | requires.ci.workflow       | "Gate CI (linux)"                                      |
         | skills         | "none"                                                 |
         | skills         | ["a"]                                                  |
         | skills         | ["secure-api","9-lives"]                               |
-        | skills         | ["a","b","c","d","e","f","g","h"]                      |
+        | skills         | ["a","b","c","d","e","f","g","h","i"]                     |
         | skills         | ["a234567890123456789012345678901234567890123456789012345678901234"] |
 
-    Scenario Outline: a label of 64 characters
+    Scenario Outline: a label of 500 characters
       Given a delivery target of the base form
-      And the delivery target field "<field>" is set to a string of 64 characters
+      And the delivery target field "<field>" is set to a string of 500 characters
       When the delivery target is parsed
       Then the delivery target is accepted
 
@@ -338,8 +334,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.ci.jobs   |
         | appendOnly     |
         | requires.gate.command    |
-        | requires.ci.attempts     |
-        | requires.ci.polls        |
         | requires                 |
         | requires.step            |
         | requires.step.checks     |
@@ -379,7 +373,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | pullRequestTitle | "`${name}`"                  | $.pullRequestTitle the title holds no @, # nor backtick |
         | pullRequestTitle | ""                           | $.pullRequestTitle                                 |
         | pullRequestTitle | 1                            | $.pullRequestTitle                                 |
-        | pullRequestTitle | "${name}: a title of sixty-five characters exactly, no more, and n" | $.pullRequestTitle |
         | trialPrefix    | "sentinel/gate-1a"             | $.trialPrefix a prefix ends with - or /            |
         | trialPrefix    | "-sentinel/"                   | $.trialPrefix                                      |
         | trialPrefix    | "sen..tinel/"                  | $.trialPrefix a name holds no ..                   |
@@ -408,16 +401,14 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | destination    | "sentinel/gate-1a-main"        | $.destination the destination is never a trial branch nor a work branch |
         | destination    | "deliver/main"                 | $.destination the destination is never a trial branch nor a work branch |
         | requires.ci.workflow       | ""                             | $.requires.ci.workflow                                         |
-        | requires.ci.workflow       | "ga\u0001te"                   | $.requires.ci.workflow a label is 1 to 64 characters           |
-        | requires.ci.workflow       | "ga\u007fte"                   | $.requires.ci.workflow a label is 1 to 64 characters           |
-        | requires.ci.workflow       | "gate\\n"                       | $.requires.ci.workflow a label is 1 to 64 characters           |
+        | requires.ci.workflow       | "ga\u0001te"                   | $.requires.ci.workflow a label is not empty           |
+        | requires.ci.workflow       | "ga\u007fte"                   | $.requires.ci.workflow a label is not empty           |
+        | requires.ci.workflow       | "gate\\n"                       | $.requires.ci.workflow a label is not empty           |
         | requires.ci.workflow       | 1                              | $.requires.ci.workflow                                         |
         | requires.ci.jobs   | []                             | $.requires.ci.jobs                                     |
-        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h","i"] | $.requires.ci.jobs                              |
         | requires.ci.jobs   | ["a","a"]                      | $.requires.ci.jobs the jobs are all different          |
         | requires.ci.jobs   | [""]                           | $.requires.ci.jobs.0                                   |
-        | requires.ci.jobs   | ["a\u0000b"]                   | $.requires.ci.jobs.0 a label is 1 to 64 characters     |
-        | appendOnly     | ["a","b","c","d","e","f","g","h","i"] | $.appendOnly                                |
+        | requires.ci.jobs   | ["a\u0000b"]                   | $.requires.ci.jobs.0 a label is not empty     |
         | appendOnly     | ["/etc/passwd"]                | $.appendOnly.0 a repository path is relative       |
         | appendOnly     | ["a/../b"]                     | $.appendOnly.0 a repository path is relative       |
         | appendOnly     | [".."]                         | $.appendOnly.0 a repository path is relative       |
@@ -426,7 +417,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | appendOnly     | [""]                           | $.appendOnly.0                                     |
         | appendOnly     | "docs/design/journal.md"       | $.appendOnly                                       |
         | skills         | []                             | $.skills                                           |
-        | skills         | ["a","b","c","d","e","f","g","h","i"] | $.skills                                    |
         | skills         | ["a","a"]                      | $.skills the skills are all different              |
         | skills         | [""]                           | $.skills.0 a skill name is made of a-z, 0-9 and - |
         | skills         | ["-a"]                         | $.skills.0 a skill name is made of a-z, 0-9 and - |
@@ -444,33 +434,16 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | skills         | null                           | $.skills a requirement is                          |
         | skills         | [1]                            | $.skills.0                                         |
         | requires.gate.command    | []                             | $.requires.gate.command                                      |
-        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] | $.requires.gate.command        |
         | requires.gate.command    | [""]                           | $.requires.gate.command.0                                    |
-        | requires.gate.command    | ["a\\u0000b"]                   | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
-        | requires.gate.command    | ["a\\u007f"]                    | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
-        | requires.gate.command    | ["a\\n"]                        | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
+        | requires.gate.command    | ["a\\u0000b"]                   | $.requires.gate.command.0 a word of the command is not empty |
+        | requires.gate.command    | ["a\\u007f"]                    | $.requires.gate.command.0 a word of the command is not empty |
+        | requires.gate.command    | ["a\\n"]                        | $.requires.gate.command.0 a word of the command is not empty |
         | requires.gate.command    | 1                              | $.requires.gate.command                                      |
         | requires.gate.command    | "npm run gate"                 | $.requires.gate.command                                      |
-        | requires.ci.attempts     | 0                              | $.requires.ci.attempts                                       |
-        | requires.ci.attempts     | 11                             | $.requires.ci.attempts                                       |
-        | requires.ci.attempts     | 1.5                            | $.requires.ci.attempts                                       |
-        | requires.ci.attempts     | "6"                            | $.requires.ci.attempts                                       |
-        | requires.ci.polls        | 0                              | $.requires.ci.polls                                          |
-        | requires.ci.polls        | 601                            | $.requires.ci.polls                                          |
 
-    Scenario Outline: a label of 65 characters
+    Scenario Outline: a word of the command of 5000 characters
       Given a delivery target of the base form
-      And the delivery target field "<field>" is set to a string of 65 characters
-      When the delivery target is parsed
-      Then the delivery target is refused with a reason holding "$.<field>"
-
-      Examples:
-        | field    |
-        | requires.ci.workflow |
-
-    Scenario Outline: a word of the command of 200 characters
-      Given a delivery target of the base form
-      And the delivery target field "requires.gate.command" is set to a list of one string of 200 characters
+      And the delivery target field "requires.gate.command" is set to a list of one string of 5000 characters
       When the delivery target is parsed
       Then the delivery target is accepted
 
@@ -478,29 +451,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | field       |
         | requires.gate.command |
 
-    Scenario Outline: a word of the command of 201 characters
+    Scenario Outline: a list holding a label of 500 characters
       Given a delivery target of the base form
-      And the delivery target field "requires.gate.command" is set to a list of one string of 201 characters
-      When the delivery target is parsed
-      Then the delivery target is refused with a reason holding "$.requires.gate.command.0 a word of the command is 1 to 200 characters"
-
-      Examples:
-        | field       |
-        | requires.gate.command |
-
-    Scenario Outline: a list holding a label of 65 characters
-      Given a delivery target of the base form
-      And the delivery target field "<field>" is set to a list of one string of 65 characters
-      When the delivery target is parsed
-      Then the delivery target is refused with a reason holding "$.<field>.0 a label is 1 to 64 characters"
-
-      Examples:
-        | field        |
-        | requires.ci.jobs |
-
-    Scenario Outline: a list holding a label of 64 characters
-      Given a delivery target of the base form
-      And the delivery target field "<field>" is set to a list of one string of 64 characters
+      And the delivery target field "<field>" is set to a list of one string of 500 characters
       When the delivery target is parsed
       Then the delivery target is accepted
 
@@ -589,7 +542,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks | "test"                                  | $.requires.step.checks a requirement is "none" or its declaration    |
         | requires.step.checks | null                                    | $.requires.step.checks a requirement is "none" or its declaration    |
         | requires.step.checks | []                                      | $.requires.step.checks                                                |
-        | requires.step.checks | ["a","b","c","d","e","f","g","h","i"]   | $.requires.step.checks                                                |
         | requires.step.checks | ["test","test"]                         | $.requires.step.checks the checks are all different                   |
         | requires.step.checks | ["Test"]                                | $.requires.step.checks.0                                              |
         | requires.step.checks | ["a b"]                                 | $.requires.step.checks.0                                              |
@@ -657,14 +609,14 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
     Scenario: the same description, recorded by the commit of the launcher, is accepted with its gate
       Given a delivery target of the base form
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]},"identity":"operator"}'
 
     Scenario: a description read on the host that writes none for its gate is accepted, and requires no gate
       Given a delivery target of the base form
       And the delivery target field "requires.gate" is set to '"none"'
       And the delivery target field "appendOnly" is set to '[]'
       When the delivery target is parsed as a description read on the host
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]},"identity":"operator"}'
 
     Scenario Outline: on the host, whatever the gate holds but none is refused by the same code: <value>
       Given a delivery target of the base form
@@ -737,7 +689,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Given a delivery target of the base form
       And the delivery target field "requires.identity" is removed
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]},"identity":"operator"}'
 
     Scenario: on the host too, an identity left out is the operator's: a description written before the key is still read
       Given a delivery target of the base form
@@ -745,7 +697,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       And the delivery target field "appendOnly" is set to '[]'
       And the delivery target field "requires.identity" is removed
       When the delivery target is parsed as a description read on the host
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]},"identity":"operator"}'
 
     Scenario Outline: an identity that is neither is refused, and the reason names its key: <value>
       Given a delivery target of the base form
@@ -762,17 +714,16 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {}                                                 | $.requires.identity.app                                                                                                                           |
         | {"app":7}                                          | $.requires.identity.app                                                                                                                           |
         | {"app":"aos","installation":1}                     | $.requires.identity Unrecognized key                                                                                                              |
-        | {"app":""}                                         | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"Aos"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"-aos"}                                     | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"aos-"}                                     | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"-"}                                        | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"a_b"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"a b"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"aos[bot]"}                                 | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"x aos"}                                    | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"aos x"}                                    | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
-        | {"app":"a123456789012345678901234567890123456789"} | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":""}                                         | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"Aos"}                                      | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"-aos"}                                     | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos-"}                                     | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"-"}                                        | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"a_b"}                                      | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"a b"}                                      | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos[bot]"}                                 | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"x aos"}                                    | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos x"}                                    | $.requires.identity.app the name of an application is lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
 
   Rule: requires.step.outcome is mandatory and is either "passed" or "any"
 

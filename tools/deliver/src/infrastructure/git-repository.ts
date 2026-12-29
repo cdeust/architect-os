@@ -61,13 +61,15 @@ export function closedGit(
   host: HostEnvironment,
   args: string[],
   credential?: TokenCredential,
-): Finished<Buffer> {
+): Finished<Buffer> & { err: Buffer } {
   const finished = runToEndBytes(
     git,
     [...closedGitOptions(), ...args],
     cwd,
     hostConfiguredGitEnvironment(closedEnvironment(host, {}), {
       GIT_TERMINAL_PROMPT: '0',
+      // `isSilence` reads what git says of a failure: in English, whatever language the host asks for.
+      LANGUAGE: 'C',
       ...(credential === undefined ? {} : tokenConfiguration(credential)),
     }),
   );
@@ -83,13 +85,49 @@ export function closedGitRun(
   args: string[],
   ...allowed: number[]
 ): Finished<Buffer> {
-  return succeeded(closedGit(git, cwd, host, args), args, allowed);
+  return succeeded(closedGit(git, cwd, host, args), args, ...allowed);
 }
 
-function succeeded(result: Finished<Buffer>, args: string[], allowed: number[]): Finished<Buffer> {
+function succeeded(result: Finished<Buffer>, args: string[], ...allowed: number[]): Finished<Buffer> {
   if (result.status !== 0 && !allowed.includes(result.status))
     throw new Error(`git ${args[0]} exited with code ${result.status}`);
   return result;
+}
+
+/**
+ * What libcurl says, behind `unable to access '<address>': `, when nothing answered or the connection was cut, with
+ * OpenSSL, LibreSSL or GnuTLS, the one of the git of Ubuntu. https://github.com/curl/curl/tree/curl-8_5_0/lib
+ */
+const NO_CONNECTION = [
+  /Could not resolve (host|proxy)|Failed to connect to |Could(n't| not) connect to server|Connection died/,
+  /(timed out|timeout) after |SSL connection timeout|Timeout was reached/,
+  /Empty reply from server|Recv failure|Send failure|Failure when receiving data|Failed sending /,
+  /transfer closed with|Connection closed abruptly|Proxy CONNECT aborted|SSL_ERROR_SYSCALL|unexpected eof while reading/,
+  /TLS connection was non-properly terminated|Error in the (pull|push) function/,
+  /HTTP\/2 stream \d+ was |HTTP\/?2 framing layer/,
+];
+/** What git and ssh say of a transfer or a connection that was cut. */
+const CUT =
+  /RPC failed|early EOF|unexpected disconnect|ssh: (Could not resolve|connect to) host|Connection (closed|reset|timed out)/;
+/** A server or a proxy that failed, or that is asked too soon. */
+const LATER = /(returned error: |HTTP |response )(5\d\d|408|429)\b|rate limited by /;
+/** An answer that no other question changes, and a disk that is full: curl 23 is a write that failed here. */
+const REFUSED = /(returned error: |HTTP |response )4(?!08|29)\d\d\b|certificate|curl 23\b|No space left/;
+
+/**
+ * Whether git failed because the remote gave no answer: no network, a server that failed, a transfer cut, too many
+ * requests. Git ends with 128 for this and for a refusal alike, so its words tell them apart, the addresses it quotes
+ * left out. A refusal is a 4xx from the server or a proxy, except 408 and 429, or a certificate that is not accepted.
+ *
+ * `unable to access` stands before every failure of libcurl, a setting that can never work included. `answered` tells
+ * them apart without knowing each word: the settings are the same for every question of this process, so once the
+ * remote has answered, a failure to reach it is the network. Before, only the words known here are, and any other stops.
+ */
+function isSilence(said: string, answered: boolean): boolean {
+  const parts = said.split(/'[^'\n]*'/);
+  const says = (known: RegExp) => parts.some((part) => known.test(part));
+  if (says(REFUSED)) return false;
+  return (answered && says(/unable to access /)) || [...NO_CONNECTION, CUT, LATER].some(says);
 }
 
 /** An entry of the tree of a commit: its path, its object, and whether it is a regular file. */
@@ -124,10 +162,13 @@ export function treeEntries(listing: Buffer, matches: (path: string) => boolean)
 /**
  * `Repository` over git, in the delivery worktree: admission checks and fixed argv started without a shell,
  * with a closed environment: the variables of the descriptive file that the host sets, those of
- * packages/sandbox/git-closed.json, and `GIT_TERMINAL_PROMPT=0`. Nothing git prints is returned or shown: a method
+ * packages/sandbox/git-closed.json, `GIT_TERMINAL_PROMPT=0` and `LANGUAGE=C`. Nothing git prints is returned or shown: a method
  * gives the fact its port names, and a failure the port does not name throws a fixed message with the exit code.
  */
 export class GitRepository implements Repository {
+  /** The remote has answered this process once. */
+  private answered = false;
+
   constructor(
     private readonly worktree: string,
     private readonly remote: string | undefined,
@@ -175,9 +216,18 @@ export class GitRepository implements Repository {
       .filter((line) => line.length > 0);
   }
 
-  fetch(): void {
+  fetch(): 'unanswered' | undefined {
+    return this.refresh();
+  }
+
+  refresh(): 'unanswered' | undefined {
     // A `.gitmodules` of the tree can ask git to fetch inside a nested repository, with its own configuration.
-    this.run(['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote as string]);
+    const args = ['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote as string];
+    const finished = this.start(args);
+    if (finished.status !== 0 && isSilence(finished.err.toString(), this.answered)) return 'unanswered';
+    succeeded(finished, args);
+    this.answered = true;
+    return undefined;
   }
 
   remoteHead(branch: string): string | undefined {
@@ -247,11 +297,11 @@ export class GitRepository implements Repository {
 
   /** Runs git; an exit code other than 0 and the ones `allowed` throws. */
   private run(args: string[], ...allowed: number[]): Finished<Buffer> {
-    return succeeded(this.start(args), args, allowed);
+    return succeeded(this.start(args), args, ...allowed);
   }
 
   /** Runs git and gives its exit code; throws only when git did not run to its end (not found, or a signal). */
-  private start(args: string[]): Finished<Buffer> {
+  private start(args: string[]): Finished<Buffer> & { err: Buffer } {
     return closedGit(this.git, this.worktree, this.host, args, this.credential);
   }
 }

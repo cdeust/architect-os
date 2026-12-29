@@ -8,7 +8,7 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
     Scenario: the file committed in this repository is accepted by the schema
       When the committed deliver config is loaded
       Then the deliver config is accepted
-      And the accepted deliver config writes the gate to "reports/deliver-gate.log" and its log to "${state}/deliveries.jsonl", and asks the forge every 30 seconds, 6 times for a pull request
+      And the accepted deliver config writes the gate to "reports/deliver-gate.log" and its log to "${state}/deliveries.jsonl", and asks the forge every 60 seconds
       And the committed deliver config names the section of its design
       And the committed deliver config says what its environment key is
       And the committed deliver config gives the host variables of git and of the forge client
@@ -32,9 +32,7 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
         | log            | "${state}/a"                                            |
         | log            | "${state}/a.b/c"                                        |
         | pollSeconds    | 1                                                      |
-        | pollSeconds    | 300                                                    |
-        | pullRequestPolls | 1                                                    |
-        | pullRequestPolls | 20                                                   |
+        | pollSeconds    | 86400                                                  |
         | environment    | ["PATH"]                                               |
         | environment    | ["GITHUB_TOKEN","SSH_AUTH_SOCK","XDG_CONFIG_HOME","TMPDIR"] |
         | environment    | ["PATH","HOME","LANG","LC_ALL","LC_CTYPE","TMPDIR","SSH_AUTH_SOCK","XDG_CONFIG_HOME","GH_TOKEN","GITHUB_TOKEN"] |
@@ -60,7 +58,6 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
         | gateLog        |
         | log            |
         | pollSeconds    |
-        | pullRequestPolls |
 
     Scenario Outline: a value that breaks a rule
       Given a deliver config of the base form
@@ -106,11 +103,8 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
         | environment    | ["GIT_DIR"]                    | $.environment.0                                    |
         | environment    | ["PATH","GIT_"]                | $.environment.1                                    |
         | environment    | ["PATH","GIT_CONFIG_COUNT"]    | $.environment.1                                    |
+        | pollSeconds    | 1.5                            | $.pollSeconds                                      |
         | pollSeconds    | 0                              | $.pollSeconds                                      |
-        | pollSeconds    | 301                            | $.pollSeconds                                      |
-        | pullRequestPolls | 0                            | $.pullRequestPolls                                 |
-        | pullRequestPolls | 21                           | $.pullRequestPolls                                 |
-        | pullRequestPolls | 1.5                          | $.pullRequestPolls                                 |
 
   Rule: the reason of a copy with two faults holds both, one after the other
 

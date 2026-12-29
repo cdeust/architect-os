@@ -2,7 +2,11 @@
 import type { CiRequirement, PlannedFamily } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
-export type CiState = 'missing' | 'waiting' | 'green' | 'no-runner' | 'failed';
+/**
+ * `no-runner`: GitHub found no machine for a job: a rerun can still give it one. `stopped`: jobs never ran and GitHub gives no such
+ * reason, as when a person cancels the run; nothing starts them again by itself.
+ */
+export type CiState = 'waiting' | 'green' | 'no-runner' | 'stopped' | 'failed';
 
 /**
  * GitHub returns one job per number and suffix. Check the complete names: a suffix may
@@ -31,11 +35,10 @@ function membersOf(jobs: readonly CiJob[], { prefix, suffixes }: PlannedFamily):
  * of a run still going can change, so it is only `waiting`.
  */
 export function ciState(
-  run: CiRun | undefined,
+  run: CiRun,
   requiredJobs: readonly string[],
   dependencies: CiRequirement['dependencies'] = {},
 ): CiState {
-  if (run === undefined) return 'missing';
   const state = jobsState(run, requiredJobs, dependencies);
   return run.completed || state === 'green' ? state : 'waiting';
 }
@@ -65,13 +68,15 @@ function jobsState(
         planned.push(...members);
       }
       let producerDidNotSucceed = false;
+      let producerEndedOtherwise = false;
       for (const producer of [...group.producers, ...planned]) {
         const upstream = uniqueJob(producer);
         if (upstream === undefined || upstream.failedStep) return 'failed';
         producerDidNotSucceed ||= upstream.conclusion !== 'success';
+        producerEndedOtherwise ||= upstream.conclusion !== 'success' && upstream.conclusion !== null;
         jobs.push(upstream);
       }
-      if (job.conclusion === 'success' && (producerDidNotSucceed || job.failedStep)) return 'failed';
+      if (job.conclusion === 'success' && (producerEndedOtherwise || job.failedStep)) return 'failed';
       if (
         producerDidNotSucceed &&
         job.hadRunner &&
@@ -84,7 +89,14 @@ function jobsState(
     jobs.push(job);
   }
   if (jobs.every((job) => job.conclusion === 'success')) return 'green';
-  return jobs.every((job) => !job.failedStep && (job.conclusion === 'success' || !job.hadRunner))
-    ? 'no-runner'
-    : 'failed';
+  if (
+    jobs.some(
+      (job) => job.failedStep || (job.hadRunner && job.conclusion !== 'success' && job.conclusion !== null),
+    )
+  )
+    return 'failed';
+  if (jobs.some((job) => job.noMachine)) return 'no-runner';
+  // GitHub can end the run in one answer before it ends its jobs in another. Any job counts here, required or not: the
+  // reason of a job without a machine is read once they all have their result (gh-forge.ts, `settled`).
+  return run.jobs.some((job) => job.conclusion === null) ? 'waiting' : 'stopped';
 }

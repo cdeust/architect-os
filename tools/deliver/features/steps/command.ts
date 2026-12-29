@@ -389,7 +389,10 @@ Given(
   'the forge of the delivery command exits {int} for the runs of {string}',
   function (code: number, commit: string) {
     const command = commandOf(this);
-    command.gh.answers('runs', command.git.hashOf(commit), { exit: code, stdout: 'MARKER-9c2e' });
+    command.gh.answers('runs', command.git.hashOf(commit), {
+      exit: code,
+      stdout: JSON.stringify({ message: 'MARKER-9c2e', status: '404' }),
+    });
   },
 );
 
@@ -1006,7 +1009,7 @@ When('I start cli.ts of the delivery command with no argument', function () {
 Then(
   'cli.ts of the delivery command exited {int} and printed nothing on its standard output',
   function (code: number) {
-    assert.deepEqual(this.state['started'], { status: code, out: '' });
+    assert.deepEqual(this.state['started'], { status: code, out: '', err: '' });
   },
 );
 

@@ -27,7 +27,6 @@ function hostVariables() {
 
 function configSchema(): z.ZodType<DeliverConfig> {
   const different = (values: string[]): boolean => new Set(values).size === values.length;
-  const count = (max: number): z.ZodNumber => z.number().int().min(1).max(max);
 
   // Strict: a key of a target description (`packages/sandbox/src/delivery-target.ts`) is refused here.
   return z.strictObject({
@@ -40,8 +39,7 @@ function configSchema(): z.ZodType<DeliverConfig> {
       .startsWith('${state}/', 'the log path starts with ${state}/')
       .refine(isStateLogTemplate, 'the log path has only ordinary components'),
     environment: z.array(z.enum(hostVariables())).min(1).refine(different, 'the variables are all different'),
-    pollSeconds: count(300),
-    pullRequestPolls: count(20),
+    pollSeconds: z.number().int().min(1),
   });
 }
 
