@@ -3,10 +3,10 @@
   "slot": 9,
   "title": "Specimens still owed",
   "status": "next",
-  "text": "A specimen for the diagnosis of the bands, a review by dimension and a Codex build, and a second review specimen.",
+  "text": "A specimen for the diagnosis of the bands, a review by dimension and a Codex build, a second review specimen, and the review replayed under the rule that reads every cited line.",
   "practice": {
     "name": "Evals",
     "pages": "p. 34-35"
   },
-  "roadmap": ["Prompts replayed on specimens"]
+  "roadmap": ["Prompts replayed on specimens", "The review specimens under the rule of the cited lines"]
 }

@@ -253,6 +253,18 @@ When('the brick {string} takes the slot {int} in the copy', function (id: string
   b['slot'] = slot;
 });
 
+When(
+  'the entry of {string} in the ledger takes the slot {int} in the copy',
+  function (id: string, slot: number) {
+    (brick(copy(this), id)['beyond'] as Json)['slot'] = slot;
+  },
+);
+
+Then('the image of the part {string} has {int} places', function (part: string, places: number) {
+  const svg = views(copy(this)).get(`docs/diagrams/catalogue/${part}.svg`)!;
+  assert.equal([...svg.matchAll(/<!-- place /g)].length, places);
+});
+
 Then('the copy of overview.json is as committed', function () {
   const c = copy(this);
   assert.deepEqual(c.overview, c.committedOverview);

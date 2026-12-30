@@ -236,8 +236,8 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <style>text{font-family:serif}</style>                                                                                                 | 2 style sheets          |
       | <text data-type-role="brick-text" font-size="20">next</text>                                                                          | badge role              |
 
-  Scenario Outline: each README view holds the declared typography: <overview>, <defect>
-    The README shows the overview and the explanations, and links to the catalogue;
+  Scenario Outline: each view the documents show holds the declared typography: <overview>, <defect>
+    The README and its pages show the hero, the overview and the explanations, and docs/loop-in-detail.md links to the catalogue;
     the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of an
     explanation and of the view the three repositories share to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
     fragment at the scale of its Arial past would be refused for its size before the rule it names.
@@ -250,6 +250,10 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/explain/first-plan.svg| a size off the scale     | <text data-type-role="legend" font-size="19">a</text>       | legend requires 20      |
       | docs/diagrams/explain/first-plan.svg| a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/three-repositories.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/hero.svg | a text in the size of the other views | <text data-type-role="brick-text" font-size="20">a</text> | brick-text requires 24 |
+      | docs/diagrams/hero.svg | a second family | <g font-family="serif"/> | belongs on the SVG root |
+      | docs/diagrams/hero.svg | the mark of a brick in the hero | <g id="m" data-status="ready"/> | holds the mark of a brick |
+      | docs/diagrams/hero.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/three-repositories.svg | a size off the scale    | <text data-type-role="brick-text" font-size="19">a</text>   | brick-text requires 20  |
       | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="20">next</text> | badge role              |

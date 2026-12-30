@@ -113,13 +113,13 @@ Feature: each explanation answers one question about how architect-os works, dra
 
     Scenario: a fact is written as the code holds it
       Given the files of the synthetic model of the views
-      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: a bound that moves in the code makes the committed view refused, then drawn with its new value
       Given the files of the synthetic model of the views
       When the file "packages/fx-kit/src/kit.ts" of the copy has "LAST_TRY = 4" for "LAST_TRY = 3"
       Then the committed view "docs/diagrams/explain/nightly.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
-      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: what a job holds is drawn from its workflow, once for a card that shows every job that holds it
       A job that only hands a secret to the workflow it calls holds none. Two jobs of one name are written by the name of
@@ -231,6 +231,8 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a count written against its unit | explain/merge.json: cards[2].parts[0].text types "2-hour": name a fact of facts.json, which reads it from the code |
         | a size written against its unit | explain/merge.json: cards[2].parts[0].text types "16GiB": name a fact of facts.json, which reads it from the code |
         | a version typed into a card text | explain/merge.json: cards[2].parts[0].text types "0.16.0": name a fact of facts.json, which reads it from the code |
+        | the family of a model typed into a card text | explain/merge.json: cards[2].parts[0].text types "Sonnet": name a fact of facts.json, which reads it from the code |
+        | the identifier of a model typed into a brick | bricks/fx-ship-core.json: text types "opus": name a fact of facts.json, which reads it from the code |
         | a card text that names a fact the file does not hold | explain/merge.json: cards[2].parts[0].text names the fact absent, which facts.json does not hold |
         | a fact whose constant the code no longer holds | facts.json: tries is no longer where it was read |
         | a fact read in a way the reader does not know | facts.json: tries reads none of constant, json, files, cases, jobs, pinned |

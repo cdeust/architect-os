@@ -107,13 +107,11 @@ export function nameRows(c: PlaybookCopy): void {
   c.sources.roadmap = renamedRows(c.sources.roadmap, [...c.sources.bricks.values()]);
 }
 
-/** Ready bricks more for `practice`, in the free slots of two cards of four rows. */
+/** Ready bricks more for `practice`, in the free slots of the first twelve of two cards. */
 export function addReady(c: PlaybookCopy, count: number, practice: { name: string; pages: string }): void {
-  const frame = structuredClone(c.sources.frame) as Json;
   const bricks = new Map(c.sources.bricks);
-  c.sources = { ...c.sources, frame, bricks };
+  c.sources = { ...c.sources, bricks };
   const free = ['ship', 'learn'].flatMap((anchor) => {
-    (frame['anchors'] as Json[]).find((a) => a['id'] === anchor)!['rows'] = 4;
     const held = [...bricks.values()].map((v) => v as Json).filter((v) => v['anchor'] === anchor);
     const slots = Array.from({ length: 12 }, (_, slot) => slot);
     return slots.filter((s) => !held.some((v) => v['slot'] === s)).map((slot) => ({ anchor, slot }));

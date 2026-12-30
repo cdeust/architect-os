@@ -13,7 +13,7 @@ Use a **trusted full commit SHA** that contains the installer, not the moving `m
    cat .nvmrc
    ```
 
-   Install that exact Node version at a [trusted host location](../tools/runtime/node-locations) and make the matching Node and npm available on your shell's `PATH`. See the [quick start](../README.md#quick-start) for host requirements.
+   Install that exact Node version at a [trusted host location](../tools/runtime/node-locations) and make the matching Node and npm available on your shell's `PATH`. See the [quick start](first-plan.md) for host requirements.
 
 2. Install into this directory:
 

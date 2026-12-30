@@ -39,6 +39,7 @@ function cardsOf(svg: string): { anchor: string; piece: string }[] {
 /** The square of a brick in a piece of an overview. */
 interface Square {
   x: number;
+  y: number;
   fill: string;
   stroke: string;
   dash: string;
@@ -54,6 +55,7 @@ function squaresOf(piece: string): Map<string, Square> {
       const said = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(rect!)?.[1] ?? '';
       const square = {
         x: Number(said('x')),
+        y: Number(said('y')),
         fill: said('fill'),
         stroke: said('stroke'),
         dash: said('stroke-dasharray'),
@@ -64,28 +66,53 @@ function squaresOf(piece: string): Map<string, Square> {
   );
 }
 
-/** The places one row of an anchor of frame.json holds. */
+/** The places one row of a card holds. */
 const SLOTS_OF_A_ROW = 3;
+
+/** The places of a card: whole rows, down to the one that holds its brick of the highest slot. */
+function placesOf(files: readonly (readonly [string, Json])[], anchor: unknown): number {
+  const slots = files.filter(([, b]) => b['anchor'] === anchor).map(([, b]) => Number(b['slot']));
+  return SLOTS_OF_A_ROW * Math.ceil((Math.max(...slots) + 1) / SLOTS_OF_A_ROW);
+}
+
+Then('a card of the overview the copy gives has a free place', function () {
+  assert.match(overviewOf(this), /<g id="place-[^"]+">\n<\/g>/);
+});
 
 // Every square of every card, whole: a brick drawn twice, on another card, at another place or in another look, and a
 // square of no brick, each make the two maps differ.
 Then(
-  'each card of the overview draws one square per brick of its own and nothing on a free place, {int} from the left edge at slot 0 and {int} further for each slot, in the look of its status:',
-  function (left: number, step: number, table: { hashes(): Record<string, string>[] }) {
+  'each card of the overview draws one square per brick of its own and nothing on a free place, {int} from the left edge at slot 0 and {int} further for each slot, {int} to a line and each line {int} under the one above, in the look of its status:',
+  function (
+    left: number,
+    step: number,
+    line: number,
+    under: number,
+    table: { hashes(): Record<string, string>[] },
+  ) {
     const looks = new Map(table.hashes().map((row) => [row['status']!, row]));
     const files = brickFiles(copy(this));
     assert.ok(files.length > 0);
     const cards = cardsOf(overviewOf(this));
-    const expected = cards.map(({ anchor }) => ({
+    // The first line of squares of each card, from the square of its lowest slot.
+    const topOf = (anchor: string, piece: string) => {
+      const [id, b] = files
+        .filter(([, other]) => other['anchor'] === anchor)
+        .sort(([, one], [, two]) => Number(one['slot']) - Number(two['slot']))[0]!;
+      return squaresOf(piece).get(id)!.y - under * Math.floor(Number(b['slot']) / line);
+    };
+    const expected = cards.map(({ anchor, piece }) => ({
       anchor,
       squares: Object.fromEntries(
         files
           .filter(([, b]) => b['anchor'] === anchor)
           .map(([id, b]) => {
             const look = looks.get(String(b['status']))!;
-            const x = left + step * Number(b['slot']);
+            const slot = Number(b['slot']);
+            const x = left + step * (slot % line);
+            const y = topOf(anchor, piece) + under * Math.floor(slot / line);
             const title = `${String(b['title'])} · ${wordOf(b)}`;
-            return [id, { x, fill: look['fill'], stroke: look['stroke'], dash: look['dash'], title }];
+            return [id, { x, y, fill: look['fill'], stroke: look['stroke'], dash: look['dash'], title }];
           }),
       ),
     }));
@@ -96,16 +123,15 @@ Then(
     const drawn = expected.reduce((sum, c) => sum + Object.keys(c.squares).length, 0);
     assert.equal(drawn, files.length, 'a brick on no card');
     assert.equal(overviewOf(this).split('id="chip-').length - 1, drawn, 'a square no card holds');
-    // Each place of a card but those its bricks take, by the rows of the frame: a group that holds nothing.
+    // Each place of a card but those its bricks take, down to the last row that holds one: a group that holds nothing.
     const free = [...overviewOf(this).matchAll(/<g id="(place-[^"]+)">\n<\/g>/g)].map((m) => m[1]);
     const places = (copy(this).frame['anchors'] as Json[])
       .filter((a) => a['kind'] !== 'ledger')
       .flatMap((a) =>
-        Array.from({ length: SLOTS_OF_A_ROW * Number(a['rows']) }, (_, slot) => ({ anchor: a['id'], slot })),
+        Array.from({ length: placesOf(files, a['id']) }, (_, slot) => ({ anchor: a['id'], slot })),
       )
       .filter(({ anchor, slot }) => !files.some(([, b]) => b['anchor'] === anchor && b['slot'] === slot))
       .map(({ anchor, slot }) => `place-${String(anchor)}-${slot}`);
-    assert.ok(places.length > 0, 'the files leave no place free');
     assert.deepEqual(free, places, 'the free places');
   },
 );

@@ -7,7 +7,10 @@ export const CATALOGUE = 'docs/diagrams/architecture.svg';
 export const OVERVIEW = 'docs/diagrams/overview.svg';
 export const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
 export const FIRST_PLAN = 'docs/diagrams/explain/first-plan.svg';
-// The explanations, in the order the README shows them: the first under its quick start.
+// The first picture of the README, held equal to its files by features/arch/hero-diagram.feature.
+export const HERO = 'docs/diagrams/hero.svg';
+// The explanations, in the order the documents show them: the first on docs/first-plan.md, the others on
+// docs/pictures.md (embedded-views.ts).
 export const EXPLANATIONS = [
   FIRST_PLAN,
   FEATURE,
@@ -18,7 +21,7 @@ export const EXPLANATIONS = [
   'docs/diagrams/explain/scheduled.svg',
   'docs/diagrams/explain/gateway-call.svg',
 ];
-// The view of the playbook, embedded after the explanations; its static reading is features/arch/playbook-diagram.feature.
+// The view of the playbook, shown after the explanations; its static reading is features/arch/playbook-diagram.feature.
 export const PLAYBOOK = 'docs/diagrams/playbook.svg';
 // The view the three repositories share, held equal to its files by features/arch/three-repositories-diagram.feature.
 export const TOGETHER = 'docs/diagrams/three-repositories.svg';
@@ -31,7 +34,7 @@ const { anchors } = JSON.parse(
 const partsOf = (ledger: boolean) =>
   anchors.filter((a) => (a.kind === 'ledger') === ledger).map((a) => `docs/diagrams/catalogue/${a.id}.svg`);
 export const MARKED = [OVERVIEW, CATALOGUE, ...partsOf(false)];
-export const UNMARKED = [TOGETHER, ISOLATION, ...EXPLANATIONS, ...partsOf(true)];
+export const UNMARKED = [HERO, TOGETHER, ISOLATION, ...EXPLANATIONS, ...partsOf(true)];
 
 export function loopArguments(replace: Record<string, string> = {}): string[] {
   const at = (path: string) => replace[path] ?? path;

@@ -14,7 +14,7 @@ Native Windows is not planned. There is one means of isolation, `srt`: Docker is
 
 ## Run a local MCP gateway
 
-Complete the [workstation quick start](../README.md#quick-start) first. The gateway is separate from the Step loop and its Claude Code sign-in. This example uses an in-memory store: data is lost on restart.
+Complete the [workstation quick start](first-plan.md) first. The gateway is separate from the Step loop and its Claude Code sign-in. This example uses an in-memory store: data is lost on restart.
 
 1. Save an Anthropic API key in `.config/architect-os/broker/anthropic-key` under the home of the account, as plain text, outside the checkout. The home of the account is the one the account database gives (the passwd entry), never `$HOME`: the broker resolves the `${home}` of its configuration from it, so a key laid under a `$HOME` that points elsewhere is not found. Create the directory and the file privately, and enter the key with a trusted local editor. Do not put the key in a shell command or commit it.
 

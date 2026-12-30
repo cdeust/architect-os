@@ -1,5 +1,5 @@
 Feature: the @claude bot cannot weigh on the verdict of the review
-  Journal §220, gap C-6. The playbook: "the agent that wrote the code has no way to approve it" (p. 39). The verdict
+  Journal §220, C-6. The playbook: "the agent that wrote the code has no way to approve it" (p. 39). The verdict
   is the step a run of main's claude-review.yml ended in, signed in its receipt (journal §201, §219); the bot writes
   code and posts under the same account as the review, github-actions[bot]. So the merge chain reads no verdict from a
   comment, whoever wrote it, and the bot cannot write a line a reader takes for one: a guard of its managed settings

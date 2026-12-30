@@ -1,7 +1,7 @@
-import { PAPER, PORTRAIT, measure, round, say, type PaperRole, type Point } from './paper-kit.js';
+import { PAPER, PORTRAIT, measure, round, say, type PaperRole, type Point, type Scale } from './paper-kit.js';
 
-// The pieces of the views drawn for a phone (journals §409 and §410): 720 units wide, in the scale PORTRAIT, an axis on
-// the left and one card per claim at its right, what stops each card in a strip at its foot. A doubled
+// The pieces of the views drawn for a phone (journals §409 and §410): 720 units wide, in the scale PORTRAIT unless a view
+// names another, an axis on the left and one card per claim at its right, what stops each card in a strip at its foot. A doubled
 // outline is a room nothing gets out of. figure-check.ts reads what these pieces draw.
 
 export const WIDTH = 720;
@@ -24,8 +24,10 @@ export const text = (
   content: string,
   fill: string,
   anchor?: 'middle' | 'end',
-) => say(x, y, role, content, { fill, ...(anchor ? { anchor } : {}) }, PORTRAIT);
-export const width = (content: string, role: PaperRole) => measure(content, role, PORTRAIT) ?? 0;
+  scale: Scale = PORTRAIT,
+) => say(x, y, role, content, { fill, ...(anchor ? { anchor } : {}) }, scale);
+export const width = (content: string, role: PaperRole, scale: Scale = PORTRAIT) =>
+  measure(content, role, scale) ?? 0;
 
 export interface Outline {
   stroke?: string;
@@ -67,7 +69,7 @@ export const person = (x: number, y: number, s: number, ink: string) => [
 ];
 
 /** The strip under a station: what stops it. */
-export function stops(y: number, what: string): string[] {
+export function stops(y: number, what: string, scale: Scale = PORTRAIT): string[] {
   const [x, m] = [IN + 24, y + 22];
   return [
     box(IN, y, IN_W, 44, 10, PAPER.gapWash),
@@ -76,8 +78,16 @@ export function stops(y: number, what: string): string[] {
       PAPER.gap,
     ),
     line(through([x - 5, m], [x + 5, m]), WHITE),
-    text(IN + 48, y + 29, 'legend', 'Stops if', PAPER.gap),
-    text(IN + 56 + width('Stops if', 'legend'), y + 29, 'brick-text', what, PAPER.text),
+    text(IN + 48, y + 29, 'legend', 'Stops if', PAPER.gap, undefined, scale),
+    text(
+      IN + 56 + width('Stops if', 'legend', scale),
+      y + 29,
+      'brick-text',
+      what,
+      PAPER.text,
+      undefined,
+      scale,
+    ),
   ];
 }
 
@@ -102,20 +112,20 @@ export interface Body {
 }
 
 /** The lines of a card inside its group: its sheet, its number on the axis, its tag, its title, its body, its strip. */
-export function cardLines(y: number, number: number, s: Said, b: Body): string[] {
+export function cardLines(y: number, number: number, s: Said, b: Body, scale: Scale = PORTRAIT): string[] {
   const foot = y + b.height;
   const lines = [
     box(CARD + 3, y + 7, CARD_W, b.height, 22, PAPER.shadow),
     box(CARD, y, CARD_W, b.height, 22, b.sheet, { stroke: PAPER.hair }),
     disc(AXIS, y + 44, 25, PAPER.sheet, b.ink, 3.5),
     // Two digits of the serif would run on the disc.
-    text(AXIS, y + 52, number > 9 ? 'legend' : 'brick-name', String(number), b.ink, 'middle'),
+    text(AXIS, y + 52, number > 9 ? 'legend' : 'brick-name', String(number), b.ink, 'middle', scale),
     ...arrow(AXIS + 30, CARD - 5, y + 44, b.ink),
     ...(b.answers ? arrow(CARD - 5, AXIS + 20, foot - 40, b.ink) : []),
     ...(b.sealed ? seal(AXIS, y + 92) : []),
-    text(IN + 2, y + 42, 'badge', s.tag, b.ink),
-    text(IN + 2, y + 84, 'section-title', s.title, PAPER.title),
+    text(IN + 2, y + 42, 'badge', s.tag, b.ink, undefined, scale),
+    text(IN + 2, y + 84, 'section-title', s.title, PAPER.title, undefined, scale),
   ];
   b.draw(y, (...more) => lines.push(...more));
-  return s.stop === '' ? lines : [...lines, ...stops(foot - 58, s.stop)];
+  return s.stop === '' ? lines : [...lines, ...stops(foot - 58, s.stop, scale)];
 }

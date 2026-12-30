@@ -1,0 +1,12 @@
+{
+  "anchor": "foundation",
+  "slot": 12,
+  "title": "The review action on a release",
+  "status": "next",
+  "text": "The jobs that run a model through the action of Anthropic pin a commit of its main, for the fixes that hide credentials from a session. Owed: the first release that holds them (journal §408).",
+  "practice": {
+    "name": "Hooks",
+    "pages": "p. 42"
+  },
+  "roadmap": ["The review action on a release"]
+}

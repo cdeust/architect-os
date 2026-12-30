@@ -4,7 +4,7 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 
 ## Install and verify
 
-1. Install the [Architect OS host](../README.md#quick-start) from a trusted revision. Keep the launcher outside any target worktree and export its admitted `ARCHITECT_OS_RUNTIME_ROOT` in the shell from which you start Claude Code.
+1. Install the [Architect OS host](first-plan.md) from a trusted revision. Keep the launcher outside any target worktree and export its admitted `ARCHITECT_OS_RUNTIME_ROOT` in the shell from which you start Claude Code.
 2. In a Claude Code session (2.1.275 or later; tested on 2.1.332), run:
 
    ```text

@@ -14,8 +14,10 @@ import {
   rowsOf,
   views,
 } from '../support/architecture-copy.js';
+import { OVERVIEW_IMAGE } from '../support/architecture-image.js';
 import { gitMerge } from '../support/git-merge.js';
 import { renamedRows } from '../support/roadmap-rows.js';
+import type { ArchitectWorld } from '../support/world.js';
 import { Given, Then, When, stored } from './helpers.js';
 
 // Two branches, one base: each regenerates the views, git merges each view.
@@ -44,24 +46,16 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-ship-neighbour')['title'] = 'The neighbour, in lanes'),
   'a new brick in a free slot of a card': (c) =>
     void c.bricks.set('added-brick.json', structuredClone(NEW_BRICK)),
-  'a new brick in the next free slot of that card': (c) =>
-    void c.bricks.set('other-brick.json', {
-      ...structuredClone(NEW_BRICK),
-      slot: 11,
-      title: 'Another brick',
-    }),
+  'a new sentence for the brick fx-ship-neighbour, its neighbour': (c) =>
+    void (brick(c, 'fx-ship-neighbour')['text'] = 'The neighbour, said otherwise.'),
   'the ready brick of the base removed': (c) => void c.bricks.delete('base-brick.json'),
-  'a ready brick in slot 10 of the card of ship': readyBrick('ship', 10, 'ship-ten'),
+  'the other ready brick of the base removed': (c) => void c.bricks.delete('other-brick.json'),
+  'a ready brick in slot 7 of the card of ship': readyBrick('ship', 7, 'ship-seven'),
+  'a ready brick in slot 4 of the card of learn': readyBrick('learn', 4, 'learn-four'),
+  'a ready brick in slot 9 of the card of learn': readyBrick('learn', 9, 'learn-nine'),
   'a ready brick in slot 7 of the card of learn': readyBrick('learn', 7, 'learn-seven'),
   'a ready brick in slot 7 of the card of ground': readyBrick('ground', 7, 'ground-seven'),
-  'a ready brick in slot 5 of the card of ship': readyBrick('ship', 5, 'ship-five'),
-  'a ready brick in slot 9 of that card, two rows below': readyBrick('ship', 9, 'ship-nine'),
-  'a ready brick in slot 3 of the card of learn': readyBrick('learn', 3, 'learn-three'),
-  'a ready brick in slot 7 of that card, a row below': readyBrick('learn', 7, 'learn-seven'),
-  'a ready brick in slot 2 of the card of ground': readyBrick('ground', 2, 'ground-two'),
-  'a ready brick in slot 8 of that card, a row below': readyBrick('ground', 8, 'ground-eight'),
-  'the brick fx-learn-spare removed': (c) => void c.bricks.delete('fx-learn-spare.json'),
-  'the brick fx-learn-core removed, its neighbour': (c) => void c.bricks.delete('fx-learn-core.json'),
+  'a ready brick in slot 3 of the card of ship': readyBrick('ship', 3, 'ship-three'),
   'a new sentence for the brick fx-merge-core': (c) =>
     void (brick(c, 'fx-merge-core')['text'] = 'The operator approves the Plan.'),
   'the brick fx-check-na removed': (c) => void c.bricks.delete('fx-check-na.json'),
@@ -124,6 +118,13 @@ Given(
   },
 );
 
+Given(
+  /^the base holds a ready brick in slot (\d+) of the card of (\w+), of (?:a row below|the same row)$/,
+  function (slot: string, anchor: string) {
+    readyBrick(anchor, Number(slot), 'other-brick')(copy(this));
+  },
+);
+
 When(
   'one branch makes {} and another makes {}, each regenerating the views',
   function (first: string, second: string) {
@@ -176,17 +177,28 @@ Given('the base makes {}', function (name: string) {
 
 // A line of the overview two pull requests both change is a conflict, which regenerating the views resolves; a merge
 // with no conflict into a line the merged files do not give would be a wrong picture no one sees.
+function mergesAllBut(world: ArchitectWorld, refused: readonly string[]): void {
+  const { statuses, merged, both } = stored<Merge>(world, 'architectureMerge');
+  for (const view of refused) assert.ok((statuses.get(view) ?? 0) > 0, `git merged ${view}`);
+  const expected = views(both);
+  for (const [path, status] of statuses) {
+    if (refused.includes(path)) continue;
+    assert.equal(status, 0, `git does not merge ${path}`);
+    assert.equal(merged.get(path), expected.get(path), path);
+  }
+}
+
 Then(
   'git does not merge the view {string}, and merges every other into what the merged files give',
   function (view: string) {
-    const { statuses, merged, both } = stored<Merge>(this, 'architectureMerge');
-    assert.ok((statuses.get(view) ?? 0) > 0, `git merged ${view}`);
-    const expected = views(both);
-    for (const [path, status] of statuses) {
-      if (path === view) continue;
-      assert.equal(status, 0, `git does not merge ${path}`);
-      assert.equal(merged.get(path), expected.get(path), path);
-    }
+    mergesAllBut(this, [view]);
+  },
+);
+
+Then(
+  'git merges neither the image of the part {string} nor the overview, and merges every other into what the merged files give',
+  function (part: string) {
+    mergesAllBut(this, [`docs/diagrams/catalogue/${part}.svg`, OVERVIEW_IMAGE]);
   },
 );
 

@@ -75,7 +75,6 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     }),
   'two bricks in one slot': (c) =>
     void (brick(c, 'fx-ship-neighbour')['slot'] = brick(c, 'fx-ship-core')['slot']),
-  'a slot past the capacity of its card': (c) => void (brick(c, 'fx-ship-core')['slot'] = 99),
   'two beyond entries in one slot of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = (brick(c, 'fx-ask-core')['beyond'] as Json)[
       'slot'
@@ -105,7 +104,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'a card whose owner the tree does not hold': (c) =>
     void ((c.frame['anchors'] as Json[])[4]!['owners'] = ['tools/absent']),
   'a card numbered out of its order': (c) => void ((c.frame['anchors'] as Json[])[1]!['number'] = 5),
-  'a card of more than four rows of slots': (c) => void ((c.frame['anchors'] as Json[])[0]!['rows'] = 5),
+  'the rows of a card typed back into the frame': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['rows'] = 4),
   'an anchor whose id is no identifier': (c) => void ((c.frame['anchors'] as Json[])[0]!['id'] = 'Ask card'),
   'an anchor named twice': (c) => void ((c.frame['anchors'] as Json[])[1]!['id'] = 'ask'),
   'a brick file whose name is no identifier': (c) =>
@@ -246,6 +246,10 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
   'a version typed into a card text': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'The review runs on 0.16.0.'),
+  'the family of a model typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs on Sonnet.'),
+  'the identifier of a model typed into a brick': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate asks claude-opus.'),
   'a card text that names a fact the file does not hold': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'It runs {absent} times.'),
   'a fact whose constant the code no longer holds': (c) =>
@@ -396,8 +400,6 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     const read = c.readText;
     c.readText = (path) => (path === PACKAGE_FILE ? undefined : read(path));
   },
-  'a beyond slot past the capacity of the ledger': (c) =>
-    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
   'components that do not fit beside the badges': (c) => {
     // Three more components of the tree, each a directory of its own, held by the brick alone.
     const wide = [

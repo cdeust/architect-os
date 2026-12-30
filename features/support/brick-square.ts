@@ -1,4 +1,4 @@
-import { LEFT, WHITE, box, text } from './card-kit.js';
+import { IN_W, LEFT, WHITE, box, text } from './card-kit.js';
 import { PAPER, PAPER_LOOK } from './paper-kit.js';
 import type { Status } from './svg-kit.js';
 
@@ -7,6 +7,8 @@ import type { Status } from './svg-kit.js';
 
 /** A square, the step from one to the next, and from a row of squares to the row under it. */
 export const SQUARE = { w: 20, h: 22, step: 29, row: 32 };
+/** The squares a line of a card holds. */
+export const PER_LINE = Math.floor((IN_W + SQUARE.step - SQUARE.w) / SQUARE.step);
 
 /** What the legend of a view says of each square, in the order it says them. */
 const SQUARE_WORDS: Record<Status, string> = {

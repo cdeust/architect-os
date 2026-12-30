@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3884" width="720" height="3884" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 4784" width="720" height="4784" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -15,7 +15,7 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="3884" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="4784" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">THE CATALOGUE · PART 7 OF 10</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">Reflect</text>
 <path d="M32 138H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -23,6 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
+<!-- last row of reflect: bands-read-runs first-drafts-sorted -->
 <!-- place reflect 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-step-next" role="group" aria-label="A refused Step goes back by itself · ready" data-status="ready">
@@ -100,30 +101,31 @@ label = 19 mono
 <rect x="32" y="1764" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-codebase-scans" role="group" aria-label="Recurring codebase scans · ready" data-status="ready">
 <title>Recurring codebase scans · ready</title>
-<desc>Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first whole scan on GitHub is owed.</desc>
+<desc>Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first complete scan has run on GitHub (journal §501). Owed: its draft, sorted by the owner.</desc>
 <rect x="35" y="1770" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1764" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1787" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1804" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="1842" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Recurring codebase scans</text>
 <text x="56" y="1874" data-type-role="brick-text" font-size="20" fill="#4b4038">Each day the parts that are due are read, a second session doubts</text>
-<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">each finding, a script makes alerts of the rest. The first whole scan</text>
-<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">on GitHub is owed.</text>
+<text x="56" y="1902" data-type-role="brick-text" font-size="20" fill="#4b4038">each finding, a script makes alerts of the rest. The first complete</text>
+<text x="56" y="1930" data-type-role="brick-text" font-size="20" fill="#4b4038">scan has run on GitHub (journal §501). Owed: its draft, sorted by the</text>
+<text x="56" y="1958" data-type-role="brick-text" font-size="20" fill="#4b4038">owner.</text>
 <text x="56" y="2020" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, in the web edition, not in the PDF</text>
 </g>
 <!-- place reflect 6 -->
 <rect x="32" y="2064" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
-<title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Built: each day a script compares the failures of the gate with the days before, and a session looks for the cause (journal §406). Owed: a real rise diagnosed on GitHub, then sorted by the owner.</desc>
+<g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · ready" data-status="ready">
+<title>A red scheduled run becomes an intent · ready</title>
+<desc>Each day a script compares the failures of the gate with the days before. On a rise, a session that can only read looks for the cause and leaves one draft for the owner to sort (journal §406).</desc>
 <rect x="35" y="2070" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="2064" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="2087" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
+<rect x="32" y="2064" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="2087" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2142" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">Built: each day a script compares the failures of the gate with the</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">days before, and a session looks for the cause (journal §406).</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: a real rise diagnosed on GitHub, then sorted by the owner.</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">Each day a script compares the failures of the gate with the days</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">before. On a rise, a session that can only read looks for the cause</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">and leaves one draft for the owner to sort (journal §406).</text>
 <text x="56" y="2320" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->
@@ -197,4 +199,32 @@ label = 19 mono
 <text x="56" y="3786" data-type-role="brick-text" font-size="20" fill="#4b4038">requires their proof.</text>
 <text x="56" y="3820" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the playbook asks for no proof</text>
 </g>
+<!-- place reflect 12 -->
+<rect x="32" y="3864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-bands-read-runs" role="group" aria-label="A diagnosis that reads the failed run · next" data-status="next">
+<title>A diagnosis that reads the failed run · next</title>
+<desc>The first real rise got its session and its draft, but the session could not read the failed run (journal §501). Owed: a diagnosis that reads it and quotes its log.</desc>
+<rect x="32" y="3864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="3887" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="3904" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="3942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A diagnosis that reads the failed run</text>
+<text x="56" y="3974" data-type-role="brick-text" font-size="20" fill="#4b4038">The first real rise got its session and its draft, but the session could</text>
+<text x="56" y="4002" data-type-role="brick-text" font-size="20" fill="#4b4038">not read the failed run (journal §501). Owed: a diagnosis that reads</text>
+<text x="56" y="4030" data-type-role="brick-text" font-size="20" fill="#4b4038">it and quotes its log.</text>
+<text x="56" y="4120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+</g>
+<!-- place reflect 13 -->
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-first-drafts-sorted" role="group" aria-label="The first drafts, sorted by the owner · next" data-status="next">
+<title>The first drafts, sorted by the owner · next</title>
+<desc>The bands and the scan each left a first draft on GitHub. Owed: the dated decision of the owner on each of them (journals §406, §421).</desc>
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="4187" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="4204" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="4242" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The first drafts, sorted by the owner</text>
+<text x="56" y="4274" data-type-role="brick-text" font-size="20" fill="#4b4038">The bands and the scan each left a first draft on GitHub. Owed: the</text>
+<text x="56" y="4302" data-type-role="brick-text" font-size="20" fill="#4b4038">dated decision of the owner on each of them (journals §406, §421).</text>
+<text x="56" y="4420" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+</g>
+<!-- place reflect 14 -->
 </svg>
