@@ -9,8 +9,8 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 // Only an explicit request resolves a revision. The installed bundle never supplies its own pin.
 const SPEC_BUNDLES = new Map([
   [
-    'be8a859ae801a71dd96292d3e4a00ebc775b3032',
-    'b9f6dfb77ae9ac197a1a5ffbc98579b6a227e00b372a50dacae046735f88319b',
+    'd83e584117aab795e7fb2fb858d68d4647d1e390',
+    'ea460bd453c8eb1bfe02da53bf27cacfde076408ce2018b606d99debd3c48fc9',
   ],
   [
     '2ef5006e3575d58d1e522b448583ac000561327d',

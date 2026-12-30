@@ -85,6 +85,19 @@ function pages(script: string) {
       return [page(0, null, { ...prefix, ...suffix }, 6, 0)];
     case 'an empty graph':
       return [page(0, null, {}, 0, 0)];
+    case 'paths cut by a page':
+      return [
+        page(0, 2, { matched_paths: ['billing.ts', 'docs/'] }, 4, 1),
+        page(2, null, { matched_paths: ['tax.ts'], matched_symbols: [first] }, 4, 1),
+      ];
+    case 'a path outside the repository':
+      return whole({
+        prd_context: { ...page(0, null, complete).prd_context, matched_paths: ['../billing.ts'] },
+      });
+    case 'a path that is not a text':
+      return whole({
+        prd_context: { ...page(0, null, complete).prd_context, matched_paths: [{ path: 'a' }] },
+      });
     case 'another preparer':
       return whole({ preparer_version: '1.3.0' });
     case 'a missing cursor':
@@ -174,7 +187,9 @@ export class GroundingPages {
   }
 
   prepare(args: Record<string, unknown>, directory: string) {
-    const offsets = this.script === 'a thousand matches' ? [0, 600] : [0, 4, 5];
+    const offsets = { 'a thousand matches': [0, 600], 'paths cut by a page': [0, 2] }[this.script] ?? [
+      0, 4, 5,
+    ];
     assert.deepEqual(args, {
       feature_description: description,
       graph_path: join(directory, 'graph'),
@@ -187,15 +202,23 @@ export class GroundingPages {
 
   async check(graph: SandboxCodeGraph, repo: string, digest: unknown, outcome: string) {
     const reading = graph.grounding(repo, source, description);
-    const read = { 'two matches': [first, second], 'no matches': [], 'a thousand matches': THOUSAND }[
-      outcome
-    ];
+    const read = {
+      'two matches and a path': { matched_symbols: [first, second], matched_paths: ['billing.ts'] },
+      'two matches': { matched_symbols: [first, second] },
+      'a match and three paths': {
+        matched_symbols: [first],
+        matched_paths: ['billing.ts', 'docs/', 'tax.ts'],
+      },
+      'only a path': { matched_symbols: [], matched_paths: ['billing.ts'] },
+      'no matches': { matched_symbols: [], matched_paths: [] },
+      'a thousand matches': { matched_symbols: THOUSAND, matched_paths: [] },
+    }[outcome];
     if (read) {
       assert.deepEqual(await reading, {
         ...source,
         producer: { version: this.version, binary_sha256: digest },
         graph_stats: stats,
-        matched_symbols: read,
+        ...read,
       });
     } else {
       const tool = outcome === 'invalid graph' ? 'analyze_codebase' : 'prepare_prd_input';

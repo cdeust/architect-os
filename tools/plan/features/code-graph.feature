@@ -28,11 +28,14 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     Examples:
       | reply                               | result                        |
       | an older complete answer            | two matches                   |
-      | all entries on one page             | two matches                   |
-      | three pages                         | two matches                   |
-      | only candidates left                | two matches                   |
-      | no identities                       | no matches                    |
+      | all entries on one page             | two matches and a path        |
+      | three pages                         | two matches and a path        |
+      | only candidates left                | two matches and a path        |
+      | no identities                       | only a path                   |
       | an empty graph                      | no matches                    |
+      | paths cut by a page                 | a match and three paths       |
+      | a path outside the repository       | invalid Define observations   |
+      | a path that is not a text           | invalid page                  |
       | a failed analysis                   | invalid graph                 |
       | another analysis stage              | invalid graph                 |
       | another analysis tool               | invalid graph                 |
