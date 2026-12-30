@@ -156,7 +156,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
 
         ### The build did not complete
 
-        The host recorded the build session with exit code 1, completed false, stopped at its limit false; no check and no review ran.
+        The host recorded the build session with exit code 1, completed false, stopped before its end false; no check and no review ran.
         """
 
     Scenario: a build stopped at its limit, in a record from before exit codes were kept, says the code is unknown
@@ -164,7 +164,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       When the host renders the next pass "demo-2" of the refused pass
       Then the next brief contains the line:
         """
-        The host recorded the build session with exit code unknown, completed true, stopped at its limit true; no check and no review ran.
+        The host recorded the build session with exit code unknown, completed true, stopped before its end true; no check and no review ran.
         """
 
     Scenario: a record with no build session says so

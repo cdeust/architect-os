@@ -925,6 +925,8 @@ Then(
       );
     }
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    // The proxy is revoked after each turn: a container whose turn has ended is not stopped by it.
+    assert.equal(controller.signal.aborted, expected === 'stopped');
     assert.equal(
       requests,
       ['launch failed', 'abort during run', 'no requests', 'right ended before its start'].includes(kind)
