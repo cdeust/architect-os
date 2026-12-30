@@ -152,7 +152,8 @@ export class ResponsesProxy<Model extends string = CodexModel> {
   readonly token = randomBytes(32).toString('base64url');
   private readonly tokenHash = digest(this.token);
   private readonly stop = new AbortController();
-  private readonly signal: AbortSignal;
+  /** Aborted once no further call is served: a refused or cut answer, a revocation, or the end of the session. */
+  readonly signal: AbortSignal;
   private requests = 0;
   private bytes = 0;
   private tokens = 0;

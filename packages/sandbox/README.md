@@ -232,7 +232,7 @@ Each Docker observation records its launcher commit and a digest covering the ho
 
 The approved Step receipt carries `host_policy_sha256` for Docker roles only. Step compares it with the current private policy when reading the receipt and before opening the account for either role. Keep the same host and limits through execution. Older Docker receipts without this binding cannot authorize a Step.
 
-Docker works on a private copy. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
+Docker works on a private copy. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes. The host stops the container as soon as it no longer serves the model to it, without waiting for the guest. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
 
 ## Offline verification and review
 

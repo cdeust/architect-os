@@ -113,6 +113,8 @@ export interface DockerAssets {
 export interface DockerContainer {
   name: string;
   signal: AbortSignal;
+  /** Ends the container and its client: the session can no longer succeed. */
+  stop: () => void;
   uid: number;
   pipes: () => ChildProcessWithoutNullStreams;
 }
@@ -300,6 +302,7 @@ export async function withDockerContainer<T>(
       const result = await use({
         name,
         signal,
+        stop: interrupt,
         uid,
         pipes: () =>
           host.spawn(docker, ['start', '--attach', '--interactive', id], {

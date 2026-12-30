@@ -42,10 +42,13 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | build  | output refused   | BUILDER_OUTPUT_REFUSED  |
       | build  | wrong uid        | SBX_RESULT_INVALID      |
       | build  | abort during run | stopped                 |
+      | build  | mute after its right ended | stopped       |
+      | build  | right ended before its start | stopped     |
       | build  | launch failed    | DOCKER_LAUNCH_FAILED    |
       | review | completed        | accepted                |
       | review | review delta     | DOCKER_DELTA_UNEXPECTED |
       | review | abort during run | stopped                 |
+      | review | mute after its right ended | stopped       |
 
   Scenario: Review readiness never creates a replacement host for an existing registration
     Then native review preflight checks "missing host" on the selected backend before opening a grant

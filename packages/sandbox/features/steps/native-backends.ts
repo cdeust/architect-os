@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { getEventListeners } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   existsSync,
   mkdirSync,
@@ -787,7 +788,11 @@ Then(
 Then(
   'the native Docker {string} turn handles {string} as {string}',
   async function (role: string, kind: string, expected: string) {
-    const { root, sbx, docker, request, output } = fixture(this, 'docker');
+    const { root, sbx, docker, output, ...prepared } = fixture(this, 'docker');
+    const request =
+      kind === 'right ended before its start'
+        ? { ...prepared.request, config: { ...prepared.request.config, limitSeconds: 1 } }
+        : prepared.request;
     const review = role === 'review',
       name = 'fixture-container';
     const reviewRequest = { ...request, reviewSchema: '{"type":"object"}' };
@@ -822,6 +827,8 @@ Then(
       assert.equal(requestedRole, role);
       assert.equal(pins, assets);
       if (kind === 'launch failed') throw Error('DOCKER_LAUNCH_FAILED');
+      // The container took longer to prepare than the session has.
+      if (kind === 'right ended before its start') await delay(1100);
       const session = {
         kind,
         request: review ? reviewRequest : request,
@@ -832,11 +839,26 @@ Then(
         signal: controller.signal,
         uid: 10001,
         name,
-        pipes: () =>
-          fixtureGuest(session, port, {
+        stop: () => controller.abort(),
+        pipes: () => {
+          if (kind === 'right ended before its start') {
+            assert.ok(controller.signal.aborted, 'the container starts although its session is over');
+            throw Error('stopped');
+          }
+          const child = fixtureGuest(session, port, {
             uid: kind === 'wrong uid' ? 65534 : 10001,
             ...((review ? kind === 'review delta' : kind !== 'missing delta') && { delta }),
-          }),
+          });
+          // As the real client does, the process attached to the container ends when the host stops it.
+          if (kind === 'mute after its right ended')
+            controller.signal.addEventListener('abort', () => child.stdout.destroy(Error('stopped')), {
+              once: true,
+            });
+          return child;
+        },
+      }).catch((error: Error) => {
+        // The real launcher names the interruption, whatever the closing pipes said.
+        throw controller.signal.aborted ? new DockerInterrupted(name) : error;
       });
       assert.equal(existsSync(file), false);
       if (controller.signal.aborted) throw new DockerInterrupted(name);
@@ -853,16 +875,16 @@ Then(
       access: async () => 'fixture',
       record: (receipt) => {
         requests++;
-        assert.equal(receipt.terminal, 'completed');
+        assert.equal(receipt.terminal, kind === 'mute after its right ended' ? 'failed' : 'completed');
       },
       upstream: async () =>
         new Response(
           'data: ' +
             JSON.stringify({
-              type: 'response.completed',
+              type: kind === 'mute after its right ended' ? 'response.failed' : 'response.completed',
               response: {
                 model: config.model,
-                status: 'completed',
+                status: kind === 'mute after its right ended' ? 'failed' : 'completed',
                 usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 },
               },
             }) +
@@ -903,7 +925,12 @@ Then(
       );
     }
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-    assert.equal(requests, ['launch failed', 'abort during run', 'no requests'].includes(kind) ? 0 : 1);
+    assert.equal(
+      requests,
+      ['launch failed', 'abort during run', 'no requests', 'right ended before its start'].includes(kind)
+        ? 0
+        : 1,
+    );
     if (!review && expected === 'accepted') assert.equal(readFileSync(file, 'utf8'), 'new');
     else assert.equal(existsSync(file), false);
   },

@@ -207,6 +207,8 @@ interface Session {
 async function answer(session: Session, hello: Hello, wire: Wire, guest: ReturnType<typeof guestFrame>) {
   const { kind, request } = session;
   await relay(kind, request, hello, wire);
+  // The provider refused, so no answer of this guest can be accepted. It says nothing and keeps its pipes open.
+  if (kind === 'mute after its right ended') return;
   if (kind === 'frame boundary') wire.stdout.write(JSON.stringify(guest).padEnd(4096, ' ') + '\n');
   else wire.send(guest);
   if (kind === 'extra frame') wire.send(guest);

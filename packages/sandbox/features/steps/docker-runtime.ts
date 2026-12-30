@@ -66,6 +66,7 @@ interface Trial {
   after?: (valid: Inspection) => unknown;
   attach?: boolean;
   interrupt?: (typeof signals)[number];
+  stopped?: boolean;
   visible?: string;
   remaining?: string;
   useError?: unknown;
@@ -317,6 +318,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
               assert.equal(response, 'fixture');
             }
             if (trial.interrupt) interrupt(trial.interrupt);
+            if (trial.stopped) container.stop();
             if (trial.useError) throw trial.useError;
             return 'answer';
           },
@@ -577,6 +579,10 @@ Then('Docker aborts its client on each termination signal and cleans up', async 
     assert.equal(failure.container, name);
     assert.deepEqual(events, [...prepared, 'before', 'use', ...released]);
   }
+  // The host stops it the same way when its session can no longer succeed.
+  const { failure, events } = await exercise({ stopped: true }, 'DOCKER_INTERRUPTED');
+  assert.ok(failure instanceof DockerInterrupted);
+  assert.deepEqual(events, [...prepared, 'before', 'use', ...released]);
 });
 
 Then(

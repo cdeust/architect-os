@@ -255,6 +255,9 @@ async function runDockerNative(
     } = await runContainer(request.worktree, role, assets, endpoint.port, async (container) => {
       const revoke = () => proxy.revoke();
       container.signal.addEventListener('abort', revoke);
+      // Without its right to call the model, no answer of the guest can be accepted: a mute one is not waited for.
+      proxy.signal.addEventListener('abort', container.stop);
+      if (proxy.signal.aborted) container.stop();
       try {
         return await nativeTurn(
           { pipes: () => container.pipes() },
@@ -266,6 +269,7 @@ async function runDockerNative(
           container.uid,
         );
       } finally {
+        proxy.signal.removeEventListener('abort', container.stop);
         container.signal.removeEventListener('abort', revoke);
       }
     });
