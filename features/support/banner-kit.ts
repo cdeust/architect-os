@@ -4,19 +4,14 @@ import { PAPER, measure, say, type PaperRole, type Scale } from './paper-kit.js'
 import { escapeXml } from './svg-kit.js';
 
 // The frame of the banner of README.md, the one view read on a computer (journal §503): a claim, then its steps from
-// left to right, one card each.
+// left to right, one card each. features/arch/hero-diagram.feature holds the numbers a second time.
 //
-// architect-os, ai-architect-mcp-spec and ai-architect-mcp-codebase open on a banner of this same frame, so that the
-// three pages read as one family. No repository reads another: each states the frame in its own source, and its tests
-// hold the numbers. The two others are ai-architect-mcp-spec scripts/diagrams/banner-kit.mjs and
-// ai-architect-mcp-codebase scripts/diagram_frame.py; a change here is made in the three.
-//
-// Why these numbers, measured in Chrome on the three pages on 30 December 2026:
+// Why these numbers, measured in Chrome on the page of GitHub on 30 December 2026:
 // - 838 wide: the column of a README in windows of 1280, 1440 and 1920 px, so one unit is one pixel. GitHub shrinks a
 //   wider picture and never enlarges a narrower one.
 // - 340 high: in a window of 720 px, a reader who has scrolled to the title still has it, the banner and two lines of
-//   text after it. The bar of the README takes 49 px, and the banner that starts lowest, 259 px under the top of the
-//   title, is the one of this repository: 49 + 259 + 340 + 16 + 2 × 24 = 712.
+//   text after it. The bar of the README takes 49 px, an estimate, and the banner starts 259 px under the top of the
+//   title: 49 + 259 + 340 + 16 + 2 × 24 = 712.
 // - 16 for the smallest text: the size of the text of the README around it.
 
 const TYPE: Scale = {
