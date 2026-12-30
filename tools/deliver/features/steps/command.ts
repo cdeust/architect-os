@@ -1033,7 +1033,7 @@ When('I start cli.ts of the delivery command with no argument', function () {
   );
   assert.equal(
     readFileSync(stderr, 'utf8'),
-    'architect-os deliver: usage: deliver <name> [--until ci | --draft]\n',
+    'architect-os deliver: usage: deliver <name> [--until ci | --draft] [--text <file>]\n',
   );
 });
 
