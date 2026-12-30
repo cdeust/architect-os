@@ -24,11 +24,20 @@ import {
   type DeliverDependencies,
 } from '../../src/main.js';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
 import { httpsAddress } from '../../src/domain/requirements.js';
 import { tokenConfiguration } from '../../src/infrastructure/git-repository.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
-import { STEP_REPORT, STEP_REPORT_PATH, stepRecord, stepRecordText } from './record-fixture.js';
+import {
+  STEP_FILE,
+  STEP_FILE_PATH,
+  STEP_REPORT,
+  STEP_REPORT_PATH,
+  stepRecord,
+  stepRecordText,
+} from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
 import { ghForge, keyOf, pullText, REPO, type GhForgeFixture } from './gh-fixture.js';
 import { gitFixture, type GitFixture } from './git-fixture.js';
@@ -91,7 +100,7 @@ export const commandOf = (world: DeliverWorld): Command => world.state['command'
 const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** Builds and writes a sealed Step admission receipt in `authority` and returns its `approved_sha256`. */
-function writeAdmissionReceipt(
+export function writeAdmissionReceipt(
   authority: string,
   worktree: string,
   commit: string,
@@ -181,6 +190,12 @@ function planGreenRun(command: Command): void {
   });
 }
 
+/** The texts a commit of the scenarios holds beside the record of the step. */
+const STEP_TEXTS = [
+  { path: STEP_REPORT_PATH, text: STEP_REPORT },
+  { path: STEP_FILE_PATH, text: STEP_FILE },
+];
+
 /** Re-writes the admission receipt and updates `steps/step/record.json` on a new `h1` pointing to `targetPath`. */
 export function rebindReceiptTarget(
   command: Command,
@@ -207,7 +222,7 @@ export function rebindReceiptTarget(
   };
   git.commitWith('h1', 'p0', {
     file: { path: 'steps/step/record.json', text: `${JSON.stringify(command.record, null, 2)}\n` },
-    files: [{ path: STEP_REPORT_PATH, text: STEP_REPORT }],
+    files: STEP_TEXTS,
   });
   writeFileSync(join(command.home, 'gate-hash'), git.hashOf('h1'));
   command.gh.hasBranch('deliver/step', git.hashOf('h1'));
@@ -301,7 +316,7 @@ Given(
     // Temporary initial commit for h1 so targetOf(command) has a hash for fake-gate, then re-bound with receipt.
     git.commitWith(commit, parent, {
       file: { path: 'steps/step/record.json', text: stepRecordText() },
-      files: [{ path: STEP_REPORT_PATH, text: STEP_REPORT }],
+      files: STEP_TEXTS,
     });
     // The runs of the forge carry the display name the committed target asks for: the push entry of the gate.
     const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
@@ -733,6 +748,10 @@ export function commandDependencies(
       ARCHITECT_OS_RUNTIME_ROOT: command.runtimeRoot,
       ...(from === 'launcher' ? { INIT_CWD: command.git.work } : {}),
     },
+    // No scenario of this command publishes from a fork: nobody is at a terminal, and no check is replayed.
+    stdin: new PassThrough(),
+    signals: new EventEmitter(),
+    player: () => () => assert.fail('no check is replayed'),
     stdout: { write: (text: string) => void (command.stdout += text) },
     stderr: { write: (text: string) => void (command.stderr += text) },
     git: command.gitProgram,
@@ -764,6 +783,10 @@ Then(
     assert.deepEqual(parseArguments(argv.split(' ')), { name, until });
   },
 );
+
+Then('the delivery arguments {string} are read as {string}', function (argv: string, read: string) {
+  assert.deepEqual(parseArguments(argv.split(' ')), JSON.parse(read.replaceAll("'", '"')));
+});
 
 When('I run the delivery command with {string}', async function (argv: string) {
   await run(this, argv, 'launcher');
@@ -798,8 +821,9 @@ const delivered = (command: Command): Delivered => {
       admittedSha256: command.admittedTargetSha,
       appliedSha256: applied === '' ? command.admittedTargetSha : applied,
     },
-    stepFiles: ['steps/step/record.json', STEP_REPORT_PATH],
+    stepFiles: ['steps/step/record.json', STEP_REPORT_PATH, STEP_FILE_PATH],
     changedFiles: ['h1.txt'],
+    start: command.git.hashOf('p0'),
   };
 };
 
@@ -941,8 +965,12 @@ When('I build the delivery dependencies of a fake process', function () {
   const proc = {
     argv: ['node', 'cli.ts', 'step', '--until', 'ci'],
     env,
+    execPath: '/node',
+    stdin: new PassThrough(),
     stdout,
     stderr,
+    on: () => undefined,
+    off: () => undefined,
     cwd: () => '/working',
   };
   this.state['dependencies'] = { proc, built: deliverDependencies(proc) };
@@ -950,7 +978,7 @@ When('I build the delivery dependencies of a fake process', function () {
 
 Then('the delivery dependencies hold what the process gives', function () {
   const { proc, built } = this.state['dependencies'] as {
-    proc: { env: unknown; stdout: unknown; stderr: unknown };
+    proc: { env: unknown; stdin: unknown; stdout: unknown; stderr: unknown };
     built: DeliverDependencies;
   };
   assert.deepEqual(built.argv, ['step', '--until', 'ci']);
@@ -958,6 +986,9 @@ Then('the delivery dependencies hold what the process gives', function () {
   assert.equal(built.env, proc.env);
   assert.equal(built.stdout, proc.stdout);
   assert.equal(built.stderr, proc.stderr);
+  assert.equal(built.stdin, proc.stdin);
+  assert.equal(built.signals, proc);
+  assert.equal(typeof built.player('/worktree'), 'function');
 });
 
 Then('the delivery dependencies hold git, gh and the timer of node', function () {

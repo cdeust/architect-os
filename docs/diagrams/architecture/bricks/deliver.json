@@ -3,11 +3,15 @@
   "slot": 2,
   "title": "The host delivers the branch",
   "status": "ready",
-  "text": "The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).",
+  "text": "The host pushes the work branch and opens a pull request. It never merges. To a repository you do not own, one commit goes to your fork, with your text, tested offline (journal §506). Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
   "components": ["tools/deliver"],
-  "evidence": ["tools/deliver/features/sequence.feature", "features/integration/third-party-delivery.feature"]
+  "evidence": [
+    "tools/deliver/features/sequence.feature",
+    "features/integration/third-party-delivery.feature",
+    "tools/deliver/features/fork-command.feature"
+  ]
 }

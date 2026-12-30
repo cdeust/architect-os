@@ -5,74 +5,37 @@
 // leaves `deliver` as it is.
 import { createHash } from 'node:crypto';
 import type { Decide } from '@architect-os/contracts/decision-table';
-import type { DeliverConfig } from '../domain/config.js';
-import { onlyAppended } from '../domain/append-only.js';
-import { ciState } from '../domain/ci.js';
-import { resumption } from '../domain/intents.js';
 import { planPublication } from '../domain/plan.js';
 import type {
-  Admissions,
-  AdmissionReceiptView,
-  CiProgress,
-  CiRun,
   Clock,
   DeliveryEntry,
   DeliveryLog,
   Effect,
   Forge,
   Gate,
-  Phase,
   Progress,
-  PullRequestResult,
   Reason,
   Repository,
 } from '../domain/ports.js';
-import {
-  applicationAccount,
-  checksHeld,
-  outcomeHeld,
-  remoteIsHttps,
-  remoteMatchesRepository,
-} from '../domain/requirements.js';
-import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
-import { REPORT_DOCUMENT } from '@architect-os/contracts';
-import {
-  committedReport,
-  pullRequestBody,
-  pullRequestTitle,
-  type ParseRecord,
-  type StepRecordView,
-} from '../domain/pull-request.js';
+import { pullRequestBody, pullRequestTitle } from '../domain/pull-request.js';
+import { applicationAccount, remoteIsHttps, remoteMatchesRepository } from '../domain/requirements.js';
+import type { GateRequirement, Target } from '../domain/target.js';
 import { trialBranch } from '../domain/trial.js';
+import { awaitCi, type Awaited } from './await-ci.js';
+import { playGate, type TrialGate } from './gate-phase.js';
+import type { DeliverOptions, Pace, Refusal, Stop } from './options.js';
+import {
+  commitToDeliver,
+  leftOpen,
+  provenPass,
+  reportOf,
+  targetEntry,
+  type ProofPorts,
+  type ProvenPass,
+} from './proven-pass.js';
+import { fetchAnswered, openPullRequest } from './remote.js';
 
-/** The time between two questions the delivery asks the forge (`tools/deliver/deliver.json`). */
-export type Pace = Pick<DeliverConfig, 'pollSeconds'>;
-
-export interface DeliverOptions {
-  readonly name: string;
-  readonly until: 'end' | 'ci';
-  /** A local delivery can hold its PR for the owner's decision; it grants no hosted authority. */
-  readonly draft?: true;
-  /** Verified by the protected Build job. The workstation command has no such option. */
-  readonly hosted?: {
-    readonly run: number;
-    readonly attempt: number;
-    /** The Step the branches and the title name; `name` is its accepted pass. */
-    readonly step: string;
-    /** The commit the first pass started from. */
-    readonly start: string;
-  };
-  /** SHA-256 of the target description bytes applied by this delivery. */
-  readonly targetSha256: string;
-}
-
-/** What stands for the gate where the run of the trial branch is the one judge of the code (journal 499). */
-interface TrialGate {
-  /** The commit of the destination the hosted Build started from. */
-  readonly destination: string;
-}
-
-export interface DeliverPorts {
+export interface DeliverPorts extends ProofPorts {
   /** The trusted launcher's publication decision, shared by local and hosted delivery. */
   readonly decide: Decide;
   readonly repository: Repository;
@@ -82,25 +45,9 @@ export interface DeliverPorts {
   readonly clock: Clock;
   readonly log: DeliveryLog;
   readonly progress: Progress;
-  /** The host authority that holds sealed Step admission receipts. */
-  readonly admissions: Admissions;
-  /** The schema of the Step record, over the text the commit holds. */
-  readonly parseRecord: ParseRecord;
-}
-
-/** A run stopped by a precondition: nothing was done, nothing is logged. */
-export interface Refusal {
-  outcome: 'stopped';
-  phase: 'préalables';
-  reason: Reason;
 }
 
 export type Delivery = DeliveryEntry | Refusal;
-
-interface Stop {
-  phase: Phase;
-  reason: Reason;
-}
 
 /** What phase 1 found: the work branch, where the remote had it, and the record of the step. */
 interface Started {
@@ -120,13 +67,6 @@ interface Started {
   ci: Awaited | undefined;
   /** Records an effect, bound to this delivery, before it is attempted (docs/design/journal/214.md). */
   intend: (effect: Effect) => void;
-}
-
-/** The CI a target declares, the trial branch whose push starts its run, and what the delivery asked of it. */
-interface Awaited {
-  requirement: CiRequirement;
-  trial: string;
-  asked: CiProgress;
 }
 
 type Start = Started | { ok: false; reason: Reason };
@@ -155,21 +95,6 @@ function branchesOf(
   return { trial, work };
 }
 
-/** The record of the step, as the commit holds it, or the reason it is refused. */
-function recordOf(
-  hash: string,
-  name: string,
-  repository: Repository,
-  parseRecord: ParseRecord,
-): StepRecordView | Reason {
-  const bytes = repository.committedFile(hash, `steps/${name}/record.json`);
-  if (bytes === undefined) return "enregistrement d'étape absent";
-  const record = parseRecord(bytes);
-  // A record of another step, copied in this folder, is not the record of this one.
-  if (record === undefined || record.step !== name) return "enregistrement d'étape refusé";
-  return record;
-}
-
 // Re-evaluate the live repository, remote addresses and identity, never a cached earlier observation.
 function repositoryRefusal(repository: Repository, forge: Forge, target: Target): Reason | undefined {
   const { identity } = target.requires;
@@ -193,6 +118,41 @@ function repositoryRefusal(repository: Repository, forge: Forge, target: Target)
   return undefined;
 }
 
+/** The body of the pull request: the report of the step, then what the delivery alone knows. */
+function bodyOf(
+  report: string,
+  hash: string,
+  pass: ProvenPass,
+  options: DeliverOptions,
+  target: Target,
+  repository: Repository,
+): string {
+  const { record, receipt, start } = pass;
+  const stepFiles = repository
+    .committedEntries(hash, `steps/${record.step}`)
+    .map((entry) => entry.path)
+    .sort();
+  // From the commit the first pass of the step started from, so that the passes refused before this one are delivered
+  // too. Never substitute the moving destination, a plan or the working tree.
+  const changedFiles = repository
+    .changedPaths(start, hash)
+    .filter((path) => !path.startsWith(`steps/${record.step}/`))
+    .sort();
+  return pullRequestBody(report, record, {
+    repository: target.repository,
+    hash,
+    name: record.step,
+    requires: target.requires,
+    appendOnly: target.appendOnly,
+    targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
+    stepFiles,
+    changedFiles,
+    start,
+    hosted: options.hosted,
+    draft: options.draft,
+  });
+}
+
 /** Phase 1. */
 async function prerequisites(
   options: DeliverOptions,
@@ -200,11 +160,10 @@ async function prerequisites(
   pollSeconds: number,
   ports: DeliverPorts,
 ): Promise<Start> {
-  const { repository, forge, admissions, parseRecord, log } = ports;
-  if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
-  if (!repository.isClean()) return refuse('arbre non propre');
-  const hash = repository.head();
-  if (!/^[0-9a-f]{40}$/.test(hash)) return refuse('empreinte de commit invalide');
+  const { repository, forge, log } = ports;
+  const found = commitToDeliver(repository);
+  if ('reason' in found) return refuse(found.reason);
+  const { hash } = found;
   // The same proved decision controls the branch lease and the requested PR state.
   const mode = ports.decide('draft_publication', {
     hosted: options.hosted !== undefined,
@@ -214,97 +173,35 @@ async function prerequisites(
   const draft = mode === 'draft' ? true : undefined;
   const branches = branchesOf(options, target, hash, draft);
   if ('reason' in branches) return refuse(branches.reason);
-  const record = recordOf(hash, options.name, repository, parseRecord);
-  if (typeof record === 'string') return refuse(record);
-  if (record.admission_sha256 === undefined) {
-    return refuse("l'enregistrement ne nomme pas de reçu d'admission");
-  }
-  const receipt = admissions.receipt(options.name, record.admission_sha256);
-  if (receipt === undefined || receipt.step !== options.name) {
-    return refuse("reçu d'admission absent ou refusé");
-  }
-  if (receipt.worktree.commit !== record.tree.commit || receipt.worktree.tree !== record.tree.tree) {
-    return refuse("le reçu d'admission n'est pas celui de cet enregistrement");
-  }
-  const parents = repository.parents(hash);
-  if (parents[0] !== record.tree.commit) {
-    return refuse("l'enregistrement n'est pas celui de ce commit");
-  }
-  if (receipt.target.repository !== target.repository || receipt.target.destination !== target.destination) {
-    return refuse("la cible n'est pas celle du reçu d'admission");
-  }
-  const { step, ci, identity } = target.requires;
-  if (!outcomeHeld(record.outcome, step.outcome)) {
-    return refuse("l'étape n'a pas l'issue exigée");
-  }
-  if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
-    return refuse("un contrôle exigé manque ou n'a pas passé");
-  }
+  const pass = provenPass(hash, options.name, target, ports);
+  if ('reason' in pass) return refuse(pass.reason);
   const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);
-  const admission = record.admission_sha256;
   await fetchAnswered(ports, pollSeconds);
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
-  // The body of the pull request is the report of the step, at the SHA-256 the record binds (journal, §287).
-  const report = committedReport(
-    repository.committedFile(hash, `steps/${options.name}/${REPORT_DOCUMENT}`),
-    record.report_sha256,
-  );
+  const report = reportOf(hash, pass, repository);
   if ('reason' in report) return refuse(report.reason);
-  const stepFiles = repository
-    .committedEntries(hash, `steps/${record.step}`)
-    .map((entry) => entry.path)
-    .sort();
-  // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
-  // A hosted Build that refused passes delivers them too: their paths are read from the commit the first started from.
-  const delta = repository.changedPaths(options.hosted?.start ?? record.tree.commit, hash);
-  const changedFiles = delta.filter((path) => !path.startsWith(`steps/${record.step}/`)).sort();
-  const body = pullRequestBody(report.report, record, {
-    repository: target.repository,
-    hash,
-    name: record.step,
-    requires: target.requires,
-    appendOnly: target.appendOnly,
-    targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
-    stepFiles,
-    changedFiles,
-    hosted: options.hosted,
-    draft: options.draft,
-  });
+  const body = bodyOf(report.report, hash, pass, options, target, repository);
+  const { step, ci } = target.requires;
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =
     ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
-  // What an interrupted delivery of this step was about to do, read before any effect: resumed, superseded, or
-  // refused when a branch it left is one this commit cannot take over.
-  const left = resumption(
+  const { admission } = pass;
+  const left = leftOpen(
     log.interrupted(options.name),
     { hash, admission, target: options.targetSha256 },
     (branch) => repository.remoteHead(branch),
     (ancestor) => repository.isAncestor(ancestor, hash),
   );
-  if (left.refused !== false) {
-    return refuse(
-      left.refused === 'branch'
-        ? 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
-        : 'une livraison interrompue de ce commit visait une autre cible',
-    );
-  }
+  if ('reason' in left) return refuse(left.reason);
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
     step: options.name,
-    ...(left.resumed === 0 ? {} : { resumed: left.resumed }),
-    ...(left.superseded === 0 ? {} : { superseded: left.superseded }),
-    target: {
-      repository: target.repository,
-      destination: target.destination,
-      admittedSha256: receipt.target.sha256,
-      appliedSha256: options.targetSha256,
-      requirementsChanged: receipt.target.sha256 !== options.targetSha256,
-      identity,
-    },
+    ...left.counts,
+    target: targetEntry(target, pass, options.targetSha256),
     checks: step.checks === 'none' ? 'none declared' : step.checks,
     ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),
     gate: undefined,
@@ -317,24 +214,12 @@ async function prerequisites(
     remote: work,
     push: plan.push,
     draft,
-    title: pullRequestTitle(target.pullRequestTitle, options.hosted?.step ?? record.step),
+    title: pullRequestTitle(target.pullRequestTitle, options.hosted?.step ?? pass.record.step),
     body,
     ci: awaited,
     intend: (effect) =>
       log.intend({ step: options.name, hash, admission, target: options.targetSha256, effect }),
   };
-}
-
-/** The branches of the remote, read again: a remote that says nothing is asked again, `pollSeconds` apart. */
-async function fetchAnswered(
-  { repository, clock, progress }: Pick<DeliverPorts, 'repository' | 'clock' | 'progress'>,
-  pollSeconds: number,
-  read: 'fetch' | 'refresh' = 'fetch',
-): Promise<void> {
-  while (repository[read]() === 'unanswered') {
-    progress.waiting("le dépôt distant n'a pas répondu");
-    await clock.sleep(pollSeconds);
-  }
 }
 
 /** Phase 2. */
@@ -353,136 +238,6 @@ function pushTrial(
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
   }
   return undefined;
-}
-
-/** A green verdict of the gate for this commit, reused or played, and the destination commit it judged the commit against. */
-async function judgedAgainst(entry: DeliveryEntry, gate: Gate): Promise<Stop | string> {
-  let verdict = gate.verdict();
-  if (verdict?.hash === entry.hash) entry.gate = 'reused';
-  else {
-    entry.gate = 'ran';
-    if ((await gate.run()) !== 0) return { phase: 'porte', reason: 'porte rouge' };
-    verdict = gate.verdict();
-    if (verdict?.hash !== entry.hash) {
-      return { phase: 'porte', reason: 'le verdict de la porte ne nomme pas ce commit' };
-    }
-  }
-  return (
-    verdict.destination ?? {
-      phase: 'porte',
-      reason: 'le verdict de la porte ne nomme pas de destination',
-    }
-  );
-}
-
-/**
- * Phase 3: the gate of this host, unless the trial is the judge; then the append-only files, from the destination commit
- * the change was judged against, or started from: the delivery compares nothing with the destination itself.
- */
-async function playGate(
-  entry: DeliveryEntry,
-  appendOnly: readonly string[],
-  gate: Gate | TrialGate,
-  repository: Repository,
-): Promise<Stop | undefined> {
-  let base: Stop | string;
-  if ('destination' in gate) {
-    entry.gate = 'trial';
-    base = gate.destination;
-  } else base = await judgedAgainst(entry, gate);
-  if (typeof base !== 'string') return base;
-  entry.base = base;
-  for (const path of appendOnly) {
-    if (!appendedOnly(repository, base, entry.hash, path)) {
-      return { phase: 'porte', reason: "un fichier en ajout seul a changé ailleurs qu'à sa fin" };
-    }
-  }
-  return undefined;
-}
-
-/**
- * An entry of `appendOnly`, a file or a directory, between the base and the commit: every file the base records there
- * keeps its bytes as the first bytes of the same file at the commit, and the commit records nothing there that is not a
- * regular file (a link in place of the directory, or in it). A file new at the commit is appended.
- */
-function appendedOnly(repository: Repository, base: string, hash: string, path: string): boolean {
-  if (repository.committedEntries(hash, path).some((found) => !found.regular)) return false;
-  return repository
-    .committedEntries(base, path)
-    .every((found) =>
-      onlyAppended(repository.committedFile(base, found.path), repository.committedFile(hash, found.path)),
-    );
-}
-
-/**
- * Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart until it decides. Nothing
- * counts the questions. A fact ends the wait when the verdict can no longer come: the trial branch is not at the commit
- * any more, jobs were stopped for another reason than a missing machine, or the forge refuses to start them again.
- */
-async function awaitCi(
-  hash: string,
-  { requirement: ci, trial, asked }: Awaited,
-  pollSeconds: number,
-  { forge, clock, repository, progress }: DeliverPorts,
-): Promise<Stop | undefined> {
-  const groups = Object.values(ci.dependencies ?? {});
-  const jobNames = groups.some((group) => group.plannedProducers !== undefined)
-    ? 'all'
-    : [...ci.jobs, ...groups.flatMap((group) => group.producers)];
-  let requestedAttempt: number | undefined;
-  let unnumberedRerunPending = false;
-  let refused: CiRun | undefined;
-  for (;;) {
-    if (asked.polls > 0) await clock.sleep(pollSeconds);
-    asked.polls++;
-    const run = forge.run(hash, ci.workflow, trial, jobNames);
-    if (run === 'unanswered') {
-      progress.waiting("la forge n'a pas répondu");
-      continue;
-    }
-    if (run === undefined) {
-      const tip = forge.tipOf(trial);
-      if (tip === 'unanswered') {
-        progress.waiting("la forge n'a pas répondu");
-        continue;
-      }
-      if (tip !== hash) {
-        await fetchAnswered({ repository, clock, progress }, pollSeconds, 'refresh');
-        if (repository.remoteHead(trial) !== hash)
-          return { phase: 'CI', reason: 'une branche distante a bougé' };
-      }
-      progress.waiting('aucun run pour le moment');
-      continue;
-    }
-    asked.run = run.id;
-    if (asked.attempts === 0) asked.attempts = 1;
-    // The forge can still show the completed attempt immediately after accepting the rerun request.
-    if (!run.completed) unnumberedRerunPending = false;
-    if (unnumberedRerunPending || (run.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY))
-      continue;
-    const state = ciState(run, ci.jobs, ci.dependencies);
-    if (state === 'green') return undefined;
-    if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
-    if (state === 'stopped') return { phase: 'CI', reason: 'CI arrêtée sans verdict' };
-    if (state === 'waiting') {
-      progress.waiting(
-        run.completed ? "le run est fini, un de ses jobs n'a pas encore de résultat" : 'la CI est en cours',
-      );
-      continue;
-    }
-    // The forge also refuses a run that somebody has just started again. The attempt read after the refusal tells: the
-    // same one, still ended, is a refusal that no other question changes.
-    if (refused !== undefined && refused.attempt === run.attempt)
-      return { phase: 'CI', reason: 'la forge refuse de relancer la CI' };
-    progress.waiting("GitHub n'a pas trouvé de machine, le job doit repartir");
-    const answer = forge.rerunFailed(run.id);
-    refused = answer === 'refused' ? run : undefined;
-    if (answer === 'started') {
-      requestedAttempt = run.attempt;
-      unnumberedRerunPending = requestedAttempt === undefined;
-      asked.attempts++;
-    }
-  }
 }
 
 /**
@@ -512,24 +267,6 @@ async function publish(
   }
   const body = createHash('sha256').update(start.body).digest('hex');
   start.intend({ kind: 'pull request', head: start.work, base: target.destination, body });
-  const opened = await openPullRequest(entry, start, target, config, ports);
-  if (!opened.ok) return { phase: 'publication', reason: opened.reason };
-  entry.pullRequest = { number: opened.number, url: opened.url, created: opened.created, body };
-  return undefined;
-}
-
-/**
- * The pull request, opened or found. While the forge shows its head at another commit, it is asked again, `pollSeconds`
- * apart, as long as git finds the branch at the delivered one: GitHub moves the head after the push, not with it. The work
- * branch is published by then: a destination that moves in the meantime no longer stops the delivery.
- */
-async function openPullRequest(
-  entry: DeliveryEntry,
-  start: Started,
-  target: Target,
-  config: Pace,
-  ports: DeliverPorts,
-): Promise<PullRequestResult> {
   const request = {
     head: start.work,
     base: target.destination,
@@ -538,19 +275,10 @@ async function openPullRequest(
     body: start.body,
     ...(start.draft ? { draft: start.draft } : {}),
   };
-  let opened = ports.forge.openPullRequest(request);
-  while (!opened.ok && opened.reason === "la tête de la branche de travail n'est pas le commit livré") {
-    await fetchAnswered(ports, config.pollSeconds, 'refresh');
-    if (ports.repository.remoteHead(start.work) !== entry.hash) return opened;
-    await ports.clock.sleep(config.pollSeconds);
-    opened = ports.forge.openPullRequest(request);
-  }
-  // A pull request found open is taken up, by a resumed delivery among others, only when the forge says it is the
-  // account that opened it; when the forge does not say whom it answers for, nothing shows it is.
-  if (opened.ok && !opened.created && opened.author !== ports.forge.identity()) {
-    return { ok: false, reason: 'une pull request de cette tête est ouverte par un autre compte' };
-  }
-  return opened;
+  const opened = await openPullRequest(request, ports, config.pollSeconds);
+  if (!opened.ok) return { phase: 'publication', reason: opened.reason };
+  entry.pullRequest = { number: opened.number, url: opened.url, created: opened.created, body };
+  return undefined;
 }
 
 /**

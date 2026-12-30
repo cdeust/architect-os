@@ -1,4 +1,5 @@
 import { effectiveJobs } from '../domain/attempts.js';
+import type { ForkForge, HeadFacts } from '../domain/fork-ports.js';
 import type {
   CiJob,
   CiRun,
@@ -40,7 +41,7 @@ interface Pull {
  * replayed, the next answer for its push is that run, not completed, whatever the list says. Its pull requests are
  * kept, numbered from 1; their heads are the branches of `remote`.
  */
-export class InMemoryForge implements Forge {
+export class InMemoryForge implements Forge, ForkForge {
   private readonly runs = new Map<string, Answered[]>();
   private readonly runTurns = new Map<string, number>();
   /** The push of each run given, by the id of the run: an answer that is no run has none, and no rerun names it. */
@@ -65,6 +66,8 @@ export class InMemoryForge implements Forge {
   interrupting: 'before' | 'after' | undefined;
   /** The canonical `owner/name` the forge reports for this repository; undefined when unknown or inaccessible. */
   canonical: string | undefined;
+  /** What the forge says of the head repository; undefined when the client cannot read it. */
+  facts: HeadFacts | undefined;
   /** The account the forge answers for the credential; undefined when it does not say. */
   acting: string | undefined;
 
@@ -83,6 +86,11 @@ export class InMemoryForge implements Forge {
   canonicalName(): string | undefined {
     this.journal.record('canonicalName');
     return this.canonical;
+  }
+
+  headRepository(): HeadFacts | undefined {
+    this.journal.record('headRepository');
+    return this.facts;
   }
 
   identity(): string | undefined {

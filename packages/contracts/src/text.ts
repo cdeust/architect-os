@@ -24,7 +24,7 @@ export function unseenCharacter(text: string, lines: boolean): string | undefine
 }
 
 /** A code point as Unicode names it: `U+FE0F`, `U+E0139`. */
-const codePoint = (character: string) =>
+export const codePoint = (character: string) =>
   'U+' + character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
 
 /** A text a model or a person wrote, refused with `TEXT_UNSEEN_CHARACTER` when it holds a character of the class. */

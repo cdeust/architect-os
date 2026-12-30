@@ -189,7 +189,8 @@ When(
       appendOnly: state.appendOnly ?? [],
       targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
       stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
-      ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
+      changedFiles: state.changedFiles ?? [],
+      start: '2'.repeat(40),
       hosted: state.hosted,
     };
     const { record, length } = state;

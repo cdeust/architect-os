@@ -6,8 +6,8 @@ session writing the change, checks without a model and an independent review, th
 target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`,
 a demo repository of the project owner's account
 ([journal §278](design/journal/278.md)); the figures below are those of that rehearsal, which ran a Spec producer
-that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #489
-([journal §324](design/journal/324.md)): the steps below follow it, and no run at that pin has played them yet.
+that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #527
+([journal §500](design/journal/500.md)): the steps below follow it, and no run at that pin has played them yet.
 
 **The reliable path.** Of the two tiny planning runs of the rehearsal, which shared the same launcher, intent and size, one reached a reviewed Plan and
 one stopped at Spec's own review. Planning live in front of the client therefore succeeds about one time in two, as
@@ -34,21 +34,22 @@ Two acts belong to the operator. No session, script or assistant may perform the
 
 ## Prerequisites (the day before)
 
-| What                                                                        | How                                                                                                                         | Check                                                                    |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer`                          |
-| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                               | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
-| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
-| The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
-| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
-| The Spec producer pinned at `2ef5006e`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
-| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
-| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
+| What                                                                        | How                                                                                                                                                                                                             | Check                                                                    |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                                                                                                              | `tools/plan/models.json` names `panel_reviewer`                          |
+| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                                                                                                                   | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
+| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md))                                                                                     | `./aos -- npm ci --ignore-scripts` exits 0                               |
+| The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                                                                                                           | the typecheck exits 0                                                    |
+| Claude Code signed in with the subscription, the default payer              | `ARCHITECT_OS_CLAUDE_AUTH` unset, or `oauth`. To pay by API key instead: `api-key`, with `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md)) | the smoke test below answers `OK`                                        |
+| The Spec producer pinned at `d83e5841`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                                                                                                         | `mcp-server/index.js: OK` twice, in about 5 s                            |
+| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                                                                                                                | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
+| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                                                                                                        | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
-The smoke test costs a few cents. It proves that the host proxy reads the key without anyone seeing it:
+The smoke test asks the model for one word. It proves that the host proxy reaches it with the credential of the
+chosen payer, which no session sees:
 
 ```sh
-export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
+export ARCHITECT_OS_RUNTIME_ROOT="$D/r"
 ./aos -- npm run review -- -p "Reply with the single word OK." </dev/null
 ```
 
@@ -68,11 +69,11 @@ Set once per shell. `L` is the trusted launcher checkout, `P` a private director
 `S` the staged Spec producer and `W` the Step worktree of the target:
 
 ```sh
-export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
+export ARCHITECT_OS_RUNTIME_ROOT="$D/r"
 L=/absolute/path/of/the/launcher/checkout
 AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
-S="$D/spec-2ef5006e3575d58d1e522b448583ac000561327d"
+S="$D/spec-d83e584117aab795e7fb2fb858d68d4647d1e390"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
 TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
 ```
@@ -146,7 +147,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 
 ```sh
 "$AOS" request --launcher "$L" --step "$NAME" --intent "$P/intent.md" \
-  --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d \
+  --spec-revision d83e584117aab795e7fb2fb858d68d4647d1e390 \
   --request-out "$P/request.json" --policy-out "$P/policy.gen.json" \
   --target "$P/target.json" --worktree "$W" --quota 60 --request-size tiny
 ```
@@ -156,7 +157,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 can have accepted at the terminal.
 
 Expected:
-`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-6","plan_panel_reviewer":"claude-sonnet-5-6","build":"claude-sonnet-5-6","review":"claude-opus-5-6"}}`.
+`{"status":"prepared",…,"billing":"subscription","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-6","plan_panel_reviewer":"claude-sonnet-5-6","build":"claude-sonnet-5-6","review":"claude-opus-5-6"}}`.
 
 The request writes the policy with the `test` check of the target: use `policy.gen.json` as `$P/policy.json`, unedited
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
@@ -166,8 +167,8 @@ model (`FEATURE_TARGET_CHECK_UNDECLARED: test`).
 (`FEATURE_REQUEST_SIZE_REQUIRED`); a standard PRD of eleven sections failed its own review in the rehearsal (failures
 below).
 
-`billing` is how the host pays the planning turns, read from `ARCHITECT_OS_CLAUDE_AUTH` (`api-key` here, `subscription`
-under `oauth` or unset); the request writes it for every account ([journal §283](design/journal/283.md)). Run
+`billing` is how the host pays the planning turns, read from `ARCHITECT_OS_CLAUDE_AUTH` (`subscription` here, unset or
+`oauth`; `api-key` under that value); the request writes it for every account ([journal §283](design/journal/283.md)). Run
 `plan-start` under the same mode: a request prepared under another mode is refused before Spec starts
 (`SPEC_BILLING_MISMATCH`).
 
@@ -325,7 +326,7 @@ $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.5
 They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
 rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
 
-The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `2ef5006e`.
+The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `d83e5841`.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |

@@ -2,7 +2,8 @@
 // Each method is one fact asked or one act done; none takes free text from a caller.
 
 /** Where a run stopped. */
-export type Phase = 'préalables' | "branche d'essai" | 'porte' | 'CI' | 'publication';
+export type Phase =
+  'préalables' | "branche d'essai" | 'porte' | 'CI' | 'contrôles' | 'accord' | 'publication';
 
 /** What `Progress` is told: the phases a run can stop at, and the last one, which a run never stops at. */
 export type Stage = Phase | 'rangement';
@@ -25,6 +26,7 @@ export type Reason =
   | "le reçu d'admission n'est pas celui de cet enregistrement"
   | "l'enregistrement n'est pas celui de ce commit"
   | "la cible n'est pas celle du reçu d'admission"
+  | 'le début des passes de cette étape est introuvable'
   | 'le distant ne désigne pas le dépôt de la cible'
   | 'la forge ne connaît pas le dépôt de la cible sous ce nom'
   | "sous une application, le distant n'est pas l'adresse https du dépôt de la cible"
@@ -42,7 +44,26 @@ export type Reason =
   | 'la forge refuse de relancer la CI'
   | 'une branche distante a bougé'
   | 'push refusé'
+  | ForkRefusal
   | PullRequestRefusal;
+
+/** Why a publication from a fork stopped (docs/design/journal/506.md): a closed list. */
+export type ForkRefusal =
+  | 'le client de la forge ne peut pas lire le dépôt de tête'
+  | 'la forge connaît le dépôt de tête sous un autre nom'
+  | "le dépôt de tête n'est pas un fork de la destination"
+  | 'ce compte ne peut pas écrire dans le dépôt de tête'
+  | 'le distant de tête ne désigne pas le dépôt de tête de la cible'
+  | "git n'a pas pu s'authentifier auprès du dépôt de tête"
+  | 'cette branche existe déjà sur le dépôt de tête avec un autre contenu'
+  | 'la destination est introuvable sur son distant'
+  | "le commit du mainteneur d'où part l'étape est introuvable"
+  | 'le commit du mainteneur contient déjà un dossier steps'
+  | 'le commit du mainteneur contient déjà un dossier reflection'
+  | "l'étape ne change rien hors de nos dossiers"
+  | "le commit publié n'est pas le commit relu sans nos dossiers"
+  | 'un contrôle a échoué sur le commit publié'
+  | "l'opérateur n'a pas confirmé la publication";
 
 /** Why the forge opened no pull request: a closed list (docs/design/exigences-spec.md, §4). */
 export type PullRequestRefusal =
@@ -52,6 +73,7 @@ export type PullRequestRefusal =
   | 'la forge ne confirme pas le brouillon demandé'
   | 'la destination contient déjà le commit livré'
   | 'la forge a refusé la pull request'
+  | "la pull request ouverte n'est pas celle qui a été demandée"
   | 'le corps de la pull request diffère du texte demandé'
   | 'une pull request de cette tête est ouverte par un autre compte';
 
@@ -121,6 +143,8 @@ export interface Repository {
   changedPaths(parent: string, hash: string): readonly string[];
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
+  /** The effective addresses the branches of the remote are read from, after git's rewriting rules. */
+  readAddresses(): readonly string[];
   /**
    * Reads the branches of the remote, and what the host requires before a push or a publication: a hosted delivery then
    * refuses a destination that moved. 'unanswered': this reading is not whole, nothing may be decided from it, and the
@@ -239,6 +263,12 @@ export interface Admissions {
   receipt(step: string, digest: string): AdmissionReceiptView | undefined;
 }
 
+/**
+ * The commit the first pass of `step` started from, read in the records and the step files `hash` holds: each restarted
+ * pass names the one it follows. Undefined when one of these texts is missing or is not the one that is named.
+ */
+export type StepOrigin = (hash: string, step: string) => string | undefined;
+
 /** What a delivery entry records of the target it delivered to. */
 export interface DeliveryTargetEntry {
   repository: string;
@@ -310,6 +340,36 @@ export interface DeliveryEntry {
   base?: string;
   /** The pull request the run opened or found, and the SHA-256 of the body it was asked with. */
   pullRequest?: { number: number; url: string; created: boolean; body: string };
+  /** What a delivery from a fork publishes; `hash` stays the reviewed commit. */
+  publication?: PublicationEntry;
+}
+
+/** The commit a delivery from a fork publishes, and what links it to the reviewed one. */
+export interface PublicationEntry {
+  /** The head repository and the branch pushed there. */
+  repository: string;
+  branch: string;
+  commit: string;
+  /** The commit of the maintainer the published one follows. */
+  base: string;
+  /** The commit the first pass of the step started from. */
+  origin: string;
+  files: readonly string[];
+  /** The checks replayed on the published commit; absent when an earlier phase stopped the run. */
+  checks?: readonly ReplayedCheck[];
+  /** The SHA-256 of the text the operator supplied. */
+  text: string;
+  /** The report of the step: kept in the private log, never published. */
+  report: string;
+}
+
+/** A check played again on the published commit. */
+export interface ReplayedCheck {
+  readonly name: string;
+  readonly passed: boolean;
+  /** Its limit ended it. */
+  readonly stopped: boolean;
+  readonly durationSeconds: number;
 }
 
 export interface DeliveryLog {

@@ -68,6 +68,10 @@
       "types": "./dist/src/step-tool.d.ts",
       "default": "./src/step-tool.ts"
     },
+    "./target-checks": {
+      "types": "./dist/src/target-checks.d.ts",
+      "default": "./src/target-checks.ts"
+    },
     "./proved-decisions": {
       "types": "./dist/src/proved-decisions.d.ts",
       "default": "./src/proved-decisions.ts"

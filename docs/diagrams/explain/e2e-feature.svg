@@ -202,7 +202,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 2284)">
-<desc>tools/deliver/src/application/deliver.ts#deliver tools/deliver/src/application/deliver.ts#openPullRequest</desc>
+<desc>tools/deliver/src/application/deliver.ts#deliver tools/deliver/src/application/remote.ts#openPullRequest tools/deliver/src/application/deliver-from-fork.ts#deliverFromFork</desc>
 <g id="card-deliver" role="group" aria-label="5. Proven again, then proposed. deliver. opens a PR, in draft with --draft. recheck. the pass. gate. and CI. push. the branch. PR. open. you. read it. Each remote write is recorded before it is made, so a cut run resumes or refuses.. Stops if the pass, the gate or the CI refuses.">
 <rect x="125" y="7" width="574" height="400" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="400" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>

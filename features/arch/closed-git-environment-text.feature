@@ -11,7 +11,7 @@ Feature: no production file that starts git gives process.env to a launch (docs/
     packages/sandbox/src/git-closed.ts builds the whole environment of every git of the host; the other files start a
     program with it. What each caller really gives its git, argv and environment, is held by scenarios that start a
     recording git: packages/sandbox/features/tree-fingerprint.feature, tools/test-gate/features/closed-environment.feature,
-    tools/deliver/features/ports.feature and git-environment.feature; packages/sandbox/features/git-closed.feature holds
+    tools/deliver/features/ports.feature, fork-ports.feature and git-environment.feature; packages/sandbox/features/git-closed.feature holds
     the module and the two readers of its file.
 
     Scenario Outline: the committed file <file> gives no process.env to a launch
@@ -25,6 +25,8 @@ Feature: no production file that starts git gives process.env to a launch (docs/
         | tools/test-gate/src/infrastructure/git.ts          |
         | tools/deliver/src/infrastructure/git-repository.ts |
         | tools/deliver/src/infrastructure/host-process.ts   |
+        | tools/deliver/src/infrastructure/git-assembly.ts   |
+        | tools/deliver/src/infrastructure/worktree-replay.ts |
         | packages/sandbox/src/git-worktree.ts               |
         | packages/sandbox/src/specimen-tool.ts              |
 

@@ -15,6 +15,7 @@ export * from './process-options.js';
 export * from './timer.js';
 export * from './step-file.js';
 export * from './step-record.js';
+export { stepOrigin } from './step-origin.js';
 export * from './step-intake.js';
 export * from './intent-source.js';
 export { readPlanningPolicy, readPlanningTarget } from './planning-target.js';

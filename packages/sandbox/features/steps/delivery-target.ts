@@ -202,6 +202,18 @@ Then(
   },
 );
 
+Then('the parsed delivery target names no publication', function () {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.equal(Object.hasOwn(result.target, 'publication'), false);
+});
+
+Then('the parsed delivery target publication is {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepStrictEqual(result.target.publication, JSON.parse(expected));
+});
+
 Then('the delivery target is accepted', function () {
   const result = parsed(this);
   assert.equal(result.ok, true, result.ok ? '' : result.reason);

@@ -6,17 +6,22 @@ import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import { targetCheckPlayer, type PlayTargetCheck } from '@architect-os/sandbox/target-checks';
 import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
-import { deliver, type Refusal } from './application/deliver.js';
+import { deliver, type Delivery } from './application/deliver.js';
+import { accessRefusal, deliverFromFork, type ForkTarget } from './application/deliver-from-fork.js';
+import type { Refusal } from './application/options.js';
 import type { DeliverConfig } from './domain/config.js';
 import type { Reason } from './domain/ports.js';
 import { httpsAddress } from './domain/requirements.js';
-import type { GateRequirement } from './domain/target.js';
+import type { GateRequirement, Target } from './domain/target.js';
 import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
 import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
+import { GitAssembly } from './infrastructure/git-assembly.js';
+import { GitHead } from './infrastructure/git-head.js';
 import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
 import {
   BuildDeliveryRefusal,
@@ -26,14 +31,19 @@ import {
   type RestoredBuild,
 } from './infrastructure/hosted-delivery.js';
 import { hostTarget } from './infrastructure/host-target.js';
+import type { HostEnvironment } from './infrastructure/host-process.js';
 import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
+import { committedOrigin } from './infrastructure/step-origin.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
+import { isTerminal, TerminalOperator, type Terminal } from './infrastructure/terminal-operator.js';
+import { operatorText } from './infrastructure/text-file.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
+import { WorktreeReplay, type Interruptions } from './infrastructure/worktree-replay.js';
 
 function usage(): string {
-  return 'usage: deliver <name> [--until ci | --draft]';
+  return 'usage: deliver <name> [--until ci | --draft] [--text <file>]';
 }
 
 /** What the command needs from its process; every one of them is injected. */
@@ -42,8 +52,14 @@ export interface DeliverDependencies {
   readonly argv: readonly string[];
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** Where the operator types the word that publishes from a fork. */
+  readonly stdin: Terminal['stdin'];
   readonly stdout: { write(text: string): unknown };
-  readonly stderr: { write(text: string): unknown };
+  readonly stderr: Terminal['stderr'];
+  /** The interruptions that end a check replayed on a published commit. */
+  readonly signals: Interruptions;
+  /** Plays, in a worktree, a check of the target on a published commit: under the sandbox of the steps. */
+  readonly player: (worktree: string) => PlayTargetCheck;
   /** The program that runs git. */
   readonly git: string;
   /** The program that runs the GitHub client, and what goes before `api` in its argv. */
@@ -67,9 +83,11 @@ export interface Arguments {
   name: string;
   until: 'end' | 'ci';
   draft?: true;
+  /** The file of the text for the maintainer: given for a target that names a fork, and only then. */
+  text?: string;
 }
 
-/** One name, optional `--until ci` or `--draft` once. A draft is an entire delivery. */
+/** One name, optional `--until ci` or `--draft` once, and `--text <file>`. A draft is an entire delivery. */
 export function parseArguments(argv: readonly string[]): Arguments | undefined {
   const rest = [...argv];
   const at = rest.indexOf('--until');
@@ -84,9 +102,12 @@ export function parseArguments(argv: readonly string[]): Arguments | undefined {
     if (until === 'ci') return undefined;
     rest.splice(draftAt, 1);
   }
+  const textAt = rest.indexOf('--text');
+  const [, text] = textAt === -1 ? [] : rest.splice(textAt, 2);
+  if (textAt !== -1 && text === undefined) return undefined;
   const [name, ...others] = rest;
   if (name === undefined || others.length > 0 || name.startsWith('-')) return undefined;
-  return { name, until, ...(draftAt === -1 ? {} : { draft: true }) };
+  return { name, until, ...(draftAt === -1 ? {} : { draft: true }), ...(text === undefined ? {} : { text }) };
 }
 
 /**
@@ -190,6 +211,8 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         },
       },
       parseRecord: parseStepRecord,
+      // Restored and verified by the protected Build job, which bound the accepted pass to the commit it started from.
+      origin: () => build.delivery.hosted.start,
     });
     deps.stdout.write(JSON.stringify(result) + '\n');
     return result.outcome === 'stopped' ? 1 : 0;
@@ -205,6 +228,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     return 2;
   };
   if (deps.argv[0] === '--intent') return runIntent(deps, refuse);
+  if (deps.argv[0] === '--access') return runAccess(deps, refuse);
   const options = parseArguments(deps.argv);
   if (options === undefined) return refuse(usage());
   const loaded = loadConfig(deps.config);
@@ -252,6 +276,28 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       : hostTarget(receipt.target.path);
     if (!described.ok) return refuse(described.reason);
     const { target, sha256 } = described;
+    const proof = { admissions, parseRecord: parseStepRecord, origin: committedOrigin(probe) };
+    const shared = {
+      ...proof,
+      clock: new TimerClock(deps.setTimer),
+      log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
+      progress,
+    };
+    if (isForkTarget(target)) {
+      const text = textForMaintainer(options, worktree, deps);
+      if ('refused' in text) return refuse(text.refused);
+      const result = await deliverFromFork({ ...options, targetSha256: sha256, text }, target, config, {
+        ...shared,
+        ...forkSides(deps, target, worktree, host),
+        assembly: new GitAssembly(worktree, deps.git),
+        replay: new WorktreeReplay(worktree, deps.git, deps.player(worktree), deps.stderr, deps.signals),
+        operator: new TerminalOperator(deps),
+      });
+      return reported(result, deps);
+    }
+    if (options.text !== undefined) {
+      return refuse('--text is for a target that names a publication: this delivery writes its own body');
+    }
     // A target that requires an application is delivered with the token the host gives the client of the forge, by
     // git too (docs/design/journal/213.md): without one, nothing can act under that identity.
     const { identity } = target.requires;
@@ -264,21 +310,97 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     const credential = token === undefined ? undefined : { token, address: httpsAddress(target.repository) };
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
+      ...shared,
       decide: provedIn('planning_route'),
       repository: new GitRepository(worktree, target.remote, deps.git, host, credential),
       forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
       gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),
-      clock: new TimerClock(deps.setTimer),
-      log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
-      progress,
-      admissions,
-      parseRecord: parseStepRecord,
     };
-    const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);
-    // The line the log keeps of a run that got past the preconditions, and the refusal of one that did not.
-    deps.stdout.write(`${JSON.stringify(result)}\n`);
-    if (result.outcome !== 'stopped') return 0;
-    deps.stderr.write(`stopped at ${result.phase}: ${result.reason}\n`);
+    return reported(await deliver({ ...options, targetSha256: sha256 }, target, config, ports), deps);
+  } catch (error) {
+    deps.stderr.write(`architect-os deliver: ${(error as Error).message}\n`);
+    return 3;
+  }
+}
+
+/**
+ * Says how the run ended: the line the log keeps of a run that got past the preconditions, without the report of the
+ * step, which the log alone holds; or the refusal of one that did not.
+ */
+function reported(result: Delivery, deps: DeliverDependencies): number {
+  const line = JSON.stringify(result, (key, value: unknown) => (key === 'report' ? undefined : value));
+  deps.stdout.write(`${line}\n`);
+  if (result.outcome !== 'stopped') return 0;
+  deps.stderr.write(`stopped at ${result.phase}: ${result.reason}\n`);
+  return 1;
+}
+
+function isForkTarget(target: Target): target is ForkTarget {
+  return target.publication !== undefined;
+}
+
+/** The two sides of a delivery from a fork: the destination, read, and the head, the one place it pushes to. */
+function forkSides(deps: DeliverDependencies, target: ForkTarget, worktree: string, host: HostEnvironment) {
+  const { program, prefix } = deps.gh;
+  const { publication } = target;
+  // The token the client of the forge takes from the host serves git too, for the address of the fork and no other.
+  const token = forgeToken(host);
+  const credential =
+    token === undefined ? undefined : { token, address: httpsAddress(publication.repository) };
+  return {
+    repository: new GitRepository(worktree, target.remote, deps.git, host),
+    head: new GitHead(worktree, publication.remote, deps.git, host, credential),
+    forge: new GhForge(target.repository, program, prefix, worktree, host, publication.repository),
+  };
+}
+
+/** The text of the operator, who is there to confirm it; or the refusal, before anything is read or played. */
+function textForMaintainer({ text, until }: Arguments, worktree: string, deps: DeliverDependencies) {
+  if (text === undefined) {
+    return {
+      refused:
+        'this target publishes from a fork: give --text <file>, the title and the body the operator wrote for the maintainer',
+    };
+  }
+  if (until === 'end' && !isTerminal(deps)) {
+    return { refused: 'a publication from a fork is confirmed at a terminal' };
+  }
+  const read = operatorText(text, worktree);
+  return 'refused' in read ? { refused: `the text for the maintainer is refused: ${read.refused}` } : read;
+}
+
+/** What the operator does when a fork cannot be reached from inside `./aos`. */
+function accessAdvice(): string {
+  return [
+    './aos gives its command a private HOME, where git and gh find neither the configuration of the account nor its keychain.',
+    'Give both of them one token that can push to the fork, by the environment alone, never typed nor kept in a file:',
+    '  GH_TOKEN="$(gh auth token)" ./aos ...',
+    'The remote of the fork is then its https address. Over ssh, git takes its key from the agent, and gh still needs the token.',
+  ].join('\n');
+}
+
+/**
+ * `deliver --access <name> <target>`, in the worktree, before the first model call: whether the delivery of that step will
+ * reach the fork, asked through the very adapters and the environment it will push and ask with. Nothing is written.
+ */
+function runAccess(deps: DeliverDependencies, refuse: (reason: string) => number): number {
+  const [, name, path, ...other] = deps.argv;
+  if (!name || !isStepName(name) || !path || !isAbsolute(path) || other.length !== 0)
+    return refuse('usage: deliver --access <name> <target>');
+  const loaded = loadConfig(deps.config);
+  if (!loaded.ok) return refuse(loaded.reason);
+  const env = hostEnvironment(deps.env);
+  if (env === undefined) return refuse(`${HANDED_XDG_CONFIG_HOME} is neither "unset" nor "set:<value>"`);
+  const described = hostTarget(path);
+  if (!described.ok) return refuse(described.reason);
+  const { target } = described;
+  if (!isForkTarget(target)) return refuse('the target names no publication');
+  const worktree = deps.env['INIT_CWD'] ?? deps.cwd;
+  try {
+    const sides = forkSides(deps, target, worktree, { names: loaded.config.environment, env });
+    const reason = accessRefusal(name, sides.repository.head(), target, sides);
+    if (reason === undefined) return 0;
+    deps.stderr.write(`stopped at préalables: ${reason}\n${accessAdvice()}\n`);
     return 1;
   } catch (error) {
     deps.stderr.write(`architect-os deliver: ${(error as Error).message}\n`);
@@ -331,8 +453,12 @@ function runIntent(deps: DeliverDependencies, refuse: (reason: string) => number
 export interface DeliverProcess {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly execPath: string;
+  readonly stdin: Terminal['stdin'];
   readonly stdout: { write(text: string): unknown };
-  readonly stderr: { write(text: string): unknown };
+  readonly stderr: Terminal['stderr'];
+  readonly on: Interruptions['on'];
+  readonly off: Interruptions['off'];
   cwd(): string;
 }
 
@@ -345,8 +471,11 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     argv: proc.argv.slice(2),
     cwd: proc.cwd(),
     env: proc.env,
+    stdin: proc.stdin,
     stdout: proc.stdout,
     stderr: proc.stderr,
+    signals: proc,
+    player: (worktree) => targetCheckPlayer(proc, worktree),
     git: 'git',
     gh: { program: 'gh', prefix: [] },
     setTimer: setTimeout,

@@ -224,7 +224,8 @@
       "stop": "the pass, the gate or the CI refuses",
       "paths": [
         "tools/deliver/src/application/deliver.ts#deliver",
-        "tools/deliver/src/application/deliver.ts#openPullRequest"
+        "tools/deliver/src/application/remote.ts#openPullRequest",
+        "tools/deliver/src/application/deliver-from-fork.ts#deliverFromFork"
       ]
     }
   ],

@@ -1,16 +1,17 @@
 {
   "anchor": "gate-deliver",
   "slot": 8,
-  "title": "Delivery to any target, from a fork",
+  "title": "A first delivery from a fork",
   "status": "next",
-  "text": "A pull request on the target repository, a fork as its head when the operator cannot push there, one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.",
+  "text": "A real pull request from a fork, to a repository we do not own, with or without the documents of the step; one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
   "roadmap": [
     "A pull request on the target repository",
-    "A fork as the head of the pull request",
+    "A first delivery from a fork",
+    "The documents of a step, published from a fork",
     "A lease on the step of a delivery",
     "The closing proof of a delivered body"
   ]

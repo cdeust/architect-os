@@ -44,6 +44,37 @@ export interface Target {
    * its build as data (docs/design/journal/222.md); the delivery reads nothing of them.
    */
   skills: string[] | None;
+  /**
+   * The fork the pull request comes from (docs/design/journal/506.md), for a repository the operator does not own.
+   * Absent, the work branch is pushed to `repository` itself.
+   */
+  publication?: Publication;
+}
+
+/** The head repository of a pull request, and the commit a delivery writes there. */
+export interface Publication {
+  /** `owner/name`: another owner than the destination's, since the forge names the head by `owner:branch`. */
+  readonly repository: string;
+  /** The name the checkout gives the remote of that repository. */
+  readonly remote: string;
+  /** Author and committer of the published commit. */
+  readonly author: Author;
+  /** What is published: the change of the step, without its documents. */
+  readonly content: 'change';
+  /** The checks of the step the target requires, replayed on the published tree. */
+  readonly checks: readonly DeclaredCheck[];
+}
+
+export interface Author {
+  readonly name: string;
+  readonly email: string;
+}
+
+/** A check of the step by its command, an argv, and the seconds the operator gives it. */
+export interface DeclaredCheck {
+  readonly name: string;
+  readonly command: readonly string[];
+  readonly limitSeconds: number;
 }
 
 /** `'operator'`, or a GitHub App by its name: the forge then answers for the account `<app>[bot]`. */

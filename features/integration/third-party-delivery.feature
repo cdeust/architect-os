@@ -75,3 +75,36 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
       | role          |
       | Define author |
       | Define review |
+
+  Scenario: The passing Step reaches a repository the operator does not own by one commit on their fork
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator prepares the clone of a repository they do not own, whose host wrote its ledger, and a target that names their fork
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator admits the materialized Plan for the third-party target
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    And the operator publishes the reviewed step from the fork
+    Then the fork receives one commit on the maintainer's, by the operator, that holds the reviewed change and nothing of the host
+    And the repository of the maintainer received nothing but one pull request, whose text is the one of the operator
+    And the delivery says which published commit answers to which reviewed one
+
+  Scenario: A maintainer who has a folder named like one of ours: nothing is published, and nothing of theirs is lost
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator prepares the clone of a repository they do not own, whose maintainer wrote its ledger, and a target that names their fork
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator admits the materialized Plan for the third-party target
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    And the operator publishes the reviewed step from the fork
+    Then the publication is refused before any push as "le commit du mainteneur contient déjà un dossier reflection"
+
+  Scenario: A branch of the fork that holds other work is refused, never moved
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator prepares the clone of a repository they do not own, whose host wrote its ledger, and a target that names their fork
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator admits the materialized Plan for the third-party target
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    And the fork already holds other work under the branch of the step
+    And the operator publishes the reviewed step from the fork
+    Then the publication is refused before any push as "cette branche existe déjà sur le dépôt de tête avec un autre contenu"

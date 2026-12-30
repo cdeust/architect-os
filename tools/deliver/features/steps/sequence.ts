@@ -3,10 +3,10 @@ import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
 import { parseArguments } from '../../src/main.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
-import type { Pace } from '../../src/application/deliver.js';
+import type { Pace } from '../../src/application/options.js';
 import type { Target } from '../../src/domain/target.js';
 import { resumption } from '../../src/domain/intents.js';
-import type { CiRun, DeliveryIntent, Forge, RerunAnswer } from '../../src/domain/ports.js';
+import type { CiRun, DeliveryIntent, Forge, RerunAnswer, StepOrigin } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -48,6 +48,7 @@ interface Scene {
   progress: InMemoryProgress;
   admissions: InMemoryAdmissions;
   parseRecord: typeof parseStepRecord;
+  origin: StepOrigin;
   result?: Delivery;
 }
 
@@ -226,6 +227,8 @@ Given(
       progress: new InMemoryProgress(),
       admissions,
       parseRecord: parseStepRecord,
+      // One pass, which started from the parent of its commit.
+      origin: () => scene(this).parent,
     } satisfies Scene;
   },
 );
@@ -366,6 +369,8 @@ function deliveryReport(s: Scene) {
     appendOnly: s.target.appendOnly,
     targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: s.targetSha256 },
     stepFiles: [RECORD, STEP_REPORT_PATH],
+    changedFiles: [],
+    start: s.parent,
   });
 }
 

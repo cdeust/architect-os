@@ -344,12 +344,21 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       And the body of the pull request holds "| Gate of the host | none played: the workflow below judged this commit on its trial branch |"
       And the body of the pull request does not hold "The trial compared"
 
-    Scenario: passes refused on a workstation are not in this delivery
+    # expected because: journal §506, a restarted pass on a workstation delivers the passes refused before it, since its
+    # commit descends from theirs; only a hosted Build has a trial, so only it speaks of one
+    Scenario: a pass restarted on a workstation names the passes refused before it
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the pass changed the files "src/a.ts, steps/first/record.json" outside its folder
+      And the pass changed the files "src/a.ts, steps/first/record.json, steps/first/report.md" outside its folder
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
-      Then the body of the pull request does not hold "before this one"
-      And the body of the pull request does not hold "steps/_review"
+      Then the body of the pull request holds "### Files changed by these passes outside `steps/step/`"
+      And the body of the pull request holds:
+        """
+        from typed fields of that record and the change from `2222222222222222222222222222222222222222`.
+
+        The checks or the reviews refused 1 pass before this one. The commit holds what each gave and why it was refused, with its sessions in its record: [`steps/first/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/first/report.md).
+        """
+      And the body of the pull request does not hold "The trial compared"
+      And the body of the pull request does not hold "What a person accepted before the Build"
 
   Rule: the title is the template of the target description with the name, made inert
 

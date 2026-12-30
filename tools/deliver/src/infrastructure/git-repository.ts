@@ -160,6 +160,14 @@ export function treeEntries(listing: Buffer, matches: (path: string) => boolean)
 }
 
 /**
+ * A push that can only create `ref`, and sends it alone: the empty lease requires that the ref does not exist, and a
+ * `push.followTags` of the operator adds no tag. https://git-scm.com/docs/git-push
+ */
+export function createOnlyOptions(ref: string): string[] {
+  return [`--force-with-lease=${ref}:`, '--no-follow-tags'];
+}
+
+/**
  * `Repository` over git, in the delivery worktree: admission checks and fixed argv started without a shell,
  * with a closed environment: the variables of the descriptive file that the host sets, those of
  * packages/sandbox/git-closed.json, `GIT_TERMINAL_PROMPT=0` and `LANGUAGE=C`. Nothing git prints is returned or shown: a method
@@ -171,7 +179,7 @@ export class GitRepository implements Repository {
 
   constructor(
     private readonly worktree: string,
-    private readonly remote: string | undefined,
+    protected readonly remote: string | undefined,
     private readonly git: string,
     private readonly host: HostEnvironment,
     /** Given when the target requires an application: every call of git then authenticates with this token alone. */
@@ -208,7 +216,15 @@ export class GitRepository implements Repository {
   }
 
   pushAddresses(): readonly string[] {
-    const { status, out } = this.run(['remote', 'get-url', '--push', '--all', this.remote as string], 2);
+    return this.addresses('--push');
+  }
+
+  readAddresses(): readonly string[] {
+    return this.addresses();
+  }
+
+  private addresses(...side: '--push'[]): readonly string[] {
+    const { status, out } = this.run(['remote', 'get-url', ...side, '--all', this.remote as string], 2);
     if (status !== 0) return [];
     return out
       .toString()
@@ -248,7 +264,7 @@ export class GitRepository implements Repository {
       'push',
       createOnly ? '--porcelain' : '--quiet',
       '--recurse-submodules=no',
-      ...(createOnly ? [`--force-with-lease=${ref}:`] : []),
+      ...(createOnly ? createOnlyOptions(ref) : []),
       this.remote as string,
       `${hash}:${ref}`,
     ]);
@@ -301,7 +317,7 @@ export class GitRepository implements Repository {
   }
 
   /** Runs git and gives its exit code; throws only when git did not run to its end (not found, or a signal). */
-  private start(args: string[]): Finished<Buffer> & { err: Buffer } {
+  protected start(args: string[]): Finished<Buffer> & { err: Buffer } {
     return closedGit(this.git, this.worktree, this.host, args, this.credential);
   }
 }

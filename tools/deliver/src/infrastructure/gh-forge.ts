@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { effectiveJobs } from '../domain/attempts.js';
+import type { ForkForge, HeadFacts } from '../domain/fork-ports.js';
 import type { CiRun, Forge, PullRequestRequest, PullRequestResult, RerunAnswer } from '../domain/ports.js';
+import { answersRequest, isRequested, openAddress, requestFields, type Sides } from './gh-pulls.js';
 import {
   conclusionOf,
   firstStepFailure,
@@ -26,11 +28,13 @@ const NO_MACHINE = 'The job was not acquired by Runner of type hosted';
  * here; nothing it prints is returned whole or put in an error: a failure throws one fixed message per method, with the
  * exit code when there is one.
  */
-export class GhForge implements Forge {
+export class GhForge implements Forge, ForkForge {
   /** By job: whether GitHub said that it found no machine. An ended job keeps its annotations. */
   private readonly unplaced = new Map<number, boolean>();
   /** The forge has answered this process once. */
   private answered = false;
+  /** The repository of the pull requests, and the one that holds their heads: a fork, or the same. */
+  private readonly sides: Sides;
 
   constructor(
     private readonly repository: string,
@@ -38,12 +42,37 @@ export class GhForge implements Forge {
     private readonly prefix: readonly string[],
     private readonly cwd: string,
     private readonly host: HostEnvironment,
-  ) {}
+    head: string = repository,
+  ) {
+    this.sides = { base: repository, head };
+  }
 
   canonicalName(): string | undefined {
     const answer = this.start('repository', [`repos/${this.repository}`], true);
     if (answer.status !== 0) return undefined;
     return this.parse('repository', answer.out, z.object({ full_name: z.string() })).full_name;
+  }
+
+  /**
+   * GitHub gives `parent` and `source` of a fork, and what the account of the client may do there.
+   * https://docs.github.com/en/rest/repos/repos#get-a-repository
+   */
+  headRepository(): HeadFacts | undefined {
+    const answer = this.start('head repository', [`repos/${this.sides.head}`], true);
+    if (answer.status !== 0) return undefined;
+    const named = z.object({ full_name: z.string() });
+    const { full_name, parent, source, permissions } = this.parse(
+      'head repository',
+      answer.out,
+      named.extend({
+        parent: named.optional(),
+        source: named.optional(),
+        // Absent for a client that is no account.
+        permissions: z.object({ push: z.boolean() }).optional(),
+      }),
+    );
+    const forkOf = [parent, source].flatMap((repository) => (repository ? [repository.full_name] : []));
+    return { name: full_name, forkOf, push: permissions?.push === true };
   }
 
   /**
@@ -327,89 +356,56 @@ export class GhForge implements Forge {
   }
 
   branchHead(head: string): string | undefined {
-    const refs = this.read(
-      'refs',
-      [`repos/${this.repository}/git/matching-refs/heads/${head}`],
-      refsSchema(),
-    );
+    return this.tipIn(this.repository, head);
+  }
+
+  private tipIn(repository: string, head: string): string | undefined {
+    const refs = this.read('refs', [`repos/${repository}/git/matching-refs/heads/${head}`], refsSchema());
     const ref = refs.find((found) => found.ref === `refs/heads/${head}`);
     return ref?.object.sha;
   }
 
   openPullRequest(request: PullRequestRequest): PullRequestResult {
-    const { head, base, hash } = request;
-    const tip = this.branchHead(head);
+    const tip = this.tipIn(this.sides.head, request.head);
     if (tip === undefined) return { ok: false, reason: 'la forge ne voit pas la branche de travail' };
-    if (tip !== hash) {
+    if (tip !== request.hash) {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }
-    const owner = this.repository.split('/')[0] as string;
-    const query = [`head=${encodeURIComponent(`${owner}:${head}`)}`, `base=${encodeURIComponent(base)}`];
-    const open = this.pages(
-      'pulls',
-      `repos/${this.repository}/pulls?${query.join('&')}&state=open`,
-      z.array(pullSchema()),
-    )
+    const open = this.pages('pulls', openAddress(this.sides, request), z.array(pullSchema()))
       .flat()
-      // A branch of the same name in a fork is not the work branch of this repository.
-      .filter(
-        (pull) =>
-          pull.state === 'open' &&
-          pull.head.ref === head &&
-          pull.head.repo?.full_name === this.repository &&
-          pull.base.ref === base,
-      )
+      .filter((pull) => isRequested(pull, this.sides, request))
       .sort((a, b) => a.number - b.number)[0];
-    if (open !== undefined) return this.opened(open, request, false);
+    if (open !== undefined) return this.opened(open.number, open, request, false);
     const created = this.start(
       'pull request',
-      [
-        '--method',
-        'POST',
-        `repos/${this.repository}/pulls`,
-        // `-f` is a raw field: a value that starts with `@` is a text, never the name of a file to read (`-F`).
-        '-f',
-        `head=${head}`,
-        '-f',
-        `base=${base}`,
-        '-f',
-        `title=${request.title}`,
-        '-f',
-        `body=${request.body}`,
-        '-F',
-        `draft=${request.draft === true}`,
-      ],
+      ['--method', 'POST', `repos/${this.repository}/pulls`, ...requestFields(this.sides, request)],
       true,
     );
     if (created.status !== 0) return { ok: false, reason: refusal(created.out) };
-    return this.opened(this.parse('pull request', created.out, pullSchema()), request, true);
+    const pull = this.parse('pull request', created.out, pullSchema());
+    return this.opened(pull.number, pull, request, true);
   }
 
-  /** The pull request the forge gave, checked against what was asked. */
-  private opened(pull: Pull, request: PullRequestRequest, created: boolean): PullRequestResult {
-    if (
-      pull.state !== 'open' ||
-      pull.head.ref !== request.head ||
-      pull.head.repo?.full_name !== this.repository ||
-      pull.base.ref !== request.base ||
-      pull.html_url !== `https://github.com/${this.repository}/pull/${pull.number}`
-    ) {
-      throw new Error(failure('pull request'));
+  /** The pull request the forge gave, checked against what was asked; one of a fork is read back first. */
+  private opened(
+    number: number,
+    given: Pull,
+    request: PullRequestRequest,
+    created: boolean,
+  ): PullRequestResult {
+    const { base, head } = this.sides;
+    if (head === base) {
+      if (!isRequested(given, this.sides, request)) throw new Error(failure('pull request'));
+      return answersRequest(given, request, created);
     }
-    if (pull.draft !== (request.draft === true))
-      return {
-        ok: false,
-        reason: pull.draft
-          ? 'une pull request en brouillon est ouverte pour cette tête'
-          : 'la forge ne confirme pas le brouillon demandé',
-      };
-    if (pull.head.sha !== request.hash) {
-      return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
-    }
-    // The delivery journal commits to the complete raw Markdown. Never repair an author's edit.
-    if (pull.body !== request.body)
-      return { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
-    return { ok: true, number: pull.number, url: pull.html_url, created, author: pull.user.login };
+    const pull = this.read(
+      'pull request',
+      [`repos/${base}/pulls/${number}`],
+      pullSchema().extend({ title: z.string() }),
+    );
+    if (!isRequested(pull, this.sides, request) || pull.title !== request.title)
+      return { ok: false, reason: "la pull request ouverte n'est pas celle qui a été demandée" };
+    return answersRequest(pull, request, created);
   }
 
   /**

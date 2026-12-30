@@ -467,8 +467,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-gate-deliver-8">
-<g id="chip-target-delivery" role="group" aria-label="Delivery to any target, from a fork · next">
-<title>Delivery to any target, from a fork · next</title>
+<g id="chip-target-delivery" role="group" aria-label="A first delivery from a fork · next">
+<title>A first delivery from a fork · next</title>
 <rect x="381" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>

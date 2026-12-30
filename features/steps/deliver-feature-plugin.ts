@@ -50,7 +50,7 @@ interface DeliverRunResult {
   readonly stderr: string;
 }
 
-interface DeliverWorkspace {
+export interface DeliverWorkspace {
   readonly root: string;
   readonly launcher: string;
   readonly symlinkLauncher: string;
@@ -284,6 +284,13 @@ if (scriptName === 'step:next') {
   }) + '\\n');
   process.exit(0);
 }
+if (scriptName === 'deliver' && subArgs[0] === '--access') {
+  if (mode === 'fork-unreachable') {
+    process.stderr.write('stopped at préalables: the fork\\n');
+    process.exit(1);
+  }
+  process.exit(0);
+}
 if (scriptName === 'deliver') {
   process.stdout.write(JSON.stringify({ status: 'delivered', step: subArgs[0], pr_url: 'https://github.com/example/repo/pull/42' }) + '\\n');
   process.exit(0);
@@ -296,7 +303,7 @@ process.exit(2);
   chmodSync(aosPath, 0o755);
 }
 
-function createWorkspace(mode = 'default'): DeliverWorkspace {
+export function createWorkspace(mode = 'default'): DeliverWorkspace {
   // The physical path: the staging directory is where the operator's private files live, reached through no link.
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-deliver-test-'));
   cleanupDirs.push(root);
@@ -354,7 +361,7 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   };
 }
 
-function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRunResult {
+export function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRunResult {
   const previous = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
   process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
   let stdout = '';
@@ -438,7 +445,7 @@ Then('the delivery adapter includes plan-grounded in its usage', function () {
 });
 
 /** The flags a request or a delivery of the Step `step` always takes. */
-const stepFields = (ws: DeliverWorkspace, command: 'request' | 'deliver', step: string): string[] =>
+export const stepFields = (ws: DeliverWorkspace, command: 'request' | 'deliver', step: string): string[] =>
   command === 'request'
     ? [
         '--step',

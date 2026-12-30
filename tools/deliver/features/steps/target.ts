@@ -26,6 +26,8 @@ interface Scene {
 export const COMMITTED_TARGET = `${REPOSITORY}tools/deliver/targets/architect-os.json`;
 /** The example of a description an operator writes on the host for another repository. */
 const EXAMPLE = `${REPOSITORY}tools/deliver/examples/third-party-target.json`;
+/** The example of a target whose pull request comes from a fork. */
+const FORK_EXAMPLE = `${REPOSITORY}tools/deliver/examples/fork-target.json`;
 
 const scene = (world: DeliverWorld): Scene => world.state['targetDescription'] as Scene;
 const parsed = (world: DeliverWorld): Parsed => scene(world).parsed as Parsed;
@@ -122,6 +124,18 @@ When('the committed example of a third-party target description is loaded, as re
   this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
   scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
+
+When('the committed example of a target that names a fork is loaded, as read on the host', function () {
+  const raw = JSON.parse(readFileSync(FORK_EXAMPLE, 'utf8')) as Record<string, unknown>;
+  this.state['targetDescription'] = { raw, parsed: parseDeliveryTarget(raw) } satisfies Scene;
+});
+
+Then(
+  /^the accepted target description publishes, written out, '(.*)'$/,
+  function (this: DeliverWorld, expected: string) {
+    assert.deepEqual(accepted(this).publication, JSON.parse(expected));
+  },
+);
 
 Then('the target description is accepted', function () {
   const result = parsed(this);

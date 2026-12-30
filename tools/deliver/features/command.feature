@@ -257,6 +257,15 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | step --until ci | step | ci    |
         | --until ci step | step | ci    |
 
+    Scenario Outline: the arguments "<arguments>" name the text for the maintainer
+      Then the delivery arguments "<arguments>" are read as "<read>"
+
+      Examples:
+        | arguments                    | read                                                          |
+        | step --text /t.md            | {'name':'step','until':'end','text':'/t.md'}                  |
+        | --text /t.md step --until ci | {'name':'step','until':'ci','text':'/t.md'}                   |
+        | step --draft --text /t.md    | {'name':'step','until':'end','draft':true,'text':'/t.md'}     |
+
   Rule: a run that is refused before any act
 
     Scenario Outline: an argument list that is not one name and perhaps --until ci
@@ -265,7 +274,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the delivery command printed nothing on its standard output
       And the delivery command wrote on its standard error:
         """
-        architect-os deliver: usage: deliver <name> [--until ci | --draft]
+        architect-os deliver: usage: deliver <name> [--until ci | --draft] [--text <file>]
         """
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
@@ -284,6 +293,9 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | step --draft --draft |
         | step --until ci --draft |
         | --draft step --until ci |
+        | step --text               |
+        | --text step               |
+        | step --text /a --text /b  |
 
     Scenario: a descriptive file that the schema refuses
       Given the descriptive file of the delivery command has "pollSeconds" set to 0

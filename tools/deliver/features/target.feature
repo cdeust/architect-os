@@ -159,6 +159,26 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       And the target description is parsed as a description read on the host
       Then the target description is refused with a reason holding "$.requires.ci"
 
+  Rule: the committed example of a target that names a fork loads, and its broken copies do not
+
+    Scenario: the example names the fork, its remote, the author, what is published and the check to replay
+      When the committed example of a target that names a fork is loaded, as read on the host
+      Then the target description is accepted
+      And the accepted target description publishes, written out, '{"repository":"example-operator/example-repository","remote":"fork","author":{"name":"Example Operator","email":"operator@example.invalid"},"content":"change","checks":[{"name":"test","command":["npm","test"],"limitSeconds":600}]}'
+
+    Scenario Outline: a broken copy of that example is refused: <field> as <value>
+      When the committed example of a target that names a fork is loaded, as read on the host
+      And the target description field "<field>" is set to '<value>'
+      And the target description is parsed as a description read on the host
+      Then the target description is refused with a reason holding '<reason>'
+
+      Examples:
+        | field                  | value                                | reason                    |
+        | publication.repository | "example-owner/example-repository"   | $.publication.repository  |
+        | publication.remote     | "origin"                             | $.publication.remote      |
+        | publication.content    | "everything"                         | $.publication.content     |
+        | publication.author     | {"name":"Example Operator"}          | $.publication.author      |
+
   Rule: hostTarget reads an operator-written target description from the host filesystem
 
     Scenario: hostTarget accepts a valid host target file and returns its exact SHA-256

@@ -83,3 +83,20 @@ For a requested draft, the host still requires the target's actual publishing id
 ```sh
 "$client" deliver --draft --launcher "$LAUNCHER" --worktree "$WORKTREE" --step "$PASSED_STEP"
 ```
+
+## To a repository you do not own
+
+The loop ends at the pull request, and the maintainer decides about the merge. Your fork receives one commit, once, when the pull request is created. No other branch and no document of the Step is published. This route ran offline only: [what is not proven](technical-reference.md#what-is-not-proven).
+
+1. **Describe the target.** Copy [fork-target.json](../tools/deliver/examples/fork-target.json) outside Git. Declare the maintainer's repository, your fork under `publication`, the author of the published commit and the checks of the project with their commands. In the clone, name the maintainer's remote `origin` and add your fork: `git remote add fork https://github.com/<you>/<project>.git`.
+2. **Give the token by the environment.** `./aos` runs with a private `HOME`, where neither Git nor `gh` finds your login. Start the client with `GH_TOKEN="$(gh auth token)"` in front of the command. Git receives this token for your fork's address alone. Never type it or keep it in a file.
+3. **Plan and build as above.** For such a target, `request` first asks both repositories whether the delivery can reach them. A refusal comes before any model call and says what to change.
+4. **Write the text yourself.** Put the title on the first line of a file outside the worktree, leave the second line empty, then write the body. The host sends it as it is and adds nothing. Without a title or a body, it refuses to send. Some projects refuse a description that no person wrote, and some ask you to say that an AI helped. That sentence is yours to write.
+5. **Read, then confirm.** Run this in your own terminal. The host plays the declared checks again on the commit it is about to publish, shows both repositories, the files and your text, then waits for the word `publish`.
+
+```sh
+GH_TOKEN="$(gh auth token)" "$client" deliver --launcher "$LAUNCHER" --worktree "$WORKTREE" \
+  --step "$PASSED_STEP" --text "$PRIVATE/for-the-maintainer.md"
+```
+
+The published commit holds the reviewed change without our folders `steps/` and `reflection/`. If the project has a folder of either name, the delivery is refused: nothing of theirs is removed. A branch that already exists on your fork with other content is refused too, never moved. If the project asks for a `Signed-off-by` line in each commit, this route cannot write it yet: the commit message is the title alone.

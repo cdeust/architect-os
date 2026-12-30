@@ -1,0 +1,35 @@
+{
+  "description": "Un exemple de la description d'un dépôt que l'opérateur ne possède pas (docs/design/journal/506.md) : la pull request y part d'un fork. Elle a la forme de tools/deliver/examples/third-party-target.json, plus la clé `publication` : le dépôt de tête, un fork de `repository` sous un autre propriétaire ; son distant dans le checkout, distinct de `remote`, le seul où la livraison pousse ; l'auteur du commit publié, qui est l'identité de l'opérateur ; et ce qui est publié (`content`) : `\"change\"`, un seul commit qui porte le changement relu sans les dossiers `steps/` et `reflection/` de l'hôte. Chaque contrôle de l'étape est déclaré par sa commande, car l'hôte le rejoue sur le commit publié. Ni porte, ni CI, ni application : le schéma les refuse avec `publication`. Le titre et le corps de la pull request viennent du fichier que l'opérateur donne par `--text` ; `pullRequestTitle` ne sert pas.",
+  "repository": "example-owner/example-repository",
+  "remote": "origin",
+  "destination": "main",
+  "workPrefix": "fix/",
+  "pullRequestTitle": "Step ${name}",
+  "trialPrefix": "aos-trial/",
+  "requires": {
+    "step": {
+      "outcome": "passed",
+      "checks": [
+        {
+          "name": "test",
+          "command": ["npm", "test"],
+          "limitSeconds": 600
+        }
+      ]
+    },
+    "gate": "none",
+    "ci": "none",
+    "identity": "operator"
+  },
+  "appendOnly": [],
+  "skills": "none",
+  "publication": {
+    "repository": "example-operator/example-repository",
+    "remote": "fork",
+    "author": {
+      "name": "Example Operator",
+      "email": "operator@example.invalid"
+    },
+    "content": "change"
+  }
+}

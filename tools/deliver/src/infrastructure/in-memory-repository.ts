@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { HeadRemote } from '../domain/fork-ports.js';
 import type { Repository } from '../domain/ports.js';
 import type { Journal } from './in-memory-journal.js';
 
@@ -7,7 +8,7 @@ import type { Journal } from './in-memory-journal.js';
  * scenario gives them, a remote, the remote as last fetched and a local head. A push moves a remote branch
  * only to a descendant, like git without force.
  */
-export class InMemoryRepository implements Repository {
+export class InMemoryRepository implements Repository, HeadRemote {
   clean = true;
   /** The tree holds a repository of its own. */
   nested = false;
@@ -34,6 +35,10 @@ export class InMemoryRepository implements Repository {
   private readonly ancestry = new Map<string, Set<string>>();
   /** Effective push addresses configured for the remote. */
   addresses: string[] = [];
+  /** The addresses the remote is read from. */
+  reading: string[] = [];
+  /** Fault injection: git reaches no remote that authenticates it. */
+  unreachable = false;
   /** `<hash> <path>` to the bytes of the regular file the commit records there. */
   readonly files = new Map<string, Uint8Array>();
   /** `<hash> <path>` of the entries the commit records that are not regular files: links, nested repositories. */
@@ -101,6 +106,11 @@ export class InMemoryRepository implements Repository {
     return [...this.addresses];
   }
 
+  readAddresses(): readonly string[] {
+    this.journal.record('readAddresses');
+    return [...this.reading];
+  }
+
   fetch(): 'unanswered' | undefined {
     this.journal.record('fetch');
     return this.read();
@@ -141,6 +151,13 @@ export class InMemoryRepository implements Repository {
     this.remotes.set(branch, hash);
     this.interrupt('push', branch, 'after');
     return 'pushed';
+  }
+
+  rehearsePush(hash: string, branch: string): ReturnType<HeadRemote['rehearsePush']> {
+    this.journal.record('rehearsePush', hash, branch);
+    if (this.unreachable) return 'unreachable';
+    const current = this.remotes.get(branch);
+    return current === undefined || current === hash ? 'pushable' : 'taken';
   }
 
   /** Throws, once, when the scenario interrupts this act on this branch at this moment. */

@@ -59,10 +59,12 @@ export interface Delivered {
   /** Paths the commit holds under `steps/<name>/`, sorted. */
   stepFiles: readonly string[];
   /**
-   * Sorted paths outside this Step's dossier, to this exact pass commit: from its admitted parent, or from the start of a
-   * hosted Build, whose refused passes are delivered with the accepted one.
+   * Sorted paths outside this Step's dossier, to this exact pass commit, from `start`: the passes refused before this
+   * one are delivered with it.
    */
-  changedFiles?: readonly string[];
+  changedFiles: readonly string[];
+  /** The commit the first pass of the step started from. */
+  start: string;
   /** The Build job, the Step whose folder holds the pages a person accepted, and the commit that accepted the last. */
   hosted?: { run: number; attempt: number; step: string; start: string } | undefined;
   draft?: true | undefined;
@@ -201,7 +203,7 @@ function notEstablished(delivered: Delivered): string[] {
   if (requires.ci === 'none') {
     items.push('- No continuous integration run was required or waited for by this delivery.');
   }
-  if (refusedPasses(delivered).length) {
+  if (hosted && refusedPasses(delivered).length) {
     items.push(
       '- The trial compared this commit with its parent alone: what the Gate checks of a change, its mutants among others, is checked for the refused passes by the Gate of this pull request.',
     );
@@ -229,14 +231,15 @@ function passPath(file: string): string {
   return code(inertAddress(file.split('/').map(encodeURIComponent).join('/')));
 }
 
-/** The passes a hosted Build refused before the one it delivers: each published its record in the same change. */
-function refusedPasses({ hosted, changedFiles }: Delivered): string[] {
-  const records = (hosted && changedFiles)?.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]);
-  return records?.filter((name) => name !== undefined) ?? [];
+/** The passes refused before the one delivered: each published its record in the same change. */
+function refusedPasses({ changedFiles }: Delivered): string[] {
+  return changedFiles
+    .map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1])
+    .filter((name) => name !== undefined);
 }
 
 function passFiles(delivered: Delivered): string[] {
-  if (!delivered.changedFiles?.length) return [];
+  if (!delivered.changedFiles.length) return [];
   return [
     '',
     `### Files changed by ${refusedPasses(delivered).length ? 'these passes' : 'this pass'} outside ${code(`steps/${delivered.name}/`)}`,
@@ -368,7 +371,7 @@ function wholeBody(report: string, record: StepRecordView, delivered: Delivered)
   const refused = refusedPasses(delivered);
   const reports = refused.map((name) => stepLink(delivered, REPORT_DOCUMENT, name));
   const change = refused.length
-    ? ` and the change from ${code(delivered.hosted!.start)}`
+    ? ` and the change from ${code(delivered.start)}`
     : ' and the change from its first parent';
   const body = [
     report,
@@ -376,7 +379,7 @@ function wholeBody(report: string, record: StepRecordView, delivered: Delivered)
     '',
     origin(record, delivered),
     '',
-    `The report above is ${stepLink(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${stepLink(delivered, 'record.json')} binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
+    `The report above is ${stepLink(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${stepLink(delivered, 'record.json')} binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles.length ? change : ' alone'}.`,
     ...(refused.length
       ? [
           '',

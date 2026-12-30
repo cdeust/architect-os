@@ -144,6 +144,29 @@ function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
   };
 }
 
+/** Whether the target says that its pull request comes from a fork (docs/design/journal/506.md). */
+function namesFork(target) {
+  try {
+    return JSON.parse(readFileSync(target, 'utf8'))?.publication !== undefined;
+  } catch {
+    // No target was given, or one the host refuses by name when it reads it.
+    return false;
+  }
+}
+
+/**
+ * Before the first model call: the host asks both repositories, with the credentials the delivery will use, whether the
+ * pull request can come from the fork. What it says is shown as it is; undefined when nothing stands in the way.
+ */
+function forkRefusal(launcher, step, { target, worktree }) {
+  if (!namesFork(target)) return undefined;
+  const { status, stdout, stderr } = runAos(launcher, worktree, 'deliver', ['--access', step, target]);
+  if (status === 0) return undefined;
+  process.stdout.write(stdout);
+  process.stderr.write(stderr);
+  return status;
+}
+
 function handleRequest(flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const step = flags.get('step');
@@ -204,6 +227,8 @@ function handleRequest(flags) {
     buildLimit,
     reviewLimit,
   };
+  const refused = forkRefusal(launcher, step, descriptor);
+  if (refused !== undefined) return refused;
   const result = runAos(launcher, launcher.launcherDir, 'plan', [
     'feature-request',
     flags.has('fast') ? 'fast' : 'normal',
@@ -507,7 +532,10 @@ function handleDeliver(flags) {
     if (until !== 'ci') throw new Error('--until only accepts "ci".');
     args.push('--until', 'ci');
   }
-  const result = runAos(launcher, worktree, 'deliver', args);
+  const text = flags.get('text');
+  if (text !== undefined) args.push('--text', requireAbsolutePath(text, 'Text file path'));
+  // The host shows the operator what leaves for a repository they do not own, and reads the word they type.
+  const result = runAos(launcher, worktree, 'deliver', args, { inherit: text !== undefined });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   return result.status;
@@ -572,7 +600,7 @@ export function main(argv) {
       case 'run-step':
         return handleRunStep(options('launcher worktree step-folder receipt staging-dir'));
       case 'deliver':
-        return handleDeliver(options('launcher worktree step until draft'));
+        return handleDeliver(options('launcher worktree step until draft text'));
       default:
         return fail(`unknown subcommand: ${subcommand}`, 2);
     }

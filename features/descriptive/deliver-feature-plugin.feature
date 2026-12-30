@@ -89,6 +89,8 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | --until ci --draft | --draft cannot be combined with --until.  |
       | --draFt true       | unexpected option for deliver: --draFt    |
       | --provider openai  | unexpected option for deliver: --provider |
+      | --text text.md     | Text file path must be absolute.          |
+      | --text             | missing value for --text                  |
 
   # source: packages/contracts/src/steps.ts, `StepNameSchema`
   Scenario Outline: a name that no Step can have is refused before the launcher is asked: <command> <name>
@@ -341,3 +343,39 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | relaunch-pass-2-missing-receipt        | 3    | ADMIT_NEXT_RECEIPT_MISSING |
       | relaunch-pass-2-null-receipt           | 3    | ADMIT_NEXT_RECEIPT_MISSING |
       | relaunch-pass-2-relative-receipt       | 3    | ADMIT_NEXT_RECEIPT_MISSING |
+
+  Scenario Outline: the text for a maintainer hands the terminal of the operator to the host: <options>
+    Given a stubbed Architect OS deliver workspace
+    Then the delivery adapter hands the host "<options>" with "<stdio>" stdio
+
+    Examples:
+      | options                      | stdio   |
+      | --text /private/text.md      | inherit |
+      | --draft --text /private/t.md | inherit |
+      | --draft                      | piped   |
+
+  Scenario: a request whose target names a fork asks the host for the access before it prepares anything
+    Given a stubbed Architect OS deliver workspace
+    And the target of the workspace names a fork
+    When the operator requests a feature for that target
+    Then the deliver tool exits with code 0
+    And the host was asked for the access to the fork from the worktree, then for the request
+
+  Scenario: a fork that cannot be reached stops the request before the first model call
+    Given an Architect OS deliver workspace whose fork cannot be reached
+    And the target of the workspace names a fork
+    When the operator requests a feature for that target
+    Then the deliver tool exits with code 1 and stderr containing "stopped at préalables: the fork"
+    And the host was asked for the access to the fork from the worktree, and nothing else
+
+  Scenario Outline: a request whose target <state> asks for no access
+    Given a stubbed Architect OS deliver workspace
+    And the target of the workspace <state>
+    When the operator requests a feature for that target
+    Then the host was asked for the request, and nothing else
+
+    Examples:
+      | state             |
+      | names no fork     |
+      | cannot be read    |
+      | is not an object  |

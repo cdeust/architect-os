@@ -199,7 +199,7 @@ export interface CodeProcess {
 
 /** Les options de l'adaptateur srt : profils, srt épinglé et canari du paquet ; code du lanceur de confiance. */
 export function srtOptions(
-  proc: CodeProcess,
+  proc: Pick<CodeProcess, 'env' | 'execPath'>,
   variables: Readonly<Record<string, string>>,
   launcherRoot = PKG,
 ): SrtRunnerOptions {

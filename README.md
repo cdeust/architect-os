@@ -39,6 +39,7 @@ ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)" \
 
 - **Claude Code:** [install the plugin](docs/install-claude-code.md), ask for a feature in plain words, and approve its Plan in your terminal.
 - **Codex:** [install the companion](docs/install-codex.md) and prepare an Intent with it.
+- **A project you do not own:** [propose the change from your fork](docs/grounded-delivery.md#to-a-repository-you-do-not-own), as one pull request whose text you write. Tested offline, not yet on a real project.
 - **GitHub:** the path of the run above. For now, only the owner of this repository can start it: [how each stage goes](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github).
 
 [How it works](docs/loop-in-detail.md) · [Catalogue](docs/catalogue.md) · [What is not proven](docs/technical-reference.md#what-is-not-proven) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

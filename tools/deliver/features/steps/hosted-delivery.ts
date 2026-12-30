@@ -503,6 +503,16 @@ Then('every hosted publication binding is required', function () {
     { ...target, repository: 'other/name' },
     { ...target, destination: 'other' },
     { ...target, remote: 'fork' },
+    {
+      ...target,
+      publication: {
+        repository: 'operator/architect-os',
+        remote: 'fork',
+        author: { name: 'Ada', email: 'ada@example.invalid' },
+        content: 'change' as const,
+        checks: [],
+      },
+    },
     { ...target, requires: { ...requires, identity: 'operator' as const } },
     { ...target, requires: { ...requires, ci: 'none' as const } },
     { ...target, requires: { ...requires, ci: { ...ci, workflow: 'different' } } },

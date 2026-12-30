@@ -90,6 +90,7 @@ export function requireBuildTarget(target: Target, repository: string | undefine
     target.remote !== 'origin' ||
     target.destination !== 'main' ||
     identity === 'operator' ||
+    target.publication !== undefined ||
     !z.object({ workflow: z.literal('gate-push') }).safeParse(ci).success
   )
     throw new BuildDeliveryRefusal('BUILD_DELIVERY_TARGET_INVALID');
