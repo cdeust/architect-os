@@ -20,8 +20,7 @@
           "name": "Requirements & design",
           "pages": "p. 15-17"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "approve",
@@ -35,8 +34,7 @@
           "name": "Plan mode",
           "pages": "p. 19-21"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "build",
@@ -54,8 +52,7 @@
           "name": "Skills",
           "pages": "p. 25-26"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "check",
@@ -73,8 +70,7 @@
           "name": "Feedback loop",
           "pages": "p. 31-33"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "ship",
@@ -88,8 +84,7 @@
           "name": "CI/CD",
           "pages": "p. 44-46"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "merge",
@@ -103,8 +98,7 @@
           "name": "PR review",
           "pages": "p. 37-39"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "learn",
@@ -118,8 +112,7 @@
           "name": "Closing the loop",
           "pages": "p. 48-51"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "ground",
@@ -133,8 +126,7 @@
           "name": "Hooks",
           "pages": "p. 40-43"
         }
-      ],
-      "rows": 3
+      ]
     },
     {
       "id": "serve",
@@ -148,8 +140,7 @@
           "name": "none",
           "reason": "not a practice of the model"
         }
-      ],
-      "rows": 2
+      ]
     },
     {
       "id": "more",
@@ -158,8 +149,7 @@
       "name": "Where the model holds more than the playbook",
       "commands": [],
       "owners": [],
-      "practices": [],
-      "rows": 2
+      "practices": []
     }
   ],
   "legend": {

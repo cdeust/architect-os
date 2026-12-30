@@ -4,8 +4,8 @@ Feature: the overview says where each station of the loop stands, and every mark
   catalogue has no card. A card says where its station runs and what happens there, draws one square per brick, and names
   each gap with the title of its brick. What the three repositories do together is three-repositories.svg; what one
   station does step by step is an explanation.
-  It is generated from docs/diagrams/architecture/overview.json, frame.json (the number, the name and the places of each
-  card) and the brick files, by the function of features/arch/architecture-diagram.feature.
+  It is generated from docs/diagrams/architecture/overview.json, frame.json (the number and the name of each card) and
+  the brick files, whose slots give each card its places, by the function of features/arch/architecture-diagram.feature.
 
   Status has one source. overview.json holds no mark, no name and no brick: a status typed in it is an unknown key.
   Each brick of a card draws one square, at the place its slot gives: filled green when ready, amber for a gap, a
@@ -76,17 +76,21 @@ Feature: the overview says where each station of the loop stands, and every mark
 
     Scenario: every brick of a card of the committed files draws its square, at its slot
       Given the files of the views of the architecture, as committed
-      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
+      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, 18 to a line and each line 32 under the one above, in the look of its status:
         | status | fill    | stroke  | dash  |
         | ready  | #0a693c | #0a693c |       |
         | gap    | #845b00 | #845b00 |       |
         | next   | #ffffff | #61554e | 3 2.5 |
         | n/a    | #84786f | #84786f |       |
 
+    Scenario: a place of the synthetic model that no brick takes draws nothing, and so says the reading above
+      Given the files of the synthetic model of the views
+      Then a card of the overview the copy gives has a free place
+
     Scenario Outline: <change>, and its square and the gaps of its card follow, with no edit to overview.json
       Given the files of the synthetic model of the views
       When the brick "<brick>" <becomes> in the copy
-      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
+      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, 18 to a line and each line 32 under the one above, in the look of its status:
         | status | fill    | stroke  | dash  |
         | ready  | #0a693c | #0a693c |       |
         | gap    | #845b00 | #845b00 |       |
@@ -103,6 +107,8 @@ Feature: the overview says where each station of the loop stands, and every mark
         | a ready brick turns into a gap            | fx-ship-core      | is marked gap "Z-1"   | ship  | gap Z-1 \| The core of ship       |
         | a gap turns n/a                           | fx-ask-gap        | is marked n/a         | ask   | No gap                            |
         | a brick goes to the last slot of its card | fx-learn-spare    | takes the slot 11     | learn | gap Z-1 \| A gap of learn         |
+        | a brick goes past the first line of squares | fx-learn-spare  | takes the slot 18     | learn | gap Z-1 \| A gap of learn         |
+        | a brick goes to the third line of squares | fx-learn-gap      | takes the slot 40     | learn | gap Z-1 \| A gap of learn         |
         | a gap goes before another                 | fx-build-second   | takes the slot 0      | build | gap Z-2 \| A second gap of build \| gap Z-11 \| A gap of build |
 
   Rule: a broken copy of overview.json is refused, by its name

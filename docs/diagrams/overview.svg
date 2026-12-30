@@ -56,6 +56,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Intent and Spec</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">You write a request. Spec turns it into requirements, then</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">into a Plan. The host calls the models for it.</text>
+<g id="places_intent-spec_explorations_other-judge_evidence-desk-next">
 <g id="place-intent-spec-0">
 <g id="chip-feature-request" role="group" aria-label="A feature request in plain words · ready">
 <title>A feature request in plain words · ready</title>
@@ -128,6 +129,7 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
+</g>
 <g id="gaps-intent-spec" role="group" aria-label="No gap">
 <rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -147,6 +149,7 @@ label = 19 mono
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">You approve the Plan. One command then seals the</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">receipt a build needs to start. It is read by the build, the</text>
 <text x="148" y="174" data-type-role="brick-text" font-size="20" fill="#4b4038">replays of the prompts and the delivery.</text>
+<g id="places_approve-admit_stage-texts">
 <g id="place-approve-admit-0">
 <g id="chip-plan-approval" role="group" aria-label="The Plan, approved by its hashes · ready">
 <title>The Plan, approved by its hashes · ready</title>
@@ -208,12 +211,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-approve-admit-10">
-<g id="chip-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next">
-<title>The exact cost of a planning · next</title>
-<rect x="439" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-</g>
 </g>
 <g id="place-approve-admit-11">
+</g>
 </g>
 <g id="gaps-approve-admit" role="group" aria-label="No gap">
 <rect x="146" y="262" width="526" height="72" rx="10" fill="#dce6dc"/>
@@ -233,6 +233,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Build</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Sessions that cannot write read the code first, then one</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">builder changes it. The host makes the commit.</text>
+<g id="places_build_disposable-worktrees_frozen-scenarios_patch-trial">
 <g id="place-build-0">
 <g id="chip-scouts" role="group" aria-label="Scouts whose citations the host rereads · ready">
 <title>Scouts whose citations the host rereads · ready</title>
@@ -305,6 +306,7 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
+</g>
 <g id="gaps-build" role="group" aria-label="No gap">
 <rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -323,6 +325,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Check, review</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Checks run with no model. Reviews then read the change,</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">and each scenario they cite is replayed.</text>
+<g id="places_check-review_specimens-owed_checks-cost_skill-specimens">
 <g id="place-check-review-0">
 <g id="chip-checks" role="group" aria-label="Checks with no model · ready">
 <title>Checks with no model · ready</title>
@@ -395,6 +398,7 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
+</g>
 <g id="gaps-check-review" role="group" aria-label="No gap">
 <rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -413,6 +417,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Gate and deliver</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">The gate and the CI the target declares, then a pull</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">request. This station never merges.</text>
+<g id="places_gate-deliver_third-party-gate_gate-in-sandbox_suite-duration">
 <g id="place-gate-deliver-0">
 <g id="chip-gate" role="group" aria-label="The gate: changed-line mutation · ready">
 <title>The gate: changed-line mutation · ready</title>
@@ -485,6 +490,7 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
+</g>
 <g id="gaps-gate-deliver" role="group" aria-label="No gap">
 <rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -503,6 +509,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Review, merge</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">One job merges, on the gate, the review by Claude and</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">your approval, all for the same commit.</text>
+<g id="places_review-merge_review-change-merge_bot-token_ruleset-applied">
 <g id="place-review-merge-0">
 <g id="chip-ci-review" role="group" aria-label="The CI Claude review, security review · ready">
 <title>The CI Claude review, security review · ready</title>
@@ -557,6 +564,7 @@ label = 19 mono
 <rect x="381" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
+</g>
 <g id="gaps-review-merge" role="group" aria-label="No gap">
 <rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -575,6 +583,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Reflect</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A refused pass comes back with a new brief and a new</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">receipt. The host keeps a list of the errors it saw.</text>
+<g id="places_reflect_bands-read-runs">
 <g id="place-reflect-0">
 <g id="chip-step-next" role="group" aria-label="A refused Step goes back by itself · ready">
 <title>A refused Step goes back by itself · ready</title>
@@ -636,8 +645,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-reflect-10">
-<g id="chip-bands-read-runs" role="group" aria-label="A diagnosis that reads the failed run · next">
-<title>A diagnosis that reads the failed run · next</title>
+<g id="chip-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next">
+<title>The exact cost of a planning · next</title>
 <rect x="439" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
@@ -645,6 +654,17 @@ label = 19 mono
 <g id="chip-proved-decisions" role="group" aria-label="Decisions proved in Rattle · ready">
 <title>Decisions proved in Rattle · ready</title>
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+</g>
+</g>
+<g id="place-reflect-12">
+<g id="chip-bands-read-runs" role="group" aria-label="A diagnosis that reads the failed run · next">
+<title>A diagnosis that reads the failed run · next</title>
+<rect x="497" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
+</g>
+<g id="place-reflect-13">
+</g>
+<g id="place-reflect-14">
 </g>
 </g>
 <g id="gaps-reflect" role="group" aria-label="No gap">
@@ -667,6 +687,7 @@ label = 19 mono
 <text x="148" y="156" data-type-role="brick-text" font-size="20" fill="#4b4038">The host keeps the Claude credential. Each role has its</text>
 <text x="148" y="184" data-type-role="brick-text" font-size="20" fill="#4b4038">own sandbox profile, no session writes Git, and ./aos</text>
 <text x="148" y="212" data-type-role="brick-text" font-size="20" fill="#4b4038">checks the machine before each command.</text>
+<g id="places_foundation_one-copy-of-dependencies_native-skill-load_delivery-token">
 <g id="place-foundation-0">
 <g id="chip-srt-per-role" role="group" aria-label="One sandbox per role: six profiles · ready">
 <title>One sandbox per role: six profiles · ready</title>
@@ -739,6 +760,7 @@ label = 19 mono
 <rect x="468" y="254" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
+</g>
 <g id="gaps-foundation" role="group" aria-label="No gap">
 <rect x="146" y="300" width="526" height="72" rx="10" fill="#dce6dc"/>
 <text x="162" y="343" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
@@ -759,6 +781,7 @@ label = 19 mono
 <text x="148" y="156" data-type-role="brick-text" font-size="20" fill="#4b4038">A client calls the gateway, which routes to a module or a</text>
 <text x="148" y="184" data-type-role="brick-text" font-size="20" fill="#4b4038">task worker. On the platform, only the broker holds the</text>
 <text x="148" y="212" data-type-role="brick-text" font-size="20" fill="#4b4038">provider key.</text>
+<g id="places_platform_platform-bricks_gateway-refuses-first_codebase-module">
 <g id="place-platform-0">
 <g id="chip-gateway" role="group" aria-label="Gateway · ready">
 <title>Gateway · ready</title>
@@ -829,6 +852,7 @@ label = 19 mono
 <g id="chip-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next">
 <title>Codebase as a sandboxed module · next</title>
 <rect x="468" y="254" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
 </g>
 </g>
 <g id="gaps-platform" role="group" aria-label="No gap">

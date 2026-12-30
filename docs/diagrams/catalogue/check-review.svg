@@ -23,6 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
+<!-- last row of check-review: specimens-owed checks-cost skill-specimens -->
 <!-- place check-review 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-checks" role="group" aria-label="Checks with no model · ready" data-status="ready">

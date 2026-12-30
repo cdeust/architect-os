@@ -199,7 +199,7 @@ function gridOf(table: { rowsHash(): Record<string, string> }): Grid {
     return n;
   };
   return {
-    places: number('places for one row of frame.json'),
+    places: number('places of one row'),
     left: number('left edge of a sheet'),
     width: number('width of a sheet'),
     height: number('height of a sheet'),
@@ -227,13 +227,28 @@ interface Whole {
   outside: number;
 }
 
+/** The places of a part: whole rows, down to the one that holds its brick of the highest slot. */
+function placesOf(c: Copy, part: string, grid: Grid): number {
+  const ledger = anchorsOf(c).find((a) => a['kind'] === 'ledger')?.['id'];
+  const slots = brickFiles(c).flatMap(([, b]) =>
+    part === ledger
+      ? b['beyond'] === undefined
+        ? []
+        : [Number((b['beyond'] as Json)['slot'])]
+      : b['anchor'] === part
+        ? [Number(b['slot'])]
+        : [],
+  );
+  return grid.places * Math.ceil((Math.max(...slots) + 1) / grid.places);
+}
+
 const SHAPE = (grid: Grid) => `${grid.left}, ${grid.width} × ${grid.height}`;
 
-function drawnWhole(parts: Map<string, string>, anchors: Json[], grid: Grid, drawn: Drawn): Whole {
+function drawnWhole(parts: Map<string, string>, c: Copy, grid: Grid, drawn: Drawn): Whole {
   const { part, open, piece } = drawn;
   const { sheets, outside } = drawnSheets(piece);
   const sheet = sheets[0]!;
-  const count = grid.places * Number(anchors.find((a) => a['id'] === part)?.['rows']);
+  const count = placesOf(c, part, grid);
   const heard = [
     / aria-label="([^"]*)"/.exec(open),
     /<title>([^<]*)<\/title>/.exec(piece),
@@ -305,7 +320,7 @@ Then(
     const bricks = groupsOf(parts, 'brick');
     for (const [id, b] of brickFiles(c))
       assert.deepEqual(
-        (bricks.get(id) ?? []).map((g) => drawnWhole(parts, anchors, grid, g)),
+        (bricks.get(id) ?? []).map((g) => drawnWhole(parts, c, grid, g)),
         [brickWhole(b, grid)],
         id,
       );
@@ -316,7 +331,7 @@ Then(
     for (const [id, b] of held)
       assert.deepEqual(
         entries.get(id)!.map((g) => ({
-          ...drawnWhole(parts, anchors, grid, g),
+          ...drawnWhole(parts, c, grid, g),
           fill: drawnSheets(g.piece).sheets[0]!.fill,
         })),
         [ledgerWhole(b, ledger, grid)],
@@ -324,7 +339,7 @@ Then(
       );
     // Every place of a part has its comment; outside the group of its brick a taken one draws its frame, a free one nothing.
     for (const [part, svg] of parts) {
-      const count = grid.places * Number(anchors.find((a) => a['id'] === part)?.['rows']);
+      const count = placesOf(c, part, grid);
       const slots = Array.from({ length: count }, (_, slot) => slot);
       assert.deepEqual(
         [...svg.matchAll(/<!-- place (.+) -->/g)].map((m) => m[1]),

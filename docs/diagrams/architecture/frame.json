@@ -20,8 +20,7 @@
           "name": "Requirements & design",
           "pages": "p. 15-17"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "approve-admit",
@@ -35,8 +34,7 @@
           "name": "Plan mode",
           "pages": "p. 19-20"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "build",
@@ -54,8 +52,7 @@
           "name": "Auto mode",
           "pages": "p. 21"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "check-review",
@@ -73,8 +70,7 @@
           "name": "Evals",
           "pages": "p. 34-35"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "gate-deliver",
@@ -88,8 +84,7 @@
           "name": "CI/CD",
           "pages": "p. 44-46"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "review-merge",
@@ -103,8 +98,7 @@
           "name": "PR review",
           "pages": "p. 37-39"
         }
-      ],
-      "rows": 3
+      ]
     },
     {
       "id": "reflect",
@@ -122,8 +116,7 @@
           "name": "Claude on call",
           "pages": "p. 51-52"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "foundation",
@@ -141,8 +134,7 @@
           "name": "CLAUDE.md",
           "pages": "p. 23-24"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "platform",
@@ -156,8 +148,7 @@
           "name": "none",
           "reason": "not a stage of the playbook"
         }
-      ],
-      "rows": 4
+      ]
     },
     {
       "id": "beyond",
@@ -166,8 +157,7 @@
       "name": "Where architect-os holds more than the playbook",
       "commands": [],
       "owners": [],
-      "practices": [],
-      "rows": 3
+      "practices": []
     }
   ],
   "legend": {
