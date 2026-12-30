@@ -14,9 +14,9 @@ export const GROUNDING = 'd'.repeat(64);
 export const LIMIT = 600;
 /** The models and efforts the held specimens prove, which the issuer asks for. */
 export const MODELS = {
-  scout: ['claude-sonnet-5-5', 'low'],
-  build: ['claude-sonnet-5-5', 'medium'],
-  review: ['claude-opus-5-5', 'high'],
+  scout: ['claude-sonnet-5-6', 'low'],
+  build: ['claude-sonnet-5-6', 'medium'],
+  review: ['claude-opus-5-6', 'high'],
 } as const;
 const session = (role: keyof typeof MODELS) => ({
   model: MODELS[role][0],

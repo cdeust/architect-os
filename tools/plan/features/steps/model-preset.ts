@@ -44,20 +44,20 @@ When('I load the default model preset', function (this: World) {
 });
 
 Then(
-  'the model preset defines the Anthropic Fable 5.2, Sonnet\\/Haiku, and Opus 5.5 routing',
+  'the model preset defines the Anthropic Fable 5.2, Sonnet\\/Haiku, and Opus 5.6 routing',
   function (this: World) {
     const item = getPresetFixture(this);
     assert.deepEqual(item.loaded, {
       version: 1,
       planning: {
         drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
-        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
+        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
       },
       execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'medium' },
         build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'medium' },
-        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'medium' },
       },
     });
   },
@@ -71,14 +71,14 @@ Given('a custom model preset override file', function (this: World) {
     JSON.stringify({
       version: 1,
       planning: {
-        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
         panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
       },
       execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'xhigh' },
         build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
-        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'max' },
       },
     }),
   );
@@ -94,14 +94,14 @@ Then('the loaded model preset matches the custom override', function (this: Worl
   assert.deepEqual(item.loaded, {
     version: 1,
     planning: {
-      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
       panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
     },
     execution: {
-      build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+      build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'xhigh' },
       build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
-      review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+      review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'max' },
     },
   });
 });
@@ -236,7 +236,7 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
   assert.throws(() =>
     parseModelPreset({
       ...copy,
-      execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-5' } },
+      execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-6' } },
     }),
   );
 });

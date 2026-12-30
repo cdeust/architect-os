@@ -55,7 +55,7 @@ export function stream(
   structured: unknown,
   costUsd = 0.5,
   durationMs = 99_000,
-  model = 'claude-opus-5-5',
+  model = 'claude-opus-5-6',
 ): string {
   const events = [
     { type: 'assistant', message: { id: 'msg_1' } },

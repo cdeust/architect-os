@@ -11,7 +11,7 @@ import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 /**
  * What a `claude -p --verbose --output-format stream-json` stream names: the models of the API's answers
  * (`message.model`, which only the assistant events carry; not `modelUsage`, which also counts the client's auxiliary
- * calls) and the sessions its events carry (`session_id`, SDK 0.3.326 sdk.d.ts: SDKSystemMessage, SDKResultSuccess).
+ * calls) and the sessions its events carry (`session_id`, SDK 0.3.358 sdk.d.ts: SDKSystemMessage, SDKResultSuccess).
  */
 function observed(stream: string) {
   const models = new Set<string>();

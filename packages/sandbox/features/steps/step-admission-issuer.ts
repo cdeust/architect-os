@@ -101,9 +101,9 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   const folder = join(root, 'intake', 'delivery');
   mkdirSync(folder, { recursive: true });
   const step = {
-    build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-    scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
-    reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+    build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+    scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
+    reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
     acceptance: ['AC-001'],
   };
   const files: Record<string, string> = {
@@ -337,7 +337,7 @@ const variants: Record<string, (item: Issuance) => void> = {
         (step['freshInputs'] = {
           enabled: true,
           count: 2,
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           effort: 'medium',
           limitSeconds: 600,
           runner: { command: ['npx', 'cucumber-js'], limitSeconds: 60 },
@@ -412,7 +412,7 @@ function buildOn(item: Issuance, model: string) {
   const step = restep(item, (step) => (step['build']['model'] = model));
   rewrite(item, 'specimens.json', (file) => {
     const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
-    build.models = ['claude-sonnet-5-5', model];
+    build.models = ['claude-sonnet-5-6', model];
   });
   item.request.specimens = provenProof(step, item.held.specimens());
 }
@@ -426,7 +426,7 @@ const changes: Record<string, (item: Issuance) => void> = {
         : record,
     ),
   'evidence with one changed byte': (item) => {
-    const name = 'evidence/rHeld02.build-anchor.claude-sonnet-5-5.json';
+    const name = 'evidence/rHeld02.build-anchor.claude-sonnet-5-6.json';
     item.held.files.set(name, item.held.files.get(name)!.replace('"exitCode":0', '"exitCode":1'));
   },
   'an unreadable results file': (item) => item.held.files.delete('results.jsonl'),
@@ -448,17 +448,17 @@ const changes: Record<string, (item: Issuance) => void> = {
     });
   },
   'a replay line relabelled for the model of the build role': (item) => {
-    buildOn(item, 'claude-opus-5-5');
+    buildOn(item, 'claude-opus-5-6');
     rewriteRecords(item, (record) =>
-      record['specimen'] === 'build-anchor' ? { ...record, model: 'claude-opus-5-5' } : record,
+      record['specimen'] === 'build-anchor' ? { ...record, model: 'claude-opus-5-6' } : record,
     );
     for (const run of ['rHeld01', 'rHeld02', 'rHeld03']) {
-      const from = `evidence/${run}.build-anchor.claude-sonnet-5-5.json`;
-      item.held.files.set(`evidence/${run}.build-anchor.claude-opus-5-5.json`, item.held.files.get(from)!);
+      const from = `evidence/${run}.build-anchor.claude-sonnet-5-6.json`;
+      item.held.files.set(`evidence/${run}.build-anchor.claude-opus-5-6.json`, item.held.files.get(from)!);
       item.held.files.delete(from);
     }
   },
-  'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-5'),
+  'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-6'),
   'an owed build specimen for the build model beside the held one': (item) =>
     rewrite(item, 'specimens.json', (file) => {
       const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
@@ -499,7 +499,7 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'an OpenAI build whose model a held build specimen names': (item) => {
     // Held for the Codex model too: only the provider of the route tells that no Claude Code replay proves it.
-    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5', 'gpt-6.2-sol'] }) });
+    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6', 'gpt-6.2-sol'] }) });
     restep(
       item,
       (step) =>

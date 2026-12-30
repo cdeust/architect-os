@@ -982,7 +982,7 @@ Then(
     assert.equal(parsed.drafter.route.provider, 'anthropic');
     assert.equal(parsed.drafter.route.model, 'claude-fable-5-2');
     assert.equal(parsed.reviewer.route.provider, 'anthropic');
-    assert.equal(parsed.reviewer.route.model, 'claude-opus-5-5');
+    assert.equal(parsed.reviewer.route.model, 'claude-opus-5-6');
   },
 );
 
