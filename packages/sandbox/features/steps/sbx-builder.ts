@@ -635,17 +635,19 @@ Then(
       interrupted: ['SBX_STOPPING'],
       'cancelled CLI': ['SBX_STOPPING'],
       'given up during removal': ['SBX_CLEANUP_INTERRUPTED'],
+      'unconfirmed create': ['SBX_CLEANUP_FAILED'],
+      'incomplete removal': ['SBX_CLEANUP_FAILED'],
     };
     assert.deepEqual(
       said.map((line) => line.split(':')[0]),
       told[kind] ?? [],
     );
     assert.equal(gaveUp, kind === 'given up during removal');
-    if (kind === 'given up during removal')
-      assert.equal(
-        said[0],
-        `SBX_CLEANUP_INTERRUPTED: ${vmName} may remain. To remove it:\n  sbx rm --force ${vmName}\n`,
-      );
+    const end = told[kind]?.[0];
+    if (end?.startsWith('SBX_CLEANUP'))
+      assert.deepEqual(said, [
+        `${end}: VM ${vmName} may remain. To remove it:\n  sbx rm --force ${vmName}\n`,
+      ]);
     assert.equal(
       removed,
       kind.startsWith('template ') ||

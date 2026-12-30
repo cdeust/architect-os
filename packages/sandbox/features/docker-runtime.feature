@@ -80,6 +80,21 @@ Feature: Only an inspected, local rootless Docker guest can run
       | the removal after a stopped session  |
       | the session                          |
 
+  Scenario Outline: A cleanup that fails by itself names what remains, as one that is given up does
+    When a cleanup fails with "<failure>"
+    Then the host names what remains and how to remove it, and fails with "<failure>"
+
+    Examples:
+      | failure                     |
+      | DOCKER_CREATE_UNCONFIRMED   |
+      | DOCKER_CLEANUP_INVALID      |
+      | DOCKER_CLEANUP_INCOMPLETE   |
+      | DOCKER_COMMAND_FAILED       |
+      | DOCKER_STAGE_CLEANUP_FAILED |
+
+  Scenario: The printed commands remove a sealed private copy, and do nothing once the launcher has removed it
+    Then the printed removal of a private copy succeeds on a sealed copy, and on one that is gone
+
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release
 

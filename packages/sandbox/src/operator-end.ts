@@ -14,10 +14,11 @@ export interface OperatorEnd {
   /** Aborted when the operator gives the cleanup up. */
   readonly leave: AbortSignal;
   /**
-   * Ends the session, then cleans up. A cleanup that the operator gave up says what may remain and how to remove it,
-   * and fails the session: what its guest runs in may still be there, and no receipt can say that it was removed.
+   * Ends the session, then cleans up. A cleanup that fails, or that the operator gave up, names what may remain and
+   * the commands that remove it, and fails the session: what its guest runs in may still be there, and no receipt can
+   * say that it was removed.
    */
-  cleanUp(work: () => Promise<void>, removal: readonly string[]): Promise<void>;
+  cleanUp(work: () => Promise<void>, remains: string, removal: readonly string[]): Promise<void>;
 }
 
 /**
@@ -53,14 +54,14 @@ export function operatorEnd(engine: string, name: string): OperatorEnd {
   return {
     stop,
     leave: leave.signal,
-    async cleanUp(work, removal) {
+    async cleanUp(work, remains, removal) {
       stop.abort();
       try {
         await work();
       } catch (error) {
-        if (!leave.signal.aborted) throw error;
-        tell([`${engine}_CLEANUP_INTERRUPTED: ${name} may remain. To remove it:`, ...removal].join('\n  '));
-        throw Error(`${engine}_CLEANUP_INTERRUPTED`);
+        const code = `${engine}_CLEANUP_${leave.signal.aborted ? 'INTERRUPTED' : 'FAILED'}`;
+        tell([`${code}: ${remains} may remain. To remove it:`, ...removal].join('\n  '));
+        throw leave.signal.aborted ? Error(code) : error;
       } finally {
         for (const [signal, listener] of listeners) process.off(signal, listener);
       }

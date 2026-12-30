@@ -318,25 +318,30 @@ export async function withDockerContainer<T>(
   } finally {
     try {
       const cleanup = operator.leave;
-      await operator.cleanUp(async () => {
-        if (requested) {
-          // A lost create response still requires inspection/removal of our unique name.
-          const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
-            .split('\n')
-            .filter(Boolean);
-          if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
-            throw Error('DOCKER_CLEANUP_INVALID');
-          if (visible.length) await checked(['rm', '--force', name], cleanup);
-          else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
-          if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
-            throw Error('DOCKER_CLEANUP_INCOMPLETE');
-        }
-        // Only unseal the private worktree after the unique container was removed.
-        host.removeStage(root, hostUid);
-      }, [
-        `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
-        `chmod -R u+rwX '${root}'; rm -rf '${root}'`,
-      ]);
+      await operator.cleanUp(
+        async () => {
+          if (requested) {
+            // A lost create response still requires inspection/removal of our unique name.
+            const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
+              .split('\n')
+              .filter(Boolean);
+            if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
+              throw Error('DOCKER_CLEANUP_INVALID');
+            if (visible.length) await checked(['rm', '--force', name], cleanup);
+            else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
+            if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
+              throw Error('DOCKER_CLEANUP_INCOMPLETE');
+          }
+          // Only unseal the private worktree after the unique container was removed.
+          host.removeStage(root, hostUid);
+        },
+        `container ${name} or its private copy ${root}`,
+        [
+          `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
+          // The next run of the launcher removes the private copy: this must stay right after it.
+          `[ ! -e '${root}' ] || chmod -R u+rwX '${root}'; rm -rf '${root}'`,
+        ],
+      );
     } catch (failed) {
       if (primary !== undefined) {
         const name =

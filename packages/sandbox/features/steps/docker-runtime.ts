@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import childProcess, { spawn, type SpawnOptions } from 'node:child_process';
+import childProcess, { spawn, spawnSync, type SpawnOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs, {
+  chmodSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -74,8 +75,10 @@ interface Trial {
   remaining?: string;
   useError?: unknown;
   releaseError?: unknown;
-  /** The signals that come while the daemon answers this command. It never answers one that SIGQUIT gives up. */
-  during?: { command: 'inspect' | 'rm'; signals: readonly Signal[] };
+  /** The daemon refuses the removal. */
+  refusal?: Error;
+  /** The signals that come while the daemon answers this command. It never answers one that they end. */
+  during?: { command: 'create' | 'inspect' | 'rm'; signals: readonly Signal[] };
   /** The terminal of the operator is closed: nothing can be written there. */
   closed?: boolean;
 }
@@ -184,17 +187,18 @@ async function exercise(trial: Trial = {}, expected?: string) {
   });
   syncBuiltinESMExports();
   /** What the host does with the signals of the operator while it waits for the daemon. */
-  const whileAnswering = async (command: 'inspect' | 'rm', signal: AbortSignal) => {
+  const whileAnswering = async (command: 'create' | 'inspect' | 'rm', signal: AbortSignal) => {
     if (trial.during?.command !== command) return;
     const killed = once(signal, 'abort').then(() => 'killed');
     for (const sig of trial.during.signals) {
       interrupt(sig);
       await delay(5);
     }
-    const givenUp = trial.during.signals.includes('SIGQUIT');
-    const end = await Promise.race([killed, delay(givenUp ? 1000 : 20, 'still waiting', { ref: false })]);
-    assert.equal(end, givenUp ? 'killed' : 'still waiting', 'the end of ' + command);
-    if (givenUp) throw Error('private kill report');
+    // A stop ends what the session asked for; only SIGQUIT ends what comes after it.
+    const ended = command === 'create' || trial.during.signals.includes('SIGQUIT');
+    const end = await Promise.race([killed, delay(ended ? 1000 : 20, 'still waiting', { ref: false })]);
+    assert.equal(end, ended ? 'killed' : 'still waiting', 'the end of ' + command);
+    if (ended) throw Error('private kill report');
   };
   const directory = trial.local ? '/usr/local/bin' : '/usr/bin';
   const docker = directory + '/docker',
@@ -277,6 +281,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
             assert.match(name, /^aos-docker-[a-f0-9-]{36}$/);
             launch = checkStage(root, work, name, role, trial.modules);
             assert.deepEqual(args, dockerCreateArguments(launch));
+            await whileAnswering('create', signal!);
             if (trial.created instanceof Error) throw trial.created;
             return output(trial.created ?? id);
           }
@@ -300,6 +305,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
             assert.ok(launch);
             assert.deepEqual(args, ['rm', '--force', launch.name]);
             await whileAnswering('rm', signal!);
+            if (trial.refusal) throw trial.refusal;
             return output(launch.name);
           default:
             assert.fail('Unexpected host operation ' + args[0]);
@@ -822,6 +828,41 @@ When('{string} come during {}', async function (list: string, moment: string) {
   this.state['ended'] = { ...(await exercise(trial, expected)), interrupted };
 });
 type Ended = Awaited<ReturnType<typeof exercise>> & { interrupted: unknown };
+const removalOf = (root: string) => `[ ! -e '${root}' ] || chmod -R u+rwX '${root}'; rm -rf '${root}'`;
+const remains = (end: string, { name, root, docker, env }: Pick<Ended, 'name' | 'root' | 'docker' | 'env'>) =>
+  [
+    `DOCKER_CLEANUP_${end}: container ${name} or its private copy ${root} may remain. To remove it:`,
+    `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
+    removalOf(root!),
+  ].join('\n  ') + '\n';
+const failures: Record<string, Trial> = {
+  // Two signals of one Ctrl-C while the daemon creates the container, which it does not show yet.
+  DOCKER_CREATE_UNCONFIRMED: { during: { command: 'create', signals: ['SIGINT', 'SIGINT'] }, visible: '' },
+  DOCKER_CLEANUP_INVALID: { visible: id + '\n' + id },
+  DOCKER_CLEANUP_INCOMPLETE: { remaining: id },
+  DOCKER_COMMAND_FAILED: { refusal: Error('private daemon stderr') },
+  DOCKER_STAGE_CLEANUP_FAILED: { useError: Error('client'), releaseError: Error('EACCES') },
+};
+When('a cleanup fails with {string}', async function (failure: string) {
+  this.state['ended'] = await exercise(failures[failure]!, failure);
+});
+Then('the host names what remains and how to remove it, and fails with {string}', function (failure: string) {
+  const ended = stored<Ended>(this, 'ended');
+  assert.ok(ended.retained);
+  const asked = failure === 'DOCKER_CREATE_UNCONFIRMED' ? 2 : 0;
+  assert.deepEqual(ended.said, [...Array(asked).fill(stopping(ended.name!)), remains('FAILED', ended)]);
+});
+Then('the printed removal of a private copy succeeds on a sealed copy, and on one that is gone', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sealed-'));
+  mkdirSync(join(root, 'staging/steps/a'), { recursive: true });
+  writeFileSync(join(root, 'staging/steps/a/brief.md'), 'private');
+  for (const path of ['staging/steps/a', 'staging/steps']) chmodSync(join(root, path), 0o555);
+  for (const _ of ['sealed', 'gone']) {
+    const { status, stderr } = spawnSync('/bin/sh', ['-c', removalOf(root)], { encoding: 'utf8' });
+    assert.deepEqual([status, stderr, existsSync(root)], [0, '', false]);
+  }
+});
+
 const stopping = (name: string) =>
   `DOCKER_STOPPING: ${name} is being removed. A completed session keeps its result. ` +
   `To leave it behind and lose that result, press Ctrl-\\ or run: kill -QUIT ${process.pid}\n`;
@@ -844,13 +885,7 @@ Then('the host stops waiting, names what remains and how to remove it, and gives
     'ended',
   );
   assert.ok(!events.includes('release') && retained);
-  assert.deepEqual(said, [
-    [
-      `DOCKER_CLEANUP_INTERRUPTED: ${name} may remain. To remove it:`,
-      `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
-      `chmod -R u+rwX '${root}'; rm -rf '${root}'`,
-    ].join('\n  ') + '\n',
-  ]);
+  assert.deepEqual(said, [remains('INTERRUPTED', { name, root, docker, env })]);
   // A receipt says that the container was removed: neither a completed session nor a stopped one may give one.
   assert.ok(failure instanceof Error);
   const { cause } = failure;

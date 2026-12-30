@@ -309,12 +309,16 @@ export async function withSbxVm<T>(
     if (created && signal.aborted) throw new SbxInterrupted(name);
     throw error;
   } finally {
-    await operator.cleanUp(async () => {
-      if (!requested) return;
-      const cleanup = AbortSignal.any([operator.leave, AbortSignal.timeout(limit)]);
-      if ((await names(cleanup)).includes(name)) await checked(['rm', '--force', name], cleanup);
-      else if (!created) throw Error('SBX_CREATE_UNCONFIRMED ' + name);
-      if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
-    }, [`sbx rm --force ${name}`]);
+    await operator.cleanUp(
+      async () => {
+        if (!requested) return;
+        const cleanup = AbortSignal.any([operator.leave, AbortSignal.timeout(limit)]);
+        if ((await names(cleanup)).includes(name)) await checked(['rm', '--force', name], cleanup);
+        else if (!created) throw Error('SBX_CREATE_UNCONFIRMED ' + name);
+        if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
+      },
+      `VM ${name}`,
+      [`sbx rm --force ${name}`],
+    );
   }
 }
