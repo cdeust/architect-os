@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -13,7 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ResponsesProxy, type ResponseReceipt } from '../../src/responses-proxy.js';
 import { Given, stored, Then, When, type SandboxWorld } from './helpers.js';
 
-const MODEL = 'gpt-6.2-astra';
+const [MODEL] = codexModels;
 const PROVIDER = 'api.openai.com';
 const BODY = JSON.stringify({ model: MODEL, store: false, stream: true, input: [] });
 const COMMENT = ': thinking\n\n';

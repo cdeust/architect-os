@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,6 +20,8 @@ import {
 } from '../../src/step-admission.js';
 import { secondSpelling } from '../second-spelling.js';
 import { admittedFixture } from './admission-fixture.js';
+
+const [, SOL] = codexModels;
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -690,7 +693,7 @@ Then(
   'the host checks the subscription builder and each separate reader provider against the receipt',
   function () {
     const s = subject();
-    s.step.build = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high', limitSeconds: 90 };
+    s.step.build = { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 90 };
     const receipt = admittedFixture(s);
     assert.equal(requireStepAdmission(receipt, s), receipt.approved_sha256);
     // A proof made on an engine of this host names the decision it was made under, whichever the engine.

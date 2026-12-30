@@ -94,6 +94,7 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | non error                 |
       | missing account           |
       | docker unavailable        |
+      | old client                |
       | review unavailable        |
       | missing archive           |
       | damaged archive           |

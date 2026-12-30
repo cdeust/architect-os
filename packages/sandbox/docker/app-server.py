@@ -1,4 +1,4 @@
-"""Native Codex 0.170.0 App Server externalSandbox for the expressly selected Docker route.
+"""Native Codex 0.180.0 App Server externalSandbox for the expressly selected Docker route.
 The independently inspected rootless Docker boundary enforces worktree access and network.
 Never invoke outside the audited Docker outer wrapper.
 """
@@ -50,6 +50,8 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
             # LONGEST_TIMER_MS, the longest duration it can wait itself, as in sbx/codex-guest.py.
             'model_providers.step.stream_idle_timeout_ms=2147483647',
             'mcp_servers={}', 'approval_policy="never"',
+            # No sub-agent and no question to a user, as in sbx/codex-guest.py: --disable does not hold them back.
+            'agents.enabled=false', 'tools.experimental_request_user_input.enabled=false',
             'analytics.enabled=false', 'feedback.enabled=false', 'web_search="disabled"',
             'check_for_update_on_startup=false', 'model_reasoning_effort=' + json.dumps(spec['effort']),
             'model=' + json.dumps(spec['model']),
@@ -57,13 +59,12 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
         cmd = [str(CLIENT), 'app-server', '--stdio']
         for setting in settings:
             cmd += ['-c', setting]
-        for feature in ('plugins', 'apps', 'hooks', 'multi_agent', 'multi_agent_v2', 'memories'):
+        for feature in ('plugins', 'apps', 'hooks', 'memories', 'goals', 'statsig_gates'):
             cmd += ['--disable', feature]
         # Only this one-use scoped proxy capability goes into the container; no account grant.
         with os.fdopen(os.open(fifo, os.O_RDWR | os.O_NONBLOCK), 'wb', buffering=0) as writer:
             writer.write(spec.pop('token').encode('ascii') + b'\n')
             with subprocess.Popen(cmd, cwd=Path.cwd(), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-                seen = 0
                 pending = []
                 thread = None
                 turn = None
@@ -72,10 +73,8 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
                     proc.stdin.write(json.dumps(message, separators=(',', ':')).encode() + b'\n')
                     proc.stdin.flush()
                 def get():
-                    nonlocal seen
                     line = proc.stdout.readline(WIRE_LIMIT + 1)
-                    seen += 1
-                    if not line or not line.endswith(b'\n') or len(line) > WIRE_LIMIT or seen > 10000:
+                    if not line or not line.endswith(b'\n') or len(line) > WIRE_LIMIT:
                         raise ValueError('docker app-server rpc framing')
                     value = json.loads(line)
                     if 'id' in value and 'method' in value:

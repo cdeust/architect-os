@@ -120,6 +120,7 @@ Feature: Host-only subscription account for a Step
       | other identity |
       | other client |
       | next model |
+      | retired model |
       | unsafe lock |
       | unregistered identity |
       | unreachable provider |

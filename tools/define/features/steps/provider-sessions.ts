@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import { responsesText } from '@architect-os/sandbox';
-import { LONGEST_TIMER_SECONDS, type SpecAccount, type SpecInvocation } from '@architect-os/contracts';
+import {
+  codexModels,
+  LONGEST_TIMER_SECONDS,
+  type SpecAccount,
+  type SpecInvocation,
+} from '@architect-os/contracts';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 import { openaiGrantSessions, openaiSessions } from '../../src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../../src/infrastructure/provider-sessions.js';
@@ -10,6 +15,8 @@ import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture as specFixture } from './spec-host-recovery.js';
 import type { OpenAITextSession } from '../../src/infrastructure/openai-sessions.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const requested = (account: SpecAccount): SpecInvocation => ({
   invocation_id: 'turn',
@@ -221,7 +228,7 @@ function fixture(kind: string) {
     'subscription',
   );
   const account: SpecAccount = {
-    route: { provider: 'openai', model: 'gpt-6.2-sol' },
+    route: { provider: 'openai', model: SOL },
     account: 'openai-owner',
     billing: 'subscription',
     quota: 3,
@@ -236,7 +243,7 @@ function fixture(kind: string) {
   let sessionCalls = 0;
   const session = {
     account: 'openai-owner',
-    ready: async (model: string) => model === 'gpt-6.2-sol' && kind !== 'missing credential',
+    ready: async (model: string) => model === SOL && kind !== 'missing credential',
     async answer(model: string, prompt: string, seconds: number, effort?: SpecInvocation['effort']) {
       sessionCalls++;
       assert.equal(prompt, 'Bounded requirement');
@@ -335,8 +342,8 @@ Then(
     if (kind === 'unsupported model') account.route.model = 'invented-model';
     const invocation = requested(account);
     if (kind === 'changed provider') invocation.model_route.provider = 'anthropic';
-    if (kind === 'changed requested model') invocation.model = 'gpt-6.2-astra';
-    if (kind === 'changed route model') invocation.model_route.model = 'gpt-6.2-astra';
+    if (kind === 'changed requested model') invocation.model = ASTRA;
+    if (kind === 'changed route model') invocation.model_route.model = ASTRA;
     const session = [
       'upstream refused',
       'wrong native model',
@@ -568,24 +575,24 @@ Then('the OpenAI planning cost distinguishes unpriced observed tokens from absen
   const observed = {
     provider: 'openai',
     terminal: 'completed',
-    model: 'gpt-6.2-sol',
+    model: SOL,
     input_tokens: 5,
     output_tokens: 2,
   };
   const interrupted = { ...observed, terminal: 'interrupted', input_tokens: null, output_tokens: null };
   const cost = planningCost([JSON.stringify(observed), JSON.stringify(interrupted)], loadPricing());
   assert.equal(cost.answers, 2);
-  assert.deepEqual(cost.unpriced, { 'gpt-6.2-sol': 1 });
+  assert.deepEqual(cost.unpriced, { [SOL]: 1 });
   assert.equal(cost.unreadable, 1);
 });
 
 Then('the OpenAI planning cost accepts zero tokens but refuses invalid counts on either side', () => {
   const price = loadPricing();
-  const turn = { provider: 'openai', model: 'gpt-6.2-sol', input_tokens: 1, output_tokens: 1 };
+  const turn = { provider: 'openai', model: SOL, input_tokens: 1, output_tokens: 1 };
   for (const field of ['input_tokens', 'output_tokens']) {
     const cost = (value: unknown) => planningCost([JSON.stringify({ ...turn, [field]: value })], price);
     assert.equal(cost(0).unreadable, 0);
-    assert.deepEqual(cost(0).unpriced, { 'gpt-6.2-sol': 1 });
+    assert.deepEqual(cost(0).unpriced, { [SOL]: 1 });
     for (const value of [-1, 0.5, '1', null, undefined, Number.MAX_SAFE_INTEGER + 1])
       assert.deepEqual(cost(value), { low: 0, high: 0, answers: 1, unpriced: {}, unreadable: 1 });
   }

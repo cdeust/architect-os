@@ -10,7 +10,7 @@ import { codexModelSchema } from './step-file.js';
 import { sha256 } from './step-record.js';
 
 export const approvalRequired = 'NATIVE_SPECIMEN_APPROVAL_REQUIRED';
-export const replayDecision = () =>
+const decisionOn = (model: z.ZodType<string>) =>
   z
     .strictObject({
       previous: z
@@ -19,11 +19,15 @@ export const replayDecision = () =>
         .nullable(),
       launcher_commit: z.string().regex(/^[a-f0-9]{40}$/),
       host_policy_sha256: z.string().regex(/^[a-f0-9]{64}$/),
-      build: codexModelSchema,
-      review: codexModelSchema,
+      build: model,
+      review: model,
     })
     .refine((pair) => pair.build !== pair.review);
-export type ReplayDecision = z.infer<ReturnType<typeof replayDecision>>;
+/** What the operator may decide now: only the models this version admits. */
+export const replayDecision = () => decisionOn(codexModelSchema);
+export type ReplayDecision = z.infer<ReturnType<typeof decisionOn>>;
+/** What they decided once: a model that was admitted then and has left the list since keeps its place in the chain. */
+const recordedDecision = () => decisionOn(z.string());
 const successor = (previous: string | null) => (previous ?? 'first') + '.json';
 
 /** The last decision of `ledger`, whose every file must be one link of the chain. */
@@ -42,7 +46,7 @@ export function lastDecision(ledger: string) {
     } catch {
       throw Error('SBX_INVALID_SETTING');
     }
-    const { value, digest } = z.strictObject({ value: replayDecision(), digest: z.string() }).parse(parsed);
+    const { value, digest } = z.strictObject({ value: recordedDecision(), digest: z.string() }).parse(parsed);
     if (value.previous !== previous || digest !== sha256(JSON.stringify(value)))
       throw Error(approvalRequired);
     latest = { value, digest };

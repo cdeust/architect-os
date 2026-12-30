@@ -22,13 +22,12 @@ import { readChange } from '../../packages/sandbox/dist/src/tree-fingerprint.js'
 import { driveSpec } from '../../tools/define/dist/src/application/drive-spec.js';
 import { openaiGrantSessions } from '../../tools/define/dist/src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../../tools/define/dist/src/infrastructure/provider-sessions.js';
-import { specHostJournal, specPlanningConfig } from '@architect-os/contracts';
+import { codexModels, specHostJournal, specPlanningConfig } from '@architect-os/contracts';
 
 const [, , trial, root] = process.argv;
 mkdirSync(join(root, 'state'), { mode: 0o700 });
 const now = Math.floor(Date.now() / 1000);
-const build = 'gpt-6.2-astra';
-const review = 'gpt-6.2-sol';
+const [build, review] = codexModels;
 const repo = 'cdeust/architect-os';
 const ref = 'refs/heads/main';
 const api = 'https://api.openai.com/v1';

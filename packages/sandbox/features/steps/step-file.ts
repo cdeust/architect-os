@@ -266,7 +266,7 @@ Then('the Step file binds the provider, model and effort of a subscription build
     effort: 'high',
     limitSeconds: 30,
   };
-  for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol'])
+  for (const model of ['gpt-6.3-astra', 'gpt-6.2-sol'])
     for (const effort of ['low', 'medium', 'high', 'xhigh']) {
       const build = { provider: 'openai', model, effort, limitSeconds: 60 },
         raw = { build, reviews: [review] };
@@ -277,6 +277,8 @@ Then('the Step file binds the provider, model and effort of a subscription build
       for (const other of [
         { ...build, provider: 'unknown' },
         { ...build, model: 'other' },
+        // Admitted until 2026-12-30: a retired name is an unknown one, and never the name of its successor.
+        { ...build, model: 'gpt-6.2-astra' },
         { ...build, effort: 'max' },
       ])
         assert.throws(() => parseStepFile({ ...raw, build: other }));

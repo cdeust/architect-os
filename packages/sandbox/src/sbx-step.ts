@@ -1,3 +1,4 @@
+import { requireClientServesModels } from './codex-client.js';
 import { codexModelSchema } from './step-file.js';
 import { realpathSync, writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
@@ -256,10 +257,18 @@ export async function inspectReplayHost(
   inspect = { sbx: requireSbxHost, docker: requireDockerHost },
 ) {
   const pin = settingJson(launcher[engine + '/isolation.json']!);
+  // The client is named on its own, before the engine is asked: no host setting makes an old one serve a model.
+  const checkOf = <Policy extends { clientVersion: string }>(
+    policy: Policy,
+    host: (policy: Policy) => Promise<void>,
+  ) => {
+    requireClientServesModels(policy.clientVersion);
+    return () => host(policy);
+  };
   const check =
     engine === 'docker'
-      ? inspect.docker.bind(undefined, dockerPolicySchema.parse(pin))
-      : inspect.sbx.bind(undefined, sbxPolicySchema.parse(pin));
+      ? checkOf(dockerPolicySchema.parse(pin), inspect.docker)
+      : checkOf(sbxPolicySchema.parse(pin), inspect.sbx);
   try {
     await check();
   } catch {

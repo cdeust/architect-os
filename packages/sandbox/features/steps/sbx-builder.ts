@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
@@ -60,7 +61,7 @@ Then(
     let toolDiagnostic = 'no second request';
     const log: ResponseReceipt[] = [];
     const evidence: Buffer[] = [];
-    const model = 'gpt-6.2-astra';
+    const model = ASTRA;
     const upstream: typeof fetch = async (url, init) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(Buffer.from(init!.body as Uint8Array).toString());
@@ -678,6 +679,8 @@ import { keychainEntry } from '../../src/sbx-keychain.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { admittedFixture } from './admission-fixture.js';
 import { readStepAdmission, requireStepAdmission } from '../../src/step-admission.js';
+
+const [ASTRA, SOL] = codexModels;
 Then(
   'the production Step command runs {string} with the fixture account {string}',
   { timeout: 240000 },
@@ -730,7 +733,7 @@ Then(
     const checkScript = join(fixture, 'check-private-account.cjs');
     writeFileSync(checkScript, keychainCheck);
     const nativeReview = session === 'native review';
-    const reviewer = model === 'gpt-6.2-astra' ? 'gpt-6.2-sol' : 'gpt-6.2-astra';
+    const reviewer = model === ASTRA ? SOL : ASTRA;
     const raw = JSON.stringify({
       build: { provider: 'openai', model, effort: 'medium', limitSeconds: 180 },
       checks: [

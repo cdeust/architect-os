@@ -1,3 +1,5 @@
+import type { CodexModel } from '../../src/step-file.js';
+import { codexModels } from '@architect-os/contracts';
 import { provenSpecimens } from '../../src/specimen-provenance.js';
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
@@ -16,8 +18,10 @@ import {
 } from '../../src/native-specimen-evidence.js';
 import { nextNativeSpecimenAttempt } from '../../src/native-specimen-slots.js';
 import type { PromptRoute } from '../../src/step-admission.js';
+
+const [ASTRA, SOL] = codexModels;
 const hostContext = { launcher_commit: 'a'.repeat(40), host_policy_sha256: 'b'.repeat(64) };
-const approvedPair = { ...hostContext, build: 'gpt-6.2-astra', review: 'gpt-6.2-sol' } as const;
+const approvedPair = { ...hostContext, build: ASTRA, review: SOL } as const;
 const witnessed = () => true;
 type Engine = 'sbx' | 'docker';
 function nativeSeries(kind: string, source = specimenSources(), backend: Engine = 'docker') {
@@ -25,7 +29,7 @@ function nativeSeries(kind: string, source = specimenSources(), backend: Engine 
   const specimen = specimensFileSchema()
     .parse(JSON.parse(source.readSpecimens()))
     .specimens.find((s) => s.id === (review ? 'review-anchor' : 'build-anchor'))!;
-  const model = review ? 'gpt-6.2-sol' : 'gpt-6.2-astra';
+  const model = review ? SOL : ASTRA;
   const inputs = {
     brief: source.readInput(specimen.brief),
     patch: specimen.patch ? source.readInput(specimen.patch) : undefined,
@@ -111,11 +115,11 @@ function nativeSeries(kind: string, source = specimenSources(), backend: Engine 
       if (kind === 'review bad report') row.report = '{';
       if (kind === 'duplicate run') row.run = 'r000001';
       if (kind === 'duplicate session') row.sessionId = 'fixture-1';
-      if (kind === 'wrong model') row.model = 'gpt-6.2-sol';
+      if (kind === 'wrong model') row.model = SOL;
       if (kind === 'wrong backend') Reflect.set(row, 'backend', backend === 'sbx' ? 'docker' : 'sbx');
       if (kind === 'wrong client') row.client = { ...row.client, sha256: '0'.repeat(64) };
       if (kind === 'wrong binding') row.binding_sha256 = '0'.repeat(64);
-      if (kind === 'wrong receipt model') row.receipts[0]!.model = 'gpt-6.2-sol';
+      if (kind === 'wrong receipt model') row.receipts[0]!.model = SOL;
       if (kind === 'receipt interrupted') row.receipts[0]!.terminal = 'interrupted';
       if (kind === 'receipt sequence') row.receipts[0]!.request = 2;
       if (kind === 'unknown input usage')
@@ -428,7 +432,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
   const manifest = specimensFileSchema().parse(JSON.parse(source.readSpecimens()));
   const specimen = manifest.specimens.find((s) => s.id === 'build-anchor')!;
   const inputs = { brief: source.readInput(specimen.brief), patch: undefined };
-  const model = 'gpt-6.2-astra';
+  const model = ASTRA;
   const unavailable = { message: 'NATIVE_SPECIMEN_UNAVAILABLE' };
   const scout = manifest.specimens.find((s) => s.id === 'scout-anchor')!;
   assert.throws(
@@ -472,6 +476,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/sbx-builder.ts',
       'src/sbx-step.ts',
       'src/host-settings.ts',
+      'src/codex-client.ts',
       'src/sbx-account.ts',
       'src/sbx-keychain.ts',
       'src/host-lock.ts',
@@ -517,7 +522,7 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
   const inputs = { brief: source.readInput(specimen.brief), patch: undefined };
   const native: NativeSpecimenRoute = {
     provider: 'openai',
-    model: 'gpt-6.2-astra',
+    model: ASTRA,
     backend: kind === 'exact sbx' ? 'sbx' : 'docker',
   };
   const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, native.model, native.backend);
@@ -537,7 +542,7 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
     launcher: { ...bound.launcher },
     native: { ...native },
   };
-  if (kind === 'other model') subject.native.model = 'gpt-6.2-sol';
+  if (kind === 'other model') subject.native.model = SOL;
   if (kind === 'other backend') subject.native.backend = 'sbx';
   if (kind === 'missing route') Reflect.deleteProperty(subject, 'native');
   if (kind === 'other provider') Object.assign(subject.native, { provider: 'anthropic' });
@@ -618,7 +623,7 @@ Then(
     const backend = row.startsWith('sbx ') ? 'sbx' : 'docker',
       kind = row === 'sbx held' ? row : row.replace(/^sbx /, ''),
       review = kind.startsWith('review'),
-      model: 'gpt-6.2-sol' | 'gpt-6.2-astra' = review ? 'gpt-6.2-sol' : 'gpt-6.2-astra',
+      model: CodexModel = review ? SOL : ASTRA,
       id = review ? 'review-anchor' : 'build-anchor';
     const otherBackend = backend === 'sbx' ? 'docker' : 'sbx';
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'native-specimen-replay-'))),
@@ -944,6 +949,8 @@ Then(
       },
       inspectReplayHost: async (engine, launcher) => {
         assert.equal(engine, backend);
+        const old = { ...pin, clientVersion: 'codex-cli 0.170.0' };
+        if (kind === 'old client') launcher = { ...launcher, [policy]: JSON.stringify(old) };
         const inspected = async (policy: unknown) => {
           assert.deepEqual(policy, pin);
           assert.equal(reservations.size, hostProbes++);
@@ -961,7 +968,7 @@ Then(
         if (kind === 'catalogue failure') throw Error('fixture-access detail');
         if (kind === 'missing peer model' || kind === 'review missing builder') return [model];
         if (Object.hasOwn(meanwhile, kind)) meanwhile[kind]!.act();
-        return ['gpt-6.2-astra', 'gpt-6.2-sol'];
+        return [ASTRA, SOL];
       },
       reserved: (runtime, file) => {
         assert.equal(runtime, base);
@@ -1207,6 +1214,7 @@ Then(
           'orphan reservation': 'NATIVE_SPECIMEN_RESERVED',
           'review orphan peer': 'NATIVE_SPECIMEN_RESERVED',
           unavailable: 'NATIVE_SPECIMEN_SBX_UNAVAILABLE',
+          'old client': 'NATIVE_SPECIMEN_CLIENT_TOO_OLD',
           'docker unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'review unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'missing archive': 'SBX_ARCHIVE_REQUIRED',
@@ -1231,8 +1239,8 @@ Then(
       }
       if (kind === 'missing admission') assert.equal(ready, 0);
       if (kind.endsWith('unavailable')) assert.equal(hostProbes, 1);
-      if (['missing account', 'missing archive', 'damaged archive'].includes(kind))
-        assert.equal(hostProbes, 0);
+      if (['missing account', 'missing archive', 'damaged archive', 'old client'].includes(kind))
+        assert.equal(hostProbes + catalogueProbes, 0);
       assert.ok(!stdout.includes('fixture-access') && !stderr.includes('fixture-access'));
     } finally {
       stream.destroy();
@@ -1249,7 +1257,7 @@ Then(
     const specimen = specimensFileSchema()
       .parse(JSON.parse(source.readSpecimens()))
       .specimens.find((s) => s.id === 'build-anchor')!;
-    const model = 'gpt-6.2-astra';
+    const model = ASTRA;
     const bound = nativeSpecimenBinding(
       specimen,
       { brief: source.readInput(specimen.brief), patch: undefined },

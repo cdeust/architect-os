@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import fs, {
   chmodSync,
@@ -17,6 +18,8 @@ import { storedAccount } from '../../src/sbx-keychain.js';
 import { accountHost, installedAccountHost, signInCommand } from '../../src/host-settings.js';
 import { sha256 } from '../../src/step-record.js';
 import { Then, withFs, type SandboxWorld } from './helpers.js';
+
+const [, SOL] = codexModels;
 
 /** The private directory of an account, and the registration a first sign-in would publish in it. */
 function installation(world: SandboxWorld) {
@@ -121,7 +124,7 @@ Then(
     writeFileSync(join(dir, unrelated), hostId, { mode: 0o600 });
     const logs: string[] = [];
     const proc = {
-      argv: ['node', 'sbx-sign-in.ts', 'gpt-6.2-sol'],
+      argv: ['node', 'sbx-sign-in.ts', SOL],
       env: { ARCHITECT_OS_RUNTIME_ROOT: root },
       stdout: { write: () => assert.fail('a refused host signed in') },
       stderr: { write: (s: string) => logs.push(s) },
@@ -166,7 +169,7 @@ Then('an exposed lock of the settings or of a sign-in is refused by its name', a
       registered: () => assert.fail(),
       consentPage: () => assert.fail('the browser was asked without the lock'),
     },
-    'gpt-6.2-sol',
+    SOL,
     dir,
     () => ({
       getPassword: () => null,
@@ -183,7 +186,7 @@ Then(
   '{string} waiting for another command says so only while a sign-in is open',
   async function (command: string) {
     const { dir, registration, hostId } = installation(this);
-    const model = 'gpt-6.2-sol';
+    const model = SOL;
     const saved = JSON.stringify({
       binding: { id: registration.client_id, subject: registration.accountHash, nonce: 'fixture', iat: 1 },
       access: 'fixture-access',

@@ -16,3 +16,6 @@ Feature: One command at a time changes the private state of a replay pair
 
   Scenario: A decision damaged on the disk is named, never repaired nor skipped
     Then a decision whose file lost its end refuses the replay and the approval, and stays as it is
+
+  Scenario: A decision on a model retired since keeps its place in the chain and qualifies nothing new
+    Then a recorded decision on a retired model stays readable, and only admitted models succeed it

@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,8 @@ import { cohort, qualificationFixture, type QualifiedEvidence } from './qualific
 import { localBackends, worktreeAsset } from './native-specimen-evidence.js';
 import { stored, Then } from './helpers.js';
 
+const [ASTRA, SOL] = codexModels;
+
 function anchor(id: 'build-anchor' | 'review-anchor') {
   const sources = specimenSources();
   const review = id === 'review-anchor';
@@ -43,7 +46,7 @@ function anchor(id: 'build-anchor' | 'review-anchor') {
     brief: sources.readInput(specimen.brief),
     patch: specimen.patch ? sources.readInput(specimen.patch) : undefined,
   };
-  const model = review ? ('gpt-6.2-sol' as const) : ('gpt-6.2-astra' as const);
+  const model = review ? SOL : ASTRA;
   const bind = (read = sources.readLauncher) =>
     nativeSpecimenBinding(specimen, inputs, read, model, 'responses');
   const bound = bind();

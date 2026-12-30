@@ -187,9 +187,9 @@ def build(role="build"):
             "plugins",
             "apps",
             "hooks",
-            "multi_agent",
-            "multi_agent_v2",
             "memories",
+            "goals",
+            "statsig_gates",
         ):
             command += ["--disable", feature]
         # A FIFO contains no on-disk data. Codex reads this one-run capability once,
@@ -212,10 +212,15 @@ def build(role="build"):
             "model_providers.step.request_max_retries=0",
             "model_providers.step.stream_max_retries=0",
             # By default the client gives up on a stream silent for 300 s (codex-rs/model-provider-info/src/lib.rs,
-            # rust-v0.170.0, DEFAULT_STREAM_IDLE_TIMEOUT_MS), a silence in which a model may still think.
+            # rust-v0.180.0, DEFAULT_STREAM_IDLE_TIMEOUT_MS), a silence in which a model may still think.
             # The host alone ends the session: this is LONGEST_TIMER_MS, the longest duration it can wait itself.
             "model_providers.step.stream_idle_timeout_ms=2147483647",
             "mcp_servers={}",
+            # The client's catalogue gives its models sub-agents and a question to the user, whatever --disable says
+            # (codex-rs/core/src/config/mod.rs, rust-v0.180.0, multi_agent_version_for_model). The host serves one
+            # model, one request at a time, and nobody answers.
+            "agents.enabled=false",
+            "tools.experimental_request_user_input.enabled=false",
             'approval_policy="never"',
             "sandbox_workspace_write.exclude_tmpdir_env_var=true",
             "sandbox_workspace_write.exclude_slash_tmp=true",

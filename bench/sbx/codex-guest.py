@@ -20,8 +20,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 VENDOR = Path("/tmp/aos-b0-kit")
 CLIENT = VENDOR / "bin/codex"
-BINARY_SHA256 = "6a95492ca9d85ee76bd9fc5a4d8f72dd98a6130d1bb409bcfc50e61573106616"
-ARCHIVE_SHA512 = "mJLm5eia/GcukCrRfVEnYVD5dOXGE7cmpd9dJ/ixkSiKifzDAPaGq83ZEmwVhk3PxbdTPUSLRpnXZQKbNS5HoA=="
+BINARY_SHA256 = "d18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e"
+ARCHIVE_SHA512 = "8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA=="
 
 MODEL = "gpt-5.4"
 MARKER = "architect-os-sbx-b0"
@@ -30,7 +30,7 @@ CALL_ID = "fixture_write"
 # The host and guest bound each protocol message at the existing B.0 relay limit.
 FRAME_BYTES = 1024 * 1024
 PROBE_SECONDS = 90  # Same native turn deadline as the offline write probe.
-EXPECTED_VERSION = "codex-cli 0.170.0"
+EXPECTED_VERSION = "codex-cli 0.180.0"
 WITHHELD = object()
 
 
@@ -192,7 +192,7 @@ def usage_counts(value):
 
 
 def native_declarations(item):
-    # Codex 0.170.0 ResponseItem::AdditionalTools contains schemas, not invocations. The relay discards them.
+    # Codex 0.180.0 ResponseItem::AdditionalTools contains schemas, not invocations. The relay discards them.
     if (item.get("role") != "developer" or set(item) - {"type", "role", "id", "tools"}
             or ("id" in item and not isinstance(item["id"], str)) or not isinstance(item.get("tools"), list)):
         return False
@@ -360,7 +360,7 @@ def native_text_receipt(server, exit_code, output):
                "client_version": EXPECTED_VERSION, "exit_code": exit_code}
     if server.expected is WITHHELD:
         # Measured with the pinned Linux client against this relay's empty 403. Its
-        # exec JSONL schema is codex-rs/exec/src/exec_events.rs at rust-v0.170.0.
+        # exec JSONL schema is codex-rs/exec/src/exec_events.rs at rust-v0.180.0.
         events = [json_frame(line) for line in output.splitlines()]
         if exit_code != 1 or len(events) != 4:
             raise ValueError("unexpected native refusal")
@@ -477,7 +477,7 @@ def rpc_result(client, request_id):
 
 
 def require_disabled_remote(frame):
-    # v0.170.0 emits this status after initialization. Refuse an active connection or environment.
+    # v0.180.0 emits this status after initialization. Refuse an active connection or environment.
     # codex-rs/app-server-protocol/schema/typescript/v2/RemoteControlStatusChangedNotification.ts
     # The app-server adds a signed Unix millisecond timestamp in its notification envelope.
     # codex-rs/app-server/src/outgoing_message.rs#L1022-L1026

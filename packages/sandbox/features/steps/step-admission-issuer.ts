@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, {
@@ -67,6 +68,8 @@ import {
   type SandboxWorld,
 } from './helpers.js';
 import { repoOf } from './runner.js';
+
+const [ASTRA, SOL] = codexModels;
 
 /** The `plan.md` of the fixture: the digest its approval binds. */
 const APPROVED_DOCUMENT = '# Plan: delivery\n';
@@ -493,17 +496,15 @@ const changes: Record<string, (item: Issuance) => void> = {
   'an OpenAI build': (item) => {
     restep(
       item,
-      (step) =>
-        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+      (step) => (step['build'] = { provider: 'openai', model: SOL, effort: 'medium', limitSeconds: 600 }),
     );
   },
   'an OpenAI build whose model a held build specimen names': (item) => {
     // Held for the Codex model too: only the provider of the route tells that no Claude Code replay proves it.
-    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6', 'gpt-6.2-sol'] }) });
+    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6', SOL] }) });
     restep(
       item,
-      (step) =>
-        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+      (step) => (step['build'] = { provider: 'openai', model: SOL, effort: 'medium', limitSeconds: 600 }),
     );
   },
   'uncommitted specimens': (item) => Object.assign(item.host, { specimensCommitted: () => false }),
@@ -1550,7 +1551,7 @@ Then(
         nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
       });
       const id = 'build-anchor';
-      const native = { provider: 'openai' as const, model: 'gpt-6.2-astra' as const, backend };
+      const native = { provider: 'openai' as const, model: ASTRA, backend };
       const issued = issueSpecimenAdmission(id, item.host, native);
       const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
       const subject = specimenSubject(item, id);
@@ -1579,7 +1580,7 @@ Then(
 Then('only the hosted issuer seals a Responses build replay for the exact driver', function () {
   const item = issuance(this);
   const id = 'build-anchor';
-  const native = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'responses' } as const;
+  const native = { provider: 'openai', model: ASTRA, backend: 'responses' } as const;
   for (const nativeBackend of [undefined, () => 'docker' as const]) {
     assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
       message: 'ADMIT_SPECIMENS_NOT_HELD',

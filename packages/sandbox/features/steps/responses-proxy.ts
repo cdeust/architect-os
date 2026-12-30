@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
+import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
 
-const model = 'gpt-6.2-sol';
+const [, SOL] = codexModels;
+const model = SOL;
 const body = () => ({
-  model,
+  model: model as string,
   store: false,
   stream: true,
   tools: [{ type: 'function', name: 'write' }],

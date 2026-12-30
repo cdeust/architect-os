@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
-import { parseHostedDefineReview, parsePlanPolicy, type DefineGrounding } from '@architect-os/contracts';
+import {
+  codexModels,
+  parseHostedDefineReview,
+  parsePlanPolicy,
+  type DefineGrounding,
+} from '@architect-os/contracts';
 import { approvedReviewedPlan } from '../../src/application/admit.js';
 import { preparePlan } from '../../src/application/prepare.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
@@ -11,6 +16,8 @@ import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { reviewedPlanExample } from './plan-stage.js';
 import { laid, type World } from './readable-documents.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (value: unknown) => JSON.stringify(value) + '\n';
@@ -35,8 +42,8 @@ function example(route = 'OpenAI', skills = true) {
   const review = parseHostedDefineReview(read('define-review.json'));
   const policy = JSON.parse(expected.policy.toString());
   if (route === 'OpenAI' || route === 'OpenAI, fresh inputs off') {
-    const drafter = { provider: 'openai', model: 'gpt-6.2-astra' } as const;
-    const reviewer = { provider: 'openai', model: 'gpt-6.2-sol' } as const;
+    const drafter = { provider: 'openai', model: ASTRA } as const;
+    const reviewer = { provider: 'openai', model: SOL } as const;
     for (const scope of [receipt.define_review, receipt.reviewed_plan, review.define_review]) {
       scope.drafter = { ...drafter };
       scope.reviewer = { ...reviewer };

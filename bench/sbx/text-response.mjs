@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
-export const model = 'gpt-6.2-astra';
+export const model = 'gpt-6.3-astra';
 
 // The challenge is a fresh host-generated nonce. Its digest binds the private worker
 // result to the same turn without retaining the text in the subscription receipt.

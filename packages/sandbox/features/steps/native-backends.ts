@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { getEventListeners } from 'node:events';
@@ -41,7 +42,9 @@ import { type DockerDelta } from '../../src/docker-worktree.js';
 import { fixtureGuest } from './builder-vm.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
 
-const config = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high', limitSeconds: 31 } as const;
+const [ASTRA, SOL] = codexModels;
+
+const config = { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 31 } as const;
 const budget = { requests: 2, bytes: 4096, tokens: 14 };
 const registration = {
   issuer: 'https://auth.openai.com',
@@ -345,7 +348,7 @@ export function approver({
 }: Pick<ReturnType<typeof fixture>, 'root' | 'dir' | 'snapshot'>) {
   const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
   const ports = nativeSpecimenPorts();
-  return async (kind: string, previous: string | null, first = 'gpt-6.2-astra', second = 'gpt-6.2-sol') => {
+  return async (kind: string, previous: string | null, first: string = ASTRA, second: string = SOL) => {
     const stdin = Object.assign(new PassThrough(), { isTTY: kind !== 'pipe' });
     const stdout = Object.assign(new PassThrough(), { isTTY: kind !== 'redirect' });
     const { bytes, requests, tokens } = JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8'));
@@ -401,8 +404,8 @@ Then(
     const { root, dir, snapshot, ledger } = replayHost(this, engine);
     const other = engine === 'sbx' ? 'docker' : 'sbx';
     const ports = nativeSpecimenPorts();
-    const build = 'gpt-6.2-astra',
-      review = 'gpt-6.2-sol';
+    const build = ASTRA,
+      review = SOL;
     const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
     const policy = nativeHostPolicy(root);
     const approve = approver({ root, dir, snapshot });

@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,9 @@ import { Then } from '@cucumber/cucumber';
 import { storedAccount } from '../../src/sbx-keychain.js';
 import { hostAccountSession } from '../../src/sbx-account.js';
 import { catalogueCommand } from '../../src/subscription-catalogue.js';
-const model = 'gpt-6.2-astra';
+
+const [ASTRA, SOL] = codexModels;
+const model = ASTRA;
 const registration = {
   issuer: 'https://auth.openai.com' as const,
   client_id: 'oaiapp_fixture',
@@ -67,7 +70,7 @@ Then(
         return Response.json({
           models: [
             null,
-            { slug: 'gpt-6.2-sol', visibility: 'list', irrelevant: 'private-marker' },
+            { slug: SOL, visibility: 'list', irrelevant: 'private-marker' },
             { slug: model, visibility: 'list' },
             { slug: model, visibility: 'list' },
             { slug: 'hidden-model', visibility: 'hidden' },
@@ -77,7 +80,7 @@ Then(
       },
     );
     try {
-      if (kind === 'visible models') assert.deepEqual(await session.catalogue(), [model, 'gpt-6.2-sol']);
+      if (kind === 'visible models') assert.deepEqual(await session.catalogue(), [SOL, model]);
       else if (kind === 'cancelled') await assert.rejects(session.catalogue(), { name: 'AbortError' });
       else {
         const reasons: Record<string, string> = {
@@ -144,7 +147,7 @@ Then('the private catalogue command handles {string} without a new session', asy
         return {
           catalogue: async () => {
             if (kind in faults) throw faults[kind];
-            return [model, 'gpt-6.2-sol'];
+            return [model, SOL];
           },
           close: () => {
             closes++;
@@ -158,7 +161,7 @@ Then('the private catalogue command handles {string} without a new session', asy
       assert.deepEqual(JSON.parse(stdout), {
         provider: 'openai',
         billing: 'subscription',
-        models: [model, 'gpt-6.2-sol'],
+        models: [model, SOL],
         model_calls: 0,
       });
       assert.equal(stderr, '');
@@ -186,9 +189,7 @@ import { promptRoutes } from '../../src/step-admission.js';
 Then('the declared subscription Step names OpenAI for both build and review prompt routes', () => {
   const step = parseStepPolicy({
     build: { provider: 'openai', model, effort: 'medium', limitSeconds: 600 },
-    reviews: [
-      { name: 'acceptance', provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 },
-    ],
+    reviews: [{ name: 'acceptance', provider: 'openai', model: SOL, effort: 'medium', limitSeconds: 600 }],
   });
   const launcher = Object.fromEntries(
     ['code.json', 'review.json', 'prompts/build.md', 'prompts/review.md'].map((file) => [
@@ -201,7 +202,7 @@ Then('the declared subscription Step names OpenAI for both build and review prom
     routes.map((r) => [r.role, r.provider, r.model]),
     [
       ['build', 'openai', model],
-      ['review:acceptance', 'openai', 'gpt-6.2-sol'],
+      ['review:acceptance', 'openai', SOL],
     ],
   );
 });

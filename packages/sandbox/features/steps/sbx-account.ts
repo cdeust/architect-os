@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import http, { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import events, { getEventListeners } from 'node:events';
@@ -13,7 +14,7 @@ Then(
   async function (kind: string, outcome: string) {
     const issuer = 'https://auth.openai.com',
       client = 'oaiapp_fixture',
-      model = 'gpt-6.2-astra';
+      model = ASTRA;
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const keys = createLocalJWKSet({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'fixture' }] });
     let clock = Date.now(),
@@ -404,7 +405,7 @@ Then(
       snapshot = join(root, 'snapshot'),
       limits = join(state, 'limits.json');
     const settings = { requests: 2, tokens: 7, bytes: 4096 },
-      model = 'gpt-6.2-astra' as const;
+      model = ASTRA;
     const preset = 'urn:uuid:fdc4017f-80d8-482b-a4a8-ca52699a2b13';
     let sessions = 0,
       closed = 0,
@@ -677,7 +678,7 @@ Then(
           assert.equal(request(path).status, 400);
         },
       },
-      'gpt-6.2-astra',
+      ASTRA,
       async () => {
         const signal = wait.mock.calls.find((c) => Object.is(c.arguments[0], server))?.arguments[2]?.signal;
         assert.ok(signal);
@@ -714,7 +715,7 @@ Then(
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'grant-repair-')));
     const issuer = 'https://auth.openai.com',
       client = 'oaiapp_fixture',
-      model = 'gpt-6.2-astra';
+      model = ASTRA;
     const previous = { issuer, client_id: client, accountHash: sha('fixture') } as const;
     const prior = JSON.stringify({
       binding: {
@@ -873,7 +874,7 @@ Then(
       idToken: 'fixture-id',
       expires: 1,
       scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
-      verifiedModel: 'gpt-6.2-astra',
+      verifiedModel: ASTRA,
     };
     initial.binding.nonce = 'fixture-nonce';
     if (kind === 'unregistered identity') delete (host as Partial<typeof host>).previous;
@@ -884,7 +885,12 @@ Then(
     if (kind === 'malformed scope') initial.scope = '';
     if (kind === 'next model' || kind === 'no persistence hook') {
       initial.expires = Date.now() + 60000;
-      initial.verifiedModel = 'gpt-6.2-sol';
+      initial.verifiedModel = SOL;
+    }
+    if (kind === 'retired model') {
+      initial.expires = Date.now() + 60000;
+      // The account of 2026-12-30 was verified under this name, which has left the admitted models since.
+      initial.verifiedModel = 'gpt-6.2-astra';
     }
     let secret: string | null =
       kind === 'missing grant'
@@ -947,9 +953,9 @@ Then(
       models++;
       assert.equal(url, 'https://api.openai.com/v1/models');
       if (kind === 'catalogue interruption' && models === 1) return new Response(null, { status: 503 });
-      return Response.json({ models: [{ slug: 'gpt-6.2-astra', visibility: 'list' }] });
+      return Response.json({ models: [{ slug: ASTRA, visibility: 'list' }] });
     };
-    const open = () => storedAccount(host, 'gpt-6.2-astra', dir, storage, io);
+    const open = () => storedAccount(host, ASTRA, dir, storage, io);
     const first = open(),
       second = open(),
       signal = new AbortController().signal;
@@ -967,7 +973,7 @@ Then(
         return;
       }
       if (['revoked without store', 'no persistence hook', 'unpersisted renewal'].includes(kind)) {
-        const account = hostAccountSession(host, 'gpt-6.2-astra', io, undefined, Date.now, initial);
+        const account = hostAccountSession(host, ASTRA, io, undefined, Date.now, initial);
         try {
           if (kind === 'no persistence hook') assert.equal(await account.access(signal), 'fixture-access');
           else if (kind === 'unpersisted renewal') assert.equal(await account.access(signal), 'rotated');
@@ -990,7 +996,7 @@ Then(
         if (kind === 'concurrent refresh') assert.equal(await waiter, 'rotated');
         assert.equal(posts, 1);
         assert.equal(models, 1);
-      } else if (kind === 'next model') {
+      } else if (kind === 'next model' || kind === 'retired model') {
         assert.equal(await work, 'fixture-access');
         assert.equal(models, 1);
         assert.equal(posts, 0);
@@ -1030,7 +1036,7 @@ Then(
       if (kind === 'concurrent refresh' || kind === 'catalogue interruption') {
         const saved = JSON.parse(secret!);
         assert.equal(saved.refresh, 'replacement');
-        assert.equal(saved.verifiedModel, 'gpt-6.2-astra');
+        assert.equal(saved.verifiedModel, ASTRA);
       }
       assert.ok(seenSignals.every((signal) => signal.aborted));
       if (kind !== 'unsafe lock') {
@@ -1049,6 +1055,8 @@ Then(
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import timers from 'node:timers/promises';
+
+const [ASTRA, SOL] = codexModels;
 Then('the OS credential entry uses the installation identity and the required Linux service', function () {
   const binding = createRequire(import.meta.url)('@napi-rs/keyring');
   const calls: unknown[][] = [];
@@ -1112,7 +1120,7 @@ Then('only a complete bearer and a nonempty nonce enter the stored grant', funct
   assert.deepEqual(savedGrantSchema.parse(grant), grant);
   const pending = { ...grant, pendingIdentity: { token: 'id-to-check', received: 0 } };
   assert.deepEqual(savedGrantSchema.parse(pending), pending);
-  assert.equal(savedGrantSchema.safeParse({ ...pending, verifiedModel: 'gpt-6.2-astra' }).success, false);
+  assert.equal(savedGrantSchema.safeParse({ ...pending, verifiedModel: ASTRA }).success, false);
   assert.equal(
     savedGrantSchema.safeParse({ ...grant, pendingIdentity: { token: '', received: 0 } }).success,
     false,
@@ -1144,7 +1152,7 @@ Then(
     const bareHost = { hostId: 'fixture', previous: reg, registered: () => assert.fail() };
     const account = storedAccount(
       bareHost,
-      'gpt-6.2-sol',
+      SOL,
       dir,
       () => {
         opens++;
@@ -1158,7 +1166,7 @@ Then(
               idToken: 'fixture-id',
               expires: Date.now() + 60000,
               scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
-              verifiedModel: 'gpt-6.2-sol',
+              verifiedModel: SOL,
             });
           },
           setPassword: () => assert.fail(),
@@ -1176,7 +1184,7 @@ Then(
         assert.equal(opens, 1);
         assert.equal(reads, 1);
       } else if (kind === 'cancelled installation') {
-        const session = hostAccountSession({ ...bareHost, consentPage: () => assert.fail() }, 'gpt-6.2-sol');
+        const session = hostAccountSession({ ...bareHost, consentPage: () => assert.fail() }, SOL);
         const server = mock.method(http, 'createServer');
         spies.push(server);
         syncBuiltinESMExports();
@@ -1261,7 +1269,7 @@ Then('account installation handles {string} and releases the host session', asyn
     signIns = 0;
   const logs: string[] = [],
     outputs: string[] = [];
-  const model = 'gpt-6.2-sol';
+  const model = SOL;
   const args =
     kind === 'missing model'
       ? []
@@ -1310,7 +1318,7 @@ Then(
   async function (identity: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'key-verification-')));
     const client = 'oaiapp_fixture',
-      model = 'gpt-6.2-astra',
+      model = ASTRA,
       issuer = 'https://auth.openai.com';
     const initial = {
       binding: { id: client, subject: sha('person'), nonce: 'original-nonce', iat: 1 },

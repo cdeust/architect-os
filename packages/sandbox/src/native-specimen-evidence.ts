@@ -104,6 +104,7 @@ const hostFiles = [
   'src/sbx-builder.ts',
   'src/sbx-step.ts',
   'src/host-settings.ts',
+  'src/codex-client.ts',
   'src/sbx-account.ts',
   'src/sbx-keychain.ts',
   'src/host-lock.ts',

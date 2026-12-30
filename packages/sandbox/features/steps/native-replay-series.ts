@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
@@ -19,7 +20,7 @@ import { Given, stored, Then, When, type SandboxWorld } from './helpers.js';
 import { approver, replayHost } from './native-backends.js';
 
 type Engine = 'sbx' | 'docker';
-const [BUILD, REVIEW] = ['gpt-6.2-astra', 'gpt-6.2-sol'] as const;
+const [BUILD, REVIEW] = codexModels;
 const ARCHIVE = 'offline client fixture';
 
 /** A host whose decisions, reservations and witnesses are real, with the engine and the model played. */

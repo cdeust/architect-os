@@ -39,7 +39,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When the operator requests the OpenAI subscription with a private preset
     Then the deliver tool exits with code 0
     And the launcher receives the exact OpenAI account, preset, intent and current producer pin
-    And the generated policy JSON uses build model "gpt-6.2-astra" and review model "gpt-6.2-sol"
+    And the generated policy JSON uses build model "gpt-6.3-astra" and review model "gpt-6.2-sol"
 
   Scenario Outline: a provider or grounding choice cannot be ignored or replaced
     Given a stubbed Architect OS deliver workspace

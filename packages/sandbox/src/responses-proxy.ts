@@ -32,7 +32,7 @@ export interface ResponseReceipt<Model extends string = CodexModel> {
 type AccountAccess = (signal: AbortSignal) => Promise<string>;
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const destination = 'https://api.openai.com/v1/responses';
-// Codex rust-v0.170.0 codex-api/src/sse/responses.rs and safety_buffering.rs.
+// Codex rust-v0.180.0 codex-api/src/sse/responses.rs and safety_buffering.rs.
 const responseHeaders = [
   'content-type',
   'openai-model',

@@ -1,12 +1,16 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs, { chmodSync, existsSync, readdirSync, readFileSync, truncateSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { nativeSpecimenPorts } from '../../src/native-specimens.js';
 import { Then, withFs, type SandboxWorld } from './helpers.js';
 import { approver, replayHost } from './native-backends.js';
+
+const [ASTRA, SOL] = codexModels;
 
 Then('an interrupted approval costs no earlier decision and no later one', async function () {
   const host = replayHost(this);
@@ -137,10 +141,7 @@ Then('two approvals of one predecessor publish exactly one complete decision', a
   const first = await approve('yes', null);
   const kill = await holder(this, ledger);
   // Both operators confirmed against the same predecessor, and neither publishes while the lock is held.
-  const both = Promise.allSettled([
-    approve('yes', first),
-    approve('yes', first, 'gpt-6.2-sol', 'gpt-6.2-astra'),
-  ]);
+  const both = Promise.allSettled([approve('yes', first), approve('yes', first, SOL, ASTRA)]);
   assert.equal(await waiting(both), 'waiting');
   assert.deepEqual(readdirSync(ledger), ['first.json']);
   await kill();
@@ -189,5 +190,30 @@ Then(
       whileReplaysHold(root, () => assert.fail('ran without the lock')),
       { message: 'NATIVE_SPECIMEN_LOCK' },
     );
+  },
+);
+
+Then(
+  'a recorded decision on a retired model stays readable, and only admitted models succeed it',
+  async function () {
+    const host = replayHost(this);
+    const { root, ledger } = host;
+    const approve = approver(host);
+    const ports = nativeSpecimenPorts();
+    // What this host recorded while the model was admitted: the same decision, under the name it had then.
+    await approve('yes', null);
+    const file = join(ledger, 'first.json');
+    const { value } = JSON.parse(readFileSync(file, 'utf8'));
+    const past = { ...value, build: 'gpt-6.2-astra' };
+    const digest = createHash('sha256').update(JSON.stringify(past)).digest('hex');
+    fs.writeFileSync(file, JSON.stringify({ value: past, digest }) + '\n');
+    assert.equal(ports.replayApproval(root).build, 'gpt-6.2-astra');
+    // The name opens no new series, in either role.
+    await assert.rejects(approve('yes', digest, 'gpt-6.2-astra', SOL), { name: 'ZodError' });
+    await assert.rejects(approve('yes', digest, SOL, 'gpt-6.2-astra'), { name: 'ZodError' });
+    assert.deepEqual(readdirSync(ledger), ['first.json']);
+    const next = await approve('yes', digest);
+    const { build, review, host_policy_sha256 } = ports.replayApproval(root);
+    assert.deepEqual([build, review, host_policy_sha256], [ASTRA, SOL, next]);
   },
 );

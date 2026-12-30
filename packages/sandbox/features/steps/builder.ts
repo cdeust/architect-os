@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,8 @@ import {
 } from '../../src/builder.js';
 import { measureSession } from '../../src/measure.js';
 
+const [ASTRA, CODEX_MODEL] = codexModels;
+
 interface Contract {
   builder: Builder;
   request: BuildRequest;
@@ -27,7 +30,6 @@ interface Contract {
   expected: BuildOutcome;
 }
 
-const CODEX_MODEL = 'gpt-6.2-sol';
 const RECEIPT = {
   model: CODEX_MODEL,
   request: 1,
@@ -270,7 +272,7 @@ Then('a Claude Builder rejects a Codex session before launch', async function ()
   const builder = new ClaudeBuilder(async () => assert.fail('unadmitted provider started'));
   await assert.rejects(
     builder.build({
-      config: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 1 },
+      config: { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 1 },
       systemPrompt: '',
       brief: '',
       worktree: '/',
