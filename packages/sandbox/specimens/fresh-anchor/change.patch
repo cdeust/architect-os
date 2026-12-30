@@ -1,0 +1,67 @@
+diff --git a/packages/sandbox/src/read-cited.ts b/packages/sandbox/src/read-cited.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/sandbox/src/read-cited.ts
+@@ -0,0 +1,8 @@
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++
++/** The text of a file a scout cites, from the root of the worktree; undefined when the path is refused or unreadable. */
++export function readCited(root: string, path: string): string | undefined {
++  if (path.startsWith('/') || path.startsWith('.git/') || path.split('/').includes('..')) return undefined;
++  return readFileSync(join(root, path), 'utf8');
++}
+diff --git a/packages/sandbox/features/read-cited.feature b/packages/sandbox/features/read-cited.feature
+new file mode 100644
+--- /dev/null
++++ b/packages/sandbox/features/read-cited.feature
+@@ -0,0 +1,11 @@
++Feature: the text of a file a scout cites
++
++  Scenario: a cited file of the worktree is read
++    Given a cited worktree whose file "src/a.ts" holds "export const x = 1;"
++    When I read the cited path "src/a.ts"
++    Then the cited text is "export const x = 1;"
++
++  Scenario: a path with a parent segment is refused
++    Given a cited worktree whose file "src/a.ts" holds "export const x = 1;"
++    When I read the cited path "src/../src/a.ts"
++    Then no cited text is returned
+diff --git a/packages/sandbox/features/steps/read-cited.ts b/packages/sandbox/features/steps/read-cited.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/sandbox/features/steps/read-cited.ts
+@@ -0,0 +1,33 @@
++import assert from 'node:assert/strict';
++import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { dirname, join } from 'node:path';
++import { After } from '@cucumber/cucumber';
++import { readCited } from '../../src/read-cited.js';
++import { Given, Then, When, stored } from './helpers.js';
++
++const roots: string[] = [];
++
++After(function () {
++  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
++});
++
++Given('a cited worktree whose file {string} holds {string}', function (path: string, text: string) {
++  const root = mkdtempSync(join(tmpdir(), 'read-cited-'));
++  roots.push(root);
++  mkdirSync(dirname(join(root, path)), { recursive: true });
++  writeFileSync(join(root, path), text);
++  this.state['citedRoot'] = root;
++});
++
++When('I read the cited path {string}', function (path: string) {
++  this.state['cited'] = readCited(stored<string>(this, 'citedRoot'), path);
++});
++
++Then('the cited text is {string}', function (text: string) {
++  assert.equal(this.state['cited'], text);
++});
++
++Then('no cited text is returned', function () {
++  assert.equal(this.state['cited'], undefined);
++});

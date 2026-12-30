@@ -9,9 +9,9 @@ import { ROOT, Then, When, stored } from './helpers.js';
 /**
  * The step "Classify review failure" of claude-review.yml, run as the runner runs it: its `run` text under bash, with
  * RUNNER_TEMP the folder of the trace the action keeps (claude-execution-output.json, a JSON list of the messages of the
- * Agent SDK). The messages below have the shapes of node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts (0.3.326):
- * an assistant message and its `error` (l. 3889), an api_retry system message and its `error` (l. 3860-3868), a
- * result and its `api_error_status` (l. 6383).
+ * Agent SDK). The messages below have the shapes of node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts (0.3.358):
+ * an assistant message and its `error` (l. 4452), an api_retry system message and its `error` (l. 4414), a
+ * result and its `api_error_status` (l. 7222).
  */
 const KEY = `${['sk', 'ant', 'api03'].join('-')}-AbCdEfGh123456`;
 const PROMPT = 'Review pull request 270 of owner/repo.';

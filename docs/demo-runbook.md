@@ -156,7 +156,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 can have accepted at the terminal.
 
 Expected:
-`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
+`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-6","plan_panel_reviewer":"claude-sonnet-5-6","build":"claude-sonnet-5-6","review":"claude-opus-5-6"}}`.
 
 The request writes the policy with the `test` check of the target: use `policy.gen.json` as `$P/policy.json`, unedited
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
@@ -193,7 +193,7 @@ cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" 
 ```
 
 After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
-`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Expected at the end (exit 0):
+`claude-fable-5-2`, the review by `claude-opus-5-6` and the self-check. Expected at the end (exit 0):
 
 ```text
 {"status":"reviewed","run_id":"run_…","step":"<name>","define":"$D/r/state/spec-planning/<name>/define.json","reviewed_plan":"…/reviewed-plan.json"}

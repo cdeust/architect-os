@@ -39,7 +39,7 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
 
       Examples:
         | what                       | file                                     | was             | now             | words                 |
-        | a model that reviews       | tools/plan/models.json                   | claude-opus-5-5 | claude-opus-7-1 | Opus 7.1              |
+        | a model that reviews       | tools/plan/models.json                   | claude-opus-5-6 | claude-opus-7-1 | Opus 7.1              |
         | the bound of the relaunches | packages/sandbox/src/refusal-brief.ts   | LAST_PASS = 3   | LAST_PASS = 5   | relaunch: 4 at most   |
 
   Rule: a broken file is refused by name, before anything is drawn
@@ -88,7 +88,7 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
 
     Scenario: a model the view cannot name is refused
       Given the files of the view of the three repositories, as committed
-      When the file "tools/plan/models.json" has "opus" for "claude-opus-5-5"
+      When the file "tools/plan/models.json" has "opus" for "claude-opus-5-6"
       Then the view of the three repositories is refused, because "facts.json: reviewer cannot be written as model"
 
   Rule: a figure a reader cannot read is refused, whatever it says

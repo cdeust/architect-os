@@ -545,34 +545,34 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
   'a replay recorded for another model than the build role': (world, { checkout, sandbox }) => {
     // The specimen names the build model of the Step and another; the replays of the other are relabelled for it.
     const model = world.state['buildModel'] as string;
-    const held = heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5'] });
+    const held = heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6'] });
     rmSync(join(sandbox, 'specimens', 'evidence'), { recursive: true });
     writeHeldSpecimens(held, sandbox);
     const specimensPath = join(sandbox, 'specimens', 'specimens.json');
     const file = JSON.parse(readFileSync(specimensPath, 'utf8'));
-    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-5', model];
+    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-6', model];
     writeFileSync(specimensPath, JSON.stringify(file, null, 2) + '\n');
     const results = join(sandbox, 'specimens', 'results.jsonl');
     writeFileSync(
       results,
       readFileSync(results, 'utf8').replaceAll(
-        '"model":"claude-sonnet-5-5","binding"',
+        '"model":"claude-sonnet-5-6","binding"',
         `"model":"${model}","binding"`,
       ),
     );
     const evidence = join(sandbox, 'specimens', 'evidence');
     for (const name of readdirSync(evidence))
       if (name.includes('.build-anchor.'))
-        renameSync(join(evidence, name), join(evidence, name.replace('claude-sonnet-5-5', model)));
+        renameSync(join(evidence, name), join(evidence, name.replace('claude-sonnet-5-6', model)));
     commitLauncher(checkout, 'relabel replays of another model');
   },
   'replays held only for another model than the build role': (world, { checkout, sandbox }) => {
     const model = world.state['buildModel'] as string;
     rmSync(join(sandbox, 'specimens', 'evidence'), { recursive: true });
-    writeHeldSpecimens(heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5'] }), sandbox);
+    writeHeldSpecimens(heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6'] }), sandbox);
     const specimensPath = join(sandbox, 'specimens', 'specimens.json');
     const file = JSON.parse(readFileSync(specimensPath, 'utf8'));
-    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-5', model];
+    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-6', model];
     writeFileSync(specimensPath, JSON.stringify(file, null, 2) + '\n');
     commitLauncher(checkout, 'hold another model');
   },

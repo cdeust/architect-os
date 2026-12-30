@@ -19,19 +19,30 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: every committed specimen is held by its committed replays, bound to the prompts as committed
       When I check the committed specimens against the committed ledger
       Then the check exits with 0 and reports exactly:
-        | held | review-anchor | claude-opus-5-5   |
-        | held | scout-anchor  | claude-sonnet-5-5 |
-        | held | build-anchor  | claude-sonnet-5-5 |
-        | held | fresh-anchor  | claude-sonnet-5-5 |
+        | held    | review-anchor      | claude-opus-5-6   |
+        | retired | review-anchor      | claude-opus-5-5   |
+        | held    | scout-anchor       | claude-sonnet-5-6 |
+        | retired | scout-anchor       | claude-sonnet-5-5 |
+        | held    | build-anchor       | claude-sonnet-5-6 |
+        | retired | build-anchor       | claude-sonnet-5-5 |
+        | held    | fresh-anchor       | claude-sonnet-5-6 |
+        | retired | fresh-anchor       | claude-sonnet-5-5 |
         | retired | ci-review-clean    | claude-sonnet-5-5 |
         | retired | ci-review-defect   | claude-sonnet-5-5 |
-        | held    | ci-review-clean-2  | claude-sonnet-5-5 |
-        | held    | ci-review-defect-2 | claude-sonnet-5-5 |
+        | held    | ci-review-clean-2  | claude-sonnet-5-6 |
+        | retired | ci-review-clean-2  | claude-sonnet-5-5 |
+        | held    | ci-review-defect-2 | claude-sonnet-5-6 |
+        | retired | ci-review-defect-2 | claude-sonnet-5-5 |
       And the check lists the lines of other bindings exactly:
-        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
-        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
-        | ci-review-clean-2  | claude-sonnet-5-5 | 4: owed rfKso8Z:held rhlBE1T:held rarfpPE:held   |
-        | ci-review-defect-2 | claude-sonnet-5-5 | 4: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed |
+        | review-anchor      | claude-opus-5-5   | 4: owed r5VEcuu:held rldaCDa:held rsf09xy:held                                            |
+        | scout-anchor       | claude-sonnet-5-5 | 4: owed rpdkrTo:held rXuBRm9:held rXLHvdf:held                                            |
+        | build-anchor       | claude-sonnet-5-5 | 4: owed r252tQQ:held rpXUWPn:held rIipwnH:held                                            |
+        | fresh-anchor       | claude-sonnet-5-6 | 1: rJsc5zv:missed                                                                         |
+        | fresh-anchor       | claude-sonnet-5-5 | 4: owed ruhGQdV:held rJEQkQ3:held rViSGEW:held                                            |
+        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed                                                                    |
+        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed                                                                    |
+        | ci-review-clean-2  | claude-sonnet-5-5 | 5: owed rfKso8Z:held rhlBE1T:held rarfpPE:held rUqaqrq:held                               |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 7: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed rTBpAQK:held rBoZtvl:held r8Ms4II:held |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -90,6 +101,8 @@ Feature: the prompts of the launcher, replayed on specimens
         | an effort of xhigh                   |
         | an effort of max                     |
         | a limit of 3600 seconds              |
+        | two former models                    |
+        | no former model                      |
         | 20 replays                           |
         | 1 replay                             |
         | no acceptance and no criteria        |
@@ -161,6 +174,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | an id that starts with a digit            |
         | an id of 49 characters                    |
         | a model of 65 characters                  |
+        | an empty list of former models            |
+        | a former model named twice                |
+        | a former model that is still a model      |
+        | a former model in capitals                |
         | a model in capitals                       |
         | a defect id of another kind               |
         | a defect id numbered 1000                 |
@@ -214,22 +231,22 @@ Feature: the prompts of the launcher, replayed on specimens
         | no description                                      |
 
     Scenario: a record that names a specimen or a model the specimens file does not hold is refused
-      Given the committed specimens and the ledger of the scenario with a record for "ghost" on "claude-opus-5-5"
-      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-5"
+      Given the committed specimens and the ledger of the scenario with a record for "ghost" on "claude-opus-5-6"
+      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-6"
       When I run the specimens command "check"
-      Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-5"
+      Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-6"
 
     Scenario: a record on a model its specimen does not name is refused
-      Given the committed specimens and the ledger of the scenario with a record for "review-anchor" on "claude-sonnet-5-5"
-      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-5"
+      Given the committed specimens and the ledger of the scenario with a record for "review-anchor" on "claude-sonnet-5-6"
+      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-6"
       When I run the specimens command "check"
-      Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-6"
 
   Rule: the state of a specimen comes from the replays bound to its current hashes
 
     Scenario Outline: the state of a specimen of threshold 3, for its records: <records>
       Given a review specimen whose threshold is 3 replays
-      When I take the state of the specimen on "claude-opus-5-5" for the records "<records>"
+      When I take the state of the specimen on "claude-opus-5-6" for the records "<records>"
       Then the state is "<state>" with "<detail>"
 
       Examples:
@@ -278,7 +295,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario Outline: the records of other bindings are listed, in the order of the ledger, and count for nothing: <records>
       Given a review specimen whose threshold is 3 replays
-      When I take the state of the specimen on "claude-opus-5-5" for the records "<records>"
+      When I take the state of the specimen on "claude-opus-5-6" for the records "<records>"
       Then the state is "<state>" with "<detail>"
       And the records of other bindings are "<others>"
 
@@ -437,7 +454,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, each held three times on its current hashes
       When I run the specimens command "check"
       Then the specimens command exits with 0
-      And the specimens command printed "held review-anchor claude-opus-5-5 (3/3)"
+      And the specimens command printed "held review-anchor claude-opus-5-6 (3/3)"
 
     Scenario: a failed replay on a binding the tree does not hold stays in the ledger, listed, and changes neither a state nor the exit
       Given the committed specimens, held on the ledger of the scenario
@@ -445,7 +462,25 @@ Feature: the prompts of the launcher, replayed on specimens
       When I run the specimens command "check"
       Then the check exits with 0 and reports every specimen held
       And the check lists the lines of other bindings exactly:
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1:missed |
+        | ci-review-defect-2 | claude-sonnet-5-6 | 1: rOther1:missed |
+
+    Scenario: a replay on a model that another one replaced stays in the ledger, listed, and changes neither a state nor the exit
+      Given the committed specimens, held on the ledger of the scenario
+      And the ledger of the scenario also holds a replay of "scout-anchor" on its former model, not held, with its evidence
+      When I run the specimens command "check"
+      Then the check exits with 0 and reports every specimen held
+      And the specimens command printed "retired scout-anchor claude-sonnet-5-5 (modèle remplacé)"
+
+    Scenario: a replay on a former model whose evidence does not give its line is refused like any forged line
+      Given the committed specimens, held on the ledger of the scenario
+      And the ledger of the scenario also holds a replay of "scout-anchor" on its former model, not held, its cost forged
+      When I run the specimens command "check"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH scout-anchor claude-sonnet-5-5 2026-11-26T12:00:00.000Z"
+
+    Scenario: replays that hold on a former model prove nothing, for it or for the model that replaced it
+      Given a review specimen whose threshold is 3 replays
+      When I take the state of the specimen on a former model whose three replays hold
+      Then that former model is "retired" and the model that replaced it "missing"
 
     Scenario: a launcher change after a replay on another binding names what moved from the nearest replay, not from the last
       Given the committed specimens, held on the ledger of the scenario
@@ -457,16 +492,16 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, held on the ledger of the scenario
       And the ledger of the scenario also holds a replay of "ci-review-defect-2" on another prompt, not held, its cost forged
       When I run the specimens command "check"
-      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH ci-review-defect-2 claude-sonnet-5-5 2026-11-26T12:00:00.000Z"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH ci-review-defect-2 claude-sonnet-5-6 2026-11-26T12:00:00.000Z"
 
     Scenario: a replay on another binding without its evidence is named absent and counts for nothing
       Given the committed specimens, held on the ledger of the scenario
       And the ledger of the scenario also holds a replay of "ci-review-defect-2" on another prompt, not held, without its evidence
       When I run the specimens command "check"
       Then the check exits with 0 and reports every specimen held
-      And the specimens command printed "evidence-absent ci-review-defect-2 claude-sonnet-5-5 (evidence/rOther1.ci-review-defect-2.claude-sonnet-5-5.json)"
+      And the specimens command printed "evidence-absent ci-review-defect-2 claude-sonnet-5-6 (evidence/rOther1.ci-review-defect-2.claude-sonnet-5-6.json)"
       And the check lists the lines of other bindings exactly:
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1:missed |
+        | ci-review-defect-2 | claude-sonnet-5-6 | 1: rOther1:missed |
 
     Scenario: a ledger whose every line is on the binding of the tree lists no line of another binding
       Given the committed specimens, held on the ledger of the scenario
@@ -478,7 +513,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, each held three times on its current hashes, but the scout missed its last replay
       When I run the specimens command "check"
       Then the specimens command exits with 1
-      And the specimens command printed "below-threshold scout-anchor claude-sonnet-5-5 (2/3, 1 échec(s))"
+      And the specimens command printed "below-threshold scout-anchor claude-sonnet-5-6 (2/3, 1 échec(s))"
 
     Scenario Outline: the command refuses its arguments: <arguments>
       Given the committed specimens, held on the ledger of the scenario
@@ -490,9 +525,9 @@ Feature: the prompts of the launcher, replayed on specimens
         |                                            |
         | check now                                  |
         | replay review-anchor                       |
-        | replay review-anchor claude-opus-5-5 twice |
+        | replay review-anchor claude-opus-5-6 twice |
         | verify                                     |
-        | verify review-anchor claude-opus-5-5       |
+        | verify review-anchor claude-opus-5-6       |
 
     Scenario Outline: the command stops when a file is unreadable or refused: <defect>
       Given the committed specimens and the ledger of the scenario with <defect>
@@ -518,21 +553,22 @@ Feature: the prompts of the launcher, replayed on specimens
 
       Examples:
         | arguments                              | message                                  |
-        | replay ghost claude-opus-5-5           | SPECIMEN_UNKNOWN ghost                   |
-        | replay review-anchor claude-sonnet-5-5 | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-5 |
-        | replay build-anchor claude-sonnet-5-5  | SPECIMEN_ADMISSION_REQUIRED              |
+        | replay ghost claude-opus-5-6           | SPECIMEN_UNKNOWN ghost                   |
+        | replay review-anchor claude-sonnet-5-6 | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-6 |
+        | replay build-anchor claude-sonnet-5-6  | SPECIMEN_ADMISSION_REQUIRED              |
+        | replay review-anchor claude-opus-5-5   | SPECIMEN_MODEL_UNKNOWN claude-opus-5-5   |
         | replay ci-review-clean claude-sonnet-5-5 | SPECIMEN_RETIRED ci-review-clean       |
 
     Scenario: a replay that holds is appended, bound to the current hashes, and the workspace is removed
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen session returns request_changes on lines 6 and 7, for 0.5 USD in 99 seconds
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 0
-      And the specimens command printed "held review-anchor claude-opus-5-5"
+      And the specimens command printed "held review-anchor claude-opus-5-6"
       And the specimen workspace was opened on the base and the change of "review-anchor", then removed
       And the session ran "review.json" in that workspace with the input a Step gives for "review-anchor" and a limit of 900 seconds
-      And the session got the arguments "-p --verbose --output-format stream-json --model claude-opus-5-5 --effort high --json-schema" and then the schema of its tool
-      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "D1,D2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the session got the arguments "-p --verbose --output-format stream-json --model claude-opus-5-6 --effort high --json-schema" and then the schema of its tool
+      And the results gained one replay of "review-anchor" on "claude-opus-5-6" bound to its current hashes, observed "refuse" with "D1,D2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
       And the evidence of the review replay holds its stream and what the evaluation read
       And checking the written results reports "incomplete" for "review-anchor" with "1/3 rejeux"
 
@@ -540,10 +576,10 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen workspace holds the scout-facts.ts of the scout specimen base
       And the specimen session returns the facts of the line that holds both segments
-      When I run the specimens command "replay scout-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay scout-anchor claude-sonnet-5-6"
       Then the specimens command exits with 0
-      And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium --json-schema" and then the schema of its tool
-      And the results gained one replay of "scout-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "F1,F2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-6 --effort medium --json-schema" and then the schema of its tool
+      And the results gained one replay of "scout-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "F1,F2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
       And the evidence of the scout replay holds the text of the file it cited
       And checking the written results reports "incomplete" for "scout-anchor" with "1/3 rejeux"
 
@@ -551,25 +587,25 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen workspace holds the changed read-cited.ts
       And the specimen session returns one fresh input on read-cited.ts
-      When I run the specimens command "replay fresh-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay fresh-anchor claude-sonnet-5-6"
       Then the specimens command exits with 0
       And the session ran "fresh.json" in that workspace with the input a Step gives for "fresh-anchor" and a limit of 900 seconds
-      And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium --json-schema" and then the schema of its tool
-      And the results gained one replay of "fresh-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "I1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-6 --effort medium --json-schema" and then the schema of its tool
+      And the results gained one replay of "fresh-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "I1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
       And checking the written results reports "incomplete" for "fresh-anchor" with "1/3 rejeux"
 
     Scenario: a replay that does not hold is appended too, and exits with 1
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session returns request_changes on line 6 only, for 0.5 USD in 99 seconds
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 1
-      And the specimens command printed "not-held review-anchor claude-opus-5-5"
-      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "D1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the specimens command printed "not-held review-anchor claude-opus-5-6"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-6" bound to its current hashes, observed "refuse" with "D1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario: a session that fails to start is no replay: nothing is written, and the workspace is removed
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session fails to start
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 3 and says exactly "SPECIMEN_SESSION_FAILED: ISOLATION_UNAVAILABLE"
       And the specimen workspace was opened on the base and the change of "review-anchor", then removed
       And the results were not written
@@ -579,7 +615,7 @@ Feature: the prompts of the launcher, replayed on specimens
       the specimen was played, so nothing is kept nor appended, and the incident is named by its class (journal §223).
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session ends with <ending>
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 3 and says exactly "SPECIMEN_SESSION_NOT_SERVED <class>"
       And the specimen workspace was opened on the base and the change of "review-anchor", then removed
       And the results were not written
@@ -608,10 +644,10 @@ Feature: the prompts of the launcher, replayed on specimens
       §223). A 5xx stays an incident: the failure is the upstream's.
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen session ends with <ending>
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 1
-      And the specimens command printed "not-held review-anchor claude-opus-5-5"
-      And the results gained one replay of "review-anchor" on "claude-opus-5-5" that did not complete, its evidence kept
+      And the specimens command printed "not-held review-anchor claude-opus-5-6"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-6" that did not complete, its evidence kept
 
       Examples:
         | ending                                       |
@@ -621,16 +657,16 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: a session a model served is a replay, recorded even when its predicates fail
       Given the committed specimens, owed on the ledger of the scenario
-      And the specimen session is served by claude-opus-5-5 and returns request_changes on line 6 only
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      And the specimen session is served by claude-opus-5-6 and returns request_changes on line 6 only
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 1
-      And the specimens command printed "not-held review-anchor claude-opus-5-5"
-      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "D1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the specimens command printed "not-held review-anchor claude-opus-5-6"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-6" bound to its current hashes, observed "refuse" with "D1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario: a workspace that cannot be opened is no replay
       Given the committed specimens, held on the ledger of the scenario
       And the specimen workspace cannot be opened
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 3 and says "SPECIMEN_WORKSPACE_FAILED"
       And the results were not written
 
@@ -640,7 +676,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session returns request_changes on lines 6 and 7, for 0.5 USD in 99 seconds
       And the evidence of a replay cannot be kept
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 3 and says "SPECIMEN_EVIDENCE_FAILED"
       And the results were not written
 
@@ -649,15 +685,15 @@ Feature: the prompts of the launcher, replayed on specimens
       And the evidence of one held review replay is not on this host
       When I run the specimens command "check"
       Then the specimens command exits with 1
-      And the specimens command printed "evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld02.review-anchor.claude-opus-5-5.json)"
-      And the specimens command printed "unverified review-anchor claude-opus-5-5 (3/3, 1 sans preuve sur cet hôte)"
-      And the specimens command printed "held scout-anchor claude-sonnet-5-5 (3/3)"
+      And the specimens command printed "evidence-absent review-anchor claude-opus-5-6 (evidence/rHeld02.review-anchor.claude-opus-5-6.json)"
+      And the specimens command printed "unverified review-anchor claude-opus-5-6 (3/3, 1 sans preuve sur cet hôte)"
+      And the specimens command printed "held scout-anchor claude-sonnet-5-6 (3/3)"
 
     Scenario Outline: an entry that its evidence does not give is refused: the evidence <change>
       Given the committed specimens, each held three times on its current hashes
       And the evidence of one held review replay <change>
       When I run the specimens command "check"
-      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-6 2026-11-26T10:00:00.000Z"
 
       Examples:
         | change                                                |
@@ -678,14 +714,14 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, each held three times on its current hashes
       And the evidence of one held review replay gives another date than its record
       When I run the specimens command "check"
-      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-27T10:00:00.000Z"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-6 2026-11-27T10:00:00.000Z"
 
     Scenario: a stale entry is checked against its evidence without replaying the evaluation
       Given the committed specimens, each held three times on its current hashes
       And the evidence of one held review replay is stale, its record unchanged
       When I run the specimens command "check"
       Then the specimens command exits with 1
-      And the specimens command printed "stale review-anchor claude-opus-5-5 (oracle_sha256,cases_sha256)"
+      And the specimens command printed "stale review-anchor claude-opus-5-6 (oracle_sha256,cases_sha256)"
 
   Rule: the build specimen replays under a specimen admission, a narrow kind no Step and no code session accept
 
@@ -693,12 +729,12 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, owed on the ledger of the scenario
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 0
       And the specimen workspace was opened on the base and the change of "build-anchor", then removed
       And the builder got the admitted launcher files, and the session ran "code.json" under the "builder" profile
-      And the build session got exactly the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium"
-      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,C1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the build session got exactly the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-6 --effort medium"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "B1,C1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
       And the evidence of the build replay holds the file the predicate read
       And checking the written results reports "incomplete" for "build-anchor" with "1/3 rejeux"
 
@@ -706,23 +742,23 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, held on the ledger of the scenario
       And the build specimen has no command and its own admission
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 0
-      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "B1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
       And the build replay evidence contains no commands or checks, and no checker ran
 
     Scenario: a build that leaves the expected file without its text does not hold
       Given the committed specimens, held on the ledger of the scenario
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export const clamp = 1;"
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 1
-      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "C1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "C1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario Outline: a specimen admission that does not bind this specimen is refused before any workspace: <change>
       Given the committed specimens, held on the ledger of the scenario
       And a specimen admission for the build specimen with <change>
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 2 and says "<message>"
       And no specimen workspace was opened and the results were not written
 
@@ -854,34 +890,34 @@ Feature: the prompts of the launcher, replayed on specimens
 
       Examples:
         | records                             | message                                                          |
-        | one evidence appended three times   | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
-        | two replays of one run              | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
+        | one evidence appended three times   | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-6 rHeld02 |
+        | two replays of one run              | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-6 rHeld02 |
         | one evidence under two runs         | SPECIMENS_EVIDENCE_DUPLICATE                                     |
-        | an owed record after an owed record | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5           |
-        | an owed record after a replay       | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5           |
+        | an owed record after an owed record | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-6           |
+        | an owed record after a replay       | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-6           |
 
     Scenario: one run may replay two specimens
       Given the committed specimens and the ledger of the scenario with "the same run for two specimens"
       When I run the specimens command "check"
       Then the specimens command exits with 1
-      And the specimens command printed "incomplete review-anchor claude-opus-5-5 (1/3 rejeux)"
-      And the specimens command printed "incomplete scout-anchor claude-sonnet-5-5 (1/3 rejeux)"
+      And the specimens command printed "incomplete review-anchor claude-opus-5-6 (1/3 rejeux)"
+      And the specimens command printed "incomplete scout-anchor claude-sonnet-5-6 (1/3 rejeux)"
 
   Rule: the binding holds the profiles, the limit, the threshold and the pin of Claude Code
 
     Scenario: one more byte in the read-only profile makes the review and the scout stale
       When I check the committed specimens against a launcher whose "profiles/reviewer.json" has one more byte
       Then the specimens command exits with 1
-      And the specimens command printed "stale review-anchor claude-opus-5-5 (profile_sha256)"
-      And the specimens command printed "stale scout-anchor claude-sonnet-5-5 (profile_sha256)"
-      And the specimens command printed "held build-anchor claude-sonnet-5-5 (3/3)"
+      And the specimens command printed "stale review-anchor claude-opus-5-6 (profile_sha256)"
+      And the specimens command printed "stale scout-anchor claude-sonnet-5-6 (profile_sha256)"
+      And the specimens command printed "held build-anchor claude-sonnet-5-6 (3/3)"
 
     Scenario: another pin of Claude Code makes every specimen stale
       When I check the committed specimens with another pin of Claude Code
       Then the specimens command exits with 1
-      And the specimens command printed "stale review-anchor claude-opus-5-5 (claude_code_sha256)"
-      And the specimens command printed "stale scout-anchor claude-sonnet-5-5 (claude_code_sha256)"
-      And the specimens command printed "stale build-anchor claude-sonnet-5-5 (claude_code_sha256)"
+      And the specimens command printed "stale review-anchor claude-opus-5-6 (claude_code_sha256)"
+      And the specimens command printed "stale scout-anchor claude-sonnet-5-6 (claude_code_sha256)"
+      And the specimens command printed "stale build-anchor claude-sonnet-5-6 (claude_code_sha256)"
 
     Scenario: a pin of Claude Code that cannot be read stops the check
       Given the pin of Claude Code cannot be read
@@ -906,7 +942,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, held on the ledger of the scenario
       And the review specimen plays one check before its review
       And the specimen session returns request_changes on lines 6 and 7, for 0.5 USD in 99 seconds
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 0
       And the host played "npm run typecheck" under the checker profile in that workspace, with a limit of 60 seconds
       And the session ran "review.json" in that workspace with the input a Step gives for "review-anchor" and a limit of 900 seconds
@@ -917,7 +953,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens, held on the ledger of the scenario
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 0
       And the host played "node --input-type=module -e const { clamp } = await import('./packages/sandbox/src/clamp.ts'); if (clamp(5, 0, 3) !== 3 || clamp(-1, 0, 3) !== 0 || clamp(2, 0, 3) !== 2) process.exit(1);" under the checker profile in that workspace, with a limit of 60 seconds
 
@@ -926,18 +962,18 @@ Feature: the prompts of the launcher, replayed on specimens
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
       And the test of clamp fails
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 1
-      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "B1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario: a build that changes another file of the base does not hold
       Given the committed specimens, held on the ledger of the scenario
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
       And the build session writes "README.md" with "rewritten"
-      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-6"
       Then the specimens command exits with 1
-      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,C1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-6" bound to its current hashes, observed "pass" with "B1,C1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario Outline: the git workspace lists what the session changed, never the change it was given: <change>
       Given a "git" specimen workspace over a repository with one commit
@@ -955,12 +991,12 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: CI, with no host state, verifies a replay from its committed evidence
       Given a checkout whose replay of the review is committed with its evidence
       When CI runs the specimens command "check" on that checkout
-      Then CI exits with 1 and prints "incomplete review-anchor claude-opus-5-5 (1/3 rejeux)"
+      Then CI exits with 1 and prints "incomplete review-anchor claude-opus-5-6 (1/3 rejeux)"
 
     Scenario: CI, with no host state, refuses a forged line against its committed evidence
       Given a checkout whose replay of the review is committed with its evidence, its line forged
       When CI runs the specimens command "check" on that checkout
-      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
+      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-6 2026-11-26T10:00:00.000Z"
 
     Scenario: CI names a replay whose evidence is absent before it refuses a later forged one, on the same output
       Given a checkout whose first replay of the review has no evidence and whose second is forged
@@ -968,29 +1004,29 @@ Feature: the prompts of the launcher, replayed on specimens
       Then CI exits with 2 and its output is the absent evidence, then the refusal
 
     Scenario: a line that claims a replay held on the model its evidence was not served by is refused
-      Given a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-5
+      Given a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-6
       When CI runs the specimens command "check" on that checkout
-      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH scout-anchor claude-sonnet-5-5 2026-11-26T10:00:00.000Z"
+      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH scout-anchor claude-sonnet-5-6 2026-11-26T10:00:00.000Z"
 
     Scenario Outline: a replay is held only when its model alone served it: <served>
       Given a checkout whose replay of the scout is committed, its evidence served by "<served>", its line as its evidence gives it
       When CI runs the specimens command "check" on that checkout
-      Then CI exits with 1 and prints "<state> scout-anchor claude-sonnet-5-5"
+      Then CI exits with 1 and prints "<state> scout-anchor claude-sonnet-5-6"
 
       Examples:
         | served                           | state           |
-        | claude-sonnet-5-5                | incomplete      |
-        | claude-opus-5-5                  | below-threshold |
-        | claude-sonnet-5-5,claude-haiku-5 | below-threshold |
+        | claude-sonnet-5-6                | incomplete      |
+        | claude-opus-5-6                  | below-threshold |
+        | claude-sonnet-5-6,claude-haiku-5 | below-threshold |
 
     Scenario: CI names a replay whose evidence the tree does not hold, and does not hold its specimen
       Given a checkout whose replay of the review is committed without its evidence
       When CI runs the specimens command "check" on that checkout
-      Then CI exits with 1 and prints "evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld02.review-anchor.claude-opus-5-5.json)"
+      Then CI exits with 1 and prints "evidence-absent review-anchor claude-opus-5-6 (evidence/rHeld02.review-anchor.claude-opus-5-6.json)"
 
     Scenario: CI cannot replay: a replay names an admitted run
       Given a checkout whose replay of the review is committed with its evidence
-      When CI runs the specimens command "replay scout-anchor claude-sonnet-5-5" on that checkout
+      When CI runs the specimens command "replay scout-anchor claude-sonnet-5-6" on that checkout
       Then CI exits with 2 and prints "RUNTIME_ENTRY_REQUIRED"
 
     Scenario: the real dependencies keep evidence in the tree, once, and name the run only inside an admitted one
@@ -1004,14 +1040,14 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: a replay outside an admitted run is refused before any workspace
       Given the committed specimens, held on the ledger of the scenario
       And the replay runs outside an admitted run
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 2 and says "RUNTIME_ENTRY_REQUIRED"
       And no specimen workspace was opened and the results were not written
 
     Scenario: the evidence holds no host path: the runtime root and the home become their token
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen session returns request_changes on lines 6 and 7, with a reason that holds the runtime root and the home
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 0
       And the evidence of the review replay holds "read <root>/run/rX/tmp/a.txt and <home>/.config/x" and not "/srv/aos-root"
       And checking the written results reports "incomplete" for "review-anchor" with "1/3 rejeux"
@@ -1019,7 +1055,7 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario Outline: evidence that holds a credential shape is refused, and nothing is written: <shape>
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session returns request_changes on lines 6 and 7, with a reason that holds <what>
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 2 and says "SPECIMEN_EVIDENCE_CREDENTIAL <shape>"
       And the results were not written
 
@@ -1031,7 +1067,7 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario Outline: evidence is bounded to 4 MiB: a stream of <size> bytes <outcome>
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session returns a stream of <size> bytes
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with <code> and says "<message>"
 
       Examples:
@@ -1041,7 +1077,7 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: a stream well below the bound is kept
       Given the committed specimens, held on the ledger of the scenario
       And the specimen session returns a stream of 4000000 bytes
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      When I run the specimens command "replay review-anchor claude-opus-5-6"
       Then the specimens command exits with 0
 
     Scenario Outline: the bound of an evidence text: <size> bytes
@@ -1279,13 +1315,13 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: a CI review replay runs the session of its workflow on the base, the change given as data
       Given the committed specimens, owed on the ledger of the scenario
       And the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet alone
-      When I run the specimens command "replay ci-review-defect-2 claude-sonnet-5-5"
+      When I run the specimens command "replay ci-review-defect-2 claude-sonnet-5-6"
       Then the specimens command exits with 0
-      And the specimens command printed "held ci-review-defect-2 claude-sonnet-5-5"
+      And the specimens command printed "held ci-review-defect-2 claude-sonnet-5-6"
       And the specimen workspace was opened on the base of "ci-review-defect-2" without its change
       And the host gave that workspace the change of "ci-review-defect-2" and what steers the CI review, as the launcher holds it
       And the session ran "ci-review.json" with the prompt of the workflow as its brief, and the arguments of the workflow
-      And the results gained one replay of "ci-review-defect-2" on "claude-sonnet-5-5" bound to its current hashes, observed "refuse" with "D1,N1,N2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "ci-review-defect-2" on "claude-sonnet-5-6" bound to its current hashes, observed "refuse" with "D1,N1,N2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario: the input the host writes for a CI review is the one the script of the workflow writes
       When the host writes the input of a CI review for a change that modifies, adds and removes a file

@@ -81,6 +81,12 @@ const criterionStatus = () => z.enum(['met', 'unmet', 'not_established']);
 const sessionFields = () => ({
   id: specimenId(),
   models: z.array(modelName()).min(1),
+  /**
+   * Les modèles que d'autres ont remplacés dans `models` : leurs rejeux restent dans `results.jsonl`, en ajout seul, et
+   * sont toujours vérifiés par leur preuve ; aucun n'est plus rejoué, ne compte dans l'issue de `check` ni ne prouve
+   * une route à l'admission.
+   */
+  formerModels: z.array(modelName()).min(1).optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
   limitSeconds: z.number().int().min(1).max(3600),
   /** Le commit du dépôt où le worktree du spécimen est extrait. */
@@ -238,10 +244,13 @@ const specimenUnion = () =>
   ]);
 export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
+/** Chaque modèle dont le registre peut tenir un rejeu : ceux du spécimen, puis ceux qu'ils ont remplacés. */
+const recordedModels = ({ models, formerModels }: Specimen) => [...models, ...(formerModels ?? [])];
+
 const specimenSchema = () =>
   specimenUnion()
     // Aucun modèle ni prédicat nommé deux fois ; aucun intervalle renversé ; les critères couverts.
-    .refine((specimen) => unique(specimen.models))
+    .refine((specimen) => unique(recordedModels(specimen)))
     .refine((specimen) => unique(predicateIds(specimen)))
     .refine(
       (specimen) =>
@@ -676,6 +685,7 @@ export function stateOf(
     others,
   });
   if (specimen.retired !== undefined) return status('retired', specimen.retired);
+  if (!specimen.models.includes(model)) return status('retired', 'modèle remplacé');
   const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
     return status('below-threshold', `${now.length - failures}/${now.length}, ${failures} échec(s)`);
@@ -711,7 +721,7 @@ export function validateRecords(specimens: SpecimensFile, results: ResultsFile):
   const evidence = new Set<string>();
   for (const record of results.records) {
     const named = specimens.specimens.find(({ id }) => id === record.specimen);
-    if (!named?.models.includes(record.model))
+    if (named === undefined || !recordedModels(named).includes(record.model))
       throw new SpecimenRefusal(`SPECIMENS_RECORD_UNKNOWN ${record.specimen} ${record.model}`);
     const pair = `${record.specimen} ${record.model}`;
     if (record.state === 'owed' && seen.has(pair))
@@ -727,7 +737,7 @@ export function validateRecords(specimens: SpecimensFile, results: ResultsFile):
   }
 }
 
-/** L'état de chaque spécimen pour chaque modèle qu'il nomme, dans l'ordre du fichier. */
+/** L'état de chaque spécimen pour chaque modèle qu'il nomme, actuel puis remplacé, dans l'ordre du fichier. */
 export function checkSpecimens(
   specimens: SpecimensFile,
   results: ResultsFile,
@@ -737,7 +747,9 @@ export function checkSpecimens(
   validateRecords(specimens, results);
   return specimens.specimens.flatMap((specimen) => {
     const binding = bindings(specimen);
-    return specimen.models.map((model) => stateOf(specimen, model, binding, results.records, proven));
+    return recordedModels(specimen).map((model) =>
+      stateOf(specimen, model, binding, results.records, proven),
+    );
   });
 }
 

@@ -238,7 +238,7 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
           if (tool === 'start_pipeline') {
             assert.deepEqual(args.define_grounding_v1, grounding);
             assert.equal(args.request_size, undefined);
-            assert.equal(config.reviewer.route.model, grant ? 'gpt-6.2-sol' : 'claude-opus-5-5');
+            assert.equal(config.reviewer.route.model, grant ? 'gpt-6.2-sol' : 'claude-opus-5-6');
             if (grant) {
               for (const role of [config.drafter, config.reviewer, config.panel_reviewer]) {
                 assert.equal(role.account, 'openai-api-grant');

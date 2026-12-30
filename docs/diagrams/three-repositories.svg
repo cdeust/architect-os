@@ -227,9 +227,9 @@ label = 19 mono
 <rect x="514" y="1212" width="158" height="164" rx="14" fill="#ffffff" stroke="#dad5ce" stroke-width="2"/>
 <text x="528" y="1239" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Fable 5.2</text>
 <text x="528" y="1263" data-type-role="brick-text" font-size="20" fill="#61554e">drafts</text>
-<text x="528" y="1288" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Opus 5.5</text>
+<text x="528" y="1288" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Opus 5.6</text>
 <text x="528" y="1312" data-type-role="brick-text" font-size="20" fill="#61554e">reviews</text>
-<text x="528" y="1337" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Sonnet 5.5</text>
+<text x="528" y="1337" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Sonnet 5.6</text>
 <text x="528" y="1361" data-type-role="brick-text" font-size="20" fill="#61554e">judges</text>
 <path d="M268 1262L338 1262" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M329 1253L340 1262L329 1271" fill="none" stroke="#674f8d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

@@ -73,8 +73,8 @@ const input = read(request);
   if ((statSync(request).mode & 0o777) !== 0o600 || (statSync(policy).mode & 0o777) !== 0o600 ||
     input.plan_step !== "check-heading" || input.request_size !== "tiny" || input.drafter.route.provider !== "anthropic" ||
     input.reviewer.route.provider !== "anthropic" || input.panel_reviewer.route.provider !== "anthropic" ||
-    build.model !== "claude-sonnet-5-5" || review.name !== "acceptance" ||
-    review.model !== "claude-opus-5-5" || Object.hasOwn(review, "dimension")) process.exit(1);
+    build.model !== "claude-sonnet-5-6" || review.name !== "acceptance" ||
+    review.model !== "claude-opus-5-6" || Object.hasOwn(review, "dimension")) process.exit(1);
 ' "$scratch/normal/request.json" "$scratch/normal/policy.json"
 assert_refused ADMIT_SPECIMENS_NOT_HELD feature_request "$scratch/fast" --fast
 test ! -e "$scratch/fast/request.json"
