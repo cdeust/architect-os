@@ -58,7 +58,8 @@ export interface Together {
 
 type Json = Record<string, unknown>;
 
-const STATIONS = ['intent', 'codebase', 'spec', 'approve', 'build', 'github'] as const;
+export const STATIONS = ['intent', 'codebase', 'spec', 'approve', 'build', 'github'] as const;
+export type StationName = (typeof STATIONS)[number];
 
 /**
  * The file and the run it takes its example from, both parsed, and the files of the tree its stations name, read from

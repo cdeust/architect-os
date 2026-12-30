@@ -53,7 +53,7 @@ Feature: the Claude reviews run from the files of the default branch
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: the drawing of the credentials is held to the jobs that receive the subscription
-    README.md shows it (docs/diagrams/explain/credentials.svg): a job added to the list above is added to it.
+    docs/pictures.md shows it (docs/diagrams/explain/credentials.svg): a job added to the list above is added to it.
     Then the drawing of the credentials names each job that holds the subscription, and counts them
 
   Scenario Outline: a drawing of the credentials with <change> is refused

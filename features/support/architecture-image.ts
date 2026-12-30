@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { findCredential } from '@architect-os/sandbox';
 import {
   ArchitectureRefused,
   credentialShapes,
+  credentialsDrawn,
   loadSources,
   readModel,
   type Sources,
@@ -52,11 +52,7 @@ export function architectureImages(sources: Sources): Map<string, string> {
     images.set(join(EXPLAIN_DIR, `${e.id}.svg`), explanationImage(e, reasons));
   // Every text each view draws, whatever field it came from, against the shapes of a credential.
   const shapes = credentialShapes(sources, reasons);
-  for (const [path, svg] of images)
-    for (const match of svg.matchAll(/>([^<>]+)</g)) {
-      const shape = findCredential(match[1]!, shapes);
-      if (shape !== undefined) reasons.push(`${path}: a text holds the shape of a credential, ${shape}`);
-    }
+  for (const [path, svg] of images) reasons.push(...credentialsDrawn(path, svg, shapes));
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return images;
 }

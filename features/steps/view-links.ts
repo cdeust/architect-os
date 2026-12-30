@@ -2,21 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import {
-  CATALOGUE,
-  EXPLANATIONS,
-  FIRST_PLAN,
-  MARKED,
-  OVERVIEW,
-  PLAYBOOK,
-  TOGETHER,
-  UNMARKED,
-  loopArguments,
-} from '../support/drawn-views.js';
+import { CATALOGUE, MARKED, PLAYBOOK, UNMARKED, loopArguments } from '../support/drawn-views.js';
+import { LOOP, PICTURES, embeddingDefects } from '../support/embedded-views.js';
 import { loadSources } from '../support/architecture-files.js';
 import type { Sources } from '../support/architecture-reader.js';
 import { EXAMPLE_FILE } from '../support/example-run.js';
-import { readmeWordDefects } from '../support/readme-words.js';
+import { readmeWordDefects, typedModels } from '../support/readme-words.js';
 import { rulesetWordDefects } from '../support/ruleset-words.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
@@ -25,27 +16,21 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // and links, at what size a link opens a view, and where the technical reference puts what is proven.
 
 Then(
-  'the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue',
+  'the README and the page of the pictures show every view where it belongs, and each view passes its static reading',
   function (this: ArchitectWorld) {
-    const readme = stored<string>(this, 'sourceText');
-    const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    assert.deepEqual(images, [FIRST_PLAN, TOGETHER, OVERVIEW, ...EXPLANATIONS.slice(1), PLAYBOOK]);
-    assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
-    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\?raw=true\)/);
-    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\?raw=true\)/);
-    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/catalogue\.md\)/);
-    // Each explanation is shown under its question, as a heading of the README.
-    for (const path of EXPLANATIONS) {
-      const question = /<desc id="d">([^<]+)<\/desc>/.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];
-      assert.ok(question, `${path} has no question`);
-      const heading = readme.indexOf(`\n### ${question.replace(/&apos;/g, "'")}\n`);
-      assert.ok(heading >= 0, `the README holds no heading "${question}"`);
-      assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
-    }
+    const { documents, views } = stored<Legibility>(this, 'legibility');
+    assert.deepEqual(embeddingDefects(documents, views), []);
     for (const diagram of [...MARKED, ...UNMARKED, PLAYBOOK]) assert(statSync(join(ROOT, diagram)).isFile());
     execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
 );
+
+// The whole of the reason, quotes included: {string} would stop at the first one.
+Then(/^where the documents show the views is refused, because "(.*)"$/, function (reason: string) {
+  const { documents, views } = stored<Legibility>(this, 'legibility');
+  const defects = embeddingDefects(documents, views);
+  assert.ok(defects.includes(reason), `expected "${reason}" in:\n${defects.join('\n')}`);
+});
 
 // The legibility of the views a document links (journal §270). A link to a view opens GitHub's file view, which draws
 // an SVG at 600 px wide at most (measured in Chrome on 17 December 2026: 602 px at viewports of 1280, 1440 and 1920);
@@ -216,6 +201,20 @@ Then('the legibility of the views finds nothing to refuse in the copy', function
 Then('the words of the README beside the pictures are those of the code', function () {
   const { documents } = stored<Legibility>(this, 'legibility');
   assert.deepEqual(readmeWordDefects(documents.get('README.md')!, loadSources(ROOT)), []);
+});
+
+/** The models the pages that say more than the README type by name. */
+const typedOnPages = (world: ArchitectWorld) => {
+  const { documents } = stored<Legibility>(world, 'legibility');
+  return [PICTURES, LOOP].flatMap((page) => typedModels(page, documents.get(page)!));
+};
+
+Then('the pages the README opens type no model either', function () {
+  assert.deepEqual(typedOnPages(this), []);
+});
+
+Then('the pages the README opens are refused, because {string}', function (reason: string) {
+  assert.deepEqual(typedOnPages(this), [reason]);
 });
 
 interface Sample {

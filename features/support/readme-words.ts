@@ -17,8 +17,13 @@ export function readmeWordDefects(readme: string, sources: Sources): string[] {
     `**${word('room-at-home')} free** on your home volume`,
   ])
     if (!readme.includes(words)) defects.push(`the README does not say "${words}"`);
-  const model = /\b(?:Fable|Haiku|Opus|Sonnet) \d+(?:\.\d+)?/.exec(readme);
-  if (model)
-    defects.push(`the README types the model ${model[0]}: name tools/plan/models.json, which decides it`);
-  return defects;
+  return [...defects, ...typedModels('the README', readme)];
+}
+
+/** The model a document types by its name, when it types one: tools/plan/models.json decides it. */
+export function typedModels(document: string, text: string): string[] {
+  const model = /\b(?:Fable|Haiku|Opus|Sonnet) \d+(?:\.\d+)?/.exec(text);
+  return model
+    ? [`${document} types the model ${model[0]}: name tools/plan/models.json, which decides it`]
+    : [];
 }

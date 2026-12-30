@@ -298,6 +298,14 @@ export function credentialShapes(sources: Sources, reasons: string[]): readonly 
   }
 }
 
+/** Every text the view at `path` draws, whatever field it came from, that holds one of these shapes. */
+export function credentialsDrawn(path: string, svg: string, shapes: readonly CredentialShape[]): string[] {
+  return [...svg.matchAll(/>([^<>]+)</g)]
+    .map((match) => findCredential(match[1]!, shapes))
+    .filter((shape) => shape !== undefined)
+    .map((shape) => `${path}: a text holds the shape of a credential, ${shape}`);
+}
+
 /** Every text a file gives an image, by its file, for the checks that read them all. */
 function textsOf(model: Model): [string, string][] {
   const out: [string, string][] = [];

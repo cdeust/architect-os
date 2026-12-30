@@ -3,7 +3,8 @@
 This page replays, in one sitting, the loop a client sees: an intent in plain words, Spec drafting a Define and a Plan
 that another model reviews, the operator approving the Plan at a terminal, the host admitting the Step, a Builder
 session writing the change, checks without a model and an independent review, then a pull request opened on the
-target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`
+target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`,
+a demo repository of the project owner's account
 ([journal §278](design/journal/278.md)); the figures below are those of that rehearsal, which ran a Spec producer
 that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #489
 ([journal §324](design/journal/324.md)): the steps below follow it, and no run at that pin has played them yet.

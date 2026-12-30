@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { findCredential } from '@architect-os/sandbox';
 import {
   ArchitectureRefused,
   credentialShapes,
+  credentialsDrawn,
   loadSources,
   readModel,
   type Brick,
@@ -303,12 +303,7 @@ export function playbookView(sources: Sources, playbookValue: unknown): string {
   const reasons: string[] = [];
   const playbook = readPlaybook(playbookValue, reasons);
   const svg = reasons.length > 0 ? '' : playbookImage(playbook, model.bricks, reasons);
-  const shapes = credentialShapes(sources, reasons);
-  for (const match of svg.matchAll(/>([^<>]+)</g)) {
-    const shape = findCredential(match[1]!, shapes);
-    if (shape !== undefined)
-      reasons.push(`${PLAYBOOK_IMAGE}: a text holds the shape of a credential, ${shape}`);
-  }
+  reasons.push(...credentialsDrawn(PLAYBOOK_IMAGE, svg, credentialShapes(sources, reasons)));
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return svg;
 }

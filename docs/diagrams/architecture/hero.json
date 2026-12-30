@@ -1,0 +1,34 @@
+{
+  "kicker": "ARCHITECT-OS · IN ONE SCREEN",
+  "title": ["A sentence in,", "a pull request out"],
+  "subtitle": [
+    "You approve before the build starts.",
+    "The host keeps the proof, and stops a refused change."
+  ],
+  "desc": "One request, in {cards} cards. You write an intent. You approve {merges} merges: {merged}. Isolated sessions build, test and review, and the credential stays with the host. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Last, the example, and how far it went.",
+  "cards": [
+    {
+      "station": "intent",
+      "title": "An intent",
+      "text": "For example: {wish}.",
+      "stops": "yes"
+    },
+    {
+      "station": "approve",
+      "title": "{Merges} merges",
+      "text": "{merged}. Each merge opens the next stage."
+    },
+    {
+      "station": "build",
+      "title": "Build, test, review",
+      "text": "The credential stays with the host.",
+      "stops": "yes"
+    },
+    {
+      "station": "github",
+      "title": "Proven again, then merged",
+      "text": "A person marks the pull request ready and approves."
+    }
+  ],
+  "example": "HOW FAR IT WENT"
+}

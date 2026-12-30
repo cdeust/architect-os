@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findCredential } from '@architect-os/sandbox';
 import {
   AXIS,
   IN,
@@ -22,7 +21,13 @@ import {
   width,
   type Body,
 } from './card-kit.js';
-import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
+import {
+  ArchitectureRefused,
+  credentialShapes,
+  credentialsDrawn,
+  loadSources,
+  type Sources,
+} from './architecture-files.js';
 import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
 import { dot, downTheCards, loop } from './motion-kit.js';
@@ -340,18 +345,13 @@ export function togetherView(sources: Sources, file: unknown, example: unknown):
   const together = readTogether(file, example, sources, reasons);
   const svg = reasons.length > 0 ? '' : togetherImage(together);
   if (svg !== '') reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${TOGETHER_IMAGE}: ${d}`));
-  const shapes = credentialShapes(sources, reasons);
-  for (const [, content] of svg.matchAll(/>([^<>]+)</g)) {
-    const held = findCredential(content!, shapes);
-    if (held !== undefined)
-      reasons.push(`${TOGETHER_IMAGE}: a text holds the shape of a credential, ${held}`);
-  }
+  reasons.push(...credentialsDrawn(TOGETHER_IMAGE, svg, credentialShapes(sources, reasons)));
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return svg;
 }
 
 /** A JSON file under `root`, parsed, or its text when it is not JSON (refused by the schema). */
-function loadJson(root: string, path: string): unknown {
+export function loadJson(root: string, path: string): unknown {
   const raw = readFileSync(join(root, path), 'utf8');
   try {
     return JSON.parse(raw) as unknown;

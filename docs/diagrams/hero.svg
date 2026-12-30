@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1428" width="720" height="1428" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<!--
+Typography (SVG units)
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 50 serif
+section-title = 34 serif
+brick-name = 24 serif
+brick-text = 24
+badge = 24 mono
+legend = 24
+label = 24 mono
+-->
+<title id="t">A sentence in, a pull request out</title>
+<desc id="d">One request, in four cards. You write an intent. You approve three merges: Intent, then Spec, then Plan. Isolated sessions build, test and review, and the credential stays with the host. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Last, the example, and how far it went.</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
+<defs>
+</defs>
+<rect x="0" y="0" width="720" height="1428" fill="#f1eee7"/>
+<text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" fill="#61554e">ARCHITECT-OS · IN ONE SCREEN</text>
+<text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">A sentence in,</text>
+<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">a pull request out</text>
+<path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
+<text x="32" y="236" data-type-role="brick-text" font-size="24" fill="#4b4038">You approve before the build starts.</text>
+<text x="32" y="270" data-type-role="brick-text" font-size="24" fill="#4b4038">The host keeps the proof, and stops a refused change.</text>
+<!-- the first card stands at 312, the cards are 208, 200, 208, 200 tall -->
+<rect x="39" y="298" width="38" height="750" rx="19" fill="#e2ded7"/>
+<g transform="translate(0 312)">
+<g id="intent" role="img" aria-label="1. An intent. For example: A constant must name the root. Stops if the text is not the approved one.">
+<desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>
+<rect x="125" y="7" width="574" height="208" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="208" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">1</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#a53e00">YOU WRITE</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">An intent</text>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">For example: A constant must name the root.</text>
+<rect x="146" y="150" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 160L175 160L182 167L182 177L175 184L165 184L158 177L158 167Z" fill="#845b00"/>
+<path d="M165 172L175 172" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="179" data-type-role="legend" font-size="24" font-weight="600" fill="#845b00">Stops if</text>
+<text x="290" y="179" data-type-role="brick-text" font-size="24" fill="#4b4038">the text is not the approved one</text>
+</g>
+</g>
+<g transform="translate(0 550)">
+<g id="approve" role="img" aria-label="2. Three merges. Intent, then Spec, then Plan. Each merge opens the next stage.">
+<desc>packages/contracts/src/stage-paths.ts#completeReviewTree tools/loop/src/domain/chain.ts#validatedDocuments</desc>
+<rect x="125" y="7" width="574" height="200" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="200" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">2</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#a53e00">YOU APPROVE, PAGE BY PAGE</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Three merges</text>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">Intent, then Spec, then Plan. Each merge opens</text>
+<text x="148" y="156" data-type-role="brick-text" font-size="24" fill="#4b4038">the next stage.</text>
+</g>
+</g>
+<g transform="translate(0 780)">
+<g id="build" role="img" aria-label="3. Build, test, review. The credential stays with the host. Stops if the tests or the review refuse it.">
+<desc>packages/sandbox/src/refusal-brief.ts#nextPass packages/sandbox/src/auth-proxy.ts#startAuthProxy scripts/run-hosted-build.mjs#runHostedBuild</desc>
+<rect x="125" y="7" width="574" height="208" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="208" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">3</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#006a66">ISOLATED SESSIONS</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Build, test, review</text>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">The credential stays with the host.</text>
+<rect x="146" y="150" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 160L175 160L182 167L182 177L175 184L165 184L158 177L158 167Z" fill="#845b00"/>
+<path d="M165 172L175 172" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="179" data-type-role="legend" font-size="24" font-weight="600" fill="#845b00">Stops if</text>
+<text x="290" y="179" data-type-role="brick-text" font-size="24" fill="#4b4038">the tests or the review refuse it</text>
+</g>
+</g>
+<g transform="translate(0 1018)">
+<g id="github" role="img" aria-label="4. Proven again, then merged. A person marks the pull request ready and approves.">
+<desc>tools/workflow-programs/src/application/merge.ts#merge .github/workflows/gate-run.yml#gate-linux .github/workflows/gate-run.yml#gate-macos .github/workflows/claude-review.yml#review</desc>
+<rect x="125" y="7" width="574" height="200" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="200" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">4</text>
+<path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#006894">GITHUB</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Proven again, then merged</text>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">A person marks the pull request ready and</text>
+<text x="148" y="156" data-type-role="brick-text" font-size="24" fill="#4b4038">approves.</text>
+</g>
+</g>
+<g transform="translate(0 1248)">
+<rect x="32" y="0" width="656" height="148" rx="14" fill="#eae4d5"/>
+<text x="52" y="36" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#845b00">HOW FAR IT WENT</text>
+<text x="52" y="68" data-type-role="brick-text" font-size="24" fill="#261d17">The example is Intent 412. Its Spec and its Plan were</text>
+<text x="52" y="100" data-type-role="brick-text" font-size="24" fill="#261d17">merged. Its first build was refused: nothing of it is on</text>
+<text x="52" y="132" data-type-role="brick-text" font-size="24" fill="#261d17">main.</text>
+</g>
+</svg>
