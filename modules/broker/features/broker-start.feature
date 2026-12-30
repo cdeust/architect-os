@@ -149,7 +149,7 @@ Feature: starting the broker, its process, its descriptive file
 
   Scenario: the committed bound of a task token: four models, a ceiling, a budget, count_tokens without max_tokens
     Given the committed broker.json
-    Then its bound admits the models "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5,claude-fable-5-2", a ceiling of 128000, 200 requests per token
+    Then its bound admits the models "claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6,claude-fable-5-2", a ceiling of 128000, 200 requests per token
     And its bound asks no max_tokens on the routes "^/v1/messages/count_tokens(\?[^#]*)?$"
 
   Scenario: a copy of broker.json without its bound is rejected: no broker relays without one

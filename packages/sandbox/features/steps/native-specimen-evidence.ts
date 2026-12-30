@@ -212,7 +212,7 @@ Then(
         };
         const step = parseStepFile({
           build: { provider: 'openai', model, effort: 'high', limitSeconds: 90 },
-          reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 90 }],
+          reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 90 }],
         });
         preflightStepPolicy(step, host);
         assert.throws(() => preflightStepPolicy(step, { ...host, nativeBackend: undefined }), refused);

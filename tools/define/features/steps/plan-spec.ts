@@ -44,9 +44,12 @@ interface Ran {
 }
 const SESSION = 'stand-in';
 
-/** The last line of the standard error of a run the host accepted: the estimated cost of its answers (journal 283). */
+/**
+ * The last line of the standard error of a run the host accepted: the estimated cost of its answers (journal 283).
+ * The day the prices were read is the one of the pricing file, which `planning-cost.feature` pins to the day.
+ */
 const COST =
-  /architect-os plan:spec: estimated cost at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on 2026-12-18\), not an invoice, billed as subscription: this command (?<command>[^\n]*) USD over (?<answers>\d+) answers; the planning so far (?<planning>[^\n]*) USD over (?<total>\d+) answers; unpriced so far: (?<unpriced>[^\n;]*); unreadable lines so far: (?<unreadable>\d+)\n$/;
+  /architect-os plan:spec: estimated cost at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on \d{4}-\d{2}-\d{2}\), not an invoice, billed as subscription: this command (?<command>[^\n]*) USD over (?<answers>\d+) answers; the planning so far (?<planning>[^\n]*) USD over (?<total>\d+) answers; unpriced so far: (?<unpriced>[^\n;]*); unreadable lines so far: (?<unreadable>\d+)\n$/;
 
 /** The line of a run whose cost the host could not read: named, after the outcome, which it does not change. */
 const UNAVAILABLE =

@@ -23,8 +23,8 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     Examples:
       | model             | max    |
       | claude-haiku-5-5  | 128000 |
-      | claude-sonnet-5-5 | 1      |
-      | claude-opus-5-5   | 64000  |
+      | claude-sonnet-5-6 | 1      |
+      | claude-opus-5-6   | 64000  |
       | claude-fable-5-2  | 1e3    |
 
   Scenario Outline: a body outside the bound is refused before the upstream and recorded with its code: <case>

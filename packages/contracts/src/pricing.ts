@@ -6,7 +6,7 @@ const price = () => z.number().finite().nonnegative();
 
 /**
  * The price of one model, each column as the public price page writes it, never derived from a multiplier: a cache
- * read is 0.025 times the input on Claude Fable 5.2 and 0.05 times on Claude Opus 5.5 and Claude Sonnet 5.5.
+ * read is 0.025 times the input on Claude Fable 5.2 and 0.05 times on Claude Opus 5.6 and Claude Sonnet 5.6.
  */
 const modelPriceSchema = () =>
   z.strictObject({

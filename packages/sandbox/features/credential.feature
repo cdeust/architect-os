@@ -123,11 +123,21 @@ Feature: usage reading and command credential (host side)
       | a non-string token | {"claudeAiOauth":{"accessToken":1}}  |
       | an empty token     | {"claudeAiOauth":{"accessToken":""}} |
 
-  Scenario: commandCredential refuses an empty command and an output over 64 KiB
+  Scenario: commandCredential refuses an empty command
     Given a credential command with no argv
     Then reading the credential is refused with "^credential command empty$"
-    Given a credential command that prints a valid credential padded to 65537 bytes
-    Then reading the credential is refused with "^credential command output over 64 KiB$"
+
+  Scenario Outline: commandCredential reads an output of <size> bytes whole
+    The entry of the keychain is the one of Claude Code, which keeps more than its own credential there: no size of
+    ours refuses it. Node stops a command after 1048576 bytes unless it is told otherwise.
+    Given a credential command that prints a valid credential padded to <size> bytes
+    Then reading the credential is accepted
+
+    Examples:
+      | size     |
+      | 1048576  |
+      | 1048577  |
+      | 20000000 |
 
   Scenario Outline: on a clock at 1000 ms and a 60000 ms margin, a credential expiring at <expiresAt> is <verdict>
     Given a credential command that prints the access token "a" expiring at <expiresAt> ms, read with the clock at 1000 ms
