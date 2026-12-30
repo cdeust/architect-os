@@ -315,11 +315,17 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds "https://github.com/cdeust/architect-os/actions/runs/45/attempts/2"
       And the body of the pull request holds "### Files changed by these passes outside `steps/step/`"
+      And that body leads back to the pages a person accepted for the step "first"
       And the body of the pull request holds:
         """
         from typed fields of that record and the change from `2222222222222222222222222222222222222222`.
 
         <said>
+        """
+      And the body of the pull request holds "| Gate of the host | none played: the workflow below judged this commit on its trial branch |"
+      And the body of the pull request holds:
+        """
+        - The trial compared this commit with its parent alone: what the Gate checks of a change, its mutants among others, is checked for the refused passes by the Gate of this pull request.
         """
 
       Examples:
@@ -334,12 +340,16 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Then the body of the pull request holds "and the change from its first parent."
       And the body of the pull request holds "### Files changed by this pass outside `steps/step/`"
       And the body of the pull request does not hold "before this one"
+      And that body leads back to the pages a person accepted for the step "step"
+      And the body of the pull request holds "| Gate of the host | none played: the workflow below judged this commit on its trial branch |"
+      And the body of the pull request does not hold "The trial compared"
 
     Scenario: passes refused on a workstation are not in this delivery
       Given the record of a step that passed, with one check and one review that accepted its criterion
       And the pass changed the files "src/a.ts, steps/first/record.json" outside its folder
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request does not hold "before this one"
+      And the body of the pull request does not hold "steps/_review"
 
   Rule: the title is the template of the target description with the name, made inert
 

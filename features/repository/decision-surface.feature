@@ -140,7 +140,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_retry.py                                  |
       | scripts/ci_review_runs.py                                   |
       | scripts/ci_review_shown.py                                  |
-      | scripts/gate-hosted-build.mjs                               |
       | scripts/hosted-build-result.mjs                             |
       | scripts/hosted-grounding.mjs                                |
       | scripts/hosted-spec.mjs                                     |

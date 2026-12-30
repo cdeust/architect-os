@@ -101,7 +101,7 @@ const jobText = (job: CiJob) => ({
  */
 export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture {
   const file = join(temporaryDirectory(world), 'answers.json');
-  const planned: Record<string, Answer> = {
+  let planned: Record<string, Answer> = {
     [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
     [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
     // The account the forge answers for: the author of the pull requests the double opens.
@@ -127,7 +127,11 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
   const environments = (): string[] =>
     existsSync(`${file}.env`) ? readFileSync(`${file}.env`, 'utf8').split('\n').slice(0, -1) : [];
   const answers: GhForgeFixture['answers'] = (kind, subject, answer) => {
-    planned[keyOf(kind, subject)] = answer;
+    // What the client changed since (`then`) is what the forge holds now: a new answer adds to it.
+    planned = {
+      ...(JSON.parse(readFileSync(file, 'utf8')) as typeof planned),
+      [keyOf(kind, subject)]: answer,
+    };
     write();
   };
   return {

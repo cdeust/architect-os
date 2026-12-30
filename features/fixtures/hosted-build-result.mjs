@@ -252,7 +252,9 @@ async function receive(admission, candidate, git) {
   let issued = 0;
   mock.module('../../scripts/hosted-build.mjs', {
     exports: {
-      admitHostedBuild: async () => {
+      admitHostedBuild: async (...given) => {
+        // The delivery names the commit it delivers; its own pull request is recognised by it.
+        assert.deepEqual(given, [candidate.commit]);
         assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
         issued++;
         return admission;

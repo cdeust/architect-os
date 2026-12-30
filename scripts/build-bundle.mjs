@@ -5,12 +5,11 @@
 // https://git-scm.com/docs/git-bundle#_specifying_references
 import './require-run.mjs';
 import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { StepNameSchema } from '@architect-os/contracts';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
-import { fetchRevision } from './stage-revision.mjs';
 
 /** @typedef {{step: string, commit: string, parent: string}} Candidate */
 
@@ -127,13 +126,6 @@ export function moveToPass(worktree, commit) {
   git(worktree, ['merge', '--ff-only', '--no-edit', '--no-stat', commit]);
 }
 
-/** @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate */
-export async function unpackBuild(worktree, folder, candidate) {
-  await importBuild(worktree, folder, candidate);
-  moveToPass(worktree, candidate.commit);
-  checkout(worktree, candidate, candidate.commit);
-}
-
 /**
  * The commits the passes of a refused Build left on its branch, for a person to read. The checkout can hold the work of
  * a pass that stopped: only the branch is read.
@@ -141,34 +133,4 @@ export async function unpackBuild(worktree, folder, candidate) {
  */
 export function packRefused(worktree, path, { step, parent }) {
   git(worktree, ['bundle', 'create', path, 'refs/heads/step/' + step, '^' + parent]);
-}
-
-// The job running candidate code has no issuer, API client or delivery key. The public
-// parent is the only object it fetches. Keep the launcher's Git directory separate.
-export async function prepareGateTree() {
-  const { temp, candidate, folder } = buildArtifact();
-  const { GITHUB_SHA: destination, BASE_SHA, GITHUB_WORKSPACE: launcher } = process.env;
-  if (
-    !launcher ||
-    !destination ||
-    !/^[a-f0-9]{40}$/.test(destination) ||
-    destination !== BASE_SHA ||
-    realpathSync(launcher) !== realpathSync(join(import.meta.dirname, '..')) ||
-    git(launcher, ['rev-parse', 'HEAD']) !== destination
-  )
-    throw Error('BUILD_GATE_LAUNCHER_INVALID');
-  const worktree = mkdtempSync(join(temp, 'gate-'));
-  const ref = 'refs/remotes/origin/main';
-  git(worktree, ['init', '-q', '-b', 'step/' + candidate.step]);
-  git(worktree, fetchRevision(candidate.parent));
-  git(worktree, ['merge-base', '--is-ancestor', destination, candidate.parent]);
-  git(worktree, ['update-ref', '--no-deref', ref, destination]);
-  git(worktree, ['checkout', '-q', '-B', 'step/' + candidate.step, candidate.parent]);
-  await unpackBuild(worktree, folder, candidate);
-  function verify() {
-    checkout(worktree, candidate, candidate.commit);
-    if (git(worktree, ['rev-parse', ref]) !== destination) throw Error('BUILD_GATE_DESTINATION_CHANGED');
-  }
-  verify();
-  return { worktree, commit: candidate.commit, destination, verify };
 }

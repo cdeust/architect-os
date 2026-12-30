@@ -481,8 +481,7 @@ jobs:
       ${{ !cancelled() && needs.decide.result == 'success'
       && ((needs.decide.outputs.provider == 'anthropic' && needs.build.result == 'success' && needs.build-openai.result == 'skipped')
       || (needs.decide.outputs.provider == 'openai' && needs.build-openai.result == 'success' && needs.build.result == 'skipped'))
-      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
-      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha }}
     permissions:
       contents: read
       pull-requests: read

@@ -19,8 +19,15 @@ export type { LoopContext } from './chain.js';
 const STAGES = ['spec', 'plan', 'build'] as const;
 type Stage = (typeof STAGES)[number];
 
-/** The stage the chain at `context.head` triggers, or the named reason it triggers none. */
-export async function decide(forge: ForgeReader, context: LoopContext): Promise<LoopDecision> {
+/**
+ * The stage the chain at `context.head` triggers, or the named reason it triggers none. A delivery started again gives
+ * the commit it delivers, `delivered`: the pull request it opened itself then hides nothing (journal §499).
+ */
+export async function decide(
+  forge: ForgeReader,
+  context: LoopContext,
+  delivered?: string,
+): Promise<LoopDecision> {
   if ((await forge.branchHead(context.branch)) !== context.head) return { refusal: 'LOOP_HEAD_SUPERSEDED' };
   const history = await firstParentChain(forge, context);
   if (typeof history === 'string') return { refusal: history };
@@ -37,7 +44,7 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   if (held.length === 0) return { refusal: 'LOOP_CHAIN_MISSING: intent' };
   const since = chain[lastChange(chain, paths)]!;
   const stage = STAGES[held.length - 1]!;
-  if (await outputExists(forge, context, stage, since.sha))
+  if (await outputExists(forge, context, stage, since.sha, delivered))
     return { refusal: `LOOP_OUTPUT_EXISTS: ${stage}` };
   return stage === 'build' ? { stage, since: since.sha, base_sha: base } : { stage, since: since.sha };
 }
@@ -45,17 +52,21 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
 /**
  * Whether the pull request a stage opens already exists, open or merged, for this state of the chain: a pull request of
  * this repository whose head descends from the state. For `spec` and `plan`, into the step branch, changing exactly
- * the files of the stage; for `build`, from the work branch of the step into the destination.
+ * the files of the stage; for `build`, from the work branch of the step into the destination. On the commit `delivered`,
+ * the open pull request is the one its delivery opened, and is passed over; a closed one was closed by a person, and
+ * counts even unmerged, or the delivery would open another.
  */
 async function outputExists(
   forge: ForgeReader,
   context: LoopContext,
   stage: Stage,
   since: string,
+  delivered: string | undefined,
 ): Promise<boolean> {
   const base = stage === 'build' ? context.destination : context.branch;
   for (const pull of await forge.pullsInto(base)) {
-    if (pull.headRepository !== context.repository || !(pull.open || pull.mergeCommit !== null)) continue;
+    if (pull.headRepository !== context.repository) continue;
+    if (pull.headSha === delivered ? pull.open : !(pull.open || pull.mergeCommit !== null)) continue;
     if (!(await outputShaped(forge, context, stage, pull))) continue;
     if (await forge.descends(since, pull.headSha)) return true;
   }
