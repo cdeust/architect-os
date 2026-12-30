@@ -21,7 +21,6 @@ const base = (): Record<string, unknown> => ({
   environment: ['PATH', 'HOME', 'GH_TOKEN'],
   log: '${state}/deliveries.jsonl',
   pollSeconds: 30,
-  pullRequestPolls: 6,
 });
 
 Given('a deliver config of the base form', function () {
@@ -78,15 +77,12 @@ Then('the deliver config is refused with the reason {string}', function (reason:
 });
 
 Then(
-  'the accepted deliver config writes the gate to {string} and its log to {string}, and asks the forge every {int} seconds, {int} times for a pull request',
-  function (gateLog: string, log: string, seconds: number, polls: number) {
+  'the accepted deliver config writes the gate to {string} and its log to {string}, and asks the forge every {int} seconds',
+  function (gateLog: string, log: string, seconds: number) {
     const result = parsed(this);
     assert.ok(result.ok);
     const config: DeliverConfig = result.config;
-    assert.deepEqual(
-      [config.gateLog, config.log, config.pollSeconds, config.pullRequestPolls],
-      [gateLog, log, seconds, polls],
-    );
+    assert.deepEqual([config.gateLog, config.log, config.pollSeconds], [gateLog, log, seconds]);
   },
 );
 

@@ -61,7 +61,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Given a bound run for the runtime entry check
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
-    And the dispatcher was made for the operator's 600 seconds and was asked no model turn
+    And the dispatcher was asked no model turn
 
   Scenario: The producer's text in the outcome reaches the operator with a character no one sees as an escape
     A reason, a question or its options are written by a model of the producer; U+202E would reverse what follows it.

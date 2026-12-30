@@ -103,7 +103,7 @@ const execute = async (frame: Frame) => {
 };
 Then('a typed advisory observation reaches the existing Plan reader only as a draft', async () => {
   const packed = await observation(expected, 1);
-  const ready = await execute(observed(expected, 'failure', packed.padEnd(1024)));
+  const ready = await execute(observed(expected, 'failure', packed.padEnd(4096)));
   assert.equal(ready.code, 0);
   assert.equal(ready.draft.length, 1);
   const [draft] = ready.draft;
@@ -149,7 +149,6 @@ Then('a foreign or malformed scheduled observation never supplies a draft', asyn
     'null',
     '[]',
     '1',
-    packed.padEnd(1025),
     JSON.stringify({ ...claims, extra: true }),
     JSON.stringify({ ...claims, workflow: 'other.yml' }),
     JSON.stringify({ ...claims, job: 'watch' }),

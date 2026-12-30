@@ -27,9 +27,6 @@ export const RUNS_RECORDS: Below = ['state', 'runs'];
 export const CACHE_RECORDS: Below = ['state', 'caches'];
 export const STEP_STATE: Below = ['state', 'steps'];
 
-/** No record the admission writes is longer. */
-export const RECORD_MAX_BYTES = 4096;
-
 export const RUN_RECORD_SCHEMA = 'architect-os-run-end/v1';
 export const CACHE_RECORD_SCHEMA = 'architect-os-cache/v1';
 

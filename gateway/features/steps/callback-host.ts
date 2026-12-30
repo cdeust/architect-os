@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { request, type ClientRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -15,11 +17,17 @@ class ScriptedRouter implements CallbackRouter {
   readonly operated: [string, string, Record<string, unknown>][] = [];
   readonly called: [unknown, string, Record<string, unknown>][] = [];
 
-  constructor(private readonly known: string) {}
+  /** Resolves the calls of `judge.wait`: the next callback that comes in. */
+  private next: (() => void) | undefined;
+  readonly known: Set<string>;
+
+  constructor(call: string) {
+    this.known = new Set([call]);
+  }
 
   describe(id: string) {
     this.described.push(id);
-    return id === this.known
+    return this.known.has(id)
       ? { task: 'task-1', module: 'memory', depth: 2, deadline: '2026-11-06T10:00:00.000Z' }
       : undefined;
   }
@@ -39,16 +47,21 @@ class ScriptedRouter implements CallbackRouter {
     args: Record<string, unknown>,
   ): Promise<ServiceResponse> {
     this.called.push([caller, address, args]);
+    this.next?.();
+    if (address === 'judge.wait') await new Promise<void>((resolve) => (this.next = resolve));
     return { text: '{"score":1}', structured: { score: 1 }, isError: false };
   }
 }
 
 interface Scene {
   router: ScriptedRouter;
+  reading: Map<string, Promise<void>>;
+  host: Server;
   url: string;
   status?: number;
   answer?: Record<string, unknown>;
   tools?: { name: string; inputSchema: unknown }[];
+  posts?: Map<string, Post>;
 }
 
 const sceneOf = (world: GatewayWorld) =>
@@ -57,11 +70,12 @@ const answerOf = (world: GatewayWorld) => required(sceneOf(world).answer, 'an an
 
 Given('the callback host over a router that knows the call {string}', async function (call: string) {
   const router = new ScriptedRouter(call);
-  const host = createCallbackHost(router);
+  const reading = new Map<string, Promise<void>>();
+  const host = createCallbackHost(router, reading);
   await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve));
   this.cleanups.push(() => new Promise<void>((resolve) => host.close(() => resolve())));
   const { port } = host.address() as AddressInfo;
-  this.state['callback'] = { router, url: `http://127.0.0.1:${port}` } satisfies Scene;
+  this.state['callback'] = { router, reading, host, url: `http://127.0.0.1:${port}` } satisfies Scene;
 });
 
 const bearer = (call: string): Record<string, string> =>
@@ -78,6 +92,98 @@ When('a module posts to {string} with the bearer {string}', async function (path
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   });
   sceneOf(this).status = response.status;
+});
+
+/** A callback whose body the scenario writes in pieces, and its status once it is answered. */
+interface Post {
+  readonly request: ClientRequest;
+  readonly status: Promise<number>;
+  readonly rest: string;
+}
+
+/** Opens a callback to a tool under a call, and writes the first half of its body. */
+async function post(
+  world: GatewayWorld,
+  call: string,
+  name: string,
+  headers: Record<string, string> = {},
+): Promise<Post> {
+  const body = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name, arguments: {} },
+  });
+  const scene = sceneOf(world);
+  const sent = request(`${scene.url}/mcp`, {
+    method: 'POST',
+    agent: false,
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      ...bearer(call),
+      ...headers,
+    },
+  });
+  const status = new Promise<number>((resolve) => {
+    sent.on('response', (response) => resolve(response.resume().statusCode!));
+    sent.on('error', () => resolve(0));
+  });
+  world.cleanups.push(() => void sent.destroy());
+  // The gateway has the request, its body begun, before the scenario goes on.
+  const { host } = scene;
+  const arrived = once(host, 'request');
+  await new Promise((resolve) => sent.write(body.slice(0, 40), resolve));
+  await arrived;
+  const opened = { request: sent, status, rest: body.slice(40) };
+  (scene.posts ??= new Map()).set(name, opened);
+  return opened;
+}
+const postOf = (world: GatewayWorld, name: string) =>
+  required(sceneOf(world).posts?.get(name), `a post to ${name}`);
+
+Given('the router knows the call {string} too', function (call: string) {
+  sceneOf(this).router.known.add(call);
+});
+When('the module of {string} begins a callback to {string}', async function (call: string, name: string) {
+  await post(this, call, name);
+});
+When(
+  'the module of {string} begins a callback to {string} of {int} bytes with the header {string} set to {string}',
+  async function (call: string, name: string, bytes: number, header: string, value: string) {
+    await post(this, call, name, { 'content-length': String(bytes), [header]: value });
+  },
+);
+When('the module of {string} posts a callback to {string}', async function (call: string, name: string) {
+  const { request: sent, rest } = await post(this, call, name);
+  sent.end(rest);
+});
+When('the callback to {string} is written to its end', function (name: string) {
+  const { request: sent, rest } = postOf(this, name);
+  sent.end(rest);
+});
+When('the connection of the callback to {string} is lost', function (name: string) {
+  postOf(this, name).request.destroy();
+});
+When('the call {string} ends', function (call: string) {
+  sceneOf(this).router.known.delete(call);
+});
+Then('the callback to {string} is answered {int}', async function (name: string, status: number) {
+  assert.equal(await postOf(this, name).status, status);
+});
+Then('the router was called for {string}', function (addresses: string) {
+  assert.equal(
+    sceneOf(this)
+      .router.called.map(([, address]) => address)
+      .join(', '),
+    addresses,
+  );
+});
+
+Then('the callback reads the bodies of {string}', async function (calls: string) {
+  // The status reaches the module before the end of the request reaches the turns.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal([...sceneOf(this).reading.keys()].join(', '), calls);
 });
 
 When('a module gets {string} with the bearer {string}', async function (path: string, call: string) {
@@ -127,6 +233,20 @@ When(
     ).callTool({ name, arguments: JSON.parse(args) });
   },
 );
+
+When(
+  'the module of {string} calls back {string} with a text of {int} characters',
+  async function (call: string, name: string, characters: number) {
+    const client = await connected(this, call);
+    sceneOf(this).answer = await client.callTool({ name, arguments: { text: 'x'.repeat(characters) } });
+  },
+);
+
+Then('the router called {string} with a text of {int} characters', function (op: string, characters: number) {
+  const [[, address, args]] = sceneOf(this).router.called as [ScriptedRouter['called'][number]];
+  assert.equal(address, op);
+  assert.equal((args['text'] as string).length, characters);
+});
 
 Then(
   'the router operated {string} with {string} for the call {string}',

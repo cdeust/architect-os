@@ -185,9 +185,11 @@ Given('GitHub does not give the runs of the scan', function () {
 Given('GitHub asks for {int} seconds before it gives the runs of the scan', function (seconds: number) {
   sceneOf(this).limited = [seconds];
 });
+/** What the job writes on its error output while it waits for the limit above. */
+const WAITS = 'architect-os watch: waiting for GitHub: status 403\n';
 Then('it waited {int} seconds, exits 0 and gives the parts of a first pass', function (seconds: number) {
   const scene = sceneOf(this);
-  assert.deepEqual([scene.waited, scene.code, scene.err], [[seconds * 1000], 0, '']);
+  assert.deepEqual([scene.waited, scene.code, scene.err], [[seconds * 1000], 0, WAITS]);
   assert.equal(given(scene).length, 10);
 });
 Given('the file of the areas is gone', function () {
@@ -321,7 +323,8 @@ Then(
 );
 Then('it exits {int}, warns {string} and outputs nothing', function (code: number, warning: string) {
   const scene = sceneOf(this);
-  assert.deepEqual([scene.code, scene.err], [code, `${warning}\n`]);
+  // A job that waited said so before.
+  assert.deepEqual([scene.code, scene.err.replace(WAITS, '')], [code, `${warning}\n`]);
   assert.deepEqual(outputsOf(scene), {});
 });
 Then('the log of the scan says:', function (table: DataTable) {

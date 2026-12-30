@@ -22,7 +22,7 @@ import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
 import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
-import { unseenCharacters } from '@architect-os/contracts';
+import { LONGEST_TIMER_SECONDS, unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
@@ -40,7 +40,6 @@ interface Ran {
   code: number;
   stdout: string;
   stderr: string;
-  limits: number[];
   turns: number;
 }
 const SESSION = 'stand-in';
@@ -90,8 +89,6 @@ function pluginRoot(world: World) {
     bundle_sha256: createHash('sha256').update(readFileSync(bundle)).digest('hex'),
     feature_description: 'Test a planning run',
     plan_step: 'delivery',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   };
@@ -207,10 +204,7 @@ Then(
           assert.deepEqual(requested, []);
           assert.equal(command.error(), 'architect-os plan:spec: SPEC_ROUTE_REFUSED\n');
         } else {
-          assert.deepEqual(requested, [
-            ctx.root,
-            [drafter.route.model, plugin.request.session_limit_seconds],
-          ]);
+          assert.deepEqual(requested, [ctx.root, [drafter.route.model, LONGEST_TIMER_SECONDS]]);
           assert.equal(costOff(command.error()), 'architect-os plan:spec: SPEC_DEFINE_INPUT_REQUIRED\n');
           const file = join(ctx.root, 'state', 'spec-planning', SESSION, 'cost.jsonl');
           assert.equal(readFileSync(file, 'utf8').trim().split('\n').length, 1);
@@ -228,7 +222,6 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const p = pluginRoot(world);
   const out: string[] = [];
   const err: string[] = [];
-  const limits: number[] = [];
   const recorded = recordedAnswers([], 'subscription');
   const usage = recordedUsage([BEFORE]);
   // One ledger per scenario: the commands of one planning add to it, as its start and resumes do.
@@ -258,8 +251,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         stdout: { write: (text: string) => out.push(text) },
         stderr: { write: (text: string) => err.push(text) },
       },
-      (limitSeconds) => {
-        limits.push(limitSeconds);
+      () => {
         // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
         if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
         return answers;
@@ -278,7 +270,6 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
       code,
       stdout: out.join(''),
       stderr: err.join(''),
-      limits,
       turns: recorded.requests.length,
     } satisfies Ran;
   } finally {
@@ -341,22 +332,18 @@ Then(
   },
 );
 
-Then(
-  "the dispatcher was made for the operator's {int} seconds and was asked no model turn",
-  function (this: World, limit: number) {
-    const r = ran(this);
-    assert.deepEqual(r.limits, [limit]);
-    assert.equal(r.turns, 0);
-    const ctx = this.state['runtime fixture'] as { root: string };
-    const submitted = readFileSync(
-      join(ctx.root, 'state', 'spec-planning', SESSION, 'submitted.ndjson'),
-      'utf8',
-    );
-    assert.deepEqual(JSON.parse(submitted).responses, [
-      { invocation_id: 'first', error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' },
-    ]);
-  },
-);
+Then('the dispatcher was asked no model turn', function (this: World) {
+  const r = ran(this);
+  assert.equal(r.turns, 0);
+  const ctx = this.state['runtime fixture'] as { root: string };
+  const submitted = readFileSync(
+    join(ctx.root, 'state', 'spec-planning', SESSION, 'submitted.ndjson'),
+    'utf8',
+  );
+  assert.deepEqual(JSON.parse(submitted).responses, [
+    { invocation_id: 'first', error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' },
+  ]);
+});
 
 function targetRequest(p: Plugin, version?: string) {
   if (version) {
@@ -393,7 +380,7 @@ const refusals: Record<string, (p: Plugin) => string[]> = {
     return ['start', SESSION, p.root, join(p.root, 'prose.json')];
   },
   'a request of another shape': (p) => {
-    writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, session_limit_seconds: 0 }));
+    writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, plan_step: 'Not a step' }));
     return ['start', SESSION, p.root, join(p.root, 'shape.json')];
   },
   'an answer of another shape': (p) => {
@@ -498,7 +485,6 @@ Then(
         reviewed_plan: join(directory, 'reviewed-plan.json'),
       }) + '\n',
     );
-    assert.deepEqual(r.limits, [600]);
     assert.equal(r.turns, 0);
   },
 );

@@ -4,6 +4,7 @@
 // source: https://docs.github.com/en/rest (the fields each route serves are the ones github-schemas.ts reads)
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { createHash } from 'node:crypto';
 import { ancestry, type ForgeHistory } from '../../src/infrastructure/in-memory-forge.js';
 import type { LoopWorld } from './support.js';
 
@@ -23,8 +24,15 @@ export interface GitHubServer {
   readonly faults: Map<string, Fault>;
 }
 
-/** How many changed files the server lists for a list the story writes as truncated: more than GitHub ever gives. */
-const MANY_FILES = 3000;
+/** The history a server gives, read again at each request, and how many entries of a tree it gives at once. */
+export interface Served {
+  history(): ForgeHistory;
+  /** A tree read with all it holds is cut past this many entries; GitHub's is 100,000. */
+  readonly treeEntries?: number;
+}
+
+/** GitHub lists at most this many changed files of a commit or of a pull request, and does not say it cut them. */
+const LISTED_FILES = 3000;
 
 type Json = unknown;
 type Route = (match: RegExpMatchArray, query: URLSearchParams) => Json | undefined;
@@ -36,24 +44,85 @@ function page<T>(items: readonly T[], query: URLSearchParams): T[] {
   return items.slice((at - 1) * size, at * size);
 }
 
-const files = (paths: readonly string[] | 'truncated'): { filename: string }[] =>
-  (paths === 'truncated' ? Array.from({ length: MANY_FILES }, (_, index) => `many/${index}`) : paths).map(
-    (filename) => ({ filename }),
-  );
+const files = (paths: readonly string[]): { filename: string }[] =>
+  paths.slice(0, LISTED_FILES).map((filename) => ({ filename }));
 
-/** Every folder of the paths of a tree: GitHub lists them beside the files. */
-const folders = (paths: readonly string[]): string[] => [
-  ...new Set(
-    paths.flatMap((path) =>
-      path
-        .split('/')
-        .slice(0, -1)
-        .map((_, index, parts) => parts.slice(0, index + 1).join('/')),
-    ),
-  ),
-];
+interface Entry {
+  readonly path: string;
+  readonly type: 'blob' | 'tree';
+  readonly mode: string;
+  readonly sha: string;
+}
 
-function routes(history: ForgeHistory): [RegExp, Route][] {
+const sha1 = (text: string): string => createHash('sha1').update(text).digest('hex');
+
+/** The blob a path is at a commit: the one of the last commit of its first-parent history that changed the path. */
+function blobAt(history: ForgeHistory, commit: string, path: string): string {
+  let at = commit;
+  for (;;) {
+    const { paths, parents } = history.commits[at]!;
+    if (paths.includes(path) || parents[0] === undefined) return sha1(`${at}:${path}`);
+    at = parents[0];
+  }
+}
+
+/** What a folder holds itself, each folder in it kept in `trees` under its own identifier: git's tree objects. */
+function folder(
+  paths: readonly string[],
+  blob: (path: string) => string,
+  trees: Map<string, readonly Entry[]>,
+  prefix = '',
+): Entry[] {
+  const names = [...new Set(paths.map((path) => path.split('/')[0]!))];
+  return names.flatMap((name) => {
+    const entries: Entry[] = [];
+    if (paths.includes(name))
+      entries.push({ path: name, type: 'blob', mode: '100644', sha: blob(prefix + name) });
+    const below = paths
+      .filter((path) => path.startsWith(`${name}/`))
+      .map((path) => path.slice(name.length + 1));
+    if (below.length > 0) {
+      const held = folder(below, blob, trees, `${prefix}${name}/`);
+      const sha = sha1(JSON.stringify(held));
+      trees.set(sha, held);
+      entries.push({ path: name, type: 'tree', mode: '040000', sha });
+    }
+    return entries;
+  });
+}
+
+/** A folder and all it holds, as the parameter `recursive` asks for. */
+const unfolded = (entries: readonly Entry[], trees: ReadonlyMap<string, readonly Entry[]>): Entry[] =>
+  entries.flatMap((entry) => [
+    entry,
+    ...(entry.type === 'tree' ? unfolded(trees.get(entry.sha)!, trees) : []).map((inner) => ({
+      ...inner,
+      path: `${entry.path}/${inner.path}`,
+    })),
+  ]);
+
+/**
+ * A tree by a commit or by its own identifier, which a client only knows from a tree it read before.
+ * source: https://docs.github.com/en/rest/git/trees#get-a-tree
+ */
+function treeOf(
+  history: ForgeHistory,
+  at: string,
+  query: URLSearchParams,
+  { trees, most }: { trees: Map<string, readonly Entry[]>; most: number },
+): Json | undefined {
+  const commit = history.commits[at];
+  const held = commit ? folder(commit.tree, (path) => blobAt(history, at, path), trees) : trees.get(at);
+  if (held === undefined) return undefined;
+  if (!query.has('recursive')) return { truncated: false, tree: held };
+  const all = unfolded(held, trees);
+  return { truncated: all.length > most, tree: all.slice(0, most) };
+}
+
+function routes(
+  history: ForgeHistory,
+  kept: { trees: Map<string, readonly Entry[]>; most: number },
+): [RegExp, Route][] {
   const sha = (name: string): string => history.refs[name] ?? name;
   const pull = (number: number) => history.pulls.find((candidate) => candidate.number === number);
   return [
@@ -75,24 +144,16 @@ function routes(history: ForgeHistory): [RegExp, Route][] {
         );
       },
     ],
-    [
-      /^git\/trees\/([0-9a-f]{40})$/,
-      ([, at]) => {
-        const tree = history.commits[at!]?.tree;
-        if (tree === undefined) return undefined;
-        const listed = tree === 'truncated' ? [] : tree;
-        const entries = [
-          ...folders(listed).map((path) => ({ path, type: 'tree', mode: '040000', sha: at })),
-          ...listed.map((path) => ({ path, type: 'blob', mode: '100644', sha: at })),
-        ];
-        return { truncated: tree === 'truncated', tree: entries };
-      },
-    ],
+    [/^git\/trees\/([0-9a-f]{40})$/, ([, at], query) => treeOf(history, at!, query, kept)],
     [
       /^pulls$/,
-      (_, query) => page(history.pulls.filter((one) => one.baseRef === query.get('base')).map(listed), query),
+      (_, query) =>
+        page(
+          history.pulls.filter((one) => one.baseRef === query.get('base')).map((one) => listed(history, one)),
+          query,
+        ),
     ],
-    [/^pulls\/(\d+)$/, ([, number]) => githubPull(pull(Number(number)))],
+    [/^pulls\/(\d+)$/, ([, number]) => githubPull(history, pull(Number(number)))],
     [
       /^pulls\/(\d+)\/reviews$/,
       ([, number], query) => pull(Number(number)) && page(reviews(history, Number(number)), query),
@@ -120,16 +181,21 @@ function compare(history: ForgeHistory, from: string, to: string): Json | undefi
 
 type Pull = ForgeHistory['pulls'][number];
 
+/** The tip of the base of a pull request: what it was before its merge once it is merged. */
+const baseOf = (history: ForgeHistory, pull: Pull): string | undefined =>
+  history.activity[pull.baseRef]?.find((change) => change.after === pull.mergeCommit)?.before ??
+  history.refs[pull.baseRef];
+
 /**
  * A pull request as the list of a branch gives it. GitHub fills `merge_commit_sha` of an open pull request with the
  * commit of a test merge: only `merged_at` says it is merged.
  */
-const listed = (pull: Pull): Json => ({
+const listed = (history: ForgeHistory, pull: Pull): Json => ({
   number: pull.number,
   state: pull.open ? 'open' : 'closed',
   merged_at: pull.mergeCommit === null ? null : '2026-12-19T12:00:00Z',
   merge_commit_sha: pull.mergeCommit ?? pull.headSha,
-  base: { ref: pull.baseRef, repo: { full_name: 'cdeust/architect-os' } },
+  base: { ref: pull.baseRef, sha: baseOf(history, pull), repo: { full_name: 'cdeust/architect-os' } },
   head: {
     ref: pull.headRef,
     sha: pull.headSha,
@@ -138,10 +204,10 @@ const listed = (pull: Pull): Json => ({
 });
 
 /** A pull request read alone: what the list gives, and who merged it. */
-function githubPull(pull: Pull | undefined): Json | undefined {
+function githubPull(history: ForgeHistory, pull: Pull | undefined): Json | undefined {
   if (pull === undefined) return undefined;
   const merged_by = pull.mergedBy === null ? null : { id: pull.mergedBy, login: `account-${pull.mergedBy}` };
-  return { ...(listed(pull) as object), merged: pull.mergeCommit !== null, merged_by };
+  return { ...(listed(history, pull) as object), merged: pull.mergeCommit !== null, merged_by };
 }
 
 /** The reviews of a pull request, and one of a deleted account, which GitHub gives without a user. */
@@ -204,14 +270,15 @@ function activity(history: ForgeHistory, api: string, query: URLSearchParams): {
   return { body, link: `<${api}${BY_NUMBER}?${next.toString()}>; rel="next"` };
 }
 
-/** Starts the server for the history `read` gives at each request, and stops it at the end of the scenario. */
+/** Starts the server for the history `served` gives at each request, and stops it at the end of the scenario. */
 export async function startGitHub(
   world: LoopWorld,
   repository: string,
-  read: () => ForgeHistory,
+  served: Served,
 ): Promise<GitHubServer> {
   const state: GitHubServer = { api: '', token: 'loopback-token', requests: [], faults: new Map() };
   const prefix = `/repos/${repository}/`;
+  const trees = new Map<string, readonly Entry[]>();
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     let body = '';
     request.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
@@ -227,14 +294,17 @@ export async function startGitHub(
       const fault = [...state.faults].find(([path]) => url.pathname.startsWith(path));
       if (fault !== undefined) return answer(response, fault[1].status, fault[1].body, fault[1].link);
       if (request.method === 'GET' && (url.pathname === `${prefix}activity` || url.pathname === BY_NUMBER)) {
-        const listed = activity(read(), state.api, url.searchParams);
+        const listed = activity(served.history(), state.api, url.searchParams);
         return answer(response, 200, JSON.stringify(listed.body), listed.link);
       }
       if (request.method === 'POST' && url.pathname === `${prefix}check-runs`)
         return answer(response, 201, '{"id":1}');
       if (request.method !== 'GET' || !url.pathname.startsWith(prefix)) return answer(response, 404, '{}');
       const route = url.pathname.slice(prefix.length);
-      for (const [pattern, serve] of routes(read())) {
+      for (const [pattern, serve] of routes(served.history(), {
+        trees,
+        most: served.treeEntries ?? 100_000,
+      })) {
         const match = route.match(pattern);
         if (match === null) continue;
         const json = serve(match, url.searchParams);

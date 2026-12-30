@@ -5,11 +5,11 @@ import { z } from 'zod';
 // content of each kind stays with the port, that validates it before any adapter writes it.
 
 /** The name of a Step, of a session or of a check: it enters a file name, the expression is what makes it safe. */
-export const StepNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+export const StepNameSchema = z.string().regex(/^[a-z][a-z0-9-]*$/);
 
 /**
  * The name of the pass `pass` of the Step `base`: the first pass is the Step itself, a later one is `<base>-p<pass>`, its
- * base shortened so that the whole stays a Step name.
+ * base shortened to what the sandbox still reads as a Step name (journal §492).
  */
 export function passStepName(base: string, pass: number): string {
   if (pass === 1) return base;
@@ -58,9 +58,6 @@ export const UNNAMED_STEP_ARTIFACT_KINDS: readonly StepArtifactKind[] = [
   'review.brief',
   'pass.commit',
 ];
-
-/** The bound of the bytes of one artifact, on every adapter: 1 MiB, the bound of a file the host reads to cite. */
-export const STEP_ARTIFACT_MAX_BYTES = 1_048_576;
 
 /** An event of a Step: a phase starts or ends. No free text: an event carries no session output. */
 export const StepEventTypeSchema = z.enum(['phase.started', 'phase.ended']);

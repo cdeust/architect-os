@@ -4,8 +4,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { INTENT_MAX_BYTES } from '@architect-os/contracts';
-import { githubForge, runLoop, TARGET_FILE, verifyBuildDispatch } from '../../src/main.js';
+import {
+  BuildDispatchRefusal,
+  githubForge,
+  runLoop,
+  TARGET_FILE,
+  verifyBuildDispatch,
+} from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
@@ -163,11 +168,11 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
     path: problem === 'wrong path' ? 'steps/_review/other/intent.md' : documentPath('intent'),
     type: problem === 'submodule' ? 'commit' : 'blob',
     mode: problem === 'symlink' ? '120000' : '100644',
-    size: problem === 'over limit' ? INTENT_MAX_BYTES + 1 : bytes.length,
+    size: bytes.length,
     sha,
   };
   const tree = {
-    truncated: problem === 'cut tree',
+    truncated: false,
     tree: paths.map((path) =>
       path === documentPath('intent') ? entry : { path, type: 'blob', mode: '100644', sha: at },
     ),
@@ -197,9 +202,7 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
 Then(
   'an unsuitable tree entry for {string} is refused before downloading a blob',
   function (problem: string) {
-    const noBlob = ['cut tree', 'symlink', 'submodule', 'wrong path', 'over limit', 'missing size'].includes(
-      problem,
-    );
+    const noBlob = ['symlink', 'submodule', 'wrong path', 'missing size'].includes(problem);
     assert.equal(
       scene(this).github!.requests.filter((r) => r.path.includes('/git/blobs/')).length,
       noBlob ? 0 : 1,
@@ -228,7 +231,7 @@ Given('the intent of the execution commit has {string}', function (problem: stri
 
 /** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
 async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
-  const server = await startGitHub(world, REPOSITORY, () => told.history());
+  const server = await startGitHub(world, REPOSITORY, told);
   if (told.lastDocument) serveIntent(server, told);
   const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
     string,
@@ -316,8 +319,8 @@ When('the job runs the command', async function () {
 });
 
 Then(
-  'the Build reread after {string} returns {string} without publishing a check',
-  async function (change: string, result: string) {
+  /^the (Build|delivery) reread after "(.+)" returns "(.+)" without publishing a check$/,
+  async function (reader: string, change: string, result: string) {
     const found = scene(this);
     const github = found.github!;
     const story = found.story!;
@@ -331,7 +334,14 @@ Then(
       provider: 'anthropic' as 'anthropic' | 'openai' | 'google',
     };
     const expected = structuredClone(original);
+    let delivered = 'b'.repeat(40);
+    const openBuild = () => {
+      story.open('main', story.refs[BRANCH]!, { paths: ['src/built.ts'], headRef: 'deliver/demo' });
+      return story.pulls.at(-1)!.headSha;
+    };
     const changes: Record<string, () => void> = {
+      'its pull request opened': () => (delivered = openBuild()),
+      'another pull request opened': openBuild,
       'main advances': () => story.push('main', ['main-advanced.md']),
       'stale Plan approval': () => {
         story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'APPROVED', commit: plan.mergeCommit! }];
@@ -378,19 +388,32 @@ Then(
     };
     changes[change]!();
     const start = github.requests.length;
-    const reread = verifyBuildDispatch(expected, jobInputs(found));
+    const inputs = jobInputs(found);
+    const reread =
+      reader === 'Build'
+        ? verifyBuildDispatch(expected, inputs)
+        : verifyBuildDispatch(expected, inputs, delivered);
     if (result === 'verified') {
       const actual = await reread;
       assert.deepEqual(actual, original);
       assert.notEqual(actual, expected);
       assert.notEqual(actual.accepted_intent_v1, expected.accepted_intent_v1);
       const requests = github.requests.slice(start);
-      for (const pull of story.pulls) {
+      for (const pull of story.pulls.slice(0, 3)) {
         const prefix = '/repos/' + REPOSITORY + '/pulls/' + pull.number;
         assert.ok(requests.some((r) => r.path === prefix));
         assert.ok(requests.some((r) => r.path.startsWith(prefix + '/reviews?')));
       }
-    } else await assert.rejects(reread, { message: result });
+    } else {
+      const refused = await reread.then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+      assert.equal(refused?.message, result);
+      // The one refusal whose text a job may write in its log: it names a move, and nothing else.
+      const code = refused instanceof BuildDispatchRefusal ? refused.code : undefined;
+      assert.equal(code, result === 'LOOP_HEAD_SUPERSEDED' ? result : undefined);
+    }
     assert.ok(github.requests.slice(start).every((r) => r.method === 'GET'));
   },
 );

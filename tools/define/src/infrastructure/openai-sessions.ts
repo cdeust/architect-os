@@ -1,7 +1,7 @@
 import {
+  LONGEST_TIMER_SECONDS,
   MODEL_NAME,
   OPENAI_GRANT_ACCOUNT,
-  specReceipt,
   type SpecAccount,
   type SpecInvocation,
 } from '@architect-os/contracts';
@@ -30,11 +30,13 @@ export interface OpenAITextSession {
   ): Promise<readonly (() => Promise<TextAnswer>)[]>;
 }
 
-/** The trusted entry selects a fixed funding route independently of the model, prompt and requested account. */
+/**
+ * The trusted entry selects a fixed funding route independently of the model, prompt and requested account. A request
+ * lasts as long as its answer: the host is given the longest time a timer of Node takes.
+ */
 const sessionsFor =
   (billing: 'subscription' | 'api-grant') =>
-  (session: OpenAITextSession) =>
-  (limitSeconds: number): ClaudeModelDispatcher => {
+  (session: OpenAITextSession): ClaudeModelDispatcher => {
     if ((session.account === OPENAI_GRANT_ACCOUNT) !== (billing === 'api-grant'))
       throw Error('SPEC_BILLING_MISMATCH');
     async function admitted(account: SpecAccount) {
@@ -45,7 +47,7 @@ const sessionsFor =
           billingMatches: account.billing === billing,
           modelNamed: MODEL_NAME.test(account.route.model),
         }) === 'eligible';
-      const accountReady = selected && (await session.ready(account.route.model, limitSeconds));
+      const accountReady = selected && (await session.ready(account.route.model, LONGEST_TIMER_SECONDS));
       return decide('admission', { selected, accountReady }) === 'admitted';
     }
     async function checked(invocation: SpecInvocation, account: SpecAccount) {
@@ -70,9 +72,7 @@ const sessionsFor =
       if (
         decide('answer', {
           modelMatches: answer.model === model,
-          sessionObserved:
-            /^resp_[a-zA-Z0-9_-]+$/.test(answer.session_id) &&
-            specReceipt.shape.session_id.safeParse(answer.session_id).success,
+          sessionObserved: /^resp_[a-zA-Z0-9_-]+$/.test(answer.session_id),
           textPresent: Boolean(answer.text.trim()),
         }) !== 'accepted'
       )
@@ -94,7 +94,7 @@ const sessionsFor =
           const prompts = await Promise.all(
             turns.map(({ invocation, account }) => checked(invocation, account)),
           );
-          const reserved = await session.reserveBatch(prompts, limitSeconds);
+          const reserved = await session.reserveBatch(prompts, LONGEST_TIMER_SECONDS);
           if (reserved.length !== prompts.length || prompts.some((_, i) => typeof reserved[i] !== 'function'))
             throw Error('SPEC_ROUTE_REFUSED');
           return reserved.map((send, index) => async () => observed(prompts[index]!.model, await send()));
@@ -102,7 +102,7 @@ const sessionsFor =
       }),
       async invoke(invocation, account) {
         const { model, prompt, effort } = await checked(invocation, account);
-        return observed(model, await session.answer(model, prompt, limitSeconds, effort));
+        return observed(model, await session.answer(model, prompt, LONGEST_TIMER_SECONDS, effort));
       },
     };
   };

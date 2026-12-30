@@ -103,10 +103,84 @@ Feature: DataStore contract
       | adapter  |
       | postgres |
 
+  # expected because: journal §492, a list is read a page at a time, and a part is never taken for the whole
+  Scenario Outline: gives every memory a page at a time, each once, whatever is stored between two pages
+    Given the <adapter> data store
+    And a unique tag
+    When I insert 250 memories "note $tag" with the embedding "$axis2"
+    And I read every page of "memory.search" with the input '{"query":"note $tag","limit":100}', storing a memory "note $tag" after each
+    Then the pages hold "100, 100, 50" items: the 250 memories stored before, each once, the newest first
+    When I read every page of "memory.search" with the input '{"query":"note $tag","limit":126}', storing a memory "other" after each
+    Then the pages hold "126, 126, 1" items
+    When I read every page of "memory.search" with the input '{"query":"note $tag","limit":253}', storing a memory "other" after each
+    Then the pages hold "253" items
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: gives every memory that has an embedding a page at a time, each once, the closest first
+    Given the <adapter> data store
+    When I insert 30 memories "far" with the embedding "$axis1"
+    And I insert 30 memories "near" with the embedding "$axis0"
+    And I read every page of "memory.search" with the input '{"query":"","embedding":"$axis0","limit":25}', storing a memory "far" after each
+    Then the pages hold the 30 memories "near" then the 30 memories "far", each once
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: gives every sum a page at a time
+    Given the <adapter> data store
+    When I append usage records for 250 tasks
+    And I read every page of "usage.aggregate" with the input '{"limit":100}'
+    Then the pages hold "100, 100, 50" items, as one page of 1000 does
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: refuses a page after a place that no page gave: <after> of <input>
+    Given the <adapter> data store
+    When I execute "memory.search" with the input '<input>' after the place '<after>' and it is refused
+    Then the failure matches '{"code":"INVALID_OPERATION","message":"memory.search: invalid operation"}'
+
+    @in-memory
+    Examples:
+      | adapter   | input                                       | after                                           |
+      | in-memory | {"query":"","limit":1}                      | ["soon","00000000-0000-4000-8000-000000000000"] |
+      | in-memory | {"query":"","embedding":"$axis0","limit":1} | ["near","00000000-0000-4000-8000-000000000000"] |
+
+    @postgres
+    Examples:
+      | adapter  | input                                       | after                                                   |
+      | postgres | {"query":"","limit":1}                      | ["soon","00000000-0000-4000-8000-000000000000"]         |
+      | postgres | {"query":"","limit":1}                      | ["999999-01-01","00000000-0000-4000-8000-000000000000"] |
+      | postgres | {"query":"","embedding":"$axis0","limit":1} | ["near","00000000-0000-4000-8000-000000000000"]         |
+      | postgres | {"query":"","embedding":"$axis0","limit":1} | ["1e999","00000000-0000-4000-8000-000000000000"]        |
+
   Scenario Outline: ranks by cosine similarity when an embedding is given
     Given the <adapter> data store
-    When I execute "memory.insert" with the input '{"content":"far","tags":[],"embedding":"$axis1"}'
-    And I execute "memory.insert" with the input '{"content":"near","tags":[],"embedding":"$axis0"}'
+    When I execute "memory.insert" with the input '{"content":"near","tags":[],"embedding":"$axis0"}'
+    And I execute "memory.insert" with the input '{"content":"far","tags":[],"embedding":"$axis1"}'
     And I execute "memory.search" with the input '{"query":"","embedding":"$axis0","limit":2}'
     Then item 0 of the answer matches '{"content":"near","score":1}'
 
@@ -133,18 +207,20 @@ Feature: DataStore contract
     And I execute "usage.aggregate" with the input '{}'
     Then the answer matches:
       """
-      [
+      {"items":[
         {"task":"t1","layer":"broker","requests":1,"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
         {"task":"t1","layer":"broker","model":"","requests":1,"input_tokens":4,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
         {"task":"t1","layer":"broker","model":"Z9","requests":1,"input_tokens":9,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
         {"task":"t1","layer":"broker","model":"m1","requests":2,"input_tokens":11,"output_tokens":6,"cache_read_input_tokens":2,"cache_creation_input_tokens":1},
         {"task":"t1","layer":"client","model":"m1","requests":1,"input_tokens":100,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
         {"task":"t2","layer":"broker","model":"m2","requests":1,"input_tokens":0,"output_tokens":7,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}
-      ]
+      ]}
       """
     And item 0 of the answer has no field "model"
+    When I read every page of "usage.aggregate" with the input '{"limit":1}'
+    Then the pages hold "1, 1, 1, 1, 1, 1" items, as one page of 1000 does
     When I execute "usage.aggregate" with the input '{"task":"t2"}'
-    Then the answer matches '[{"task":"t2","layer":"broker","model":"m2","requests":1}]'
+    Then the answer matches '{"items":[{"task":"t2","layer":"broker","model":"m2","requests":1}]}'
     When I execute "usage.aggregate" with the input '{"limit":2}'
     Then the answer has 2 items
     When I execute "usage.aggregate" with the input '{"task":"t3"}'
@@ -256,3 +332,36 @@ Feature: DataStore contract
     Examples:
       | adapter  |
       | postgres |
+
+  # expected because: a Step keeps the names and the bytes it is given, whatever their size; migration 0011 took the
+  # bounds of 0006 away and left the form of the names
+  Scenario Outline: keeps a Step under a long name, with artifacts of more than a mebibyte
+    Given the <adapter> data store
+    And the variable "large" holds 1048577 bytes in base64
+    When I execute "steps.reserve" with the input '{"run":"<run>","step":"<step>"}'
+    And I execute "steps.recordArtifact" with the input '{"run":"<run>","step":"<step>","kind":"build.report","bytes":"$large"}'
+    And I execute "steps.recordArtifact" with the input '{"run":"<run>","step":"<step>","kind":"check","name":"<step>","bytes":"$large"}'
+    And I execute "steps.get" with the input '{"run":"<run>","step":"<step>"}'
+    Then the answer matches '{"run":"<run>","step":"<step>","artifacts":[{"kind":"build.report","bytes":"$large"},{"kind":"check","name":"<step>","bytes":"$large"}]}'
+
+    @in-memory
+    Examples:
+      | adapter   | step                                                          | run                                                                                                                                                 |
+      | in-memory | change-the-reader-of-the-intent-so-that-it-keeps-the-whole-of | run-of-more-than-one-hundred-and-twenty-eight-characters-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789 |
+
+    @postgres
+    Examples:
+      | adapter  | step                                                          | run                                                                                                                                                 |
+      | postgres | change-the-reader-of-the-intent-so-that-it-keeps-the-whole-of | run-of-more-than-one-hundred-and-twenty-eight-characters-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789-0123456789 |
+
+  # The form 0011 writes again is still what the database holds the names to.
+  @postgres
+  Scenario Outline: the database refuses <what> that is not of the form of one
+    Given the postgres data store
+    Then the database refuses "<statement>" with SQLSTATE "23514"
+
+    Examples:
+      | what        | statement                                                                                                    |
+      | a run       | INSERT INTO steps (run, step) VALUES ('a b', 's')                                                            |
+      | an empty run | INSERT INTO steps (run, step) VALUES ('', 's')                                                              |
+      | a Step name | INSERT INTO steps (run, step) VALUES ('r', '../s')                                                           |

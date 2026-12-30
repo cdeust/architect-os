@@ -9,6 +9,10 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | case                       | result                                          | calls                |
       | current review             | issued                                          | approve, proof, step |
       | destination not integrated | BUILD_DESTINATION_NOT_INTEGRATED                | none                 |
+      | delivery started again     | issued                                          | approve, proof, step |
+      | Build started again        | LOOP_OUTPUT_EXISTS: build                       | none                 |
+      | delivery of another commit | LOOP_OUTPUT_EXISTS: build                       | none                 |
+      | pull request moved on      | LOOP_OUTPUT_EXISTS: build                       | none                 |
       | destination advanced       | BUILD_DESTINATION_MOVED                         | none                 |
       | runner handoff             | refused by Step                                 | approve, proof, step |
       | install failed             | BUILD_INSTALL_FAILED                            | approve, proof, step |

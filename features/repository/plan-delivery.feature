@@ -8,7 +8,7 @@ Feature: Publish the reviewed Plan from a four-document Spec merge (§371)
       | case                       | result          |
       | original                   | proposal        |
       | empty intent               | PATH_OCCUPIED   |
-      | oversized Define           | PATH_OCCUPIED   |
+      | Define above 1 MiB         | proposal        |
       | advanced outside step      | proposal        |
       | advanced inside step       | BASE_DIVERGED   |
       | reports before revert      | proposal        |

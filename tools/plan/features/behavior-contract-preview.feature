@@ -67,13 +67,8 @@ Feature: Preview the P0 or baseline contract before modernization
       | invalid JSON     | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
       | invalid contract | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
 
-  Scenario Outline: The same UTF-8 byte limit holds at both entry points
-    Then a behavior contract of <bytes> bytes is "<verdict>" through the file and policy
-
-    Examples:
-      | bytes | verdict |
-      | 65536 | read    |
-      | 65537 | refused |
+  Scenario: A contract of any size is read whole at both entry points
+    Then a behavior contract of 40 long rules, sources and checks is read whole through the file and policy
 
   Scenario: An incomplete policy identifies every missing obligation without echoing private notes
     Then the Plan refusal names the open question and both affected P0 obligations

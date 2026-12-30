@@ -17,7 +17,7 @@ Feature: Each pass of a Step has its own name
       | 10   | change | change-p10  |
       | 1000 | change | change-p1000 |
 
-    Examples: a long base gives way, so that the whole stays a Step name
+    Examples: a long base gives way, so that the sandbox still takes the name of its next pass
       | pass | base                             | name                             |
       | 2    | abcdefghijklmnopqrstuvwxyz-123   | abcdefghijklmnopqrstuvwxyz-12-p2 |
       | 2    | abcdefghijklmnopqrstuvwxyz-12    | abcdefghijklmnopqrstuvwxyz-12-p2 |

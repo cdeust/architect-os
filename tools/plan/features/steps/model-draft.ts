@@ -101,7 +101,8 @@ const reply=${JSON.stringify(reply)},provider=${JSON.stringify(provider)};
 if(provider==='claude'){assert.ok(args.includes('--no-session-persistence'));assert.ok(args.includes('--strict-mcp-config'));assert.equal(args[args.indexOf('--tools')+1],'');}
 if(provider==='gpt'){assert.ok(args.includes('--ephemeral'));assert.ok(args.includes('--ignore-user-config'));assert.ok(args.includes('read-only'));}
 if(provider==='gemini'){assert.equal(JSON.parse(stdin).event,'user');assert.ok(args.includes('--sandbox'));const settings=JSON.parse(args[args.indexOf('--settings')+1]);assert.equal(settings.useG1Credits,false);assert.ok(settings.permissions.deny.includes('mcp(*)'));}
-if(reply==='timeout'){setInterval(()=>{},10000);}else{if(reply==='diagnostic')process.stderr.write('private cli diagnostic');if(reply==='whitespace')process.stderr.write('  '); console.log(${JSON.stringify(reply === 'malformed' ? 'invalid' : responses[provider]!.map((x) => JSON.stringify(x)).join('\n'))});if(reply==='nonzero')process.exitCode=1;}
+if(reply==='killed')process.kill(process.pid,'SIGKILL');if(reply==='leftover')require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'inherit'}).unref();
+{if(reply==='diagnostic')process.stderr.write('private cli diagnostic');if(reply==='whitespace')process.stderr.write('  '); console.log(${JSON.stringify(reply === 'malformed' ? 'invalid' : responses[provider]!.map((x) => JSON.stringify(x)).join('\n'))});if(reply==='nonzero')process.exitCode=1;}
 `;
       if (reply !== 'absent') writeFileSync(exe, source, { mode: 0o700 });
       let out = '',
@@ -113,17 +114,7 @@ if(reply==='timeout'){setInterval(()=>{},10000);}else{if(reply==='diagnostic')pr
         OPENAI_API_KEY: 'fixture',
       };
       const proc = {
-        argv: [
-          'node',
-          'plan',
-          'draft',
-          provider,
-          'gemini-fixture-model',
-          'audit',
-          path,
-          receipt,
-          reply === 'timeout' ? '10' : '3000',
-        ],
+        argv: ['node', 'plan', 'draft', provider, 'gemini-fixture-model', 'audit', path, receipt],
         env,
         stdout: { write: (s: string) => (out += s) },
         stderr: { write: (s: string) => (err += s) },
@@ -142,9 +133,9 @@ if(reply==='timeout'){setInterval(()=>{},10000);}else{if(reply==='diagnostic')pr
       assert.equal(finish.event, 'finished');
       assert.ok(Number.isFinite(Date.parse(start.at)));
       assert.ok(finish.duration_ms >= 0 && finish.duration_ms <= performance.now());
-      assert.equal(start.timeout_ms, reply === 'timeout' ? 10 : 3000);
       if (outcome !== 'PLAN_DEFINE_INVALID')
         assert.equal(finish.define_sha256, createHash('sha256').update(bytes).digest('hex'));
+      if (reply === 'killed') assert.deepEqual([finish.native_exit_code, finish.signal], [null, 'SIGKILL']);
       assert.equal(start.transport, 'native-cli');
       assert.equal(start.billing_verified, false);
       if (outcome === 'PLAN_PROVIDER_FAILED') {
@@ -153,7 +144,7 @@ if(reply==='timeout'){setInterval(()=>{},10000);}else{if(reply==='diagnostic')pr
           refused: 'provider_refused',
           diagnostic: 'cli_diagnostic',
           nonzero: 'process_failed',
-          timeout: 'process_failed',
+          killed: 'process_failed',
           malformed: 'invalid_response',
           absent: 'launch_failed',
         };
@@ -186,7 +177,7 @@ Then(
   async function () {
     const root = mkdtempSync(join(tmpdir(), 'plan-args-'));
     try {
-      const args = ['gpt', 'model', 'delivery', join(root, 'define'), join(root, 'receipt'), '2147483647'];
+      const args = ['gpt', 'model', 'delivery', join(root, 'define'), join(root, 'receipt')];
       const cases: [number, string][] = [
         [0, 'unknown'],
         [1, '/bad'],
@@ -194,10 +185,7 @@ Then(
         [2, 'bad/name'],
         [3, ''],
         [4, ''],
-        [5, '0'],
-        [5, '1.5'],
-        [5, '2147483648'],
-        [6, 'extra'],
+        [5, 'extra'],
       ];
       let err = '';
       const proc = {

@@ -26,8 +26,6 @@ When('plan feature-request runs from its entry on the committed target of this c
       plan_step: 'check-heading',
       prd_context: 'bug',
       request_size: 'tiny',
-      verdict_cap: 20,
-      session_limit_seconds: 30,
       drafter: account,
       reviewer: account,
     },

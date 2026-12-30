@@ -437,34 +437,50 @@ Then('the delivery adapter includes plan-grounded in its usage', function () {
   assert.match(result.stderr, /plan-grounded/);
 });
 
+/** The flags a request or a delivery of the Step `step` always takes. */
+const stepFields = (ws: DeliverWorkspace, command: 'request' | 'deliver', step: string): string[] =>
+  command === 'request'
+    ? [
+        '--step',
+        step,
+        '--request-out',
+        ws.requestOut,
+        '--policy-out',
+        ws.policyOut,
+        '--bundle-sha256',
+        ws.bundleSha256,
+      ]
+    : ['--worktree', ws.worktree, '--step', step];
+
+When(
+  /^the delivery adapter takes "(request|deliver)" for the Step "(.*)"$/,
+  function (command: 'request' | 'deliver', step: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const feature = command === 'request' ? ['--feature', 'Widget'] : [];
+    this.state['deliverResult'] = runDeliverBin(
+      [command, '--launcher', ws.launcher, ...stepFields(ws, command, step), ...feature],
+      ws.runtimeRoot,
+    );
+  },
+);
+
 When(
   'the delivery adapter takes {string} with options {string}',
   function (command: string, options: string) {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const fields =
-      command === 'request'
-        ? [
-            '--step',
-            'add-widget',
-            '--request-out',
+      command === 'request' || command === 'deliver'
+        ? stepFields(ws, command, 'add-widget')
+        : [
+            '--worktree',
+            ws.worktree,
+            '--session',
+            'sess-1',
+            '--spec-root',
+            ws.specRoot,
+            '--request',
             ws.requestOut,
-            '--policy-out',
-            ws.policyOut,
-            '--bundle-sha256',
-            ws.bundleSha256,
-          ]
-        : command === 'deliver'
-          ? ['--worktree', ws.worktree, '--step', 'add-widget']
-          : [
-              '--worktree',
-              ws.worktree,
-              '--session',
-              'sess-1',
-              '--spec-root',
-              ws.specRoot,
-              '--request',
-              ws.requestOut,
-            ];
+          ];
     this.state['deliverResult'] = runDeliverBin(
       [command, '--launcher', ws.launcher, ...fields, ...options.split(' ')],
       ws.runtimeRoot,
@@ -947,15 +963,13 @@ Then(
       ws.policyOut,
       '',
     ]);
-    const authority = { account: 'operator', quota: 24 };
+    const authority = { account: 'operator', quota: Number.MAX_SAFE_INTEGER };
     assert.deepEqual(JSON.parse(call.args.at(-1)), {
       input: {
         bundle_sha256: ws.bundleSha256,
         feature_description: 'Add widget support',
         plan_step: 'add-widget',
         prd_context: 'feature',
-        session_limit_seconds: 600,
-        verdict_cap: 60,
         drafter: authority,
         reviewer: authority,
       },
@@ -1177,10 +1191,6 @@ When('the operator supplies explicit feature preparation settings', function () 
       ' design-account ',
       '--quota',
       '3',
-      '--session-limit',
-      '15',
-      '--verdict-cap',
-      '4',
       '--build-limit',
       '30',
       '--review-limit',
@@ -1205,8 +1215,6 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
       plan_step: 'add-widget',
       prd_context: 'bug',
       request_size: 'tiny',
-      session_limit_seconds: 15,
-      verdict_cap: 4,
       drafter: authority,
       reviewer: authority,
     },

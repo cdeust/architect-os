@@ -132,21 +132,12 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the scripted forge of the delivery command was asked for 1 new pull request
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
-    Scenario: a pull request whose head the forge still shows at the parent after the last poll: stopped, the trial branch kept
+    Scenario: a pull request whose head the forge shows at the parent for twenty reads: asked until it is at the commit
       Given the scripted forge of the delivery command shows the new pull request at the parent for 20 reads
       When I run the delivery command with "step"
-      Then the delivery command exited 1
-      And the delivery command wrote on its standard error:
-        """
-        préalables
-        branche d'essai
-        porte
-        CI
-        publication
-        stopped at publication: la tête de la branche de travail n'est pas le commit livré
-        """
+      Then the delivery command exited 0
       And the scripted forge of the delivery command was asked for 1 new pull request
-      And the remote of the delivery command holds "sentinel/gate-1a-step" at the commit "h1"
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
     Scenario: a forge that answers the destination already holds the commit: its own reason
       Given the scripted forge of the delivery command answers that the destination holds the commit
@@ -323,13 +314,13 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
   Rule: the target description is the one the commit of the launcher records, and it names the repository of the launcher alone
 
     Scenario: a target description that the schema refuses
-      Given the target description of the delivery command has "requires.ci.polls" set to 0
+      Given the target description of the delivery command has "remote" set to 0
       When I run the delivery command with "step"
       Then the delivery command exited 2
       And the delivery command printed nothing on its standard output
       And the delivery command wrote on its standard error:
         """
-        architect-os deliver: the target description is refused: $.requires.ci.polls Too small: expected number to be >=1
+        architect-os deliver: the target description is refused: $.remote Invalid input: expected string, received number
         """
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 

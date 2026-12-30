@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   constants,
   existsSync,
@@ -11,15 +12,24 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Question, Rejection, Verified } from '../../src/domain/contract.js';
 import type { Store } from '../../src/domain/ports.js';
+import type { SourceText, Unread } from '../../src/domain/reading.js';
 import { openFsStore } from '../../src/infrastructure/fs-store.js';
 import { InMemoryStore } from '../../src/infrastructure/in-memory-store.js';
 import { Given, Then, When, type EvidenceWorld } from './support.js';
 
-const SHA = 'a'.repeat(64);
-const OTHER_SHA = 'b'.repeat(64);
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+const SHA = sha256('the full text');
+const OTHER_SHA = sha256('another text');
+
+/** What a store reads: the text put back together, or why it could not be read. */
+export const read = (text: SourceText | Unread): string =>
+  'unread' in text ? `unread: ${text.unread}` : [...text.chunks()].join('');
+/** An identifier no file name can hold. */
+const LONG = `long-${'i'.repeat(295)}`;
+const spelled = (ids: string): string[] => ids.split(',').map((id) => (id === 'LONG' ? LONG : id));
 
 export const questionOf = (id: string): Question => ({
   id,
@@ -88,7 +98,7 @@ function harnessOf(adapter: string, world: EvidenceWorld): Harness {
   assert.ok(opened.ok);
   return {
     store: opened.store,
-    putAnswer: (id, raw) => writeFileSync(join(root, 'desk', 'in', `${id}.answer.json`), raw),
+    putAnswer: (id, raw) => writeFileSync(opened.store.answerFile(id), raw),
     putSource: (name, text) => writeFileSync(join(root, 'desk', 'in', name), text),
     filesHeld: () =>
       readdirSync(root, { recursive: true, withFileTypes: true })
@@ -112,15 +122,16 @@ Given('the evidence store adapter {string}', function (adapter: string) {
 });
 
 When('the evidence questions {string} are saved in that order', function (ids: string) {
-  for (const id of ids.split(',')) harness(this).store.saveQuestion(questionOf(id));
+  for (const id of spelled(ids)) harness(this).store.saveQuestion(questionOf(id));
 });
 
 Then('the evidence asked identifiers are {string}', function (ids: string) {
-  assert.deepEqual(harness(this).store.askedIds(), ids.split(','));
+  assert.deepEqual(harness(this).store.askedIds(), spelled(ids));
 });
 
 Then('the evidence question {string} is read back', function (id: string) {
-  assert.deepEqual(harness(this).store.question(id), questionOf(id));
+  const [asked] = spelled(id);
+  assert.deepEqual(harness(this).store.question(asked!), questionOf(asked!));
 });
 
 Then('the evidence question {string} is absent', function (id: string) {
@@ -128,19 +139,19 @@ Then('the evidence question {string} is absent', function (id: string) {
 });
 
 Given('Science has answered {string} with {string}', function (id: string, raw: string) {
-  harness(this).putAnswer(id, raw);
+  harness(this).putAnswer(spelled(id)[0]!, raw);
 });
 
 Then('the evidence answer identifiers are {string}', function (ids: string) {
-  assert.deepEqual(harness(this).store.answerIds(), ids.split(','));
+  assert.deepEqual(harness(this).store.answerIds(), spelled(ids));
 });
 
 Then('the evidence raw answer {string} is {string}', function (id: string, raw: string) {
-  assert.equal(harness(this).store.answer(id), raw);
+  assert.deepEqual(harness(this).store.answer(spelled(id)[0]!), { raw });
 });
 
 Then('the evidence raw answer {string} is absent', function (id: string) {
-  assert.equal(harness(this).store.answer(id), undefined);
+  assert.deepEqual(harness(this).store.answer(id), { unread: 'absent or not a regular file' });
 });
 
 Given('Science has supplied the text {string} as {string}', function (name: string, text: string) {
@@ -148,37 +159,70 @@ Given('Science has supplied the text {string} as {string}', function (name: stri
 });
 
 Then('the evidence source text {string} reads {string}', function (name: string, text: string) {
-  assert.equal(harness(this).store.sourceText(name), text);
+  const source = harness(this).store.sourceText(name);
+  assert.equal(read(source), text);
+  assert.equal('unread' in source || source.sha256, sha256(text));
 });
 
 Then('the evidence source text {string} is absent', function (name: string) {
-  assert.equal(harness(this).store.sourceText(name), undefined);
+  assert.deepEqual(harness(this).store.sourceText(name), { unread: 'absent or not a regular file' });
 });
 
 When('the evidence rejection {string} is saved', function (id: string) {
-  harness(this).store.saveRejection(rejectionOf(id));
+  harness(this).store.saveRejection(rejectionOf(spelled(id)[0]!));
 });
 
 Then('the evidence rejection {string} is read back', function (id: string) {
-  assert.deepEqual(harness(this).store.rejection(id), rejectionOf(id));
+  const [refused] = spelled(id);
+  assert.deepEqual(harness(this).store.rejection(refused!), rejectionOf(refused!));
 });
 
 Then('the evidence rejection {string} is absent', function (id: string) {
-  assert.equal(harness(this).store.rejection(id), undefined);
+  assert.equal(harness(this).store.rejection(spelled(id)[0]!), undefined);
 });
 
 When('the evidence record {string} is verified with its text', function (id: string) {
-  harness(this).store.saveVerified(
-    verifiedOf(id),
-    new Map([
-      [SHA, 'the full text'],
-      [OTHER_SHA, 'another text'],
-    ]),
+  const { store, putSource } = harness(this);
+  putSource('full.txt', 'the full text');
+  putSource('other.txt', 'another text');
+  assert.equal(
+    store.saveVerified(
+      verifiedOf(spelled(id)[0]!),
+      new Map([
+        [SHA, 'full.txt'],
+        [OTHER_SHA, 'other.txt'],
+      ]),
+    ),
+    undefined,
   );
 });
 
+Then(
+  'the evidence record {string} is not verified with the text {string}, which is {string}',
+  function (id: string, name: string, why: string) {
+    const { store, ledgerSource } = harness(this);
+    assert.deepEqual(store.saveVerified(verifiedOf(id), new Map([[SHA, name]])), { unread: why });
+    assert.equal(store.verified(id), undefined);
+    assert.equal(ledgerSource(SHA), undefined);
+  },
+);
+
+Then('no temporary file is left in the evidence store', function () {
+  assert.deepEqual(
+    harness(this)
+      .filesHeld()
+      .filter((file) => file.endsWith('.tmp')),
+    [],
+  );
+});
+
+Then('every evidence file name fits in the 255 bytes a file system gives it', function () {
+  for (const file of harness(this).filesHeld()) assert.ok(Buffer.byteLength(basename(file)) <= 255, file);
+});
+
 Then('the evidence verified record {string} is read back', function (id: string) {
-  assert.deepEqual(harness(this).store.verified(id), verifiedOf(id));
+  const [record] = spelled(id);
+  assert.deepEqual(harness(this).store.verified(record!), verifiedOf(record!));
 });
 
 Then('the evidence verified record {string} is absent', function (id: string) {
@@ -186,7 +230,7 @@ Then('the evidence verified record {string} is absent', function (id: string) {
 });
 
 Then('the evidence verified identifiers are {string}', function (ids: string) {
-  assert.deepEqual(harness(this).store.verifiedIds(), ids.split(','));
+  assert.deepEqual(harness(this).store.verifiedIds(), spelled(ids));
 });
 
 Then('the evidence ledger keeps the texts under their hashes', function () {
@@ -211,14 +255,10 @@ Then('the refused evidence file {string} left nothing behind', function (name: s
   assert.deepEqual(harness(this).filesHeld(), []);
 });
 
-When('the evidence file of 120 characters is published', function () {
-  harness(this).store.publish('p'.repeat(120), 'long');
+When('the evidence file of 200 characters is published', function () {
+  harness(this).store.publish('p'.repeat(200), 'long');
 });
 
-Then('the evidence file of 120 characters is read back', function () {
-  assert.equal(harness(this).publishedFile('p'.repeat(120)), 'long');
-});
-
-Then('publishing the evidence file of 121 characters is refused', function () {
-  assert.throws(() => harness(this).store.publish('p'.repeat(121), 'x'), /not a name of a published file/);
+Then('the evidence file of 200 characters is read back', function () {
+  assert.equal(harness(this).publishedFile('p'.repeat(200)), 'long');
 });

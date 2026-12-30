@@ -11,7 +11,7 @@ const lineBreaks = (text: string): string => text.replaceAll('\\n', '\n');
 
 const REQUIRED = (): string[] => ['gate-linux', 'gate-macos'];
 
-/** `gate-linux=success/runner, gate-macos=cancelled/norunner/failed-step`: name, conclusion (or null), runner, step. */
+/** `gate-linux=success/runner, gate-macos=cancelled/norunner/failed-step`: name, conclusion (or null), runner (`nomachine`: GitHub says it found none), step. */
 function parseJobs(text: string): CiJob[] {
   if (text === '') return [];
   return text.split(', ').map((spec) => {
@@ -21,19 +21,26 @@ function parseJobs(text: string): CiJob[] {
       name,
       conclusion: conclusion === 'null' ? null : (conclusion as CiJob['conclusion']),
       hadRunner: runner === 'runner',
+      ...(runner === 'nomachine' ? { noMachine: true as const } : {}),
       failedStep: step !== undefined,
       ...(step === undefined || step === 'failed-step' ? {} : { firstStepFailure: step }),
     };
   });
 }
 
-function parseRun(kind: string, jobs: string): CiRun | undefined {
-  if (kind === 'none') return undefined;
+function parseRun(kind: string, jobs: string): CiRun {
   return { id: 7, completed: kind === 'completed', jobs: parseJobs(jobs) };
 }
 
 Then('the trial branch for the name {string} is {string}', function (name: string, branch: string) {
   assert.equal(trialBranch('sentinel/gate-1a-', lineBreaks(name)), branch);
+});
+
+Then('the trial branch for a name of {int} letters is the prefix and that name', function (letters: number) {
+  assert.equal(
+    trialBranch('sentinel/gate-1a-', 'a'.repeat(letters)),
+    'sentinel/gate-1a-' + 'a'.repeat(letters),
+  );
 });
 
 Then('the trial branch for the name {string} is refused', function (name: string) {

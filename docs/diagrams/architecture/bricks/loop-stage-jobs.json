@@ -3,7 +3,7 @@
   "slot": 7,
   "title": "Verify the hosted loop through Build",
   "status": "next",
-  "text": "Seen on GitHub: the Spec and Plan pull requests the App opened, and Builds that were refused. Owed: a Build relaunched after a refusal, one accepted, its gate, and the App's trial push. See journals §383 and §446.",
+  "text": "Seen on GitHub: the Spec and Plan pull requests the App opened, Builds that were refused and one accepted. Owed: a Build relaunched after a refusal, and the App's trial push, whose run is the gate. See journals §446 and §499.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

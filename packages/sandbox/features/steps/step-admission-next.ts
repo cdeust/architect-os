@@ -246,7 +246,7 @@ function admitFirstPass(
   );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const first = issueFirstPass(root, worktree, name, step, undefined, responses);
+  const first = issueFirstPass(root, worktree, name, step, responses);
   return version === 1 ? { ...first, receipt: sealedBeforeApprovalAuthority(first.receipt) } : first;
 }
 

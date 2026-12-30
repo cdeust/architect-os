@@ -19,12 +19,12 @@ export function planSpecCommand(
   const runtime = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
   return runPlanSpec(
     proc,
-    (limitSeconds) => {
+    () => {
       const billing = hostBilling(process.env);
-      const anthropic = claudeSessions(sessions, billing)(limitSeconds);
+      const anthropic = claudeSessions(sessions, billing);
       return providerSessions(billing, {
         anthropic,
-        ...(billing === 'subscription' && { openai: openaiSessions(subscription(runtime))(limitSeconds) }),
+        ...(billing === 'subscription' && { openai: openaiSessions(subscription(runtime)) }),
       });
     },
     journalUsageMeter(usageJournal('spec.json', runtime)),

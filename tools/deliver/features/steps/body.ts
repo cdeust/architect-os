@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { codeSpan, commandLine } from '@architect-os/contracts';
 import {
-  bodyFits,
   committedReport,
   inert,
   pullRequestBody,
@@ -27,6 +26,7 @@ interface Scene {
   /** The files the pass changed outside its folder, when the scenario says it. */
   changedFiles?: readonly string[];
   hosted?: Delivered['hosted'];
+  length?: number;
   report?: string;
   body?: string;
   /** The line of the host a scenario put a value of the step in. */
@@ -37,7 +37,7 @@ interface Scene {
 const REQUIRED: Target['requires'] = {
   step: { outcome: 'passed', checks: 'none' },
   gate: { command: ['npm', 'run', 'gate'] },
-  ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+  ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'] },
   identity: 'operator',
 };
 
@@ -127,8 +127,8 @@ Given('the pass changed the files {string} outside its folder', function (files:
 
 Given('a hosted Build that refused the passes {string} delivers that step', function (passes: string) {
   const state = scene(this);
-  state.hosted = { run: 45, attempt: 2, start: '2'.repeat(40) };
   const refused = passes === '' ? [] : passes.split(', ');
+  state.hosted = { run: 45, attempt: 2, step: refused[0] ?? 'step', start: '2'.repeat(40) };
   state.changedFiles = [
     'docs/steps/other/record.json',
     'src/a.ts',
@@ -181,7 +181,7 @@ When(
   'the body of its pull request is rendered for the step {string} of {string}',
   function (name: string, repository: string) {
     const state = scene(this);
-    state.body = pullRequestBody(state.report ?? STEP_REPORT, state.record, {
+    const delivered: Delivered = {
       repository,
       hash: HASH,
       name: given(name),
@@ -191,7 +191,11 @@ When(
       stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
       ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
       hosted: state.hosted,
-    });
+    };
+    const { record, length } = state;
+    const rest = pullRequestBody('', record, delivered).length;
+    const report = length === undefined ? (state.report ?? STEP_REPORT) : 'x'.repeat(length - rest);
+    state.body = pullRequestBody(report, record, delivered);
   },
 );
 
@@ -375,9 +379,99 @@ Then('the body of the pull request does not hold {string}', function (unexpected
   assert.ok(!body.includes(unexpected), body);
 });
 
-Then('a body of {int} characters fits the forge: {word}', function (length: number, fits: string) {
-  assert.equal(bodyFits('x'.repeat(length)), fits === 'yes');
+/** The whole description of the step at that length: the report takes what the rest leaves. */
+Given('the whole description of the step is {int} characters long', function (length: number) {
+  scene(this).length = length;
 });
+
+Given(
+  'the target of that step lists {int} checks, {int} required jobs, {int} append-only paths and a gate command of {int} words',
+  function (checks: number, jobs: number, paths: number, words: number) {
+    const names = (prefix: string, count: number): string[] =>
+      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+    const state = scene(this);
+    state.requires = {
+      ...REQUIRED,
+      step: { ...REQUIRED.step, checks: names('check', checks) },
+      gate: { command: names('word', words) },
+      ci: { workflow: 'gate-push', jobs: names('job', jobs) },
+    };
+    state.appendOnly = names('path', paths);
+  },
+);
+
+Then('the body has fewer than {int} characters', function (length: number) {
+  assert.ok((scene(this).body as string).length < length);
+});
+
+Then(
+  'the body counts {int} checks, {int} jobs and {int} append-only paths, and names the target description for the gate',
+  function (checks: number, jobs: number, paths: number) {
+    const body = scene(this).body as string;
+    const where = `in the target description at the SHA-256 \`${DEFAULT_TARGET_DIGESTS.appliedSha256}\``;
+    for (const line of [
+      `| Checks of the step, passed | ${checks}, ${where} |`,
+      `| Gate of the host, green for this commit | the command ${where} |`,
+      `| Continuous integration, green for this commit before the work branch was pushed | workflow \`gate-push\`, jobs ${jobs}, ${where} |`,
+      `| Append-only paths | ${paths}, ${where} |`,
+    ])
+      assert.ok(body.includes(`\n${line}\n`), line);
+  },
+);
+
+Then('the body is the whole description of {int} characters', function (length: number) {
+  const body = scene(this).body as string;
+  assert.equal(body.length, length);
+  assert.ok(body.startsWith('xx') && body.includes('\n## Delivery\n'));
+});
+
+/** The way back to the approvals of a hosted Build, as a person reads it. */
+function acceptedPages(step: string): string {
+  const start = '2'.repeat(40);
+  const page = (file: string): string =>
+    `[\`steps/_review/${step}/${file}\`](https://github.com/cdeust/architect-os/blob/${start}/steps/_review/${step}/${file})`;
+  return `What a person accepted before the Build: ${page('intent.md')}, then ${page('spec.md')}, then ${page('plan.md')}, each in a pull request of its own. [The commits of that folder](https://github.com/cdeust/architect-os/commits/${start}/steps/_review/${step}) are their merges, and each pull request holds who approved it and at which commit.`;
+}
+
+Then('that body leads back to the pages a person accepted for the step {string}', function (step: string) {
+  const body = scene(this).body as string;
+  assert.ok(body.includes(`/brief.md).\n\n${acceptedPages(step)}\n\n### `), body);
+});
+
+Then(
+  'the body says where the commit holds each part, and of the refused passes {string}',
+  function (passes: string) {
+    const body = scene(this).body as string;
+    const blob = `https://github.com/cdeust/architect-os/blob/${HASH}/steps/step/`;
+    const file = (name: string): string => `[\`steps/step/${name}\`](${blob}${name})`;
+    const [parts, required] = body.split('\n\n### What the delivery required\n');
+    assert.equal(
+      parts,
+      [
+        '## Delivery',
+        '',
+        `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/cdeust/architect-os/actions/runs/45/attempts/2) for \`step\` at \`${HASH}\`. Outcome of the step: \`passed\`.`,
+        '',
+        'The whole description is longer than GitHub takes. This commit holds each part of it:',
+        '',
+        `- the report of the step: ${file('report.md')}`,
+        `- its sessions and their costs, the digests of the launcher and the tree the step saw: ${file('record.json')}, which binds the SHA-256 of the report`,
+        `- what was asked: ${file('brief.md')}`,
+        `- ${acceptedPages((scene(this).hosted as { step: string }).step)}`,
+        '- the files changed: the "Files changed" page of this pull request',
+        ...(passes === ''
+          ? []
+          : [
+              `- ${passes} the checks or the reviews refused before this one: the other folders this change adds under \`steps/\`, each with its report and its record`,
+            ]),
+      ].join('\n'),
+    );
+    assert.match(
+      required ?? '',
+      /Outcome of the step \|[^]*### What this does not establish\n[^]*owner approval\.\n$/,
+    );
+  },
+);
 
 /** The bytes a scenario names: a text as UTF-8, or `<absent>`, or `<invalid-utf8>`, two bytes that are not UTF-8. */
 const bytesOf = (raw: string): Uint8Array | undefined =>

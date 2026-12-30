@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { checkSource } from '../../src/domain/check.js';
 import type { Source } from '../../src/domain/contract.js';
-import type { Lookup } from '../../src/domain/ports.js';
+import { NOT_A_PLAIN_FILE, type Lookup } from '../../src/domain/ports.js';
+import type { SourceText, Unread } from '../../src/domain/reading.js';
 import { Given, Then, When } from './support.js';
 
 interface Subject {
   source: Source;
   lookup: Exclude<Lookup, { kind: 'unavailable' }>;
-  text: string | undefined;
+  text: SourceText | Unread;
 }
 
 const subject = (state: Record<string, unknown>): Subject => (state['subject'] ??= {}) as Subject;
@@ -29,11 +30,25 @@ Given('the evidence registry does not know it', function () {
 });
 
 Given('the evidence source text is {string}', function (text: string) {
-  subject(this.state).text = text;
+  subject(this.state).text = { sha256: '', chunks: () => [text] };
 });
 
 Given('the evidence source text is missing', function () {
-  subject(this.state).text = undefined;
+  subject(this.state).text = { unread: NOT_A_PLAIN_FILE };
+});
+
+Given('the evidence source text fails with {string} once it is read', function (message: string) {
+  subject(this.state).text = {
+    sha256: '',
+    *chunks() {
+      yield 'Attention Is All You Need. the dominant sequence transduction models';
+      throw new Error(message);
+    },
+  };
+});
+
+Given('the evidence registry sends to the host {string}', function (host: string) {
+  subject(this.state).lookup = { kind: 'elsewhere', host };
 });
 
 When('the evidence source is checked', function () {

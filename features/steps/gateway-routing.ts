@@ -172,6 +172,17 @@ When(
 );
 
 When(
+  '{string} calls {string} over MCP {int} times, each refused saying {string}',
+  async function (task: string, address: string, times: number, saying: string) {
+    const { router } = routing(this);
+    for (let time = 0; time < times; time += 1) {
+      const { error } = (await attempt(() => router!.call({ task }, address, {}))) as { error?: Error };
+      assert.ok(error?.message.startsWith(saying), String(error));
+    }
+  },
+);
+
+When(
   '{string} calls {string} over MCP with {string} without waiting',
   async function (task: string, address: string, args: string) {
     const scene = routing(this);

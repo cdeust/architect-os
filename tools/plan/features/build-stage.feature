@@ -5,7 +5,7 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
     Examples:
       | case                       | result   |
       | original                   | prepared |
-      | intent at byte limit       | prepared |
+      | intent above 64 KiB        | prepared |
       | final spaces in intent     | prepared |
       | report                     | refused  |
       | execution report           | refused  |
@@ -14,7 +14,6 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | repository skills          | prepared |
       | second parent only         | refused  |
       | substituted commit         | refused  |
-      | truncated commit           | refused  |
       | code added in merge        | refused  |
       | intent edited in Plan      | refused  |
       | code then revert           | refused  |
@@ -36,9 +35,6 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | execution path is a file   | refused  |
       | existing sibling           | prepared |
       | alias in base              | refused  |
-      | truncated base             | refused  |
-      | truncated tree             | refused  |
-      | truncated modes            | refused  |
       | duplicate path             | refused  |
       | duplicate mode             | refused  |
       | empty mode path            | refused  |
@@ -58,7 +54,8 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | bad intent feature         | refused  |
       | other intent receipt       | refused  |
       | invalid intent UTF-8       | refused  |
-      | oversized intent           | refused  |
+      | replacement sign in intent | prepared |
+      | other bytes under the sign | refused  |
       | substituted policy         | refused  |
       | changed route              | refused  |
       | forge failure              | refused  |
@@ -82,8 +79,8 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | suffixed revision  |
       | same base          |
 
-  Scenario: The forge returns a Define larger than the requested limit
-    Then Build refuses the oversized Define before fetching another document
+  Scenario: The forge has no Define at the commit
+    Then Build refuses the absent Define before fetching another document
 
   Scenario: The first-parent history returns to the Plan merge
     Then Build refuses the cycle before requesting the same commit twice

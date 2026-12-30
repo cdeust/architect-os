@@ -58,8 +58,6 @@ Feature: the job decides the stage of a push and publishes it
       | symlink             | FILE_INVALID |
       | submodule           | FILE_INVALID |
       | wrong path          | FILE_INVALID |
-      | cut tree            | FILE_INVALID |
-      | over limit          | FILE_INVALID |
       | missing size        | FILE_INVALID |
       | wrong blob          | FILE_INVALID |
       | wrong length        | FILE_INVALID |
@@ -136,6 +134,22 @@ Feature: the job decides the stage of a push and publishes it
       | another feature digest  | LOOP_BUILD_DISPATCH_MISMATCH                          |
       | substituted intent      | LOOP_INTENT_FILE_INVALID                              |
       | API failure             | LOOP_FORGE_UNREADABLE: GET /pulls/1 502               |
+      | its pull request opened | LOOP_OUTPUT_EXISTS: build                             |
+
+  # expected because: journal §499, the delivery reads the same facts as the Build, and gives the commit it delivers
+  Scenario Outline: the delivery of a Build rechecks the Plan after <change>
+    Given the job observes a report after the operator merged "add intent, add spec, add plan"
+    When the job runs the command
+    Then the job exports the stage "build" at the validated merge
+    And the delivery reread after "<change>" returns "<result>" without publishing a check
+
+    Examples:
+      | change                       | result                                          |
+      | main advances                | verified                                        |
+      | its pull request opened      | verified                                        |
+      | another pull request opened  | LOOP_OUTPUT_EXISTS: build                       |
+      | revoked Plan approval        | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL    |
+      | another base                 | LOOP_BUILD_DISPATCH_MISMATCH                    |
 
   Scenario: a Plan revert cannot be passed to the Build reader
     Given the operator just merged "add intent, add spec, add plan, remove plan"

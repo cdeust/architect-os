@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES, STEP_ARTIFACT_MAX_BYTES, type SpecRoute } from '@architect-os/contracts';
+import { type SpecRoute } from '@architect-os/contracts';
 import {
   withStartupFixture,
   type PlanningWorld,
@@ -106,9 +106,8 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       onRefusal: (session: string, { status }: { status: string }) => refusals.push({ session, status }),
       decision: { step, execution_sha: execution, accepted, define_grounding_sha256 },
       reader: {
-        async file(commit: string, path: string, limit: number) {
+        async file(commit: string, path: string) {
           assert.equal(commit, execution);
-          assert.equal(limit, path === intent ? INTENT_MAX_BYTES : STEP_ARTIFACT_MAX_BYTES);
           reads.push(path);
           return blobs[path];
         },
@@ -127,8 +126,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       if (trial === 'bad intent binding') options.decision.accepted.feature_sha256 = '';
       if (trial === 'invalid policy') options.policy = Buffer.from('{}');
       if (trial === 'invalid policy bytes') options.policy = Buffer.from([255]);
-      if (trial === 'oversized policy')
-        options.policy = Buffer.concat([policy, Buffer.alloc(STEP_ARTIFACT_MAX_BYTES + 1, 32)]);
+      if (trial === 'text policy') Object.assign(options, { policy: policy.toString() });
       if (expected.policy_skills && trial !== 'missing skills') {
         const proof = structuredClone(expected.policy_skills);
         if (trial === 'changed skills') proof.commit = 'b'.repeat(40);
@@ -139,7 +137,6 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
         };
       }
       if (trial === 'non-byte page') Object.assign(blobs, { [page]: Buffer.from(blobs[page]!).toString() });
-      if (trial === 'oversize') blobs[receipt] = Buffer.alloc(STEP_ARTIFACT_MAX_BYTES + 1);
       if (trial === 'changed intent') blobs[intent] = Buffer.from(text);
       for (const [part, path] of Object.entries({ page, handoff, receipt })) {
         if (trial === 'missing ' + part) delete blobs[path];

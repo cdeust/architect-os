@@ -2,22 +2,14 @@ import { appendFileSync } from 'node:fs';
 import { collectAdvisoryReceipt, readAdvisoryReceipt } from './src/application/advisory-observation.ts';
 
 const MARKER = '\nARCHITECT_OS_AUDIT_EXIT=';
-const LIMIT = 1024 * 1024;
 const TAIL = 64;
 
 /** One stream from the already existing audit invocation followed by its status, appended by the runner step. */
 export async function publishObservation(chunks, host) {
-  let total = 0,
-    tail = Buffer.alloc(0);
   const parts = [];
-  for await (const chunk of chunks) {
-    total += chunk.byteLength;
-    const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    tail = Buffer.concat([tail, piece.subarray(-TAIL)]).subarray(-TAIL);
-    if (total <= LIMIT + TAIL) parts.push(piece);
-    else parts.length = 0;
-  }
-  const last = tail.toString('latin1');
+  for await (const chunk of chunks) parts.push(chunk);
+  const whole = Buffer.concat(parts);
+  const last = whole.subarray(-TAIL).toString('latin1');
   const frame = /\nARCHITECT_OS_AUDIT_EXIT=(0|[1-9][0-9]{0,2})\n$/.exec(last);
   if (!frame || !last.endsWith(frame[0]) || Number(frame[1]) > 255) {
     host.log('advisories: process status unavailable');
@@ -40,13 +32,10 @@ export async function publishObservation(chunks, host) {
   }
 
   let report;
-  const reportBytes = total - Buffer.byteLength(MARKER + frame[1] + '\n');
-  if (reportBytes <= LIMIT) {
-    try {
-      const bytes = Buffer.concat(parts).subarray(0, reportBytes);
-      report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    } catch {}
-  }
+  try {
+    const bytes = whole.subarray(0, -Buffer.byteLength(MARKER + frame[1] + '\n'));
+    report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {}
   const context = { run, attempt };
   try {
     const receipt = await collectAdvisoryReceipt(

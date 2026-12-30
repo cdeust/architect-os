@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
-import {
-  canonicalIntent,
-  INTENT_MAX_BYTES,
-  parseIntent,
-  STEP_ARTIFACT_MAX_BYTES,
-} from '@architect-os/contracts';
+import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 import { sha256 } from '@architect-os/sandbox/step-record';
 import { packPlanStage, readPlanStage } from '../../src/application/plan-stage.js';
 import { readBuildStage, type BuildStageReader } from '../../src/infrastructure/build-stage.js';
@@ -28,8 +23,11 @@ const report = dir + 'reports/pass.json';
 
 function fixture(trial: string) {
   let source = intentText;
-  if (trial === 'intent at byte limit') source += '\n'.repeat(INTENT_MAX_BYTES - Buffer.byteLength(source));
+  if (trial === 'intent above 64 KiB') source += '\n'.repeat(65_536);
   if (trial === 'final spaces in intent') source = source.replace('Low.\n', 'Low.  \n');
+  // The sign a reader puts in place of bytes that are no text: the accepted text holds it, the file does or not.
+  if (trial === 'replacement sign in intent' || trial === 'other bytes under the sign')
+    source = source.replace('Low.', 'Low \ufffd.');
   const intentForm = loadIntentForm();
   const binding = {
     source_sha256: sha256(source),
@@ -136,21 +134,25 @@ function fixture(trial: string) {
   if (trial.startsWith('changed ') && trial !== 'changed route')
     files[dir + trial.slice('changed '.length)] = Buffer.from('other\n');
   if (trial === 'invalid intent UTF-8') files[page] = Buffer.from([255]);
-  if (trial === 'oversized intent') files[page] = Buffer.alloc(INTENT_MAX_BYTES + 1);
-  if (trial === 'oversized document') files[dir + 'define.json'] = Buffer.alloc(STEP_ARTIFACT_MAX_BYTES + 1);
+  if (trial === 'other bytes under the sign')
+    files[page] = Buffer.concat(
+      source
+        .split('\ufffd')
+        .flatMap((part, at) => (at ? [Buffer.from([255]), Buffer.from(part)] : [Buffer.from(part)])),
+    );
   const reads: string[] = [];
   const trees: string[] = [];
   const commits: string[] = [];
   const reader: BuildStageReader = {
     async tree(sha) {
       trees.push(sha);
-      if (sha === base) return trial === 'truncated base' ? 'truncated' : baseTree;
+      if (sha === base) return baseTree;
       assert.equal(sha, execution);
-      return trial === 'truncated tree' ? 'truncated' : head;
+      return head;
     },
     async regularFiles(sha) {
       assert.equal(sha, execution);
-      return trial === 'truncated modes' ? 'truncated' : modes;
+      return modes;
     },
     async commit(sha) {
       const repeated = commits.includes(sha);
@@ -161,12 +163,11 @@ function fixture(trial: string) {
       return {
         sha: trial === 'substituted commit' ? base : sha,
         parents: commit.parents,
-        paths: trial === 'truncated commit' ? 'truncated' : commit.paths,
+        paths: commit.paths,
       };
     },
-    async file(sha, path, limit) {
+    async file(sha, path) {
       assert.equal(sha, execution);
-      assert.equal(limit, path === page ? INTENT_MAX_BYTES : STEP_ARTIFACT_MAX_BYTES);
       reads.push(path);
       return files[path];
     },
@@ -186,8 +187,8 @@ Then('Build refuses {string} before asking the forge for a tree', async function
   assert.deepEqual(trees, []);
 });
 
-Then('Build refuses the oversized Define before fetching another document', async function () {
-  const { decision, reader, reads } = fixture('oversized document');
+Then('Build refuses the absent Define before fetching another document', async function () {
+  const { decision, reader, reads } = fixture('missing define.json');
   await assert.rejects(readBuildStage(decision, reader), { message: 'BUILD_STAGE_INVALID' });
   assert.equal(reads.at(-1), dir + 'define.json');
 });

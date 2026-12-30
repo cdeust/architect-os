@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   fstatSync,
@@ -13,24 +13,23 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import {
   IDENTIFIER,
   QuestionSchema,
   SOURCE_TEXT_NAME,
   VerifiedSchema,
   parseRejection,
+  type Answer,
   type Question,
   type Rejection,
   type Verified,
 } from '../domain/contract.js';
-import { PUBLISHED_NAME, type Store } from '../domain/ports.js';
+import { CHANGED, NOT_A_PLAIN_FILE, PUBLISHED_NAME, type Store } from '../domain/ports.js';
+import { attempt, unreadFor, type SourceText, type Unread } from '../domain/reading.js';
 
 // Layout of docs/design/evidence-desk.md §3. The ledger is the host's and is authoritative; `out` and `in` are Science's
 // to tamper with: every access to them is by a descriptor opened without following a link.
-
-const MEBIBYTE = 1024 * 1024;
-const MAX_TEXT_BYTES = 5 * MEBIBYTE;
-const MAX_JSON_BYTES = MEBIBYTE;
 
 /** The flags of `node:fs` constants the store uses; `O_NOFOLLOW` and `O_NONBLOCK` are undefined where the platform has none. */
 export interface OpenConstants {
@@ -126,12 +125,41 @@ export function openFsStore(ledger: string, desk: string, uid: number, constants
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** The names `<identifier><suffix>` of a folder, without the suffix, sorted. Names only: no file is read. */
-function idsIn(folder: string, suffix: string): string[] {
-  return readdirSync(folder)
-    .filter((name) => name.endsWith(suffix) && IDENTIFIER.test(name.slice(0, -suffix.length)))
-    .map((name) => name.slice(0, -suffix.length))
-    .sort();
+const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/** How many characters `digest` gives. */
+const FINGERPRINT_LENGTH = 64;
+
+/**
+ * The name the files of an identifier carry: the identifier, or its fingerprint once it is longer than one, because a
+ * file system bounds a name (255 bytes on APFS and ext4) and the desk bounds no identifier. No identifier starts with
+ * `_`, so that the two never meet.
+ */
+const nameOf = (id: string): string => (id.length <= FINGERPRINT_LENGTH ? id : `_${digest(id)}`);
+const FINGERPRINT_NAME = /^_[0-9a-f]{64}$/;
+
+/** How much is read at a time; every block is read. */
+const BLOCK_BYTES = 65_536;
+
+function* decoded(blocks: Iterable<Buffer>): Generator<string> {
+  const decoder = new StringDecoder();
+  for (const block of blocks) yield decoder.write(block);
+  yield decoder.end();
+}
+
+/** A text of `in` that failed as it was read: what tells it from a ledger that failed as it was written. */
+class Lost extends Error {
+  constructor(readonly why: Unread) {
+    super(why.unread);
+  }
+}
+
+function* orLost(blocks: Iterable<Buffer>): Generator<Buffer> {
+  try {
+    yield* blocks;
+  } catch (error) {
+    throw new Lost(unreadFor(error));
+  }
 }
 
 export class FsStore implements Store {
@@ -154,93 +182,177 @@ export class FsStore implements Store {
   }
 
   saveQuestion(question: Question): void {
-    this.write(join(this.asked, `${question.id}.json`), json(question));
-    this.write(join(this.out, `${question.id}.question.json`), json(question));
+    const name = nameOf(question.id);
+    this.write(join(this.asked, `${name}.json`), [json(question)]);
+    this.write(this.questionFile(question.id), [json(question)]);
+  }
+  /** Where Science reads a question. */
+  questionFile(id: string): string {
+    return join(this.out, `${nameOf(id)}.question.json`);
+  }
+  /** Where Science writes its answer to a question. */
+  answerFile(id: string): string {
+    return join(this.in, `${nameOf(id)}.answer.json`);
+  }
+  /** Writes in `in` the answer to a question the ledger asked; false, and nothing written, for any other. */
+  saveAnswer(answer: Answer): boolean {
+    if (this.question(answer.id) === undefined) return false;
+    this.write(this.answerFile(answer.id), [json(answer)]);
+    return true;
   }
   question(id: string): Question | undefined {
-    const raw = this.read(this.asked, id, '.json', MAX_TEXT_BYTES);
-    return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
+    return IDENTIFIER.test(id) ? this.questionNamed(nameOf(id)) : undefined;
   }
   askedIds(): string[] {
-    return idsIn(this.asked, '.json');
+    return this.idsIn(this.asked, '.json');
   }
   answerIds(): string[] {
-    return idsIn(this.in, '.answer.json');
+    return this.idsIn(this.in, '.answer.json');
   }
-  answer(id: string): string | undefined {
-    return this.read(this.in, id, '.answer.json', MAX_JSON_BYTES);
+  answer(id: string): { readonly raw: string } | Unread {
+    if (!IDENTIFIER.test(id)) return { unread: NOT_A_PLAIN_FILE };
+    return attempt(() => ({ raw: this.text(this.answerFile(id)) }));
   }
-  sourceText(name: string): string | undefined {
-    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), MAX_TEXT_BYTES) : undefined;
+  sourceText(name: string): SourceText | Unread {
+    if (!SOURCE_TEXT_NAME.test(name)) return { unread: NOT_A_PLAIN_FILE };
+    return attempt(() => {
+      const hash = createHash('sha256');
+      for (const block of this.blocks(join(this.in, name))) hash.update(block);
+      const sha256 = hash.digest('hex');
+      return { sha256, chunks: () => decoded(this.unchanged(name, sha256)) };
+    });
   }
   rejection(id: string): Rejection | undefined {
-    return parseRejection(this.read(this.out, id, '.rejected.json', MAX_JSON_BYTES));
+    if (!IDENTIFIER.test(id)) return undefined;
+    const text = attempt(() => ({ raw: this.text(join(this.out, `${nameOf(id)}.rejected.json`)) }));
+    return 'raw' in text ? parseRejection(text.raw) : undefined;
   }
   saveRejection(rejection: Rejection): void {
-    this.write(join(this.out, `${rejection.id}.rejected.json`), json(rejection));
+    this.write(join(this.out, `${nameOf(rejection.id)}.rejected.json`), [json(rejection)]);
   }
-  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): void {
-    for (const [sha256, text] of texts) this.write(join(this.ledgerSources, `${sha256}.txt`), text);
-    this.write(join(this.verifiedDir, `${record.id}.json`), json(record));
-    // The record is written before the rejection goes: if `out/<id>.rejected.json` is a directory, `unlinkSync` throws
+  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined {
+    try {
+      for (const [sha256, name] of texts)
+        this.write(join(this.ledgerSources, `${sha256}.txt`), orLost(this.unchanged(name, sha256)));
+    } catch (error) {
+      if (error instanceof Lost) return error.why;
+      throw error;
+    }
+    const name = nameOf(record.id);
+    this.write(join(this.verifiedDir, `${name}.json`), [json(record)]);
+    // The record is written before the rejection goes: if `out/<name>.rejected.json` is a directory, `unlinkSync` throws
     // (EISDIR, EPERM on some platforms) and the error propagates, with the verified record already in the ledger. The
     // next run sees the identifier as verified and does not come back to it; the entry in `out` is left for the owner.
     try {
-      unlinkSync(join(this.out, `${record.id}.rejected.json`));
+      unlinkSync(join(this.out, `${name}.rejected.json`));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
+    return undefined;
   }
   verified(id: string): Verified | undefined {
-    const raw = this.read(this.verifiedDir, id, '.json', MAX_TEXT_BYTES);
+    if (!IDENTIFIER.test(id)) return undefined;
+    const raw = this.keptText(join(this.verifiedDir, `${nameOf(id)}.json`));
     return raw === undefined ? undefined : VerifiedSchema.parse(JSON.parse(raw));
   }
   verifiedIds(): string[] {
-    return idsIn(this.verifiedDir, '.json');
+    return this.idsIn(this.verifiedDir, '.json');
   }
   publish(name: string, content: string): void {
     if (!PUBLISHED_NAME.test(name)) throw new Error(`not a name of a published file: ${name}`);
-    this.write(join(this.out, name), content);
+    this.write(join(this.out, name), [content]);
   }
 
-  private read(folder: string, id: string, suffix: string, limit: number): string | undefined {
-    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`), limit) : undefined;
+  private questionNamed(name: string): Question | undefined {
+    const raw = this.keptText(join(this.asked, `${name}.json`));
+    return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
   }
 
   /**
-   * Opened without following a link and without blocking (a FIFO opens at once), then judged on the descriptor itself:
-   * never a check by path followed by a read. The read holds `limit + 1` bytes at most whatever the file grows to after
-   * the `fstat`; more than `limit` bytes is absent.
+   * The identifiers the files `<name><suffix>` of a folder are named after, sorted: by `nameOf` alone, the name they are
+   * read under. A fingerprint is one of a question of the ledger, or of nothing. Any other file is not of the desk (a
+   * copy by macOS leaves `._a.json` beside `a.json`): it is neither read nor listed.
    */
-  private readFile(file: string, limit: number): string | undefined {
+  private idsIn(folder: string, suffix: string): string[] {
+    return readdirSync(folder)
+      .filter((file) => file.endsWith(suffix))
+      .map((file) => file.slice(0, -suffix.length))
+      .flatMap((name) => {
+        if (IDENTIFIER.test(name)) return nameOf(name) === name ? [name] : [];
+        return FINGERPRINT_NAME.test(name) ? (this.questionNamed(name)?.id ?? []) : [];
+      })
+      .sort();
+  }
+
+  /**
+   * The text of a file of the ledger, or undefined when it holds none of that name. The ledger is the host's: a file of
+   * it that is there and cannot be read is a failure of the host, never the absence of what it keeps.
+   */
+  private keptText(file: string): string | undefined {
+    try {
+      return this.text(file);
+    } catch (error) {
+      const cause = (error as Error).cause as NodeJS.ErrnoException | undefined;
+      if (cause?.code === 'ENOENT') return undefined;
+      throw cause ?? error;
+    }
+  }
+
+  /** The whole text of a file; one that no string can hold fails as its chunks are put together. */
+  private text(file: string): string {
+    let text = '';
+    for (const chunk of decoded(this.blocks(file))) text += chunk;
+    return text;
+  }
+
+  /**
+   * The blocks of a file, to its end. It is opened without following a link and without blocking (a FIFO opens at once),
+   * then judged on the descriptor itself: never a check by path followed by a read.
+   */
+  private *blocks(file: string): Generator<Buffer> {
     let descriptor: number;
     try {
       descriptor = openSync(file, this.flags.O_RDONLY | this.flags.O_NOFOLLOW | this.flags.O_NONBLOCK);
-    } catch {
-      return undefined;
+    } catch (cause) {
+      throw new Error(NOT_A_PLAIN_FILE, { cause });
     }
     try {
       const stat = fstatSync(descriptor);
-      if (!stat.isFile() || stat.nlink !== 1) return undefined;
-      // One read: of a regular file it gives the bytes asked for or all that remain, and never more than the buffer.
-      const buffer = Buffer.alloc(limit + 1);
-      const length = readSync(descriptor, buffer, 0, buffer.length, null);
-      return length > limit ? undefined : buffer.toString('utf8', 0, length);
+      if (!stat.isFile() || stat.nlink !== 1) throw new Error(NOT_A_PLAIN_FILE);
+      const block = Buffer.alloc(BLOCK_BYTES);
+      for (let size = readSync(descriptor, block); size > 0; size = readSync(descriptor, block))
+        yield block.subarray(0, size);
     } finally {
       closeSync(descriptor);
     }
   }
 
-  /** A temporary file created in exclusivity, then a rename: it replaces a link at the destination, it does not follow it. */
-  private write(file: string, content: string): void {
+  /** The blocks of a text of `in`, which fail at their end when they are not those `sha256` names. */
+  private *unchanged(name: string, sha256: string): Generator<Buffer> {
+    const hash = createHash('sha256');
+    for (const block of this.blocks(join(this.in, name))) {
+      hash.update(block);
+      yield block;
+    }
+    if (hash.digest('hex') !== sha256) throw new Error(CHANGED);
+  }
+
+  /**
+   * A temporary file created in exclusivity, then a rename: it replaces a link at the destination, it does not follow it.
+   * A write that fails leaves no temporary file.
+   */
+  private write(file: string, parts: Iterable<string | Buffer>): void {
     const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
     const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = this.flags;
     const descriptor = openSync(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
     try {
-      writeFileSync(descriptor, content);
+      for (const part of parts) writeFileSync(descriptor, part);
+      renameSync(temporary, file);
+    } catch (error) {
+      unlinkSync(temporary);
+      throw error;
     } finally {
       closeSync(descriptor);
     }
-    renameSync(temporary, file);
   }
 }

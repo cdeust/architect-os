@@ -124,6 +124,7 @@ import {
 } from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
+import { diskName } from './step-outputs.js';
 import {
   artifactFile,
   StepStoreError,
@@ -371,7 +372,7 @@ function retain(
     outputs.state.record(kind, name, text);
   } catch (error) {
     if (error instanceof StepStoreError)
-      deps.writeFile(join(outputs.streams, `${artifactFile(kind, name)}.refused`), text);
+      deps.writeFile(join(outputs.streams, diskName(`${artifactFile(kind, name)}.refused`)), text);
     throw error;
   }
 }
@@ -392,7 +393,7 @@ async function play(
   brief: string,
 ): Promise<PlayedSession> {
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
-  const streamFile = join(outputs.streams, `${prefix}.stream.jsonl`);
+  const streamFile = join(outputs.streams, diskName(`${prefix}.stream.jsonl`));
   deps.writeFile(streamFile, '');
   const chunks: Buffer[] = [];
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
@@ -533,7 +534,7 @@ async function playOpenAIReview(
 ): Promise<SbxReviewOutcome> {
   if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
   const definition = parseTool(JSON.parse(launcher['review.json']!));
-  const stream = join(outputs.streams, `review.${config.name}.stream.jsonl`);
+  const stream = join(outputs.streams, diskName(`review.${config.name}.stream.jsonl`));
   deps.writeFile(stream, '');
   const result = await deps.reviewNative(
     {

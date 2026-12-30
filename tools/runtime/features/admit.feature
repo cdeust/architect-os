@@ -201,7 +201,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | a symbolic link           | a link                      |
         | a special file            | a special file              |
         | a directory               | a directory on device 7     |
-        | a regular file of 257 bytes | a regular file of 257 bytes on device 7 |
+        | a large file of another form | a regular file of 300000 bytes on device 7 |
 
     Scenario Outline: a marker that reads "<text>" is refused with <code>
       Given the memory runtime marker of "/mnt/aos" reads "<text>" on device 7

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
+import { setImmediate as turn } from 'node:timers/promises';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { TOOLS, type Evidence, type WorkerOutput } from '@architect-os/contracts';
 import { z } from 'zod';
 import { parseAgentFile, type AgentProfile } from '../../worker/agent-file.js';
 import { McpPlatformChannel, type PlatformCaller } from '../../worker/infrastructure/platform-channel.js';
 import { evidenceOf } from '../../worker/infrastructure/sdk-task-agent.js';
+import { serveWorker } from '../../worker/task-main.js';
 import {
   serveTask,
   type AgentEnd,
@@ -32,6 +38,7 @@ class ScriptedTaskAgent implements TaskAgent {
 class ChannelInMemory implements PlatformChannel {
   readonly relays: [string, Record<string, unknown>][] = [];
   readonly outputs: WorkerOutput[] = [];
+  readonly gone = new AbortController();
   constructor(private readonly given: unknown) {}
 
   async input(): Promise<unknown> {
@@ -212,6 +219,54 @@ Then(
   },
 );
 
+/** What the agent of a worker does when its gateway leaves: it waits for a relay, or for its model. */
+const WAITING: Record<string, (run: AgentRun) => Promise<unknown>> = {
+  'a relay': (run) => run.relay('memory.search', { query: 'q' }),
+  'its model': ({ gone }) =>
+    new Promise((_, reject) => (gone.signal.onabort = () => reject(new Error('stopped')))),
+};
+
+Given('a worker on its streams, whose agent waits for {}', async function (what: string) {
+  const [stdin, stdout] = [new PassThrough(), new PassThrough()];
+  let waits = () => undefined as void;
+  const waiting = new Promise<void>((resolve) => (waits = resolve));
+  const gateway = new Server({ name: 'gateway', version: '0' }, { capabilities: { tools: {} } });
+  gateway.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    if (params.name === 'call') return new Promise(() => waits());
+    return textAnswer('{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":2}}');
+  });
+  await gateway.connect(new StdioServerTransport(stdout, stdin));
+  const agent: TaskAgent = {
+    run: async (run) => {
+      const work = required(WAITING[what], what)(run);
+      if (what === 'its model') waits();
+      await work;
+      return assert.fail('the agent got what it waits for');
+    },
+  };
+  const file = new URL('agents/memory.md', ROOT).pathname;
+  const ended = serveWorker(file, stdin, stdout, new PassThrough(), agent).then(
+    String,
+    (error: Error) => error.message,
+  );
+  await waiting;
+  Object.assign(this.state, { stdin, ended });
+});
+
+When('the gateway of the worker is gone', function () {
+  (this.state['stdin'] as PassThrough).end();
+});
+
+Then(
+  'the worker ends within {int} turns of the event loop, saying {string}',
+  async function (turns: number, said: string) {
+    let end: string | undefined;
+    void (this.state['ended'] as Promise<string>).then((message) => (end = message));
+    for (let at = 0; at < turns && end === undefined; at += 1) await turn();
+    assert.equal(end, said);
+  },
+);
+
 /** A fake MCP client of the gateway: what each tool answers, and the calls it got. */
 interface FakeGateway {
   answers: Record<string, Record<string, unknown>>;
@@ -228,7 +283,7 @@ const channelOver = (world: MemoryWorld) => {
       return gateway.answers[params.name] ?? { content: [] };
     }) as PlatformCaller['callTool'],
   };
-  return new McpPlatformChannel(caller);
+  return new McpPlatformChannel(caller, new AbortController());
 };
 const textAnswer = (text: string, isError?: boolean) => ({
   content: [{ type: 'text', text }],

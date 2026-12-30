@@ -62,4 +62,11 @@ Then('the Build publisher separates restoration from the delivery credential', (
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, '');
   assert.doesNotMatch(run.stderr, /private-app-token|read-token/);
+  // The command of the job, in a process of its own: it writes what its entry says, and ends with its status.
+  const job = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/publish-hosted-build.mjs'], {
+    encoding: 'utf8',
+    cwd: ROOT,
+    env: { ...process.env, APP_SLUG: 'other', GH_TOKEN: 'private-app-token' },
+  });
+  assert.deepEqual([job.status, job.stdout, job.stderr], [1, '', 'BUILD_PUBLICATION_FAILED\n']);
 });

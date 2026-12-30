@@ -168,10 +168,7 @@ Then(
 );
 
 interface Launcher {
-  settings: Record<'drafter' | 'reviewer' | 'panel_reviewer', { account: string; quota: number }> & {
-    session_limit_seconds: number;
-    verdict_cap: number;
-  };
+  settings: Record<'drafter' | 'reviewer' | 'panel_reviewer', { account: string; quota: number }>;
   policy: Buffer;
 }
 
@@ -182,26 +179,22 @@ async function launcherSettings(): Promise<Launcher> {
   return settingsForLauncher();
 }
 
-Then(
-  'the planning roles of the launcher share one account without a count of turns, and one review asks for {int} verdicts at most',
-  async (verdicts: number) => {
-    const { settings } = await launcherSettings();
-    const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
-    assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
-    // The contract wants a count: the largest it admits stops no run.
-    assert.equal(settings.drafter.quota, Number.MAX_SAFE_INTEGER);
-    assert.equal(settings.verdict_cap, verdicts);
-  },
-);
+Then('the planning roles of the launcher share one account without a count of turns', async () => {
+  const { settings } = await launcherSettings();
+  const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
+  assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
+  // The contract wants a count: the largest it admits stops no run.
+  assert.equal(settings.drafter.quota, Number.MAX_SAFE_INTEGER);
+});
 
 Then(
-  'every session of the launcher may last {int} seconds, and a Step admits no longer one',
+  'every session of a Step of the launcher may last {int} seconds, and a Step admits no longer one',
   async (seconds: number) => {
-    const { settings, policy } = await launcherSettings();
+    const { policy } = await launcherSettings();
     const { step } = JSON.parse(policy.toString()) as {
       step: Pick<ReturnType<typeof parseStepPolicy>, 'build' | 'reviews'>;
     };
-    const limits = [settings.session_limit_seconds, step.build.limitSeconds];
+    const limits = [step.build.limitSeconds];
     limits.push(...step.reviews.map(({ limitSeconds }) => limitSeconds));
     assert.deepEqual(new Set(limits), new Set([seconds]));
     const longer = { ...step, build: { ...step.build, limitSeconds: seconds + 1 } };

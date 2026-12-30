@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mock } from 'node:test';
+import { readIntentFile } from '../../src/intent-source.js';
 import { ownedPrivately, readBoundedFile } from '../../src/private-text.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
@@ -24,6 +25,16 @@ Given('a file of {int} bytes for the bounded reader', function (this: SandboxWor
   fs.writeFileSync(path, Buffer.alloc(size, 0x61), { mode: 0o600 });
   this.state['bounded file'] = path;
 });
+
+Then(
+  'reading the directory {string} beside it as an intent is refused with {string}',
+  function (this: SandboxWorld, name: string, refusal: string) {
+    // The reader of an intent follows no link, and the temporary directory of macOS is reached by one.
+    const root = fs.realpathSync(dirname(stored<string>(this, 'bounded file')));
+    fs.mkdirSync(join(root, name));
+    assert.throws(() => readIntentFile(join(root, name)), { message: refusal });
+  },
+);
 
 /** What a change does to the reading: the stat the reader sees, the path it opens, the rule of its caller. */
 function changed(world: SandboxWorld, change: string, path: string) {

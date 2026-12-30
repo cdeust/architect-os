@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
-import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
+import {
+  LONGEST_TIMER_SECONDS,
+  type SpecAccount,
+  type SpecBilling,
+  type SpecInvocation,
+} from '@architect-os/contracts';
 import { loadTool, startAuthProxy } from '@architect-os/sandbox';
 import { codeToolSession, type StepSession } from '@architect-os/sandbox/step-tool';
 import type { ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
@@ -17,8 +22,7 @@ import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.j
 
 type World = IWorld & { state: Record<string, unknown>; cleanups: (() => Promise<void> | void)[] };
 interface Fixture {
-  readonly make: (limitSeconds: number) => ClaudeModelDispatcher;
-  dispatcher: ClaudeModelDispatcher;
+  readonly dispatcher: ClaudeModelDispatcher;
   readonly calls: unknown[];
   reply?: unknown;
   refusal?: unknown;
@@ -61,8 +65,7 @@ function claude(
     onOutput(Buffer.from(stream));
     return { exitCode, stopped };
   };
-  const make = claudeSessions(session, billing);
-  world.state['dispatcher'] = { make, dispatcher: make(600), calls } satisfies Fixture;
+  world.state['dispatcher'] = { dispatcher: claudeSessions(session, billing), calls } satisfies Fixture;
 }
 
 Given(
@@ -70,8 +73,8 @@ Given(
   function (this: World, adapter: string, text: string, model: string, session_id: string) {
     if (adapter === 'Claude') return claude(this, ['session.jsonl'], 0, false);
     assert.equal(adapter, 'memory');
-    const make = () => recordedAnswers([{ text, model, session_id }], 'subscription');
-    this.state['dispatcher'] = { make, dispatcher: make(), calls: [] } satisfies Fixture;
+    const dispatcher = recordedAnswers([{ text, model, session_id }], 'subscription');
+    this.state['dispatcher'] = { dispatcher, calls: [] } satisfies Fixture;
   },
 );
 
@@ -87,8 +90,8 @@ Given(
   ) {
     if (adapter === 'Claude') return claude(this, ['session.jsonl'], 0, false, undefined, billing);
     assert.equal(adapter, 'memory');
-    const make = () => recordedAnswers([{ text, model, session_id }], billing);
-    this.state['dispatcher'] = { make, dispatcher: make(), calls: [] } satisfies Fixture;
+    const dispatcher = recordedAnswers([{ text, model, session_id }], billing);
+    this.state['dispatcher'] = { dispatcher, calls: [] } satisfies Fixture;
   },
 );
 
@@ -154,10 +157,8 @@ When(
 );
 
 When(
-  "it answers a request for {string} with effort {string} within the operator's {int} seconds",
-  async function (this: World, model: string, effort: string, limit: number) {
-    const f = fixture(this);
-    f.dispatcher = f.make(limit);
+  'it answers a request for {string} with effort {string}',
+  async function (this: World, model: string, effort: string) {
     await answer(this, request(model, effort === 'none' ? undefined : effort), account('anthropic', model));
   },
 );
@@ -213,10 +214,10 @@ Then('the request is refused with {string}', function (this: World, code: string
 });
 
 Then(
-  'the session was {string} with {string}, the prompt on stdin, for {int} seconds',
-  function (this: World, tool: string, argv: string, limitSeconds: number) {
+  'the session was {string} with {string}, the prompt on stdin, for as long as its work takes',
+  function (this: World, tool: string, argv: string) {
     assert.deepEqual(fixture(this).calls, [
-      { tool, argv: argv.split(' '), brief: 'Write the plan as JSON.', limitSeconds },
+      { tool, argv: argv.split(' '), brief: 'Write the plan as JSON.', limitSeconds: LONGEST_TIMER_SECONDS },
     ]);
   },
 );
@@ -362,8 +363,8 @@ Given(
         },
       }),
     });
-    const make = claudeSessions(codeToolSession(dependencies), 'api-key');
-    this.state['dispatcher'] = { make, dispatcher: make(600), calls: [] } satisfies Fixture;
+    const dispatcher = claudeSessions(codeToolSession(dependencies), 'api-key');
+    this.state['dispatcher'] = { dispatcher, calls: [] } satisfies Fixture;
     this.state['real session'] = { keys, statuses, stderr: () => stderr, root };
   },
 );

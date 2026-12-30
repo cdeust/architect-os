@@ -69,46 +69,48 @@ Deux dossiers, hors dépôt, de mode 0700, créés par la commande et refusés s
 
 ```
 <registre>/                 hôte seul ; fait foi
-  asked/<id>.json           la question telle qu'elle a été posée
-  verified/<id>.json        la fiche vérifiée
+  asked/<nom>.json          la question telle qu'elle a été posée
+  verified/<nom>.json       la fiche vérifiée
   sources/<sha256>.txt      le texte source dans lequel le passage a été trouvé
 
 <guichet>/                  la zone d'échange ; rien de ce qui s'y trouve ne fait foi
   out/                      l'hôte écrit ; accordé à Science en lecture seule
-    <id>.question.json      copie de la question
-    <id>.rejected.json      les refus du vérificateur, pour la passe suivante de Science
+    <nom>.question.json     copie de la question
+    <nom>.rejected.json     les refus du vérificateur, pour la passe suivante de Science
     SKILL.md                le skill, recopié depuis le lanceur à chaque `ask`
     answer.schema.json      le schéma de la réponse
   in/                       Science écrit ; accordé en lecture et écriture
-    <id>.answer.json        la réponse
-    <nom>.txt               le texte intégral d'un article cité, en texte brut
+    <nom>.answer.json       la réponse
+    <article>.txt           le texte intégral d'un article cité, en texte brut
 ```
+
+`<nom>` est l'identifiant de la question, ou `_` suivi de son empreinte SHA-256 quand l'identifiant dépasse la longueur d'une empreinte : un système de fichiers borne un nom à 255 octets, le guichet ne borne aucun identifiant ([journal, §492](journal/492.md)). Le vérificateur retrouve l'identifiant dans la question du registre. Science recopie `<nom>` du fichier de la question.
 
 La question utilisée par le vérificateur est celle du registre ; une fiche vérifiée ne vit que dans le registre, avec la copie du texte qui la prouve.
 
-`out` et `in` sont **plats**, et c'est une règle de sécurité, pas de rangement. Science peut créer des liens dans ce qu'il a le droit d'écrire. Avec des sous-dossiers, il suffirait de remplacer l'un d'eux par un lien vers un dossier de l'hôte pour que le vérificateur lise ou écrive ailleurs, et aucun contrôle fait avant l'accès ne résiste à un remplacement fait entre le contrôle et l'accès (constat de la revue de l'étape S.1a, reproduit sur l'adaptateur). Dans un dossier plat dont le parent n'est pas inscriptible par Science, le seul composant qu'il maîtrise est le dernier, et celui-là se contrôle sans fenêtre : lecture par un descripteur ouvert sans suivre de lien (`O_NOFOLLOW`), puis `fstat` sur ce descripteur (fichier ordinaire, un seul lien physique, taille bornée) et lecture bornée sur ce même descripteur ; écriture dans un fichier temporaire créé en exclusivité, puis renommage, qui remplace un lien au lieu de le suivre.
+`out` et `in` sont **plats**, et c'est une règle de sécurité, pas de rangement. Science peut créer des liens dans ce qu'il a le droit d'écrire. Avec des sous-dossiers, il suffirait de remplacer l'un d'eux par un lien vers un dossier de l'hôte pour que le vérificateur lise ou écrive ailleurs, et aucun contrôle fait avant l'accès ne résiste à un remplacement fait entre le contrôle et l'accès (constat de la revue de l'étape S.1a, reproduit sur l'adaptateur). Dans un dossier plat dont le parent n'est pas inscriptible par Science, le seul composant qu'il maîtrise est le dernier, et celui-là se contrôle sans fenêtre : lecture par un descripteur ouvert sans suivre de lien (`O_NOFOLLOW`), puis `fstat` sur ce descripteur (fichier ordinaire, un seul lien physique) et lecture jusqu'à la fin sur ce même descripteur ; écriture dans un fichier temporaire créé en exclusivité, puis renommage, qui remplace un lien au lieu de le suivre.
 
 La lecture seule de `out` protège le skill : sans elle, un article piégé pourrait faire réécrire à Science les instructions de ses propres sessions futures. Elle est tenue par le bac à sable de Science ; si le dossier est accordé en écriture par erreur, l'hôte reste protégé par la règle précédente, et le skill est de toute façon recopié à chaque `ask`.
 
 ## 4. Contrat
 
-Identifiant : `^[a-z0-9][a-z0-9-]{0,62}$`.
+Identifiant : `^[a-z0-9][a-z0-9-]*$`.
 
-Question (`asked/<id>.json`, `out/<id>.question.json`) : `{ "id", "question" (1 à 2 000 caractères), "asked_at" (ISO 8601) }`.
+Question (`asked/<nom>.json`, `out/<nom>.question.json`) : `{ "id", "question" (non vide), "asked_at" (ISO 8601) }`.
 
-Réponse (`in/<id>.answer.json`), objet strict :
+Réponse (`in/<nom>.answer.json`), objet strict :
 
 ```json
 {
   "id": "<identifiant de la question>",
   "claims": [
     {
-      "statement": "une affirmation, 1 à 600 caractères",
+      "statement": "une affirmation, non vide",
       "sources": [
         {
           "doi": "10.xxxx/yyyy",
           "title": "le titre de l'article",
-          "quote": "un passage recopié mot pour mot, 40 à 600 caractères",
+          "quote": "un passage recopié mot pour mot, 40 caractères au moins",
           "text": "<nom>.txt"
         }
       ]
@@ -119,13 +121,13 @@ Réponse (`in/<id>.answer.json`), objet strict :
 ```
 
 - Une affirmation a au moins une source. `claims` et `not_found` ne sont pas vides tous les deux : « aucune publication ne l'établit » est une réponse valide, et elle se vérifie comme les autres.
-- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), 5 Mio au plus.
+- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]+\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), lu jusqu'à la fin, bloc par bloc.
 
 Le schéma JSON de la réponse (`answer.schema.json`, dans le skill) est généré du contrat zod ; un scénario compare les deux.
 
-Fiche vérifiée (`verified/<id>.json`) : `{ "id", "question", "verified_at", "level", "claims": [{ "statement", "sources": [{ "doi", "title", "year", "quote", "text_sha256" }] }], "not_found" }`. `title` et `year` viennent du registre des DOI, pas de la réponse. `level` dit ce qui a été prouvé ; à cette étape, une seule valeur : `quote_in_supplied_text`.
+Fiche vérifiée (`verified/<nom>.json`) : `{ "id", "question", "verified_at", "level", "claims": [{ "statement", "sources": [{ "doi", "title", "year", "quote", "text_sha256" }] }], "not_found" }`. `title` et `year` viennent du registre des DOI, pas de la réponse. `level` dit ce qui a été prouvé ; à cette étape, une seule valeur : `quote_in_supplied_text`.
 
-Refus (`out/<id>.rejected.json`) : `{ "id", "rejected_at", "answer_sha256", "reasons": [{ "code", "claim", "source", "detail" }] }`, `claim` et `source` étant les rangs concernés ou `null`.
+Refus (`out/<nom>.rejected.json`) : `{ "id", "rejected_at", "answer_sha256", "reasons": [{ "code", "claim", "source", "detail" }] }`, `claim` et `source` étant les rangs concernés ou `null`.
 
 ## 5. Ce que le vérificateur prouve, et ce qu'il ne prouve pas
 
@@ -133,19 +135,24 @@ Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus e
 
 | Code | Refus | Preuve |
 |---|---|---|
-| `ANSWER_INVALID` | la réponse ne respecte pas le contrat, ou n'est pas du JSON | contrat zod strict |
+| `ANSWER_INVALID` | la réponse ne se lit pas, n'est pas du JSON ou ne respecte pas le contrat | contrat zod strict |
 | `ANSWER_ID_MISMATCH` | l'identifiant du corps n'est pas celui du fichier | comparaison |
 | `QUESTION_UNKNOWN` | aucune question de cet identifiant au registre | registre |
-| `DOI_UNKNOWN` | le DOI n'existe pas | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 |
+| `DOI_UNKNOWN` | le DOI n'existe pas, ou un segment `.` ou `..` ferait de son adresse celle d'un autre | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 |
+| `DOI_HOST_UNKNOWN` | `doi.org` envoie vers un hôte qui n'est pas un service de métadonnées connu ; il n'est pas interrogé | origine de chaque redirection |
 | `TITLE_MISMATCH` | le DOI désigne un autre article | titre du registre contre titre de la réponse, normalisés |
 | `RETRACTED` | l'article est rétracté | `updated-by` du registre contient une entrée de type `retraction` |
-| `SOURCE_TEXT_MISSING` | le fichier source est absent, n'est pas un fichier ordinaire à un seul lien ou dépasse 5 Mio | `fstat` sur le descripteur ouvert sans suivre de lien |
+| `SOURCE_TEXT_MISSING` | le fichier source est absent, n'est pas un fichier ordinaire à un seul lien, ne se lit pas ou change pendant la vérification | `fstat` sur le descripteur ouvert sans suivre de lien ; empreinte refaite à chaque lecture |
 | `TEXT_NOT_OF_DOI` | le texte fourni ne contient pas le titre du registre | recherche normalisée |
 | `QUOTE_ABSENT` | le passage n'est pas dans le texte fourni | recherche après normalisation des blancs |
 
 Normalisations. Titre : balises retirées, NFKC, minuscules, lettres et chiffres seuls. Passage et texte : NFKC, suites de blancs réduites à une espace, casse conservée.
 
-Registre injoignable (réseau, délai de 20 s, statut autre que 200 ou 404, corps de plus de 1 Mio ou sans titre) : la réponse n'est ni vérifiée ni refusée, elle est **différée** et reprise à la passe suivante.
+Une lecture qui échoue est la raison du refus de la réponse qui en avait besoin ; les autres réponses continuent.
+
+Redirections. `doi.org` renvoie la demande vers le service de l'agence du DOI. Le vérificateur ne suit que les origines que les agences documentent, en HTTPS : `doi.org`, `api.crossref.org` (Crossref), `data.crosscite.org` (DataCite), `data.medra.org` (mEDRA). Sources : [citation.doi.org](https://citation.doi.org/docs.html), [DataCite](https://support.datacite.org/docs/datacite-content-resolver), [mEDRA](https://www.medra.org/en/guide.htm). Un DOI d'une autre agence est refusé par son nom.
+
+Registre injoignable (réseau, corps interrompu, statut autre que 200 ou 404, corps sans titre) : la réponse n'est ni vérifiée ni refusée, elle est **différée** et reprise à la passe suivante.
 
 Relevé le 14 novembre 2026 sur le service réel, avant de spécifier :
 
@@ -168,11 +175,12 @@ D'où le choix de `doi.org` plutôt que de l'API de Crossref : une seule adresse
 | Falsification | Science, ou un texte qu'il a lu, modifie une question, un refus, une fiche ou le skill | le registre est hors du guichet ; question et fiches lues du registre seul ; `out` accordé en lecture seule, skill recopié à chaque `ask` |
 | Falsification | texte source fabriqué | limite écrite au §5, fermée à l'étape S.3 |
 | Répudiation | d'où vient une fiche | la fiche garde l'empreinte du texte, le registre garde le texte |
-| Divulgation | la question emporte du code ou un secret vers Science | la question est écrite par l'orchestrateur, bornée à 2 000 caractères ; Science ne voit jamais le dépôt |
+| Divulgation | la question emporte du code ou un secret vers Science | la question est écrite par l'orchestrateur ; Science ne voit jamais le dépôt |
 | Divulgation, falsification | lien posé dans le guichet vers un fichier ou un dossier de l'hôte | `out` et `in` plats ; lecture par descripteur sans suivre de lien, fichier ordinaire à un seul lien ; écriture par fichier temporaire exclusif puis renommage (§3) |
 | Divulgation | donnée personnelle envoyée au registre | la requête ne porte que le DOI et un nom de client générique, aucune adresse |
-| Injection | un article contient des instructions, qui finissent dans une consigne | la fiche est bornée (affirmation et passage de 600 caractères), le passage est une citation prouvée, et le prompt du builder traite le contenu reçu comme une donnée |
-| Déni de service | réponse, texte ou réponse du registre énormes | bornes du contrat, 5 Mio par texte, 1 Mio par réponse du registre, délai de 20 s |
+| Injection | un article contient des instructions, qui finissent dans une consigne | le passage est une citation prouvée, et le prompt du builder traite le contenu reçu comme une donnée |
+| Déni de service | réponse, texte ou réponse du registre énormes, illisibles ou interrompus | aucune borne de taille : un texte se lit bloc par bloc, sans être tenu en entier ; une lecture qui échoue ne refuse ou ne diffère que sa réponse ([journal, §492](journal/492.md)) |
+| Divulgation, falsification | `doi.org` renvoie vers un hôte choisi par celui qui a enregistré le DOI, ou vers un service local | seules les origines documentées des agences sont interrogées (§5) |
 | Élévation | le vérificateur, hors srt, lit des fichiers non fiables | aucun code exécuté, aucun processus lancé, JSON validé par contrat ; sous srt à l'étape S.4 |
 
 ## 7. Commande
@@ -182,7 +190,7 @@ npm run evidence -- ask <registre> <guichet> <id> < question.txt
 npm run evidence -- verify <registre> <guichet>
 ```
 
-`ask` enregistre la question au registre, la copie dans `out` et y recopie le skill du lanceur. `verify` traite chaque réponse déposée qui n'est pas encore vérifiée ; une réponse déjà refusée n'est reprise que si son contenu ou celui d'un texte qu'elle cite a changé (l'empreinte du refus couvre les deux). Elle écrit une ligne JSON (`verified`, `rejected`, `deferred`, `pending`) et sort en 0 (rien de refusé ni de différé), 1 (au moins un refus ou un différé), 2 (arguments ou dossiers refusés) ou 3 (erreur imprévue, une ligne sur la sortie d'erreur).
+`ask` enregistre la question au registre, la copie dans `out` et y recopie le skill du lanceur. `verify` traite chaque réponse déposée qui n'est pas encore vérifiée ; une réponse déjà refusée n'est reprise que si son contenu ou celui d'un texte qu'elle cite a changé (l'empreinte du refus couvre les deux). Un texte qui n'a pas pu être lu y compte comme absent, quelle que soit la lecture qui a échoué : la réponse est reprise dès qu'il se lit de nouveau, pas avant. Un registre que la machine ne peut pas lire ou écrire ne refuse aucune réponse : la commande s'arrête en 3 et le passage suivant reprend. Elle écrit une ligne JSON (`verified`, `rejected`, `deferred`, `pending`) et sort en 0 (rien de refusé ni de différé), 1 (au moins un refus ou un différé), 2 (arguments ou dossiers refusés) ou 3 (erreur imprévue, une ligne sur la sortie d'erreur).
 
 Composant `tools/evidence`, couches `domain`, `application`, `infrastructure`, racine de composition `src/main.ts`, entrée `src/cli.ts`. Les schémas zod du contrat sont dans `packages/contracts` (`evidence.ts`), seule source des contrats du dépôt : le domaine d'un composant n'importe pas zod. Deux ports, chacun avec son adaptateur en mémoire et son contrat : le registre des DOI (`doi.org`, `fetch` injecté) et le dépôt des questions, réponses et fiches (système de fichiers).
 

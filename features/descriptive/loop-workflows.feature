@@ -68,6 +68,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with an undecided stage             |
       | that publishes an unverified Build  |
       | that reuses a Build attempt         |
+      | that skips the delivery of a Build started again |
       | that uploads the whole Build workspace |
       | whose refused Build is not kept |
       | whose Build has the whole time of its job |

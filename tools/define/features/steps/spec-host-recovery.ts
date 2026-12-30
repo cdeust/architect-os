@@ -56,8 +56,6 @@ export function fixture() {
     bundle_sha256: 'a'.repeat(64),
     feature_description: 'Bind evidence',
     plan_step: 'audit',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: account(author),
     reviewer: account(reviewer),
   });

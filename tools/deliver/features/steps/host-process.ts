@@ -79,7 +79,7 @@ When(
 );
 
 Then('the program ended with 0 and printed its input', function () {
-  assert.deepEqual(runOf(this).finished, { status: 0, out: this.state['input of the program'] });
+  assert.deepEqual(runOf(this).finished, { status: 0, out: this.state['input of the program'], err: '' });
 });
 
 When('I run a program that does not exist to its end', function () {
@@ -87,7 +87,8 @@ When('I run a program that does not exist to its end', function () {
 });
 
 Then('the program ended with {int} and printed {string}', function (status: number, out: string) {
-  assert.deepEqual(runOf(this).finished, { status, out });
+  const finished = runOf(this).finished;
+  assert.deepEqual({ status: finished?.status, out: finished?.out }, { status, out });
 });
 
 Then('the program did not run to its end', function () {

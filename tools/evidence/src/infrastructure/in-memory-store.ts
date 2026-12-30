@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { Question, Rejection, Verified } from '../domain/contract.js';
-import { PUBLISHED_NAME, type Store } from '../domain/ports.js';
+import { CHANGED, NOT_A_PLAIN_FILE, PUBLISHED_NAME, type Store } from '../domain/ports.js';
+import type { SourceText, Unread } from '../domain/reading.js';
 
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort();
 
@@ -25,11 +27,14 @@ export class InMemoryStore implements Store {
   answerIds(): string[] {
     return sorted(this.answers.keys());
   }
-  answer(id: string): string | undefined {
-    return this.answers.get(id);
+  answer(id: string): { readonly raw: string } | Unread {
+    const raw = this.answers.get(id);
+    return raw === undefined ? { unread: NOT_A_PLAIN_FILE } : { raw };
   }
-  sourceText(name: string): string | undefined {
-    return this.sources.get(name);
+  sourceText(name: string): SourceText | Unread {
+    const text = this.sources.get(name);
+    if (text === undefined) return { unread: NOT_A_PLAIN_FILE };
+    return { sha256: createHash('sha256').update(text).digest('hex'), chunks: () => [text] };
   }
   rejection(id: string): Rejection | undefined {
     return this.rejections.get(id);
@@ -37,10 +42,16 @@ export class InMemoryStore implements Store {
   saveRejection(rejection: Rejection): void {
     this.rejections.set(rejection.id, rejection);
   }
-  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): void {
-    for (const [sha256, text] of texts) this.ledgerSources.set(sha256, text);
+  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined {
+    for (const [sha256, name] of texts) {
+      const text = this.sourceText(name);
+      if ('unread' in text) return text;
+      if (text.sha256 !== sha256) return { unread: CHANGED };
+      this.ledgerSources.set(sha256, this.sources.get(name)!);
+    }
     this.verifiedRecords.set(record.id, record);
     this.rejections.delete(record.id);
+    return undefined;
   }
   verified(id: string): Verified | undefined {
     return this.verifiedRecords.get(id);

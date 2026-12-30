@@ -1,0 +1,51 @@
+{
+  "step": {
+    "build": {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "limitSeconds": 7200,
+      "provider": "anthropic"
+    },
+    "scouts": [],
+    "checks": [
+      {
+        "name": "compile",
+        "command": [
+          "node",
+          "${launcher}/change-check.mjs",
+          "compile"
+        ],
+        "limitSeconds": 1920
+      },
+      {
+        "name": "scenarios",
+        "command": [
+          "node",
+          "${launcher}/change-check.mjs",
+          "scenarios"
+        ],
+        "limitSeconds": 1920
+      },
+      {
+        "name": "witness",
+        "command": [
+          "node",
+          "${launcher}/change-check.mjs",
+          "witness"
+        ],
+        "limitSeconds": 1920
+      }
+    ],
+    "reviews": [
+      {
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "limitSeconds": 7200,
+        "name": "acceptance",
+        "provider": "anthropic"
+      }
+    ],
+    "parallel": 2
+  },
+  "scout_questions": {}
+}

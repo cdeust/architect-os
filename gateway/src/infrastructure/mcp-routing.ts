@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { DataOpInput, DataOpName, TaskEnding } from '@architect-os/contracts';
+import { UNTIL_ANSWERED, type DataOpInput, type DataOpName, type TaskEnding } from '@architect-os/contracts';
 import { GatewayError } from '../domain/errors.js';
 import type { ServiceResponse } from '../domain/ports.js';
 import type { DataClient, Ids, TaskRegistry } from '../domain/routing.js';
@@ -26,7 +26,8 @@ export function toResponse(response: Record<string, unknown>): ServiceResponse {
 /**
  * One operation of data over its MCP server (data/src/presentation/mcp-server.ts): its answer, untouched. Data is
  * unavailable when the `tools/call` fails or when data answers INTERNAL (its store unreachable), as for usage
- * (src/infrastructure/usage-adapters.ts, McpUsageSink).
+ * (src/infrastructure/usage-adapters.ts, McpUsageSink). It is waited for as long as it works: when data ends, its stdout
+ * closes and the call is refused at once (stream-transport.ts).
  */
 async function operate(
   data: Caller,
@@ -35,7 +36,7 @@ async function operate(
 ): Promise<ServiceResponse> {
   let response;
   try {
-    response = await data.callTool({ name: op, arguments: args });
+    response = await data.callTool({ name: op, arguments: args }, undefined, UNTIL_ANSWERED);
   } catch (error) {
     throw new GatewayError('SERVICE_UNAVAILABLE', `data did not answer ${op}: ${String(error)}`);
   }

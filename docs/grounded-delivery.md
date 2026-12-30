@@ -51,7 +51,7 @@ client="$LAUNCHER/plugins/architect-os/cli/architect-os-deliver"
 "$client" request --launcher "$LAUNCHER" --step "$STEP" --worktree "$WORKTREE" \
   --target "$TARGET" --intent "$PRIVATE/intent.md" --request-size "$SIZE" \
   --provider openai --account openai-subscription --model-preset "$PRESET" \
-  --spec-revision be8a859ae801a71dd96292d3e4a00ebc775b3032 \
+  --spec-revision d83e584117aab795e7fb2fb858d68d4647d1e390 \
   --request-out "$PRIVATE/request.json" --policy-out "$PRIVATE/policy.json"
 ```
 

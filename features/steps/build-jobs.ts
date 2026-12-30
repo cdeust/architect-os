@@ -10,8 +10,7 @@ import {
 
 // Whole job comparisons keep credentials, conditions and command order in the same assertion.
 const main = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
-const read = { contents: 'read', actions: 'read' };
-const publisher = { ...read, 'pull-requests': 'read' };
+const publisher = { contents: 'read', actions: 'read', checks: 'read', 'pull-requests': 'read' };
 const token = '${{ github.token }}';
 const key = '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}';
 const input = (name: string) => '${{ inputs.' + name + ' }}';
@@ -120,7 +119,7 @@ export function assertBuildCaller(job: unknown) {
     if:
       "${{ !cancelled() && needs.decide.result == 'success' && " +
       producerGuard('build', 'build-openai') +
-      " && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt }}",
+      " && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha }}",
     permissions: publisher,
     uses: './.github/workflows/build-delivery.yml',
     with: parameters,
@@ -158,6 +157,43 @@ const download = [
   },
 ];
 
+/**
+ * What both jobs of the publication play; the run of the trial branch judges the code, no job here does (journal 499). The App token of a job lasts one hour: the job that waits for the trial is not
+ * the one that opens the pull request, and the second needs the first (docs/design/journal/494.md).
+ */
+const deliverySteps = [
+  ...setup,
+  ...download,
+  {
+    name: 'Mint the repository-scoped delivery token',
+    id: 'app',
+    uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+    with: {
+      'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
+      'private-key': key,
+      owner: 'cdeust',
+      repositories: 'architect-os',
+      'permission-contents': 'write',
+      'permission-pull-requests': 'write',
+    },
+  },
+  {
+    name: 'Restore the reviewed commit and deliver through the trial branch',
+    env: {
+      ...candidate,
+      INTENT_SOURCE_SHA256: input('intent_source_sha256'),
+      INTENT_FEATURE_SHA256: input('intent_feature_sha256'),
+      AOS_STAGE_PROVIDER: input('provider'),
+      DEFINE_GROUNDING_SHA256: input('define_grounding_sha256'),
+      GITHUB_TOKEN: token,
+      STEP_HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
+      GH_TOKEN: '${{ steps.app.outputs.token }}',
+      APP_SLUG: '${{ steps.app.outputs.app-slug }}',
+    },
+    run: './aos -- node --import tsx scripts/publish-hosted-build.mjs',
+  },
+];
+
 export function assertBuildDelivery(doc: unknown) {
   assert.deepEqual(doc, {
     name: 'Build delivery',
@@ -171,8 +207,7 @@ export function assertBuildDelivery(doc: unknown) {
     },
     permissions: {},
     jobs: {
-      gate: {
-        name: 'gate',
+      trial: {
         if: [
           main,
           "&& github.event_name == 'workflow_run'",
@@ -180,60 +215,22 @@ export function assertBuildDelivery(doc: unknown) {
           "&& github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'",
           "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
           "&& github.event.workflow_run.head_branch == format('step/{0}', inputs.step)",
-          "&& inputs.build_result == 'success' && inputs.base_sha == github.sha && inputs.stage_attempt == github.run_attempt",
+          "&& inputs.build_result == 'success' && inputs.base_sha == github.sha",
         ].join(' '),
-        permissions: read,
-        'runs-on': 'ubuntu-24.04',
-        steps: [
-          ...setup,
-          host(false),
-          ...download,
-          {
-            name: 'Run the Gate on the last pass of the reviewed Plan',
-            env: candidate,
-            run: './aos -- node --import tsx scripts/gate-hosted-build.mjs',
-          },
-        ],
-      },
-      publish: {
-        needs: 'gate',
-        if: main + " && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt",
         permissions: publisher,
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
-        steps: [
-          ...setup,
-          ...download,
-          {
-            name: 'Mint the repository-scoped delivery token',
-            id: 'app',
-            uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
-            with: {
-              'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
-              'private-key': key,
-              owner: 'cdeust',
-              repositories: 'architect-os',
-              'permission-contents': 'write',
-              'permission-pull-requests': 'write',
-            },
-          },
-          {
-            name: 'Restore the reviewed commit and deliver through the trial branch',
-            env: {
-              ...candidate,
-              INTENT_SOURCE_SHA256: input('intent_source_sha256'),
-              INTENT_FEATURE_SHA256: input('intent_feature_sha256'),
-              AOS_STAGE_PROVIDER: input('provider'),
-              DEFINE_GROUNDING_SHA256: input('define_grounding_sha256'),
-              GITHUB_TOKEN: token,
-              GATE_RESULT: '${{ needs.gate.result }}',
-              STEP_HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
-              GH_TOKEN: '${{ steps.app.outputs.token }}',
-              APP_SLUG: '${{ steps.app.outputs.app-slug }}',
-            },
-            run: './aos -- node --import tsx scripts/publish-hosted-build.mjs',
-          },
-        ],
+        env: { DELIVERY_UNTIL: 'ci' },
+        steps: deliverySteps,
+      },
+      publish: {
+        needs: 'trial',
+        if: main + " && needs.trial.result == 'success'",
+        permissions: publisher,
+        environment: 'delivery',
+        'runs-on': 'ubuntu-24.04',
+        env: { DELIVERY_UNTIL: 'end' },
+        steps: deliverySteps,
       },
     },
   });

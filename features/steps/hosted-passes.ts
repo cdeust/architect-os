@@ -17,10 +17,18 @@ import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.j
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When } from './helpers.js';
-import { hosted, JOB, play, STEP, TARGET, uploaded, type HostedBuild } from './hosted-passes-run.js';
+import { changePlan, STEP, TARGET } from './hosted-passes-plan.js';
+import { hosted, JOB, play, uploaded, type HostedBuild } from './hosted-passes-run.js';
+
+/** The files of the launcher that its admission reads by their path in the checkout of the job. */
+const LAUNCHER = [TARGET, 'tools/plan/intent-form.json'];
 
 /** Commits files on the branch the repository is on, and answers the commit. */
-function commitOf(origin: string, files: Readonly<Record<string, string>>, subject: string): string {
+function commitOf(
+  origin: string,
+  files: Readonly<Record<string, string | Uint8Array>>,
+  subject: string,
+): string {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(origin, path)), { recursive: true });
     writeFileSync(join(origin, path), text, { mode: path === 'aos' ? 0o755 : 0o644 });
@@ -29,24 +37,27 @@ function commitOf(origin: string, files: Readonly<Record<string, string>>, subje
   return gitInFixture(origin, ['rev-parse', 'HEAD']).trim();
 }
 
-/** The run starts from a commit of main, and the reviewed Plan is one commit ahead on the branch of the Step. */
-function startOf(lab: string, files: Readonly<Record<string, string>>): HostedBuild {
+/** The run starts from a commit of main; the three approved documents are as many commits on the branch of the Step. */
+async function startOf(lab: string, files: Readonly<Record<string, string>>): Promise<HostedBuild> {
   const origin = join(lab, 'origin');
   const destination = commitOf(origin, files, 'Trusted destination');
+  const { accepted, stages } = await changePlan();
   gitInFixture(origin, ['checkout', '-q', '-B', 'step/' + STEP]);
-  const start = commitOf(origin, { 'plan.md': '# Plan\n' }, 'Reviewed Plan');
+  const [, , start = ''] = stages.map((stage, index) =>
+    commitOf(origin, stage, `Approved document ${index + 1}`),
+  );
   gitInFixture(origin, ['checkout', '-q', 'main']);
-  return { lab, destination, start };
+  return { lab, destination, start, accepted };
 }
 
-Given('a hosted Build of the approved Plan', function () {
+Given('a hosted Build of the approved Plan', async function () {
   const lab = realpathSync(mkdtempSync(join(tmpdir(), 'hosted-passes-')));
   this.cleanups.push(() => rmSync(lab, { recursive: true, force: true }));
   const origin = join(lab, 'origin');
   mkdirSync(origin);
   gitInFixture(origin, ['init', '-q', '-b', 'main']);
   const errorBase = { version: 1, reflected: [], provenance: [], entries: [] };
-  this.state['hosted build'] = startOf(lab, {
+  this.state['hosted build'] = await startOf(lab, {
     'src/kept.ts': 'export const kept = 1;\n',
     ...CHANGE_PROJECT,
     'features/kept.feature':
@@ -54,12 +65,14 @@ Given('a hosted Build of the approved Plan', function () {
       '  Scenario: it passes\n    Then the answer is 41\n' +
       '  Scenario: it always failed\n    Then the answer is 40\n',
     'reflection/errors.json': JSON.stringify(errorBase, null, 2) + '\n',
-    [TARGET]: readFileSync(join(ROOT, TARGET), 'utf8'),
+    // What the launcher of the run reads in its own checkout.
+    ...Object.fromEntries(LAUNCHER.map((path) => [path, readFileSync(join(ROOT, path), 'utf8')])),
   });
 });
 
-Given('main already holds the Step {string}', function (name: string) {
-  this.state['hosted build'] = startOf(hosted(this).lab, { [`steps/${name}/brief.md`]: '# Another Step\n' });
+Given('main already holds the Step {string}', async function (name: string) {
+  const other = { [`steps/${name}/brief.md`]: '# Another Step\n' };
+  this.state['hosted build'] = await startOf(hosted(this).lab, other);
 });
 
 When('its job plays {string}', JOB, function (plays: string) {

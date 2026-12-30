@@ -10,6 +10,7 @@ import type {
   DeliveryEntry,
   PullRequestResult,
   Stage,
+  Waiting,
 } from '../../src/domain/ports.js';
 import { secondSpelling } from '../../../../packages/sandbox/features/second-spelling.js';
 import { FileAdmissions } from '../../src/infrastructure/file-admissions.js';
@@ -129,7 +130,7 @@ function inMemoryForge(): ForgeFixture {
 
 function inMemoryProgress(): ProgressFixture {
   const progress = new InMemoryProgress();
-  return { progress, phases: () => progress.phases };
+  return { progress, phases: () => progress.phases, waits: () => progress.waits };
 }
 
 function inMemoryGate(): GateFixture {
@@ -489,6 +490,14 @@ When('I ask the delivery forge to rerun the failed jobs of the run {int}', funct
   forgeOf(this).forge.rerunFailed(id);
 });
 
+Then('the delivery forge shows {string} at {string}', function (branch: string, commit: string) {
+  assert.equal(forgeOf(this).forge.tipOf(branch) ?? 'nothing', commit);
+});
+
+Then('the delivery forge refuses to show {string} with {string}', function (branch: string, message: string) {
+  assert.throws(() => forgeOf(this).forge.tipOf(branch), { message });
+});
+
 Then('the delivery forge has no run of the commit {string}', function (hash: string) {
   assert.equal(forgeOf(this).forge.run(hash, 'gate', TRIAL), undefined);
 });
@@ -508,8 +517,9 @@ Then(
   'the delivery forge run of the commit {string} is not completed and has no jobs',
   function (hash: string) {
     const run = forgeOf(this).forge.run(hash, 'gate', TRIAL);
-    assert.equal(run?.completed, false);
-    assert.deepEqual(run?.jobs, []);
+    assert.ok(run !== undefined && run !== 'unanswered');
+    assert.equal(run.completed, false);
+    assert.deepEqual(run.jobs, []);
   },
 );
 
@@ -714,6 +724,14 @@ Given('a delivery progress of the {word} adapter', function (name: string) {
 
 When('I report the phases {string} to the delivery progress', function (phases: string) {
   for (const phase of phases.split(', ')) progressOf(this).progress.phase(phase as Stage);
+});
+
+When('I report the waits {string} to the delivery progress', function (waits: string) {
+  for (const wait of waits.split(', ')) progressOf(this).progress.waiting(wait as Waiting);
+});
+
+Then('the delivery progress holds the waits {string}', function (waits: string) {
+  assert.equal(progressOf(this).waits().join(', '), waits);
 });
 
 Then('the delivery progress holds the phases {string}', function (phases: string) {

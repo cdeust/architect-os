@@ -1,7 +1,7 @@
 Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.5)
   The worker of an agent tool takes the input of its call from the gateway on its own stdio, runs the agent of its task
   profile, agents/<name>.md, and gives its output once. Every failure is an output with a named code. Its evidence is
-  cut to its bounds (decision 3), never refused. Scripted agents here: no network, no Anthropic call.
+  given whole. Scripted agents here: no network, no Anthropic call.
 
   Scenario: the committed task profile memory loads, its tools those of the platform and its prompt the body
     When I read the committed task profile "agents/memory.md"
@@ -43,10 +43,10 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     And the task agent got the JSON schema, draft-07, of the data of "recall"
     And a relay of the task agent to "memory.search" reaches the channel
 
-  Scenario: the evidence of an output is cut to its bounds, never refused (decision 3)
-    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 51 evidences of a source of 65, a ref of 257 and an excerpt of 2001 characters
+  Scenario: the evidence of an output is given whole
+    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 1000 evidences of a source of 500, a ref of 3000 and an excerpt of 20000 characters
     When the worker serves '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
-    Then the worker output is "ok" with 50 evidences of a source of 64, a ref of 256 and an excerpt of 2000 characters
+    Then the worker output is "ok" with 1000 evidences of a source of 500, a ref of 3000 and an excerpt of 20000 characters
 
   Scenario: the agent stopped at its max_turns is a failed output with the code the gateway reads, its cost kept
     Given a scripted task agent stopped at its max_turns
@@ -70,7 +70,7 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
   Scenario: the channel over MCP asks the gateway for the input, relays, and gives the output once
     Given an MCP gateway that answers task_input with '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":2}}'
     Then the channel input is '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":2}}'
-    And the channel relays "memory.search" with '{"query":"q"}' as the call '{"address":"memory.search","arguments":{"query":"q"}}', its answer '[{"id":"m1"}]' and no error
+    And the channel relays "memory.search" with '{"query":"q"}' as the call '{"address":"memory.search","arguments":{"query":"q"}}', its answer '{"items":[{"id":"m1"}]}' and no error
     And the channel relays "memory.search" with '{}' to a refusal '{"code":"FORBIDDEN_CALL"}' flagged as an error
     And the channel relays "memory.search" with '{}' to an answer without text, read as ""
     And the channel relays "memory.search" with '{}' to an answer with no content, read as ""
@@ -78,13 +78,25 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     And the channel gives the output '{"status":"ok","data":{},"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0}}' as the arguments of task_complete
     And the channel fails when the gateway refuses the output with "already given"
 
+  # expected because: journal §492; a relay has no time of ours, so what ends it is its answer or the end of the gateway
+  Scenario Outline: the worker ends with its gateway, whatever its agent waits for: <what>
+    Given a worker on its streams, whose agent waits for <what>
+    When the gateway of the worker is gone
+    Then the worker ends within 100 turns of the event loop, saying "Not connected"
+
+    Examples:
+      | what      |
+      | a relay   |
+      | its model |
+
   Scenario Outline: evidence of a relayed answer: <case>
     Then the evidence of the answer '<answer>' from "memory" is '<evidence>'
 
     Examples:
-      | case                                | answer                                                    | evidence                                                                       |
-      | records with an id and a content    | [{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}] | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
-      | a record whose content is no text   | [{"id":"m1","content":3}]                                 | [{"source":"memory","ref":"m1"}]                                               |
-      | one record, not an array            | {"id":"m9"}                                               | [{"source":"memory","ref":"m9"}]                                               |
-      | records without a text id           | [{"id":7},{"content":"x"},null]                           | []                                                                             |
-      | a refusal that is not JSON          | not json                                                  | []                                                                             |
+      | case                              | answer                                                                         | evidence                                                                                        |
+      | records with an id and a content  | {"items":[{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}],"next":"p"} | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
+      | a record whose content is no text | {"items":[{"id":"m1","content":3}]}                                            | [{"source":"memory","ref":"m1"}]                                                                |
+      | one record, not a page            | {"id":"m9"}                                                                    | [{"source":"memory","ref":"m9"}]                                                                |
+      | records without a text id         | {"items":[{"id":7},{"content":"x"},null]}                                      | []                                                                                              |
+      | JSON that is no object            | null                                                                           | []                                                                                              |
+      | a refusal that is not JSON        | not json                                                                       | []                                                                                              |

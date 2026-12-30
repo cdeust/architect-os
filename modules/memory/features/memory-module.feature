@@ -31,6 +31,12 @@ Feature: Module memory (docs/design/platform-v3-srt.md, §2, brick 1b.5)
     When the gateway calls "search" with '{"query":"q","limit":5}' and the call identifier "call-7"
     Then the module answered the text '' and no error
 
+  # The SDK gives up a request after 60 s unless told (shared/protocol.js, DEFAULT_REQUEST_TIMEOUT_MSEC)
+  Scenario: a call back is waited for as long as the gateway works
+    Given the module memory served with its callback on a fake gateway that answers after 3600 seconds
+    When the gateway calls "search" with '{"query":"q"}' and the call identifier "call-7", and 3600 seconds pass
+    Then the module answered the text 'late' and no error
+
   Scenario: a call without its call identifier calls nothing back
     Given the module memory served with its callback on a fake gateway
     When the gateway calls "search" with '{"query":"q","limit":5}' without a call identifier
@@ -41,6 +47,21 @@ Feature: Module memory (docs/design/platform-v3-srt.md, §2, brick 1b.5)
     Given the module memory served with its callback on a fake gateway
     When the gateway closes the stdin of the module
     Then the module ends with the exit code 0
+
+  # expected because: Node never closes a standard input that is a file, not even at its end (`autoClose: false`)
+  Scenario: the module whose stdin is a file ends at its end, exit code 0
+    When the module memory is served over an empty file as its stdin
+    Then the module ends with the exit code 0
+
+  Scenario: the module whose stdin cannot be read says why and ends, exit code 1
+    When the module memory is served over a stdin that fails with "EIO: i/o error, read"
+    Then the module ends with the exit code 1
+    And the module wrote "memory: its stdin failed: EIO: i/o error, read" on its stderr
+
+  Scenario: the module that receives a line that is no message says why and ends, exit code 1
+    When the module memory is served over a stdin that gives the line "hello"
+    Then the module ends with the exit code 1
+    And the module wrote "memory: its stdin failed: a line does not begin as a message" on its stderr
 
   Scenario: the module without its callback URL does not start: exit code 2
     When the module memory is served without GATEWAY_CALLBACK_URL
