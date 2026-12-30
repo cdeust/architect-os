@@ -113,13 +113,13 @@ Feature: each explanation answers one question about how architect-os works, dra
 
     Scenario: a fact is written as the code holds it
       Given the files of the synthetic model of the views
-      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: a bound that moves in the code makes the committed view refused, then drawn with its new value
       Given the files of the synthetic model of the views
       When the file "packages/fx-kit/src/kit.ts" of the copy has "LAST_TRY = 4" for "LAST_TRY = 3"
       Then the committed view "docs/diagrams/explain/nightly.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
-      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: what a job holds is drawn from its workflow, once for a card that shows every job that holds it
       A job that only hands a secret to the workflow it calls holds none. Two jobs of one name are written by the name of

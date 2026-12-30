@@ -38,9 +38,14 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
       Then the view of the three repositories draws "<words>", which the committed one does not
 
       Examples:
-        | what                       | file                                     | was             | now             | words                 |
-        | a model that reviews       | tools/plan/models.json                   | claude-opus-5-6 | claude-opus-7-1 | Opus 7.1              |
-        | the bound of the relaunches | packages/sandbox/src/refusal-brief.ts   | LAST_PASS = 3   | LAST_PASS = 5   | relaunch: 4 at most   |
+        | what                        | file                                  | was             | now              | words               |
+        | a model that reviews        | tools/plan/models.json                | claude-opus-5-6 | claude-haiku-7-1 | Haiku               |
+        | the bound of the relaunches | packages/sandbox/src/refusal-brief.ts | LAST_PASS = 3   | LAST_PASS = 5    | relaunch: 4 at most |
+
+    Scenario: a new version of a model leaves the view as it is, since it names the family alone
+      Given the files of the view of the three repositories, as committed
+      When the file "tools/plan/models.json" has "claude-opus-7-1" for "claude-opus-5-6"
+      Then they give the committed view of the three repositories, twice
 
   Rule: a broken file is refused by name, before anything is drawn
 
