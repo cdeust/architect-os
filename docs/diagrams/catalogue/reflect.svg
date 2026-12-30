@@ -23,7 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
-<!-- last row of reflect: bands-read-runs -->
+<!-- last row of reflect: bands-read-runs first-drafts-sorted -->
 <!-- place reflect 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-step-next" role="group" aria-label="A refused Step goes back by itself · ready" data-status="ready">
@@ -214,5 +214,17 @@ label = 19 mono
 <text x="56" y="4120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 13 -->
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-first-drafts-sorted" role="group" aria-label="The first drafts, sorted by the owner · next" data-status="next">
+<title>The first drafts, sorted by the owner · next</title>
+<desc>The bands and the scan each left a first draft on GitHub. Owed: the dated decision of the owner on each of them (journals §406, §421).</desc>
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="4187" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="4204" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="4242" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The first drafts, sorted by the owner</text>
+<text x="56" y="4274" data-type-role="brick-text" font-size="20" fill="#4b4038">The bands and the scan each left a first draft on GitHub. Owed: the</text>
+<text x="56" y="4302" data-type-role="brick-text" font-size="20" fill="#4b4038">dated decision of the owner on each of them (journals §406, §421).</text>
+<text x="56" y="4420" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+</g>
 <!-- place reflect 14 -->
 </svg>
