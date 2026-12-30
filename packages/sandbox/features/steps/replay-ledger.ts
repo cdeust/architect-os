@@ -2,27 +2,11 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs, { chmodSync, existsSync, readdirSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { nativeSpecimenPorts } from '../../src/native-specimens.js';
-import { Then, type SandboxWorld } from './helpers.js';
+import { Then, withFs, type SandboxWorld } from './helpers.js';
 import { approver, replayHost } from './native-backends.js';
-
-/** Runs `operation` with some functions of the file system replaced, then restores them. */
-async function withFs(replaced: Partial<typeof fs>, operation: () => Promise<unknown>) {
-  const spies = Object.entries(replaced).map(([name, fake]) =>
-    mock.method(fs, name as 'openSync', fake as never),
-  );
-  syncBuiltinESMExports();
-  try {
-    await operation();
-  } finally {
-    for (const spy of spies) spy.mock.restore();
-    syncBuiltinESMExports();
-  }
-}
 
 Then('an interrupted approval costs no earlier decision and no later one', async function () {
   const host = replayHost(this);

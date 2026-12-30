@@ -1,8 +1,8 @@
 import { codexModelSchema } from './step-file.js';
-import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { readApprovalLine } from './decision-line.js';
-import { join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -27,6 +27,8 @@ import {
   whileLedgerHolds,
 } from './replay-ledger.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
+import { exclusive } from './host-lock.js';
+import { publishPrivate } from './private-publication.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
 import { readPrivateText } from './private-text.js';
@@ -50,27 +52,35 @@ function settingJson(text: string): unknown {
     throw Error('SBX_INVALID_SETTING');
   }
 }
-function publishOnce(path: string, value: string) {
-  const temp = path + '.' + randomUUID();
-  writeFileSync(temp, value, { mode: 0o600, flag: 'wx' });
-  try {
-    try {
-      linkSync(temp, path);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    }
-  } finally {
-    unlinkSync(temp);
+const temporaryName = /^\.[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+/**
+ * A setting the host publishes once, absent before that. An earlier version gave the file its name with a link, then
+ * removed the name it had written under: a stop in between left both, and no reader takes a file with two names. That
+ * second name is removed here. Any other one is not ours, and the reader refuses it.
+ */
+function publishedSetting(path: string) {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  const name = basename(path);
+  for (const other of readdirSync(dirname(path))) {
+    if (!other.startsWith(name) || !temporaryName.test(other.slice(name.length))) continue;
+    const left = join(dirname(path), other);
+    if (lstatSync(left).ino === file?.ino) rmSync(left);
   }
+  return optionalSetting(path);
 }
+/** The first value stays: a setting that already has one is left as it is. */
+const publishOnce = (path: string, value: string) =>
+  exclusive(join(dirname(path), 'settings.lock'), 'SBX_HOST_SETTING', () => {
+    if (publishedSetting(path) === undefined) publishPrivate(path, value, path + '.next');
+  });
 function readHostSettings(dir: string) {
-  const identity = optionalSetting(join(dir, 'host-id'));
+  const identity = publishedSetting(join(dir, 'host-id'));
   if (identity === undefined) throw Error('SBX_SIGN_IN_REQUIRED');
   const hostId = z
     .string()
     .regex(/^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
     .parse(identity.trim());
-  const prior = optionalSetting(join(dir, 'registration.json'));
+  const prior = publishedSetting(join(dir, 'registration.json'));
   const previous = prior === undefined ? undefined : registrationSchema.parse(settingJson(prior));
   return { hostId, previous };
 }
@@ -88,15 +98,14 @@ export function installedAccountHost(dir: string) {
   } satisfies HostAccount;
 }
 
-export function accountHost(dir: string, notice?: (url: string) => void): HostAccount {
-  const hostIdPath = join(dir, 'host-id');
-  if (optionalSetting(hostIdPath) === undefined) publishOnce(hostIdPath, 'urn:uuid:' + randomUUID());
+export async function accountHost(dir: string, notice?: (url: string) => void): Promise<HostAccount> {
+  await publishOnce(join(dir, 'host-id'), 'urn:uuid:' + randomUUID());
   const reg = join(dir, 'registration.json');
   return {
     ...readHostSettings(dir),
     consentPage: notice,
-    registered: (r) => {
-      publishOnce(reg, JSON.stringify(r));
+    registered: async (r) => {
+      await publishOnce(reg, JSON.stringify(r));
       const saved = registrationSchema.parse(settingJson(readSetting(reg)));
       if (saved.client_id !== r.client_id || saved.accountHash !== r.accountHash)
         throw Error('SBX_ACCOUNT_CHANGED');
@@ -113,7 +122,7 @@ export async function signInCommand(
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
     const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
-    const host = accountHost(dir, (url) => proc.stderr.write('Continue with ChatGPT: ' + url + '\n'));
+    const host = await accountHost(dir, (url) => proc.stderr.write('Continue with ChatGPT: ' + url + '\n'));
     const session = open(host, model, dir);
     try {
       await session.signIn(new AbortController().signal);
@@ -122,8 +131,9 @@ export async function signInCommand(
     }
     proc.stdout.write('SBX account ready.\n');
     return 0;
-  } catch {
-    proc.stderr.write('SBX sign-in failed.\n');
+  } catch (error) {
+    const code = error instanceof Error && /^SBX_[A-Z_]+$/.test(error.message) ? ': ' + error.message : '';
+    proc.stderr.write('SBX sign-in failed' + code + '.\n');
     return 1;
   }
 }
@@ -374,7 +384,7 @@ async function runSbxStep<T>(
   const journal = new StateJournal(runtime, '${state}/sbx/usage.jsonl');
   const model = codexModelSchema.parse(request.config.model);
   // A Docker execution may reuse its host registration, never initialize or replace it.
-  const host = docker ? installedAccountHost(dir) : accountHost(dir);
+  const host = docker ? installedAccountHost(dir) : await accountHost(dir);
   requirePolicy(runtime, host, budget, expectedPolicy);
   const session = account(host, model, dir);
   try {

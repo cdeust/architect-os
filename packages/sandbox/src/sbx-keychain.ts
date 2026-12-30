@@ -4,7 +4,7 @@ import { platform } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { accountHome } from './account-home.js';
-import { exclusive } from './host-lock.js';
+import { exclusive, isHeld } from './host-lock.js';
 import {
   hasPlanScopes,
   hostAccountSession,
@@ -37,7 +37,14 @@ export function keychainEntry(id: string): Pick<Entry, 'getPassword' | 'setPassw
   };
 }
 
-/** Each operation reads the latest OS item after acquiring the interprocess lock. */
+const signInOpen =
+  'Waiting for the ChatGPT sign-in that another command left open. Finish it in the browser, or stop that command.\n';
+
+/**
+ * Each operation reads the latest OS item after acquiring the interprocess lock. The other operations end by
+ * themselves; a sign-in lasts until the operator answers, so it also holds its own lock, and whoever waits for it says
+ * so on stderr. It is not refused: a Step may be waiting in the middle of a session already paid for.
+ */
 export function storedAccount(
   host: HostAccount,
   model: string,
@@ -46,8 +53,15 @@ export function storedAccount(
   io: typeof fetch = fetch,
 ) {
   const life = new AbortController();
-  const locked = <T>(signal: AbortSignal, operation: () => Promise<T>) =>
-    exclusive(join(dir, 'rotation.lock'), 'SBX_ACCOUNT_LOCK', operation, signal);
+  const signInLock = join(dir, 'sign-in.lock');
+  const locked = <T>(signal: AbortSignal, operation: () => Promise<T>) => {
+    let said = false;
+    return exclusive(join(dir, 'rotation.lock'), 'SBX_ACCOUNT_LOCK', operation, signal, () => {
+      if (said || !isHeld(signInLock)) return;
+      said = true;
+      process.stderr.write(signInOpen);
+    });
+  };
   const authorized = savedGrantSchema.refine((grant) => hasPlanScopes(new Set(grant.scope.split(' '))));
   // Only explicit consent can replace an identity-only grant. The old ID token is a hint.
   // hostAccountSession binds the previous client and subject before consent and verifies the
@@ -80,7 +94,7 @@ export function storedAccount(
         },
       });
       try {
-        if (signIn) await session.signIn(active);
+        if (signIn) await exclusive(signInLock, 'SBX_ACCOUNT_LOCK', () => session.signIn(active), active);
         return await consume(session, active);
       } finally {
         session.close();

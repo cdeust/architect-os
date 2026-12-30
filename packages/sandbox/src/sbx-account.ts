@@ -37,7 +37,7 @@ export type Registration = z.infer<typeof registrationSchema>;
 export interface HostAccount {
   hostId: string;
   previous?: Registration;
-  registered: (reg: Registration) => void;
+  registered: (reg: Registration) => void | Promise<void>;
   consentPage?: (url: string) => void;
 }
 interface Exchange {
@@ -377,7 +377,7 @@ export function hostAccountSession(
     }
     await catalogue(grant.access, signal);
     if (exchange && !host.previous)
-      host.registered({ issuer, client_id: id, accountHash: grant.binding.subject });
+      await host.registered({ issuer, client_id: id, accountHash: grant.binding.subject });
     grant.verifiedModel = model;
     changes?.saved(grant);
     current = grant;

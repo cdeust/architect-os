@@ -32,7 +32,7 @@ Then(
       {
         hostId: 'urn:uuid:00000000-0000-4000-8000-000000000000',
         previous: isNew ? undefined : { issuer, client_id: client, accountHash: sha('person') },
-        registered: (r) => saved.push(r),
+        registered: (r) => void saved.push(r),
         consentPage: (origin) => {
           callback = (async () => {
             const page = await fetch(origin, { redirect: 'manual' });
@@ -490,7 +490,7 @@ Then(
       const write = mock.method(fs, 'writeFileSync');
       spies.push(write);
       if (kind === 'failed publication') {
-        const link = mock.method(fs, 'linkSync', () => {
+        const link = mock.method(fs, 'renameSync', () => {
           throw Object.assign(Error('publication refused'), { code: 'EACCES' });
         });
         spies.push(link);
@@ -528,7 +528,7 @@ Then(
                     { mode: 0o600 },
                   );
                 assert.equal(host.consentPage, undefined);
-                if (!host.previous) host.registered(reg);
+                if (!host.previous) await host.registered(reg);
                 return 'test';
               },
               close: () => {
@@ -601,9 +601,9 @@ Then(
           file === join(state, 'registration.json')
         )
           continue;
-        assert.match(file, /\/(host-id|registration\.json)\.[a-f0-9-]{36}$/);
-        assert.deepEqual(options, { mode: 0o600, flag: 'wx' });
-        assert.ok(!fs.existsSync(file));
+        assert.match(file, /\/(host-id|registration\.json)\.next$/);
+        assert.deepEqual(options, { mode: 0o600, flag: 'wx', flush: true });
+        assert.equal(fs.existsSync(file), kind === 'failed publication');
         published.push(file);
       }
       if (kind === 'new installation') assert.equal(published.length, 2);

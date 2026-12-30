@@ -106,6 +106,7 @@ const hostFiles = [
   'src/sbx-keychain.ts',
   'src/host-lock.ts',
   'src/replay-ledger.ts',
+  'src/private-publication.ts',
   'src/responses-proxy.ts',
   'src/responses-http.ts',
   'src/review-verdict.ts',
