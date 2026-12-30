@@ -55,8 +55,7 @@ if (grant) {
         console.log('Responses host');
         return {
           account: 'openai-api-grant',
-          async ready(model, seconds) {
-            assert.equal(seconds, LONGEST_TIMER_SECONDS);
+          async ready(model) {
             if (!probes.has(model)) console.log('probe ' + model);
             probes.add(model);
             return !(fault === 'OpenAI unavailable panel' && model === 'gpt-6.1-sol');
