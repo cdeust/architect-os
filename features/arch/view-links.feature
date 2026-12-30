@@ -125,6 +125,11 @@ Feature: the README shows the views, and every document opens a view at a size w
         | the README does not open the catalogue         | README.md        | (docs/catalogue.md)                        | (docs/plan.md)                         | the README does not link docs/catalogue.md |
         | the README does not open the profiles          | README.md        | (docs/diagrams/isolation-profiles.svg?raw=true) | (docs/plan.md)                    | the README does not link docs/diagrams/isolation-profiles.svg?raw=true |
 
+    Scenario: an explanation drawn and named by no list is refused
+      Given a copy of the documents of the tree and of the committed views
+      When the copy holds the view "docs/diagrams/explain/orphan.svg" too
+      Then where the documents show the views is refused, because "docs/diagrams/explain/orphan.svg is an explanation neither document is asked to show"
+
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
       1280, 1440 and 1920 px: 602 px). A view is 720 units wide, so its texts of 19 units would read at 15.8 px

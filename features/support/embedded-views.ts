@@ -16,6 +16,8 @@ const EMBEDDED: Readonly<Record<string, readonly string[]>> = {
   [README]: [HERO, FIRST_PLAN, TOGETHER],
   [PICTURES]: [OVERVIEW, ...EXPLANATIONS.filter((view) => view !== FIRST_PLAN), PLAYBOOK],
 };
+/** The folder of the explanations: each file it holds is shown by one of the documents. */
+const EXPLAIN = 'docs/diagrams/explain/';
 /** What the README links, beside the views it embeds. */
 const LINKED = [
   PICTURES,
@@ -74,6 +76,10 @@ export function embeddingDefects(
         defects.push(`the README does not link the question "${heading}" of ${PICTURES}`);
     }
   }
+  // An explanation drawn and named by no list would be shown nowhere, and no line above would say so.
+  for (const view of views.keys())
+    if (view.startsWith(EXPLAIN) && !EXPLANATIONS.includes(view))
+      defects.push(`${view} is an explanation neither document is asked to show`);
   for (const target of LINKED)
     if (!new RegExp(`(?<!!)\\[[^\\]\\n]+\\]\\(${target.replace(/[.?]/g, '\\$&')}[)#]`).test(readme))
       defects.push(`the README does not link ${target}`);

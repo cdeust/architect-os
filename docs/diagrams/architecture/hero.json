@@ -10,8 +10,7 @@
     {
       "station": "intent",
       "title": "An intent",
-      "text": "For example: {wish}.",
-      "stops": "yes"
+      "text": "For example: {wish}."
     },
     {
       "station": "approve",
@@ -30,5 +29,5 @@
       "text": "A person marks the pull request ready and approves."
     }
   ],
-  "example": "HOW FAR IT WENT"
+  "example": "HOW FAR THIS EXAMPLE WENT"
 }

@@ -158,6 +158,10 @@ When(
   },
 );
 
+When('the copy holds the view {string} too', function (view: string) {
+  stored<Legibility>(this, 'legibility').views.set(view, '<svg></svg>');
+});
+
 When(
   'the copy of the document {string} is changed with {string} replaced by {string}',
   function (document: string, from: string, to: string) {

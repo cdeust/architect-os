@@ -10,7 +10,7 @@
 - A change built, tested and reviewed in isolated sessions. The model credential stays with the host.
 - A pull request, never a direct push, that opens with the host's report: what was built, the proof for each acceptance criterion, the checks, who reviewed it, and what is not proved.
 
-**Where it stands (30 December 2026).** No hosted run has gone from an intent to a merged pull request yet. On GitHub, [Intent 434](https://github.com/cdeust/architect-os/pull/434) has a merged Spec, a merged Plan and a Build accepted on 28 December 2026, but its delivery stopped before it opened a pull request. [How far real runs have gone](docs/loop-in-detail.md#how-far-real-runs-have-gone) · [What is not proven](docs/technical-reference.md#what-is-not-proven)
+**Where it stands (30 December 2026).** No hosted run has yet opened its final pull request, let alone merged one. On GitHub, [Intent 434](https://github.com/cdeust/architect-os/pull/434) has a merged Spec, a merged Plan and a Build accepted on 28 December 2026, but its delivery stopped before it opened a pull request. [How far real runs have gone](docs/loop-in-detail.md#how-far-real-runs-have-gone) · [What is not proven](docs/technical-reference.md#what-is-not-proven)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Configure your workflow](#configure-your-workflow) · [More questions](#more-questions-one-picture-each) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
 
