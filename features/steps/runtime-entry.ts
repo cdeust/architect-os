@@ -1433,10 +1433,18 @@ function writeRuntimeEntryReceipt(
   return { digest, path };
 }
 
-/** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
 /** The report the host lays out for the step at the end of its pass, which Deliver opens the pull request with (§287). */
 const STEP_REPORT = '# Report: `step`\n\nThe step passed.\n';
 
+/** The step file of a first pass, which the record binds: Deliver reads there where the passes of the step started (§506). */
+const STEP_FILE = JSON.stringify({
+  build: { model: 'claude-sonnet-5-6', effort: 'high', limitSeconds: 60 },
+  scouts: [],
+  checks: [],
+  reviews: [],
+});
+
+/** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
 function stepRecordFor(commit: string, tree: string, admission_sha256: string): string {
   const target = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
     requires: { step: { checks: { name: string }[] } };
@@ -1445,7 +1453,7 @@ function stepRecordFor(commit: string, tree: string, admission_sha256: string): 
     step: 'step',
     startedAt: '2026-11-26T10:00:00.000Z',
     tree: { commit, tree, clean: true },
-    inputs: { 'brief.md': '1'.repeat(64) },
+    inputs: { 'brief.md': '1'.repeat(64), 'step.json': sha256Text(STEP_FILE) },
     launcher: {},
     admission_sha256,
     report_sha256: sha256Text(STEP_REPORT),
@@ -1462,11 +1470,12 @@ function stepRecordFor(commit: string, tree: string, admission_sha256: string): 
   });
 }
 
-/** Writes the folder of the step into `worktree`: its record and the report the record binds. */
+/** Writes the folder of the step into `worktree`: its record, and the report and the step file the record binds. */
 function writeStepFolder(worktree: string, commit: string, tree: string, admission_sha256: string): void {
   mkdirSync(join(worktree, 'steps/step'), { recursive: true });
   writeFileSync(join(worktree, 'steps/step/record.json'), stepRecordFor(commit, tree, admission_sha256));
   writeFileSync(join(worktree, 'steps/step/report.md'), STEP_REPORT);
+  writeFileSync(join(worktree, 'steps/step/step.json'), STEP_FILE);
 }
 
 Given(
