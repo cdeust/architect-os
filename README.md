@@ -30,8 +30,9 @@ See a Plan on your machine. No account, no API key. You need macOS, Linux or WSL
 ```sh
 git clone https://github.com/cdeust/architect-os.git && cd architect-os
 sh scripts/install-workstation
-ARCHITECT_OS_RUNTIME_ROOT=~/.architect-os-runtime ./aos -- npm run --silent plan -- \
-  summary docs/examples/first-plan/{define,proposal,policy}.json
+ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)" \
+  ./aos -- npm run --silent plan -- summary docs/examples/first-plan/define.json \
+  docs/examples/first-plan/proposal.json docs/examples/first-plan/policy.json
 ```
 
 ## Choose your path
