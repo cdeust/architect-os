@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_NAME } from '../../src/domain/marker.js';
 import { REFUSAL_CODES } from '../../src/domain/refusal.js';
+import type { RootJanitor } from '../../src/domain/janitor.js';
 import type { RuntimeFilesystem } from '../../src/domain/ports.js';
 import { MemoryRuntimeFilesystem } from '../../src/infrastructure/memory-runtime-filesystem.js';
 import { NodeRuntimeFilesystem } from '../../src/infrastructure/node-runtime-filesystem.js';
@@ -55,7 +56,12 @@ function policyText(argument: string): () => string | undefined {
   return () => text;
 }
 
-function command(world: RuntimeWorld, filesystem: RuntimeFilesystem, policy: () => string | undefined): void {
+function command(
+  world: RuntimeWorld,
+  filesystem: RuntimeFilesystem,
+  janitor: RootJanitor,
+  policy: () => string | undefined,
+): void {
   const recorded: Recorded = { stdout: '', stderr: '' };
   world.state['recorded'] = recorded;
   world.state['command'] = (argv: readonly string[]): number =>
@@ -65,11 +71,7 @@ function command(world: RuntimeWorld, filesystem: RuntimeFilesystem, policy: () 
       stdout: { write: (text: string) => (recorded.stdout += text) },
       stderr: { write: (text: string) => (recorded.stderr += text) },
       filesystem,
-      // The janitor of the host with the filesystem of the host; with a memory filesystem, one that holds nothing.
-      janitor:
-        filesystem instanceof NodeRuntimeFilesystem
-          ? new NodeRootJanitor()
-          : new MemoryRootJanitor('/no-root', { device: 0n, inode: 0n }),
+      janitor,
       policyText: policy,
       clock: () => new Date('2026-11-19T10:00:00.000Z'),
     });
@@ -90,7 +92,19 @@ Given(
       .free(7n, 2n, 1n)
       .free(8n, 2n, 1n);
     this.state['commandFilesystem'] = filesystem;
-    command(this, filesystem, policyText(text));
+    const root = filesystem.inspectRoot('/mnt/aos');
+    assert.equal(root.kind, 'directory');
+    const janitor = new MemoryRootJanitor('/mnt/aos', root);
+    this.state['commandJanitor'] = janitor;
+    command(this, filesystem, janitor, policyText(text));
+  },
+);
+
+Given(
+  'the memory root of the runtime command holds the cache {string} set aside, that another account sealed',
+  function (cache: string) {
+    const path = `/mnt/aos/state/caches/${cache}.retired`;
+    kept<MemoryRootJanitor>(this, 'commandJanitor').file(`${path}/content`, 'x').seal(path, true);
   },
 );
 
@@ -108,7 +122,8 @@ Given('a runtime command whose filesystem throws when it inspects a root', funct
   filesystem.inspectRoot = () => {
     throw new Error('an I/O error nobody foresaw');
   };
-  command(this, filesystem, policyText('with floors of "1" byte'));
+  const janitor = new MemoryRootJanitor('/mnt/aos', { device: 7n, inode: 2n });
+  command(this, filesystem, janitor, policyText('with floors of "1" byte'));
 });
 
 Given(
@@ -117,7 +132,7 @@ Given(
     const root = scratchDirectory(this);
     writeFileSync(join(root, MARKER_NAME), `architect-os-runtime-root/v2\nenvironment=${environment}\n`);
     this.state['scratchRoot'] = root;
-    command(this, new NodeRuntimeFilesystem(), policyText(text));
+    command(this, new NodeRuntimeFilesystem(), new NodeRootJanitor(), policyText(text));
   },
 );
 

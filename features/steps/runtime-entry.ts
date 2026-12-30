@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -1056,6 +1057,7 @@ function admitted(world: ArchitectWorld, command: readonly string[]): string {
     timeout: 20_000,
   });
   assert.equal(outcome.status, 0, outcome.stderr);
+  world.state['admittedStderr'] = outcome.stderr;
   return outcome.stdout.trim();
 }
 
@@ -1131,6 +1133,34 @@ When(
     this.state['outside'] = outside;
   },
 );
+
+When('the ended run holds a sealed private copy', function () {
+  const copy = join(stored<string>(this, 'endedRun'), 'tmp', 'copy');
+  mkdirSync(join(copy, 'kit', 'bin'), { recursive: true });
+  mkdirSync(join(copy, 'empty'));
+  writeFileSync(join(copy, 'kit', 'bin', 'tool'), 'x');
+  for (const sealed of ['kit/bin', 'kit', 'empty', '.']) chmodSync(join(copy, sealed), 0o555);
+});
+
+When('the ended run holds a directory closed to every reading', function () {
+  const closed = join(stored<string>(this, 'endedRun'), 'tmp', 'closed');
+  mkdirSync(closed);
+  chmodSync(closed, 0o000);
+  this.cleanups.push(() => chmodSync(closed, 0o700));
+});
+
+Then('nothing is left aside of the ended run, and the later launch said nothing', function () {
+  const aside = `${basename(stored<string>(this, 'endedRun'))}.retired`;
+  assert.equal(existsSync(join(launcher(this).root, 'state/runs', aside)), false);
+  assert.equal(stored<string>(this, 'admittedStderr'), '');
+});
+
+Then('the later launch named the ended run as not removed', function () {
+  assert.equal(
+    stored<string>(this, 'admittedStderr'),
+    `aos: RUNTIME_REMOVAL_FAILED ${stored<string>(this, 'endedRun')}\n`,
+  );
+});
 
 Then('the ended run is retired, and the record of its end names it with the bytes it left', function () {
   const run = stored<string>(this, 'endedRun');

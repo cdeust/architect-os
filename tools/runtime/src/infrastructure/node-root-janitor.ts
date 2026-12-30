@@ -1,13 +1,19 @@
 // The RootJanitor of the host: Node built-ins only (the admission runs before any install). Declarations read:
 // node_modules/@types/node/fs.d.ts (lstatSync with `bigint` and `throwIfNoEntry`, readdirSync, realpathSync.native,
-// openSync with constants.O_WRONLY, O_NONBLOCK, O_NOFOLLOW, O_CREAT, O_EXCL, fstatSync, readFileSync and writeFileSync on a
-// descriptor, closeSync, unlinkSync, rmdirSync, renameSync; an error's `code`, such as ENXIO, EEXIST) and process.d.ts
-// (getuid).
+// openSync with constants.O_WRONLY, O_NONBLOCK, O_NOFOLLOW, O_DIRECTORY, O_CREAT, O_EXCL, fstatSync, fchmodSync,
+// readFileSync and writeFileSync on a descriptor, closeSync, unlinkSync, rmdirSync, renameSync; an error's `code`, such as
+// ENXIO, EEXIST) and process.d.ts (getuid).
 //
 // A link is never followed: every entry is judged by `lstat`, a link is removed as itself, and the directory holding
 // an entry is checked to be reached by its own path (`realpath`) just before the entry is removed or created. Node
 // offers no `unlinkat`: a process that still writes in the tree could race that check; the admission retires only a
 // run whose owner has released it, and a link it finds is removed, never entered.
+//
+// A session seals the directories of its private copy (mode 0555, packages/sandbox/src/docker-runtime.ts), and a session
+// that dies before its cleanup leaves them: the system then refuses to remove what they hold. A removal opens each
+// directory of this account to the account alone just before it empties it, through a descriptor opened without following
+// a link; the mode it sets lets nobody else in. A directory of another account is never opened: what it refuses stops the
+// removal.
 //
 // Every operation runs whole inside one `try`: a path that is not made of plain components, an entry that is absent,
 // of another kind, on another device or reached through a link, and an error of the system all end it with the same
@@ -16,6 +22,7 @@
 import {
   closeSync,
   constants,
+  fchmodSync,
   fstatSync,
   lstatSync,
   openSync,
@@ -59,10 +66,20 @@ const physical = (directory: string): boolean => realpathSync.native(directory) 
  */
 const sameRoot = (root: string, identity: DirectoryIdentity): boolean => entry(root).ino === identity.inode;
 
+/** Makes a directory of this account readable and writable by the account alone, whatever its mode was. */
+function unseal(directory: string): void {
+  const descriptor = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    fchmodSync(descriptor, 0o700);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export class NodeRootJanitor implements RootJanitor {
   private readonly account: bigint;
 
-  /** `account`: the user an owner FIFO must belong to; this process's by default, another one in a scenario. */
+  /** `account`: whose owner FIFOs and sealed directories these are; this process's by default, another in a scenario. */
   constructor(account: number = process.getuid!()) {
     this.account = BigInt(account);
   }
@@ -173,6 +190,7 @@ export class NodeRootJanitor implements RootJanitor {
     // The directory holding the entry is reached by its own path just before anything in it is removed.
     if (stats.dev !== device || !physical(dirname(path))) refuse();
     if (!stats.isDirectory()) return unlinkSync(path);
+    if (stats.uid === this.account) unseal(path);
     for (const name of readdirSync(path)) this.removeEntry(join(path, name), device);
     rmdirSync(path);
   }

@@ -185,6 +185,7 @@ function run(world: RuntimeWorld, setting: string | undefined): void {
         new MemoryRootJanitor('/no-root', { device: 0n, inode: 0n }),
       policy: policy === 'none' ? undefined : policy,
       clock,
+      left: (path) => void ((world.state['admissionLeft'] ??= []) as string[]).push(path),
     },
     setting,
     (world.state['commandKind'] as CommandKind | undefined) ?? 'npm',
@@ -372,6 +373,17 @@ Then(
     }
   },
 );
+
+Given(
+  'the directory {string} of the janitor of the admission, of another account, refuses any change of its entries',
+  function (path: string) {
+    kept<MemoryRootJanitor>(this, 'admissionJanitor').seal(path, true);
+  },
+);
+
+Then('the runtime admission names, as not removed: {}', function (path: string) {
+  assert.deepEqual(this.state['admissionLeft'], [path]);
+});
 
 Then('the runtime bootstrap binding selects a private volume home', function () {
   assert.match(admitted(this).binding, /^volume:[0-9]+:[0-9]+:[A-Za-z0-9_-]+$/);

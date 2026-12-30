@@ -325,6 +325,22 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       Then the ended run is retired, and the record of its end names it with the bytes it left
       And what the links pointed to, outside the root, is intact
 
+    # expected because: a session that dies before its cleanup leaves the private copy it sealed; the account that sealed it removes it, by descriptor, whatever its modes
+    Scenario: directories sealed in an ended run go with it, and the launch says nothing
+      When a launch of the launcher copy prints its run and ends
+      And the ended run holds a sealed private copy
+      And another launch of the launcher copy runs
+      Then the ended run is retired, and the record of its end names it with the bytes it left
+      And nothing is left aside of the ended run, and the later launch said nothing
+
+    # expected because: « un nettoyage qui échoue n'est jamais muet »: what the host cannot read, it cannot remove; it names it at each launch, and refuses none
+    Scenario: an ended run the host cannot remove is named on stderr by each launch, which runs all the same
+      When a launch of the launcher copy prints its run and ends
+      And the ended run holds a directory closed to every reading
+      And another launch of the launcher copy runs
+      Then the ended run is kept, and no record of its end exists
+      And the later launch named the ended run as not removed
+
     # expected because: a run without provenance is kept, whatever its age: one admitted before owners existed has no owner
     Scenario: a run admitted before owners existed is kept
       Given the runtime root holds a run admitted before owners existed, with its receipt

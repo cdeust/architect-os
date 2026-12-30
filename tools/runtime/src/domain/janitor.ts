@@ -41,8 +41,9 @@ export interface RootJanitor {
   create(root: string, device: bigint, below: Below, text: string): Creation;
   /**
    * Removes the tree at `below`, when the root still has `identity`: every entry below it, a link as itself, then
-   * `below` itself. A directory on another device, or anything that cannot be removed, stops the removal and leaves the
-   * rest. True when nothing is left at `below`.
+   * `below` itself. A directory of this account goes whatever its mode, as long as the account can read it: the seals of
+   * a session end with it. A directory on another device, one of another account that refuses a change of its entries, or
+   * anything else that cannot be removed, stops the removal and leaves the rest. True when nothing is left at `below`.
    */
   remove(root: string, identity: DirectoryIdentity, below: Below): boolean;
   /** Renames `from` to `to`, both below the root, on its device, when nothing is at `to`. */

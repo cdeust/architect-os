@@ -31,7 +31,8 @@ export interface AdmissionDependencies {
 
 /**
  * The admission; its exit code is 0 (admitted: the identifier of the run, alone on stdout), 2 (refused: `aos: <CODE>`
- * on stderr) or 3 (an error nobody foresaw). It never reads stdin.
+ * on stderr) or 3 (an error nobody foresaw). Whatever the code, `aos: RUNTIME_REMOVAL_FAILED <path>` on stderr names each
+ * thing the sweep was to remove and could not. It never reads stdin.
  */
 export function runAdmission(deps: AdmissionDependencies): number {
   try {
@@ -43,7 +44,13 @@ export function runAdmission(deps: AdmissionDependencies): number {
     // No text, or a text the decoder refuses: no policy, and the admission refuses.
     const { policy } = decodePolicy(deps.policyText());
     const admission = admit(
-      { filesystem: deps.filesystem, janitor: deps.janitor, policy, clock: deps.clock },
+      {
+        filesystem: deps.filesystem,
+        janitor: deps.janitor,
+        policy,
+        clock: deps.clock,
+        left: (path) => deps.stderr.write(`aos: RUNTIME_REMOVAL_FAILED ${path}\n`),
+      },
       deps.argv[0],
       command,
     );

@@ -31,6 +31,8 @@ export interface AdmitDependencies {
   /** The policy of the launcher checkout, or none when its file is unreadable or invalid. */
   readonly policy: AdmissionPolicy | undefined;
   readonly clock: () => Date;
+  /** Told the path of each thing the sweep was to remove and could not. */
+  readonly left: (path: string) => void;
 }
 
 export type Admission =
@@ -83,6 +85,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
       janitor: deps.janitor,
       retention: policy.retention,
       clock: deps.clock,
+      left: deps.left,
     },
     root,
     state,

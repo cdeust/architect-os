@@ -155,7 +155,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     When the janitor removes "run/r2"
     Then the janitor removal failed
 
-  Scenario Outline: <adapter>: a directory that refuses a change of its entries stops a creation, a removal and a rename
+  Scenario Outline: <adapter>: a directory that refuses a change of its entries stops a creation and a rename
     Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/a" reading "x"
     And that root holds the directory "state/runs"
     And the directory "run/r1/tmp" of that root refuses any change of its entries
@@ -163,9 +163,44 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor creates "state/runs/r.json" with "one": failed
     And the janitor cannot rename "run/r1/tmp/a" to "run/r1/b"
     And the janitor cannot rename "run/r1" to "state/runs/r1.retired"
+    And the root holds the file "run/r1/tmp/a" reading "x"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  # expected because: a session seals its private copy (directories of mode 0555); once its run is over, the account that
+  # sealed them removes them, one inside another, and nothing outside the path asked for loses its seal
+  Scenario Outline: <adapter>: the directories the account sealed itself are removed whole, once renamed too
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/kit/bin/tool" reading "x"
+    And that root holds the directory "run/r1/tmp/empty"
+    And that root holds the file "keep/k" reading "kept"
+    And that root holds a link "run/r1/tmp/kit/to-keep" to the directory "keep"
+    And that root holds the directory "state/runs"
+    And the directory "run/r1/tmp/kit/bin" of that root refuses any change of its entries
+    And the directory "run/r1/tmp/kit" of that root refuses any change of its entries
+    And the directory "run/r1/tmp/empty" of that root refuses any change of its entries
+    And the directory "keep" of that root refuses any change of its entries
+    Then the janitor renames "run/r1" to "state/runs/r1.retired"
+    When the janitor removes "state/runs/r1.retired"
+    Then the janitor removal succeeded
+    And the root holds nothing at "state/runs/r1.retired"
+    And the root holds the file "keep/k" reading "kept"
+    And the janitor cannot rename "keep/k" to "k"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  Scenario Outline: <adapter>: a sealed directory of another account stops the removal, and keeps its seal
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/a" reading "x"
+    And the directory "run/r1/tmp" of that root, of another account, refuses any change of its entries
     When the janitor removes "run/r1"
     Then the janitor removal failed
     And the root holds the file "run/r1/tmp/a" reading "x"
+    And the janitor cannot rename "run/r1/tmp/a" to "run/r1/b"
 
     Examples:
       | adapter |

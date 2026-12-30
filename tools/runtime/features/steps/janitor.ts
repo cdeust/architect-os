@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -53,6 +54,14 @@ function link(world: RuntimeWorld, path: string, target: string): void {
     mkdirSync(join(f.root, dirname(path)), { recursive: true });
     symlinkSync(join(f.root, target), join(f.root, path));
   }
+}
+
+/** A directory whose entries cannot change until the account opens it again; open before the scratch root goes. */
+function closeDirectory(world: RuntimeWorld, path: string): void {
+  chmodSync(path, 0o500);
+  world.cleanups.push(() => {
+    if (existsSync(path)) chmodSync(path, 0o700);
+  });
 }
 
 /** The descriptors this process holds open, by their numbers. */
@@ -140,13 +149,22 @@ Given('that memory root holds the directory {string} on another device', functio
 
 Given('the directory {string} of that root refuses any change of its entries', function (path: string) {
   const f = fixture(this);
-  if (f.memory) f.memory.lock(`${f.root}/${path}`);
-  else {
-    // A directory the account cannot write, as one of another owner would be; writable again before the scratch root goes.
-    chmodSync(join(f.root, path), 0o500);
-    this.cleanups.push(() => chmodSync(join(f.root, path), 0o700));
-  }
+  if (f.memory) f.memory.seal(`${f.root}/${path}`);
+  else closeDirectory(this, join(f.root, path));
 });
+
+Given(
+  'the directory {string} of that root, of another account, refuses any change of its entries',
+  function (path: string) {
+    const f = fixture(this);
+    if (f.memory) f.memory.seal(`${f.root}/${path}`, true);
+    else {
+      closeDirectory(this, join(f.root, path));
+      // The host adapter judging the directory against another account than the one that made it.
+      f.janitor = kept(this, 'janitorOtherAccount');
+    }
+  },
+);
 
 Given('the identity the janitor is given for that root is another one', function () {
   const f = fixture(this);
@@ -266,7 +284,7 @@ Then(
 
 When('the janitor removes {string}', function (path: string) {
   const f = fixture(this);
-  f.removed = f.janitor.remove(f.root, f.identity, split(path));
+  f.removed = closing(() => f.janitor.remove(f.root, f.identity, split(path)));
 });
 
 Then('the janitor removal succeeded', function () {
