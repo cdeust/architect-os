@@ -1,0 +1,12 @@
+{
+  "anchor": "approve-admit",
+  "slot": 9,
+  "title": "Finer texts at each stage",
+  "status": "next",
+  "text": "In a Plan, a role for each file and what it leaves out. A Spec that redrafts a hidden character itself, before any signature.",
+  "practice": {
+    "name": "Capture intent",
+    "pages": "p. 11-13"
+  },
+  "roadmap": ["A role per file and explicit exclusions", "Spec refuses hidden characters as it drafts"]
+}

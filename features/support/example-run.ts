@@ -13,6 +13,10 @@ export const EXAMPLE_FILE = join(ARCHITECTURE_DIR, 'example.json');
 export interface Example {
   /** The pull request that proposed the intent. */
   pull: number;
+  /** The pull request that delivered the change to main. */
+  delivered: number;
+  /** What the intent asks for, in words a reader who does not know the code understands. */
+  asks: string;
   /** What a reader is told of the run: which one it is, and how it ended. */
   says: string[];
   /** The intent, as the developer approved it. */
@@ -32,7 +36,17 @@ const RUN = /^https:\/\/github\.com\/cdeust\/architect-os\/actions\/runs\/\d+$/;
 export function readExample(value: unknown, reasons: string[]): Example {
   const r = new Reader('example.json', reasons);
   const o = r.object(value, 'the example', {
-    required: ['pull', 'run', 'says', 'intent', 'intent_sha256', 'grounding', 'grounding_sha256'],
+    required: [
+      'pull',
+      'delivered',
+      'run',
+      'asks',
+      'says',
+      'intent',
+      'intent_sha256',
+      'grounding',
+      'grounding_sha256',
+    ],
   });
   if (!RUN.test(r.label(o['run'], 'run'))) r.fail('run is not the address of a run of architect-os');
   const intent = String(o['intent']);
@@ -43,9 +57,13 @@ export function readExample(value: unknown, reasons: string[]): Example {
   if (packet.success && seal !== o['grounding_sha256'])
     r.fail('grounding is not the answer its digest names');
   const pull = r.integer(o['pull'], 'pull', 1);
-  const written = new Reader('example.json', reasons, NO_FACTS.and({ intent: String(pull) }));
+  const delivered = r.integer(o['delivered'], 'delivered', 1);
+  const numbers = { intent: String(pull), delivered: String(delivered) };
+  const written = new Reader('example.json', reasons, NO_FACTS.and(numbers));
   return {
     pull,
+    delivered,
+    asks: written.string(o['asks'], 'asks'),
     says: written.strings(o['says'], 'says'),
     intent,
     nodes: packet.data?.graph_stats.nodes ?? 0,

@@ -150,7 +150,7 @@ export type PaperRole =
 export type Scale = Readonly<Record<PaperRole, { family: Family; size: number; bold: boolean }>>;
 
 /**
- * The scale of every view: each role has one family, one size and one weight, five sizes in all. A view is drawn for a
+ * The scale of every view but the hero: each role has one family, one size and one weight, five sizes in all. A view is drawn for a
  * phone, 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the smallest role, 19 units, is read at
  * 10.29 px (journal §410; the wide views and their scale of 12 units are gone since §414).
  */
@@ -162,6 +162,20 @@ export const PORTRAIT: Scale = {
   badge: { family: 'mono', size: 19, bold: true },
   legend: { family: 'sans', size: 20, bold: true },
   label: { family: 'mono', size: 19, bold: false },
+};
+
+/**
+ * The scale of the hero, the first picture of the README, which a newcomer reads whole before anything else: the same
+ * roles and families, its smallest text at 24 units, read at 13 px on a screen of 390 px (journal §501).
+ */
+export const HERO_SCALE: Scale = {
+  'diagram-title': PORTRAIT['diagram-title'],
+  'section-title': { ...PORTRAIT['section-title'], size: 34 },
+  'brick-name': PORTRAIT['brick-name'],
+  'brick-text': { ...PORTRAIT['brick-text'], size: 24 },
+  badge: { ...PORTRAIT.badge, size: 24 },
+  legend: { ...PORTRAIT.legend, size: 24 },
+  label: { ...PORTRAIT.label, size: 24 },
 };
 
 /** The width of `content` drawn in the role's family, size and weight; undefined when it holds a character the measure lacks. */

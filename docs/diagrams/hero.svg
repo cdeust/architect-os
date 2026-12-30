@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1054" width="720" height="1054" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<!--
+Typography (SVG units)
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 50 serif
+section-title = 34 serif
+brick-name = 24 serif
+brick-text = 24
+badge = 24 mono
+label = 24 mono
+-->
+<title id="t">You decide. Agents build.</title>
+<desc id="d">One real request, in four cards. You say what you want: Once compiled, our code gets the project&apos;s folder wrong. Fix it. You approve three pages before any code: Intent, then Spec, then Plan. Agents build, then review, and the one that writes never judges. GitHub checks the change again, you approve it, and it is merged as pull request 458.</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
+<defs>
+</defs>
+<rect x="0" y="0" width="720" height="1054" fill="#f1eee7"/>
+<text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" fill="#61554e">ONE REAL REQUEST, END TO END</text>
+<text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">You decide.</text>
+<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">Agents build.</text>
+<path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
+<!-- the first card stands at 236, the cards are 200, 166, 166, 166 tall -->
+<rect x="39" y="222" width="38" height="666" rx="19" fill="#e2ded7"/>
+<g transform="translate(0 236)">
+<g id="intent" role="img" aria-label="1. Say what you want. Once compiled, our code gets the project&apos;s folder wrong. Fix it.">
+<desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>
+<rect x="125" y="7" width="574" height="200" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="200" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">1</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#a53e00">YOU</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Say what you want</text>
+<circle cx="648" cy="34.8" r="11.2" fill="#a53e00"/>
+<path d="M628.4 67C628.4 43.2 667.6 43.2 667.6 67Z" fill="#a53e00"/>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">Once compiled, our code gets the project&apos;s folder</text>
+<text x="148" y="156" data-type-role="brick-text" font-size="24" fill="#4b4038">wrong. Fix it.</text>
+</g>
+</g>
+<g transform="translate(0 466)">
+<g id="approve" role="img" aria-label="2. Approve three pages. Intent, then Spec, then Plan. No code yet.">
+<desc>packages/contracts/src/stage-paths.ts#completeReviewTree tools/loop/src/domain/chain.ts#validatedDocuments</desc>
+<rect x="125" y="7" width="574" height="166" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="166" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">2</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#a53e00">YOU</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Approve three pages</text>
+<circle cx="648" cy="34.8" r="11.2" fill="#a53e00"/>
+<path d="M628.4 67C628.4 43.2 667.6 43.2 667.6 67Z" fill="#a53e00"/>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">Intent, then Spec, then Plan. No code yet.</text>
+</g>
+</g>
+<g transform="translate(0 662)">
+<g id="build" role="img" aria-label="3. Build, then review. The one that writes never judges.">
+<desc>packages/sandbox/src/refusal-brief.ts#nextPass packages/sandbox/src/auth-proxy.ts#startAuthProxy scripts/run-hosted-build.mjs#runHostedBuild</desc>
+<rect x="125" y="7" width="574" height="166" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="166" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">3</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#006a66">AGENTS</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Build, then review</text>
+<path d="M648 22L648 32" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="628" y="32" width="40" height="32" rx="9" fill="#006a66"/>
+<circle cx="640" cy="48" r="4" fill="#ffffff"/>
+<circle cx="656" cy="48" r="4" fill="#ffffff"/>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">The one that writes never judges.</text>
+</g>
+</g>
+<g transform="translate(0 858)">
+<g id="github" role="img" aria-label="4. Check, then merge. You approve last. Merged: #458.">
+<desc>tools/workflow-programs/src/application/merge.ts#merge .github/workflows/gate-run.yml#gate-linux .github/workflows/gate-run.yml#gate-macos .github/workflows/claude-review.yml#review</desc>
+<rect x="125" y="7" width="574" height="166" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="166" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006894">4</text>
+<path d="M88 44L115 44" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="24" font-weight="600" fill="#006894">GITHUB</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Check, then merge</text>
+<circle cx="648" cy="46" r="22" fill="#0a693c"/>
+<path d="M638 46L645 54L658 38" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">You approve last. Merged: #458.</text>
+</g>
+</g>
+</svg>

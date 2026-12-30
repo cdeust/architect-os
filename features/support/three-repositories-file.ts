@@ -24,14 +24,13 @@ export interface Station {
 export interface Together {
   kicker: string;
   title: string[];
-  lead: string[];
+  lead: string;
   desc: string;
   rail: string;
   intent: Station & { lines: { text: string; cited: string | undefined }[] };
   codebase: Station & {
     graph: { seed: number; dots: number; caption: string };
     finds: { from: string; name: string; file: string }[];
-    unclear: { from: string; answer: string };
     seal: { text: string; digest: string };
   };
   spec: Station & {
@@ -40,25 +39,25 @@ export interface Together {
     calls: string;
     models: { name: string; does: string }[];
     pages: { name: string; lines: string[] }[];
-    notes: string[];
   };
-  approve: Station & { merges: { name: string; files: string[] }[]; next: string };
+  approve: Station & { merges: { name: string; files: string[] }[] };
   build: Station & {
     rooms: { name: string; lines: string[]; holds: string }[];
     back: string;
     key: string;
-    hosted: string;
   };
   github: Station & {
     steps: { name: string; under: string | undefined; person: boolean }[];
   };
   seal: string;
-  example: string[];
+  /** The run the view follows, and the hero with it. */
+  run: Example;
 }
 
 type Json = Record<string, unknown>;
 
-const STATIONS = ['intent', 'codebase', 'spec', 'approve', 'build', 'github'] as const;
+export const STATIONS = ['intent', 'codebase', 'spec', 'approve', 'build', 'github'] as const;
+export type StationName = (typeof STATIONS)[number];
 
 /**
  * The file and the run it takes its example from, both parsed, and the files of the tree its stations name, read from
@@ -100,7 +99,7 @@ class TogetherReader {
     return {
       kicker: this.text(root, 'kicker', 'the view'),
       title: this.texts(root, 'title', 'the view', 2),
-      lead: this.texts(root, 'lead', 'the view', 2),
+      lead: this.text(root, 'lead', 'the view'),
       desc: this.text(root, 'desc', 'the view'),
       rail: this.text(root, 'rail', 'the view'),
       intent: this.intent(root),
@@ -110,7 +109,7 @@ class TogetherReader {
       build: this.build(root),
       github: this.github(root),
       seal: this.text(root, 'seal', 'the view'),
-      example: this.run.says,
+      run: this.run,
     };
   }
 
@@ -159,7 +158,7 @@ class TogetherReader {
   private intent(root: Json): Together['intent'] {
     const [o, head] = this.station(root, 'intent', ['lines']);
     const keys = { required: ['text'], optional: ['cited'] };
-    const lines = this.objects([o, 'lines', 'intent'], 3, keys, (line, at) => {
+    const lines = this.objects([o, 'lines', 'intent'], 2, keys, (line, at) => {
       const cited = line['cited'] === undefined ? undefined : this.text(line, 'cited', at);
       if (cited !== undefined && !this.run.intent.includes(cited))
         this.r.fail(`${at} cites ${cited}, which the intent of the run does not write`);
@@ -176,9 +175,8 @@ class TogetherReader {
   }
 
   private codebase(root: Json): Together['codebase'] {
-    const [o, head] = this.station(root, 'codebase', ['graph', 'finds', 'unclear', 'seal']);
+    const [o, head] = this.station(root, 'codebase', ['graph', 'finds', 'seal']);
     const graph = this.r.object(o['graph'], 'codebase.graph', { required: ['seed', 'dots', 'caption'] });
-    const unclear = this.r.object(o['unclear'], 'codebase.unclear', { required: ['from', 'answer'] });
     return {
       ...head,
       graph: {
@@ -190,16 +188,12 @@ class TogetherReader {
         const name = this.text(f, 'name', at);
         return { from: this.text(f, 'from', at), name, file: this.fileOf(name) };
       }),
-      unclear: {
-        from: this.text(unclear, 'from', 'codebase.unclear'),
-        answer: this.text(unclear, 'answer', 'codebase.unclear'),
-      },
       seal: { text: this.text(o, 'seal', 'codebase'), digest: this.run.seal.slice(0, 12) },
     };
   }
 
   private spec(root: Json): Together['spec'] {
-    const [o, head] = this.station(root, 'spec', ['ask', 'reply', 'calls', 'models', 'pages', 'notes']);
+    const [o, head] = this.station(root, 'spec', ['ask', 'reply', 'calls', 'models', 'pages']);
     return {
       ...head,
       ask: this.text(o, 'ask', 'spec'),
@@ -211,14 +205,13 @@ class TogetherReader {
       })),
       pages: this.objects([o, 'pages', 'spec'], 2, { required: ['name', 'lines'] }, (p, at) => ({
         name: this.text(p, 'name', at),
-        lines: this.texts(p, 'lines', at, 3),
+        lines: this.texts(p, 'lines', at, 2),
       })),
-      notes: this.texts(o, 'notes', 'spec', 2),
     };
   }
 
   private approve(root: Json): Together['approve'] {
-    const [o, head] = this.station(root, 'approve', ['merges', 'next']);
+    const [o, head] = this.station(root, 'approve', ['merges']);
     const keys = { required: ['name', 'files'] };
     const merges = this.objects([o, 'merges', 'approve'], 3, keys, (m, at) => ({
       name: this.text(m, 'name', at),
@@ -231,7 +224,7 @@ class TogetherReader {
       if (!completeReviewTree(tree))
         this.r.fail(`approve.merges[${i}] holds files the contract of a stage folder refuses`);
     });
-    return { ...head, merges, next: this.text(o, 'next', 'approve') };
+    return { ...head, merges };
   }
 
   /** The token of a room, read from its profile: what a session holds is never typed. */
@@ -243,7 +236,7 @@ class TogetherReader {
   }
 
   private build(root: Json): Together['build'] {
-    const [o, head] = this.station(root, 'build', ['rooms', 'back', 'key', 'hosted']);
+    const [o, head] = this.station(root, 'build', ['rooms', 'back', 'key']);
     const keys = { required: ['name', 'lines', 'profile'] };
     return {
       ...head,
@@ -254,7 +247,6 @@ class TogetherReader {
       })),
       back: this.text(o, 'back', 'build'),
       key: this.text(o, 'key', 'build'),
-      hosted: this.text(o, 'hosted', 'build'),
     };
   }
 

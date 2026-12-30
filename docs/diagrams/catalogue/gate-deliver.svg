@@ -23,6 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
+<!-- last row of gate-deliver: third-party-gate gate-in-sandbox suite-duration -->
 <!-- place gate-deliver 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-gate" role="group" aria-label="The gate: changed-line mutation · ready" data-status="ready" data-components="tools/test-gate">
@@ -60,7 +61,7 @@ label = 19 mono
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-deliver" role="group" aria-label="The host delivers the branch · ready" data-status="ready" data-components="tools/deliver">
 <title>The host delivers the branch · ready</title>
-<desc>The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on GitHub (journal §162) and on a local Git (journal §244), both with no gate or CI.</desc>
+<desc>The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).</desc>
 <rect x="35" y="870" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="887" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
@@ -68,9 +69,9 @@ label = 19 mono
 <text x="664" y="904" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/deliver</text>
 <text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The host delivers the branch</text>
 <text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The host pushes the work branch and opens a pull request that</text>
-<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">begins with the report of the build. It never merges. Seen on GitHub</text>
-<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">(journal §162) and on a local Git (journal §244), both with no gate or</text>
-<text x="56" y="1058" data-type-role="brick-text" font-size="20" fill="#4b4038">CI.</text>
+<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">begins with the report of the build. It never merges. Seen on a demo</text>
+<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">with no gate or CI (journal §162), then here, behind the CI (journal</text>
+<text x="56" y="1058" data-type-role="brick-text" font-size="20" fill="#4b4038">§501).</text>
 <text x="56" y="1120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 3 -->
@@ -146,13 +147,14 @@ label = 19 mono
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-target-delivery" role="group" aria-label="Delivery to any target, from a fork · next" data-status="next">
 <title>Delivery to any target, from a fork · next</title>
-<desc>A pull request on the target repository, a fork as its head when the operator cannot push there, and one delivery of a step at a time.</desc>
+<desc>A pull request on the target repository, a fork as its head when the operator cannot push there, one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.</desc>
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2687" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2704" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2742" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Delivery to any target, from a fork</text>
 <text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">A pull request on the target repository, a fork as its head when the</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">operator cannot push there, and one delivery of a step at a time.</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">operator cannot push there, one delivery of a step at a time, and a</text>
+<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">proof on GitHub that a delivered body ends no issue.</text>
 <text x="56" y="2920" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 9 -->

@@ -27,8 +27,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   the lockup that opens each paper view to its left edge.
 
   The fifth rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a roadmap
-  row that no brick draws, two bricks in one slot, a slot past the capacity of its card, a component held twice or
-  that is no component, a practice outside the closed list or without its pages, a page cited in a sentence, a command
+  row that no brick draws, two bricks in one slot, a component held twice or that is no component, a practice outside the closed list or without its pages, a page cited in a sentence, a command
   that is no script, a text past its room or with a character the measure of its font does not hold (each family is
   measured at the widest font of its stack, journal §270), and a count or a commit, which change with every pull
   request. Every component of the tree has its group, through the bricks that hold it: that stays
@@ -36,12 +35,16 @@ Feature: the catalogue of the architecture is generated from one file per brick,
 
   The sixth rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
   open pull requests conflicted on it at each merge. Each brick is now placed from its own file alone, as one block of
-  each view between lines no brick changes, at a place whose height no text changes; a mark of a station, a square of
+  each view between lines no brick changes, at a place whose height no text changes. A part has as many places as its
+  bricks ask for, by whole rows and with no most: frame.json types no size. A mark of a station, a square of
   the overview and a card of an explanation are blocks of their own too. Two pull requests that change two different
   bricks, or two cards of an explanation, merge, and the merge is what the function gives from the merged files. Two
   that change one brick conflict, as they should: they state one fact twice. Two that each make an explanation taller
   conflict too, on the line that holds its measures: what follows moves by both, which git cannot add (journal §410).
   So do two that each make another card of the overview or of the contents taller (journal §414).
+  And so do two that each add or remove a brick of the last row of one part, on the line that names the bricks of that
+  row: they decide its size together, and two removals that empty it would else leave a row that no brick holds
+  (journal §501).
   Shown with `git merge-file` on views the function produced; not shown: the merge of GitHub's server.
 
   The first rule reads the committed files of architect-os, whatever they hold. Every scenario that breaks a copy, or
@@ -165,7 +168,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
     Scenario: every brick of the committed files draws all it says, at its slot in the image of its part
       Given the files of the views of the architecture, as committed
       Then the catalogue the copy gives draws each brick file whole, at its slot in the image of its part
-        | places for one row of frame.json            | 3       |
+        | places of one row                           | 3       |
         | left edge of a sheet                        | 32      |
         | width of a sheet                            | 656     |
         | height of a sheet                           | 280     |
@@ -188,7 +191,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
     Scenario: every brick of the synthetic model draws all it says, at its slot in the image of its part
       Given the files of the synthetic model of the views
       Then the catalogue the copy gives draws each brick file whole, at its slot in the image of its part
-        | places for one row of frame.json            | 3       |
+        | places of one row                           | 3       |
         | left edge of a sheet                        | 32      |
         | width of a sheet                            | 656     |
         | height of a sheet                           | 280     |
@@ -210,11 +213,36 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | gap    | gap   | #eae4d5 |      | #845b00 |
         | n/a    | na    | #e6e1d7 |      | #61554e |
 
+    Scenario Outline: a part grows with its bricks, past any number of rows: a brick in slot <slot>
+      Given the files of the synthetic model of the views
+      When the brick "fx-ship-neighbour" takes the slot <slot> in the copy
+      And the entry of "fx-ship-core" in the ledger takes the slot <slot> in the copy
+      Then the image of the part "ship" has <places> places
+      And the image of the part "more" has <places> places
+      And the catalogue the copy gives draws each brick file whole, at its slot in the image of its part
+        | places of one row                           | 3       |
+        | left edge of a sheet                        | 32      |
+        | width of a sheet                            | 656     |
+        | height of a sheet                           | 280     |
+        | gap between two sheets                      | 20      |
+        | from the last place to the foot of the image | 40      |
+        | fill under a sheet                          | #f1eee7 |
+        | outline under a sheet                       | #dad5ce |
+        | wash of a sheet of the ledger               | #eddccf |
+
+      Examples:
+        | slot | places |
+        | 2    | 3      |
+        | 3    | 6      |
+        | 11   | 12     |
+        | 12   | 15     |
+        | 40   | 42     |
+
     Scenario: a brick moved to another slot of its card, and to the next row, draws its sheet there
       Given the files of the synthetic model of the views
       When the brick "fx-ship-neighbour" takes the slot 4 in the copy
       Then the catalogue the copy gives draws each brick file whole, at its slot in the image of its part
-        | places for one row of frame.json            | 3       |
+        | places of one row                           | 3       |
         | left edge of a sheet                        | 32      |
         | width of a sheet                            | 656     |
         | height of a sheet                           | 280     |
@@ -286,7 +314,6 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a beyond whose playbook is a sentence                  | bricks/fx-ship-core.json: beyond.playbook is not an object                                                   |
         | a beyond on a brick that is not ready                  | bricks/fx-approve-next.json: beyond is said of a brick that is not ready                                     |
         | two bricks in one slot                                 | bricks/fx-ship-neighbour.json: slot 0 of ship is taken by bricks/fx-ship-core.json                           |
-        | a slot past the capacity of its card                   | bricks/fx-ship-core.json: slot 99 is past the capacity of ship (12 slots)                                    |
         | two beyond entries in one slot of the ledger           | bricks/fx-ship-core.json: beyond.slot 0 is taken by bricks/fx-ask-core.json                                  |
         | a component held by two bricks                         | tools/fx-ship is held by bricks/fx-ship-core.json and bricks/fx-ship-neighbour.json                         |
         | a component that is no component of the tree          | bricks/fx-ship-core.json: components names plugins/fx, which is not a component of the tree                 |
@@ -301,11 +328,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a card whose command is no script                      | frame.json: anchors[4].commands names ship, which is no script of package.json                               |
         | a card whose owner the tree does not hold              | frame.json: anchors[4].owners names tools/absent, which the tree does not hold                               |
         | a card numbered out of its order                       | frame.json: anchors[1] is numbered 5, not 2                                                                  |
-        | a card of more than four rows of slots                 | frame.json: anchors[0] has 5 rows of slots, 4 at most                                                        |
+        | the rows of a card typed back into the frame           | frame.json: anchors[0] has an unknown key "rows"                                                             |
         | an anchor whose id is no identifier                    | frame.json: anchors[0].id "Ask card" is not an identifier                                                    |
         | an anchor named twice                                  | frame.json: the anchor ask is named twice                                                                    |
         | a brick file whose name is no identifier               | bricks/Bad name.json: the name of a brick file is <identifier>.json                                          |
-        | a beyond slot past the capacity of the ledger          | bricks/fx-ship-core.json: beyond.slot 99 is past the capacity of more (6 slots)                              |
         | the shapes of a credential unreadable                  | .github/claude-review/credential-shapes.json cannot be read                                                  |
         | a package.json unreadable                              | package.json cannot be read                                                                                  |
         | components that do not fit beside the badges           | catalogue/ship.svg: "ready" touches "tools/fx-ship tools/fx-a-component-with-a-long-name tools/fx-another-long-component tools/fx-a-third-one" |
@@ -347,24 +373,37 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a new row in the card answer of E2            | a new text for the card review of E2                       |
         | a new text for the card ask of E1             | a new card at the end of E1                                |
         | the brick fx-merge-next marked ready          | a new text for the card review of E2                       |
-        | a new brick in a free slot of a card          | a new brick in the next free slot of that card             |
-        | the brick fx-learn-spare removed              | the brick fx-learn-core removed, its neighbour             |
-        | a ready brick in slot 5 of the card of ship   | a ready brick in slot 9 of that card, two rows below       |
-        | a ready brick in slot 3 of the card of learn  | a ready brick in slot 7 of that card, a row below          |
-        | a ready brick in slot 2 of the card of ground | a ready brick in slot 8 of that card, a row below          |
+        | a new brick in a free slot of a card          | a new sentence for the brick fx-ship-neighbour, its neighbour |
+        | a ready brick in slot 3 of the card of ship   | a new sentence for the brick fx-ship-core                  |
 
-    Scenario Outline: a brick removed from the last row of the card of <anchor> and another added to that row merge
+    Scenario Outline: a brick removed from a row of the card of <anchor> that is not its last, and another added to that row, merge
       Given the files of the synthetic model of the views
-      And the base holds a ready brick in slot <base> of the card of <anchor>
+      And the base holds a ready brick in slot 6 of the card of <anchor>
+      And the base holds a ready brick in slot 9 of the card of <anchor>, of a row below
       When one branch makes the ready brick of the base removed and another makes <added>, each regenerating the views
       Then git merges each view with no conflict
       And each merged view is what the merged files give
 
       Examples:
-        | anchor | base | added                                         |
-        | ship   | 9    | a ready brick in slot 10 of the card of ship  |
-        | learn  | 6    | a ready brick in slot 7 of the card of learn  |
-        | ground | 6    | a ready brick in slot 7 of the card of ground |
+        | anchor | added                                         |
+        | ship   | a ready brick in slot 7 of the card of ship   |
+        | learn  | a ready brick in slot 7 of the card of learn  |
+        | ground | a ready brick in slot 7 of the card of ground |
+
+    Scenario Outline: <first> and <second> conflict on the part and on the overview, whose size the last row decides
+      Each pair changes which bricks hold the last row of one card. Where both leave the size as it is, git would merge
+      without the line that names them, once into a card with a row that no brick holds.
+      Given the files of the synthetic model of the views
+      And the base holds a ready brick in slot 3 of the card of learn
+      And the base holds a ready brick in slot 5 of the card of learn, of the same row
+      When one branch makes <first> and another makes <second>, each regenerating the views
+      Then git merges neither the image of the part "learn" nor the overview, and merges every other into what the merged files give
+
+      Examples:
+        | first                                        | second                                       |
+        | the ready brick of the base removed          | the other ready brick of the base removed    |
+        | the ready brick of the base removed          | a ready brick in slot 4 of the card of learn |
+        | a ready brick in slot 7 of the card of learn | a ready brick in slot 9 of the card of learn |
 
     Scenario Outline: <first> and <second> conflict on that view, never merge into a wrong one
       Given the files of the synthetic model of the views

@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findCredential } from '@architect-os/sandbox';
 import {
   AXIS,
   IN,
@@ -22,11 +21,17 @@ import {
   width,
   type Body,
 } from './card-kit.js';
-import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
+import {
+  ArchitectureRefused,
+  credentialShapes,
+  credentialsDrawn,
+  loadSources,
+  type Sources,
+} from './architecture-files.js';
 import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
 import { dot, downTheCards, loop } from './motion-kit.js';
-import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
+import { PAPER, PORTRAIT, paperHead, round, say, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
 import { EXAMPLE_FILE } from './example-run.js';
 import { TOGETHER_FILE, readTogether, type Station, type Together } from './three-repositories-file.js';
@@ -43,7 +48,7 @@ import { TOGETHER_FILE, readTogether, type Station, type Together } from './thre
 
 export const TOGETHER_IMAGE = join('docs', 'diagrams', 'three-repositories.svg');
 
-const FIRST = 318;
+const FIRST = 288;
 const GAP = 30;
 const MESH = { link: '#bdbba9', dot: '#9c9f86' };
 
@@ -55,7 +60,7 @@ const card = (y: number, number: number, id: string, s: Station, b: Body): strin
 ];
 
 const intentBody = (s: Together['intent']): Body => ({
-  height: 272,
+  height: 238,
   ink: PAPER.accentInk,
   sheet: PAPER.sheet,
   draw(y, pen) {
@@ -115,7 +120,7 @@ const foundAt = (y: number): Point[] => [
 ];
 
 const codebaseBody = (s: Together['codebase']): Body => ({
-  height: 560,
+  height: 520,
   ink: PAPER.repository,
   sheet: PAPER.sheet,
   answers: true,
@@ -127,26 +132,23 @@ const codebaseBody = (s: Together['codebase']): Body => ({
     pen(...found.map(([px, py]) => disc(px, py, 12, PAPER.accent, PAPER.sheet)));
     pen(text(IN, y + 280, 'brick-text', s.graph.caption, PAPER.quiet));
     let at = y + 318;
-    const row = (from: string, content: string, role: PaperRole, ink: string) =>
-      pen(
-        text(IN, at, 'brick-text', from, PAPER.text),
-        ...arrow(IN + 176, IN + 214, at - 7, PAPER.repository),
-        text(IN + 228, at, role, content, ink),
-      );
     for (const f of s.finds) {
-      row(f.from, f.name, 'badge', PAPER.accentInk);
-      pen(text(IN + 228, at + 25, 'label', f.file, PAPER.quiet));
+      pen(
+        text(IN, at, 'brick-text', f.from, PAPER.text),
+        ...arrow(IN + 176, IN + 214, at - 7, PAPER.repository),
+        text(IN + 228, at, 'badge', f.name, PAPER.accentInk),
+        text(IN + 228, at + 25, 'label', f.file, PAPER.quiet),
+      );
       at += 60;
     }
-    row(s.unclear.from, s.unclear.answer, 'label', PAPER.quiet);
-    pen(...seal(IN + 15, y + 474));
-    pen(text(IN + 42, y + 481, 'legend', s.seal.text, PAPER.title));
-    pen(text(RIGHT, y + 481, 'badge', s.seal.digest, PAPER.ready, 'end'));
+    pen(...seal(IN + 15, y + 434));
+    pen(text(IN + 42, y + 441, 'legend', s.seal.text, PAPER.title));
+    pen(text(RIGHT, y + 441, 'badge', s.seal.digest, PAPER.ready, 'end'));
   },
 });
 
 const specBody = (s: Together['spec']): Body => ({
-  height: 578,
+  height: 487,
   ink: PAPER.provider,
   sheet: PAPER.sheet,
   answers: true,
@@ -173,15 +175,14 @@ const specBody = (s: Together['spec']): Body => ({
     pen(text(host + 131, top + 31, 'legend', s.calls, PAPER.provider, 'middle'));
     s.pages.forEach((p, i) => {
       const [x, page] = [IN + 274 * i, y + 292];
-      pen(box(x + 3, page + 5, IN_W - 274, 146, 10, PAPER.shadow));
-      pen(box(x, page, IN_W - 274, 146, 10, WHITE, { stroke: PAPER.hair }));
+      pen(box(x + 3, page + 5, IN_W - 274, 115, 10, PAPER.shadow));
+      pen(box(x, page, IN_W - 274, 115, 10, WHITE, { stroke: PAPER.hair }));
       pen(text(x + 18, page + 34, 'brick-name', p.name, PAPER.title));
       p.lines.forEach((l, k) => {
         pen(disc(x + 23, page + 57 + 31 * k, 4.5, PAPER.provider));
         pen(text(x + 38, page + 64 + 31 * k, 'brick-text', l, PAPER.text));
       });
     });
-    s.notes.forEach((l, i) => pen(text(IN, y + 471 + 26 * i, 'brick-text', l, PAPER.quiet)));
   },
 });
 
@@ -195,7 +196,7 @@ const page = (x: number, y: number, ink: string) => [
 ];
 
 const approveBody = (s: Together['approve']): Body => ({
-  height: 306,
+  height: 272,
   ink: PAPER.accentInk,
   sheet: PAPER.sheet,
   draw(y, pen) {
@@ -207,14 +208,13 @@ const approveBody = (s: Together['approve']): Body => ({
       pen(tick(x + 20, y + 177, PAPER.accentInk), text(x + 36, y + 184, 'legend', m.name, PAPER.accentInk));
       x += w + 13;
     }
-    pen(text(IN, y + 224, 'brick-text', s.next, PAPER.text));
   },
 });
 
 const ROOM = { w: 148, h: 162, gap: 41 };
 
 const buildBody = (s: Together['build']): Body => ({
-  height: 448,
+  height: 421,
   ink: PAPER.isolated,
   sheet: PAPER.isolatedSheet,
   sealed: true,
@@ -240,7 +240,6 @@ const buildBody = (s: Together['build']): Body => ({
     pen(line(through([first - 9, top + 181], [first, top + 170], [first + 9, top + 181]), PAPER.accent));
     pen(text(mid, back + 7, 'legend', s.back, PAPER.accentInk, 'middle'));
     pen(text(IN, back + 46, 'legend', s.key, PAPER.title));
-    pen(text(IN, back + 73, 'brick-text', s.hosted, PAPER.text));
     // The key, beside the axis of the host.
     pen(
       `<circle cx="${AXIS}" cy="${y + 176}" r="10" fill="none" stroke="${PAPER.accentInk}" stroke-width="4"/>`,
@@ -313,21 +312,21 @@ export function togetherImage(t: Together): string {
     );
   // The rail stops under the number of the last station, whose disc hides its end.
   const end = tops.at(-1)! + 30;
-  const height = foot + 64 + 28 * t.example.length;
+  const height = foot + 64 + 28 * t.run.says.length;
   return [
     ...paperHead(WIDTH, height, t.title.join(' '), t.desc, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),
     ...t.title.map((l, i) => text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)),
     line(`M${LEFT} 194H170`, PAPER.accent),
     disc(178, 194, 4.5, PAPER.accent),
-    ...t.lead.map((l, i) => text(LEFT, 236 + 30 * i, 'brick-text', l, PAPER.text)),
+    text(LEFT, 236, 'brick-text', t.lead, PAPER.text),
     box(AXIS - 19, FIRST - 14, 38, end - FIRST + 14, 19, PAPER.groundDeep),
     rail(1),
     rail(2),
     ...stations.flatMap(([id, station, body], i) => card(tops[i]!, i + 1, id, station, body)),
     ...seal(48, foot + 9),
     text(74, foot + 16, 'legend', t.seal, PAPER.title),
-    ...t.example.map((l, i) => text(LEFT, foot + 58 + 28 * i, 'brick-text', l, PAPER.quiet)),
+    ...t.run.says.map((l, i) => text(LEFT, foot + 58 + 28 * i, 'brick-text', l, PAPER.quiet)),
     ...motion(tops),
     '</svg>',
     '',
@@ -340,18 +339,13 @@ export function togetherView(sources: Sources, file: unknown, example: unknown):
   const together = readTogether(file, example, sources, reasons);
   const svg = reasons.length > 0 ? '' : togetherImage(together);
   if (svg !== '') reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${TOGETHER_IMAGE}: ${d}`));
-  const shapes = credentialShapes(sources, reasons);
-  for (const [, content] of svg.matchAll(/>([^<>]+)</g)) {
-    const held = findCredential(content!, shapes);
-    if (held !== undefined)
-      reasons.push(`${TOGETHER_IMAGE}: a text holds the shape of a credential, ${held}`);
-  }
+  reasons.push(...credentialsDrawn(TOGETHER_IMAGE, svg, credentialShapes(sources, reasons)));
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return svg;
 }
 
 /** A JSON file under `root`, parsed, or its text when it is not JSON (refused by the schema). */
-function loadJson(root: string, path: string): unknown {
+export function loadJson(root: string, path: string): unknown {
   const raw = readFileSync(join(root, path), 'utf8');
   try {
     return JSON.parse(raw) as unknown;

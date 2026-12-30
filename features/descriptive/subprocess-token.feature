@@ -1,5 +1,5 @@
 Feature: which forge token a subprocess of a Claude session in CI can see
-  Journal §220, gap C-6, brick `subprocess-token`. The playbook denies GITHUB_TOKEN to sandboxed commands (p. 42,
+  Journal §220, C-6, brick `subprocess-token`. The playbook denies GITHUB_TOKEN to sandboxed commands (p. 42,
   l. 1358). The action puts the token it is given in GITHUB_TOKEN and GH_TOKEN of Claude Code and gives it by name to
   its own MCP servers; CLAUDE_CODE_SUBPROCESS_ENV_SCRUB leaves both names (docs/infrastructure.md). What holds is
   therefore which token each job of a model has, and which subprocess its session may start: the two reviews hold a

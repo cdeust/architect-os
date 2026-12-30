@@ -140,21 +140,20 @@
           "kind": "rows",
           "rows": [
             {
-              "from": "GitHub",
-              "to": "propose an intent, then merge it"
-            },
-            {
               "from": "Claude Code",
               "to": "describe a feature in a sentence"
+            },
+            {
+              "from": "Codex",
+              "to": "prepare an intent, then its delivery"
             }
           ]
         }
       ],
       "paths": [
-        ".github/workflows/intent-delivery.yml#deliver-intent",
-        ".github/workflows/loop-entry.yml#enter",
-        ".github/workflows/loop-stage.yml#decide",
-        "docs/install-claude-code.md"
+        "plugins/architect-os/lib/deliver.mjs#handleRequest",
+        "docs/install-claude-code.md",
+        "docs/install-codex.md"
       ]
     }
   ],

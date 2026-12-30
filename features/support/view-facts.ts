@@ -47,9 +47,11 @@ const UNITS = [
 ];
 const SHORT = ['[KMGT]i?B', 'ms', 's', 'px', 'x', '%'];
 const UNIT = `-?(?:(?:${UNITS.join('|')})s?|${SHORT.join('|')})`;
-/** A count or a version typed in a text. An item of the journal, a page and the id of a point of the roadmap are not one. */
+/** The families of the models, by the names their identifiers hold. */
+export const FAMILIES = ['Fable', 'Haiku', 'Opus', 'Sonnet'];
+/** A count, a version or a model typed in a text. An item of the journal, a page and the id of a point of the roadmap are not one. */
 const TYPED = new RegExp(
-  `\\b(?:${[...NUMBERS.slice(2), ...MORE].join('|')}|twice|thrice)\\b|` +
+  `\\b(?:${[...NUMBERS.slice(2), ...MORE, ...FAMILIES].join('|')}|twice|thrice)\\b|` +
     `(?<![\\w§.\\-/#$])\\d[\\d,]*(?:\\.\\d+)*(?:${UNIT})?(?![\\w-])`,
   'i',
 );
@@ -58,10 +60,13 @@ const TYPED = new RegExp(
 export const inWords = (n: number) => NUMBERS[n] ?? String(n);
 
 export const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
-/** The name a reader knows a model by: `claude-fable-5-2` is Fable 5.2. */
-function modelName(id: unknown): string | undefined {
-  const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(String(id));
-  return m ? `${capital(m[1]!)} ${m[2]}.${m[3]}` : undefined;
+/**
+ * The family of a model, which a view draws without its version: `claude-fable-5-2` is Fable. The run a view follows
+ * may have used an older version than the loop does now.
+ */
+function modelFamily(id: unknown): string | undefined {
+  const m = /^claude-([a-z]+)-\d+-\d+$/.exec(String(id));
+  return m ? capital(m[1]!) : undefined;
 }
 
 /** The forms a fact is written in. A number past the words this list holds has no word, and is refused. */
@@ -71,7 +76,7 @@ const FORMS: Record<string, (value: unknown) => string | undefined> = {
   Word: (n) => (NUMBERS[Number(n)] === undefined ? undefined : capital(NUMBERS[Number(n)]!)),
   WORD: (n) => NUMBERS[Number(n)]?.toUpperCase(),
   times: (n) => ['never', 'once', 'twice'][Number(n)] ?? `${NUMBERS[Number(n)] ?? n} times`,
-  model: modelName,
+  model: modelFamily,
   GiB: (n) => (Number.isInteger(Number(n) / 2 ** 30) ? `${Number(n) / 2 ** 30} GiB` : undefined),
 };
 
