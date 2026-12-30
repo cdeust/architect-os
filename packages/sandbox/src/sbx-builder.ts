@@ -252,30 +252,23 @@ async function runDockerNative(
       name,
       result: guest,
       base,
-    } = await runContainer(
-      request.worktree,
-      role,
-      assets,
-      request.config.limitSeconds,
-      endpoint.port,
-      async (container) => {
-        const revoke = () => proxy.revoke();
-        container.signal.addEventListener('abort', revoke);
-        try {
-          return await nativeTurn(
-            { pipes: () => container.pipes() },
-            { port: endpoint.port, token: proxy.token },
-            role,
-            request,
-            assets.policy,
-            bytes,
-            container.uid,
-          );
-        } finally {
-          container.signal.removeEventListener('abort', revoke);
-        }
-      },
-    );
+    } = await runContainer(request.worktree, role, assets, endpoint.port, async (container) => {
+      const revoke = () => proxy.revoke();
+      container.signal.addEventListener('abort', revoke);
+      try {
+        return await nativeTurn(
+          { pipes: () => container.pipes() },
+          { port: endpoint.port, token: proxy.token },
+          role,
+          request,
+          assets.policy,
+          bytes,
+          container.uid,
+        );
+      } finally {
+        container.signal.removeEventListener('abort', revoke);
+      }
+    });
     return { name, guest, stopped: false, dockerBase: base };
   } catch (error) {
     if (error instanceof DockerInterrupted) return { name: error.container, stopped: true };

@@ -17,6 +17,7 @@ import {
   inspectReplayHost,
   replayWitness,
   retainReplayObservation,
+  whileReplaysHold,
   replayWitnessRefusal,
   selectedNativeBackend,
   sbxReviewReady,
@@ -36,13 +37,12 @@ import {
   rewriteHostPaths,
   type SpecimenProcess,
 } from './specimen-tool.js';
+import { nativeSpecimenBinding, parseNativeSpecimenEvidence } from './native-specimen-evidence.js';
 import {
-  nextNativeSpecimenAttempt,
-  includePeerReplays,
-  nativeSpecimenBinding,
-  parseNativeSpecimenEvidence,
   checkRecordedReplays,
-} from './native-specimen-evidence.js';
+  includePeerReplays,
+  nextNativeSpecimenAttempt,
+} from './native-specimen-slots.js';
 import { cohortSchema, type Cohort } from './openai-qualification.js';
 import type { BuildOutcome, BuildRequest } from './builder.js';
 import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
@@ -73,6 +73,7 @@ export interface NativeSpecimenPorts {
   replayApproval: typeof replayApproval;
   approveReplayPair: typeof approveReplayPair;
   retainReplayObservation: typeof retainReplayObservation;
+  whileReplaysHold: typeof whileReplaysHold;
   replayWitness: typeof replayWitness;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
@@ -95,6 +96,7 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   replayApproval,
   approveReplayPair,
   retainReplayObservation,
+  whileReplaysHold,
   replayWitness,
   ready: sbxReviewReady,
   build: buildSbxStep,
@@ -210,19 +212,24 @@ async function replay(
       model: chosen.model,
       prompt_sha256: initial.prompt_sha256,
     };
-    const { attempt, bound, filename, runs, context } = nextNativeSpecimenAttempt(
-      specimen,
-      inputs,
-      sources,
-      promptRoute,
-      chosen.backend,
-      direct?.cohort,
-    );
+    // The recorded observations and the reservations of both roles, as they stand on this host now.
+    const nextSlot = () => {
+      const next = nextNativeSpecimenAttempt(
+        specimen,
+        inputs,
+        sources,
+        promptRoute,
+        chosen.backend,
+        direct?.cohort,
+      );
+      if (next.context && JSON.stringify(next.context) !== JSON.stringify(host))
+        throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+      if (host) includePeerReplays(specimens, sources, promptRoute, host, next.runs, chosen.backend);
+      return next;
+    };
+    const { attempt, bound, filename, runs } = nextSlot();
     if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
-    if (context && JSON.stringify(context) !== JSON.stringify(host))
-      throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
-    if (host) includePeerReplays(specimens, sources, promptRoute, host, runs);
     if (specimen.tool === 'code.json')
       deps.admitSpecimen({
         specimen: id,
@@ -254,7 +261,7 @@ async function replay(
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
       if (host) {
-        await ports.inspectReplayHost(bound.launcher, config.limitSeconds);
+        await ports.inspectReplayHost(bound.launcher);
         let visible: string[];
         try {
           visible = await ports.replayModels(runtime, config, host.host_policy_sha256);
@@ -263,14 +270,24 @@ async function replay(
         }
         if (!codexModelSchema.options.every((model) => visible.includes(model)))
           throw Error('NATIVE_SPECIMEN_MODEL_UNAVAILABLE');
-        if (
-          ports.backend(runtime) !== chosen.backend ||
-          JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
-        )
-          throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
       }
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
-      ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
+      const reserve = () => ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
+      if (host)
+        // The first reading is as old as the catalogue call. A decision, a reservation or an observation that another
+        // command made since then refuses here, before this one consumes a slot.
+        await ports.whileReplaysHold(runtime, () => {
+          if (
+            ports.backend(runtime) !== chosen.backend ||
+            JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
+          )
+            throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+          const now = nextSlot();
+          if (now.runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
+          if (now.attempt !== attempt) throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
+          reserve();
+        });
+      else reserve();
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));
       const request = {
         config,

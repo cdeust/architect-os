@@ -22,7 +22,7 @@ export async function catalogueCommand(
     const host = installedAccountHost(dir);
     const session = open(host, model, dir);
     try {
-      const models = await session.catalogue(AbortSignal.timeout(30_000));
+      const models = await session.catalogue();
       proc.stdout.write(
         JSON.stringify({ provider: 'openai', billing: 'subscription', models, model_calls: 0 }) + '\n',
       );

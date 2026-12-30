@@ -40,7 +40,8 @@ export function hostGit(
   worktree: string,
   call: readonly string[],
   environment: Readonly<Record<string, string>>,
-  timeoutMs: number,
+  // Sans durée, l'appel est attendu jusqu'à sa fin.
+  timeoutMs: number | undefined,
   input?: Buffer,
 ): Buffer {
   // Les options et l'environnement de chaque git que l'hôte lance viennent d'un seul module (git-closed.ts) : aucune

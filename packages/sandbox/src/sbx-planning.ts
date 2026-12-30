@@ -12,9 +12,8 @@ import { usageJournal } from './tool.js';
 
 const policySchema = z.strictObject({
   models: z
-    .array(z.string().max(128).regex(MODEL_NAME))
+    .array(z.string().regex(MODEL_NAME))
     .min(1)
-    .max(32)
     .refine((models) => new Set(models).size === models.length),
   bytes: z.int().positive(),
   tokens: z.int().positive(),
@@ -67,14 +66,14 @@ function subscriptionTextSession(
   }
   return {
     account,
-    async ready(model: string, limitSeconds: number) {
+    async ready(model: string) {
       try {
         const { dir, policy } = load();
         if (!policy.models.includes(model)) return false;
         const host = registered(dir);
         const session = open(host, model, dir);
         try {
-          return await session.ready(AbortSignal.timeout(limitSeconds * 1000));
+          return await session.ready();
         } finally {
           session.close();
         }

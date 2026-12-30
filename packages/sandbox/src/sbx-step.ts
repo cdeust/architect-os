@@ -1,5 +1,5 @@
 import { codexModelSchema } from './step-file.js';
-import { readdirSync, realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
+import { realpathSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { readApprovalLine } from './decision-line.js';
 import { join, relative, sep } from 'node:path';
@@ -19,6 +19,13 @@ import type { nativeBackendSchema } from './step-admission.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit } from './tree-fingerprint.js';
 import { sha256 } from './step-record.js';
+import {
+  approvalRequired,
+  lastDecision,
+  publishDecision,
+  replayDecision,
+  whileLedgerHolds,
+} from './replay-ledger.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
 import { registrationSchema, type HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
@@ -150,44 +157,7 @@ function requirePolicy(
     throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
 }
 
-/** Only the operator can open the next series. Its name is determined by the previous
- * decision. No caller-supplied counter, mutable pointer or selection of older grants. */
-const replayDecision = () =>
-  z
-    .strictObject({
-      previous: z
-        .string()
-        .regex(/^[a-f0-9]{64}$/)
-        .nullable(),
-      launcher_commit: z.string().regex(/^[a-f0-9]{40}$/),
-      host_policy_sha256: z.string().regex(/^[a-f0-9]{64}$/),
-      build: codexModelSchema,
-      review: codexModelSchema,
-    })
-    .refine((pair) => pair.build !== pair.review);
-const approvalRequired = 'NATIVE_SPECIMEN_APPROVAL_REQUIRED';
 const ledger = (runtime: string) => privateStateDirectory(runtime, ['sbx', 'docker-qualifications']);
-const successor = (previous: string | null) => (previous ?? 'first') + '.json';
-function lastDecision(runtime: string) {
-  const dir = ledger(runtime);
-  const entries = readdirSync(dir);
-  const files = new Set(entries);
-  let latest: { digest: string; value: z.infer<ReturnType<typeof replayDecision>> } | undefined;
-  let previous: string | null = null;
-  for (const _ of entries) {
-    const name = successor(previous);
-    if (!files.delete(name)) throw Error(approvalRequired);
-    const text = readPrivateText(join(dir, name), process.getuid!(), approvalRequired);
-    const { value, digest } = z
-      .strictObject({ value: replayDecision(), digest: z.string() })
-      .parse(settingJson(text));
-    if (value.previous !== previous || digest !== sha256(JSON.stringify(value)))
-      throw Error(approvalRequired);
-    latest = { value, digest };
-    previous = digest;
-  }
-  return latest;
-}
 function installedPolicy(runtime: string) {
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
@@ -195,7 +165,7 @@ function installedPolicy(runtime: string) {
 }
 
 function activeDecision(runtime: string, policy: string) {
-  const decision = lastDecision(runtime);
+  const decision = lastDecision(ledger(runtime));
   if (!decision) return undefined;
   if (decision.value.host_policy_sha256 !== policy) throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
   return decision;
@@ -231,15 +201,14 @@ export async function approveReplayPair(
   function proposal() {
     if (selectedNativeBackend(runtime) !== 'docker') throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     return replayDecision().parse({
-      previous: lastDecision(runtime)?.digest ?? null,
+      previous: lastDecision(ledger(runtime))?.digest ?? null,
       launcher_commit: replayCommit(root, runtime),
       host_policy_sha256: installedPolicy(runtime),
       build,
       review,
     });
   }
-  const candidate = proposal();
-  const text = JSON.stringify(candidate);
+  const text = JSON.stringify(proposal());
   const digest = sha256(text);
   terminal.stdout.write(
     text +
@@ -248,13 +217,12 @@ export async function approveReplayPair(
       '\n',
   );
   if ((await readApprovalLine(terminal.stdin)) !== digest) throw Error(approvalRequired);
-  if (JSON.stringify(proposal()) !== text) throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
-  writeFileSync(
-    join(ledger(runtime), successor(candidate.previous)),
-    JSON.stringify({ value: candidate, digest }) + '\n',
-    { mode: 0o600, flag: 'wx' },
-  );
+  await publishDecision(ledger(runtime), text, proposal);
 }
+
+/** Reads the state of a pair and reserves in it as one operation: no other command of this host acts in between. */
+export const whileReplaysHold = <T>(runtime: string, operation: () => T | Promise<T>) =>
+  whileLedgerHolds(ledger(runtime), operation);
 
 /** Re-read the installed account's visible models, never the client's bundled catalogue.
  * https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference */
@@ -276,7 +244,7 @@ export async function replayModels(
   );
   const session = open(host, config.model, dir);
   try {
-    return await session.catalogue(AbortSignal.timeout(config.limitSeconds * 1000));
+    return await session.catalogue();
   } finally {
     session.close();
   }
@@ -298,13 +266,12 @@ export function replayHostContext(
 
 function replayCommit(root: string, runtime: string) {
   if (!validMountPath(runtime)) throw Error('NATIVE_SPECIMEN_MOUNT_PATH');
-  // Use the same Git deadline and closed environment as committedTree.
   const commit = hostGit(
     'Docker qualification',
     root,
     ['rev-parse', 'HEAD'],
     machineIndependentGitEnvironment(),
-    60_000,
+    undefined,
   );
   return commit.toString().trim();
 }
@@ -340,12 +307,11 @@ export function replayWitness(runtime: string): ReplayWitness {
 /** The host adapter owns the pinned engine policy and sanitizes all local diagnostics. */
 export async function inspectReplayHost(
   launcher: Readonly<Record<string, string>>,
-  seconds: number,
   inspect = requireDockerHost,
 ) {
   const policy = dockerPolicySchema.parse(settingJson(launcher['docker/isolation.json']!));
   try {
-    await inspect(policy, seconds);
+    await inspect(policy);
   } catch {
     throw Error('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
   }
@@ -414,8 +380,7 @@ async function runSbxStep<T>(
   try {
     // The local grant may have changed since admission. Check its binding before launching Docker.
     // The relay still acquires access under the rotation lock for each actual request.
-    if (docker && !(await session.ready(AbortSignal.timeout(request.config.limitSeconds * 1000))))
-      throw Error('SBX_ACCOUNT_UNAVAILABLE');
+    if (docker && !(await session.ready())) throw Error('SBX_ACCOUNT_UNAVAILABLE');
     let signInRequired = false;
     const outcome = await use({
       allowRegistry,
@@ -510,7 +475,7 @@ export async function sbxReviewReady(
     requirePolicy(runtime, host, budget, expectedPolicy);
     const session = open(host, codexModelSchema.parse(config.model), dir);
     try {
-      return await session.ready(AbortSignal.timeout(config.limitSeconds * 1000));
+      return await session.ready();
     } finally {
       session.close();
     }

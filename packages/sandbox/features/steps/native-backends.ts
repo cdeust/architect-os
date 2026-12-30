@@ -126,9 +126,8 @@ Then(
           assert.equal(model, config.model);
           assert.equal(directory, dir);
           return {
-            ready: async (signal) => {
+            ready: async () => {
               events.push('ready');
-              assert.equal(signal.aborted, false);
               if (kind === 'unavailable keyring') throw Error('unavailable');
               return kind !== 'rejected grant';
             },
@@ -142,10 +141,8 @@ Then(
       assert.equal(ready, ['default', 'explicit docker', 'explicit sbx'].includes(kind));
       assert.equal(existsSync(identity), kind !== 'missing host');
       assert.deepEqual(events, opened ? ['open', 'ready', 'close'] : []);
-      assert.deepEqual(
-        timeout.mock.calls.map((c) => c.arguments[0]),
-        opened ? [31000] : [],
-      );
+      // No duration is chosen here: the check ends with its answer or with the session.
+      assert.equal(timeout.mock.callCount(), 0);
     } finally {
       timeout.mock.restore();
     }
@@ -330,17 +327,24 @@ Then(
   },
 );
 
-Then('a private replay approval names both roles and preserves every earlier slot', async function () {
-  const { root, dir, snapshot } = fixture(this, 'docker');
-  writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
-  gitInFixture(snapshot, ['init', '-q']);
-  commitAllInFixture(snapshot, 'launcher');
-  const ports = nativeSpecimenPorts();
-  const build = 'gpt-6.2-astra',
-    review = 'gpt-6.2-sol';
+/** A host whose committed launcher may ask the operator for a first replay decision, and where it keeps them. */
+export function replayHost(world: SandboxWorld) {
+  const host = fixture(world, 'docker');
+  writeFileSync(join(host.dir, 'host-id'), identity, { mode: 0o600 });
+  gitInFixture(host.snapshot, ['init', '-q']);
+  commitAllInFixture(host.snapshot, 'launcher');
+  return { ...host, ledger: join(host.dir, 'docker-qualifications') };
+}
+
+/** An operator at a terminal who confirms the displayed decision, or fails to in the way `kind` names. */
+export function approver({
+  root,
+  dir,
+  snapshot,
+}: Pick<ReturnType<typeof fixture>, 'root' | 'dir' | 'snapshot'>) {
   const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
-  const policy = dockerHostPolicy(root);
-  const approve = async (kind: string, previous: string | null, first = build, second = review) => {
+  const ports = nativeSpecimenPorts();
+  return async (kind: string, previous: string | null, first = 'gpt-6.2-astra', second = 'gpt-6.2-sol') => {
     const stdin = Object.assign(new PassThrough(), { isTTY: kind !== 'pipe' });
     const stdout = Object.assign(new PassThrough(), { isTTY: kind !== 'redirect' });
     const { bytes, requests, tokens } = JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8'));
@@ -380,6 +384,16 @@ Then('a private replay approval names both roles and preserves every earlier slo
       stdout.destroy();
     }
   };
+}
+
+Then('a private replay approval names both roles and preserves every earlier slot', async function () {
+  const { root, dir, snapshot } = replayHost(this);
+  const ports = nativeSpecimenPorts();
+  const build = 'gpt-6.2-astra',
+    review = 'gpt-6.2-sol';
+  const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
+  const policy = dockerHostPolicy(root);
+  const approve = approver({ root, dir, snapshot });
   const missing = { message: 'NATIVE_SPECIMEN_APPROVAL_REQUIRED' };
   const changed = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
   assert.throws(() => ports.replayApproval(root), missing);
@@ -398,7 +412,7 @@ Then('a private replay approval names both roles and preserves every earlier slo
   let a: string;
   try {
     a = await approve('yes', null);
-    assert.deepEqual(write.mock.calls.at(-1)!.arguments[2], { mode: 0o600, flag: 'wx' });
+    assert.deepEqual(write.mock.calls.at(-1)!.arguments[2], { mode: 0o600, flag: 'wx', flush: true });
   } finally {
     write.mock.restore();
     syncBuiltinESMExports();
@@ -562,10 +576,9 @@ Then(
           },
         );
         return {
-          catalogue: async (signal) => {
-            assert.equal(signal, timeout.mock.calls[0]!.result);
+          catalogue: async () => {
             try {
-              return await session.catalogue(signal);
+              return await session.catalogue();
             } finally {
               events.push('done');
             }
@@ -581,10 +594,8 @@ Then(
       else if (kind === 'unavailable') await assert.rejects(result, { message: 'catalogue offline' });
       else assert.deepEqual(await result, kind === 'hidden' ? [] : [config.model]);
       assert.deepEqual(events, kind === 'changed policy' ? [] : ['open', 'read', 'done', 'close']);
-      assert.deepEqual(
-        timeout.mock.calls.map((c) => c.arguments),
-        kind === 'changed policy' ? [] : [[31000]],
-      );
+      // No duration is chosen here: the request ends with its answer or its connection.
+      assert.equal(timeout.mock.callCount(), 0);
       assert.equal(existsSync(join(dir, 'usage.jsonl')), false);
     } finally {
       timeout.mock.restore();
@@ -806,11 +817,10 @@ Then(
       ],
     };
     const controller = new AbortController();
-    const runner: typeof withDockerContainer = async (work, requestedRole, pins, seconds, port, use) => {
+    const runner: typeof withDockerContainer = async (work, requestedRole, pins, port, use) => {
       assert.equal(work, request.worktree);
       assert.equal(requestedRole, role);
       assert.equal(pins, assets);
-      assert.equal(seconds, config.limitSeconds);
       if (kind === 'launch failed') throw Error('DOCKER_LAUNCH_FAILED');
       const session = {
         kind,

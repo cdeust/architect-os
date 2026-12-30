@@ -236,8 +236,7 @@ function fixture(kind: string) {
   let sessionCalls = 0;
   const session = {
     account: 'openai-owner',
-    ready: async (model: string, seconds: number) =>
-      model === 'gpt-6.2-sol' && seconds === LONGEST_TIMER_SECONDS && kind !== 'missing credential',
+    ready: async (model: string) => model === 'gpt-6.2-sol' && kind !== 'missing credential',
     async answer(model: string, prompt: string, seconds: number, effort?: SpecInvocation['effort']) {
       sessionCalls++;
       assert.equal(prompt, 'Bounded requirement');
@@ -503,8 +502,8 @@ Then(
     const calls: unknown[] = [];
     const port = {
       account: 'openai-api-grant',
-      async ready(model: string, seconds: number) {
-        calls.push(['ready', model, seconds]);
+      async ready(model: string) {
+        calls.push(['ready', model]);
         return true;
       },
       async answer(model: string, prompt: string, seconds: number, effort?: string) {
@@ -540,9 +539,9 @@ Then(
       account: 'openai-api-grant',
     });
     assert.deepEqual(calls, [
-      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
-      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
-      ['ready', account.route.model, LONGEST_TIMER_SECONDS],
+      ['ready', account.route.model],
+      ['ready', account.route.model],
+      ['ready', account.route.model],
       ['answer', account.route.model, 'Bounded requirement', LONGEST_TIMER_SECONDS, 'high'],
     ]);
     function withReceipt(session_id: string) {

@@ -21,7 +21,7 @@ Feature: Only an inspected, local rootless Docker guest can run
       | invalid pin          | DOCKER_PINNED_IMAGE_REQUIRED |
       | missing Python       | DOCKER_PYTHON_REQUIRED       |
 
-  Scenario: The proxy relay closes both sockets on timeout or error and drains live peers on exit
+  Scenario: The proxy relay closes both sockets on error and drains live peers on exit
     Then the Docker relay limits connections, forwards only to loopback and disposes its peers
 
   Scenario: A busy relay endpoint belongs to its original owner
@@ -49,7 +49,7 @@ Feature: Only an inspected, local rootless Docker guest can run
     Then Docker discards results on an unsuccessful exit or altered final inspection
 
   Scenario: Interruptions distinguish an admitted container from a failed launch
-    Then Docker aborts its client on each termination signal and cleans up with a separate deadline
+    Then Docker aborts its client on each termination signal and cleans up
 
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release

@@ -10,11 +10,11 @@ import { bindingOf, specimenCase, specimenSources, specimensFileSchema } from '.
 import {
   nativeSpecimenBinding,
   nativeSpecimenFile,
-  nextNativeSpecimenAttempt,
   parseNativeSpecimenEvidence,
   verifyNativeSpecimen,
   type NativeSpecimenEvidence,
 } from '../../src/native-specimen-evidence.js';
+import { nextNativeSpecimenAttempt } from '../../src/native-specimen-slots.js';
 import type { PromptRoute } from '../../src/step-admission.js';
 const dockerContext = { launcher_commit: 'a'.repeat(40), host_policy_sha256: 'b'.repeat(64) };
 const approvedPair = { ...dockerContext, build: 'gpt-6.2-astra', review: 'gpt-6.2-sol' } as const;
@@ -455,11 +455,14 @@ Then('a native specimen binds every host and guest asset to the subscription cli
         : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
       'src/native-specimens.ts',
       'src/native-specimen-evidence.ts',
+      'src/native-specimen-slots.ts',
       'src/specimen-tool.ts',
       'src/sbx-builder.ts',
       'src/sbx-step.ts',
       'src/sbx-account.ts',
       'src/sbx-keychain.ts',
+      'src/host-lock.ts',
+      'src/replay-ledger.ts',
       'src/responses-proxy.ts',
       'src/responses-http.ts',
       'src/review-verdict.ts',
@@ -758,7 +761,55 @@ Then(
       }
     }
     const priorRecords = records.size;
+    let alone = false;
+    // What a second command of the same pair does on this host while the first one waits for the catalogue.
+    const elsewhere = new Set<string>();
+    const record = (series: string, run?: string) => {
+      const [file, text] = dockerSeries(series, source).files.entries().next().value!;
+      const row = JSON.stringify({ ...JSON.parse(text), ...(run && { run }) });
+      records.set(file, row);
+      witnesses.set(file, row);
+    };
+    const reserveElsewhere = (series: string) => {
+      elsewhere.add(dockerSeries(series, source).files.keys().next().value!);
+    };
+    const meanwhile: Record<string, { act: () => void; refusal: string }> = {
+      'peer reserved meanwhile': {
+        act: () => reserveElsewhere('valid review'),
+        refusal: 'NATIVE_SPECIMEN_RESERVED',
+      },
+      'review peer reserved meanwhile': {
+        act: () => reserveElsewhere('valid build'),
+        refusal: 'NATIVE_SPECIMEN_RESERVED',
+      },
+      'same slot reserved meanwhile': {
+        act: () => reserveElsewhere('valid build'),
+        refusal: 'NATIVE_SPECIMEN_RESERVED',
+      },
+      'same slot recorded meanwhile': {
+        act: () => record('valid build', 'r100001'),
+        refusal: 'NATIVE_SPECIMEN_ATTEMPT_MISMATCH',
+      },
+      'same run recorded meanwhile': {
+        act: () => record('valid build', 'r000001'),
+        refusal: 'NATIVE_SPECIMEN_DUPLICATE_RUN',
+      },
+      'peer run recorded meanwhile': {
+        act: () => record('valid review', 'r000001'),
+        refusal: 'NATIVE_SPECIMEN_DUPLICATE_RUN',
+      },
+    };
     const ports: NativeSpecimenPorts = {
+      whileReplaysHold: async (runtime, operation) => {
+        assert.equal(runtime, base);
+        assert.equal(backend, 'docker');
+        alone = true;
+        try {
+          return await operation();
+        } finally {
+          alone = false;
+        }
+      },
       approveReplayPair: async () => assert.fail('automatic approval'),
       replayApproval: (runtime) => {
         assert.equal(runtime, base);
@@ -873,10 +924,9 @@ Then(
         }
         return kind !== 'missing account';
       },
-      inspectReplayHost: async (launcher, limit) =>
-        inspectReplayHost(launcher, limit, async (policy, seconds) => {
+      inspectReplayHost: async (launcher) =>
+        inspectReplayHost(launcher, async (policy) => {
           assert.deepEqual(policy, pin);
-          assert.equal(seconds, spec.limitSeconds);
           assert.equal(reservations.size, dockerProbes++);
           if (kind === 'docker unavailable' || kind === 'review unavailable')
             throw Error('fixture-access daemon diagnostics');
@@ -884,17 +934,18 @@ Then(
       replayModels: async (runtime, role, policy) => {
         assert.equal(runtime, base);
         assert.equal(role.model, model);
-        assert.equal(role.limitSeconds, spec.limitSeconds);
         assert.equal(policy, dockerContext.host_policy_sha256);
         assert.equal(dockerProbes, ++catalogueProbes);
         if (kind === 'catalogue failure') throw Error('fixture-access detail');
         if (kind === 'missing peer model' || kind === 'review missing builder') return [model];
+        if (Object.hasOwn(meanwhile, kind)) meanwhile[kind]!.act();
         return ['gpt-6.2-astra', 'gpt-6.2-sol'];
       },
       reserved: (runtime, file) => {
         assert.equal(runtime, base);
         assert.equal(backend, 'docker');
         assert.equal(records.has(file), false);
+        if (elsewhere.has(file)) return true;
         return (
           (kind === 'orphan reservation' || kind === 'review orphan peer') &&
           file.startsWith('native-build-anchor-') &&
@@ -902,6 +953,7 @@ Then(
         );
       },
       reserve: (runtime, file, subject) => {
+        assert.equal(alone, backend === 'docker');
         assert.equal(dockerProbes, backend === 'docker' ? reservations.size + 1 : 0);
         assert.equal(catalogueProbes, dockerProbes);
         assert.equal(runtime, base);
@@ -1085,6 +1137,13 @@ Then(
         assert.equal(invocations, 1);
         assert.equal(reservations.size, 1);
         assert.equal(records.size, 1);
+      } else if (Object.hasOwn(meanwhile, kind)) {
+        assert.equal(await runNativeSpecimens(proc, ports), 2, 'a second command changed the pair');
+        refusal(meanwhile[kind]!.refusal);
+        assert.equal(catalogueProbes, 1);
+        assert.equal(reservations.size, 0);
+        assert.equal(invocations, 0);
+        assert.equal(disposed, 1);
       } else if (kind === 'drift during launch') {
         assert.equal(await runNativeSpecimens(proc, ports), 2);
         refusal('NATIVE_SPECIMEN_CONTEXT_CHANGED');

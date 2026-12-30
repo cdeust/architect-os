@@ -15,7 +15,7 @@ export interface ReviewPartInput {
   readonly limitSeconds: number;
 }
 
-/** The input is the exact bounded text sent to the model, including the main policy and complete part data. */
+/** The input is the exact text sent to the model, including the main policy and complete part data. */
 export async function produceNativeReviewPart(
   expected: ReviewPartInput,
   input: string,
@@ -25,10 +25,8 @@ export async function produceNativeReviewPart(
   if (
     !Number.isSafeInteger(expected.part) ||
     expected.part < 1 ||
-    expected.part > 256 ||
     !Number.isSafeInteger(expected.limitSeconds) ||
     expected.limitSeconds < 1 ||
-    expected.limitSeconds > 7200 ||
     !MODEL_NAME.test(expected.model)
   )
     throw Error('NATIVE_REVIEW_INPUT_INVALID');
@@ -38,7 +36,7 @@ export async function produceNativeReviewPart(
       billingMatches: true,
       routeMatches: sha(input) === expected.input_sha256,
     }) === 'selected';
-  const accountReady = selected && (await session.ready(expected.model, expected.limitSeconds));
+  const accountReady = selected && (await session.ready(expected.model));
   if (decide('admission', { selected, accountReady }) !== 'admitted')
     throw Error('NATIVE_REVIEW_INPUT_REFUSED');
   const response = await session.answer(expected.model, input, expected.limitSeconds, 'high');

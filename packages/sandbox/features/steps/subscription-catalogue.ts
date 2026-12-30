@@ -40,7 +40,6 @@ Then(
       verifiedModel: model,
     };
     let calls = 0;
-    const controller = new AbortController();
     const session = storedAccount(
       {
         hostId: id,
@@ -64,7 +63,7 @@ Then(
         assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-access');
         if (kind === 'transport failure') return new Response(null, { status: 503 });
         if (kind === 'missing models') return Response.json({ models: {} });
-        if (kind === 'cancelled') controller.abort();
+        if (kind === 'cancelled') session.close();
         return Response.json({
           models: [
             null,
@@ -78,10 +77,8 @@ Then(
       },
     );
     try {
-      if (kind === 'visible models')
-        assert.deepEqual(await session.catalogue(new AbortController().signal), [model, 'gpt-6.2-sol']);
-      else if (kind === 'cancelled')
-        await assert.rejects(session.catalogue(controller.signal), { name: 'AbortError' });
+      if (kind === 'visible models') assert.deepEqual(await session.catalogue(), [model, 'gpt-6.2-sol']);
+      else if (kind === 'cancelled') await assert.rejects(session.catalogue(), { name: 'AbortError' });
       else {
         const reasons: Record<string, string> = {
           'missing grant': 'SBX_SIGN_IN_REQUIRED',
@@ -91,7 +88,7 @@ Then(
           'missing models': 'SBX_ACCOUNT_MODEL',
         };
         assert.ok(reasons[kind]);
-        await assert.rejects(session.catalogue(controller.signal), { message: reasons[kind] });
+        await assert.rejects(session.catalogue(), { message: reasons[kind] });
       }
       assert.equal(calls, ['foreign identity', 'missing grant'].includes(kind) ? 0 : 1);
     } finally {

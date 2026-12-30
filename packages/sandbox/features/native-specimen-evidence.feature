@@ -129,6 +129,12 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | approval policy changed   |
       | approval reversed         |
       | review approval reversed  |
+      | peer reserved meanwhile   |
+      | review peer reserved meanwhile |
+      | same slot reserved meanwhile |
+      | same slot recorded meanwhile |
+      | same run recorded meanwhile |
+      | peer run recorded meanwhile |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script

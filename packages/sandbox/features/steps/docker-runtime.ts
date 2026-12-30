@@ -172,7 +172,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
   const uid = process.getuid!() || guestUid;
   const env = { PATH: '/usr/local/bin:/usr/bin:/bin', DOCKER_HOST: `unix:///run/user/${uid}/docker.sock` };
   let root: string | undefined, launch: DockerLaunch | undefined;
-  let active: AbortSignal | undefined, cleanup: AbortSignal | undefined;
+  let active: AbortSignal | undefined;
   let probeCount = 0,
     inspectCount = 0,
     psCount = 0;
@@ -186,14 +186,16 @@ async function exercise(trial: Trial = {}, expected?: string) {
       // Keep fixture protocol failures distinguishable from a sanitized daemon refusal.
       try {
         const { signal } = options;
-        assert.ok(signal);
-        assert.equal(signal.aborted, false);
-        assert.deepEqual(options, { cwd: '/', signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, env });
         if (args[0] === 'ps' || args[0] === 'rm') {
+          // The cleanup runs to its end, once the work was told to stop.
           assert.equal(active?.aborted, true);
-          cleanup ??= signal;
-          assert.equal(signal, cleanup);
+          assert.deepEqual(options, { cwd: '/', maxBuffer: Infinity, env });
+        } else if (trial.preflight) {
+          assert.deepEqual(options, { cwd: '/', maxBuffer: Infinity, env });
         } else {
+          assert.ok(signal);
+          assert.equal(signal.aborted, false);
+          assert.deepEqual(options, { cwd: '/', signal, killSignal: 'SIGKILL', maxBuffer: Infinity, env });
           active ??= signal;
           assert.equal(signal, active);
         }
@@ -290,7 +292,6 @@ async function exercise(trial: Trial = {}, expected?: string) {
       removeDockerStage(path, process.getuid!());
     },
   };
-  const deadlines = mock.method(AbortSignal, 'timeout');
   try {
     let failure: unknown;
     let value;
@@ -300,7 +301,6 @@ async function exercise(trial: Trial = {}, expected?: string) {
           work,
           role,
           trial.prepare?.(work, assets) ?? assets,
-          30,
           0,
           async (container) => {
             events.push('use');
@@ -322,7 +322,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
           },
           host,
         );
-      value = trial.preflight ? await requireDockerHost(trial.preflight, 30, host) : await start();
+      value = trial.preflight ? await requireDockerHost(trial.preflight, host) : await start();
     } catch (error) {
       failure = error;
     }
@@ -339,17 +339,10 @@ async function exercise(trial: Trial = {}, expected?: string) {
       assert.deepEqual(value, { name: launch?.name, result: 'answer', base });
     }
     for (const sig of signals) assert.deepEqual(process.listeners(sig), original.get(sig));
-    if (active) {
-      assert.equal(active.aborted, !trial.preflight);
-      assert.deepEqual(
-        deadlines.mock.calls.map((call) => call.arguments[0]),
-        cleanup ? [30000, 60000] : [30000],
-      );
-    }
+    if (active) assert.equal(active.aborted, true);
     assert.equal(readFileSync(join(work, 'source'), 'utf8'), 'original');
     return { events, failure, name: launch?.name, retained: !!root && existsSync(root) };
   } finally {
-    deadlines.mock.restore();
     for (const sig of signals) {
       for (const listener of process.listeners(sig))
         if (!original.get(sig)!.includes(listener)) process.off(sig, listener);
@@ -380,7 +373,7 @@ Then('Docker checks the host admission before touching a worktree or daemon', as
   const stderr = mock.method(process.stderr, 'write', () => true);
   try {
     delete process.env.ARCHITECT_OS_ADMISSION_BINDING;
-    await assert.rejects(requireDockerHost(policy, 30), { message: 'refused' });
+    await assert.rejects(requireDockerHost(policy), { message: 'refused' });
     await assert.rejects(
       withDockerContainer(
         '',
@@ -393,7 +386,6 @@ Then('Docker checks the host admission before touching a worktree or daemon', as
           install: '',
           delta: '',
         },
-        30,
         0,
         async () => assert.fail(),
       ),
@@ -578,17 +570,14 @@ Then('Docker discards results on an unsuccessful exit or altered final inspectio
   }
 });
 
-Then(
-  'Docker aborts its client on each termination signal and cleans up with a separate deadline',
-  async () => {
-    for (const interrupt of signals) {
-      const { failure, events, name } = await exercise({ interrupt }, 'DOCKER_INTERRUPTED');
-      assert.ok(failure instanceof DockerInterrupted);
-      assert.equal(failure.container, name);
-      assert.deepEqual(events, [...prepared, 'before', 'use', ...released]);
-    }
-  },
-);
+Then('Docker aborts its client on each termination signal and cleans up', async () => {
+  for (const interrupt of signals) {
+    const { failure, events, name } = await exercise({ interrupt }, 'DOCKER_INTERRUPTED');
+    assert.ok(failure instanceof DockerInterrupted);
+    assert.equal(failure.container, name);
+    assert.deepEqual(events, [...prepared, 'before', 'use', ...released]);
+  }
+});
 
 Then(
   'Docker reconciles lost creates, ambiguous listings and failed removals before any local release',
@@ -651,7 +640,7 @@ Then('the Docker relay limits connections, forwards only to loopback and dispose
   const directory = mkdtempSync(join(tmpdir(), 'dr-'));
   const path = join(directory, 'proxy.sock');
   const peers: net.Socket[] = [];
-  // Exercise timeout and error handling deterministically on separate socket pairs. The
+  // Exercise error handling deterministically on separate socket pairs. The
   // half-close scenario in docker-contract covers real bidirectional loopback traffic.
   const listen = mock.method(net.Server.prototype, 'listen');
   const connect = mock.method(net, 'connect', () => new net.Socket({ allowHalfOpen: true }));
@@ -665,7 +654,7 @@ Then('the Docker relay limits connections, forwards only to loopback and dispose
       const server = listen.mock.calls.at(-1)?.this;
       assert.ok(server instanceof net.Server);
       assert.equal(server.maxConnections, 2);
-      for (const event of ['timeout', 'error', 'exit']) {
+      for (const event of ['error', 'exit']) {
         const client = new net.Socket({ allowHalfOpen: true });
         peers.push(client);
         server.emit('connection', client);
@@ -675,12 +664,10 @@ Then('the Docker relay limits connections, forwards only to loopback and dispose
         assert.ok(upstream instanceof net.Socket);
         peers.push(upstream);
         for (const socket of [client, upstream]) {
-          assert.equal(socket.timeout, 60000);
           assert.equal(socket.readableFlowing, true);
           const destroy = mock.method(socket, 'destroy');
           released.push(() => assert.equal(destroy.mock.callCount(), 1, event));
         }
-        if (event === 'timeout') client.emit('timeout');
         if (event === 'error') upstream.emit('error', Error('reset'));
         assert.equal(client.destroyed, event !== 'exit');
         assert.equal(upstream.destroyed, event !== 'exit');

@@ -145,7 +145,6 @@ Then(
           assert.equal(form.get('resource'), 'https://api.openai.com/v1');
           if (kind === 'unavailable issuer') return new Response(null, { status: 503 });
           if (kind === 'invalid JSON') return new Response('{');
-          if (kind === 'large response') return new Response(' '.repeat(1048577));
           if (posts === 1) {
             assert.equal(form.get('grant_type'), 'authorization_code');
             assert.equal(form.get('code'), 'fixture-code');
@@ -238,8 +237,7 @@ Then(
                 : segments.join('.'),
           };
           const text = JSON.stringify(tokenReply);
-          if (kind === 'body boundary') return new Response(text.padEnd(1048576, ' '));
-          if (kind === 'oversized valid grant') return new Response(text.padEnd(1048577, ' '));
+          if (kind === 'long valid grant') return new Response(text.padEnd(4 * 1024 * 1024, ' '));
           if (kind === 'invalid UTF8 grant')
             return new Response(
               Buffer.concat([
@@ -283,7 +281,7 @@ Then(
         : undefined,
       { saved: (g) => savedGrants.push(structuredClone(g)), revoked: () => assert.fail() },
     );
-    const signal = AbortSignal.timeout(5000);
+    const { signal } = new AbortController();
     try {
       const work = async () => {
         await session.signIn(signal);
@@ -352,10 +350,8 @@ Then(
           'partial grant': 'SBX_ACCOUNT_GRANT',
           'lost scope': 'SBX_ACCOUNT_GRANT',
           'invalid UTF8 grant': 'SBX_ACCOUNT_BODY',
-          'oversized valid grant': 'SBX_ACCOUNT_BODY',
           'HTTP failure with grant': 'SBX_ACCOUNT_TRANSPORT',
           'hidden model': 'SBX_ACCOUNT_MODEL',
-          'large response': 'SBX_ACCOUNT_BODY',
           'invalid JSON': 'SBX_ACCOUNT_BODY',
           'unavailable issuer': 'SBX_ACCOUNT_TRANSPORT',
         };
@@ -806,18 +802,18 @@ Then(
         return Response.json({ models: [{ slug: model, visibility: 'list' }] });
       },
     );
-    const signal = AbortSignal.timeout(5000);
+    const { signal } = new AbortController();
     try {
       const refused = { message: 'SBX_KEYCHAIN_UNAVAILABLE' };
-      assert.equal(await account.ready(signal), false);
+      assert.equal(await account.ready(), false);
       await assert.rejects(account.access(signal), refused);
-      await assert.rejects(account.catalogue(signal), refused);
+      await assert.rejects(account.catalogue(), refused);
       assert.deepEqual(events, []);
       if (kind === 'same account') {
         await account.signIn(signal);
         assert.deepEqual(events, ['consent', 'code', 'identity', 'catalogue', 'saved']);
         assert.equal(JSON.parse(saved).scope, scope);
-        assert.equal(await account.ready(signal), true);
+        assert.equal(await account.ready(), true);
         assert.equal(await account.access(signal), 'new');
       } else {
         await assert.rejects(account.signIn(signal), {
@@ -1361,7 +1357,7 @@ Then(
     const consume = async () => {
       const session = storedAccount(host, model, dir, store, transport);
       try {
-        return await session.access(AbortSignal.timeout(5000));
+        return await session.access(new AbortController().signal);
       } finally {
         session.close();
       }

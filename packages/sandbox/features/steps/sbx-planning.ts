@@ -14,7 +14,9 @@ function fixture(kind: string) {
   mkdirSync(join(root, 'state'), { mode: 0o700 });
   mkdirSync(dir, { mode: 0o700 });
   const model = 'fixture-native-model';
-  const policy = { models: [model], bytes: 8192, tokens: 1000 };
+  // The owner lists as many models as they want, under names as long as the provider gives them.
+  const others = Array.from({ length: 40 }, (_, n) => `other-${n}-${'x'.repeat(200)}`);
+  const policy = { models: [model, ...others], bytes: 8192, tokens: 1000 };
   const review = kind === 'review' || kind === 'private review required';
   if (kind !== 'missing host')
     writeFileSync(join(dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
@@ -124,7 +126,7 @@ Then('the OpenAI planning host uses the admitted account and a private usage jou
   const f = fixture('normal');
   try {
     assert.equal(f.session.account, 'openai-subscription');
-    assert.equal(await f.session.ready(f.model, 10), true);
+    assert.equal(await f.session.ready(f.model), true);
     assert.deepEqual(f.counters(), { opens: 1, closes: 1, reads: 1, inferences: 0 });
     // The policy already admitted to this command cannot be replaced between preflight and inference.
     writeFileSync(
@@ -132,7 +134,7 @@ Then('the OpenAI planning host uses the admitted account and a private usage jou
       JSON.stringify({ models: ['changed'], bytes: 1, tokens: 1 }),
       { mode: 0o600 },
     );
-    assert.equal(await f.session.ready('changed', 10), false);
+    assert.equal(await f.session.ready('changed'), false);
     const reply = await f.session.answer(f.model, 'Spec request', 10);
     assert.equal(reply.text, 'Native answer');
     assert.equal(reply.session_id, 'resp_fixture_1');
@@ -162,7 +164,7 @@ Then(
   async (identity: string) => {
     const f = fixture('normal');
     try {
-      assert.equal(await f.session.ready(f.model, 10), true);
+      assert.equal(await f.session.ready(f.model), true);
       if (identity === 'host') {
         writeFileSync(join(f.dir, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000001');
       } else {
@@ -175,7 +177,7 @@ Then(
           }),
         );
       }
-      assert.equal(await f.session.ready(f.model, 10), false);
+      assert.equal(await f.session.ready(f.model), false);
       await assert.rejects(f.session.answer(f.model, 'Spec request', 10, 'high'), {
         message: 'SBX_ACCOUNT_CHANGED',
       });
@@ -190,7 +192,7 @@ Then('the OpenAI planning host refuses {string} without inference', async (kind:
   const f = fixture(kind);
   try {
     const model = kind === 'disallowed model' ? 'other' : f.model;
-    assert.equal(await f.session.ready(model, 10), false);
+    assert.equal(await f.session.ready(model), false);
     const reasons: Record<string, string> = {
       'wrong mode': 'SBX_PLANNING_POLICY',
       'private review required': 'SBX_REVIEW_POLICY',
@@ -260,13 +262,9 @@ Then('the native subscription preflight accepts only the bound grant: {string}',
   );
   try {
     if (kind === 'closed') session.close();
-    if (kind === 'closed' || kind === 'cancelled')
-      await assert.rejects(
-        session.ready(kind === 'closed' ? AbortSignal.timeout(1000) : AbortSignal.abort()),
-        { name: 'AbortError' },
-      );
-    else assert.equal(await session.ready(AbortSignal.timeout(1000)), kind === 'bound');
-    assert.equal(reads, ['closed', 'cancelled', 'missing registration'].includes(kind) ? 0 : 1);
+    if (kind === 'closed') await assert.rejects(session.ready(), { name: 'AbortError' });
+    else assert.equal(await session.ready(), kind === 'bound');
+    assert.equal(reads, ['closed', 'missing registration'].includes(kind) ? 0 : 1);
   } finally {
     session.close();
     rmSync(dir, { recursive: true, force: true });
@@ -277,7 +275,7 @@ Then('the native review account requires its own policy and retains native evide
   const f = fixture('review');
   try {
     const { dir, model } = f;
-    assert.equal(await f.session.ready(model, 10), true);
+    assert.equal(await f.session.ready(model), true);
     const answer = await f.session.answer(model, 'Spec request', 10, 'high');
     assert.equal(answer.session_id, 'resp_fixture_1');
     assert.equal(answer.receipt.terminal, 'completed');
@@ -290,7 +288,7 @@ Then('the native review account requires its own policy and retains native evide
       throw Error('account must not be opened');
     });
     rmSync(join(dir, 'ci-review.json'));
-    assert.equal(await fresh.ready(model, 10), false);
+    assert.equal(await fresh.ready(model), false);
     await assert.rejects(fresh.answer(model, 'other', 10));
     assert.equal(f.counters().inferences, 1);
   } finally {

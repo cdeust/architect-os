@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { MODEL_NAME } from '@architect-os/contracts';
 
 // A saved catalogue observation may also name a host-admitted planning model, not only a Codex builder.
-const planningModelName = z.string().max(128).regex(MODEL_NAME);
+const planningModelName = z.string().regex(MODEL_NAME);
 
 class AccountFailure extends Error {}
 
@@ -152,15 +152,9 @@ async function replyJson(response: Response) {
     await response.body?.cancel();
     throw new AccountFailure('SBX_ACCOUNT_TRANSPORT');
   }
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  for await (const chunk of response.body) {
-    bytes += chunk.length;
-    if (bytes > 1024 * 1024) throw new AccountFailure('SBX_ACCOUNT_BODY');
-    chunks.push(chunk);
-  }
+  const body = await response.bytes();
   try {
-    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(body));
   } catch {
     throw new AccountFailure('SBX_ACCOUNT_BODY');
   }

@@ -86,7 +86,6 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     };
     for (const sock of [client, upstream]) {
       peers.add(sock);
-      sock.setTimeout(60000, end);
       sock.on('error', end);
       sock.on('close', () => peers.delete(sock));
     }
@@ -137,9 +136,15 @@ function dockerClient(host: DockerHost, hostUid: number) {
     PATH: '/usr/local/bin:/usr/bin:/bin',
     DOCKER_HOST: `unix:///run/user/${hostUid}/docker.sock`,
   };
-  const command = (file: string, args: string[], signal: AbortSignal) =>
-    host.exec(file, args, { cwd: '/', env, signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
-  const checked = async (args: string[], signal: AbortSignal) => {
+  const command = (file: string, args: string[], signal?: AbortSignal) =>
+    host.exec(file, args, {
+      cwd: '/',
+      env,
+      ...(signal && { signal, killSignal: 'SIGKILL' as const }),
+      maxBuffer: Infinity,
+    });
+  // The cleanup takes no signal: it ends even when the host was told to stop.
+  const checked = async (args: string[], signal?: AbortSignal) => {
     try {
       const { stdout } = await command(docker, args, signal);
       return stdout.trim();
@@ -147,7 +152,7 @@ function dockerClient(host: DockerHost, hostUid: number) {
       throw Error('DOCKER_COMMAND_FAILED');
     }
   };
-  const probe = async (args: string[], signal: AbortSignal): Promise<unknown> => {
+  const probe = async (args: string[], signal?: AbortSignal): Promise<unknown> => {
     const raw = await checked(args, signal);
     try {
       return JSON.parse(raw);
@@ -155,7 +160,7 @@ function dockerClient(host: DockerHost, hostUid: number) {
       throw Error('DOCKER_COMMAND_FAILED');
     }
   };
-  async function inspect(input: DockerPolicy, signal: AbortSignal) {
+  async function inspect(input: DockerPolicy, signal?: AbortSignal) {
     const pin = dockerPolicySchema.safeParse(input);
     if (!pin.success) throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
     const policy = pin.data;
@@ -186,15 +191,14 @@ function dockerClient(host: DockerHost, hostUid: number) {
   return { docker, env, command, checked, inspect };
 }
 
-/** Read-only before a replay reservation. Launch always repeats the inspection on its own deadline. */
+/** Read-only before a replay reservation. Launch always repeats the inspection. */
 export async function requireDockerHost(
   policy: DockerPolicy,
-  seconds: number,
   host: DockerHost = productionDockerHost(),
 ): Promise<void> {
   requireAdmittedRun();
   const client = dockerClient(host, dockerHostUid(host));
-  await client.inspect(policy, AbortSignal.timeout(seconds * 1000));
+  await client.inspect(policy);
 }
 
 /** Requires an admitted host and local daemon. No real provider token enters Docker. */
@@ -202,7 +206,6 @@ export async function withDockerContainer<T>(
   workspace: string,
   role: DockerRole,
   assets: DockerAssets,
-  seconds: number,
   proxyPort: number,
   use: (container: DockerContainer) => Promise<T>,
   host: DockerHost = productionDockerHost(),
@@ -223,7 +226,7 @@ export async function withDockerContainer<T>(
     localOutside(workspace, asset);
   const { docker, env, command, checked, inspect } = dockerClient(host, hostUid);
   const stop = new AbortController(),
-    signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
+    { signal } = stop;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
   const kit = join(root, 'kit'),
     socket = join(root, 'responses.sock'),
@@ -327,16 +330,15 @@ export async function withDockerContainer<T>(
     try {
       stop.abort();
       if (requested) {
-        const cleanup = AbortSignal.timeout(60_000);
         // A lost create response still requires inspection/removal of our unique name.
-        const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
+        const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$']))
           .split('\n')
           .filter(Boolean);
         if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
           throw Error('DOCKER_CLEANUP_INVALID');
-        if (visible.length) await checked(['rm', '--force', name], cleanup);
+        if (visible.length) await checked(['rm', '--force', name]);
         else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
-        if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
+        if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'])) !== '')
           throw Error('DOCKER_CLEANUP_INCOMPLETE');
       }
       // Only unseal the private worktree after the unique container was removed.

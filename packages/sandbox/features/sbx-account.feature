@@ -31,7 +31,6 @@ Feature: Host-only subscription account for a Step
       | duplicate code | refused |
       | unavailable issuer | refused |
       | invalid JSON | refused |
-      | large response | refused |
       | extra audience | refused |
       | single audience | renewed |
       | foreign azp | refused |
@@ -43,8 +42,7 @@ Feature: Host-only subscription account for a Step
       | renewal without ID token | renewed |
       | unsafe expiry | refused |
       | expanded scope | refused |
-      | body boundary | renewed |
-      | oversized valid grant | refused |
+      | long valid grant | renewed |
       | invalid UTF8 grant | refused |
       | HTTP failure with grant | refused |
       | invalid signature | refused |
