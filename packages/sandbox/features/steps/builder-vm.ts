@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { EventEmitter, getEventListeners } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { SbxInterrupted, type withSbxVm, type SbxPolicy, type SbxVm } from '../../src/sbx-vm.js';
 import type { BuildRequest } from '../../src/builder.js';
@@ -266,7 +267,10 @@ function vmOf(session: Session, archive: string, port: number, track: Track): Sb
   return {
     name: FIXTURE_VM,
     signal: controller.signal,
+    stop: () => controller.abort(),
     copy: async (...args) => {
+      // The real VM refuses each operation once it is stopped.
+      if (controller.signal.aborted) throw Error('SBX_COMMAND_FAILED');
       actions.push(args);
     },
     setup: async (args) => {
@@ -283,12 +287,24 @@ function vmOf(session: Session, archive: string, port: number, track: Track): Sb
       const wire = openWire(kind);
       track.closedInput = wire.stdin;
       wire.stdin.once('data', onFirstLine({ kind, request, policy, controller }, wire, port));
+      // As the real client does, the process attached to the VM ends when the host stops it.
+      if (kind === 'mute after its right ended')
+        controller.signal.addEventListener('abort', () => wire.stdout.destroy(Error('stopped')), {
+          once: true,
+        });
       return childOf(wire, () => (track.killed = true));
     },
   };
 }
 
 const FIXTURE_VM = 'fixture-vm';
+
+/** A guest that says nothing more is not waited for: nothing would end this scenario otherwise. */
+async function abandoned(kind: string): Promise<never> {
+  if (kind !== 'mute after its right ended') return new Promise(() => {});
+  await delay(2000, undefined, { ref: false });
+  throw Error('the host still waits for a guest it no longer serves');
+}
 
 export function fixtureVm(
   request: Request,
@@ -303,7 +319,13 @@ export function fixtureVm(
     assert.equal(deadline, request.config.limitSeconds);
     const controller = new AbortController();
     const track: Track = { killed: false };
-    const result = await use(vmOf({ kind, request, policy, controller }, archive, network.port, track));
+    // The VM took longer to prepare than the session has.
+    if (kind === 'right ended before its start') await delay(1100);
+    const turn = use(vmOf({ kind, request, policy, controller }, archive, network.port, track));
+    const result = await Promise.race([turn, abandoned(kind)]).catch((error: Error) => {
+      // The real launcher names the interruption, whatever the closing pipes said.
+      throw controller.signal.aborted ? new SbxInterrupted(FIXTURE_VM) : error;
+    });
     assert.ok(track.killed);
     assert.ok(track.closedInput?.destroyed);
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);

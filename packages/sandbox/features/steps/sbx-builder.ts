@@ -532,13 +532,15 @@ Then(
           await vm.setup(['/host/setup']);
           if (throughCli) assert.equal(vm.pipes(['/fixture/guest']).pid, 123);
           if (kind === 'interrupted') process.emit('SIGHUP');
+          if (kind === 'stopped by its host') vm.stop();
           return 'executed';
         },
         throughCli ? undefined : command,
       );
       if (['verified', 'local CLI', 'system CLI', 'already removed', 'registry disabled'].includes(kind))
         assert.deepEqual(await work, { name: vmName, result: 'executed' });
-      else if (kind === 'interrupted') await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
+      else if (kind === 'interrupted' || kind === 'stopped by its host')
+        await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
       else if (['invalid CLI failure', 'invalid CLI code', 'cancelled CLI'].includes(kind))
         await assert.rejects(work, { message: 'SBX_COMMAND_FAILED' });
       else if (kind === 'missing CLI') await assert.rejects(work, { message: 'SBX_CLI_REQUIRED' });

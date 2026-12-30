@@ -92,6 +92,8 @@ for method, url in [("POST","http://${guestEndpoints.host}:"+sys.argv[2]+"/v1/re
 export interface SbxVm {
   name: string;
   signal: AbortSignal;
+  /** Ends the VM and its client: the session can no longer succeed. */
+  stop: () => void;
   copy(from: string, to: string): Promise<void>;
   setup(args: string[]): Promise<void>;
   pipes(args: string[]): ChildProcessWithoutNullStreams;
@@ -276,6 +278,7 @@ export async function withSbxVm<T>(
     const result = await use({
       name,
       signal,
+      stop: interrupt,
       copy: async (from, to) => {
         await checked(['cp', '--', from, name + ':' + to]);
       },
