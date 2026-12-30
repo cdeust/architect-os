@@ -1,5 +1,6 @@
 import { createParser } from 'eventsource-parser';
 import { z } from 'zod';
+import type { ModelCall } from './model-call.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 
 const outputItem = z.discriminatedUnion('type', [
@@ -27,7 +28,7 @@ export interface TextResponseSettings {
   readonly budget: Omit<ProxyBudget, 'requests'>;
   readonly access: (signal: AbortSignal) => Promise<string>;
   readonly record: (receipt: ResponseReceipt<string>) => void;
-  readonly upstream?: typeof fetch;
+  readonly upstream?: ModelCall;
 }
 
 /** The buffered stream must carry exactly one completed answer for the model in the usage receipt. */

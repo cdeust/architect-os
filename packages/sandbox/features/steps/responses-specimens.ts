@@ -81,6 +81,7 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'src/specimen-tool.ts',
     'src/responses-text.ts',
     'src/responses-proxy.ts',
+    'src/model-call.ts',
     'src/state-journal.ts',
     worktreeAsset,
     'src/sbx-builder.ts',

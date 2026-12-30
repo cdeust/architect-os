@@ -2,7 +2,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from 'node:fs';
+import { once } from 'node:events';
+import { createServer, request as local } from 'node:http';
+import https from 'node:https';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { openaiEnabled, openaiHost } from '../../scripts/openai-host.mjs';
 import { identityRefusalStage, workloadIdentity } from '../../scripts/openai-wif.mjs';
@@ -174,6 +179,42 @@ function server(env, options = {}) {
 function scrubbed(env) {
   assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_URL' in env));
   assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_TOKEN' in env));
+}
+/** The host on its own clients: only the call to the model leaves by the one that waits for it in silence. */
+async function silence() {
+  const env = environment('generate-openai', 'plan', { maxRequests: 1, maxTotalTokens: 53 });
+  const { transport, calls } = server(env);
+  const model = api + '/responses';
+  mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === model) throw Error('fetch gives up on a model that thinks in silence');
+    return transport(url, init);
+  });
+  const stand = createServer(async (request, response) => {
+    const body = Buffer.concat(await request.toArray()).toString();
+    const { method, headers } = request;
+    const signal = AbortSignal.timeout(5000);
+    const answer = await transport(model, {
+      method,
+      headers,
+      body,
+      signal,
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
+  }).listen(0, '127.0.0.1');
+  await once(stand, 'listening');
+  mock.method(https, 'request', (url, { agent: _agent, ...options }, answered) => {
+    assert.equal(url, model);
+    return local('http://127.0.0.1:' + stand.address().port, options, answered);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await openaiHost(env).answer(build, 'p', 30, 'high')).text, 'A message');
+  } finally {
+    stand.close();
+  }
+  assert.deepEqual(calls, [0, 1, 2, 3]);
 }
 async function identity() {
   const env = environment('qualify', 'identity');
@@ -971,6 +1012,7 @@ async function refusedStep() {
 
 await {
   identity,
+  silence,
   diagnostics,
   authority,
   budget,

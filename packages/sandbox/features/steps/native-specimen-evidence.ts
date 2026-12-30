@@ -465,6 +465,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/replay-ledger.ts',
       'src/private-publication.ts',
       'src/responses-proxy.ts',
+      'src/model-call.ts',
       'src/responses-http.ts',
       'src/review-verdict.ts',
       'src/step-tool.ts',

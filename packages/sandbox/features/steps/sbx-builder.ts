@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import https from 'node:https';
 import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import { linkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -26,7 +27,15 @@ Before({ tags: '@sbx-offline' }, function () {
       return local(input, init);
     },
   );
-  this.cleanups.push(() => guard.mock.restore());
+  const calls = mock.method(https, 'request', () => {
+    throw Error('SBX_OFFLINE_FIXTURE');
+  });
+  syncBuiltinESMExports();
+  this.cleanups.push(() => {
+    guard.mock.restore();
+    calls.mock.restore();
+    syncBuiltinESMExports();
+  });
 });
 
 Then(

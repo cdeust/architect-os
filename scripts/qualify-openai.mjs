@@ -41,7 +41,7 @@ function cases() {
 
 // The initial exchange uses the launcher's existing 60-second host operation limit
 // (hosted-grounding.mjs). No token crosses process boundaries.
-export async function qualifyOpenAI(env, args, transport = fetch) {
+export async function qualifyOpenAI(env, args, transport) {
   if (env.GITHUB_JOB !== 'qualify' || args.length > 1) throw Error();
   if (env.AOS_OPENAI_MODE === 'identity' && !args.length) {
     await workloadIdentity(env, transport)(AbortSignal.timeout(60_000));

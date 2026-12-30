@@ -20,6 +20,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Bound every request and stop before using a paid fallback
     Then the direct OpenAI host passes the "budget" contract
 
+  Scenario: Wait for a model that thinks in silence longer than Node's own client does
+    Then the direct OpenAI host passes the "silence" contract
+
   Scenario: Reserve both reviewers before submitting either prompt
     Then the direct OpenAI host passes the "panels" contract
 

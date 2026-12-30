@@ -14,6 +14,7 @@ import {
   type DockerDeltaReceipt,
 } from './docker-worktree.js';
 import { withResponsesHttp, type SbxNetwork } from './responses-http.js';
+import type { ModelCall } from './model-call.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 import {
   guestEndpoints,
@@ -175,7 +176,7 @@ export interface SbxSettings {
   budget: Pick<ProxyBudget, 'requests' | 'tokens' | 'bytes'>;
   access: (signal: AbortSignal) => Promise<string>;
   record: (r: ResponseReceipt) => void;
-  upstream?: typeof fetch;
+  upstream?: ModelCall;
   /** Explicit trusted host backend; absent keeps the SBX path. */
   docker?: DockerAssets;
 }

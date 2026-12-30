@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { parseModelPreset } from '@architect-os/contracts';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import { callModel } from '../packages/sandbox/dist/src/model-call.js';
 import { responsesText, textRequest } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { acceptedJson, workloadIdentity } from './openai-wif.mjs';
@@ -123,7 +124,10 @@ function launcherFile(path) {
   return readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 }
 
-export function openaiHost(env, transport = fetch) {
+/** The answer of the model may follow a silence on which `fetch` gives up; every other request is brief. */
+const hosted = (url, options) => (url === api ? callModel : fetch)(url, options);
+
+export function openaiHost(env, transport = hosted) {
   const access = workloadIdentity(env, transport);
   const grant = authorization(env);
   if (env.AOS_OPENAI_MODE === 'identity') throw Error('HOSTED_OPENAI_GRANT_REFUSED');

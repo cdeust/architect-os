@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 
+import { callModel, type ModelCall } from './model-call.js';
 import type { CodexModel } from './step-file.js';
 export interface ProxyBudget {
   requests: number;
@@ -163,7 +164,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     private readonly budget: ProxyBudget,
     private readonly access: AccountAccess,
     private readonly record: (event: ResponseReceipt<Model>) => void,
-    private readonly upstream: typeof fetch = fetch,
+    private readonly upstream: ModelCall = callModel,
   ) {
     for (const value of Object.values(budget))
       if (!Number.isSafeInteger(value) || value <= 0) throw Error('RESPONSES_BUDGET');
