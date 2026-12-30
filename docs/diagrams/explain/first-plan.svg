@@ -142,8 +142,8 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1614)">
-<desc>.github/workflows/intent-delivery.yml#deliver-intent .github/workflows/loop-entry.yml#enter .github/workflows/loop-stage.yml#decide docs/install-claude-code.md</desc>
-<g id="card-nothing" role="group" aria-label="4. Nothing has started yet. No agent ran, no project changed, no pull request opened.. GitHub. propose an intent, then merge it. Claude Code. describe a feature in a sentence.">
+<desc>plugins/architect-os/lib/deliver.mjs#handleRequest docs/install-claude-code.md docs/install-codex.md</desc>
+<g id="card-nothing" role="group" aria-label="4. Nothing has started yet. No agent ran, no project changed, no pull request opened.. Claude Code. describe a feature in a sentence. Codex. prepare an intent, then its delivery.">
 <rect x="125" y="7" width="574" height="244" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="244" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
@@ -153,14 +153,14 @@ label = 19 mono
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">THEN YOU CHOOSE</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Nothing has started yet</text>
 <text x="146" y="121" data-type-role="brick-text" font-size="20" fill="#4b4038">No agent ran, no project changed, no pull request opened.</text>
-<text x="146" y="165" data-type-role="brick-text" font-size="20" fill="#4b4038">GitHub</text>
+<text x="146" y="165" data-type-role="brick-text" font-size="20" fill="#4b4038">Claude Code</text>
 <path d="M275 158L311 158" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M302 149L313 158L302 167" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="325" y="165" data-type-role="brick-text" font-size="20" fill="#261d17">propose an intent, then merge it</text>
-<text x="146" y="205" data-type-role="brick-text" font-size="20" fill="#4b4038">Claude Code</text>
+<text x="325" y="165" data-type-role="brick-text" font-size="20" fill="#261d17">describe a feature in a sentence</text>
+<text x="146" y="205" data-type-role="brick-text" font-size="20" fill="#4b4038">Codex</text>
 <path d="M275 198L311 198" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M302 189L313 198L302 207" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="325" y="205" data-type-role="brick-text" font-size="20" fill="#261d17">describe a feature in a sentence</text>
+<text x="325" y="205" data-type-role="brick-text" font-size="20" fill="#261d17">prepare an intent, then its delivery</text>
 </g>
 </g>
 <text x="32" y="1912" data-type-role="brick-text" font-size="20" fill="#61554e">No model account, API key, database or container for this first Plan.</text>

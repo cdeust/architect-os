@@ -228,7 +228,10 @@ Given(
     const at = 'https://github.com/cdeust/architect-os/pull';
     this.state['sample'] = {
       pages: new Map([
-        [README, `[Intent #${pull}](${at}/${pull}), then [merged #${delivered}](${at}/${delivered}).\n`],
+        [
+          README,
+          `[Intent #${pull}](${at}/${pull}), then [merged #${delivered}](${at}/${delivered}). Keep more than **${runs} GiB free**.\n`,
+        ],
         [LOOP, `The names in the picture come from Intent ${pull}, and the reviewer reads them.\n`],
         [
           START,

@@ -15,7 +15,11 @@ function wordsOf(sources: Sources, defects: string[]): Record<string, string[]> 
   const linked = (name: string, n: number | undefined) =>
     `[${name} #${n}](https://github.com/cdeust/architect-os/pull/${n})`;
   return {
-    [README]: [linked('Intent', pull), linked('merged', delivered)],
+    [README]: [
+      linked('Intent', pull),
+      linked('merged', delivered),
+      `more than **${word('room-for-runs')} free**`,
+    ],
     [LOOP]: [`The names in the picture come from Intent ${pull},`],
     [START]: [
       `more than **${word('room-for-runs')} free** on the runtime volume`,

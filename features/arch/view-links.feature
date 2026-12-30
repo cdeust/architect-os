@@ -46,6 +46,7 @@ Feature: the README and its pages show the views, and every document opens a vie
         | the request of another run     | docs/loop-in-detail.md | Intent 7,     | Intent 6,    | docs/loop-in-detail.md does not say "The names in the picture come from Intent 7," |
         | the Intent of another run      | README.md              | Intent #7     | Intent #6    | README.md does not say "[Intent #7](https://github.com/cdeust/architect-os/pull/7)" |
         | the delivery of another run    | README.md              | pull/9        | pull/8       | README.md does not say "[merged #9](https://github.com/cdeust/architect-os/pull/9)" |
+        | less free space than it takes  | README.md              | 5 GiB free    | 4 GiB free   | README.md does not say "more than **5 GiB free**" |
         | less free space for the runs   | docs/first-plan.md     | 5 GiB free    | 4 GiB free   | docs/first-plan.md does not say "more than **5 GiB free** on the runtime volume" |
         | less free space at home        | docs/first-plan.md     | 3 GiB free    | 2 GiB free   | docs/first-plan.md does not say "**3 GiB free** on your home volume" |
 

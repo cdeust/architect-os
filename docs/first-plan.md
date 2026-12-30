@@ -4,7 +4,7 @@ You don't need a model account, an API key, a database or Docker for this path. 
 
 ## What do you need to see a first Plan on your machine?
 
-![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it, when the disks have the free space it says; the host checks sample files and shows you a Plan, without calling a model; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](diagrams/explain/first-plan.svg)
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it, when the disks have the free space it says; the host checks sample files and shows you a Plan, without calling a model; then nothing has started, and you choose Claude Code or Codex. The first three cards say what stops them.](diagrams/explain/first-plan.svg)
 
 ## 1. Get a trusted copy
 
