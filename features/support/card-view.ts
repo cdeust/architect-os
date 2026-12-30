@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { AXIS, IN, IN_W, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
-import { figureDefects } from './figure-check.js';
+import { PHONE, figureDefects, type Reading } from './figure-check.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole, type Scale } from './paper-kit.js';
 
 // What the views made of numbered cards share around the cards of card-kit.ts (journals §413 and §414): how a text
@@ -10,10 +10,8 @@ import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole, type Scale
 
 /** The room between two cards. */
 export const GAP = 30;
-/** From one line of running text to the next, in a scale. */
-const leadOf = (scale: Scale) => Math.round(1.4 * scale['brick-text'].size);
-/** From one line of running text to the next, in the scale PORTRAIT. */
-export const LEAD = leadOf(PORTRAIT);
+/** From one line of running text to the next. */
+export const LEAD = 28;
 
 /** Wraps a text for its room, or says by name that one of its words does not fit. */
 export type Wrap = (content: string, room: number, role: PaperRole) => string[];
@@ -44,32 +42,18 @@ export function stack(y: number, pieces: readonly Piece[], pen: Pen): void {
   }
 }
 
-/**
- * How a view opens: its kicker, its title over the accent rule, and what it says in a sentence or two. A title or a
- * sentence given in parts starts a line with each of them.
- */
-export function opening(
-  kicker: string,
-  title: string | readonly string[],
-  subtitle: string | readonly string[],
-  wrap: Wrap,
-  scale: Scale = PORTRAIT,
-): Piece {
-  const wrapped = (parts: string | readonly string[], role: PaperRole) =>
-    [parts].flat().flatMap((part) => wrap(part, WIDTH - 2 * LEFT, role));
-  const titles = wrapped(title, 'diagram-title');
-  const lead = wrapped(subtitle, 'brick-text');
+/** How a view opens: its kicker, its title over the accent rule, and what it says in a sentence or two. */
+export function opening(kicker: string, title: string, subtitle: string, wrap: Wrap): Piece {
+  const titles = wrap(title, WIDTH - 2 * LEFT, 'diagram-title');
+  const lead = wrap(subtitle, WIDTH - 2 * LEFT, 'brick-text');
   const ruled = 82 + 56 * titles.length;
-  const next = leadOf(scale);
-  const said = (y: number, role: PaperRole, content: string, fill: string) =>
-    text(LEFT, y, role, content, fill, undefined, scale);
   return {
-    height: ruled + 42 + next * lead.length,
+    height: ruled + 42 + LEAD * lead.length,
     draw(_, pen) {
-      pen(said(52, 'label', kicker, PAPER.quiet));
-      titles.forEach((l, i) => pen(said(112 + 56 * i, 'diagram-title', l, PAPER.title)));
+      pen(text(LEFT, 52, 'label', kicker, PAPER.quiet));
+      titles.forEach((l, i) => pen(text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)));
       pen(line(`M${LEFT} ${ruled}H170`, PAPER.accent), disc(178, ruled, 4.5, PAPER.accent));
-      lead.forEach((l, i) => pen(said(ruled + 42 + next * i, 'brick-text', l, PAPER.text)));
+      lead.forEach((l, i) => pen(text(LEFT, ruled + 42 + LEAD * i, 'brick-text', l, PAPER.text)));
     },
   };
 }
@@ -93,28 +77,24 @@ const TITLE = 38;
 export const BODY = 118;
 
 /** The title of a card: its first line, which cardLines draws, and a piece for the lines under it. */
-export function titled(name: string, wrap: Wrap, scale: Scale = PORTRAIT): { first: string; rest: Piece } {
+export function titled(name: string, wrap: Wrap): { first: string; rest: Piece } {
   const [first = '', ...more] = wrap(name, IN_W - 2, 'section-title');
   return {
     first,
     rest: {
       height: TITLE * more.length,
       draw: (y, pen) =>
-        more.forEach((l, i) =>
-          pen(text(IN + 2, y + 4 + TITLE * i, 'section-title', l, PAPER.title, undefined, scale)),
-        ),
+        more.forEach((l, i) => pen(text(IN + 2, y + 4 + TITLE * i, 'section-title', l, PAPER.title))),
     },
   };
 }
 
 /** What a card says in plain words, in lines of running text, with the room under them. */
-export function prose(content: string, room: number, wrap: Wrap, scale: Scale = PORTRAIT): Piece {
+export function prose(content: string, room: number, wrap: Wrap): Piece {
   const lines = wrap(content, room, 'brick-text');
-  const next = leadOf(scale);
   return {
-    height: next * lines.length + 14,
-    draw: (y, pen) =>
-      lines.forEach((l, i) => pen(text(IN + 2, y + next * i, 'brick-text', l, PAPER.text, undefined, scale))),
+    height: LEAD * lines.length + 14,
+    draw: (y, pen) => lines.forEach((l, i) => pen(text(IN + 2, y + LEAD * i, 'brick-text', l, PAPER.text))),
   };
 }
 
@@ -141,6 +121,14 @@ export function column(top: number, cards: readonly Block[]): { lines: string[];
   };
 }
 
+/** What a view is drawn on: its width, its scale, and where it is read. */
+export interface Format {
+  width: number;
+  scale: Scale;
+  reading: Reading;
+}
+const CARDS: Format = { width: WIDTH, scale: PORTRAIT, reading: PHONE };
+
 /** The whole view of `file` from its `lines`; what a reader would see go wrong in it goes to `reasons`. */
 export function viewOf(
   file: string,
@@ -148,14 +136,14 @@ export function viewOf(
   height: number,
   lines: readonly string[],
   reasons: string[],
-  scale: Scale = PORTRAIT,
+  { width, scale, reading }: Format = CARDS,
 ): string {
   // The head declares the roles the view draws and no other, as the static reading asks.
   const drawn = lines.join('\n');
   const roles = Object.entries(scale).filter(([role]) => drawn.includes(`data-type-role="${role}"`));
-  const head = paperHead(WIDTH, height, said.title, said.desc, Object.fromEntries(roles));
+  const head = paperHead(width, height, said.title, said.desc, Object.fromEntries(roles));
   const svg = [...head, drawn, '</svg>', ''].join('\n');
-  reasons.push(...figureDefects(svg, scale).map((d) => `${file}: ${d}`));
+  reasons.push(...figureDefects(svg, scale, reading).map((d) => `${file}: ${d}`));
   return svg;
 }
 

@@ -1,6 +1,6 @@
 {
   "kicker": "ONE REAL REQUEST, END TO END",
-  "title": ["You decide.", "Agents build."],
+  "title": "You decide. Agents build.",
   "desc": "One real request, in {cards} cards. You say what you want: {wish} You approve {merges} pages before any code: {merged}. Agents build, then review, and the one that writes never judges. GitHub checks the change again, you approve it, and it is merged as pull request {delivered}.",
   "cards": [
     {

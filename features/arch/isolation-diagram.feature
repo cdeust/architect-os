@@ -250,7 +250,7 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/explain/first-plan.svg| a size off the scale     | <text data-type-role="legend" font-size="19">a</text>       | legend requires 20      |
       | docs/diagrams/explain/first-plan.svg| a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/three-repositories.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
-      | docs/diagrams/hero.svg | a text in the size of the other views | <text data-type-role="brick-text" font-size="20">a</text> | brick-text requires 24 |
+      | docs/diagrams/hero.svg | a text in the size of the other views | <text data-type-role="brick-text" font-size="20">a</text> | brick-text requires 16 |
       | docs/diagrams/hero.svg | a second family | <g font-family="serif"/> | belongs on the SVG root |
       | docs/diagrams/hero.svg | the mark of a brick in the hero | <g id="m" data-status="ready"/> | holds the mark of a brick |
       | docs/diagrams/hero.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |

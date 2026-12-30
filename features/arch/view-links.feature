@@ -99,8 +99,8 @@ Feature: the README and its pages show the views, and every document opens a vie
 
   Rule: the README embeds the hero alone, and each other view has its place on one page the README opens
 
-    The README is read on a phone by somebody who does not know the product and gives it thirty seconds (journal §501):
-    it embeds the hero and nothing else. The first Plan is on docs/first-plan.md under its question, the view the three
+    The README is read by somebody who does not know the product and gives it thirty seconds (journal §501): it embeds
+    the hero, a banner drawn for a computer (journal §503), and nothing else. The first Plan is on docs/first-plan.md under its question, the view the three
     repositories share on docs/loop-in-detail.md, and the overview, the other explanations and the view of the playbook
     on docs/pictures.md, each under a question that docs/loop-in-detail.md links. The four documents are read together,
     so that a view that leaves one is refused until another shows it.
