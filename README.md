@@ -42,6 +42,8 @@ ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)" \
 - **A project you do not own:** [propose the change from your fork](docs/grounded-delivery.md#to-a-repository-you-do-not-own), as one pull request whose text you write. Tested offline, not yet on a real project.
 - **GitHub:** the path of the run above. For now, only the owner of this repository can start it: [how each stage goes](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github).
 
+Two of its parts also work alone: [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) reads the code before the Spec is written, and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) writes and checks the Spec and the Plan.
+
 [How it works](docs/loop-in-detail.md) · [Catalogue](docs/catalogue.md) · [What is not proven](docs/technical-reference.md#what-is-not-proven) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 Not affiliated with or endorsed by Anthropic.

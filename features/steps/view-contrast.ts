@@ -114,14 +114,12 @@ function lockupOf(svg: string) {
 }
 
 Then(
-  'the lockup of every view of {string} but {string} starts at {int}, its accent rule {int} long and its dot {int} past its end',
-  function (folder: string, other: string, left: number, length: number, past: number) {
+  'the lockup of every view of {string} but {string} and {string} starts at {int}, its accent rule {int} long and its dot {int} past its end',
+  function (folder: string, one: string, other: string, left: number, length: number, past: number) {
     const views = viewsOf(folder);
-    assert.ok(
-      views.some(({ path }) => path === other),
-      `${folder} holds no view ${other}`,
-    );
-    const held = views.filter(({ path }) => path !== other);
+    const apart = views.filter(({ path }) => path === one || path === other);
+    assert.equal(apart.length, 2, `${folder} does not hold ${one} and ${other}`);
+    const held = views.filter((view) => !apart.includes(view));
     const lockup = {
       kicker: { role: 'label', x: left },
       title: left,

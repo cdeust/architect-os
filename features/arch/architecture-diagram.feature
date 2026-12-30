@@ -278,8 +278,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
     is seen once the views are regenerated.
 
     Scenario: every committed view opens with its lockup at its left edge
-      The view the three repositories share has the frame of the repository that draws it.
-      Then the lockup of every view of "docs/diagrams" but "three-repositories.svg" starts at 32, its accent rule 138 long and its dot 8 past its end
+      The view the three repositories share has the frame of the repository that draws it, and the banner of the README
+      the one of hero-diagram.feature.
+      Then the lockup of every view of "docs/diagrams" but "three-repositories.svg" and "hero.svg" starts at 32, its accent rule 138 long and its dot 8 past its end
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 
