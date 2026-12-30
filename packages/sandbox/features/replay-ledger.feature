@@ -13,3 +13,6 @@ Feature: One command at a time changes the private state of a replay pair
 
   Scenario: Two commands of a pair reserve one after the other
     Then a reservation waits for the command that holds the pair and takes over from a killed one
+
+  Scenario: A decision damaged on the disk is named, never repaired nor skipped
+    Then a decision whose file lost its end refuses the replay and the approval, and stays as it is

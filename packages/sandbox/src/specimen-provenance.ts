@@ -45,18 +45,16 @@ export function provenSpecimens(
       : undefined;
   // Named reviews may cite one identical series. A run cannot belong to two different slots.
   const slots = new Map<string, string>();
-  let hostContext: string | undefined;
   const localSeries = () => ({
     runs: new Set<string>(),
     sessions: new Set<string | undefined>(),
     witness(context: ReplayHostContext, file: string, run: string, raw: string) {
       if (
         context.host_policy_sha256 !== sources.approvedPair!.host_policy_sha256 ||
-        context.launcher_commit !== sources.approvedPair!.launcher_commit
+        context.launcher_commit !== sources.approvedPair!.launcher_commit ||
+        !witness?.(context, file, raw)
       )
         return false;
-      hostContext ??= JSON.stringify(context);
-      if (hostContext !== JSON.stringify(context) || !witness?.(context, file, raw)) return false;
       const digest = sha256(raw);
       const previous = slots.get(run);
       slots.set(run, digest);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import fs, { chmodSync, existsSync, readdirSync } from 'node:fs';
+import fs, { chmodSync, existsSync, readdirSync, readFileSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { nativeSpecimenPorts } from '../../src/native-specimens.js';
@@ -83,6 +83,26 @@ Then('an approval that ended is on the disk under its name', async function () {
   );
   assert.deepEqual(events, ['rename', 'sync', 'close']);
 });
+
+Then(
+  'a decision whose file lost its end refuses the replay and the approval, and stays as it is',
+  async function () {
+    const host = replayHost(this);
+    const { root, ledger } = host;
+    const approve = approver(host);
+    const first = await approve('yes', null);
+    await approve('yes', first);
+    const file = join(ledger, 'first.json');
+    truncateSync(file, readFileSync(file).length / 2);
+    const damaged = readFileSync(file, 'utf8');
+    // The later decision is whole, yet nothing proves any more that it succeeds this one.
+    const refused = { message: 'SBX_INVALID_SETTING' };
+    assert.throws(() => nativeSpecimenPorts().replayApproval(root), refused);
+    await assert.rejects(approve('yes', first), refused);
+    assert.equal(readFileSync(file, 'utf8'), damaged);
+    assert.deepEqual(readdirSync(ledger).sort(), [first + '.json', 'first.json'].sort());
+  },
+);
 
 /** Another process of this host that holds the lock of the pair; the result kills it. */
 async function holder(world: SandboxWorld, ledger: string) {
