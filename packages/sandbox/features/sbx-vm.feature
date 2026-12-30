@@ -71,6 +71,7 @@ Feature: Admission of an SBX VM before staging the native client
       | check action | 0 |
       | interrupted | 1 |
       | stopped by its host | 1 |
+      | interrupted during removal | 1 |
       | local CLI | 1 |
       | system CLI | 1 |
       | missing CLI | 0 |

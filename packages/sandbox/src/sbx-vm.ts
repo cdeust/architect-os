@@ -116,7 +116,10 @@ export async function withSbxVm<T>(
   const limit = seconds * 1000;
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(limit)]);
-  const interrupt = () => stop.abort();
+  // A signal of the operator ends the session, then, once it is cleaned up, a cleanup that does not end.
+  const cleaning = new AbortController();
+  let running = stop;
+  const interrupt = () => running.abort();
   const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
   const checked = async (args: string[], s = signal) => {
     const r = await command(args, s);
@@ -278,7 +281,7 @@ export async function withSbxVm<T>(
     const result = await use({
       name,
       signal,
-      stop: interrupt,
+      stop: () => stop.abort(),
       copy: async (from, to) => {
         await checked(['cp', '--', from, name + ':' + to]);
       },
@@ -302,13 +305,17 @@ export async function withSbxVm<T>(
     throw error;
   } finally {
     try {
+      running = cleaning;
       stop.abort();
       if (requested) {
-        const cleanup = AbortSignal.timeout(limit);
+        const cleanup = AbortSignal.any([cleaning.signal, AbortSignal.timeout(limit)]);
         if ((await names(cleanup)).includes(name)) await checked(['rm', '--force', name], cleanup);
         else if (!created) throw Error('SBX_CREATE_UNCONFIRMED ' + name);
         if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
       }
+    } catch (error) {
+      if (cleaning.signal.aborted) throw Error('SBX_CLEANUP_INTERRUPTED ' + name, { cause: error });
+      throw error;
     } finally {
       for (const sig of signals) process.off(sig, interrupt);
     }

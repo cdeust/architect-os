@@ -92,7 +92,6 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     client.pipe(upstream);
     upstream.pipe(client);
   });
-  server.maxConnections = 2;
   try {
     await once(server.listen(path), 'listening');
     chmodSync(path, 0o666);
@@ -145,7 +144,6 @@ function dockerClient(host: DockerHost, hostUid: number) {
       ...(signal && { signal, killSignal: 'SIGKILL' as const }),
       maxBuffer: Infinity,
     });
-  // The cleanup takes no signal: it ends even when the host was told to stop.
   const checked = async (args: string[], signal?: AbortSignal) => {
     try {
       const { stdout } = await command(docker, args, signal);
@@ -239,7 +237,10 @@ export async function withDockerContainer<T>(
   let created: string | undefined,
     requested = false;
   let primary: unknown;
-  const interrupt = () => stop.abort(),
+  // A signal of the operator ends the session, then, once it is cleaned up, a cleanup that does not end.
+  const cleaning = new AbortController();
+  let running = stop;
+  const interrupt = () => running.abort(),
     signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
   for (const sig of signals) process.on(sig, interrupt);
   try {
@@ -302,7 +303,7 @@ export async function withDockerContainer<T>(
       const result = await use({
         name,
         signal,
-        stop: interrupt,
+        stop: () => stop.abort(),
         uid,
         pipes: () =>
           host.spawn(docker, ['start', '--attach', '--interactive', id], {
@@ -331,22 +332,25 @@ export async function withDockerContainer<T>(
     throw primary;
   } finally {
     try {
+      running = cleaning;
       stop.abort();
       if (requested) {
+        const cleanup = cleaning.signal;
         // A lost create response still requires inspection/removal of our unique name.
-        const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$']))
+        const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
           .split('\n')
           .filter(Boolean);
         if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
           throw Error('DOCKER_CLEANUP_INVALID');
-        if (visible.length) await checked(['rm', '--force', name]);
+        if (visible.length) await checked(['rm', '--force', name], cleanup);
         else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
-        if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'])) !== '')
+        if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
           throw Error('DOCKER_CLEANUP_INCOMPLETE');
       }
       // Only unseal the private worktree after the unique container was removed.
       host.removeStage(root, hostUid);
-    } catch (cleanupError) {
+    } catch (failed) {
+      const cleanupError = cleaning.signal.aborted ? Error('DOCKER_CLEANUP_INTERRUPTED') : failed;
       if (primary !== undefined) {
         const name =
           primary instanceof Error &&

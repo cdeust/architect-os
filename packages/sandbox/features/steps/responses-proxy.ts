@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
 
@@ -339,6 +340,16 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
             { message: 'RESPONSES_BUDGET' },
           );
         }
+      // The longest wait of a timer is admitted; beyond it, the session would end at once.
+      const lasting = (seconds: number) =>
+        new ResponsesProxy(
+          model,
+          { ...budget, seconds },
+          async () => '',
+          () => {},
+        );
+      assert.equal(lasting(LONGEST_TIMER_SECONDS).signal.aborted, false);
+      assert.throws(() => lasting(LONGEST_TIMER_SECONDS + 1), { message: 'RESPONSES_BUDGET' });
     } else if (kind === 'deadline') {
       await new Promise((done) => setTimeout(done, 1050));
       await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });

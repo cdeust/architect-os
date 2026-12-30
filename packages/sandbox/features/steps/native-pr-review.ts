@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { createHash } from 'node:crypto';
 import { Then } from '@cucumber/cucumber';
 import { produceNativeReviewPart } from '../../src/native-pr-review.js';
@@ -14,6 +15,8 @@ Then('malformed native PR review requests never reach the provider', async () =>
     { part: 1.5 },
     { limitSeconds: 0 },
     { limitSeconds: 1.5 },
+    // Beyond the longest timer of Node, which would fire at once.
+    { limitSeconds: LONGEST_TIMER_SECONDS + 1 },
     { model: 'invalid model' },
   ]) {
     await assert.rejects(
@@ -33,7 +36,7 @@ Then('the native PR review part fixture {string} keeps only observed evidence', 
     part: kind === 'a very large change' ? 100_000 : 1,
     input_sha256: digest(prompt),
     model: 'fixture-model',
-    limitSeconds: kind === 'a very large change' ? 1_000_000 : kind === 'lower limits' ? 1 : 10,
+    limitSeconds: kind === 'a very large change' ? LONGEST_TIMER_SECONDS : kind === 'lower limits' ? 1 : 10,
   };
   const text = '{"verdict":"approve","summary":"fixture","blockers":[],"notes":[]}';
   let preflight = 0,

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import https from 'node:https';
+import { setTimeout as delay } from 'node:timers/promises';
 import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import { linkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -501,6 +503,16 @@ Then(
         case 'rm':
           assert.deepEqual(args, ['rm', '--force', name]);
           removed++;
+          if (kind === 'interrupted during removal') {
+            // The daemon never answers: only a signal ends this wait before the session's own time.
+            const killed = once(signal, 'abort');
+            process.emit('SIGHUP');
+            const late = delay(1000, undefined, { ref: false }).then(() =>
+              assert.fail('the signal is swallowed: the host waits for the daemon'),
+            );
+            await Promise.race([killed, late]);
+            throw Error('SBX_COMMAND_FAILED');
+          }
           if (kind !== 'incomplete removal') name = '';
           break;
         default:
@@ -562,6 +574,8 @@ Then(
       else if (kind === 'unconfirmed create')
         await assert.rejects(work, (e: Error) => e.message === 'SBX_CREATE_UNCONFIRMED ' + vmName);
       else if (kind === 'ambiguous creation') await assert.rejects(work, { message: 'SBX_CREATE_FAILED' });
+      else if (kind === 'interrupted during removal')
+        await assert.rejects(work, (e: Error) => e.message === 'SBX_CLEANUP_INTERRUPTED ' + vmName);
       else if (kind === 'incomplete removal')
         await assert.rejects(work, (e: Error) => e.message === 'SBX_CLEANUP_INCOMPLETE ' + vmName);
       else await assert.rejects(work);

@@ -1,7 +1,7 @@
 // Review of one input part through the native host text session. No tool, candidate execution or publisher.
 // The trusted input writer must supply the exact manifest; the future signer validates the raw answer independently.
 import { createHash } from 'node:crypto';
-import { MODEL_NAME } from '@architect-os/contracts';
+import { LONGEST_TIMER_SECONDS, MODEL_NAME } from '@architect-os/contracts';
 import { provedIn } from './proved-decisions.js';
 import type { subscriptionReviewSession } from './sbx-planning.js';
 
@@ -27,6 +27,7 @@ export async function produceNativeReviewPart(
     expected.part < 1 ||
     !Number.isSafeInteger(expected.limitSeconds) ||
     expected.limitSeconds < 1 ||
+    expected.limitSeconds > LONGEST_TIMER_SECONDS ||
     !MODEL_NAME.test(expected.model)
   )
     throw Error('NATIVE_REVIEW_INPUT_INVALID');

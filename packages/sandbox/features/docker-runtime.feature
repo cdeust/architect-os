@@ -22,7 +22,10 @@ Feature: Only an inspected, local rootless Docker guest can run
       | missing Python       | DOCKER_PYTHON_REQUIRED       |
 
   Scenario: The proxy relay closes both sockets on error and drains live peers on exit
-    Then the Docker relay limits connections, forwards only to loopback and disposes its peers
+    Then the Docker relay forwards only to loopback and disposes its peers
+
+  Scenario: A guest gets an answer to each of its calls, however many connections it holds
+    Then a third connection of the guest gets the answer of the host while two others wait
 
   Scenario: A busy relay endpoint belongs to its original owner
     Then Docker refuses an occupied relay path without changing its bytes or permissions
@@ -50,6 +53,16 @@ Feature: Only an inspected, local rootless Docker guest can run
 
   Scenario: Interruptions distinguish an admitted container from a failed launch
     Then Docker aborts its client on each termination signal and cleans up
+
+  Scenario Outline: A signal ends a cleanup the daemon does not answer, after <work>
+    Given the Docker daemon does not answer the removal of a container after <work>
+    When the operator sends "<signal>" during the cleanup
+    Then the host stops waiting with "DOCKER_CLEANUP_INTERRUPTED", names <cause> and keeps the stage
+
+    Examples:
+      | work                | signal  | cause              |
+      | a complete session  | SIGTERM | no other failure   |
+      | a stopped session   | SIGINT  | DOCKER_INTERRUPTED |
 
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release

@@ -20,9 +20,10 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { Then } from '@cucumber/cucumber';
+import { withResponsesHttp } from '../../src/responses-http.js';
+import { Given, stored, Then, When } from './helpers.js';
 import { dockerCreateArguments, type DockerLaunch, type DockerRole } from '../../src/docker-contract.js';
 import {
   DockerInterrupted,
@@ -71,6 +72,8 @@ interface Trial {
   remaining?: string;
   useError?: unknown;
   releaseError?: unknown;
+  /** The daemon never answers the removal; the operator sends this signal while it is awaited. */
+  hung?: (typeof signals)[number];
 }
 
 function checkStage(
@@ -188,9 +191,11 @@ async function exercise(trial: Trial = {}, expected?: string) {
       try {
         const { signal } = options;
         if (args[0] === 'ps' || args[0] === 'rm') {
-          // The cleanup runs to its end, once the work was told to stop.
+          // The cleanup starts once the work was told to stop, whose signal does not end it.
           assert.equal(active?.aborted, true);
-          assert.deepEqual(options, { cwd: '/', maxBuffer: Infinity, env });
+          assert.ok(signal);
+          assert.equal(signal.aborted, false);
+          assert.deepEqual(options, { cwd: '/', signal, killSignal: 'SIGKILL', maxBuffer: Infinity, env });
         } else if (trial.preflight) {
           assert.deepEqual(options, { cwd: '/', maxBuffer: Infinity, env });
         } else {
@@ -267,6 +272,13 @@ async function exercise(trial: Trial = {}, expected?: string) {
             events.push('remove');
             assert.ok(launch);
             assert.deepEqual(args, ['rm', '--force', launch.name]);
+            if (trial.hung) {
+              const killed = once(signal!, 'abort').then(() => 'killed');
+              interrupt(trial.hung);
+              const end = await Promise.race([killed, delay(1000, 'still waiting', { ref: false })]);
+              assert.equal(end, 'killed', 'the signal is swallowed: the host waits for the daemon');
+              throw Error('private kill report');
+            }
             return output(launch.name);
           default:
             assert.fail('Unexpected host operation ' + args[0]);
@@ -642,7 +654,7 @@ Then('Docker preserves a bounded failure cause without exposing either raw excep
     );
 });
 
-Then('the Docker relay limits connections, forwards only to loopback and disposes its peers', async () => {
+Then('the Docker relay forwards only to loopback and disposes its peers', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'dr-'));
   const path = join(directory, 'proxy.sock');
   const peers: net.Socket[] = [];
@@ -659,7 +671,6 @@ Then('the Docker relay limits connections, forwards only to loopback and dispose
       assert.equal(mode(path), 0o666);
       const server = listen.mock.calls.at(-1)?.this;
       assert.ok(server instanceof net.Server);
-      assert.equal(server.maxConnections, 2);
       for (const event of ['error', 'exit']) {
         const client = new net.Socket({ allowHalfOpen: true });
         peers.push(client);
@@ -713,6 +724,63 @@ Then('Docker refuses an occupied relay path without changing its bytes or permis
     assert.equal(readFileSync(path, 'utf8'), 'original');
     assert.equal(mode(path), 0o600);
   } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+Given('the Docker daemon does not answer the removal of a container after {}', function (work: string) {
+  this.state['hungTrial'] = { stopped: work === 'a stopped session' } satisfies Trial;
+});
+When('the operator sends {string} during the cleanup', async function (signal: 'SIGTERM' | 'SIGINT') {
+  const trial = stored<Trial>(this, 'hungTrial');
+  this.state['cleanup'] = await exercise({ ...trial, hung: signal }, 'DOCKER_CLEANUP_INTERRUPTED');
+});
+Then(
+  'the host stops waiting with "DOCKER_CLEANUP_INTERRUPTED", names {} and keeps the stage',
+  function (named: string) {
+    const { failure, events, retained } = stored<Awaited<ReturnType<typeof exercise>>>(this, 'cleanup');
+    const { message, cause } = failure as Error;
+    assert.equal(message, 'DOCKER_CLEANUP_INTERRUPTED');
+    assert.equal((cause as Error | undefined)?.message ?? 'no other failure', named);
+    assert.deepEqual(events.slice(-2), ['lookup', 'remove']);
+    assert.ok(retained);
+  },
+);
+
+Then('a third connection of the guest gets the answer of the host while two others wait', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dr-'));
+  const path = join(directory, 'proxy.sock');
+  const peers: net.Socket[] = [];
+  const dial = async (text: string) => {
+    const peer = net.connect(path);
+    peers.push(peer);
+    await once(peer, 'connect');
+    peer.write(text);
+    return peer;
+  };
+  const call =
+    'POST /v1/responses HTTP/1.1\r\nhost: relay\r\nauthorization: Bearer run\r\ncontent-length: 2\r\n\r\n';
+  const authorized: string[] = [];
+  const proxy = {
+    authorize: (_method: string, _path: string, token: string) => void authorized.push(token),
+    relay: async () => assert.fail('no call is complete'),
+    revoke: () => {},
+  };
+  try {
+    await withResponsesHttp(proxy, 99, ({ port }) =>
+      withDockerRelay(path, port, async () => {
+        // The first call is being read, the second says nothing yet.
+        await dial(call + '{');
+        await dial('');
+        while (authorized.length === 0) await setImmediate();
+        const third = await dial(call + '{}');
+        const [answer] = await Promise.race([once(third, 'data'), once(third, 'close')]);
+        assert.match(String(answer), /^HTTP\/1\.1 429 /);
+        for (const peer of peers) peer.destroy();
+      }),
+    );
+  } finally {
+    for (const peer of peers) peer.destroy();
     rmSync(directory, { recursive: true, force: true });
   }
 });

@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { z } from 'zod';
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 
@@ -168,6 +169,8 @@ export class ResponsesProxy<Model extends string = CodexModel> {
   ) {
     for (const value of Object.values(budget))
       if (!Number.isSafeInteger(value) || value <= 0) throw Error('RESPONSES_BUDGET');
+    // Beyond the longest timer of Node, the session would end at once.
+    if (budget.seconds > LONGEST_TIMER_SECONDS) throw Error('RESPONSES_BUDGET');
     this.signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(budget.seconds * 1000)]);
   }
   revoke() {
