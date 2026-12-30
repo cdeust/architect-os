@@ -383,20 +383,32 @@ if (mode === 'deliver') {
 mock.module('../../scripts/require-sandbox-room.mjs', { exports: {} });
 
 mock.method(console, 'error', (line) => void said.push(String(line)));
+/** The message of an error. Every end of a job has a code, some with a text after it; anything else is a fault of the scenario. */
+function coded(error) {
+  if (!/^[A-Z_]+(?:: |$)/.test(error.message)) throw error;
+  return error.message;
+}
 const JOBS = {
   build: async () => {
     const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
     return { status: await runHostedBuild() };
   },
   deliver: async () => {
-    const { publicReason, publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
-    try {
-      return { status: await publishHostedBuild(), printed };
-    } catch (error) {
-      // What the entry of the job writes of it in its log.
-      console.error(publicReason(error));
-      throw error;
-    }
+    // The log of the job keeps no text of an exception: its reason is read where the restoration throws it.
+    const { restoreHostedBuild } = await import('../../scripts/restore-hosted-build.mjs');
+    let refusal;
+    mock.module('../../scripts/restore-hosted-build.mjs', {
+      exports: {
+        restoreHostedBuild: () =>
+          restoreHostedBuild().catch((error) => {
+            refusal = coded(error);
+            throw error;
+          }),
+      },
+    });
+    const { runPublisher } = await import('../../scripts/publish-hosted-build.mjs');
+    const status = await runPublisher();
+    return { status, refusal, printed };
   },
 };
 let ended;
@@ -404,9 +416,7 @@ process.chdir(checkout);
 try {
   ended = await JOBS[mode]();
 } catch (error) {
-  // Every end of the job has a code, some with a text after it; anything else is a fault of the scenario.
-  if (!/^[A-Z_]+(?:: |$)/.test(error.message)) throw error;
-  ended = { refusal: error.message };
+  ended = { refusal: coded(error) };
 }
 if (mode === 'build' && ended.status === 0) assert.deepEqual(plays, [], 'a pass was not played');
 process.stdout.write(JSON.stringify({ ...ended, started, briefs, reviewed, commands, said, summaries }));

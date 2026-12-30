@@ -235,7 +235,7 @@ Then('the publisher refuses it with {string}', JOB, function (code: string) {
   const gh = forge(this, build, outputs(build).commit);
   const { refusal, status, said } = play(build, 'deliver', gh.prefix);
   // The code of any other stop than a move can come with the text of a document: the log does not have it.
-  assert.deepEqual([refusal, status, said], [code, undefined, ['BUILD_PUBLICATION_FAILED']]);
+  assert.deepEqual([refusal, status, said], [code, 1, ['BUILD_PUBLICATION_FAILED']]);
   assert.deepEqual(gh.asked(), []);
 });
 
@@ -290,7 +290,7 @@ Then('the job {string} of its delivery stops and says {string}', JOB, function (
   const { gh, commit } = build.published!;
   const asked = gh.asked().length;
   const { refusal, status, said } = play(build, 'deliver', gh.prefix, job === 'trial' ? 'ci' : 'end');
-  assert.deepEqual([refusal, status, said], [code, undefined, [code]]);
+  assert.deepEqual([refusal, status, said], [code, 1, [code]]);
   // Stopped by the admission it reads again: nothing was asked of the forge, nothing was written on GitHub.
   assert.equal(gh.asked().length, asked);
   assert.deepEqual(branchesOf(build), { [trialOf(commit)]: commit });

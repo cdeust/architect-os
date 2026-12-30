@@ -8,14 +8,15 @@ const result = {};
 const events = [];
 const app = 'private-app-token';
 const read = 'read-token';
-let refuse = false;
+/** What the restoration throws, when it does. */
+let refusal;
 mock.module('../../scripts/restore-hosted-build.mjs', {
   exports: {
     async restoreHostedBuild() {
       events.push('restore');
       assert.equal(process.env.GH_TOKEN, undefined);
       assert.equal(process.env.GITHUB_TOKEN, read);
-      if (refuse) throw Error('BUILD_RESULT_INVALID');
+      if (refusal) throw refusal;
       return { build, admission, result };
     },
   },
@@ -38,36 +39,38 @@ mock.module('../../tools/deliver/src/main.ts', {
     },
   },
 });
-const { publicReason, publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
+const { runPublisher } = await import('../../scripts/publish-hosted-build.mjs');
+const said = [];
+mock.method(console, 'error', (...line) => void said.push(line));
+/** Plays the entry of the job, and answers its status and its log. */
+async function publish(actor, credential) {
+  Object.assign(process.env, { APP_SLUG: actor, GH_TOKEN: credential });
+  said.length = 0;
+  const status = await runPublisher();
+  assert.equal(process.env.GH_TOKEN, undefined);
+  return [status, ...said.flat()];
+}
 const slug = 'aos-livraison-cdeust';
 process.env.GITHUB_TOKEN = read;
 for (const [actor, credential] of [
   ['other', app],
   [slug, ''],
   [slug, read],
-]) {
-  process.env.APP_SLUG = actor;
-  process.env.GH_TOKEN = credential;
-  await assert.rejects(publishHostedBuild(), { message: 'BUILD_APP_INVALID' });
-  assert.equal(process.env.GH_TOKEN, undefined);
-}
-assert.deepEqual(events, []);
-refuse = true;
-process.env.GH_TOKEN = app;
-await assert.rejects(publishHostedBuild(), { message: 'BUILD_RESULT_INVALID' });
-assert.deepEqual(events, ['restore']);
-refuse = false;
-process.env.GH_TOKEN = app;
-assert.equal(await publishHostedBuild(), 2);
-assert.deepEqual(events, ['restore', 'restore', 'deliver']);
-// The log has a code of the closed list, thrown as such, and nothing else an exception says.
-for (const code of ['LOOP_HEAD_SUPERSEDED', 'BUILD_DESTINATION_MOVED']) {
-  assert.equal(publicReason(new BuildDispatchRefusal(code)), code);
-  assert.equal(publicReason(Error(code)), 'BUILD_PUBLICATION_FAILED');
-}
-for (const other of [
-  Error('LOOP_PATH_FOLDED: a/path/of/the/candidate'),
-  Error('BUILD_RESULT_INVALID'),
-  'text',
 ])
-  assert.equal(publicReason(other), 'BUILD_PUBLICATION_FAILED');
+  assert.deepEqual(await publish(actor, credential), [1, 'BUILD_PUBLICATION_FAILED']);
+assert.deepEqual(events, []);
+// The log has a code of the closed list, thrown as such, and nothing else an exception says.
+for (const [thrown, line] of [
+  [new BuildDispatchRefusal('LOOP_HEAD_SUPERSEDED'), 'LOOP_HEAD_SUPERSEDED'],
+  [new BuildDispatchRefusal('BUILD_DESTINATION_MOVED'), 'BUILD_DESTINATION_MOVED'],
+  [Error('LOOP_HEAD_SUPERSEDED'), 'BUILD_PUBLICATION_FAILED'],
+  [Error('LOOP_PATH_FOLDED: a/path/of/the/candidate'), 'BUILD_PUBLICATION_FAILED'],
+  [Error('BUILD_RESULT_INVALID'), 'BUILD_PUBLICATION_FAILED'],
+]) {
+  refusal = thrown;
+  assert.deepEqual(await publish(slug, app), [1, line]);
+  assert.deepEqual(events.splice(0), ['restore']);
+}
+refusal = undefined;
+assert.deepEqual(await publish(slug, app), [2]);
+assert.deepEqual(events, ['restore', 'deliver']);
