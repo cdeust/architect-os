@@ -313,8 +313,8 @@ When('the job runs the command', async function () {
 });
 
 Then(
-  'the Build reread after {string} returns {string} without publishing a check',
-  async function (change: string, result: string) {
+  /^the (Build|delivery) reread after "(.+)" returns "(.+)" without publishing a check$/,
+  async function (reader: string, change: string, result: string) {
     const found = scene(this);
     const github = found.github!;
     const story = found.story!;
@@ -328,7 +328,14 @@ Then(
       provider: 'anthropic' as 'anthropic' | 'openai' | 'google',
     };
     const expected = structuredClone(original);
+    let delivered = 'b'.repeat(40);
+    const openBuild = () => {
+      story.open('main', story.refs[BRANCH]!, { paths: ['src/built.ts'], headRef: 'deliver/demo' });
+      return story.pulls.at(-1)!.headSha;
+    };
     const changes: Record<string, () => void> = {
+      'its pull request opened': () => (delivered = openBuild()),
+      'another pull request opened': openBuild,
       'main advances': () => story.push('main', ['main-advanced.md']),
       'stale Plan approval': () => {
         story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'APPROVED', commit: plan.mergeCommit! }];
@@ -375,14 +382,18 @@ Then(
     };
     changes[change]!();
     const start = github.requests.length;
-    const reread = verifyBuildDispatch(expected, jobInputs(found));
+    const inputs = jobInputs(found);
+    const reread =
+      reader === 'Build'
+        ? verifyBuildDispatch(expected, inputs)
+        : verifyBuildDispatch(expected, inputs, delivered);
     if (result === 'verified') {
       const actual = await reread;
       assert.deepEqual(actual, original);
       assert.notEqual(actual, expected);
       assert.notEqual(actual.accepted_intent_v1, expected.accepted_intent_v1);
       const requests = github.requests.slice(start);
-      for (const pull of story.pulls) {
+      for (const pull of story.pulls.slice(0, 3)) {
         const prefix = '/repos/' + REPOSITORY + '/pulls/' + pull.number;
         assert.ok(requests.some((r) => r.path === prefix));
         assert.ok(requests.some((r) => r.path.startsWith(prefix + '/reviews?')));

@@ -141,15 +141,17 @@ export interface BuildDispatch {
 /**
  * Re-read the event, launcher target, current PR reviews and merge history on GitHub (§372).
  * This returns input coordinates only. Nothing here issues approval or writes a check.
+ * The Build gives no commit: any output refuses it. Its delivery gives the commit it delivers, `delivered`.
  */
 export async function verifyBuildDispatch(
   expected: BuildDispatch,
   inputs: LoopInputs,
+  delivered?: string,
 ): Promise<BuildDispatch> {
   const found = contextOf(inputs);
   if (typeof found === 'string') throw Error(found);
   const reader = new GitHubForge(found.access);
-  const decision = await decide(reader, found.context);
+  const decision = await decide(reader, found.context, delivered);
   if ('refusal' in decision) throw Error(decision.refusal);
   if (decision.stage !== 'build') throw Error('LOOP_BUILD_NOT_DUE');
   const step = found.context.name;

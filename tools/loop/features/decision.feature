@@ -72,6 +72,26 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then merge plan, then open a pull request into main from another branch | build |
         | merge intent, then merge spec, then force push the commit below the head         | nothing: LOOP_OUTPUT_EXISTS: spec   |
 
+    # expected because: journal §499, a delivery started again finds the pull request it opened, open on the very commit
+    # it delivers, and nothing else: one that a person closed or merged, or that holds another commit, stops it. The Build
+    # gives no commit and keeps the rule of §336, where a closed pull request is no output
+    Scenario Outline: a delivery started again is admitted beside its own pull request alone: <history>
+      Given a step branch cut from main
+      And the step branch then plays "merge intent, then merge spec, then merge plan, then <history>"
+      Then the delivery of the <built> built commit finds "<found>", in memory and through the API of GitHub
+      And the loop triggers "<trigger>", in memory and through the API of GitHub
+
+      Examples:
+        | history                                                                               | built | found                              | trigger                            |
+        | open the pull request of the build                                                    | first | build                              | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build, then push on it                                   | first | nothing: LOOP_OUTPUT_EXISTS: build | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build, then merge it                                     | first | nothing: LOOP_OUTPUT_EXISTS: build | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build, then close it                                     | first | nothing: LOOP_OUTPUT_EXISTS: build | build                              |
+        | open the pull request of the build, then open the pull request of the build           | first | nothing: LOOP_OUTPUT_EXISTS: build | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build, then open the pull request of the build           | last  | nothing: LOOP_OUTPUT_EXISTS: build | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build, then close it, then open the pull request of the build | last | build                          | nothing: LOOP_OUTPUT_EXISTS: build |
+        | open the pull request of the build from a fork, then close it                         | first | build                              | build                              |
+
     # expected because: second review of journal §336, the stage starts from the state of the chain, never from the
     # head: a workflow pushed on the branch after the merge of the intent triggers the specification at that merge,
     # which the check, the summary and the output of the command name, so that the stage never reads the workflow

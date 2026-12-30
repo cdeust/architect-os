@@ -153,6 +153,20 @@ for (const [index, group] of [intent, spec, plan].entries()) {
     actor: { id: operator },
   });
 }
+// The pull request a delivery of this Build already opened, on the commit it delivers.
+const built = '9'.repeat(40);
+const opened = [
+  'delivery started again',
+  'Build started again',
+  'delivery of another commit',
+  'pull request moved on',
+].includes(trial);
+const delivery = { ref: 'deliver/' + step, sha: built, repo: { full_name: repository } };
+const outputs = opened
+  ? [{ number: 4, state: 'open', merged_at: null, merge_commit_sha: null, head: delivery }]
+  : [];
+replies.set('compare/' + execution + '...' + built, { status: 'ahead' });
+replies.set('compare/' + execution + '...' + '8'.repeat(40), { status: 'ahead' });
 for (const sha of revisions)
   replies.set('compare/' + sha + '...' + main, {
     status: sha === main ? 'identical' : sha === base ? 'ahead' : 'diverged',
@@ -177,7 +191,8 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.method, 'GET');
   assert.equal(options.headers.authorization, 'Bearer fixture-only');
   const path = url.slice(prefix.length).split('?')[0];
-  if (path === 'pulls') return Response.json(new URL(url).searchParams.get('base') === branch ? pulls : []);
+  if (path === 'pulls')
+    return Response.json(new URL(url).searchParams.get('base') === branch ? pulls : outputs);
   if (path.startsWith('git/blobs/')) blobs.add(path);
   if (path === 'pulls/3/reviews') {
     planReviews++;
@@ -187,6 +202,7 @@ globalThis.fetch = async (url, options) => {
       folder = join(process.env.RUNNER_TEMP, inputs()[0], step);
       assert.ok(existsSync(join(folder, 'step.json')));
       if (trial === 'approval withdrawn') return Response.json([]);
+      if (trial === 'pull request moved on') delivery.sha = '8'.repeat(40);
       if (trial === 'destination advanced')
         replies.set('git/ref/heads/main', { object: { sha: 'f'.repeat(40) } });
     }
@@ -444,7 +460,12 @@ try {
     assert.equal(status, trial === 'runner handoff' ? 2 : 0);
     result = status === 2 ? 'refused by Step' : 'transferred';
   } else {
-    assert.deepEqual(await admitHostedBuild(), admitted());
+    const delivered = {
+      'delivery started again': built,
+      'pull request moved on': built,
+      'delivery of another commit': commit,
+    }[trial];
+    assert.deepEqual(await admitHostedBuild(...(delivered ? [delivered] : [])), admitted());
     result = 'issued';
   }
 } catch (error) {
@@ -476,6 +497,8 @@ if (trial === 'verified candidate') {
 if (
   [
     'current review',
+    'delivery started again',
+    'pull request moved on',
     'legacy review',
     'approval withdrawn',
     'destination advanced',
@@ -504,6 +527,8 @@ if (
     'legacy claim',
     'changed policy',
     'destination not integrated',
+    'Build started again',
+    'delivery of another commit',
     'approval on another commit',
     'another launcher',
     'replayed job',

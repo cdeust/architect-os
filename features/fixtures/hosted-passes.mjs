@@ -56,7 +56,9 @@ const POLICY = {
 };
 mock.module('../../scripts/hosted-build.mjs', {
   exports: {
-    admitHostedBuild: async () => {
+    admitHostedBuild: async (...given) => {
+      // The jobs that publish name the commit they deliver; the job that builds has none to name.
+      assert.deepEqual(given, process.env.BUILD_SHA === undefined ? [] : [process.env.BUILD_SHA]);
       git(checkout, 'worktree', 'add', '-q', '-b', 'step/' + STEP_NAME, worktree, start);
       const target = join(checkout, 'tools/deliver/targets/architect-os.json');
       const { folder, receipt, host } = issueFirstPass(job, worktree, STEP_NAME, POLICY, target);
