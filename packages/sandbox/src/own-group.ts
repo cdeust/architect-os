@@ -18,8 +18,9 @@ const groupSignals = (): unknown[] => ['SIGINT', 'SIGHUP', 'SIGTERM', 'SIGQUIT']
  *
  * The child leaves the host's group just after it is born. A signal that reaches the group before that waits in the
  * child, and ends it before the program starts (libuv 1.53.0, src/unix/process.c: signals are blocked, then fork,
- * setsid, signals are allowed, exec). Nothing was done, so the command is started again. The second copy of a Ctrl-C
- * comes at that very moment, since the first one starts the cleanup.
+ * setsid, signals are allowed, exec). It is started again. The second copy of a Ctrl-C comes at that very moment, since
+ * the first one starts the cleanup. Later the terminal cannot reach the command. Whoever signals it alone has it
+ * started again too: a lookup or a removal can be repeated, and a creation repeated under its name is refused.
  */
 export async function runInOwnGroup(file: string, args: readonly string[], options: OwnGroupOptions) {
   for (;;) {
