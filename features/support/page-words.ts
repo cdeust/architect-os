@@ -1,7 +1,7 @@
 import type { Sources } from './architecture-reader.js';
 import { LOOP, PICTURES, README, START } from './embedded-views.js';
 import { EXAMPLE_FILE } from './example-run.js';
-import { readFacts } from './view-facts.js';
+import { FAMILIES, readFacts } from './view-facts.js';
 
 // A page says beside a picture what the picture says from the code: the real request it follows, the pull request that
 // delivered it and the free space a first install needs. They went stale while the picture did not, so they are read
@@ -40,9 +40,10 @@ export function pageWordDefects(pages: ReadonlyMap<string, string>, sources: Sou
   ];
 }
 
-/** The model a document types by its name, when it types one: tools/plan/models.json decides it. */
+/** The model a document types, by its family and its version if it gives one: tools/plan/models.json decides it. */
+const MODEL = new RegExp(`\\b(?:${FAMILIES.join('|')})\\b(?: \\d+(?:\\.\\d+)?)?`);
 function typedModels(document: string, text: string): string[] {
-  const model = /\b(?:Fable|Haiku|Opus|Sonnet) \d+(?:\.\d+)?/.exec(text);
+  const model = MODEL.exec(text);
   return model
     ? [`${document} types the model ${model[0]}: name tools/plan/models.json, which decides it`]
     : [];

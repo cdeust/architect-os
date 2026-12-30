@@ -246,6 +246,10 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
   'a version typed into a card text': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'The review runs on 0.16.0.'),
+  'the family of a model typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs on Sonnet.'),
+  'the identifier of a model typed into a brick': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate asks claude-opus.'),
   'a card text that names a fact the file does not hold': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'It runs {absent} times.'),
   'a fact whose constant the code no longer holds': (c) =>

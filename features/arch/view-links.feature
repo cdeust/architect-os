@@ -19,17 +19,19 @@ Feature: the README and its pages show the views, and every document opens a vie
       Given a copy of the documents of the tree and of the committed views
       Then the words of the pages beside the pictures are those of the code
 
-    Scenario Outline: a copy of <file> that types a model is refused
+    Scenario Outline: a copy of <file> that types the model <model> is refused
       Given a copy of the documents of the tree and of the committed views
-      When the copy of the document "<file>" ends with "Opus 5.5 reviews."
-      Then the words of the pages are refused, because "<file> types the model Opus 5.5: name tools/plan/models.json, which decides it"
+      When the copy of the document "<file>" ends with "<model> reviews."
+      Then the words of the pages are refused, because "<file> types the model <model>: name tools/plan/models.json, which decides it"
 
       Examples:
-        | file                   |
-        | README.md              |
-        | docs/first-plan.md     |
-        | docs/pictures.md       |
-        | docs/loop-in-detail.md |
+        | file                   | model    |
+        | README.md              | Opus 5.5 |
+        | docs/first-plan.md     | Opus 5.5 |
+        | docs/pictures.md       | Opus 5.5 |
+        | docs/loop-in-detail.md | Opus 5.5 |
+        | README.md              | Sonnet   |
+        | docs/loop-in-detail.md | Fable    |
 
     Scenario: pages that follow their own example and their own free space are accepted
       The requests and the sizes of this scenario are not those of the repository, whose next real run changes them.

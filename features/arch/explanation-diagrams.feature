@@ -231,6 +231,8 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a count written against its unit | explain/merge.json: cards[2].parts[0].text types "2-hour": name a fact of facts.json, which reads it from the code |
         | a size written against its unit | explain/merge.json: cards[2].parts[0].text types "16GiB": name a fact of facts.json, which reads it from the code |
         | a version typed into a card text | explain/merge.json: cards[2].parts[0].text types "0.16.0": name a fact of facts.json, which reads it from the code |
+        | the family of a model typed into a card text | explain/merge.json: cards[2].parts[0].text types "Sonnet": name a fact of facts.json, which reads it from the code |
+        | the identifier of a model typed into a brick | bricks/fx-ship-core.json: text types "opus": name a fact of facts.json, which reads it from the code |
         | a card text that names a fact the file does not hold | explain/merge.json: cards[2].parts[0].text names the fact absent, which facts.json does not hold |
         | a fact whose constant the code no longer holds | facts.json: tries is no longer where it was read |
         | a fact read in a way the reader does not know | facts.json: tries reads none of constant, json, files, cases, jobs, pinned |

@@ -47,9 +47,11 @@ const UNITS = [
 ];
 const SHORT = ['[KMGT]i?B', 'ms', 's', 'px', 'x', '%'];
 const UNIT = `-?(?:(?:${UNITS.join('|')})s?|${SHORT.join('|')})`;
-/** A count or a version typed in a text. An item of the journal, a page and the id of a point of the roadmap are not one. */
+/** The families of the models, by the names their identifiers hold. */
+export const FAMILIES = ['Fable', 'Haiku', 'Opus', 'Sonnet'];
+/** A count, a version or a model typed in a text. An item of the journal, a page and the id of a point of the roadmap are not one. */
 const TYPED = new RegExp(
-  `\\b(?:${[...NUMBERS.slice(2), ...MORE].join('|')}|twice|thrice)\\b|` +
+  `\\b(?:${[...NUMBERS.slice(2), ...MORE, ...FAMILIES].join('|')}|twice|thrice)\\b|` +
     `(?<![\\w§.\\-/#$])\\d[\\d,]*(?:\\.\\d+)*(?:${UNIT})?(?![\\w-])`,
   'i',
 );
