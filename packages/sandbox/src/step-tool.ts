@@ -31,13 +31,7 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import {
-  buildSbxStep,
-  nativeHostPolicy,
-  reviewSbxStep,
-  sbxReviewReady,
-  selectedNativeBackend,
-} from './sbx-step.js';
+import { buildSbxStep, provenNativeHost, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
 import { provedIn } from './proved-decisions.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
@@ -1926,15 +1920,11 @@ export function stepDependencies(
         if (client === undefined || client !== direct.client.sha256)
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
       } else if (nativeProofs.length > 0) {
-        const chosen = selectedNativeBackend(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
-        if (nativeProofs.some((s) => s.native_backend !== chosen))
-          throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
         // Check every OpenAI role against the same host, then pin it through the actual account opens.
-        const hostPolicy = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
-        if (nativeProofs.some((proof) => proof.host_policy_sha256 !== hostPolicy))
-          throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
-        nativePolicy = hostPolicy;
-        nativeBackend = chosen;
+        const host = provenNativeHost(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, nativeProofs);
+        if (!host) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+        nativePolicy = host.policy;
+        nativeBackend = host.backend;
       }
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());

@@ -261,7 +261,7 @@ Then(
       message: matching
         ? 'fixture relay reached'
         : changed
-          ? 'SBX_KEYCHAIN_UNAVAILABLE'
+          ? 'SBX_SIGN_IN_REQUIRED'
           : 'SBX_ACCOUNT_UNAVAILABLE',
     });
     assert.deepEqual(events, matching || changed ? ['read', 'relay', 'read', 'close'] : ['read', 'close']);

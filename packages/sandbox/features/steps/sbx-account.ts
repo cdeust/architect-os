@@ -805,11 +805,19 @@ Then(
     );
     const { signal } = new AbortController();
     try {
-      const refused = { message: 'SBX_KEYCHAIN_UNAVAILABLE' };
+      const refused = {
+        message:
+          kind === 'malformed prior'
+            ? 'SBX_KEYCHAIN_UNAVAILABLE'
+            : kind === 'wrong prior'
+              ? 'SBX_ACCOUNT_IDENTITY'
+              : 'SBX_SIGN_IN_REQUIRED',
+      };
       assert.equal(await account.ready(), false);
       await assert.rejects(account.access(signal), refused);
       await assert.rejects(account.catalogue(), refused);
       assert.deepEqual(events, []);
+      assert.equal(saved, prior);
       if (kind === 'same account') {
         await account.signIn(signal);
         assert.deepEqual(events, ['consent', 'code', 'identity', 'catalogue', 'saved']);
@@ -871,6 +879,9 @@ Then(
     if (kind === 'unregistered identity') delete (host as Partial<typeof host>).previous;
     if (kind === 'other identity') initial.binding.subject = sha('different');
     if (kind === 'other client') initial.binding.id = 'oaiapp_other';
+    if (kind === 'expired partial grant') initial.scope = 'offline_access chatgpt.tokens.use.direct';
+    if (kind === 'expired lookalike grant') initial.scope += '.extra';
+    if (kind === 'malformed scope') initial.scope = '';
     if (kind === 'next model' || kind === 'no persistence hook') {
       initial.expires = Date.now() + 60000;
       initial.verifiedModel = 'gpt-6.2-sol';
@@ -944,6 +955,17 @@ Then(
       signal = new AbortController().signal;
     try {
       if (kind === 'unsafe lock') symlinkSync(join(dir, 'missing'), join(dir, 'rotation.lock'));
+      if (['expired partial grant', 'expired lookalike grant', 'malformed scope'].includes(kind)) {
+        const refused = {
+          message: kind === 'malformed scope' ? 'SBX_KEYCHAIN_UNAVAILABLE' : 'SBX_SIGN_IN_REQUIRED',
+        };
+        assert.equal(await first.ready(), false);
+        await assert.rejects(first.access(signal), refused);
+        await assert.rejects(second.catalogue(), refused);
+        assert.deepEqual([reads, posts, models, deleted], [3, 0, 0, 0]);
+        assert.equal(secret, JSON.stringify(initial));
+        return;
+      }
       if (['revoked without store', 'no persistence hook', 'unpersisted renewal'].includes(kind)) {
         const account = hostAccountSession(host, 'gpt-6.2-astra', io, undefined, Date.now, initial);
         try {

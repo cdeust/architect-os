@@ -135,6 +135,9 @@ Feature: Host-only subscription account for a Step
       | revocation refresh_token_expired |
       | revocation refresh_token_invalidated |
       | revocation refresh_token_reused |
+      | expired partial grant |
+      | expired lookalike grant |
+      | malformed scope |
 
   Scenario: Host storage selects the account and the OS secrets service
     Then the OS credential entry uses the installation identity and the required Linux service

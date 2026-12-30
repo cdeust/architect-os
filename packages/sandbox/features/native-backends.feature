@@ -79,6 +79,7 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | build  | lookalike use  |
       | review | no offline     |
       | build  | scope changed  |
+      | review | scope changed  |
 
   Scenario: Only the private Docker host can confirm its original committed observation
     Then the Docker witness checks the Git commit, private account, budget and exact evidence bytes

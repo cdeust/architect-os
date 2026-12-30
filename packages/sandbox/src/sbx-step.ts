@@ -94,6 +94,30 @@ export function nativeHostPolicy(runtime: string) {
   return currentPolicy(runtime, installedPolicy(runtime));
 }
 
+/** What refuses a private setting: a name of ours, a read that failed, another form, or bytes that are not text. Any
+ * other error is a defect of this program and must be seen as one. */
+const settingRefused = (error: unknown) =>
+  error instanceof z.ZodError ||
+  (error as Error).constructor === Error ||
+  (error as NodeJS.ErrnoException).code === 'ERR_ENCODING_INVALID_ENCODED_DATA';
+
+/** The engine and the policy of this host if every proof was made under them. A setting that does not read any more is
+ * the same absence as a proof made elsewhere: its content and its path stay on this host. */
+export function provenNativeHost(
+  runtime: string,
+  proofs: readonly { native_backend?: string | undefined; host_policy_sha256?: string | undefined }[],
+) {
+  try {
+    const backend = selectedNativeBackend(runtime);
+    if (proofs.some((proof) => proof.native_backend !== backend)) return undefined;
+    const policy = nativeHostPolicy(runtime);
+    return proofs.every((proof) => proof.host_policy_sha256 === policy) ? { backend, policy } : undefined;
+  } catch (error) {
+    if (settingRefused(error)) return undefined;
+    throw error;
+  }
+}
+
 export function replayApproval(runtime: string) {
   const current = activeDecision(runtime, installedPolicy(runtime));
   if (!current) throw Error(approvalRequired);

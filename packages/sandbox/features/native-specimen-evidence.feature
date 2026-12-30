@@ -135,6 +135,7 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | same slot recorded meanwhile |
       | same run recorded meanwhile |
       | peer run recorded meanwhile |
+      | stale current role        |
       | sbx unavailable           |
       | sbx interrupted slot      |
       | sbx orphan reservation    |

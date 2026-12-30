@@ -777,6 +777,13 @@ Then(
         if (kind !== 'review lost peer witness') witnesses.set(file, JSON.stringify(row));
       }
     }
+    if (kind === 'stale current role') {
+      const [slot, text] = nativeSeries('valid build', source, backend).files.entries().next().value!;
+      const row = JSON.parse(text);
+      row.host.launcher_commit = 'c'.repeat(40);
+      records.set(slot, JSON.stringify(row));
+      witnesses.set(slot, JSON.stringify(row));
+    }
     const priorRecords = records.size;
     let alone = false;
     // What a second command of the same pair does on this host while the first one waits for the catalogue.
@@ -1077,7 +1084,7 @@ Then(
         assert.equal(await runNativeSpecimens({ ...proc, argv }, ports), 2);
         refusal('NATIVE_SPECIMEN_UNAVAILABLE');
         assert.equal(reads, 0);
-      } else if (hasPeer && !kind.endsWith(' held')) {
+      } else if ((hasPeer && !kind.endsWith(' held')) || kind === 'stale current role') {
         assert.equal(await runNativeSpecimens(proc, ports), 2);
         assert.equal(records.size, priorRecords);
         assert.equal(reservations.size, 0);
@@ -1087,6 +1094,7 @@ Then(
         refusal(
           {
             'review old launcher': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
+            'stale current role': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
             'review other budget': 'NATIVE_SPECIMEN_CONTEXT_CHANGED',
             'peer duplicate run': 'NATIVE_SPECIMEN_DUPLICATE_RUN',
             'previous duplicate run': 'NATIVE_SPECIMEN_DUPLICATE_RUN',

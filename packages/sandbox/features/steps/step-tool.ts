@@ -64,7 +64,7 @@ import { renderChange } from '../../src/step-change.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
 import { runEntry } from '../fresh-entry.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, stored, type SandboxWorld, withFs } from './helpers.js';
 
 interface Call {
   tool: string;
@@ -1711,7 +1711,8 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         .digest('hex');
       writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
     };
-    const store = (file: string, value: string) => writeFileSync(join(state, file), value, { mode: 0o600 });
+    const store = (file: string, value: string | Buffer) =>
+      writeFileSync(join(state, file), value, { mode: 0o600 });
     const stale = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
     store('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
     store(
@@ -1730,25 +1731,64 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     for (const engine of ['docker', 'sbx'] as const) {
       store('backend.json', JSON.stringify({ backend: engine }));
       limits(2);
-      const approved = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
       const nativeHost = stepDependencies(proc);
       try {
-        prove(buildProof, engine, approved);
-        prove(reviewProof, engine === 'sbx' ? 'docker' : 'sbx', approved);
+        const refuses = () => assert.throws(() => nativeHost.admit(nativeSubject), stale);
+        // Roles of two engines stop before even opening the private chain of decisions.
+        const chain = engine + '-qualifications';
+        prove(buildProof, engine, 'a'.repeat(64));
+        prove(reviewProof, engine === 'sbx' ? 'docker' : 'sbx', 'a'.repeat(64));
         write();
-        assert.throws(() => nativeHost.admit(nativeSubject), stale);
+        refuses();
         assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+        assert.equal(existsSync(join(state, chain)), false);
+        const approved = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
+        prove(buildProof, engine, approved);
         prove(reviewProof, engine, 'a'.repeat(64));
         write();
-        assert.throws(() => nativeHost.admit(nativeSubject), stale);
+        refuses();
         prove(reviewProof, engine, approved);
         write();
         limits(3);
-        assert.throws(() => nativeHost.admit(nativeSubject), stale);
+        refuses();
+        // The operator then approves a pair, and the limits it was approved under change.
+        const value = {
+          previous: null,
+          launcher_commit: nativeSubject.tree.commit,
+          host_policy_sha256: approved,
+          build: nativeStep.build.model,
+          review: input.config.model,
+        };
+        const digest = createHash('sha256').update(JSON.stringify(value)).digest('hex');
+        store(chain + '/first.json', JSON.stringify({ value, digest }));
+        prove(buildProof, engine, digest);
+        prove(reviewProof, engine, digest);
+        write();
+        const drift = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
+        assert.throws(() => nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT), drift);
+        refuses();
+        // Neither the content nor the path of a setting that does not read reaches the refusal of the Step.
+        for (const unreadable of ['{', '{}', Buffer.from([0xff])]) {
+          store('limits.json', unreadable);
+          refuses();
+        }
+        rmSync(join(state, 'limits.json'));
+        refuses();
         limits(2);
+        store('backend.json', '{');
+        refuses();
+        store('backend.json', JSON.stringify({ backend: engine }));
+        // A defect of the program is not a refusal of the host.
+        const defect = TypeError('fixture defect');
+        const broken = () => {
+          throw defect;
+        };
+        await withFs({ readdirSync: broken }, async () =>
+          assert.throws(() => nativeHost.admit(nativeSubject), defect),
+        );
+        assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
         assert.doesNotThrow(() => assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256));
         limits(3);
-        const drift = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
         assert.equal(await nativeHost.reviewNativeReady!(input.config), false);
         await assert.rejects(nativeHost.builder.build({ ...input, config: nativeStep.build }), drift);
         await assert.rejects(nativeHost.reviewNative!({ ...input, reviewSchema: '{}' }), drift);

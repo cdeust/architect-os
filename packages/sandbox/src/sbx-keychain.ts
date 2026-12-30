@@ -11,6 +11,7 @@ import {
   savedGrantSchema,
   visibleSubscriptionModels,
   type HostAccount,
+  type SavedGrant,
 } from './sbx-account.js';
 
 // macOS resolves the default Keychain at each synchronous operation (§470). A volume run gives the
@@ -62,12 +63,11 @@ export function storedAccount(
       process.stderr.write(signInOpen);
     });
   };
-  const authorized = savedGrantSchema.refine((grant) => hasPlanScopes(new Set(grant.scope.split(' '))));
+  const authorized = (grant: SavedGrant) => hasPlanScopes(new Set(grant.scope.split(' ')));
   // Only explicit consent can replace an identity-only grant. The old ID token is a hint.
   // hostAccountSession binds the previous client and subject before consent and verifies the
   // replacement's complete scopes, identity and model before saving or returning access.
-  const parseGrant = (value: string | null, signIn: boolean) =>
-    (signIn ? savedGrantSchema : authorized).parse(JSON.parse(z.string().parse(value)));
+  const parseGrant = (value: string | null) => savedGrantSchema.parse(JSON.parse(z.string().parse(value)));
   const access = (session: ReturnType<typeof hostAccountSession>, active: AbortSignal) =>
     session.access(active);
   async function use<T>(
@@ -81,7 +81,7 @@ export function storedAccount(
       try {
         item = entry(host.hostId);
         const value = item.getPassword();
-        grant = value === null ? undefined : parseGrant(value, signIn);
+        grant = value === null ? undefined : parseGrant(value);
       } catch {
         throw Error('SBX_KEYCHAIN_UNAVAILABLE');
       }
@@ -94,7 +94,9 @@ export function storedAccount(
         },
       });
       try {
+        // The stored client and subject now match. Refuse missing plan permissions before silent use or renewal.
         if (signIn) await exclusive(signInLock, 'SBX_ACCOUNT_LOCK', () => session.signIn(active), active);
+        else if (grant && !authorized(grant)) throw Error('SBX_SIGN_IN_REQUIRED');
         return await consume(session, active);
       } finally {
         session.close();
@@ -110,8 +112,12 @@ export function storedAccount(
         if (!host.previous) return false;
         try {
           // Unlike installation, readiness requires an existing, well-formed grant.
-          const { binding } = parseGrant(entry(host.hostId).getPassword(), false);
-          return binding.id === host.previous.client_id && binding.subject === host.previous.accountHash;
+          const grant = parseGrant(entry(host.hostId).getPassword());
+          return (
+            authorized(grant) &&
+            grant.binding.id === host.previous.client_id &&
+            grant.binding.subject === host.previous.accountHash
+          );
         } catch {
           return false;
         }
