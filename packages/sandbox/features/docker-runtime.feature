@@ -72,13 +72,13 @@ Feature: Only an inspected, local rootless Docker guest can run
 
   Scenario Outline: The operator gives up a cleanup by an act of another kind, and learns what remains
     When "SIGQUIT" come during <moment>
-    Then the host stops waiting, names what remains and how to remove it, and the session <outcome>
+    Then the host stops waiting, names what remains and how to remove it, and gives no result
 
     Examples:
-      | moment                               | outcome          |
-      | the removal after a complete session | keeps its result |
-      | the removal after a stopped session  | is interrupted   |
-      | the session                          | is interrupted   |
+      | moment                               |
+      | the removal after a complete session |
+      | the removal after a stopped session  |
+      | the session                          |
 
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release

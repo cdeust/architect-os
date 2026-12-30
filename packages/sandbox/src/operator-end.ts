@@ -15,7 +15,7 @@ export interface OperatorEnd {
   readonly leave: AbortSignal;
   /**
    * Ends the session, then cleans up. A cleanup that the operator gave up says what may remain and how to remove it,
-   * and the end of the session stands: a result already paid for, or the failure it had.
+   * and fails the session: what its guest runs in may still be there, and no receipt can say that it was removed.
    */
   cleanUp(work: () => Promise<void>, removal: readonly string[]): Promise<void>;
 }
@@ -35,8 +35,8 @@ export function operatorEnd(engine: string, name: string): OperatorEnd {
   const ask = () => {
     stop.abort();
     tell(
-      `${engine}_STOPPING: ${name} is being removed. What its session completed is kept. ` +
-        `To leave it behind, press Ctrl-\\ or run: kill -QUIT ${process.pid}`,
+      `${engine}_STOPPING: ${name} is being removed. A completed session keeps its result. ` +
+        `To leave it behind and lose that result, press Ctrl-\\ or run: kill -QUIT ${process.pid}`,
     );
   };
   const giveUp = () => {
@@ -60,6 +60,7 @@ export function operatorEnd(engine: string, name: string): OperatorEnd {
       } catch (error) {
         if (!leave.signal.aborted) throw error;
         tell([`${engine}_CLEANUP_INTERRUPTED: ${name} may remain. To remove it:`, ...removal].join('\n  '));
+        throw Error(`${engine}_CLEANUP_INTERRUPTED`);
       } finally {
         for (const [signal, listener] of listeners) process.off(signal, listener);
       }

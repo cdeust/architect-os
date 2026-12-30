@@ -585,10 +585,12 @@ Then(
           'already removed',
           'registry disabled',
           'stopped twice during removal',
-          'given up during removal',
         ].includes(kind)
       )
         assert.deepEqual(await work, { name: vmName, result: 'executed' });
+      else if (kind === 'given up during removal')
+        // Its VM may still write to the worktree.
+        await assert.rejects(work, { message: 'SBX_CLEANUP_INTERRUPTED' });
       else if (kind === 'interrupted' || kind === 'stopped by its host')
         await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
       else if (['invalid CLI failure', 'invalid CLI code', 'cancelled CLI'].includes(kind))

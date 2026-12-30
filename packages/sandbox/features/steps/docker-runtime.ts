@@ -814,12 +814,17 @@ When('{string} come during {}', async function (list: string, moment: string) {
   if (moment === 'the session') trial.interrupt = sent[0]!;
   else trial.during = { command: moment === 'the last inspection' ? 'inspect' : 'rm', signals: sent };
   const interrupted = trial.stopped || trial.interrupt;
-  this.state['ended'] = await exercise(trial, interrupted ? 'DOCKER_INTERRUPTED' : undefined);
+  const expected = sent.includes('SIGQUIT')
+    ? 'DOCKER_CLEANUP_INTERRUPTED'
+    : interrupted
+      ? 'DOCKER_INTERRUPTED'
+      : undefined;
+  this.state['ended'] = { ...(await exercise(trial, expected)), interrupted };
 });
-type Ended = Awaited<ReturnType<typeof exercise>>;
+type Ended = Awaited<ReturnType<typeof exercise>> & { interrupted: unknown };
 const stopping = (name: string) =>
-  `DOCKER_STOPPING: ${name} is being removed. What its session completed is kept. ` +
-  `To leave it behind, press Ctrl-\\ or run: kill -QUIT ${process.pid}\n`;
+  `DOCKER_STOPPING: ${name} is being removed. A completed session keeps its result. ` +
+  `To leave it behind and lose that result, press Ctrl-\\ or run: kill -QUIT ${process.pid}\n`;
 
 Then(
   'the host removes the container and its private copy, answers {int} signals, and the session {}',
@@ -833,22 +838,27 @@ Then(
     assert.equal(failure === undefined, outcome === 'keeps its result');
   },
 );
-Then(
-  'the host stops waiting, names what remains and how to remove it, and the session {}',
-  function (outcome: string) {
-    const { failure, events, retained, said, name, root, docker, env } = stored<Ended>(this, 'ended');
-    assert.ok(!events.includes('release') && retained);
-    assert.deepEqual(said, [
-      [
-        `DOCKER_CLEANUP_INTERRUPTED: ${name} may remain. To remove it:`,
-        `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
-        `chmod -R u+rwX '${root}'; rm -rf '${root}'`,
-      ].join('\n  ') + '\n',
-    ]);
-    assert.equal(failure instanceof DockerInterrupted, outcome === 'is interrupted');
-    assert.equal(failure === undefined, outcome === 'keeps its result');
-  },
-);
+Then('the host stops waiting, names what remains and how to remove it, and gives no result', function () {
+  const { failure, events, retained, said, name, root, docker, env, interrupted } = stored<Ended>(
+    this,
+    'ended',
+  );
+  assert.ok(!events.includes('release') && retained);
+  assert.deepEqual(said, [
+    [
+      `DOCKER_CLEANUP_INTERRUPTED: ${name} may remain. To remove it:`,
+      `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
+      `chmod -R u+rwX '${root}'; rm -rf '${root}'`,
+    ].join('\n  ') + '\n',
+  ]);
+  // A receipt says that the container was removed: neither a completed session nor a stopped one may give one.
+  assert.ok(failure instanceof Error);
+  const { cause } = failure;
+  assert.equal(
+    cause instanceof Error ? cause.message : cause,
+    interrupted ? 'DOCKER_INTERRUPTED' : undefined,
+  );
+});
 
 Then('a third connection of the guest gets the answer of the host while two others wait', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'dr-'));
