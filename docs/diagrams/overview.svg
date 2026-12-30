@@ -196,14 +196,22 @@ label = 19 mono
 </g>
 </g>
 <g id="place-approve-admit-8">
-<g id="chip-stage-records" role="group" aria-label="Finer records of each stage · next">
-<title>Finer records of each stage · next</title>
+<g id="chip-stage-records" role="group" aria-label="A record of each stage · next">
+<title>A record of each stage · next</title>
 <rect x="381" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
 <g id="place-approve-admit-9">
+<g id="chip-stage-texts" role="group" aria-label="Finer texts at each stage · next">
+<title>Finer texts at each stage · next</title>
+<rect x="410" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
 </g>
 <g id="place-approve-admit-10">
+<g id="chip-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next">
+<title>The exact cost of a planning · next</title>
+<rect x="439" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
 </g>
 <g id="place-approve-admit-11">
 </g>
@@ -628,8 +636,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-reflect-10">
-<g id="chip-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next">
-<title>The exact cost of a planning · next</title>
+<g id="chip-bands-read-runs" role="group" aria-label="A diagnosis that reads the failed run · next">
+<title>A diagnosis that reads the failed run · next</title>
 <rect x="439" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>

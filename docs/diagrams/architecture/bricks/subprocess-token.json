@@ -9,5 +9,5 @@
     "pages": "p. 42"
   },
   "paths": [".github/workflows/claude.yml"],
-  "evidence": ["features/descriptive/subprocess-token.feature"]
+  "evidence": ["features/descriptive/subprocess-token.feature", "features/descriptive/loop-workflows.feature"]
 }

@@ -143,19 +143,43 @@ label = 19 mono
 </g>
 <!-- place approve-admit 8 -->
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-stage-records" role="group" aria-label="Finer records of each stage · next" data-status="next">
-<title>Finer records of each stage · next</title>
-<desc>On a workstation, one commit per stage, the Intent included. In a Plan, a role for each file. Spec redrafting a hidden character itself. The transcripts of the sessions, kept with their digest.</desc>
+<g id="brick-stage-records" role="group" aria-label="A record of each stage · next" data-status="next">
+<title>A record of each stage · next</title>
+<desc>On a workstation, one commit per stage, the Intent included. The transcripts of the sessions, kept with their digest.</desc>
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2687" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2704" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
-<text x="56" y="2742" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Finer records of each stage</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">On a workstation, one commit per stage, the Intent included. In a</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">Plan, a role for each file. Spec redrafting a hidden character itself.</text>
-<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">The transcripts of the sessions, kept with their digest.</text>
+<text x="56" y="2742" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A record of each stage</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">On a workstation, one commit per stage, the Intent included. The</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">transcripts of the sessions, kept with their digest.</text>
 <text x="56" y="2920" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place approve-admit 9 -->
+<rect x="32" y="2964" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-stage-texts" role="group" aria-label="Finer texts at each stage · next" data-status="next">
+<title>Finer texts at each stage · next</title>
+<desc>In a Plan, a role for each file and what it leaves out. A Spec that redrafts a hidden character itself, before any signature.</desc>
+<rect x="32" y="2964" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="2987" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="3004" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="3042" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Finer texts at each stage</text>
+<text x="56" y="3074" data-type-role="brick-text" font-size="20" fill="#4b4038">In a Plan, a role for each file and what it leaves out. A Spec that</text>
+<text x="56" y="3102" data-type-role="brick-text" font-size="20" fill="#4b4038">redrafts a hidden character itself, before any signature.</text>
+<text x="56" y="3220" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
+</g>
 <!-- place approve-admit 10 -->
+<rect x="32" y="3264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next" data-status="next">
+<title>The exact cost of a planning · next</title>
+<desc>A planning shows its cost as a range (journal §283). Left: record which session gave each answer, and how long the provider keeps its cache.</desc>
+<rect x="32" y="3264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="3287" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="3304" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="3342" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The exact cost of a planning</text>
+<text x="56" y="3374" data-type-role="brick-text" font-size="20" fill="#4b4038">A planning shows its cost as a range (journal §283). Left: record</text>
+<text x="56" y="3402" data-type-role="brick-text" font-size="20" fill="#4b4038">which session gave each answer, and how long the provider keeps</text>
+<text x="56" y="3430" data-type-role="brick-text" font-size="20" fill="#4b4038">its cache.</text>
+<text x="56" y="3520" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+</g>
 <!-- place approve-admit 11 -->
 </svg>

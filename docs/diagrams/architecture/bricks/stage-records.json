@@ -1,17 +1,12 @@
 {
   "anchor": "approve-admit",
   "slot": 8,
-  "title": "Finer records of each stage",
+  "title": "A record of each stage",
   "status": "next",
-  "text": "On a workstation, one commit per stage, the Intent included. In a Plan, a role for each file. Spec redrafting a hidden character itself. The transcripts of the sessions, kept with their digest.",
+  "text": "On a workstation, one commit per stage, the Intent included. The transcripts of the sessions, kept with their digest.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"
   },
-  "roadmap": [
-    "One commit per stage on a workstation",
-    "A role per file and explicit exclusions",
-    "Spec refuses hidden characters as it drafts",
-    "The transcripts of the sessions as an audit trail"
-  ]
+  "roadmap": ["One commit per stage on a workstation", "The transcripts of the sessions as an audit trail"]
 }

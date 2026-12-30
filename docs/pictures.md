@@ -40,7 +40,7 @@ The [owner mention](design/journal/248.md) splits proposal and publication. The 
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](design/anthropic-watch.md#portée-de-maintain-c-3).
 
-A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. The first scheduled scan, on 25 December 2026, was refused before its sessions started, so no part has been read yet. [How to run it and answer an alert](infrastructure.md#which-commit-a-run-takes-its-files-from).
+A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. The first four scheduled scans failed; [that of 29 December 2026](https://github.com/cdeust/architect-os/actions/runs/52492774631) read every part that was due and published what it confirmed. The owner has not sorted its draft yet. [How to run it and answer an alert](infrastructure.md#which-commit-a-run-takes-its-files-from).
 
 ## What happens when a client calls a tool?
 
