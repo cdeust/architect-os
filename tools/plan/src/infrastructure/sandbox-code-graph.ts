@@ -78,12 +78,13 @@ const Prepared = z.object({
   }),
 });
 
-// Codebase 0.17.0 src/prd_input/page.rs: one offset across seven lists in this order. Only verified identities
-// enter the Spec packet. Other entries count towards the cursor but cannot support a claim about a declaration.
+// Codebase 0.17.0 src/prd_input/page.rs: one offset across seven lists in this order. Only what the graph holds enters
+// the Spec packet: the paths the request cites and the verified declarations. Other entries count towards the cursor
+// but support no claim.
 const entries = z.array(z.unknown());
 const lists = {
   unresolved_references: entries,
-  matched_paths: entries,
+  matched_paths: z.array(z.string()),
   impacted_communities: entries,
   impacted_processes: entries,
   matched_symbols: Prepared.shape.prd_context.shape.matched_symbols,
@@ -257,6 +258,7 @@ async function preparedContext(client: LineClient, graph: string, version: strin
     throw invalid('prepare_prd_input: inconsistent feature response');
   }
   let matched_symbols: DefineGrounding['matched_symbols'] = [];
+  let matched_paths: string[] = [];
   let bundle: unknown;
   let cursor = 0;
   let section = 0;
@@ -284,12 +286,13 @@ async function preparedContext(client: LineClient, graph: string, version: strin
     )
       throw invalid('prepare_prd_input: inconsistent cursor');
     matched_symbols = matched_symbols.concat(prd_context.matched_symbols);
+    matched_paths = matched_paths.concat(prd_context.matched_paths);
     // At a page break the next entry can still be a match, even if a faulty count says otherwise. Seeing
     // the first term or lexical candidate proves that the verified list has ended.
     if (next_offset === null || prd_context.candidate_terms.length || prd_context.candidate_symbols.length) {
       if (matched_symbols.length !== identity.matched_symbol_count)
         throw invalid('prepare_prd_input: inconsistent feature response');
-      return { graph_stats, matched_symbols };
+      return { graph_stats, matched_symbols, matched_paths };
     }
   }
 }

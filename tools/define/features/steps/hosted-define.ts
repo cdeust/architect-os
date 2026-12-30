@@ -41,8 +41,21 @@ Then('only complete repository-relative Define observations are accepted, howeve
     'src/\nfile',
     'src/\u200bfile',
     'src/\ud800file',
-  ])
+  ]) {
     assert.ok(!accepts({ matched_symbols: [{ ...symbol, file_path }] }), file_path);
+    assert.ok(!accepts({ matched_paths: [file_path] }), file_path);
+  }
+  // A directory may end with one slash; a declaration is never in a directory.
+  assert.ok(accepts({ matched_paths: ['src/😀.ts', 'docs/journal/', 'src'] }));
+  assert.ok(!accepts({ matched_symbols: [{ ...symbol, file_path: 'src/' }] }));
+  for (const path of ['/', 'src//', '../']) assert.ok(!accepts({ matched_paths: [path] }), path);
+  assert.ok(!accepts({ matched_paths: ['src', 'src'] }));
+  // A packet written before the paths keeps its bytes, and the paths come last in a new one.
+  assert.equal(JSON.stringify(defineGrounding.parse(source)), JSON.stringify(source));
+  assert.equal(
+    JSON.stringify(defineGrounding.parse({ matched_paths: ['src'], ...source })),
+    JSON.stringify({ ...source, matched_paths: ['src'] }),
+  );
   assert.ok(!accepts({ matched_symbols: [symbol, symbol] }));
   assert.ok(!accepts({ matched_symbols: [{ ...symbol, match_mode: 'lexical' }] }));
   for (const binary_sha256 of ['a'.repeat(63), 'F'.repeat(64), 'a'.repeat(65)])
@@ -52,7 +65,7 @@ Then('only complete repository-relative Define observations are accepted, howeve
     qualified_name: 'n'.repeat(400) + i,
     file_path: 'a'.repeat(400),
   }));
-  assert.ok(accepts({ matched_symbols: matches }));
+  assert.ok(accepts({ matched_symbols: matches, matched_paths: matches.map((_, i) => 'a'.repeat(400) + i) }));
 });
 
 function exchange(change: string) {
