@@ -1,6 +1,17 @@
-# The loop in detail
+# How it works
 
-What the [README](../README.md) says in short, in full: the setup of each path, what the host checks and keeps at each station, each stage of the loop on GitHub, and how far real runs have gone. [The pictures](pictures.md) answer one question each.
+One request through the three repositories, the setup of each path, what the host checks and keeps, each stage on GitHub, and how far real runs have gone. The [README](../README.md) says it in short.
+
+## One request, three repositories
+
+Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 454, the request of [the complete run](#how-far-real-runs-have-gone), and each station says what stops it. The picture shows how the loop works; [the catalogue](catalogue.md) says how far each brick is built.
+
+![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the files and declarations it names, and the host seals the answer. Spec asks, holding no credential, and the host calls the models. You approve each merge. Isolated sessions build, test and review; the credential stays with the host, and a refused build goes back to its builder, within a fixed bound. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](diagrams/three-repositories.svg)
+
+- A name that Codebase cannot settle is left out, never guessed.
+- On GitHub, a refused Spec is repaired within a fixed bound. The host lays out both pages, the Spec and the Plan, without a model.
+- The Spec holds the requirements, the criteria to meet and the tasks. The Plan holds the files to change and the checks to run, and covers each criterion.
+- Each merge opens the next stage: Spec, Plan, Build. The host relaunches a refused Build, on your machine and on GitHub.
 
 ## Choose your path
 
@@ -8,7 +19,7 @@ For a new project, the [workstation guide](workstation.md#prepare-a-project-for-
 
 You only need the setup for the path you choose:
 
-- **Review a feature on GitHub.** In Architect OS, [submit an intent for review](#from-an-intent-to-a-spec-pull-request-on-github). Merging an approved intent starts Spec generation and can incur model charges. The hosted path requires [your Claude subscription token and the delivery App](infrastructure.md#the-loop-on-github).
+- **Review a feature on GitHub.** In Architect OS, [submit an intent for review](#from-an-intent-to-a-spec-pull-request-on-github). Merging an approved intent starts Spec generation and can incur model charges. It requires [your Claude subscription token and the delivery App](infrastructure.md#the-loop-on-github).
 - **Use the Claude Code plugin.** Run `/plugin install architect-os --marketplace cdeust/architect-os` inside Claude Code. Then run `/architect-os:verify /absolute/path/to/architect-os` to check your host, `/architect-os:capture-intent` to write an intent in the parts of the host's intent form, `tools/plan/intent-form.json`, `/architect-os:plan-preview` to preview a Plan without starting a Step, or `/architect-os:deliver-feature` to go from a plain-language feature description or that intent to an audited pull request without touching internal host plumbing. The host checks that the requested Step model routes have recorded evidence before any model session. The host reads the intent from your private directory in that form (reading rules: `docs/design/journal/191.md`); the Plan it displays follows `tools/plan/plan-form.json`. The operator then approves the exact Markdown Plan in a terminal. See the [plugin guide](install-claude-code.md) for compatibility and the two-command install.
 - **Use Codex.** Install the [Codex companion](install-codex.md). Invoke `$architect-os-start` to prepare an Intent or supervise a [grounded OpenAI delivery](grounded-delivery.md) through a trusted workstation. Use `$review-sdlc-evidence` for a read-only review.
 - **Run a supervised Step.** Install and sign in to Claude Code for Claude sessions and reviews. [Pin the Spec producer](define.md#pin-the-spec-producer) for [Define](define.md), then [prepare and approve a Plan](plan.md). To see which files of a Plan the code graph of the repository already knows, [provision the pinned Codebase and run `plan prepare-graph`](plan.md#check-the-files-of-a-plan-against-the-code-graph). To see supplied Codebase evidence beside an unchanged pending Plan, [preview Spec impact separately](plan.md#preview-advisory-codebase-impact-from-spec). For a Codex Astra or Sol builder, use the [SBX setup](../packages/sandbox/README.md#codex-in-docker-sbx) to provision the pinned tools, archive and request limits. Claude reviews still use SRT.
@@ -56,13 +67,17 @@ Before a review treats a scenario batch as green, Build checks Cucumber’s term
 
 ## How far real runs have gone
 
+**One complete run on GitHub, on 30 December 2026.** [Intent #454](https://github.com/cdeust/architect-os/pull/454) asked that a constant naming the root of the checkout stay right once compiled. Its [Spec](https://github.com/cdeust/architect-os/pull/455) and its [Plan](https://github.com/cdeust/architect-os/pull/457) were opened by the App, approved and merged. The [Build](https://github.com/cdeust/architect-os/actions/runs/52777686136) was accepted on its first pass. The App pushed it to a trial branch, whose [gate](https://github.com/cdeust/architect-os/actions/runs/52780013866) passed, then opened [#458](https://github.com/cdeust/architect-os/pull/458). The owner approved it, and the resolver merged it on `main`.
+
+Its [report](../steps/launcher-root-delivered/report.md) judges 7 criteria of 7 met. The review judged two of them, AC-004 and AC-007, by reading the code, and said so; a separate reviewer played both afterwards, outside the loop. The build session and the review cost 0.33 USD together, by the estimate the client reports; the planning is not in it. What one run does not show is under [What is not proven](technical-reference.md#what-is-not-proven).
+
 **Spec to local Git: verified.** In [the paired run (§244)](design/journal/244.md), the UTC date rule in the reviewed Plan reached the delivered Step unchanged. The same test failed before the build and passed all three cases after it. The host pushed the work branch to a local Git repository and left `main` untouched.
 
 The plugin ZIP, Spec over MCP stdio, admission and SRT were real. The model replies, approval and forge were scripted. The target required the Step and its test but declared no gate or CI.
 
-The [live demo](https://github.com/cdeust/clsx-aos-demo/pull/1) used a pinned source build and a target with no gate or CI ([§162](design/journal/162-premiere-boucle-reelle-clsx.md)). A published Spec release and a complete delivery on Architect OS with both its host gate and hosted CI remain open. The [review](https://github.com/cdeust/architect-os/actions/runs/50574270334) and [post-merge checks](https://github.com/cdeust/architect-os/actions/runs/50574462888) for [#355](https://github.com/cdeust/architect-os/pull/355) show the separate checks on changes to Architect OS.
+The [live demo](https://github.com/cdeust/clsx-aos-demo/pull/1) used a pinned source build and a target with no gate or CI ([§162](design/journal/162-premiere-boucle-reelle-clsx.md)). A published Spec release, and a delivery that plays the gate of the host, remain open. The [review](https://github.com/cdeust/architect-os/actions/runs/50574270334) and [post-merge checks](https://github.com/cdeust/architect-os/actions/runs/50574462888) for [#355](https://github.com/cdeust/architect-os/pull/355) show the separate checks on changes to Architect OS.
 
-**Verification in progress.** [Intent #367](https://github.com/cdeust/architect-os/actions/runs/50663007221/job/156330026588) and [Intent #369](https://github.com/cdeust/architect-os/actions/runs/50670821115/job/156354416876) automatically started Define. Both stopped at the same fixed output limit during drafting. [Hosted Spec and Plan](design/journal/395.md) now use each model’s reported capacity and require a complete streamed reply. After [Intent #371](https://github.com/cdeust/architect-os/pull/371), GitHub published [Spec #372](https://github.com/cdeust/architect-os/pull/372) and [Plan #373](https://github.com/cdeust/architect-os/pull/373) automatically after each approved merge. The [Build review](https://github.com/cdeust/architect-os/actions/runs/50698246492/job/156441203835) requested changes. No delivery PR was opened.
+**The runs before it stopped on the way.** [Intent #367](https://github.com/cdeust/architect-os/actions/runs/50663007221/job/156330026588) and [Intent #369](https://github.com/cdeust/architect-os/actions/runs/50670821115/job/156354416876) automatically started Define. Both stopped at the same fixed output limit during drafting. [Hosted Spec and Plan](design/journal/395.md) now use each model’s reported capacity and require a complete streamed reply. After [Intent #371](https://github.com/cdeust/architect-os/pull/371), GitHub published [Spec #372](https://github.com/cdeust/architect-os/pull/372) and [Plan #373](https://github.com/cdeust/architect-os/pull/373) automatically after each approved merge. The [Build review](https://github.com/cdeust/architect-os/actions/runs/50698246492/job/156441203835) requested changes. No delivery PR was opened. The App opened the Spec [#382](https://github.com/cdeust/architect-os/pull/382) and the Plan [#383](https://github.com/cdeust/architect-os/pull/383) of another intent the same way.
 
 A [local replay of Intent #371](design/journal/400.md) ran Codebase 0.15.0 and the Spec server together, and a [replay of Intent #384](design/journal/405.md) ran Codebase 0.16.0, the version pinned then. With controlled model replies, the Build reader accepted the seven files and rejected a changed grounding digest. [Intent #412](https://github.com/cdeust/architect-os/pull/412) then went as far on GitHub: its [Spec](https://github.com/cdeust/architect-os/pull/413) and its [Plan](https://github.com/cdeust/architect-os/pull/414) were merged. Its [Build](https://github.com/cdeust/architect-os/actions/runs/51666479986) ended, and the review requested changes, so no delivery PR was opened: the sessions [had no shell on Linux](design/journal/450.md), and no check gave the review a fact to read. Both are now corrected, and a refused pass now [goes back to the builder](design/journal/446.md). No hosted Build has relaunched a refused pass yet.
 
@@ -73,3 +88,31 @@ The next two Intents, [#449](https://github.com/cdeust/architect-os/pull/449) an
 [Intent #357](https://github.com/cdeust/architect-os/pull/357) triggered [Spec generation](https://github.com/cdeust/architect-os/actions/runs/50587819587). Federation succeeded. Generation stopped before publication. The original log cannot identify the cause. The [job diagnostics](design/journal/381.md) now distinguish an execution failure from a completed review that needs attention. [The local replay](design/journal/373.md) used simulated model responses. What a hosted run still has to show is in [what comes next](technical-reference.md#what-comes-next).
 
 The [Codebase reader and Define driver](design/journal/348.md) can bind exact symbol matches from a selected Git tree to drafting and independent review. An [isolated delivery trial](https://github.com/cdeust/aos-witness/pull/9) also confirmed publication and an independent verdict on the same commit. The trial ran without a model.
+
+## More questions, one picture each
+
+Each picture is a few cards read from top to bottom, drawn for a phone.
+
+- [Where does each station of the loop stand?](pictures.md#where-does-each-station-of-the-loop-stand)
+- [How does a feature reach GitHub?](pictures.md#how-does-a-feature-reach-github)
+- [Which process holds which credential, what crosses each boundary instead, and what can a session never see?](pictures.md#which-process-holds-which-credential-what-crosses-each-boundary-instead-and-what-can-a-session-never-see)
+- [Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?](pictures.md#once-deliver-opens-a-pull-request-what-runs-on-github-from-whose-files-and-what-merges-it)
+- [Which decisions of architect-os are proved rather than tested, who checks the proof, and what happens without it?](pictures.md#which-decisions-of-architect-os-are-proved-rather-than-tested-who-checks-the-proof-and-what-happens-without-it)
+- [When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?](pictures.md#when-a-check-fails-or-a-review-blocks-what-does-the-host-keep-how-does-the-next-pass-start-and-how-does-a-lesson-reach-the-passes-after-it)
+- [Which jobs does GitHub start by itself, what may each one do, and what waits for the owner?](pictures.md#which-jobs-does-github-start-by-itself-what-may-each-one-do-and-what-waits-for-the-owner)
+- [What happens when a client calls a tool?](pictures.md#what-happens-when-a-client-calls-a-tool)
+- [Which of the playbook's practices does architect-os cover, and where are its gaps?](pictures.md#which-of-the-playbooks-practices-does-architect-os-cover-and-where-are-its-gaps)
+
+## Full architecture
+
+Every brick of architect-os is in [the catalogue](catalogue.md), one picture per part: each station of the loop, then what the host and its sessions run inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), not shown to work yet (`gap`, a practice of the playbook, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
+
+[Open the catalogue](catalogue.md) · [What each part runs and who holds it](diagrams/architecture.svg?raw=true) · [Sandbox profiles](diagrams/isolation-profiles.svg?raw=true) · [Spec integration](technical-reference.md#orchestration-with-spec) · [Repository layout](technical-reference.md#layout)
+
+## Evidence and limits
+
+- [What is proven and how to replay it](technical-reference.md#what-is-proven-and-how-to-replay-it), with links to the tests for the gate, sandbox and native builders.
+- [What comes next](technical-reference.md#what-comes-next) and [what remains unproven](technical-reference.md#what-is-not-proven).
+- [Operating and delivery](technical-reference.md#operating-and-delivery-reference) and [CI setup](infrastructure.md), including prerequisites and repository commands.
+- The cost of an accepted Step, every pass of its series included, and the share of each prompt read from the cache: `./aos -- npm run step:cost` computes them from the records the commit at HEAD holds in `steps/`, never the working directory (journal §148).
+- [Experiment journal](design/journal.md), closed at its section 143, then [one file per section](design/journal/), [cost baseline](technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks) and [changelog](../CHANGELOG.md).

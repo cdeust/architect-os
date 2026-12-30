@@ -1,6 +1,6 @@
 # The pictures, one question each
 
-Each question is answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](diagrams/architecture/) (`./aos -- npm run diagram:architecture`). A picture types no count and no model name: [`facts.json`](diagrams/architecture/facts.json) says where the code holds each one. What a sandbox profile, a workflow, the ruleset of `main` or the plugin's commands say is read from their files, and the gate refuses a picture that no longer says it ([journal §447](design/journal/447.md)). The first pictures to read, and how to start, are in the [README](../README.md).
+Each question is answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](diagrams/architecture/) (`./aos -- npm run diagram:architecture`). A picture types no count and no model name: [`facts.json`](diagrams/architecture/facts.json) says where the code holds each one. What a sandbox profile, a workflow, the ruleset of `main` or the plugin's commands say is read from their files, and the gate refuses a picture that no longer says it ([journal §447](design/journal/447.md)). The first pictures to read are in the [README](../README.md), on [How it works](loop-in-detail.md) and on [the page of the first Plan](first-plan.md).
 
 ## Where does each station of the loop stand?
 
@@ -18,7 +18,7 @@ What is on `main`, what is decided and what is not shown to work yet.
 
 ![E2: who holds which credential. On your machine, a session gets a token and a proxy holds your Claude login. Each sandbox profile, with what it reaches and the token it holds. On the MCP platform, one process reads the key. On GitHub, every job that receives the token of the owner's Claude plan, every job that holds the key of a GitHub App, and every job that proves its identity, each read from its workflow. Last, the shapes of keys the host refuses in a text.](diagrams/explain/credentials.svg)
 
-The [owner mention](design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing. A hosted run still needs to confirm what subprocesses see.
+The [owner mention](design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing.
 
 ## Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
@@ -50,6 +50,6 @@ This path is separate from the loop that builds a feature. [How to run a gateway
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
-The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, one card each, entry points first. A card says what figure 3 of the playbook (p. 9) requires before its practice and what only helps it, then what our bricks give it: each word of coverage is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or show a breach of the control bands diagnosed and triaged on GitHub (C-3).
+The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, one card each, entry points first. A card says what figure 3 of the playbook (p. 9) requires before its practice and what only helps it, then what our bricks give it: each word of coverage is computed from the brick files that cite the practice. Covered means built, on `main`, with its scenarios; what has not been seen on GitHub yet is under [What is not proven](technical-reference.md#what-is-not-proven).
 
 ![One card per practice of Anthropic's AI-native SDLC playbook, entry points first, then by how many required steps come before it, then Auto mode and Claude on call, which no dependency graph draws. Each card names the practices the playbook requires before it and those that only help it, with the number of their cards. It then says whether the practice is covered, with how many of its bricks are ready, partial or not applicable, draws a square per brick, counts them, and names each gap with the title of its brick.](diagrams/playbook.svg)

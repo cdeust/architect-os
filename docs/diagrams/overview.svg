@@ -93,9 +93,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-intent-spec-6">
-<g id="chip-intent-committed" role="group" aria-label="Each stage commits what the next one reads · gap C-2">
-<title>Each stage commits what the next one reads · gap C-2</title>
-<rect x="323" y="188" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
+<g id="chip-intent-committed" role="group" aria-label="Each stage commits what the next one reads · ready">
+<title>Each stage commits what the next one reads · ready</title>
+<rect x="323" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-intent-spec-7">
@@ -128,12 +128,9 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
-<g id="gaps-intent-spec" role="group" aria-label="Each stage commits what the next one reads · gap C-2">
-<g id="gap-intent-committed" role="group" aria-label="Each stage commits what the next one reads · gap C-2" data-status="gap">
-<rect x="146" y="234" width="526" height="72" rx="10" fill="#eae4d5"/>
-<text x="162" y="277" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-2</text>
-<text x="259" y="277" data-type-role="brick-text" font-size="20" fill="#4b4038">Each stage commits what the next one reads</text>
-</g>
+<g id="gaps-intent-spec" role="group" aria-label="No gap">
+<rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
+<text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
 </g>
 </g>
@@ -193,12 +190,22 @@ label = 19 mono
 </g>
 </g>
 <g id="place-approve-admit-7">
-<g id="chip-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next">
-<title>Verify the hosted loop through Build · next</title>
+<g id="chip-loop-stage-jobs" role="group" aria-label="A hosted Build that resumes · next">
+<title>A hosted Build that resumes · next</title>
 <rect x="352" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>
 <g id="place-approve-admit-8">
+<g id="chip-stage-records" role="group" aria-label="Finer records of each stage · next">
+<title>Finer records of each stage · next</title>
+<rect x="381" y="216" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
+</g>
+<g id="place-approve-admit-9">
+</g>
+<g id="place-approve-admit-10">
+</g>
+<g id="place-approve-admit-11">
 </g>
 <g id="gaps-approve-admit" role="group" aria-label="No gap">
 <rect x="146" y="262" width="526" height="72" rx="10" fill="#dce6dc"/>
@@ -597,9 +604,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-reflect-6">
-<g id="chip-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3">
-<title>A red scheduled run becomes an intent · gap C-3</title>
-<rect x="323" y="188" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
+<g id="chip-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · ready">
+<title>A red scheduled run becomes an intent · ready</title>
+<rect x="323" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-reflect-7">
@@ -632,12 +639,9 @@ label = 19 mono
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
-<g id="gaps-reflect" role="group" aria-label="A red scheduled run becomes an intent · gap C-3">
-<g id="gap-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
-<rect x="146" y="234" width="526" height="72" rx="10" fill="#eae4d5"/>
-<text x="162" y="277" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
-<text x="259" y="277" data-type-role="brick-text" font-size="20" fill="#4b4038">A red scheduled run becomes an intent</text>
-</g>
+<g id="gaps-reflect" role="group" aria-label="No gap">
+<rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
+<text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
 </g>
 </g>
@@ -698,9 +702,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-foundation-7">
-<g id="chip-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6">
-<title>No forge token in a subprocess · gap C-6</title>
-<rect x="352" y="254" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
+<g id="chip-subprocess-token" role="group" aria-label="No session holds a token that writes · ready">
+<title>No session holds a token that writes · ready</title>
+<rect x="352" y="254" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-foundation-8">
@@ -722,17 +726,14 @@ label = 19 mono
 </g>
 </g>
 <g id="place-foundation-11">
-<g id="chip-delivery-token" role="group" aria-label="The host issues the delivery token · next">
-<title>The host issues the delivery token · next</title>
-<rect x="468" y="254" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<g id="chip-delivery-token" role="group" aria-label="The host issues the delivery token · ready">
+<title>The host issues the delivery token · ready</title>
+<rect x="468" y="254" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
-<g id="gaps-foundation" role="group" aria-label="No forge token in a subprocess · gap C-6">
-<g id="gap-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
-<rect x="146" y="300" width="526" height="72" rx="10" fill="#eae4d5"/>
-<text x="162" y="343" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-6</text>
-<text x="259" y="343" data-type-role="brick-text" font-size="20" fill="#4b4038">No forge token in a subprocess</text>
-</g>
+<g id="gaps-foundation" role="group" aria-label="No gap">
+<rect x="146" y="300" width="526" height="72" rx="10" fill="#dce6dc"/>
+<text x="162" y="343" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
 </g>
 </g>

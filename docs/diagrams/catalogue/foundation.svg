@@ -132,16 +132,17 @@ label = 19 mono
 </g>
 <!-- place foundation 7 -->
 <rect x="32" y="2420" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
-<title>No forge token in a subprocess · gap C-6</title>
-<desc>The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.</desc>
+<g id="brick-subprocess-token" role="group" aria-label="No session holds a token that writes · ready" data-status="ready">
+<title>No session holds a token that writes · ready</title>
+<desc>On GitHub, a job that runs a model gets a forge token that only reads. Its session starts no shell, or one reading command. A separate job, without a model, publishes (journals §220, §248).</desc>
 <rect x="35" y="2426" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="2420" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="2443" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<text x="88" y="2460" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-6</text>
-<text x="56" y="2498" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No forge token in a subprocess</text>
-<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">The model reads. A separate job publishes. Still to prove on a</text>
-<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">hosted run: no forge token reaches a subprocess.</text>
+<rect x="32" y="2420" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="2443" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="2460" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="2498" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No session holds a token that writes</text>
+<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub, a job that runs a model gets a forge token that only</text>
+<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">reads. Its session starts no shell, or one reading command. A</text>
+<text x="56" y="2586" data-type-role="brick-text" font-size="20" fill="#4b4038">separate job, without a model, publishes (journals §220, §248).</text>
 <text x="56" y="2676" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 8 -->
@@ -186,16 +187,17 @@ label = 19 mono
 </g>
 <!-- place foundation 11 -->
 <rect x="32" y="3620" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
-<title>The host issues the delivery token · next</title>
-<desc>The App opens pull requests in this repository. Owed: its push of a Build to the trial branch, which must start the CI, then the final pull request.</desc>
-<rect x="32" y="3620" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
-<rect x="56" y="3643" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-<text x="88" y="3660" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · ready" data-status="ready">
+<title>The host issues the delivery token · ready</title>
+<desc>The App pushes the Build to a trial branch, which starts the CI, then opens the pull request. Its token is limited to this repository. Seen on GitHub (journal §501).</desc>
+<rect x="35" y="3626" width="656" height="280" rx="18" fill="#e2ddd6"/>
+<rect x="32" y="3620" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="3643" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="3660" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="3698" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">The App opens pull requests in this repository. Owed: its push of a</text>
-<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">Build to the trial branch, which must start the CI, then the final pull</text>
-<text x="56" y="3786" data-type-role="brick-text" font-size="20" fill="#4b4038">request.</text>
+<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">The App pushes the Build to a trial branch, which starts the CI, then</text>
+<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">opens the pull request. Its token is limited to this repository. Seen on</text>
+<text x="56" y="3786" data-type-role="brick-text" font-size="20" fill="#4b4038">GitHub (journal §501).</text>
 <text x="56" y="3876" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 </svg>

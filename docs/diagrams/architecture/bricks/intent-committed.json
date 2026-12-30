@@ -2,11 +2,16 @@
   "anchor": "intent-spec",
   "slot": 6,
   "title": "Each stage commits what the next one reads",
-  "status": "gap",
-  "text": "On GitHub a Build starts only from the approved intent, its base commit and the merge of its Plan. Owed: one build completed there. See journal §372.",
+  "status": "ready",
+  "text": "On GitHub the Intent, the Spec and the Plan each reach the feature branch by a pull request you approve, and the Build commits its report. A Build starts only from the merges you approved (journals §372, §501).",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"
   },
-  "gap": ["C-2"]
+  "evidence": [
+    "tools/loop/features/decision.feature",
+    "tools/plan/features/build-stage.feature",
+    "tools/plan/features/readable-documents.feature",
+    "packages/sandbox/features/review-report.feature"
+  ]
 }

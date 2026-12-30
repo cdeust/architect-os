@@ -1,54 +1,53 @@
-Feature: the README shows the views, and every document opens a view at a size where its smallest text reads
-  The README embeds the three views a newcomer needs, and links the page that shows the others, one question each; the
-  technical reference puts what is proven.
+Feature: the README and its pages show the views, and every document opens a view at a size where its smallest text reads
+  The README embeds the hero alone and opens the pages that show the others; the technical reference puts what is
+  proven.
 
   The rule also holds how the documents open the views (journal §270): every link of a Markdown document
   git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
-  view, and the smallest text of each view so linked reaches the floor of the README, 10.18 px. The views the README
-  embeds are drawn at the width of its column, and are not held to that floor.
+  view, and the smallest text of each view so linked reaches the floor of the README, 10.18 px. The views a
+  document embeds are drawn at the width of its column, and are not held to that floor.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
-  Rule: what the README says beside a picture is what the code and the example of the picture say
+  Rule: what a page says beside a picture is what the code and the example of the picture say
 
-    The picture follows a real request, and its models and its free space come from the code (journal §447). The README
-    said another request, two model names and two sizes by hand. Not shown by a scenario: that each other sentence of
-    the README is true, which a reviewer reads.
+    The pictures follow a real request, and their models and their free space come from the code (journal §447). The
+    README said another request, two model names and two sizes by hand. Each is now on the page that needs it (journal
+    §501). Not shown by a scenario: that each other sentence of these pages is true, which a reviewer reads.
 
-    Scenario: the README names the request the picture follows, the free space the installer needs, and types no model
+    Scenario: the pages name the request the pictures follow and the free space the installer needs, and type no model
       Given a copy of the documents of the tree and of the committed views
-      Then the words of the README beside the pictures are those of the code
-
-    Scenario: the pages the README opens for more type no model either
-      Given a copy of the documents of the tree and of the committed views
-      Then the pages the README opens type no model either
+      Then the words of the pages beside the pictures are those of the code
 
     Scenario Outline: a copy of <file> that types a model is refused
       Given a copy of the documents of the tree and of the committed views
       When the copy of the document "<file>" ends with "Opus 5.5 reviews."
-      Then the pages the README opens are refused, because "<file> types the model Opus 5.5: name tools/plan/models.json, which decides it"
+      Then the words of the pages are refused, because "<file> types the model Opus 5.5: name tools/plan/models.json, which decides it"
 
       Examples:
         | file                   |
+        | README.md              |
+        | docs/first-plan.md     |
         | docs/pictures.md       |
         | docs/loop-in-detail.md |
 
-    Scenario: a README that follows its own example and its own free space is accepted
-      The request and the sizes of this scenario are not those of the repository, whose next real run changes them.
-      Given a tree whose picture follows Intent 7 and whose installer needs 5 GiB for the runs and 3 GiB at home
-      Then the words of its README are accepted
+    Scenario: pages that follow their own example and their own free space are accepted
+      The requests and the sizes of this scenario are not those of the repository, whose next real run changes them.
+      Given a tree whose pictures follow Intent 7, merged as 9, and whose installer needs 5 GiB for the runs and 3 GiB at home
+      Then the words of its pages are accepted
 
-    Scenario Outline: a README that says <defect> is refused
-      Given a tree whose picture follows Intent 7 and whose installer needs 5 GiB for the runs and 3 GiB at home
-      When its README is changed with '<said>' replaced by '<edited>'
-      Then the words of its README are refused, because "<reason>"
+    Scenario Outline: a page that says <defect> is refused
+      Given a tree whose pictures follow Intent 7, merged as 9, and whose installer needs 5 GiB for the runs and 3 GiB at home
+      When its page "<page>" is changed with '<said>' replaced by '<edited>'
+      Then the words of its pages are refused, because "<reason>"
 
       Examples:
-        | defect                       | said          | edited                 | reason                                                                                 |
-        | the request of another run   | Intent 7,     | Intent 6,              | the README does not say "The names in the picture come from Intent 7,"                 |
-        | less free space for the runs | 5 GiB free    | 4 GiB free             | the README does not say "more than **5 GiB free** on the runtime volume"               |
-        | less free space at home      | 3 GiB free    | 2 GiB free             | the README does not say "**3 GiB free** on your home volume"                           |
-        | the name of a model          | the reviewer  | where Opus 5.5 reviews | the README types the model Opus 5.5: name tools/plan/models.json, which decides it     |
+        | defect                         | page                   | said          | edited       | reason |
+        | the request of another run     | docs/loop-in-detail.md | Intent 7,     | Intent 6,    | docs/loop-in-detail.md does not say "The names in the picture come from Intent 7," |
+        | the Intent of another run      | README.md              | Intent #7     | Intent #6    | README.md does not say "[Intent #7](https://github.com/cdeust/architect-os/pull/7)" |
+        | the delivery of another run    | README.md              | pull/9        | pull/8       | README.md does not say "[merged #9](https://github.com/cdeust/architect-os/pull/9)" |
+        | less free space for the runs   | docs/first-plan.md     | 5 GiB free    | 4 GiB free   | docs/first-plan.md does not say "more than **5 GiB free** on the runtime volume" |
+        | less free space at home        | docs/first-plan.md     | 3 GiB free    | 2 GiB free   | docs/first-plan.md does not say "**3 GiB free** on your home volume" |
 
   Rule: a document says of the check aos-verdict what the ruleset in force does with it
 
@@ -95,16 +94,17 @@ Feature: the README shows the views, and every document opens a view at a size w
         | what it will hold     | It requires `aos-verdict` too, once the file is applied.               |
         | that it does not hold | The ruleset in force does not ask for `aos-verdict` yet.               |
 
-  Rule: the README embeds three views, the hero first, and the page of the pictures embeds every other one under its question
+  Rule: the README embeds the hero alone, and each other view has its place on one page the README opens
 
-    The README is read on a phone by somebody who does not know the product (journal §501): it embeds the hero, the
-    first Plan under its question and the view the three repositories share. The overview, the other explanations and
-    the view of the playbook are on docs/pictures.md, each under a question the README links. The two documents are read
-    together, so that a view that leaves one is refused until the other shows it.
+    The README is read on a phone by somebody who does not know the product and gives it thirty seconds (journal §501):
+    it embeds the hero and nothing else. The first Plan is on docs/first-plan.md under its question, the view the three
+    repositories share on docs/loop-in-detail.md, and the overview, the other explanations and the view of the playbook
+    on docs/pictures.md, each under a question that docs/loop-in-detail.md links. The four documents are read together,
+    so that a view that leaves one is refused until another shows it.
 
-    Scenario: the README shows its three views, and the page of the pictures each other view under its question
+    Scenario: the README shows the hero, and its pages each other view where a reader looks for it
       Given a copy of the documents of the tree and of the committed views
-      Then the README and the page of the pictures show every view where it belongs, and each view passes its static reading
+      Then the README and its pages show every view where it belongs, and each view passes its static reading
 
     Scenario Outline: a copy where <defect> is refused
       Given a copy of the documents of the tree and of the committed views
@@ -112,23 +112,26 @@ Feature: the README shows the views, and every document opens a view at a size w
       Then where the documents show the views is refused, because "<reason>"
 
       Examples:
-        | defect                                         | file             | said                                       | edited                                 | reason |
-        | the hero is not the first picture              | README.md        | ](docs/diagrams/hero.svg)                  | ](docs/diagrams/overview.svg)          | README.md embeds docs/diagrams/overview.svg, docs/diagrams/explain/first-plan.svg, docs/diagrams/three-repositories.svg, not docs/diagrams/hero.svg, docs/diagrams/explain/first-plan.svg, docs/diagrams/three-repositories.svg |
-        | a picture is embedded in the README again      | README.md        | ## Full architecture                       | ![E1](docs/diagrams/explain/e2e-feature.svg) | README.md embeds docs/diagrams/hero.svg, docs/diagrams/explain/first-plan.svg, docs/diagrams/three-repositories.svg, docs/diagrams/explain/e2e-feature.svg, not docs/diagrams/hero.svg, docs/diagrams/explain/first-plan.svg, docs/diagrams/three-repositories.svg |
-        | the README shows an image by HTML              | README.md        | ## Full architecture                       | <img src="docs/diagrams/overview.svg"> | README.md shows an image in a way this check does not read |
-        | the page shows an image by reference           | docs/pictures.md | ## What happens when a client calls a tool? | ![a call][call]                       | docs/pictures.md shows an image in a way this check does not read |
-        | the first Plan has lost its question           | README.md        | ### What do you need to see a first Plan on your machine? | ### Your first Plan     | README.md does not show docs/diagrams/explain/first-plan.svg under its question, "What do you need to see a first Plan on your machine?" |
-        | an explanation stands under another question   | docs/pictures.md | ## How does a feature reach GitHub?        | ## How does it work?                   | docs/pictures.md does not show docs/diagrams/explain/e2e-feature.svg under its question, "How does a feature reach GitHub?" |
-        | the overview has no question                   | docs/pictures.md | ## Where does each station of the loop stand? |                                     | docs/pictures.md shows docs/diagrams/overview.svg under no question of its own |
-        | the README links no question of a picture      | README.md        | [What happens when a client calls a tool?] | [A call]                               | the README does not link the question "What happens when a client calls a tool?" of docs/pictures.md |
-        | the README does not open the loop in detail    | README.md        | (docs/loop-in-detail.md                    | (docs/plan.md                          | the README does not link docs/loop-in-detail.md |
-        | the README does not open the catalogue         | README.md        | (docs/catalogue.md)                        | (docs/plan.md)                         | the README does not link docs/catalogue.md |
-        | the README does not open the profiles          | README.md        | (docs/diagrams/isolation-profiles.svg?raw=true) | (docs/plan.md)                    | the README does not link docs/diagrams/isolation-profiles.svg?raw=true |
+        | defect                                       | file                   | said                      | edited                                       | reason |
+        | the README shows another picture             | README.md              | ](docs/diagrams/hero.svg) | ](docs/diagrams/overview.svg)                | README.md embeds docs/diagrams/overview.svg, not docs/diagrams/hero.svg |
+        | a picture is embedded in the README again    | README.md              | ## Choose your path       | ![E1](docs/diagrams/explain/e2e-feature.svg) | README.md embeds docs/diagrams/hero.svg, docs/diagrams/explain/e2e-feature.svg, not docs/diagrams/hero.svg |
+        | the README shows an image by HTML            | README.md              | ## Choose your path       | <img src="docs/diagrams/overview.svg">       | README.md shows an image in a way this check does not read |
+        | the page shows an image by reference         | docs/pictures.md       | ## What happens when a client calls a tool? | ![a call][call]            | docs/pictures.md shows an image in a way this check does not read |
+        | the first Plan has lost its question         | docs/first-plan.md     | ## What do you need to see a first Plan on your machine? | ## Your first Plan | docs/first-plan.md does not show docs/diagrams/explain/first-plan.svg under its question, "What do you need to see a first Plan on your machine?" |
+        | the shared view has left its page            | docs/loop-in-detail.md | ](diagrams/three-repositories.svg) | ](diagrams/hero.svg)                | docs/loop-in-detail.md embeds docs/diagrams/hero.svg, not docs/diagrams/three-repositories.svg |
+        | an explanation stands under another question | docs/pictures.md       | ## How does a feature reach GitHub? | ## How does it work?               | docs/pictures.md does not show docs/diagrams/explain/e2e-feature.svg under its question, "How does a feature reach GitHub?" |
+        | the overview has no question                 | docs/pictures.md       | ## Where does each station of the loop stand? |                          | docs/pictures.md shows docs/diagrams/overview.svg under no question of its own |
+        | no page links the question of a picture      | docs/loop-in-detail.md | [What happens when a client calls a tool?] | [A call]                    | docs/loop-in-detail.md does not link the question "What happens when a client calls a tool?" of docs/pictures.md |
+        | the README does not open the first Plan      | README.md              | (docs/first-plan.md       | (docs/plan.md                                | README.md does not link docs/first-plan.md |
+        | the README does not open how the loop works  | README.md              | (docs/loop-in-detail.md   | (docs/plan.md                                | README.md does not link docs/loop-in-detail.md |
+        | the README does not open the catalogue       | README.md              | (docs/catalogue.md)       | (docs/plan.md)                               | README.md does not link docs/catalogue.md |
+        | the README does not say what is not proven   | README.md              | #what-is-not-proven       | #layout                                      | README.md does not link docs/technical-reference.md#what-is-not-proven |
+        | no page opens the profiles                   | docs/loop-in-detail.md | (diagrams/isolation-profiles.svg?raw=true) | (plan.md)                   | docs/loop-in-detail.md does not link docs/diagrams/isolation-profiles.svg?raw=true |
 
     Scenario: an explanation drawn and named by no list is refused
       Given a copy of the documents of the tree and of the committed views
       When the copy holds the view "docs/diagrams/explain/orphan.svg" too
-      Then where the documents show the views is refused, because "docs/diagrams/explain/orphan.svg is an explanation neither document is asked to show"
+      Then where the documents show the views is refused, because "docs/diagrams/explain/orphan.svg is an explanation no document is asked to show"
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
@@ -137,7 +140,7 @@ Feature: the README shows the views, and every document opens a view at a size w
       texts of 19 units read at 19 px. The floor is that of the README: its smallest text, 17 units in an image of
       1400 (journal §204), drawn in its column, measured at 838 px in Chrome on 17 December 2026 (journal §270), so
       10.18 px. Every Markdown document git tracks is read but the journal, sealed once on main, and the records of
-      steps/, which the host writes. A view the README embeds is drawn at the column, which this rule does not hold
+      steps/, which the host writes. A view a document embeds is drawn at the column, which this rule does not hold
       (docs/technical-reference.md, What is not proven).
       Given a copy of the documents of the tree and of the committed views
       Then the copy holds the documents that link a view, among them "docs/technical-reference.md"
@@ -150,7 +153,7 @@ Feature: the README shows the views, and every document opens a view at a size w
 
       Examples:
         | defect                                            | copy     | file                           | drawn                                                                  | edited                                                                     | reason                                                                                                                                                                              |
-        | a README link to GitHub's file view               | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/architecture.svg)                                           | README.md links docs/diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link to GitHub's file view                       | document | docs/loop-in-detail.md | (diagrams/architecture.svg?raw=true) | (diagrams/architecture.svg) | docs/loop-in-detail.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true |
         | a link of another document to GitHub's file view  | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/overview.svg)                                                    | docs/technical-reference.md links diagrams/overview.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                    |
         | a link by reference to GitHub's file view         | document | docs/bricks.md                 | ](diagrams/architecture.svg?raw=true))                                 | ][catalogue])\n\n[catalogue]: diagrams/architecture.svg\n                  | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
         | a link in an anchor of HTML to GitHub's file view | document | docs/bricks.md                 | [`docs/diagrams/architecture.svg`](diagrams/architecture.svg?raw=true) | <a href="diagrams/architecture.svg">the catalogue</a>                      | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
@@ -158,7 +161,7 @@ Feature: the README shows the views, and every document opens a view at a size w
         | a link to a view the tree does not hold           | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/absent.svg?raw=true)                                             | docs/diagrams/absent.svg is linked and is no view of the tree                                                                                                                       |
         | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="720" height                                                     | width="360" height                                                         | the smallest text of docs/diagrams/architecture.svg is 9.50 px wide open, 10.18 px at least                                                                                         |
         | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="19" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
-        | no link of the README to the catalogue            | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/overview.svg?raw=true)                                      | the README does not link the catalogue                                                                                                                                              |
+        | no link of how the loop works to the catalogue | document | docs/loop-in-detail.md | (diagrams/architecture.svg?raw=true) | (diagrams/overview.svg?raw=true) | docs/loop-in-detail.md does not link the catalogue |
 
     Scenario Outline: a link no hand edits is not held: <document>
       Given a copy of the documents of the tree and of the committed views
@@ -173,5 +176,5 @@ Feature: the README shows the views, and every document opens a view at a size w
   Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
     its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
-    Given the text of the committed file "README.md"
+    Given the text of the committed file "docs/loop-in-detail.md"
     Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it

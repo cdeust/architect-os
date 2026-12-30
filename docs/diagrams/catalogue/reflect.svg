@@ -113,17 +113,17 @@ label = 19 mono
 </g>
 <!-- place reflect 6 -->
 <rect x="32" y="2064" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
-<title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Built: each day a script compares the failures of the gate with the days before, and a session looks for the cause (journal §406). Owed: a real rise diagnosed on GitHub, then sorted by the owner.</desc>
+<g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · ready" data-status="ready">
+<title>A red scheduled run becomes an intent · ready</title>
+<desc>Each day a script compares the failures of the gate with the days before. On a rise, a session that can only read looks for the cause and leaves one draft for the owner to sort (journal §406).</desc>
 <rect x="35" y="2070" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="2064" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="2087" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-3</text>
+<rect x="32" y="2064" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="2087" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2142" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">Built: each day a script compares the failures of the gate with the</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">days before, and a session looks for the cause (journal §406).</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: a real rise diagnosed on GitHub, then sorted by the owner.</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">Each day a script compares the failures of the gate with the days</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">before. On a rise, a session that can only read looks for the cause</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">and leaves one draft for the owner to sort (journal §406).</text>
 <text x="56" y="2320" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->

@@ -1,9 +1,9 @@
 {
   "anchor": "approve-admit",
   "slot": 7,
-  "title": "Verify the hosted loop through Build",
+  "title": "A hosted Build that resumes",
   "status": "next",
-  "text": "Seen on GitHub: the Spec and Plan pull requests the App opened, Builds that were refused and one accepted. Owed: a Build relaunched after a refusal, and the App's trial push, whose run is the gate. See journals §446 and §499.",
+  "text": "One request went from its Intent to main on GitHub (journal §501). Owed there: a Build relaunched after a refusal (journal §446), and a Build that takes up again after a limit, an outage or a lost machine.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

@@ -2,11 +2,12 @@
   "anchor": "foundation",
   "slot": 11,
   "title": "The host issues the delivery token",
-  "status": "next",
-  "text": "The App opens pull requests in this repository. Owed: its push of a Build to the trial branch, which must start the CI, then the final pull request.",
+  "status": "ready",
+  "text": "The App pushes the Build to a trial branch, which starts the CI, then opens the pull request. Its token is limited to this repository. Seen on GitHub (journal §501).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "roadmap": ["The host issues the delivery token"]
+  "paths": [".github/workflows/build-delivery.yml"],
+  "evidence": ["features/repository/build-delivery.feature", "tools/deliver/features/hosted-delivery.feature"]
 }

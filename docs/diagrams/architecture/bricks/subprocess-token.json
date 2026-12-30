@@ -1,12 +1,13 @@
 {
   "anchor": "foundation",
   "slot": 7,
-  "title": "No forge token in a subprocess",
-  "status": "gap",
-  "text": "The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.",
+  "title": "No session holds a token that writes",
+  "status": "ready",
+  "text": "On GitHub, a job that runs a model gets a forge token that only reads. Its session starts no shell, or one reading command. A separate job, without a model, publishes (journals §220, §248).",
   "practice": {
     "name": "Hooks",
     "pages": "p. 42"
   },
-  "gap": ["C-6"]
+  "paths": [".github/workflows/claude.yml"],
+  "evidence": ["features/descriptive/subprocess-token.feature"]
 }

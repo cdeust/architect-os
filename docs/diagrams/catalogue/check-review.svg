@@ -146,27 +146,28 @@ label = 19 mono
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-verification-e2e" role="group" aria-label="Gated replay across subjects · next" data-status="next">
 <title>Gated replay across subjects · next</title>
-<desc>The whole loop ran on small projects that had no gate (journals §162 and §244). Owed: run it again with a gate and on other projects, and try the tests of one run on the code of another.</desc>
+<desc>The whole loop ran on small projects with no gate (journals §162, §244) and once here (journal §501). Owed: run it with a gate on other projects, and try the tests of one run on the code of another.</desc>
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2687" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2704" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2742" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gated replay across subjects</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">The whole loop ran on small projects that had no gate (journals</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">§162 and §244). Owed: run it again with a gate and on other</text>
-<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">projects, and try the tests of one run on the code of another.</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">The whole loop ran on small projects with no gate (journals §162,</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">§244) and once here (journal §501). Owed: run it with a gate on</text>
+<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">other projects, and try the tests of one run on the code of another.</text>
 <text x="56" y="2920" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
 </g>
 <!-- place check-review 9 -->
 <rect x="32" y="2964" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-specimens-owed" role="group" aria-label="Specimens still owed · next" data-status="next">
 <title>Specimens still owed · next</title>
-<desc>A specimen for the diagnosis of the bands, a review by dimension and a Codex build, and a second review specimen.</desc>
+<desc>A specimen for the diagnosis of the bands, a review by dimension and a Codex build, a second review specimen, and the review replayed under the rule that reads every cited line.</desc>
 <rect x="32" y="2964" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2987" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3004" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3042" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Specimens still owed</text>
 <text x="56" y="3074" data-type-role="brick-text" font-size="20" fill="#4b4038">A specimen for the diagnosis of the bands, a review by dimension</text>
-<text x="56" y="3102" data-type-role="brick-text" font-size="20" fill="#4b4038">and a Codex build, and a second review specimen.</text>
+<text x="56" y="3102" data-type-role="brick-text" font-size="20" fill="#4b4038">and a Codex build, a second review specimen, and the review</text>
+<text x="56" y="3130" data-type-role="brick-text" font-size="20" fill="#4b4038">replayed under the rule that reads every cited line.</text>
 <text x="56" y="3220" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 10 -->

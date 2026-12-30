@@ -66,9 +66,9 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a token typed on a room                    | build.rooms.0.holds       | "one token"                   | three-repositories.json: build.rooms[0] has an unknown key "holds" |
         | a room whose profile no file holds         | build.rooms.1.profile     | "absent"                      | three-repositories.json: build names the profile absent, whose file this reader cannot read |
         | a person that is not said by its word      | github.steps.4.person     | true                          | three-repositories.json: github.steps[4].person is not one of yes |
-        | a sentence wider than its card             | spec.notes.0              | "A sentence that is much too long for the room of its card, whatever it says" | docs/diagrams/three-repositories.svg: an edge of a rect runs on "A sentence that is much too long for the room of its card, whatever it says" |
+        | a sentence wider than its card             | build.key                 | "A sentence that is much too long for the room of its card, whatever it says" | docs/diagrams/three-repositories.svg: an edge of a rect runs on "A sentence that is much too long for the room of its card, whatever it says" |
         | a word that runs into its neighbour        | github.steps.4.under      | "approve what you read"       | docs/diagrams/three-repositories.svg: "review" touches "approve what you read" |
-        | a word that runs into its arrow            | codebase.unclear.from     | "a name with many homes"      | docs/diagrams/three-repositories.svg: an edge of a path runs on "a name with many homes" |
+        | a word that runs into its arrow            | codebase.finds.0.from     | "a name with many homes"      | docs/diagrams/three-repositories.svg: an edge of a path runs on "a name with many homes" |
         | a character the fonts are not measured for | seal                      | "Sealed ☂"                    | docs/diagrams/three-repositories.svg: "Sealed ☂" cannot be measured |
 
     Scenario Outline: a run that is not the one its digests name is refused: <case>
@@ -83,6 +83,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | the text of the intent changed      | intent                      | "# Intent: something else"   | example.json: intent is not the text its digest names |
         | an address that is no run           | run                         | "https://example.org/runs/1" | example.json: run is not the address of a run of architect-os |
         | a number typed about the run        | says                        | ["It took 40 minutes."]      | example.json: says[0] types "40": name a fact of facts.json, which reads it from the code |
+        | a count typed in the request        | asks                        | "Fix 3 files."               | example.json: asks types "3": name a fact of facts.json, which reads it from the code |
+        | a delivery that is no pull request  | delivered                   | "458"                        | example.json: delivered is not an integer of at least 1 |
 
     Scenario: a model the view cannot name is refused
       Given the files of the view of the three repositories, as committed

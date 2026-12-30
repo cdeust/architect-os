@@ -6,13 +6,12 @@ import {
   loadSources,
   type Sources,
 } from './architecture-files.js';
-import { IN_W, LEFT, WIDTH, box, cardLines, text, type Body } from './card-kit.js';
+import { IN_W, RIGHT, WHITE, box, cardLines, disc, line, person, through, type Body } from './card-kit.js';
 import {
   BODY,
   column,
   heightOf,
   opening,
-  placed,
   prose,
   stack,
   titled,
@@ -34,56 +33,58 @@ import { loadJson, loadTogether } from './three-repositories-image.js';
 
 export const HERO_IMAGE = join('docs', 'diagrams', 'hero.svg');
 
-/** The ink of who acts, as on the view the three repositories share. */
-const INK: Record<StationName, string> = {
-  intent: PAPER.accentInk,
-  codebase: PAPER.repository,
-  spec: PAPER.provider,
-  approve: PAPER.accentInk,
-  build: PAPER.isolated,
-  github: PAPER.github,
+/** The small figure of who acts, in the ink of its station. */
+type Figure = (x: number, y: number, ink: string) => string[];
+
+/** Who acts at a station: the colours of the view the three repositories share, and a small figure on its card. */
+const ACTOR: Record<StationName, { ink: string; sheet: string; draw: Figure }> = {
+  intent: { ink: PAPER.accentInk, sheet: PAPER.sheet, draw: you },
+  codebase: { ink: PAPER.repository, sheet: PAPER.sheet, draw: agent },
+  spec: { ink: PAPER.provider, sheet: PAPER.sheet, draw: agent },
+  approve: { ink: PAPER.accentInk, sheet: PAPER.sheet, draw: you },
+  build: { ink: PAPER.isolated, sheet: PAPER.isolatedSheet, draw: agent },
+  github: { ink: PAPER.github, sheet: PAPER.githubSheet, draw: merged },
 };
 
-/** The room of the strip that says what stops a card. */
-const STRIP = 42;
-/** From one line of the example to the next, and the room around its lines. */
-const NEXT = 32;
-const PAD = 20;
+function you(x: number, y: number, ink: string): string[] {
+  return person(x, y, 1.4, ink);
+}
+
+/** A machine: its head, its two eyes and its antenna. */
+function agent(x: number, y: number, ink: string): string[] {
+  return [
+    line(through([x, y - 24], [x, y - 14]), ink),
+    box(x - 20, y - 14, 40, 32, 9, ink),
+    disc(x - 8, y + 2, 4, WHITE),
+    disc(x + 8, y + 2, 4, WHITE),
+  ];
+}
+
+function merged(x: number, y: number): string[] {
+  const check = through([x - 10, y], [x - 3, y + 8], [x + 10, y - 8]);
+  return [disc(x, y, 22, PAPER.ready), line(check, WHITE, 5)];
+}
 
 function cardBlock(card: HeroCard, number: number, wrap: Wrap): Block {
   const title = titled(card.title, wrap, HERO_SCALE);
   const pieces = [title.rest, prose(card.text, IN_W - 2, wrap, HERO_SCALE)];
+  const { ink, sheet, draw } = ACTOR[card.station];
   const body: Body = {
-    height: BODY + heightOf(pieces) + (card.stop === '' ? 0 : STRIP),
-    ink: INK[card.station],
-    sheet: PAPER.sheet,
-    draw: (y, pen) => stack(y + BODY + 4, pieces, pen),
+    height: BODY + heightOf(pieces),
+    ink,
+    sheet,
+    draw(y, pen) {
+      pen(...draw(RIGHT - 24, y + 46, ink));
+      stack(y + BODY + 4, pieces, pen);
+    },
   };
-  const stops = card.stop === '' ? '' : ` Stops if ${card.stop}.`;
   return {
     height: body.height,
     lines: [
-      `<g id="${card.station}" role="img" aria-label="${escapeXml(`${number}. ${card.title}. ${card.text}${stops}`)}">`,
+      `<g id="${card.station}" role="img" aria-label="${escapeXml(`${number}. ${card.title}. ${card.text}`)}">`,
       `<desc>${escapeXml(card.paths.join(' '))}</desc>`,
-      ...cardLines(0, number, { tag: card.tag, title: title.first, stop: card.stop }, body, HERO_SCALE),
+      ...cardLines(0, number, { tag: card.tag, title: title.first, stop: '' }, body, HERO_SCALE),
       '</g>',
-    ],
-  };
-}
-
-/** The example the cards follow, and how far it went, in a panel of its own. */
-function exampleBlock(example: Hero['example'], wrap: Wrap): Block {
-  const room = WIDTH - 2 * LEFT;
-  const lines = wrap(example.says, room - 2 * PAD, 'brick-text');
-  const height = NEXT * (lines.length + 1) + PAD;
-  return {
-    height,
-    lines: [
-      box(LEFT, 0, room, height, 14, PAPER.gapWash),
-      text(LEFT + PAD, 36, 'badge', example.title, PAPER.gap, undefined, HERO_SCALE),
-      ...lines.map((l, i) =>
-        text(LEFT + PAD, 36 + NEXT * (i + 1), 'brick-text', l, PAPER.title, undefined, HERO_SCALE),
-      ),
     ],
   };
 }
@@ -91,16 +92,15 @@ function exampleBlock(example: Hero['example'], wrap: Wrap): Block {
 function heroImage(hero: Hero, reasons: string[]): string {
   const wrap = wrapper('hero.json', reasons, HERO_SCALE);
   const lines: string[] = [];
-  const head = opening(hero.kicker, hero.title, hero.subtitle, wrap, HERO_SCALE);
+  const head = opening(hero.kicker, hero.title, [], wrap, HERO_SCALE);
   head.draw(0, (...more) => lines.push(...more));
   const cards = column(
-    head.height + 8,
+    head.height,
     hero.cards.map((card, i) => cardBlock(card, i + 1, wrap)),
   );
-  const example = exampleBlock(hero.example, wrap);
-  lines.push(...cards.lines, ...placed(cards.end, example));
+  lines.push(...cards.lines);
   const said = { title: hero.title.join(' '), desc: hero.desc };
-  return viewOf(HERO_IMAGE, said, cards.end + example.height + LEFT, lines, reasons, HERO_SCALE);
+  return viewOf(HERO_IMAGE, said, cards.end, lines, reasons, HERO_SCALE);
 }
 
 /** What the hero is drawn from: its own file, and the two of the view it shortens, parsed. */

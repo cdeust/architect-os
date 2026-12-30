@@ -9,7 +9,7 @@ export const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
 export const FIRST_PLAN = 'docs/diagrams/explain/first-plan.svg';
 // The first picture of the README, held equal to its files by features/arch/hero-diagram.feature.
 export const HERO = 'docs/diagrams/hero.svg';
-// The explanations, in the order the documents show them: the first under the quick start of the README, the others on
+// The explanations, in the order the documents show them: the first on docs/first-plan.md, the others on
 // docs/pictures.md (embedded-views.ts).
 export const EXPLANATIONS = [
   FIRST_PLAN,

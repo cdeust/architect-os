@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "A Spec release, sandboxed and gated",
   "status": "next",
-  "text": "So far Spec ran from a build of its source (journals §162 and §244). Owed: run a published release of Spec in a sandbox of its own, with no network, then deliver a change of architect-os with it.",
+  "text": "So far Spec ran from a build of its source, on GitHub too (journals §162, §244, §501). Owed: run a published release of Spec in a sandbox of its own, with no network, then deliver a change of architect-os with it.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

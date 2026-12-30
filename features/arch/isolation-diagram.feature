@@ -237,7 +237,7 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <text data-type-role="brick-text" font-size="20">next</text>                                                                          | badge role              |
 
   Scenario Outline: each view the documents show holds the declared typography: <overview>, <defect>
-    The README and docs/pictures.md show the hero, the overview and the explanations, and the README links to the catalogue;
+    The README and its pages show the hero, the overview and the explanations, and docs/loop-in-detail.md links to the catalogue;
     the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of an
     explanation and of the view the three repositories share to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
     fragment at the scale of its Arial past would be refused for its size before the rule it names.

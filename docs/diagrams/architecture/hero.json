@@ -1,33 +1,27 @@
 {
-  "kicker": "ARCHITECT-OS · IN ONE SCREEN",
-  "title": ["A sentence in,", "a pull request out"],
-  "subtitle": [
-    "You approve before the build starts.",
-    "The host keeps the proof, and stops a refused change."
-  ],
-  "desc": "One request, in {cards} cards. You write an intent. You approve {merges} merges: {merged}. Isolated sessions build, test and review, and the credential stays with the host. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Last, the example, and how far it went.",
+  "kicker": "ONE REAL REQUEST, END TO END",
+  "title": ["You decide.", "Agents build."],
+  "desc": "One real request, in {cards} cards. You say what you want: {wish} You approve {merges} pages before any code: {merged}. Agents build, then review, and the one that writes never judges. GitHub checks the change again, you approve it, and it is merged as pull request {delivered}.",
   "cards": [
     {
       "station": "intent",
-      "title": "An intent",
-      "text": "For example: {wish}."
+      "title": "Say what you want",
+      "text": "{wish}"
     },
     {
       "station": "approve",
-      "title": "{Merges} merges",
-      "text": "{merged}. Each merge opens the next stage."
+      "title": "Approve {merges} pages",
+      "text": "{merged}. No code yet."
     },
     {
       "station": "build",
-      "title": "Build, test, review",
-      "text": "The credential stays with the host.",
-      "stops": "yes"
+      "title": "Build, then review",
+      "text": "The one that writes never judges."
     },
     {
       "station": "github",
-      "title": "Proven again, then merged",
-      "text": "A person marks the pull request ready and approves."
+      "title": "Check, then merge",
+      "text": "You approve last. Merged: #{delivered}."
     }
-  ],
-  "example": "HOW FAR THIS EXAMPLE WENT"
+  ]
 }

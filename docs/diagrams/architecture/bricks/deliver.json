@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "The host delivers the branch",
   "status": "ready",
-  "text": "The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on GitHub (journal §162) and on a local Git (journal §244), both with no gate or CI.",
+  "text": "The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
