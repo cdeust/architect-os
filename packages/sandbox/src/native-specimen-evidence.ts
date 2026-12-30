@@ -24,12 +24,12 @@ import type { replayApproval } from './sbx-step.js';
 export type ReplaySources = SpecimenSources & { approvedPair?: ReturnType<typeof replayApproval> };
 
 const digest = () => z.string().regex(/^[a-f0-9]{64}$/);
-const dockerContext = () =>
+const hostContext = () =>
   z.strictObject({
     launcher_commit: z.string().regex(/^[0-9a-f]{40}$/),
     host_policy_sha256: digest(),
   });
-export type ReplayHostContext = z.infer<ReturnType<typeof dockerContext>>;
+export type ReplayHostContext = z.infer<ReturnType<typeof hostContext>>;
 export type NativeSpecimenBackend = z.infer<typeof nativeBackendSchema>;
 const nativeReceipt = () =>
   z.strictObject({
@@ -44,7 +44,8 @@ const subscriptionEvidence = () =>
     version: z.literal(1),
     provider: z.literal('openai'),
     billing: z.literal('subscription'),
-    backend: z.literal('sbx'),
+    backend: z.enum(['sbx', 'docker']),
+    host: hostContext(),
     model: codexModelSchema,
     specimen: z.string(),
     binding_sha256: digest(),
@@ -70,7 +71,7 @@ const subscriptionEvidence = () =>
 // additional turn cannot establish that the independently funded API route worked.
 const evidenceSchema = () => {
   const local = subscriptionEvidence();
-  const direct = local.extend({
+  const direct = local.omit({ host: true }).extend({
     backend: z.literal('responses'),
     billing: z.literal('api-grant'),
     cohort: cohortSchema(),
@@ -83,7 +84,7 @@ const evidenceSchema = () => {
       nativeReceipt().extend({ inputTokens: z.int().positive(), outputTokens: z.int().positive() }),
     ]),
   });
-  return z.union([local, local.extend({ backend: z.literal('docker'), host: dockerContext() }), direct]);
+  return z.union([local, direct]);
 };
 export type NativeSpecimenEvidence = z.infer<ReturnType<typeof evidenceSchema>>;
 const dockerFiles = [
@@ -102,6 +103,7 @@ const hostFiles = [
   'src/specimen-tool.ts',
   'src/sbx-builder.ts',
   'src/sbx-step.ts',
+  'src/host-settings.ts',
   'src/sbx-account.ts',
   'src/sbx-keychain.ts',
   'src/host-lock.ts',
@@ -234,9 +236,7 @@ export const nativeSpecimenFile = (
   const scope =
     backend === 'responses'
       ? binding + '-' + runId
-      : backend === 'docker'
-        ? sha256(JSON.stringify([binding, digest().parse(approval)]))
-        : binding;
+      : sha256(JSON.stringify([binding, digest().parse(approval)]));
   return `native-${specimen}-${model}-${backend}-${scope}-${attempt}.json`;
 };
 
@@ -267,7 +267,7 @@ export function verifiedNativeSlots(
   if (bound.prompt_sha256 !== route.prompt_sha256) throw refused();
   const pair = sources.approvedPair;
   if (
-    backend === 'docker' &&
+    backend !== 'responses' &&
     (!pair || route.model !== (specimen.tool === 'code.json' ? pair.build : pair.review))
   )
     throw refused();
@@ -307,7 +307,7 @@ export function verifiedNativeSlots(
         receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
     );
     let provenance = true;
-    if (e.backend === 'docker') {
+    if (e.backend !== 'responses') {
       context ??= e.host;
       provenance =
         context.launcher_commit === e.host.launcher_commit &&

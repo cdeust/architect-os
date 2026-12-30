@@ -221,9 +221,8 @@ async function replay(
         promptRoute,
         chosen.backend,
         direct?.cohort,
+        host,
       );
-      if (next.context && JSON.stringify(next.context) !== JSON.stringify(host))
-        throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
       if (host) includePeerReplays(specimens, sources, promptRoute, host, next.runs, chosen.backend);
       return next;
     };
@@ -260,11 +259,11 @@ async function replay(
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
-      if (host) {
-        await ports.inspectReplayHost(bound.launcher);
+      if (chosen.backend !== 'responses') {
+        await ports.inspectReplayHost(chosen.backend, bound.launcher);
         let visible: string[];
         try {
-          visible = await ports.replayModels(runtime, config, host.host_policy_sha256);
+          visible = await ports.replayModels(runtime, config, policyDigest!);
         } catch {
           throw Error('NATIVE_SPECIMEN_CATALOGUE_UNAVAILABLE');
         }
@@ -417,7 +416,15 @@ async function replay(
           checkRecordedReplays(specimen, inputs, sources, promptRoute, chosen.backend, direct?.cohort);
           if (!direct) state = 'held';
         } else
-          nextNativeSpecimenAttempt(specimen, inputs, sources, promptRoute, chosen.backend, direct?.cohort);
+          nextNativeSpecimenAttempt(
+            specimen,
+            inputs,
+            sources,
+            promptRoute,
+            chosen.backend,
+            direct?.cohort,
+            host,
+          );
       } catch {
         state = 'not-held';
       }

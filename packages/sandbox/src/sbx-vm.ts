@@ -103,6 +103,36 @@ export class SbxInterrupted extends Error {
     super('SBX_INTERRUPTED');
   }
 }
+/** The output of a command of the client, or the refusal that names the command. */
+const checkedBy =
+  (command: SbxCommand, signal: AbortSignal) =>
+  async (args: string[], until = signal) => {
+    const r = await command(args, until);
+    if (r.code !== 0) throw Error('SBX_' + args[0]!.toUpperCase() + '_FAILED');
+    return r.stdout;
+  };
+/** The client and the base image of this host are those the policy pins. */
+async function pinnedTemplate(checked: ReturnType<typeof checkedBy>, policy: SbxPolicy) {
+  if ((await checked(['--version'])).trim() !== policy.cliVersion) throw Error('SBX_VERSION');
+  const image = policy.shellTemplate.split('@')[1];
+  const templates = z
+    .array(z.object({ repository: z.string(), flavor: z.string(), digest: z.string(), id: z.string() }))
+    .parse(JSON.parse(await checked(['template', 'ls', '--all', '--json'])));
+  const template = templates.find(
+    (t) =>
+      t.flavor === 'shell' &&
+      t.digest === image &&
+      t.id === image &&
+      [policy.shellKit, policy.shellTemplate].includes(t.repository + '@' + image),
+  );
+  if (!template) throw Error('SBX_TEMPLATE');
+  return { image, template };
+}
+/** Read-only before a replay reservation. Launch always repeats the inspection. */
+export async function requireSbxHost(policy: SbxPolicy, command: SbxCommand = nativeCommand): Promise<void> {
+  requireAdmittedRun();
+  await pinnedTemplate(checkedBy(command, new AbortController().signal), policy);
+}
 export async function withSbxVm<T>(
   workspace: string,
   policy: SbxPolicy,
@@ -121,11 +151,7 @@ export async function withSbxVm<T>(
   let running = stop;
   const interrupt = () => running.abort();
   const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
-  const checked = async (args: string[], s = signal) => {
-    const r = await command(args, s);
-    if (r.code !== 0) throw Error('SBX_' + args[0]!.toUpperCase() + '_FAILED');
-    return r.stdout;
-  };
+  const checked = checkedBy(command, signal);
   const name = 'aos-build-' + randomUUID();
   const names = async (s: AbortSignal) =>
     z
@@ -136,19 +162,7 @@ export async function withSbxVm<T>(
     created = false;
   for (const sig of signals) process.on(sig, interrupt);
   try {
-    if ((await checked(['--version'])).trim() !== policy.cliVersion) throw Error('SBX_VERSION');
-    const image = policy.shellTemplate.split('@')[1];
-    const templates = z
-      .array(z.object({ repository: z.string(), flavor: z.string(), digest: z.string(), id: z.string() }))
-      .parse(JSON.parse(await checked(['template', 'ls', '--all', '--json'])));
-    const template = templates.find(
-      (t) =>
-        t.flavor === 'shell' &&
-        t.digest === image &&
-        t.id === image &&
-        [policy.shellKit, policy.shellTemplate].includes(t.repository + '@' + image),
-    );
-    if (!template) throw Error('SBX_TEMPLATE');
+    const { image, template } = await pinnedTemplate(checked, policy);
     if ((await names(signal)).includes(name)) throw Error('SBX_NAME_IN_USE');
     requested = true;
     await checked(

@@ -24,7 +24,7 @@ import {
   reviewSbxStep,
   sbxReviewReady,
   selectedNativeBackend,
-  dockerHostPolicy,
+  nativeHostPolicy,
   replayHostContext,
   replayWitness,
   retainReplayObservation,
@@ -180,7 +180,7 @@ Then(
     const { root, dir, snapshot, request } = fixture(this, 'docker');
     writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
     // Installation checks can read the original policy before the first replay decision.
-    assert.doesNotThrow(() => dockerHostPolicy(root));
+    assert.doesNotThrow(() => nativeHostPolicy(root));
     const events: string[] = [];
     const open: NonNullable<Parameters<typeof reviewSbxStep>[4]> = (host, model, directory) => {
       const session = storedAccount(
@@ -244,7 +244,7 @@ Then(
             open,
             (s) => ({ build: () => relay(s) }),
             'docker',
-            dockerHostPolicy(root),
+            nativeHostPolicy(root),
           )
         : reviewSbxStep(
             { ...request, reviewSchema: '{}' },
@@ -329,12 +329,12 @@ Then(
 );
 
 /** A host whose committed launcher may ask the operator for a first replay decision, and where it keeps them. */
-export function replayHost(world: SandboxWorld) {
-  const host = fixture(world, 'docker');
+export function replayHost(world: SandboxWorld, backend: 'sbx' | 'docker' = 'docker') {
+  const host = fixture(world, backend);
   writeFileSync(join(host.dir, 'host-id'), identity, { mode: 0o600 });
   gitInFixture(host.snapshot, ['init', '-q']);
   commitAllInFixture(host.snapshot, 'launcher');
-  return { ...host, ledger: join(host.dir, 'docker-qualifications') };
+  return { ...host, ledger: join(host.dir, backend + '-qualifications') };
 }
 
 /** An operator at a terminal who confirms the displayed decision, or fails to in the way `kind` names. */
@@ -350,6 +350,7 @@ export function approver({
     const stdout = Object.assign(new PassThrough(), { isTTY: kind !== 'redirect' });
     const { bytes, requests, tokens } = JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8'));
     const base = sha(JSON.stringify([identity, registration, { bytes, requests, tokens }]));
+    const engine = JSON.parse(readFileSync(join(dir, 'backend.json'), 'utf8')).backend;
     let display = '';
     stdout.on('data', (data) => {
       display += String(data);
@@ -363,7 +364,12 @@ export function approver({
     };
     const id = sha(JSON.stringify(candidate));
     if (kind === 'change') {
-      stdout.once('data', () => writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: 'sbx' })));
+      stdout.once('data', () =>
+        writeFileSync(
+          join(dir, 'backend.json'),
+          JSON.stringify({ backend: engine === 'sbx' ? 'docker' : 'sbx' }),
+        ),
+      );
     }
     if (kind === 'limits')
       stdout.once('data', () =>
@@ -375,7 +381,9 @@ export function approver({
       assert.equal(
         display,
         JSON.stringify(candidate) +
-          '\nConfirm included usage only. Type this digest to authorize a new replay series: ' +
+          '\nConfirm included usage only. Type this digest to authorize a new replay series on ' +
+          engine +
+          ': ' +
           id +
           '\n',
       );
@@ -387,131 +395,140 @@ export function approver({
   };
 }
 
-Then('a private replay approval names both roles and preserves every earlier slot', async function () {
-  const { root, dir, snapshot } = replayHost(this);
-  const ports = nativeSpecimenPorts();
-  const build = 'gpt-6.2-astra',
-    review = 'gpt-6.2-sol';
-  const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
-  const policy = dockerHostPolicy(root);
-  const approve = approver({ root, dir, snapshot });
-  const missing = { message: 'NATIVE_SPECIMEN_APPROVAL_REQUIRED' };
-  const changed = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
-  assert.throws(() => ports.replayApproval(root), missing);
-  for (const kind of ['pipe', 'redirect', 'decline']) await assert.rejects(approve(kind, null), missing);
-  await assert.rejects(approve('yes', null, build, build));
-  await assert.rejects(approve('yes', null, 'unknown', review));
-  await assert.rejects(approve('yes', null, build, 'unknown'));
-  await assert.rejects(approve('change', null), changed);
-  await assert.rejects(approve('yes', null), changed);
-  writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: 'docker' }));
-  await assert.rejects(approve('limits', null), changed);
-  writeFileSync(join(dir, 'limits.json'), JSON.stringify(budget));
-  assert.throws(() => ports.replayApproval(root), missing);
-  const write = mock.method(fs, 'writeFileSync');
-  syncBuiltinESMExports();
-  let a: string;
-  try {
-    a = await approve('yes', null);
-    assert.deepEqual(write.mock.calls.at(-1)!.arguments[2], { mode: 0o600, flag: 'wx', flush: true });
-  } finally {
-    write.mock.restore();
+Then(
+  'a private replay approval on {string} names both roles and preserves every earlier slot',
+  async function (engine: 'sbx' | 'docker') {
+    const { root, dir, snapshot, ledger } = replayHost(this, engine);
+    const other = engine === 'sbx' ? 'docker' : 'sbx';
+    const ports = nativeSpecimenPorts();
+    const build = 'gpt-6.2-astra',
+      review = 'gpt-6.2-sol';
+    const commit = gitInFixture(snapshot, ['rev-parse', 'HEAD']).trim();
+    const policy = nativeHostPolicy(root);
+    const approve = approver({ root, dir, snapshot });
+    const missing = { message: 'NATIVE_SPECIMEN_APPROVAL_REQUIRED' };
+    const changed = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
+    assert.throws(() => ports.replayApproval(root), missing);
+    for (const kind of ['pipe', 'redirect', 'decline']) await assert.rejects(approve(kind, null), missing);
+    await assert.rejects(approve('yes', null, build, build));
+    await assert.rejects(approve('yes', null, 'unknown', review));
+    await assert.rejects(approve('yes', null, build, 'unknown'));
+    await assert.rejects(approve('change', null), changed);
+    writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: engine }));
+    await assert.rejects(approve('limits', null), changed);
+    writeFileSync(join(dir, 'limits.json'), JSON.stringify(budget));
+    assert.throws(() => ports.replayApproval(root), missing);
+    const write = mock.method(fs, 'writeFileSync');
     syncBuiltinESMExports();
-  }
-  const environment = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
-  try {
-    process.env.ARCHITECT_OS_RUNTIME_ROOT = root;
-    assert.doesNotThrow(() => ports.replayApproval(root));
-    assert.deepEqual(productionAdmissionHost(snapshot).replayApproval!(), {
+    let a: string;
+    try {
+      a = await approve('yes', null);
+      assert.deepEqual(write.mock.calls.at(-1)!.arguments[2], { mode: 0o600, flag: 'wx', flush: true });
+    } finally {
+      write.mock.restore();
+      syncBuiltinESMExports();
+    }
+    const environment = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
+    try {
+      process.env.ARCHITECT_OS_RUNTIME_ROOT = root;
+      assert.doesNotThrow(() => ports.replayApproval(root));
+      assert.deepEqual(productionAdmissionHost(snapshot).replayApproval!(), {
+        build,
+        review,
+        launcher_commit: commit,
+        host_policy_sha256: a,
+      });
+    } finally {
+      process.env.ARCHITECT_OS_RUNTIME_ROOT = environment;
+    }
+    assert.deepEqual(ports.replayApproval(root), {
       build,
       review,
       launcher_commit: commit,
       host_policy_sha256: a,
     });
-  } finally {
-    process.env.ARCHITECT_OS_RUNTIME_ROOT = environment;
-  }
-  assert.deepEqual(ports.replayApproval(root), {
-    build,
-    review,
-    launcher_commit: commit,
-    host_policy_sha256: a,
-  });
-  assert.equal(dockerHostPolicy(root), a);
-  assert.notEqual(a, policy);
-  assert.deepEqual(replayHostContext('docker', snapshot, root), {
-    launcher_commit: commit,
-    host_policy_sha256: a,
-  });
-  const filename = (scope: string) =>
-    nativeSpecimenFile('build-anchor', build, 'docker', sha('test'), 1, undefined, scope);
-  const subject = { run: 'r000001', attempt: 1, subject: sha('test') };
-  ports.reserve(root, filename(a), subject);
-  retainReplayObservation(root, filename(a), 'private');
-  const earlier = { launcher_commit: commit, host_policy_sha256: a };
-  assert.equal(replayWitness(root)(earlier, filename(a), 'private'), true);
-  const ledger = join(dir, 'docker-qualifications');
-  const original = join(ledger, 'first.json');
-  const bytes = readFileSync(original, 'utf8');
-  assert.equal(sha(JSON.stringify(JSON.parse(bytes).value)), a);
-  assert.equal(JSON.parse(bytes).digest, a);
-  assert.equal(bytes, JSON.stringify(JSON.parse(bytes)) + '\n');
-  assert.equal(JSON.parse(bytes).value.host_policy_sha256, policy);
-  const originalDecision = JSON.parse(bytes);
-  for (const [field, valid] of [
-    ['previous', a],
-    ['launcher_commit', commit],
-    ['host_policy_sha256', policy],
-  ] as const) {
-    for (const invalid of ['!' + valid, valid + '!']) {
-      const value = { ...originalDecision.value, [field]: invalid };
-      writeFileSync(original, JSON.stringify({ value, digest: sha(JSON.stringify(value)) }));
-      assert.throws(() => ports.replayApproval(root), { name: 'ZodError' });
+    assert.equal(nativeHostPolicy(root), a);
+    assert.notEqual(a, policy);
+    assert.deepEqual(replayHostContext(engine, snapshot, root), {
+      launcher_commit: commit,
+      host_policy_sha256: a,
+    });
+    const filename = (scope: string) =>
+      nativeSpecimenFile('build-anchor', build, engine, sha('test'), 1, undefined, scope);
+    const subject = { run: 'r000001', attempt: 1, subject: sha('test') };
+    ports.reserve(root, filename(a), subject);
+    retainReplayObservation(root, filename(a), 'private');
+    const earlier = { launcher_commit: commit, host_policy_sha256: a };
+    assert.equal(replayWitness(root)(earlier, filename(a), 'private'), true);
+    // The decision and its observation stay those of this engine.
+    writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: other }));
+    assert.throws(() => ports.replayApproval(root), missing);
+    assert.equal(replayWitness(root)(earlier, filename(a), 'private'), false);
+    writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: engine }));
+    const original = join(ledger, 'first.json');
+    const bytes = readFileSync(original, 'utf8');
+    assert.equal(sha(JSON.stringify(JSON.parse(bytes).value)), a);
+    assert.equal(JSON.parse(bytes).digest, a);
+    assert.equal(bytes, JSON.stringify(JSON.parse(bytes)) + '\n');
+    assert.equal(JSON.parse(bytes).value.host_policy_sha256, policy);
+    const originalDecision = JSON.parse(bytes);
+    for (const [field, valid] of [
+      ['previous', a],
+      ['launcher_commit', commit],
+      ['host_policy_sha256', policy],
+    ] as const) {
+      for (const invalid of ['!' + valid, valid + '!']) {
+        const value = { ...originalDecision.value, [field]: invalid };
+        writeFileSync(original, JSON.stringify({ value, digest: sha(JSON.stringify(value)) }));
+        assert.throws(() => ports.replayApproval(root), { name: 'ZodError' });
+      }
     }
-  }
-  const swapped = { ...originalDecision.value, previous: a };
-  writeFileSync(original, JSON.stringify({ value: swapped, digest: sha(JSON.stringify(swapped)) }));
-  assert.throws(() => ports.replayApproval(root), missing);
-  writeFileSync(original, JSON.stringify({ ...originalDecision, digest: policy }));
-  assert.throws(() => ports.replayApproval(root), missing);
-  writeFileSync(original, bytes);
-  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ bytes: 8192, requests: 2, tokens: 14 }));
-  assert.throws(() => ports.replayApproval(root), changed);
-  assert.throws(() => dockerHostPolicy(root), changed);
-  await assert.rejects(approve('stale', null), missing);
-  const b = await approve('yes', a);
-  assert.notEqual(a, b);
-  assert.equal(JSON.parse(readFileSync(join(ledger, a + '.json'), 'utf8')).value.previous, a);
-  assert.equal(ports.replayApproval(root).host_policy_sha256, b);
-  assert.equal(replayWitness(root)(earlier, filename(a), 'private'), false);
-  assert.notEqual(filename(a), filename(b));
-  assert.equal(ports.reserved(root, filename(a)), true);
-  assert.equal(ports.reserved(root, filename(b)), false);
-  ports.reserve(root, filename(b), { ...subject, run: 'r000002' });
-  assert.throws(() => ports.reserve(root, filename(b), subject), { code: 'EEXIST' });
-  assert.equal(readFileSync(original, 'utf8'), bytes);
-  assert.equal(readFileSync(join(dir, 'docker-observations', sha(filename(a))), 'utf8'), sha('private'));
-  await assert.rejects(approve('stale', a), missing);
-  const c = await approve('yes', b, review, build);
-  assert.notEqual(c, b);
-  assert.deepEqual(ports.replayApproval(root), {
-    build: review,
-    review: build,
-    launcher_commit: commit,
-    host_policy_sha256: c,
-  });
-  writeFileSync(original, JSON.stringify({ ...JSON.parse(bytes), digest: b }) + '\n');
-  assert.throws(() => ports.replayApproval(root), missing);
-  const wrong = { ...JSON.parse(bytes).value, previous: b };
-  writeFileSync(original, JSON.stringify({ value: wrong, digest: sha(JSON.stringify(wrong)) }) + '\n');
-  assert.throws(() => ports.replayApproval(root), missing);
-  writeFileSync(original, bytes);
-  rmSync(join(ledger, a + '.json'));
-  assert.throws(() => ports.replayApproval(root), missing);
-});
+    const swapped = { ...originalDecision.value, previous: a };
+    writeFileSync(original, JSON.stringify({ value: swapped, digest: sha(JSON.stringify(swapped)) }));
+    assert.throws(() => ports.replayApproval(root), missing);
+    writeFileSync(original, JSON.stringify({ ...originalDecision, digest: policy }));
+    assert.throws(() => ports.replayApproval(root), missing);
+    writeFileSync(original, bytes);
+    writeFileSync(join(dir, 'limits.json'), JSON.stringify({ bytes: 8192, requests: 2, tokens: 14 }));
+    assert.throws(() => ports.replayApproval(root), changed);
+    assert.throws(() => nativeHostPolicy(root), changed);
+    await assert.rejects(approve('stale', null), missing);
+    const b = await approve('yes', a);
+    assert.notEqual(a, b);
+    assert.equal(JSON.parse(readFileSync(join(ledger, a + '.json'), 'utf8')).value.previous, a);
+    assert.equal(ports.replayApproval(root).host_policy_sha256, b);
+    assert.equal(replayWitness(root)(earlier, filename(a), 'private'), false);
+    assert.notEqual(filename(a), filename(b));
+    assert.equal(ports.reserved(root, filename(a)), true);
+    assert.equal(ports.reserved(root, filename(b)), false);
+    ports.reserve(root, filename(b), { ...subject, run: 'r000002' });
+    assert.throws(() => ports.reserve(root, filename(b), subject), { code: 'EEXIST' });
+    assert.equal(readFileSync(original, 'utf8'), bytes);
+    assert.equal(readFileSync(join(dir, engine + '-observations', sha(filename(a))), 'utf8'), sha('private'));
+    await assert.rejects(approve('stale', a), missing);
+    const c = await approve('yes', b, review, build);
+    assert.notEqual(c, b);
+    assert.deepEqual(ports.replayApproval(root), {
+      build: review,
+      review: build,
+      launcher_commit: commit,
+      host_policy_sha256: c,
+    });
+    writeFileSync(original, JSON.stringify({ ...JSON.parse(bytes), digest: b }) + '\n');
+    assert.throws(() => ports.replayApproval(root), missing);
+    const wrong = { ...JSON.parse(bytes).value, previous: b };
+    writeFileSync(original, JSON.stringify({ value: wrong, digest: sha(JSON.stringify(wrong)) }) + '\n');
+    assert.throws(() => ports.replayApproval(root), missing);
+    writeFileSync(original, bytes);
+    rmSync(join(ledger, a + '.json'));
+    assert.throws(() => ports.replayApproval(root), missing);
+  },
+);
 
 Then('a Docker replay refuses unsafe mount roots before checking the local installation', function () {
   const { root, snapshot } = fixture(this, 'docker');
+  // Only a Docker bind reads its path with separators: an sbx runtime path meets no such rule.
+  assert.throws(() => replayHostContext('sbx', snapshot, root + ',suffix'), /git rev-parse HEAD/);
   for (const bad of [root + ',suffix', root + ':suffix', root + '/..', 'relative']) {
     assert.throws(() => replayHostContext('docker', snapshot, bad), {
       message: 'NATIVE_SPECIMEN_MOUNT_PATH',
@@ -524,7 +541,7 @@ Then(
   async function (kind: string) {
     const { root, dir } = fixture(this, 'docker');
     writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
-    const policy = dockerHostPolicy(root);
+    const policy = nativeHostPolicy(root);
     if (kind === 'changed policy')
       writeFileSync(join(dir, 'limits.json'), JSON.stringify({ ...budget, bytes: budget.bytes + 1 }));
     const events: string[] = [];
@@ -612,7 +629,7 @@ Then(
     gitInFixture(snapshot, ['init', '-q']);
     assert.throws(
       () => replayHostContext('docker', snapshot, root),
-      /Docker qualification.*git rev-parse HEAD/,
+      /Native qualification.*git rev-parse HEAD/,
     );
     commitAllInFixture(snapshot, 'launcher');
     const context = replayHostContext('docker', snapshot, root);
@@ -656,7 +673,7 @@ Then(
   async function (file: string, role: string) {
     const { root, dir, snapshot, request } = fixture(this, 'docker');
     writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
-    const expected = dockerHostPolicy(root);
+    const expected = nativeHostPolicy(root);
     let opened = 0;
     const probe = () =>
       sbxReviewReady(

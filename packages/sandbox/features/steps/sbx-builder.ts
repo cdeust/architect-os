@@ -15,6 +15,7 @@ import { SbxBuilder } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
 import { PKG } from '../../src/code-tool.js';
 import { accountHome } from '../../src/account-home.js';
+import { nativeHostPolicy } from '../../src/sbx-step.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 // The native client can reach its fixture relay. A broken host fixture must never contact an external provider.
@@ -159,7 +160,7 @@ Then(
   },
 );
 
-import { checkSbxWorktree, withSbxVm, type SbxCommand } from '../../src/sbx-vm.js';
+import { checkSbxWorktree, requireSbxHost, withSbxVm, type SbxCommand } from '../../src/sbx-vm.js';
 const committed = () => JSON.parse(readFileSync(join(PKG, 'sbx/isolation.json'), 'utf8'));
 Then('the committed SBX builder pins pass their schema and a broken digest is rejected', function () {
   const p = committed();
@@ -843,6 +844,12 @@ Then(
       const setup = await run('sbx:sign-in', model, 30000);
       assert.match(setup.stdout, /SBX account ready/);
       assert.ok(item.getPassword());
+      // The account of the host is now registered: the receipt names the settings its proofs were made under.
+      for (const proof of grant.payload.specimens)
+        if (proof.model.provider === 'openai')
+          Object.assign(proof, { host_policy_sha256: nativeHostPolicy(runtime) });
+      grant.approved_sha256 = crypto.hash('sha256', JSON.stringify(grant.payload));
+      writeFileSync(receipt, JSON.stringify(grant), { mode: 0o600 });
       const { stdout } = await run('step', intake, 225000).catch((error) => {
         const path = join(work, 'steps/native/record.json');
         if (!fs.existsSync(path)) throw error;
@@ -894,6 +901,29 @@ Then(
   },
 );
 
+Then(
+  'SBX checks a host with {string} before a reservation and reports {string} without creating a VM',
+  async function (state: string, result: string) {
+    const policy = sbxPolicySchema.parse(committed());
+    const [repository, digest] = policy.shellTemplate.split('@');
+    const pinned = { flavor: 'shell', repository, id: digest, digest };
+    const calls: string[] = [];
+    const command: SbxCommand = async (args) => {
+      calls.push(args.join(' '));
+      if (args[0] === '--version')
+        return { code: 0, stdout: state === 'another client version' ? '0.0.1' : policy.cliVersion };
+      const templates = state === 'no pinned template' ? [] : [pinned];
+      return { code: state === 'a stopped daemon' ? 1 : 0, stdout: JSON.stringify(templates) };
+    };
+    const inspected = requireSbxHost(policy, command);
+    if (result === 'ready') await inspected;
+    else await assert.rejects(inspected, { message: result });
+    // Two reads, whatever the host answers: nothing is created and nothing is removed.
+    const reads = ['--version', 'template ls --all --json'];
+    assert.deepEqual(calls, result === 'SBX_VERSION' ? reads.slice(0, 1) : reads);
+  },
+);
+
 Then('a direct SBX host without a run binding refuses before CLI access', async function () {
   const saved = process.env.ARCHITECT_OS_RUN_DIR,
     lines: string[] = [];
@@ -921,7 +951,9 @@ Then('a direct SBX host without a run binding refuses before CLI access', async 
       ),
       { message: 'exit 2' },
     );
-    assert.deepEqual(lines, ['aos: RUNTIME_ENTRY_REQUIRED\n']);
+    const probe = requireSbxHost(committed(), async () => assert.fail('the CLI was called'));
+    await assert.rejects(probe, { message: 'exit 2' });
+    assert.deepEqual(lines, Array(2).fill('aos: RUNTIME_ENTRY_REQUIRED\n'));
     assert.equal(calls, 0);
   } finally {
     process.env.ARCHITECT_OS_RUN_DIR = saved;

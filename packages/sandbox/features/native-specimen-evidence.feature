@@ -135,6 +135,18 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | same slot recorded meanwhile |
       | same run recorded meanwhile |
       | peer run recorded meanwhile |
+      | sbx unavailable           |
+      | sbx interrupted slot      |
+      | sbx orphan reservation    |
+      | sbx approval missing      |
+      | sbx approval reversed     |
+      | sbx drift before reserve  |
+      | sbx drift during launch   |
+      | sbx backend drift         |
+      | sbx lost witness          |
+      | sbx after review held     |
+      | sbx peer duplicate run    |
+      | sbx same slot reserved meanwhile |
 
   Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
     Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script

@@ -933,6 +933,7 @@ async function refusedStep() {
       const receipt = admittedFixture(subject);
       for (const proof of receipt.payload.specimens) {
         proof.native_backend = 'responses';
+        delete proof.host_policy_sha256;
         proof.native_client_sha256 = agent.client.sha256;
       }
       receipt.approved_sha256 = sha256(JSON.stringify(parseStepAdmissionPayload(receipt.payload)));

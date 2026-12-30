@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { privateStateDirectory } from './state-journal.js';
-import { installedAccountHost } from './sbx-step.js';
+import { installedAccountHost } from './host-settings.js';
 import { storedAccount } from './sbx-keychain.js';
 
 /** Explicit metadata-only preflight after owner consent. No auth URL, prompt, grant, inference or API-key fallback. */

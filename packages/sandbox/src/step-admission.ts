@@ -70,7 +70,10 @@ const promptProof = z
     cases_sha256: sha,
     results: z.array(specimen).min(1),
   })
-  .refine((proof) => (proof.native_backend === 'docker') === (proof.host_policy_sha256 !== undefined))
+  .refine(
+    (proof) =>
+      ['sbx', 'docker'].includes(String(proof.native_backend)) === (proof.host_policy_sha256 !== undefined),
+  )
   .refine((proof) => (proof.native_backend === 'responses') === (proof.native_client_sha256 !== undefined));
 // A direct Step has one host driver. Its Build and Review proofs must pin the same bytes,
 // including when the proof is re-read from the previous admission for a subsequent pass.

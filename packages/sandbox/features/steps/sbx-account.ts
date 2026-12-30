@@ -386,7 +386,8 @@ import fs from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { accountHome } from '../../src/account-home.js';
 import { join } from 'node:path';
-import { buildSbxStep, signInCommand } from '../../src/sbx-step.js';
+import { signInCommand } from '../../src/host-settings.js';
+import { buildSbxStep } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
 import { measureSession } from '../../src/measure.js';
 Then(

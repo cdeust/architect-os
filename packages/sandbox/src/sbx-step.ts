@@ -1,9 +1,9 @@
 import { codexModelSchema } from './step-file.js';
-import { lstatSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { readApprovalLine } from './decision-line.js';
-import { basename, dirname, join, relative, sep } from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { join, relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
   SbxBuilder,
@@ -12,7 +12,7 @@ import {
   type SbxReviewRequest,
   type SbxSettings,
 } from './sbx-builder.js';
-import { sbxPolicySchema } from './sbx-vm.js';
+import { requireSbxHost, sbxPolicySchema } from './sbx-vm.js';
 import { dockerPolicySchema, validMountPath } from './docker-contract.js';
 import { requireDockerHost, type DockerAssets } from './docker-runtime.js';
 import type { nativeBackendSchema } from './step-admission.js';
@@ -27,116 +27,18 @@ import {
   whileLedgerHolds,
 } from './replay-ledger.js';
 import { privateStateDirectory, StateJournal } from './state-journal.js';
-import { exclusive } from './host-lock.js';
-import { publishPrivate } from './private-publication.js';
-import { registrationSchema, type HostAccount } from './sbx-account.js';
+import {
+  accountHost,
+  installedAccountHost,
+  optionalSetting,
+  readSetting,
+  settingJson,
+} from './host-settings.js';
+import type { HostAccount } from './sbx-account.js';
 import { storedAccount } from './sbx-keychain.js';
 import { readPrivateText } from './private-text.js';
 import type { Builder, BuildRequest } from './builder.js';
 
-function readSetting(path: string): string {
-  return readPrivateText(path, process.getuid!(), 'SBX_HOST_SETTING');
-}
-function optionalSetting(path: string) {
-  try {
-    return readSetting(path);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw e;
-  }
-}
-function settingJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw Error('SBX_INVALID_SETTING');
-  }
-}
-const temporaryName = /^\.[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-/**
- * A setting the host publishes once, absent before that. An earlier version gave the file its name with a link, then
- * removed the name it had written under: a stop in between left both, and no reader takes a file with two names. That
- * second name is removed here. Any other one is not ours, and the reader refuses it.
- */
-function publishedSetting(path: string) {
-  const file = lstatSync(path, { throwIfNoEntry: false });
-  const name = basename(path);
-  for (const other of readdirSync(dirname(path))) {
-    if (!other.startsWith(name) || !temporaryName.test(other.slice(name.length))) continue;
-    const left = join(dirname(path), other);
-    if (lstatSync(left).ino === file?.ino) rmSync(left);
-  }
-  return optionalSetting(path);
-}
-/** The first value stays: a setting that already has one is left as it is. */
-const publishOnce = (path: string, value: string) =>
-  exclusive(join(dirname(path), 'settings.lock'), 'SBX_HOST_SETTING', () => {
-    if (publishedSetting(path) === undefined) publishPrivate(path, value, path + '.next');
-  });
-function readHostSettings(dir: string) {
-  const identity = publishedSetting(join(dir, 'host-id'));
-  if (identity === undefined) throw Error('SBX_SIGN_IN_REQUIRED');
-  const hostId = z
-    .string()
-    .regex(/^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
-    .parse(identity.trim());
-  const prior = publishedSetting(join(dir, 'registration.json'));
-  const previous = prior === undefined ? undefined : registrationSchema.parse(settingJson(prior));
-  return { hostId, previous };
-}
-
-/** A probe cannot initialize a host, offer consent or publish a registration. */
-export function installedAccountHost(dir: string) {
-  const { hostId, previous } = readHostSettings(dir);
-  if (!previous) throw Error('SBX_SIGN_IN_REQUIRED');
-  return {
-    hostId,
-    previous,
-    registered: () => {
-      throw Error('SBX_ACCOUNT_CHANGED');
-    },
-  } satisfies HostAccount;
-}
-
-export async function accountHost(dir: string, notice?: (url: string) => void): Promise<HostAccount> {
-  await publishOnce(join(dir, 'host-id'), 'urn:uuid:' + randomUUID());
-  const reg = join(dir, 'registration.json');
-  return {
-    ...readHostSettings(dir),
-    consentPage: notice,
-    registered: async (r) => {
-      await publishOnce(reg, JSON.stringify(r));
-      const saved = registrationSchema.parse(settingJson(readSetting(reg)));
-      if (saved.client_id !== r.client_id || saved.accountHash !== r.accountHash)
-        throw Error('SBX_ACCOUNT_CHANGED');
-    },
-  };
-}
-/** Only the explicit installation entry can offer a consent link. */
-export async function signInCommand(
-  proc: Pick<NodeJS.Process, 'argv' | 'env' | 'stdout' | 'stderr'>,
-  open: (
-    ...args: Parameters<typeof storedAccount>
-  ) => Pick<ReturnType<typeof storedAccount>, 'signIn' | 'close'> = storedAccount,
-) {
-  try {
-    const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
-    const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
-    const host = await accountHost(dir, (url) => proc.stderr.write('Continue with ChatGPT: ' + url + '\n'));
-    const session = open(host, model, dir);
-    try {
-      await session.signIn(new AbortController().signal);
-    } finally {
-      session.close();
-    }
-    proc.stdout.write('SBX account ready.\n');
-    return 0;
-  } catch (error) {
-    const code = error instanceof Error && /^SBX_[A-Z_]+$/.test(error.message) ? ': ' + error.message : '';
-    proc.stderr.write('SBX sign-in failed' + code + '.\n');
-    return 1;
-  }
-}
 const hostProxy = '127.0.0.1:${authProxyPort}';
 const registry = 'registry.npmjs.org';
 const builderNetwork = z.object({
@@ -167,7 +69,9 @@ function requirePolicy(
     throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
 }
 
-const ledger = (runtime: string) => privateStateDirectory(runtime, ['sbx', 'docker-qualifications']);
+/** Each engine has its own chain of decisions: one made for an engine authorizes nothing on the other. */
+const ledger = (runtime: string, engine = selectedNativeBackend(runtime)) =>
+  privateStateDirectory(runtime, ['sbx', engine + '-qualifications']);
 function installedPolicy(runtime: string) {
   const dir = privateStateDirectory(runtime, ['sbx']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
@@ -186,7 +90,7 @@ function currentPolicy(runtime: string, policy: string) {
   const active = activeDecision(runtime, policy);
   return active ? active.digest : policy;
 }
-export function dockerHostPolicy(runtime: string) {
+export function nativeHostPolicy(runtime: string) {
   return currentPolicy(runtime, installedPolicy(runtime));
 }
 
@@ -208,11 +112,13 @@ export async function approveReplayPair(
   },
 ) {
   if (!terminal.stdin.isTTY || !terminal.stdout.isTTY) throw Error(approvalRequired);
+  const engine = selectedNativeBackend(runtime);
+  const chain = ledger(runtime, engine);
   function proposal() {
-    if (selectedNativeBackend(runtime) !== 'docker') throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+    if (selectedNativeBackend(runtime) !== engine) throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     return replayDecision().parse({
-      previous: lastDecision(ledger(runtime))?.digest ?? null,
-      launcher_commit: replayCommit(root, runtime),
+      previous: lastDecision(chain)?.digest ?? null,
+      launcher_commit: replayCommit(engine, root, runtime),
       host_policy_sha256: installedPolicy(runtime),
       build,
       review,
@@ -222,12 +128,14 @@ export async function approveReplayPair(
   const digest = sha256(text);
   terminal.stdout.write(
     text +
-      '\nConfirm included usage only. Type this digest to authorize a new replay series: ' +
+      '\nConfirm included usage only. Type this digest to authorize a new replay series on ' +
+      engine +
+      ': ' +
       digest +
       '\n',
   );
   if ((await readApprovalLine(terminal.stdin)) !== digest) throw Error(approvalRequired);
-  await publishDecision(ledger(runtime), text, proposal);
+  await publishDecision(chain, text, proposal);
 }
 
 /** Reads the state of a pair and reserves in it as one operation: no other command of this host acts in between. */
@@ -261,23 +169,23 @@ export async function replayModels(
 }
 export const replayWitnessRefusal = 'NATIVE_SPECIMEN_WITNESS';
 
-export function requiresReplayApproval(backend: z.infer<typeof nativeBackendSchema> | undefined) {
-  return backend === 'docker';
-}
-
+/** The context of an observation on an engine of this host. The direct API route has its own cohort instead. */
 export function replayHostContext(
   backend: z.infer<typeof nativeBackendSchema>,
   root: string,
   runtime: string,
 ) {
-  if (!requiresReplayApproval(backend)) return undefined;
-  return { launcher_commit: replayCommit(root, runtime), host_policy_sha256: dockerHostPolicy(runtime) };
+  if (backend === 'responses') return undefined;
+  return {
+    launcher_commit: replayCommit(backend, root, runtime),
+    host_policy_sha256: nativeHostPolicy(runtime),
+  };
 }
 
-function replayCommit(root: string, runtime: string) {
-  if (!validMountPath(runtime)) throw Error('NATIVE_SPECIMEN_MOUNT_PATH');
+function replayCommit(engine: 'sbx' | 'docker', root: string, runtime: string) {
+  if (engine === 'docker' && !validMountPath(runtime)) throw Error('NATIVE_SPECIMEN_MOUNT_PATH');
   const commit = hostGit(
-    'Docker qualification',
+    'Native qualification',
     root,
     ['rev-parse', 'HEAD'],
     machineIndependentGitEnvironment(),
@@ -287,7 +195,10 @@ function replayCommit(root: string, runtime: string) {
 }
 
 function witnessPath(runtime: string, slot: string) {
-  return join(privateStateDirectory(runtime, ['sbx', 'docker-observations']), sha256(slot));
+  return join(
+    privateStateDirectory(runtime, ['sbx', selectedNativeBackend(runtime) + '-observations']),
+    sha256(slot),
+  );
 }
 
 export function retainReplayObservation(runtime: string, slot: string, raw: string) {
@@ -305,7 +216,7 @@ export function replayWitness(runtime: string): ReplayWitness {
   return (context, slot, raw) => {
     try {
       return (
-        context.host_policy_sha256 === dockerHostPolicy(runtime) &&
+        context.host_policy_sha256 === nativeHostPolicy(runtime) &&
         readPrivateText(witnessPath(runtime, slot), process.getuid!(), replayWitnessRefusal) === sha256(raw)
       );
     } catch {
@@ -316,14 +227,19 @@ export function replayWitness(runtime: string): ReplayWitness {
 
 /** The host adapter owns the pinned engine policy and sanitizes all local diagnostics. */
 export async function inspectReplayHost(
+  engine: 'sbx' | 'docker',
   launcher: Readonly<Record<string, string>>,
-  inspect = requireDockerHost,
+  inspect = { sbx: requireSbxHost, docker: requireDockerHost },
 ) {
-  const policy = dockerPolicySchema.parse(settingJson(launcher['docker/isolation.json']!));
+  const pin = settingJson(launcher[engine + '/isolation.json']!);
+  const check =
+    engine === 'docker'
+      ? inspect.docker.bind(undefined, dockerPolicySchema.parse(pin))
+      : inspect.sbx.bind(undefined, sbxPolicySchema.parse(pin));
   try {
-    await inspect(policy);
+    await check();
   } catch {
-    throw Error('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
+    throw Error(`NATIVE_SPECIMEN_${engine.toUpperCase()}_UNAVAILABLE`);
   }
 }
 

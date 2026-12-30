@@ -14,7 +14,7 @@ import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exclusive } from '../../src/host-lock.js';
 import { storedAccount } from '../../src/sbx-keychain.js';
-import { accountHost, installedAccountHost, signInCommand } from '../../src/sbx-step.js';
+import { accountHost, installedAccountHost, signInCommand } from '../../src/host-settings.js';
 import { sha256 } from '../../src/step-record.js';
 import { Then, withFs, type SandboxWorld } from './helpers.js';
 

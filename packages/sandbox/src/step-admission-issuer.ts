@@ -53,13 +53,7 @@ import {
   type NativeSpecimenBackend,
 } from './native-specimen-evidence.js';
 import { VerifiedQualification } from './openai-qualification.js';
-import {
-  selectedNativeBackend,
-  requiresReplayApproval,
-  replayApproval,
-  replayWitness,
-  type ReplayWitness,
-} from './sbx-step.js';
+import { selectedNativeBackend, replayApproval, replayWitness, type ReplayWitness } from './sbx-step.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -493,7 +487,7 @@ function derivedSpecimens(
     if (routes.some((route) => route.provider === 'openai')) {
       try {
         backend = host.nativeBackend?.();
-        if (requiresReplayApproval(backend)) approvedPair = host.replayApproval!();
+        if (backend && backend !== 'responses') approvedPair = host.replayApproval!();
       } catch {
         throw Error('ADMIT_SPECIMENS_NOT_HELD');
       }

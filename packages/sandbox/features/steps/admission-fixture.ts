@@ -113,7 +113,9 @@ export function admittedFixture(
         provider: provider ?? 'anthropic',
         model,
       },
-      ...(provider === 'openai' ? { native_backend: 'sbx' } : {}),
+      ...(provider === 'openai'
+        ? { native_backend: 'sbx', host_policy_sha256: hash('fixture decision of the operator') }
+        : {}),
       prompt_sha256: hash(subject.launcher[prompt]!),
       ...('rubric' in slot ? { rubric_sha256: hash(subject.launcher[slot.rubric as string]!) } : {}),
       oracle_sha256: hash('The receipt is named and correctly attributed'),

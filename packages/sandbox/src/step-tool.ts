@@ -33,7 +33,7 @@ import {
 } from './code-tool.js';
 import {
   buildSbxStep,
-  dockerHostPolicy,
+  nativeHostPolicy,
   reviewSbxStep,
   sbxReviewReady,
   selectedNativeBackend,
@@ -1930,8 +1930,7 @@ export function stepDependencies(
         if (nativeProofs.some((s) => s.native_backend !== chosen))
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
         // Check every OpenAI role against the same host, then pin it through the actual account opens.
-        const hostPolicy =
-          chosen === 'docker' ? dockerHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT!) : undefined;
+        const hostPolicy = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
         if (nativeProofs.some((proof) => proof.host_policy_sha256 !== hostPolicy))
           throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
         nativePolicy = hostPolicy;

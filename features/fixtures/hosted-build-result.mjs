@@ -99,6 +99,7 @@ async function trial(change) {
     const client = directClient();
     for (const proof of receipt.payload.specimens) {
       proof.native_backend = 'responses';
+      delete proof.host_policy_sha256;
       proof.native_client_sha256 = change === 'OpenAI stale admission' ? 'c'.repeat(64) : client.sha256;
     }
     receipt.approved_sha256 = sha256(JSON.stringify(admissions.parseStepAdmissionPayload(receipt.payload)));

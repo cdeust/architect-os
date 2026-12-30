@@ -3,7 +3,7 @@ import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { MODEL_NAME } from '@architect-os/contracts';
-import { installedAccountHost } from './sbx-step.js';
+import { installedAccountHost } from './host-settings.js';
 import { storedAccount } from './sbx-keychain.js';
 import { readPrivateText } from './private-text.js';
 import { privateStateDirectory } from './state-journal.js';

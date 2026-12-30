@@ -107,5 +107,10 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | unavailable    |
       | changed policy |
 
-  Scenario: Only an operator may start another private series
-    Then a private replay approval names both roles and preserves every earlier slot
+  Scenario Outline: Only an operator may start another private series
+    Then a private replay approval on "<engine>" names both roles and preserves every earlier slot
+
+    Examples:
+      | engine |
+      | docker |
+      | sbx    |
