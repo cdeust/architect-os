@@ -1,6 +1,6 @@
-// One job of a hosted Build in a process of its own: the job that builds, the one that gates or the one that publishes. The
+// One job of a hosted Build in a process of its own: the job that builds or one of those that publish. The
 // launcher, the Step, the program of its checks, step:next, the issuer, Git and Deliver are those of production. Stand-ins
-// answer for the model sessions, for the sandbox a check runs in, for what npm installs, compiles and gates, and for
+// answer for the model sessions, for the sandbox a check runs in, for what npm installs and compiles, and for
 // GitHub: the Plan is admitted from a repository of the scenario, and the commands of the forge are scripted
 // (fixtures/fake-gh.mjs of Deliver).
 import assert from 'node:assert/strict';
@@ -13,7 +13,6 @@ import { Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { withInput } from '@architect-os/sandbox/child-input';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { publishGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { issueNextStepAdmission } from '@architect-os/sandbox/step-admission-issuer';
 import * as steps from '@architect-os/sandbox/step-tool';
 import { issueFirstPass } from '../../packages/sandbox/features/steps/first-pass.ts';
@@ -297,49 +296,18 @@ mock.module('@architect-os/sandbox/step-tool', {
   },
 });
 
-// What npm does for the job: the installation and the compilation before the first pass, the Gate on the candidate.
+// What npm does for the job: the installation and the compilation before the first pass.
 const commands = [];
 const host = '../../tools/deliver/dist/src/infrastructure/host-process.js';
 const runToFile = async (program, args, cwd, log, environment) => {
   const command = [program, ...args].join(' ');
   assert.ok(!Object.keys(environment).some((name) => name.includes('TOKEN')), command);
   commands.push(command);
-  if (command === 'npm run gate') {
-    const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = environment;
-    const head = git(cwd, 'rev-parse', 'HEAD');
-    const base = git(cwd, 'rev-parse', 'refs/remotes/origin/main');
-    publishGateReceipt(
-      root,
-      cwd,
-      run,
-      head,
-      JSON.stringify({ job: 'linux', sha: head, count: 1, pickles: ['a'] }),
-      `# Porte de test, job linux : VERTE\n- tête : ${head}\n- destination : origin/main à ${base}, 1 commit(s) jugé(s)\n`,
-    );
-  } else assert.ok(['npm ci --ignore-scripts', 'npm run typecheck'].includes(command), command);
+  assert.ok(['npm ci --ignore-scripts', 'npm run typecheck'].includes(command), command);
   return 0;
 };
 for (const built of [host, host.replace('/dist', '').replace('.js', '.ts')])
   mock.module(built, { exports: { ...(await import(built)), runToFile } });
-
-// The checkout of the Gate reads its one public commit from the repository of the scenario, and its launcher is the
-// commit the run started from.
-mock.module('../../packages/sandbox/dist/src/tree-fingerprint.js', {
-  exports: {
-    ...trees,
-    hostGit: (what, cwd, args, env, limit, input) => {
-      if (cwd === process.cwd()) {
-        assert.deepEqual(args, ['rev-parse', 'HEAD']);
-        return Buffer.from(destination);
-      }
-      if (args[0] === 'fetch') {
-        assert.deepEqual(args.slice(-2), [FORGE, start]);
-        args = [...args.slice(0, -2), origin, start];
-      }
-      return trees.hostGit(what, cwd, args, env, limit, input);
-    },
-  },
-});
 
 // Git reaches the repository of the scenario by the address the target names.
 const program = join(job, 'git-offline');
@@ -386,11 +354,6 @@ const JOBS = {
   build: async () => {
     const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
     return { status: await runHostedBuild() };
-  },
-  gate: async () => {
-    const { gateHostedBuild } = await import('../../scripts/gate-hosted-build.mjs');
-    await gateHostedBuild();
-    return { status: 0 };
   },
   deliver: async () => {
     const { publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');

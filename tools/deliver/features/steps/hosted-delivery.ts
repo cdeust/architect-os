@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildAttempt, refuseReplay, requireBuildTarget } from '../../src/infrastructure/hosted-delivery.js';
+import { buildAttempt, requireBuildTarget } from '../../src/infrastructure/hosted-delivery.js';
 import type { Target } from '../../src/domain/target.js';
 import { runHostedDelivery } from '../../src/main.js';
 import { commandOf, commandDependencies, commitTarget, rebindReceiptTarget } from './command.js';
@@ -10,13 +10,23 @@ import { Then } from './support.js';
 import { COMMITTED_TARGET } from './target.js';
 
 const bot = 'delivery[bot]';
+/** What a run says moved under the Build: a person reads there why it was not delivered. */
+const MOVED: Record<string, string> = {
+  'moved main': 'MAIN',
+  'moved main during CI': 'MAIN',
+  'reverted step': 'STEP',
+  'revert during CI': 'STEP',
+  'other build': 'CHECKOUT',
+};
 
 Then('hosted delivery with {string} leaves {string}', async function (kind: string, effect: string) {
   const c = commandOf(this);
   const { git, gh } = c;
   const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8'));
   target.requires.identity = kind === 'operator target' ? 'operator' : { app: 'delivery' };
-  if (kind === 'changed requirement') target.requires.gate = { command: ['never'] };
+  if (kind === 'an append-only file rewritten') target.appendOnly = ['tools/deliver/targets'];
+  // Append-only paths are read from the base of a gate: a target without one declares none.
+  if (kind === 'no gate declared') [target.requires.gate, target.appendOnly] = ['none', []];
   if (kind === 'no CI') target.requires.ci = 'none';
   commitTarget(c, JSON.stringify(target));
   const path = realpathSync(join(c.launcher, 'tools/deliver/targets/architect-os.json'));
@@ -171,21 +181,23 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
           ? { [keyOf('run', '123')]: failing }
           : {},
   });
-  const jobs = ['loop / build', 'loop / deliver build / gate'].map((name, i) => ({
-    name,
-    id: i + 1,
+  const job = {
+    name: 'loop / build',
+    id: 1,
     run_id: run.id,
     run_attempt: run.run_attempt,
     head_sha: run.head_sha,
     status: 'completed',
     runner_name: 'runner',
     conclusion: 'success',
-  }));
-  const green = JSON.stringify([{ total_count: jobs.length, jobs }]);
-  const missing = JSON.stringify([{ total_count: 1, jobs: [jobs[0]] }]);
+  };
+  const listing = (conclusion: string) =>
+    JSON.stringify([{ total_count: 1, jobs: [{ ...job, conclusion }] }]);
+  const green = listing('success');
+  const cancelled = listing('cancelled');
   gh.answers('attempt', '123/2', {
-    stdout: kind === 'stale gate' ? missing : green,
-    then: kind === 'changed gate' ? { [keyOf('attempt', '123/2')]: { stdout: missing } } : {},
+    stdout: kind === 'stale Build' ? cancelled : green,
+    then: kind === 'changed Build' ? { [keyOf('attempt', '123/2')]: { stdout: cancelled } } : {},
   });
   if (['no Linux runner', 'no macOS runner', 'cancelled trial'].includes(kind)) {
     const file = gh.prefix[1];
@@ -266,9 +278,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '123',
     GITHUB_RUN_ATTEMPT: '2',
-    STAGE_ATTEMPT: '2',
+    STAGE_ATTEMPT: '1',
     BUILD_RESULT: 'success',
-    GATE_RESULT: 'success',
     BUILD_SHA: hash,
     BASE_SHA: destination,
     GITHUB_SHA: destination,
@@ -325,7 +336,12 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   );
   if (['no admission', 'broken configuration'].includes(kind))
     assert.equal(c.stderr, 'BUILD_DELIVERY_CONTEXT_INVALID\n');
-  if (kind === 'broken launcher') assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
+  if (['broken launcher', 'operator target', 'no CI'].includes(kind))
+    assert.equal(c.stderr, 'BUILD_DELIVERY_TARGET_INVALID\n');
+  const moved = MOVED[kind];
+  if (moved) assert.ok(c.stderr.endsWith(`\nBUILD_DELIVERY_${moved}_MOVED\n`), c.stderr);
+  if (kind === 'an append-only file rewritten')
+    assert.equal(JSON.parse(c.stdout).reason, "un fichier en ajout seul a changé ailleurs qu'à sa fin");
   if (kind === 'Linux still running' || kind === 'no Linux runner')
     assert.deepEqual(JSON.parse(c.stdout).ci, { run: 42, attempts: 1, polls: 2 });
   if (noRunYet) {
@@ -348,7 +364,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), commit);
   if (kind === 'cancelled trial') assert.equal(JSON.parse(c.stdout).reason, 'CI arrêtée sans verdict');
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
-  if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
+  if (kind === 'stale run') assert.ok(c.stderr.endsWith('\nBUILD_DELIVERY_REFUSED\n'), c.stderr);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);
   if (kind === 'green jobs') assert.ok(c.stdout.endsWith('\n'));
   // Only the endpoint selects the credential. The PR body links to the Actions attempt.
@@ -372,10 +388,12 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.equal(argv[argv.indexOf('draft=true') - 1], '-F');
     const body = argv.find((field) => field.startsWith('body='));
     assert.ok(body);
-    assert.ok(body.includes('https://github.com/cdeust/architect-os/actions/runs/123/attempts/2'));
+    assert.ok(body.includes('https://github.com/cdeust/architect-os/actions/runs/123/attempts/1)'));
     assert.ok(argv.includes('title=' + target.pullRequestTitle.replace('${name}', base)), argv.join('\n'));
     // The files of the destination are not in the change of one pass; they are in the one of its Build.
     assert.equal(body.includes('p0.txt'), series);
+    // The accepted pages stay in the folder of the Step, whichever pass is delivered.
+    assert.ok(body.includes(`/commits/${start}/steps/_review/${base})`), body);
     assert.ok(body.includes("Architect OS requested a draft for the owner's decision"));
     assert.ok(body.includes('- Step review does not establish a pull request review or owner approval.'));
     assert.ok(!body.includes("operator's machine"));
@@ -383,7 +401,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
     // The jobs of the Build are checked where the delivery starts and where it publishes; its waits read branches alone.
     assert.equal(gh.asked().filter((call) => call.includes('/runs/123/attempts/2/jobs?')).length, 2);
-    assert.equal(JSON.parse(c.stdout).gate, 'reused');
+    assert.equal(JSON.parse(c.stdout).gate, 'trial');
     assert.equal(JSON.parse(c.stdout).base, destination);
   }
 });
@@ -404,10 +422,9 @@ Then('every hosted publication binding is required', function () {
     GH_TOKEN: 'app',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '109',
-    GITHUB_RUN_ATTEMPT: '2',
+    GITHUB_RUN_ATTEMPT: '3',
     STAGE_ATTEMPT: '2',
     BUILD_RESULT: 'success',
-    GATE_RESULT: 'success',
     BUILD_SHA: commit,
     BASE_SHA: base,
     GITHUB_SHA: base,
@@ -421,7 +438,7 @@ Then('every hosted publication binding is required', function () {
   };
   assert.deepEqual(buildAttempt(env, restored), {
     run: 109,
-    attempt: 2,
+    attempt: 3,
     hash: commit,
     destination: base,
     delivery: {
@@ -432,6 +449,7 @@ Then('every hosted publication binding is required', function () {
     branch: 'step/step',
     head: parent,
   });
+  assert.equal(buildAttempt({ ...env, STAGE_ATTEMPT: '3' }, restored).delivery.hosted.attempt, 3);
   const direct = { ...restored, admission: { ...restored.admission, provider: 'openai' as const } };
   const selected = { ...env, AOS_STAGE_PROVIDER: 'openai' };
   assert.equal(buildAttempt(selected, direct).provider, 'openai');
@@ -444,12 +462,15 @@ Then('every hosted publication binding is required', function () {
   }
   for (const change of [
     { DELIVERY_UNTIL: 'other' },
-    { STAGE_ATTEMPT: '1' },
+    { STAGE_ATTEMPT: '4' },
+    { STAGE_ATTEMPT: '10' },
+    { STAGE_ATTEMPT: '0' },
+    { STAGE_ATTEMPT: '1.5' },
+    { STAGE_ATTEMPT: 'first' },
     { EXECUTION_SHA: parent },
     { STEP_HEAD_SHA: 'missing' },
     { BASE_SHA: parent },
     { STEP: 'other' },
-    { GATE_RESULT: 'skipped' },
     { BUILD_RESULT: 'failure' },
     { GH_TOKEN: ' actions ' },
     { GITHUB_TOKEN: ' app ' },
@@ -472,7 +493,6 @@ Then('every hosted publication binding is required', function () {
   assert.throws(() =>
     buildAttempt(env, { ...restored, admission: { ...restored.admission, step: 'other' } }),
   );
-  assert.throws(refuseReplay, { message: 'BUILD_DELIVERY_REPLAY_FORBIDDEN' });
   const target: Target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8'));
   target.requires.identity = { app: 'delivery' };
   requireBuildTarget(target, REPO);
@@ -484,91 +504,86 @@ Then('every hosted publication binding is required', function () {
     { ...target, destination: 'other' },
     { ...target, remote: 'fork' },
     { ...target, requires: { ...requires, identity: 'operator' as const } },
-    { ...target, requires: { ...requires, gate: 'none' as const } },
     { ...target, requires: { ...requires, ci: 'none' as const } },
     { ...target, requires: { ...requires, ci: { ...ci, workflow: 'different' } } },
   ])
     assert.throws(() => requireBuildTarget(bad, REPO), { message: 'BUILD_DELIVERY_TARGET_INVALID' });
 });
 
-Then(
-  'the forge attests only the two completed jobs naming this run, attempt and launcher commit',
-  function () {
-    const gh = ghForge(this);
-    const run = {
-      id: 123,
-      run_attempt: 2,
-      head_branch: 'main',
-      head_sha: 'a'.repeat(40),
-      path: '.github/workflows/loop-stage.yml',
-      status: 'in_progress',
-      event: 'workflow_run',
-    };
-    const verify = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha);
-    const jobs = ['loop / build', 'loop / deliver build / gate', 'another job'].map((name, i) => ({
-      name,
-      ...(i < 2
-        ? { run_id: run.id, run_attempt: run.run_attempt, head_sha: run.head_sha, status: 'completed' }
-        : { status: 'in_progress' }),
-      id: i + 1,
-      runner_name: 'runner',
-      conclusion: 'success',
-    }));
-    const answer = (rows: unknown[]) =>
-      gh.answers('attempt', '123/2', { stdout: JSON.stringify([{ total_count: rows.length, jobs: rows }]) });
-    answer(jobs);
-    for (const field of Object.keys(run)) {
-      gh.answers('run', '123', { stdout: JSON.stringify({ ...run, [field]: undefined }) });
-      assert.throws(verify, { message: 'the forge did not answer: run' });
-    }
-    gh.answers('run', '123', { stdout: JSON.stringify(run) });
-    assert.doesNotThrow(verify);
-    const verifyOpenAI = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha, 'openai');
-    const openai = { ...jobs[0], id: 8, name: 'loop / build openai' };
-    const inactive = { ...jobs[0], runner_name: null, conclusion: 'skipped' };
-    const active = [openai, jobs[1]];
-    const error = { message: 'the forge did not answer: jobs' };
+Then('the forge attests only the completed Build naming this run, attempt and launcher commit', function () {
+  const gh = ghForge(this);
+  const run = {
+    id: 123,
+    run_attempt: 2,
+    head_branch: 'main',
+    head_sha: 'a'.repeat(40),
+    path: '.github/workflows/loop-stage.yml',
+    status: 'in_progress',
+    event: 'workflow_run',
+  };
+  const verify = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha);
+  const jobs = ['loop / build', 'another job'].map((name, i) => ({
+    name,
+    ...(i === 0
+      ? { run_id: run.id, run_attempt: run.run_attempt, head_sha: run.head_sha, status: 'completed' }
+      : { status: 'in_progress' }),
+    id: i + 1,
+    runner_name: 'runner',
+    conclusion: 'success',
+  }));
+  const answer = (rows: unknown[]) =>
+    gh.answers('attempt', '123/2', { stdout: JSON.stringify([{ total_count: rows.length, jobs: rows }]) });
+  answer(jobs);
+  for (const field of Object.keys(run)) {
+    gh.answers('run', '123', { stdout: JSON.stringify({ ...run, [field]: undefined }) });
+    assert.throws(verify, { message: 'the forge did not answer: run' });
+  }
+  gh.answers('run', '123', { stdout: JSON.stringify(run) });
+  assert.doesNotThrow(verify);
+  const verifyOpenAI = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha, 'openai');
+  const openai = { ...jobs[0], id: 8, name: 'loop / build openai' };
+  const inactive = { ...jobs[0], runner_name: null, conclusion: 'skipped' };
+  const active = [openai, jobs[1]!];
+  const error = { message: 'the forge did not answer: jobs' };
+  assert.throws(verifyOpenAI, error);
+  answer([...jobs, { ...openai, conclusion: 'skipped' }]);
+  assert.doesNotThrow(verify);
+  assert.throws(verifyOpenAI, error);
+  answer([...jobs, openai]);
+  assert.throws(verify, error);
+  assert.throws(verifyOpenAI, error);
+  answer([...active, inactive]);
+  assert.doesNotThrow(verifyOpenAI);
+  assert.throws(verify, error);
+  for (const rows of [
+    active,
+    [...active, inactive, { ...inactive, id: 9 }],
+    [...active, { ...inactive, run_attempt: 1 }],
+    [...active, { ...inactive, status: 'in_progress' }],
+    [...active, { ...inactive, conclusion: 'failure' }],
+    [...active, { ...inactive, head_sha: 'f'.repeat(40) }],
+    [...active, { ...inactive, run_id: 124 }],
+    [inactive, { ...openai, run_attempt: 1 }],
+    [inactive],
+  ]) {
+    answer(rows);
     assert.throws(verifyOpenAI, error);
-    answer([...jobs, { ...openai, conclusion: 'skipped' }]);
-    assert.doesNotThrow(verify);
-    assert.throws(verifyOpenAI, error);
-    answer([...jobs, openai]);
+  }
+  const [build, ...others] = jobs;
+  for (const rows of [
+    others,
+    [...jobs, { ...build, id: 99 }],
+    ...[
+      { conclusion: 'failure' },
+      { conclusion: null },
+      { run_id: 124 },
+      { run_attempt: 1 },
+      { head_sha: 'b'.repeat(40) },
+      { status: 'in_progress' },
+      ...['run_id', 'run_attempt', 'head_sha', 'status'].map((key) => ({ [key]: undefined })),
+    ].map((change) => [{ ...build, ...change }, ...others]),
+  ]) {
+    answer(rows);
     assert.throws(verify, error);
-    assert.throws(verifyOpenAI, error);
-    answer([...active, inactive]);
-    assert.doesNotThrow(verifyOpenAI);
-    assert.throws(verify, error);
-    for (const rows of [
-      active,
-      [...active, inactive, { ...inactive, id: 9 }],
-      [...active, { ...inactive, run_attempt: 1 }],
-      [...active, { ...inactive, status: 'in_progress' }],
-      [...active, { ...inactive, conclusion: 'failure' }],
-      [...active, { ...inactive, head_sha: 'f'.repeat(40) }],
-      [...active, { ...inactive, run_id: 124 }],
-      [inactive, jobs[1], { ...openai, run_attempt: 1 }],
-      [inactive, openai],
-    ]) {
-      answer(rows);
-      assert.throws(verifyOpenAI, error);
-    }
-    for (const index of [0, 1]) {
-      for (const rows of [
-        jobs.filter((_job, i) => i !== index),
-        [...jobs, { ...jobs[index], id: 99 }],
-        jobs.map((job, i) => (i === index ? { ...job, conclusion: 'failure' } : job)),
-        jobs.map((job, i) => (i === index ? { ...job, conclusion: null } : job)),
-        ...[
-          { run_id: 124 },
-          { run_attempt: 1 },
-          { head_sha: 'b'.repeat(40) },
-          { status: 'in_progress' },
-          ...['run_id', 'run_attempt', 'head_sha', 'status'].map((key) => ({ [key]: undefined })),
-        ].map((change) => jobs.map((job, i) => (i === index ? { ...job, ...change } : job))),
-      ]) {
-        answer(rows);
-        assert.throws(verify, { message: 'the forge did not answer: jobs' });
-      }
-    }
-  },
-);
+  }
+});

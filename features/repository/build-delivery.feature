@@ -1,6 +1,6 @@
 Feature: Each Build receiver checks the producer before extracting anything
-  The Gate and delivery runners perform the same check independently. Neither receives
-  an artifact ID, a path or a digest computed by the other receiver.
+  The two delivery runners, the one that waits for the trial and the one that publishes, perform the same check
+  independently. Neither receives an artifact ID, a path or a digest computed by the other receiver.
 
   Scenario Outline: Require a live artifact of the same trusted run
     Then Build artifact metadata with "<case>" gives "<result>" after <requests> requests

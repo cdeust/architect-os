@@ -1,4 +1,4 @@
-// The Gate and the publisher of features/repository/hosted-passes.feature: what they take from the job that builds.
+// The publisher of features/repository/hosted-passes.feature: what it takes from the job that builds.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -71,48 +71,43 @@ async function checkArtifact(build: HostedBuild): Promise<void> {
   });
 }
 
-Then('the Gate judges the last commit of the passes {string}', JOB, async function (passes: string) {
-  const build = hosted(this);
-  await checkArtifact(build);
-  const { status, refusal, commands } = play(build, 'gate', []);
-  assert.deepEqual([refusal, status, commands], [undefined, 0, ['npm ci --ignore-scripts', 'npm run gate']]);
-  const temp = join(build.lab, 'job', 'temp');
-  const [tree = ''] = readdirSync(temp).filter((name) => name.startsWith('gate-'));
-  assert.equal(chain(join(temp, tree), build, outputs(build).commit), passes);
-});
-
 /** The jobs an aggregate of the target waits for (tools/deliver/targets/architect-os.json). */
 interface Producers {
   readonly producers: string[];
   readonly plannedProducers: readonly { readonly prefix: string; readonly suffixes: string[] }[];
 }
 
-/** What GitHub answers the publisher: the two jobs of this run, the CI of the trial branch, and the new draft. */
-function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhForgeFixture {
-  const gh = ghForge(world, 'gate-push');
-  const bot = 'aos-livraison-cdeust[bot]';
-  gh.setIdentity(bot);
-  const run = { id: RUN, run_attempt: 1, head_sha: build.destination };
+/** What GitHub answers of the run in progress: its attempt lists the Build, copied there when an earlier one built. */
+function attemptOf(gh: GhForgeFixture, build: HostedBuild, attempt: number): void {
+  const run = { run_attempt: attempt, head_sha: build.destination };
   gh.answers('run', String(RUN), {
     stdout: JSON.stringify({
       ...run,
+      id: RUN,
       head_branch: 'main',
       path: '.github/workflows/loop-stage.yml',
       status: 'in_progress',
       event: 'workflow_run',
     }),
   });
-  const jobs = ['loop / build', 'loop / deliver build / gate'].map((name, index) => ({
-    name,
-    id: index + 1,
+  const job = {
+    ...run,
+    name: 'loop / build',
+    id: 1,
     run_id: RUN,
-    run_attempt: 1,
-    head_sha: build.destination,
     status: 'completed',
     runner_name: 'runner',
     conclusion: 'success',
-  }));
-  gh.answers('attempt', `${RUN}/1`, { stdout: JSON.stringify([{ total_count: jobs.length, jobs }]) });
+  };
+  gh.answers('attempt', `${RUN}/${attempt}`, { stdout: JSON.stringify([{ total_count: 1, jobs: [job] }]) });
+}
+
+/** What GitHub answers the publisher: the Build of this run, the CI of the trial branch, and the new draft. */
+function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhForgeFixture {
+  const gh = ghForge(world, 'gate-push');
+  const bot = 'aos-livraison-cdeust[bot]';
+  gh.setIdentity(bot);
+  attemptOf(gh, build, 1);
   const { ci } = (
     JSON.parse(readFileSync(join(ROOT, TARGET), 'utf8')) as {
       requires: { ci: { jobs: string[]; dependencies: Record<string, Producers> } };
@@ -158,12 +153,14 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
   const { commit } = outputs(build);
   const gh = forge(this, build, commit);
   // The two jobs of build-delivery.yml, each on a machine of its own: the first leaves the trial, and publishes nothing.
+  // The second is one that a person started again: another attempt of the run delivers the Build of the first.
   const origin = join(build.lab, 'origin');
   const trial = play(build, 'deliver', gh.prefix, 'ci');
   assert.deepEqual([trial.refusal, trial.status], [undefined, 0], JSON.stringify(trial.printed));
   assert.equal(gh.created().length, 0);
   assert.equal(gitInFixture(origin, ['rev-parse', `sentinel/gate-1a-${commit}-${STEP}`]).trim(), commit);
-  const { status, refusal, printed, said } = play(build, 'deliver', gh.prefix);
+  attemptOf(gh, build, 2);
+  const { status, refusal, printed, said } = play(build, 'deliver', gh.prefix, 'end', 2);
   assert.deepEqual([refusal, status, said], [undefined, 0, []], JSON.stringify(printed));
   const delivered = JSON.parse(printed!.stdout) as { outcome: string; hash: string; published: string[] };
   assert.deepEqual(
@@ -175,6 +172,8 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
   assert.equal(gitInFixture(origin, ['rev-parse', 'deliver/' + STEP]).trim(), commit);
   assert.equal(chain(origin, build, commit), passes);
   assert.equal(gh.created().length, 1);
+  const body = gh.createdArguments().find((field) => field.startsWith('body='));
+  assert.ok(body!.includes(`/actions/runs/${RUN}/attempts/1)`), 'the attempt that built');
   build.published = { gh, commit };
 });
 
@@ -239,16 +238,11 @@ function addCommit(build: HostedBuild): { commit: string; digest: string } {
   };
 }
 
-When('a commit no pass made is added to its bundle', function () {
+When('its candidate reaches the publisher with a commit no pass made, not named', function () {
   addCommit(hosted(this));
 });
 
 When('its candidate reaches the publisher with a commit no pass made, named last', function () {
   const { commit, digest } = addCommit(hosted(this));
   writeFileSync(uploaded(hosted(this), 'output'), `build_sha=${commit}\nbundle_sha256=${digest}\n`);
-});
-
-Then('the Gate refuses it with {string}', JOB, function (code: string) {
-  const { refusal, commands } = play(hosted(this), 'gate', []);
-  assert.deepEqual([refusal, commands], [code, []]);
 });

@@ -66,13 +66,19 @@ export interface DeliverOptions {
   readonly targetSha256: string;
 }
 
+/** What stands for the gate where the run of the trial branch is the one judge of the code (journal 499). */
+interface TrialGate {
+  /** The commit of the destination the hosted Build started from. */
+  readonly destination: string;
+}
+
 export interface DeliverPorts {
   /** The trusted launcher's publication decision, shared by local and hosted delivery. */
   readonly decide: Decide;
   readonly repository: Repository;
   readonly forge: Forge;
-  /** The gate of a target that declares one: built from its requirement, and only then. */
-  readonly gate: (requirement: GateRequirement) => Gate;
+  /** The gate of a target that declares one: built from its requirement, and only then. A hosted delivery plays none. */
+  readonly gate: ((requirement: GateRequirement) => Gate) | TrialGate;
   readonly clock: Clock;
   readonly log: DeliveryLog;
   readonly progress: Progress;
@@ -349,16 +355,8 @@ function pushTrial(
   return undefined;
 }
 
-/**
- * Phase 3: a green verdict of the gate for this commit, reused or played, and the destination commit it judged the commit
- * against, which is the base of the append-only files: the delivery compares nothing with the destination itself.
- */
-async function playGate(
-  entry: DeliveryEntry,
-  appendOnly: readonly string[],
-  gate: Gate,
-  repository: Repository,
-): Promise<Stop | undefined> {
+/** A green verdict of the gate for this commit, reused or played, and the destination commit it judged the commit against. */
+async function judgedAgainst(entry: DeliveryEntry, gate: Gate): Promise<Stop | string> {
   let verdict = gate.verdict();
   if (verdict?.hash === entry.hash) entry.gate = 'reused';
   else {
@@ -369,9 +367,30 @@ async function playGate(
       return { phase: 'porte', reason: 'le verdict de la porte ne nomme pas ce commit' };
     }
   }
-  const base = verdict.destination;
-  if (base === undefined)
-    return { phase: 'porte', reason: 'le verdict de la porte ne nomme pas de destination' };
+  return (
+    verdict.destination ?? {
+      phase: 'porte',
+      reason: 'le verdict de la porte ne nomme pas de destination',
+    }
+  );
+}
+
+/**
+ * Phase 3: the gate of this host, unless the trial is the judge; then the append-only files, from the destination commit
+ * the change was judged against, or started from: the delivery compares nothing with the destination itself.
+ */
+async function playGate(
+  entry: DeliveryEntry,
+  appendOnly: readonly string[],
+  gate: Gate | TrialGate,
+  repository: Repository,
+): Promise<Stop | undefined> {
+  let base: Stop | string;
+  if ('destination' in gate) {
+    entry.gate = 'trial';
+    base = gate.destination;
+  } else base = await judgedAgainst(entry, gate);
+  if (typeof base !== 'string') return base;
   entry.base = base;
   for (const path of appendOnly) {
     if (!appendedOnly(repository, base, entry.hash, path)) {
@@ -554,10 +573,12 @@ async function play(
     const trial = pushTrial(entry.hash, ci.trial, start, repository, start.draft);
     if (trial !== undefined) return trial;
   }
-  if (gate === 'none') entry.gate = 'none declared';
+  const judge =
+    typeof ports.gate !== 'function' ? ports.gate : gate === 'none' ? undefined : ports.gate(gate);
+  if (judge === undefined) entry.gate = 'none declared';
   else {
     progress.phase('porte');
-    const red = await playGate(entry, target.appendOnly, ports.gate(gate), repository);
+    const red = await playGate(entry, target.appendOnly, judge, repository);
     if (red !== undefined) return red;
   }
   if (ci !== undefined) {

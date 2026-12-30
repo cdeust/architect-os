@@ -347,6 +347,13 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
   'that reuses a Build attempt': (yaml) =>
     at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
+  'that skips the delivery of a Build started again': (yaml) =>
+    inJob(
+      yaml,
+      'deliver-build',
+      'needs.decide.outputs.base_sha == github.sha',
+      'needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt',
+    ),
   'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/', '/'),
   'whose refused Build is not kept': (yaml) =>
     at(yaml, '          path: ${{ runner.temp }}/refused-build/\n', ''),

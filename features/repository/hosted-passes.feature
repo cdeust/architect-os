@@ -23,7 +23,6 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     And its log holds "<refusal>; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
     And Step prints the summary of each of these passes before its line
     And the job leaves no evidence
-    And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
     And that pull request says that 1 refused pass comes before the accepted one
 
@@ -53,7 +52,6 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     Then the job ends with "0" after the sessions "scout, build, scout, build, review"
     And its log holds "change refused: scenarios failed; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
     And the job leaves no evidence
-    And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
 
   Scenario: A pass that moves its scenarios to another file is accepted, though one of them always failed
@@ -205,8 +203,4 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
       | a link in its passes              | BUILD_ARTIFACT_INVALID |
       | nothing of the pass it refused    | BUILD_ARTIFACT_INVALID |
       | a commit no pass made, named last | BUILD_RESULT_INVALID   |
-
-  Scenario: The Gate runs nothing on a bundle that is not the one the job named
-    When its job plays "refused by the review, accepted"
-    And a commit no pass made is added to its bundle
-    Then the Gate refuses it with "BUILD_BUNDLE_DIGEST_MISMATCH"
+      | a commit no pass made, not named  | BUILD_BUNDLE_DIGEST_MISMATCH |

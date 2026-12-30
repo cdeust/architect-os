@@ -4,7 +4,13 @@
 // the delivery requirements. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
-import { REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
+import {
+  PLAN_DOCUMENT,
+  REPORT_DOCUMENT,
+  reviewFolder,
+  SPEC_DOCUMENT,
+  unseenCharacters,
+} from '@architect-os/contracts';
 import { inertAddress, inertWords } from './closing-words.js';
 import type { Reason } from './ports.js';
 import type { Target } from './target.js';
@@ -57,7 +63,8 @@ export interface Delivered {
    * hosted Build, whose refused passes are delivered with the accepted one.
    */
   changedFiles?: readonly string[];
-  hosted?: { run: number; attempt: number; start: string } | undefined;
+  /** The Build job, the Step whose folder holds the pages a person accepted, and the commit that accepted the last. */
+  hosted?: { run: number; attempt: number; step: string; start: string } | undefined;
   draft?: true | undefined;
 }
 
@@ -158,10 +165,12 @@ function requirements(delivered: Delivered, counted = false): string[] {
       [
         ['Outcome of the step', code(step.outcome)],
         ['Checks of the step, passed', step.checks === 'none' ? none : each(step.checks)],
-        [
-          'Gate of the host, green for this commit',
-          gate === 'none' ? none : counted ? `the command ${target}` : code(gate.command.join(' ')),
-        ],
+        delivered.hosted
+          ? ['Gate of the host', 'none played: the workflow below judged this commit on its trial branch']
+          : [
+              'Gate of the host, green for this commit',
+              gate === 'none' ? none : counted ? `the command ${target}` : code(gate.command.join(' ')),
+            ],
         [
           'Continuous integration, green for this commit before the work branch was pushed',
           ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
@@ -186,10 +195,16 @@ function requirements(delivered: Delivered, counted = false): string[] {
   return lines;
 }
 
-function notEstablished({ requires, hosted }: Delivered): string[] {
+function notEstablished(delivered: Delivered): string[] {
+  const { requires, hosted } = delivered;
   const items: string[] = [];
   if (requires.ci === 'none') {
     items.push('- No continuous integration run was required or waited for by this delivery.');
+  }
+  if (refusedPasses(delivered).length) {
+    items.push(
+      '- The trial compared this commit with its parent alone: what the Gate checks of a change, its mutants among others, is checked for the refused passes by the Gate of this pull request.',
+    );
   }
   if (requires.gate === 'none') {
     items.push('- No host gate was required or run by this delivery.');
@@ -236,9 +251,13 @@ function addedStepFiles(delivered: Delivered): string[] {
   return [...head, ...delivered.stepFiles.map((file) => `- ${code(file)}`)];
 }
 
-/** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
 function blobAddress(delivered: Delivered, file: string, name = delivered.name): string {
-  const segments = [...delivered.repository.split('/'), 'blob', delivered.hash, 'steps', name, file];
+  return address(delivered.repository, 'blob', delivered.hash, 'steps', name, file);
+}
+
+/** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
+function address(repository: string, ...path: readonly string[]): string {
+  const segments = [...repository.split('/'), ...path];
   // `encodeURIComponent` leaves `(`, `)`, `'`, `*` and `!`: a `)` would end the address of the link.
   const encode = (segment: string): string =>
     encodeURIComponent(segment).replace(
@@ -300,6 +319,22 @@ function stepLink(delivered: Delivered, file: string, name = delivered.name): st
 }
 
 /**
+ * The way back from a hosted Build to what a person accepted: the intent, the spec and the plan at the commit the Build
+ * started from, and the history of their folder, whose commits are the merges of the pull requests that hold each approval.
+ * Linked, never copied: no name of a person and no number is written here.
+ */
+function accepted({ repository, hosted }: Delivered): string[] {
+  if (!hosted) return [];
+  const folder = reviewFolder(hosted.step);
+  const page = (file: string): string =>
+    `[${code(`${folder}/${file}`)}](${address(repository, 'blob', hosted.start, ...folder.split('/'), file)})`;
+  const history = address(repository, 'commits', hosted.start, ...folder.split('/'));
+  return [
+    `What a person accepted before the Build: ${page('intent.md')}, then ${page(SPEC_DOCUMENT)}, then ${page(PLAN_DOCUMENT)}, each in a pull request of its own. [The commits of that folder](${history}) are their merges, and each pull request holds who approved it and at which commit.`,
+  ];
+}
+
+/**
  * The description of a change whose whole body is longer than GitHub takes: the report, the lists of files, the sessions
  * and the digests are all in the delivered commit, and it says where. What the commit does not hold stays written here.
  */
@@ -315,6 +350,7 @@ function shortBody(record: StepRecordView, delivered: Delivered): string {
     `- the report of the step: ${stepLink(delivered, REPORT_DOCUMENT)}`,
     `- its sessions and their costs, the digests of the launcher and the tree the step saw: ${stepLink(delivered, 'record.json')}, which binds the SHA-256 of the report`,
     `- what was asked: ${stepLink(delivered, 'brief.md')}`,
+    ...accepted(delivered).map((line) => `- ${line}`),
     '- the files changed: the "Files changed" page of this pull request',
     ...(refused
       ? [
@@ -351,6 +387,7 @@ function wholeBody(report: string, record: StepRecordView, delivered: Delivered)
     '### What was asked',
     '',
     `Brief of this step: ${stepLink(delivered, 'brief.md')}.`,
+    ...accepted(delivered).flatMap((line) => ['', line]),
     ...passFiles(delivered),
     ...sessions(record),
     ...digests('Launcher', record.launcher),

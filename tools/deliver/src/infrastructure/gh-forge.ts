@@ -61,8 +61,9 @@ export class GhForge implements Forge {
   }
 
   /**
-   * A publication may only inherit both successful jobs from this very attempt. No earlier jobs fill gaps. Throws when
-   * they are not proven; 'unanswered' proves nothing, and the question can be asked again.
+   * A publication may only inherit the successful Build this very attempt lists: GitHub copies into an attempt the jobs
+   * that passed before it. No other attempt is read. Throws when it is not proven; 'unanswered' proves nothing, and the
+   * question can be asked again.
    */
   verifyBuildJobs(
     run: number,
@@ -117,10 +118,8 @@ export class GhForge implements Forge {
       const skipped = proof.extend({ conclusion: z.literal('skipped') });
       if (peers.length !== 1 || !skipped.safeParse(peers[0]).success) throw new Error(failure('jobs'));
     }
-    for (const name of [selected, 'loop / deliver build / gate']) {
-      const [job, ...duplicates] = jobs.filter((row) => row.name === name);
-      if (!proof.safeParse(job).success || duplicates.length !== 0) throw new Error(failure('jobs'));
-    }
+    const [job, ...duplicates] = jobs.filter((row) => row.name === selected);
+    if (!proof.safeParse(job).success || duplicates.length !== 0) throw new Error(failure('jobs'));
     return undefined;
   }
 

@@ -127,8 +127,8 @@ Given('the pass changed the files {string} outside its folder', function (files:
 
 Given('a hosted Build that refused the passes {string} delivers that step', function (passes: string) {
   const state = scene(this);
-  state.hosted = { run: 45, attempt: 2, start: '2'.repeat(40) };
   const refused = passes === '' ? [] : passes.split(', ');
+  state.hosted = { run: 45, attempt: 2, step: refused[0] ?? 'step', start: '2'.repeat(40) };
   state.changedFiles = [
     'docs/steps/other/record.json',
     'src/a.ts',
@@ -425,6 +425,19 @@ Then('the body is the whole description of {int} characters', function (length: 
   assert.ok(body.startsWith('xx') && body.includes('\n## Delivery\n'));
 });
 
+/** The way back to the approvals of a hosted Build, as a person reads it. */
+function acceptedPages(step: string): string {
+  const start = '2'.repeat(40);
+  const page = (file: string): string =>
+    `[\`steps/_review/${step}/${file}\`](https://github.com/cdeust/architect-os/blob/${start}/steps/_review/${step}/${file})`;
+  return `What a person accepted before the Build: ${page('intent.md')}, then ${page('spec.md')}, then ${page('plan.md')}, each in a pull request of its own. [The commits of that folder](https://github.com/cdeust/architect-os/commits/${start}/steps/_review/${step}) are their merges, and each pull request holds who approved it and at which commit.`;
+}
+
+Then('that body leads back to the pages a person accepted for the step {string}', function (step: string) {
+  const body = scene(this).body as string;
+  assert.ok(body.includes(`/brief.md).\n\n${acceptedPages(step)}\n\n### `), body);
+});
+
 Then(
   'the body says where the commit holds each part, and of the refused passes {string}',
   function (passes: string) {
@@ -444,6 +457,7 @@ Then(
         `- the report of the step: ${file('report.md')}`,
         `- its sessions and their costs, the digests of the launcher and the tree the step saw: ${file('record.json')}, which binds the SHA-256 of the report`,
         `- what was asked: ${file('brief.md')}`,
+        `- ${acceptedPages((scene(this).hosted as { step: string }).step)}`,
         '- the files changed: the "Files changed" page of this pull request',
         ...(passes === ''
           ? []

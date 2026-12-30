@@ -34,7 +34,7 @@ export interface HostedBuild {
   ended?: Ended;
   published?: { gh: GhForgeFixture; commit: string };
 }
-type Job = 'build' | 'gate' | 'deliver';
+type Job = 'build' | 'deliver';
 
 export const STEP = 'change';
 export const TARGET = 'tools/deliver/targets/architect-os.json';
@@ -56,7 +56,7 @@ function transfer(from: string, to: string): void {
 }
 
 /** The run `aos` admits on the machine of each job. */
-const RUNS: Record<Job, string> = { build: 'rBuildJ', gate: 'rGateJb', deliver: 'rPublsh' };
+const RUNS: Record<Job, string> = { build: 'rBuildJ', deliver: 'rPublsh' };
 
 /** A new machine at the path every runner of GitHub has, with a clone of main and nothing of the other jobs. */
 function newRunner(
@@ -84,12 +84,16 @@ export function outputs(build: HostedBuild): { commit: string; digest: string } 
   return { commit, digest };
 }
 
-/** `until`: which of the two jobs of the publisher plays, the one that waits for the trial or the one that ends the delivery. */
+/**
+ * `until`: which of the two jobs of the publisher plays, the one that waits for the trial or the one that ends the delivery.
+ * `attempt`: the one of the run that plays it; the first one built.
+ */
 export function play(
   build: HostedBuild,
   mode: Job,
   script: readonly string[],
   until: 'ci' | 'end' = 'end',
+  attempt = 1,
 ): Ended {
   const { job, temp, env } = newRunner(build, mode);
   if (mode !== 'build') transfer(uploaded(build, 'candidate'), join(temp, 'candidate'));
@@ -117,7 +121,7 @@ export function play(
         EXECUTION_SHA: build.start,
         STAGE_ATTEMPT: '1',
         GITHUB_RUN_ID: String(RUN),
-        GITHUB_RUN_ATTEMPT: '1',
+        GITHUB_RUN_ATTEMPT: String(attempt),
         GITHUB_SHA: build.destination,
         BASE_SHA: build.destination,
         ...(mode === 'build'
@@ -127,14 +131,12 @@ export function play(
               GITHUB_OUTPUT: join(temp, 'output'),
             }
           : { BUILD_RESULT: 'success', BUILD_SHA: commit, BUNDLE_SHA256: digest }),
-        ...(mode === 'gate' ? { GITHUB_WORKSPACE: ROOT } : {}),
         ...(mode === 'deliver'
           ? {
               APP_SLUG: 'aos-livraison-cdeust',
               DELIVERY_UNTIL: until,
               GH_TOKEN: 'application',
               GITHUB_TOKEN: 'actions',
-              GATE_RESULT: 'success',
               STEP_HEAD_SHA: build.start,
               GITHUB_REPOSITORY: REPO,
               GITHUB_REF: 'refs/heads/main',
