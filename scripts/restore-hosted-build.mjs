@@ -8,7 +8,7 @@ import { admitHostedBuild } from './hosted-build.mjs';
 // each later one from the refusal before it.
 export async function restoreHostedBuild() {
   const { candidate, folder, temp } = buildArtifact();
-  const first = await admitHostedBuild();
+  const first = await admitHostedBuild(candidate.commit);
   if (candidate.step !== first.base || candidate.parent !== first.parent)
     throw Error('BUILD_ARTIFACT_INVALID');
   const commits = await importBuild(first.worktree, folder, candidate);

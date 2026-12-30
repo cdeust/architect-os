@@ -9,7 +9,7 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
-import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
+import { BuildDispatchRefusal, loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
@@ -91,11 +91,14 @@ function buildContext() {
  * The runner supplies coordinates, never a decision or a receipt. A trusted main launcher checks the
  * developer's review twice, on either side of the remote reads, before recording the exact reviewed page.
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
+ * The job that builds gives no commit, and is refused as soon as a pull request of the Build exists. The delivery gives
+ * the commit it delivers: a job started again finds its own pull request open on that commit.
+ * @param {string} [delivered]
  * @returns {Promise<Admission>} the first pass
  */
-export async function admitHostedBuild() {
+export async function admitHostedBuild(delivered) {
   const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
-  const decision = await verifyBuildDispatch(expected, loopDependencies(process));
+  const decision = await verifyBuildDispatch(expected, loopDependencies(process), delivered);
   // The seven reviewed files are the only permitted delta from the original base.
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
   if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
@@ -149,8 +152,9 @@ export async function admitHostedBuild() {
     worktree,
     target: settings.policy_source.path,
   };
-  await verifyBuildDispatch(decision, loopDependencies(process));
-  if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
+  await verifyBuildDispatch(decision, loopDependencies(process), delivered);
+  if ((await forge.branchHead('main')) !== launcher)
+    throw new BuildDispatchRefusal('BUILD_DESTINATION_MOVED');
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);
   const receipt = issuer.step({ ...request, specimens });

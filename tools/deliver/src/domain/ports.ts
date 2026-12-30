@@ -302,11 +302,11 @@ export interface DeliveryEntry {
   reason?: Reason;
   /** `'none declared'`: the target requires no CI, and the entry says so rather than nothing. */
   ci: CiProgress | 'none declared';
-  /** `'none declared'`: the target requires no gate. */
-  gate: 'reused' | 'ran' | 'none declared' | undefined;
+  /** `'none declared'`: the target requires no gate. `'trial'`: this host plays none, `ci` alone judged the commit. */
+  gate: 'reused' | 'ran' | 'trial' | 'none declared' | undefined;
   /** The branches pushed by this run, in order. */
   published: string[];
-  /** The destination commit the gate judged this commit against: the base of the append-only files. */
+  /** The base of the append-only files: the destination commit the gate judged this commit against, or the hosted Build started from. */
   base?: string;
   /** The pull request the run opened or found, and the SHA-256 of the body it was asked with. */
   pullRequest?: { number: number; url: string; created: boolean; body: string };

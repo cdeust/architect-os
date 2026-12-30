@@ -1,6 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import type { Gate, GateVerdict } from '../domain/ports.js';
 import type { Target } from '../domain/target.js';
 import { GitRepository } from './git-repository.js';
 import type { GhForge } from './gh-forge.js';
@@ -12,6 +10,19 @@ export interface RestoredBuild {
   /** The accepted pass: the Step itself, or the one that followed its refused passes. */
   admission: { step: string; worktree: string; approved_sha256: string; provider?: 'openai' };
   result: { step: string; parent: string; commit: string };
+}
+
+/** Why this job stopped, in words a runner may log: the list is closed, so no other text of an exception gets there. */
+export class BuildDeliveryRefusal extends Error {
+  constructor(
+    readonly code:
+      | 'BUILD_DELIVERY_TARGET_INVALID'
+      | 'BUILD_DELIVERY_CHECKOUT_MOVED'
+      | 'BUILD_DELIVERY_MAIN_MOVED'
+      | 'BUILD_DELIVERY_STEP_MOVED',
+  ) {
+    super(code);
+  }
 }
 
 export function buildAttempt(env: Readonly<Record<string, string | undefined>>, restored: RestoredBuild) {
@@ -27,6 +38,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     .object({
       GITHUB_RUN_ID: id,
       GITHUB_RUN_ATTEMPT: id,
+      STAGE_ATTEMPT: id,
       GITHUB_REPOSITORY: z.literal('cdeust/architect-os'),
       GITHUB_REF: z.literal('refs/heads/main'),
       GITHUB_EVENT_NAME: z.literal('workflow_run'),
@@ -35,7 +47,6 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
       BUILD_SHA: z.literal(commit),
       EXECUTION_SHA: z.literal(build.start),
       BUILD_RESULT: z.literal('success'),
-      GATE_RESULT: z.literal('success'),
       GITHUB_SHA: revision,
       STEP_HEAD_SHA: revision,
       DELIVERY_UNTIL: z.enum(['ci', 'end']),
@@ -46,13 +57,14 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
   if (
     restored.admission.step !== result.step ||
     (env['AOS_STAGE_PROVIDER'] ?? 'anthropic') !== (restored.admission.provider ?? 'anthropic') ||
-    env['STAGE_ATTEMPT'] !== env['GITHUB_RUN_ATTEMPT'] ||
+    context.STAGE_ATTEMPT > context.GITHUB_RUN_ATTEMPT ||
     env['BASE_SHA'] !== context.GITHUB_SHA ||
     context.GH_TOKEN === context.GITHUB_TOKEN
   )
     throw new Error();
   return {
     run: context.GITHUB_RUN_ID,
+    // GitHub copies the jobs that passed into each later attempt: the current one names the Build it delivers.
     attempt: context.GITHUB_RUN_ATTEMPT,
     ...(restored.admission.provider && { provider: restored.admission.provider }),
     // The trigger may include a subsequent report. It is the exact event head, checked against
@@ -60,7 +72,8 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     delivery: {
       name: result.step,
       until: context.DELIVERY_UNTIL,
-      hosted: { run: context.GITHUB_RUN_ID, attempt: context.GITHUB_RUN_ATTEMPT, ...build },
+      // The attempt that built, whichever delivers it: the body of the pull request stays the one already opened.
+      hosted: { run: context.GITHUB_RUN_ID, attempt: context.STAGE_ATTEMPT, ...build },
     },
     branch: 'step/' + build.step,
     head: context.STEP_HEAD_SHA,
@@ -71,27 +84,19 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
 
 /** Validate the launcher's requirements without replacing what Deliver checks or reports. */
 export function requireBuildTarget(target: Target, repository: string | undefined): void {
-  const { identity, ci, gate } = target.requires;
+  const { identity, ci } = target.requires;
   if (
     target.repository !== repository ||
     target.remote !== 'origin' ||
     target.destination !== 'main' ||
     identity === 'operator' ||
-    !z.object({ workflow: z.literal('gate-push') }).safeParse(ci).success ||
-    !isDeepStrictEqual(gate, { command: ['npm', 'run', 'gate'] })
+    !z.object({ workflow: z.literal('gate-push') }).safeParse(ci).success
   )
-    throw new Error('BUILD_DELIVERY_TARGET_INVALID');
-}
-
-/** A Gate without proof stops the delivery: this job plays none. */
-export function refuseReplay(): never {
-  throw new Error('BUILD_DELIVERY_REPLAY_FORBIDDEN');
+    throw new BuildDeliveryRefusal('BUILD_DELIVERY_TARGET_INVALID');
 }
 
 /** Deliver fetches before both the trial and the final publication, including when reusing a branch, and refreshes after a push. */
 export class HostedRepository extends GitRepository {
-  private evidence: GateVerdict | undefined;
-
   constructor(
     private readonly actions: GhForge,
     private readonly build: ReturnType<typeof buildAttempt>,
@@ -105,18 +110,9 @@ export class HostedRepository extends GitRepository {
     const { hash, destination, run, attempt, branch, head, provider } = this.build;
     if (this.actions.verifyBuildJobs(run, attempt, destination, provider) === 'unanswered')
       return 'unanswered';
-    if (
-      !isDeepStrictEqual(
-        [this.head(), this.remoteHead('main'), this.remoteHead(branch)],
-        [hash, destination, head],
-      )
-    )
-      throw new Error();
-    this.evidence = { hash, destination };
+    if (this.head() !== hash) throw new BuildDeliveryRefusal('BUILD_DELIVERY_CHECKOUT_MOVED');
+    if (this.remoteHead('main') !== destination) throw new BuildDeliveryRefusal('BUILD_DELIVERY_MAIN_MOVED');
+    if (this.remoteHead(branch) !== head) throw new BuildDeliveryRefusal('BUILD_DELIVERY_STEP_MOVED');
     return undefined;
-  }
-
-  gate(): Gate {
-    return { verdict: () => this.evidence, run: refuseReplay };
   }
 }

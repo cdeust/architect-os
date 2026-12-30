@@ -1,9 +1,10 @@
 Feature: A refused pass of a hosted Build goes back to the builder in the same job
-  The launcher, the Step, step:next, the issuer, Git and Deliver are those of production. Each job is a new process on a
-  new machine: only the artifacts of the run pass from one to the next. The checks are those the target of this repository
-  asks of a Step, and their program is the real one, in a process of its own. Stand-ins answer for the model sessions, for
-  the commands npm runs and for GitHub, and for the sandbox of a check: features/sandbox/change-check.feature plays the
-  same program in a real one.
+  The launcher, its admission and the decision of the loop it reads again, the Step, step:next, the issuer, Git and Deliver
+  are those of production. Each job is a new process on a new machine: only the artifacts of the run pass from one to the
+  next. The checks are those the target of this repository asks of a Step, and their program is the real one, in a process
+  of its own. Stand-ins answer for the model sessions, for the commands npm runs, for the policy of the launcher and the
+  replays that prove its models, for the API of GitHub over the repository of the scenario, and for the sandbox of a check:
+  features/sandbox/change-check.feature plays the same program in a real one.
 
   Background:
     Given a hosted Build of the approved Plan
@@ -23,7 +24,6 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     And its log holds "<refusal>; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
     And Step prints the summary of each of these passes before its line
     And the job leaves no evidence
-    And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
     And that pull request says that 1 refused pass comes before the accepted one
 
@@ -53,7 +53,6 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
     Then the job ends with "0" after the sessions "scout, build, scout, build, review"
     And its log holds "change refused: scenarios failed; change-p2 passed: quality accept 0 0 0 1 AC-1 met AC-2 met CL-1 verified"
     And the job leaves no evidence
-    And the Gate judges the last commit of the passes "change refused, change-p2 passed"
     And the publisher opens the pull request of the passes "change refused, change-p2 passed"
 
   Scenario: A pass that moves its scenarios to another file is accepted, though one of them always failed
@@ -205,8 +204,22 @@ Feature: A refused pass of a hosted Build goes back to the builder in the same j
       | a link in its passes              | BUILD_ARTIFACT_INVALID |
       | nothing of the pass it refused    | BUILD_ARTIFACT_INVALID |
       | a commit no pass made, named last | BUILD_RESULT_INVALID   |
+      | a commit no pass made, not named  | BUILD_BUNDLE_DIGEST_MISMATCH |
 
-  Scenario: The Gate runs nothing on a bundle that is not the one the job named
-    When its job plays "refused by the review, accepted"
-    And a commit no pass made is added to its bundle
-    Then the Gate refuses it with "BUILD_BUNDLE_DIGEST_MISMATCH"
+  Scenario: A delivery started again finds the pull request GitHub opened before it answered with an error
+    When its job plays "accepted"
+    And GitHub opens the pull request of its delivery, then answers 502
+    Then the delivery started again finds that pull request, and opens no other
+
+  Scenario Outline: A delivery whose <branch> moved during the trial stops in the job <job>, and its log says so
+    When its job plays "accepted"
+    And <branch> moves while its trial is judged
+    Then the job "<job>" of its delivery stops and says "<code>"
+
+    # expected because: a person starts again a trial that had no machine, and it reads the same facts as the publication
+    Examples:
+      | branch      | job     | code                    |
+      | main        | publish | BUILD_DESTINATION_MOVED |
+      | step/change | publish | LOOP_HEAD_SUPERSEDED    |
+      | main        | trial   | BUILD_DESTINATION_MOVED |
+      | step/change | trial   | LOOP_HEAD_SUPERSEDED    |

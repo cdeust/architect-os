@@ -1,8 +1,7 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
 import { readFileSync, realpathSync } from 'node:fs';
-import { join, isAbsolute, sep } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
@@ -20,10 +19,10 @@ import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
 import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
 import {
+  BuildDeliveryRefusal,
   buildAttempt,
   requireBuildTarget,
   HostedRepository,
-  refuseReplay,
   type RestoredBuild,
 } from './infrastructure/hosted-delivery.js';
 import { hostTarget } from './infrastructure/host-target.js';
@@ -133,52 +132,6 @@ function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
   return false;
 }
 
-/**
- * The hosted runner checks out the candidate independently and pins its Git refs before and after this call.
- * Only the trusted launcher supplies a command. No forge adapter or publication credential is needed here.
- */
-export async function runHostedGate(
-  deps: DeliverDependencies,
-  candidate: { worktree: string; commit: string; destination: string },
-): Promise<void> {
-  let failure = 'BUILD_GATE_CONTEXT_INVALID';
-  try {
-    const { worktree, commit, destination } = candidate;
-    const launcher = realpathSync(deps.launcher.root);
-    const loaded = loadConfig(deps.config);
-    if (
-      !loaded.ok ||
-      !hasAdmittedRun(deps.env) ||
-      ![commit, destination].every((sha) => /^[0-9a-f]{40}$/.test(sha)) ||
-      realpathSync(worktree) !== worktree ||
-      (worktree + sep).startsWith(launcher + sep) ||
-      (launcher + sep).startsWith(worktree + sep)
-    )
-      throw new Error();
-
-    failure = 'BUILD_GATE_TARGET_INVALID';
-    const described = launcherTarget(deps.launcher, deps.launcher.root, deps.git, {
-      names: ['PATH'],
-      env: deps.env,
-    });
-    if (!described.ok) throw new Error();
-    failure = 'BUILD_GATE_REQUIREMENT_INVALID';
-    const command = ['npm', 'run', 'gate'];
-    if (!isDeepStrictEqual(described.target.requires.gate, { command })) throw new Error();
-
-    const gate = new ProcessGate(worktree, command, loaded.config.gateLog, deps.env);
-    failure = 'BUILD_GATE_INSTALL_FAILED';
-    if ((await gate.install()) !== 0) throw new Error();
-    failure = 'BUILD_GATE_COMMAND_FAILED';
-    if ((await gate.run()) !== 0) throw new Error();
-    failure = 'BUILD_GATE_RECEIPT_INVALID';
-    if (!isDeepStrictEqual(gate.verdict(), { hash: commit, destination })) throw new Error();
-  } catch {
-    // Neither exception details nor output from the candidate belong in the runner log.
-    throw new Error(failure);
-  }
-}
-
 /** Internal composition for the protected job after restoreHostedBuild. No CLI switch chooses this authority. */
 export async function runHostedDelivery(deps: DeliverDependencies, restored: RestoredBuild): Promise<number> {
   const { env, launcher, gh } = deps;
@@ -219,7 +172,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         // This job can only read Actions. A person starts the trial again when it had no machine (journal 494).
         rerunFailed: () => undefined,
       },
-      gate: repository.gate.bind(repository),
+      gate: { destination: build.destination },
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(loaded.config.log, env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),
@@ -240,8 +193,8 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
     });
     deps.stdout.write(JSON.stringify(result) + '\n');
     return result.outcome === 'stopped' ? 1 : 0;
-  } catch {
-    return refuse('BUILD_DELIVERY_REFUSED');
+  } catch (error) {
+    return refuse(error instanceof BuildDeliveryRefusal ? error.code : 'BUILD_DELIVERY_REFUSED');
   }
 }
 
