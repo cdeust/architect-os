@@ -226,24 +226,28 @@ Then(
             ? session.access(signal)
             : session.signIn(signal);
     // Another command renews the grant: it ends by itself, and there is nothing for the operator to do.
-    let renewed!: () => void;
-    const renewal = exclusive(
-      join(dir, 'rotation.lock'),
-      'FIXTURE',
-      () => new Promise<void>((r) => (renewed = r)),
-    );
-    const early = open(() => {
-      asked++;
-      early.close();
-    });
-    const first = run(early).catch((error: Error) => error);
-    await delay(350);
-    assert.deepEqual(said(), []);
-    assert.equal(fs.existsSync(join(dir, 'sign-in.lock')), false, 'a wait opened the lock of a sign-in');
-    renewed();
-    await renewal;
-    const answer = await first;
-    if (command === 'second sign-in') assert.equal((answer as Error).message, 'SBX_CONSENT_CANCELLED');
+    const duringRenewal = async (signedInBefore: boolean) => {
+      const before = said().length;
+      let renewed!: () => void;
+      const renewal = exclusive(
+        join(dir, 'rotation.lock'),
+        'FIXTURE',
+        () => new Promise<void>((r) => (renewed = r)),
+      );
+      const session = open(() => {
+        asked++;
+        session.close();
+      });
+      const answer = run(session).catch((error: Error) => error);
+      await delay(350);
+      assert.equal(said().length, before);
+      assert.equal(fs.existsSync(join(dir, 'sign-in.lock')), signedInBefore, 'the lock of a sign-in');
+      renewed();
+      await renewal;
+      const result = await answer;
+      if (command === 'second sign-in') assert.equal((result as Error).message, 'SBX_CONSENT_CANCELLED');
+    };
+    await duringRenewal(false);
     // Now a sign-in stays open: its browser has not answered.
     let shown!: () => void;
     const page = new Promise<void>((r) => (shown = r));
@@ -266,7 +270,9 @@ Then(
     if (command === 'ready') assert.equal(result, true);
     if (command === 'catalogue') assert.deepEqual(result, [model]);
     if (command === 'access') assert.equal(result, 'fixture-access');
-    assert.equal(asked, command === 'second sign-in' ? 2 : 0);
+    // The lock of a sign-in that ended stays on the disk, and no longer says that one is open.
+    await duringRenewal(true);
+    assert.equal(asked, command === 'second sign-in' ? 3 : 0);
     assert.equal(said().length, 1);
   },
 );

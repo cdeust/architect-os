@@ -11,9 +11,8 @@ const oldestClients = (): Record<CodexModel, string> => ({
   'gpt-6.2-sol': 'codex-cli 0.166.0',
 });
 
-/** Refuses a pinned client that is too old for one of the admitted models: an observation needs both of them. */
-export function requireClientServesModels(clientVersion: string) {
-  for (const oldest of Object.values(oldestClients()))
-    if (clientVersion.localeCompare(oldest, 'en', { numeric: true }) < 0)
-      throw Error('NATIVE_SPECIMEN_CLIENT_TOO_OLD');
+/** Refuses a pinned client that is too old for this admitted model. */
+export function requireClientServes(model: CodexModel, clientVersion: string) {
+  if (clientVersion.localeCompare(oldestClients()[model], 'en', { numeric: true }) < 0)
+    throw Error('NATIVE_SPECIMEN_CLIENT_TOO_OLD');
 }
