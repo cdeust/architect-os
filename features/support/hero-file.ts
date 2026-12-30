@@ -3,7 +3,7 @@ import { ARCHITECTURE_DIR, Reader, type Sources } from './architecture-files.js'
 import { STATIONS, type StationName, type Together } from './three-repositories-file.js';
 import { inWords, readFacts } from './view-facts.js';
 
-// docs/diagrams/architecture/hero.json read against its schema (journal §501): the words of the first picture of the
+// docs/diagrams/architecture/hero.json read against its schema (journal §501): the words of the banner of the
 // README. It is the short form of the view the three repositories share, so it holds only what is shorter here. Each
 // card names a station of that view and takes from it who acts and the code that does what it says; the merges are
 // counted there, and the request it follows, in plain words and with the pull request that delivered it, is the run of
@@ -21,7 +21,7 @@ export interface HeroCard {
 
 export interface Hero {
   kicker: string;
-  title: string[];
+  title: string;
   desc: string;
   cards: HeroCard[];
 }
@@ -46,7 +46,7 @@ export function readHero(value: unknown, together: Together, sources: Sources, r
   const places = cards.map((card) => STATIONS.indexOf(card.station));
   if (places.some((place, i) => i > 0 && place <= places[i - 1]!))
     r.fail('cards do not follow the order of the stations');
-  return { kicker: said('kicker'), title: r.strings(root['title'], 'title'), desc: said('desc'), cards };
+  return { kicker: said('kicker'), title: said('title'), desc: said('desc'), cards };
 }
 
 function readCard(value: unknown, at: string, together: Together, r: Reader): HeroCard {

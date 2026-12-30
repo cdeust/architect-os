@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ArchitectureRefused, loadSources } from '../support/architecture-files.js';
-import { drawnTexts } from '../support/drawn-image.js';
-import { PHONE } from '../support/figure-check.js';
+import { drawnTexts, outlinesOf } from '../support/drawn-image.js';
 import { HERO_IMAGE, heroView, loadHero, writeHeroImage } from '../support/hero-image.js';
 import { putAt } from '../support/json-path.js';
 import type { ArchitectWorld } from '../support/world.js';
+import type { DataTable } from '@cucumber/cucumber';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The scenarios of features/arch/hero-diagram.feature: the committed hero is what its files give, what it says of the
@@ -43,14 +43,70 @@ Then('the first run wrote the hero alone, as committed, and the second nothing',
   assert.equal(stored<string>(this, 'heroWritten'), committed());
 });
 
+/** What a banner shows of its frame, read from the image alone: its size, its top line, its title, its type and its cards. */
+function frameOf(svg: string): Record<string, string> {
+  const [, viewBox, width, height] =
+    /^<svg [^>]*viewBox="([^"]+)" width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
+  const place = (role: string) => {
+    const text = drawnTexts(svg).find((each) => each.role === role);
+    return `${text?.x}, ${text?.y}`;
+  };
+  const [, rule, paint] = /<path d="(M[\d.]+ [\d.]+H[\d.]+)"([^>]*)>/.exec(svg) ?? [];
+  const [, cx, cy] = /<circle cx="([\d.]+)" cy="([\d.]+)"/.exec(svg) ?? [];
+  const type = [...svg.matchAll(/data-type-role="([\w-]+)"[^>]*? font-size="(\d+)"/g)];
+  const cards = [...svg.matchAll(/<g id="([^"]+)"[^>]*>([\s\S]*?)\n<\/g>/g)].map(([, id, piece]) => {
+    const { x, y, w, h } = outlinesOf(piece!)[0]!.box;
+    return [`card ${id}`, `${x}, ${y}, ${w} × ${h}`] as const;
+  });
+  return {
+    viewBox: String(viewBox),
+    size: `${width} × ${height}`,
+    kicker: place('label'),
+    title: place('diagram-title'),
+    rule: String(rule),
+    'rule ends': /stroke-linecap="(\w+)"/.exec(paint ?? '')?.[1] ?? 'butt',
+    dot: `${cx}, ${cy}`,
+    ...Object.fromEntries(type.map(([, role, size]) => [role!, size!])),
+    ...Object.fromEntries(cards),
+  };
+}
+
+Then('the frame of the committed hero is:', function (frame: DataTable) {
+  assert.deepEqual(frameOf(committed()), frame.rowsHash());
+});
+
+Then('the README shows the hero with no size of its own', function () {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /^!\[[^\]]+\]\(docs\/diagrams\/hero\.svg\)$/m);
+  assert.doesNotMatch(readme, /<img/);
+});
+
 Then(
-  'the smallest text of the committed hero is {int} units, {int} px on a phone of {int} px',
-  function (units: number, seen: number, phone: number) {
-    const svg = committed();
-    const sizes = [...svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
-    assert.equal(Math.min(...sizes), units);
-    assert.equal(phone, PHONE.width);
-    assert.equal((units * phone) / Number(/ width="(\d+)"/.exec(svg)?.[1]), seen);
+  /^the committed hero with '(.+)' replaced by '(.+)' has another frame, by its "(.+)"$/,
+  function (said: string, edited: string, what: string) {
+    const [frame, svg] = [frameOf(committed()), committed()];
+    assert.ok(svg.includes(said), said);
+    const other = frameOf(svg.replace(said, edited));
+    assert.deepEqual(
+      Object.keys(frame).filter((key) => frame[key] !== other[key]),
+      [what],
+    );
+  },
+);
+
+Then(
+  'a card of the hero holds {int} lines of title and {int} of text, the last at {int}, and no line more',
+  function (titles: number, texts: number, last: number) {
+    // Each word takes a line of its own: two of them do not fit in the room of a card.
+    const lines = (count: number) => JSON.stringify(Array(count).fill('Unmistakable').join(' '));
+    const { hero } = filesOf(this);
+    putAt(hero, 'cards.2.title', lines(titles));
+    putAt(hero, 'cards.2.text', lines(texts));
+    const card = drawnTexts(drawn(this)).filter((text) => text.words === 'Unmistakable');
+    assert.equal(card.length, titles + texts);
+    assert.equal(card.at(-1)?.y, last);
+    putAt(hero, 'cards.2.text', lines(texts + 1));
+    assert.throws(() => drawn(this), /is too full, its last line stands at/);
   },
 );
 
@@ -67,7 +123,7 @@ When('the file of the hero is not JSON', function () {
 });
 
 When('a text of the hero holds the shape of a GitHub token', function () {
-  putAt(filesOf(this).hero, 'cards.2.text', JSON.stringify(`ghp_${'A'.repeat(24)}`));
+  putAt(filesOf(this).hero, 'kicker', JSON.stringify(`ghp_${'A'.repeat(24)}`));
 });
 
 Then('the hero draws {string}, which the committed one does not', function (words: string) {
