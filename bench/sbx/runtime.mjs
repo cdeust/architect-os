@@ -19,7 +19,7 @@ function spawnSbx(args) {
   const { PATH, TMPDIR } = process.env;
   return spawn('sbx', ['--no-input', ...args], {
     detached: true,
-    // The Docker session of the host CLI is in the account's home. A volume run has a disposable one (§470).
+    // The sign-in of the host CLI is in the account's home. A volume run has a disposable one (§470).
     env: { HOME: accountHome(), PATH, TMPDIR },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
