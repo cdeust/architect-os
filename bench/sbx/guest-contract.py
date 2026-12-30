@@ -167,6 +167,8 @@ def expected_settings(home):
                 "supports_websockets": False,
                 "request_max_retries": 0,
                 "stream_max_retries": 0,
+                # As long as the host can wait: LONGEST_TIMER_MS of packages/contracts/src/timers.ts.
+                "stream_idle_timeout_ms": 2**31 - 1,
             }
         },
         "approval_policy": "never",

@@ -211,6 +211,10 @@ def build(role="build"):
             "model_providers.step.supports_websockets=false",
             "model_providers.step.request_max_retries=0",
             "model_providers.step.stream_max_retries=0",
+            # By default the client gives up on a stream silent for 300 s (codex-rs/model-provider-info/src/lib.rs,
+            # rust-v0.170.0, DEFAULT_STREAM_IDLE_TIMEOUT_MS), a silence in which a model may still think.
+            # The host alone ends the session: this is LONGEST_TIMER_MS, the longest duration it can wait itself.
+            "model_providers.step.stream_idle_timeout_ms=2147483647",
             "mcp_servers={}",
             'approval_policy="never"',
             "sandbox_workspace_write.exclude_tmpdir_env_var=true",

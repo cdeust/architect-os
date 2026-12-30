@@ -94,6 +94,9 @@ Feature: Docker is an explicit confined alternative to the native SBX VM
   Scenario: The relay of the guest waits for a model that thinks in silence
     Then the guest relay delivers an answer that comes after a long silence and ends with its connection
 
+  Scenario: The client of the guest waits for a model that thinks in silence
+    Then the client of the Docker guest waits for its model as long as the host can
+
   Scenario: Closed private staging can be removed without modifying the original
     Then the stopped private Docker stage can be removed without following a symlink
 
