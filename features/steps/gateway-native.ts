@@ -125,10 +125,10 @@ Then(
         name: 'usage.aggregate',
         arguments: { task: task!['task'] },
       });
-      return JSON.parse((found.content as { text: string }[])[0]!.text) as {
-        layer: string;
-        requests: number;
-      }[];
+      const page = JSON.parse((found.content as { text: string }[])[0]!.text) as {
+        items: { layer: string; requests: number }[];
+      };
+      return page.items;
     };
     // The broker reports each answer after it relayed it: polled, never a fixed delay.
     const deadline = Date.now() + 20_000;

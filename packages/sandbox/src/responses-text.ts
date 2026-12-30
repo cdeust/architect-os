@@ -59,6 +59,28 @@ export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string
   return { text, model: answer.model, session_id: answer.id, receipt };
 }
 
+/** The exact proxy request, shared with the host's whole-panel token preflight. */
+export function textRequest(
+  model: string,
+  instructions: string,
+  prompt: string,
+  effort?: 'low' | 'medium' | 'high',
+) {
+  return Buffer.from(
+    JSON.stringify({
+      model,
+      instructions,
+      // SIWC rejects max_output_tokens. The proxy checks terminal usage before releasing any text.
+      // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+      input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
+      store: false,
+      stream: true,
+      tools: [],
+      ...(effort === undefined ? {} : { reasoning: { effort } }),
+    }),
+  );
+}
+
 /** A host-only, bounded, one-turn Responses call. No guest or model tool receives a credential. */
 export async function responsesText(
   { model, instructions, budget, access, record, upstream }: TextResponseSettings,
@@ -74,19 +96,7 @@ export async function responsesText(
         path: '/v1/responses',
         token: proxy.token,
         headers: {},
-        body: Buffer.from(
-          JSON.stringify({
-            model,
-            instructions,
-            // SIWC rejects max_output_tokens. The proxy checks terminal usage before releasing any text.
-            // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
-            input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
-            store: false,
-            stream: true,
-            tools: [],
-            ...(effort === undefined ? {} : { reasoning: { effort } }),
-          }),
-        ),
+        body: textRequest(model, instructions, prompt, effort),
       },
       {
         start: async () => {},

@@ -2,9 +2,8 @@ Feature: the gateway runs the worker of an agent tool for its call, and relays i
   A tool of kind agent is served by a worker under srt, launched once for the call and never relaunched. The gateway
   serves it, on its streams, the input of the call, the relay of its calls under the identifier of the call it serves,
   and the place of its output. Its deadline is the shortest of the deadline of its parent, the timeout_ms of its module
-  and that of its agent; its max_turns goes with its input. The output is validated against the worker contract, its
-  evidence bounded (decision 3), and against the data contract of the tool: what breaks them is a failed Result, never
-  routed as data. A worker stopped at its max_turns ends the task, as a bound does. Here the worker is the in-memory
+  and that of its agent; its max_turns goes with its input. The output is validated against the worker contract,
+  and against the data contract of the tool: what breaks them is a failed Result, never routed as data. A worker stopped at its max_turns ends the task, as a bound does. Here the worker is the in-memory
   adapter of its port, following the script of each scenario.
 
   Background:
@@ -15,7 +14,7 @@ Feature: the gateway runs the worker of an agent tool for its call, and relays i
     Given the worker gives the output '{"status":"ok","data":{"summary":"s","memories":[]},"evidence":[{"source":"memory","ref":"m1"}],"cost":{"input_tokens":1,"output_tokens":2,"usd":0.5}}'
     When the client calls "agent.recall" for "task-1" with '{"query":"q"}'
     Then the call answers the Result '{"status":"ok","data":{"summary":"s","memories":[]},"evidence":[{"source":"memory","ref":"m1"}],"run_id":"task-1","cost":{"input_tokens":1,"output_tokens":2,"usd":0.5}}'
-    And the worker ran once: '{"task":"task-1","token":"token-1","module":"agent","tool":"recall","call":"call-1","timeoutMs":1500}'
+    And the worker ran once: '{"task":"task-1","token":"token-1","module":"agent","tool":"recall","call":"call-1"}'
     And the worker was given '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
     And the audit log holds "task-1 client agent.recall ok"
     And the task "task-1" is open
@@ -48,15 +47,10 @@ Feature: the gateway runs the worker of an agent tool for its call, and relays i
       | a failure without its error  | {"status":"failed","data":null,"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0}}               | WORKER_FAILED         | the worker gave no message           | {"input_tokens":0,"output_tokens":0,"usd":0}     |
       | a question of no named cause | {"status":"needs_clarification","data":null,"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0},"error":{"code":"WHICH","message":"which?"}} | NEEDS_CLARIFICATION | which? | {"input_tokens":0,"output_tokens":0,"usd":0} |
 
-  Scenario Outline: evidence beyond its bound is rejected (decision 3): <count> evidence
-    Given the worker gives an output of <count> evidence
+  Scenario: every evidence of a worker is in the Result
+    Given the worker gives an output of 1000 evidence
     When the client calls "agent.recall" for "task-1" with '{"query":"q"}'
-    Then the call answers a Result "<status>" for "task-1"
-
-    Examples:
-      | count | status |
-      | 50    | ok     |
-      | 51    | failed |
+    Then the call answers a Result "ok" of 1000 evidence for "task-1"
 
   Scenario: a worker that ends without its output is a failed Result
     Given the worker ends without its output

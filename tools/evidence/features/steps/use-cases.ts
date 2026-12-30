@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ask, type Asked } from '../../src/application/ask.js';
 import { verify, type VerifyReport } from '../../src/application/verify.js';
-import type { Lookup, Registry } from '../../src/domain/ports.js';
+import { NOT_A_PLAIN_FILE, type Lookup, type Registry } from '../../src/domain/ports.js';
+import type { Verified } from '../../src/domain/contract.js';
+import type { SourceText, Unread } from '../../src/domain/reading.js';
 import { InMemoryStore } from '../../src/infrastructure/in-memory-store.js';
 import { Given, Then, When, type EvidenceWorld } from './support.js';
 import { questionOf } from './store.js';
@@ -11,13 +13,41 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 const QUOTE = 'participants answered more comprehension questions correctly';
 
-/** The desk of Science as the in-memory store has it, plus answers that cannot be read as plain files. */
+/**
+ * The desk of Science as the in-memory store has it, plus answers that cannot be read as plain files, and a disk that
+ * fails once: as a text is checked, as it is kept, or as the ledger is written.
+ */
 class DeskStore extends InMemoryStore {
   readonly unreadable = new Set<string>();
-  override answer(id: string): string | undefined {
-    return this.unreadable.has(id) ? undefined : super.answer(id);
+  readonly failsOnce: { checked?: { name: string; code: string }; kept?: string; written?: string } = {};
+  override answer(id: string): { readonly raw: string } | Unread {
+    return this.unreadable.has(id) ? { unread: NOT_A_PLAIN_FILE } : super.answer(id);
+  }
+  override sourceText(name: string): SourceText | Unread {
+    const text = super.sourceText(name);
+    if ('unread' in text) return text;
+    return {
+      sha256: text.sha256,
+      chunks: () => {
+        const { checked } = this.failsOnce;
+        if (checked?.name !== name) return text.chunks();
+        delete this.failsOnce.checked;
+        throw failure(checked.code);
+      },
+    };
+  }
+  override saveVerified(record: Verified, texts: ReadonlyMap<string, string>): Unread | undefined {
+    const { kept, written } = this.failsOnce;
+    delete this.failsOnce.kept;
+    delete this.failsOnce.written;
+    if (written !== undefined) throw failure(written);
+    return kept === undefined ? super.saveVerified(record, texts) : { unread: kept };
   }
 }
+
+const failure = (code: string): Error => Object.assign(new Error(`${code}: the disk`), { code });
+
+const rawOf = (store: DeskStore, id: string): string => (store.answer(id) as { raw: string }).raw;
 
 /** Counts the calls, in order, and the most that were in flight at once. */
 class SpyRegistry implements Registry {
@@ -25,12 +55,15 @@ class SpyRegistry implements Registry {
   readonly calls: string[] = [];
   inFlight = 0;
   maxInFlight = 0;
+  /** What happens on the desk while a lookup is in flight. */
+  meanwhile = (): void => {};
 
   async lookup(doi: string): Promise<Lookup> {
     this.calls.push(doi);
     this.inFlight += 1;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     await new Promise((resolve) => setImmediate(resolve));
+    this.meanwhile();
     this.inFlight -= 1;
     return this.known.get(doi) ?? { kind: 'unknown' };
   }
@@ -84,6 +117,35 @@ Given(
 
 Given('the registry is unreachable for {string}', function (doi: string) {
   scene(this).registry.known.set(doi, { kind: 'unavailable', detail: 'status 503' });
+});
+
+Given('the registry sends {string} to the host {string}', function (doi: string, host: string) {
+  scene(this).registry.known.set(doi, { kind: 'elsewhere', host });
+});
+
+/** The check reads the text as it was fingerprinted; the store reads what the desk holds when it keeps it. */
+Given('the text {string} changes as soon as the registry has answered', function (name: string) {
+  const { store, registry } = scene(this);
+  registry.meanwhile = () => store.putSource(name, 'another text');
+});
+
+Given(
+  'the text {string} fails with {string} the first time it is checked',
+  function (name: string, code: string) {
+    scene(this).store.failsOnce.checked = { name, code };
+  },
+);
+
+Given('the text {string} fails with {string} the first time it is kept', function (_name, code: string) {
+  scene(this).store.failsOnce.kept = code;
+});
+
+Given('the evidence ledger fails with {string} the first time it is written', function (code: string) {
+  scene(this).store.failsOnce.written = code;
+});
+
+Then('the evidence verification fails with {string}', async function (code: string) {
+  await assert.rejects(verify(deps(this)), { code });
 });
 
 Given('the question {string} is in the ledger', function (id: string) {
@@ -260,7 +322,7 @@ Then(
   'the evidence rejection of {string} carries the fingerprint of its answer, of the text {string} and of an absent text',
   function (id: string, text: string) {
     const current = scene(this);
-    const raw = current.store.answer(id) as string;
+    const raw = rawOf(current.store, id);
     assert.equal(
       current.store.rejection(id)?.answer_sha256,
       sha256([raw, sha256(text), sha256('')].join('\n')),
@@ -268,15 +330,23 @@ Then(
   },
 );
 
+/** A rejection written at `at`, whose fingerprint covers the answer and the one text it cites. */
+function rejectedAt(current: Scene, id: string, at: string, text: string): void {
+  const rejection = current.store.rejection(id);
+  assert.equal(rejection?.rejected_at, at);
+  assert.equal(rejection?.answer_sha256, sha256([rawOf(current.store, id), sha256(text)].join('\n')));
+}
+
 Then(
   'the evidence rejection of {string} is rejected_at {string}, with the fingerprint of its answer and of an absent text',
   function (id: string, at: string) {
-    const current = scene(this);
-    const rejection = current.store.rejection(id);
-    assert.equal(rejection?.rejected_at, at);
-    assert.equal(
-      rejection?.answer_sha256,
-      sha256([current.store.answer(id) as string, sha256('')].join('\n')),
-    );
+    rejectedAt(scene(this), id, at, '');
+  },
+);
+
+Then(
+  'the evidence rejection of {string} is rejected_at {string}, with the fingerprint of its answer and of the text {string}',
+  function (id: string, at: string, text: string) {
+    rejectedAt(scene(this), id, at, text);
   },
 );

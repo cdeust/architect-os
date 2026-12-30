@@ -34,7 +34,6 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | comment in prompt      |
       | two-line title         |
       | markdown in title      |
-      | title of 65 characters |
       | section extra field    |
       | prompt opens a comment |
       | prompt with a carriage return |

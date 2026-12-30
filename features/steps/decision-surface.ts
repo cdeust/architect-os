@@ -10,6 +10,18 @@ import { surfaceOf } from './rattle-surface.js';
 
 /** The programs and their tables, by their folder; their proof; and the reader in TypeScript, by the names that its package gives its files. */
 const NAMES = /rattle\/|['"]rattle['"]|\bgate-proof\.yml\b|#workflow-programs\//;
+const SETTINGS = '.claude/settings.json';
+/**
+ * The settings of Claude Code without the rules `Edit(...)` of their permissions: such a rule says who may write a file,
+ * and reads none. The rules alone, as JSON gives them: the same text in a command of the settings, or in a script, can run.
+ */
+function withoutEdits(text: string): string {
+  const { permissions = {}, ...others } = JSON.parse(text) as { permissions?: Record<string, unknown> };
+  const rules = Object.values(permissions)
+    .flat()
+    .filter((rule) => !/^Edit\(.*\)$/.test(String(rule)));
+  return JSON.stringify([others, rules]);
+}
 /** A script that opens a table: who asks it applies what it answers, whatever that one is written in. */
 const OPENS = /\.(?:py|sh)$/;
 const TABLES = /\brattle(?:\/|['"] \/ ['"])tables\b/;
@@ -50,7 +62,8 @@ const RUNS = /\b(?:python3 -I|node(?: --import tsx)?) (?:judge\/|review-config\/
 const COMPILED = /(?:^|\/)__pycache__\//;
 const WORKFLOWS = '.github/workflows/';
 const DOCUMENT = 'docs/engineering.md';
-const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
+/** The documents, the documents of a delivery (its reviewed Plan and its policy name the checks that the host plays) and the features. */
+const DESCRIBES = /^docs\/|^steps\/.+\.json$|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
 
 type Files = Readonly<Record<string, string>>;
 let read: Files | undefined;
@@ -152,7 +165,8 @@ class Commit {
     private readonly isHeld: (file: string) => boolean,
   ) {
     this.paths = Object.keys(files).filter((file) => !DESCRIBES.test(file));
-    this.readers = new Set(this.paths.filter((file) => NAMES.test(files[file]!)));
+    const said = (file: string) => (file === SETTINGS ? withoutEdits(files[file]!) : files[file]!);
+    this.readers = new Set(this.paths.filter((file) => NAMES.test(said(file))));
     const opens = this.paths.filter((file) => OPENS.test(file) && TABLES.test(files[file]!));
     const asks = this.paths.filter((file) => file.endsWith('.mjs') && this.asks(file));
     this.scripts = new Set([...opens, ...asks].map((file) => basename(file)));
@@ -247,6 +261,9 @@ Then(
     );
   },
 );
+When('a commit replaces {string} with:', function (file: string, text: string) {
+  this.state['left out'] = leftOut(listed(), { ...committed(), [file]: text });
+});
 /** What this commit adds, and those before it. */
 When('a commit adds {string} with the line {string}', function (file: string, line: string) {
   const files = { ...((this.state['files'] as Files | undefined) ?? committed()), [file]: `  ${line}\n` };

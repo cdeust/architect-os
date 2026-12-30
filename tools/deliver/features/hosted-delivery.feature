@@ -1,7 +1,7 @@
 Feature: Publish a restored Build with the proof of another job in this attempt
-  Scenario: Bind both successful jobs to the current launcher, attempt, Build and committed target
+  Scenario: Bind the successful Build to the current launcher, attempt and committed target
     Then every hosted publication binding is required
-    And the forge attests only the two completed jobs naming this run, attempt and launcher commit
+    And the forge attests only the completed Build naming this run, attempt and launcher commit
 
   Scenario: Only the App token reaches git
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
@@ -9,6 +9,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Then hosted delivery with "green jobs" leaves "published"
     And every fetch and push of the git of the delivery command received the configuration of the token "application" for the https address of its target, entry by entry
 
+  # Every case is the second attempt of a run whose first one built: GitHub started its failed jobs again. The body of
+  # the pull request names the attempt that built, so a job started again finds the pull request it had already opened.
   Scenario Outline: Keep the real trial and PR behind the App, the checked commit and the live gate
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
     Then hosted delivery with "<case>" leaves "<effect>"
@@ -21,6 +23,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | occupied work branch  | stopped   |
       | ready response        | stopped   |
       | occupied trial        | trial     |
+      | trial of the job before | published |
+      | green jobs            | waited    |
       | no admission          | refused   |
       | broken launcher       | refused   |
       | broken configuration  | refused   |
@@ -28,7 +32,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | missing receipt       | refused   |
       | operator target       | refused   |
       | wrong application     | refused   |
-      | changed requirement   | refused   |
+      | no gate declared      | published |
+      | an append-only file rewritten | trial |
       | no CI                 | refused   |
       | stale receipt         | refused   |
       | other approved SHA    | refused   |
@@ -38,9 +43,19 @@ Feature: Publish a restored Build with the proof of another job in this attempt
       | reverted step         | refused   |
       | moved main during CI  | trial     |
       | revert during CI      | trial     |
-      | runner unavailable    | trial     |
+      | no run yet            | published |
+      | no run yet, GitHub silent | published |
+      | no run yet, branch late | published |
+      | git silent at the end | published |
+      | head late, main moved | published |
+      | Build jobs unread at the end | published |
+      | no Linux runner       | published |
+      | no macOS runner       | published |
+      | macOS still queued    | published |
+      | Linux still running   | published |
       | stale run             | refused   |
-      | stale gate            | refused   |
+      | stale Build           | refused   |
       | partial rerun         | trial     |
-      | changed gate          | trial     |
+      | changed Build         | trial     |
       | red trial CI          | trial     |
+      | cancelled trial       | trial     |

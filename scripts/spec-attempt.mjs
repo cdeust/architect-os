@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs';
 
 // Resolve installed packages and the TypeScript loader only after the runtime guard.
 const { provedIn } = await import('@architect-os/sandbox/proved-decisions');
-const { trialBranch } = await import('../tools/deliver/dist/src/domain/trial.js');
+const { isStepName } = await import('@architect-os/sandbox/step-record');
 const { openaiEnabled } = await import('./openai-host.mjs');
 const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
@@ -16,13 +16,13 @@ const unavailable = 'SPEC_PROVIDER_RUNNER_UNAVAILABLE';
 
 // Both the initial branch pair and the single generation need a deployed model job.
 // An omitted provider keeps the historical Claude route. An explicit provider is never replaced.
-export function hasHostedProviderJob(provider = 'anthropic', env = {}) {
+export async function hasHostedProviderJob(provider = 'anthropic', env = {}) {
   const configured = provider === 'anthropic' || (provider === 'openai' && openaiEnabled(env) === true);
   if (configured && provider === 'openai') {
     // Verify the exact pin and committed Build and Review replays before publishing an Intent or paying for planning.
     // The launcher independently repeats this check for each hosted generation and for the final Build reader.
     try {
-      settingsForLauncher(provider);
+      await settingsForLauncher(provider);
     } catch {
       return false;
     }
@@ -37,7 +37,7 @@ export function hasHostedProviderJob(provider = 'anthropic', env = {}) {
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
-  if (!hasHostedProviderJob(env.AOS_STAGE_PROVIDER, env)) throw Error(unavailable);
+  if (!(await hasHostedProviderJob(env.AOS_STAGE_PROVIDER, env))) throw Error(unavailable);
   if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
   if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
     throw Error(stale);
@@ -47,7 +47,7 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   if (
     env.GITHUB_REPOSITORY !== repository ||
     typeof env.STEP !== 'string' ||
-    !trialBranch('', env.STEP) ||
+    !isStepName(env.STEP) ||
     !token ||
     (!/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256) &&
       (env.STAGE === 'spec' || env.DEFINE_GROUNDING_SHA256 !== 'legacy')) ||

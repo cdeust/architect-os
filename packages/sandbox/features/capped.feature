@@ -18,3 +18,8 @@ Feature: readCapped, the bounded read of a sandbox output (decision 3)
   Scenario: an error of the stream refuses the read
     When I read capped at 10 a stream that fails with "EPIPE"
     Then the capped read is refused with "EPIPE"
+
+  # expected because: journal §492, a text that cannot be made refuses its read, where a listener would end the host
+  Scenario: a stream whose chunks make no text refuses the read
+    When I read capped at 10 a stream whose chunks are no bytes
+    Then the capped read is refused as "ERR_INVALID_ARG_TYPE"

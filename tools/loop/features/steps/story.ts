@@ -36,6 +36,12 @@ export function artifactFiles(document: LoopDocument): string[] {
   return [documentPath(document)];
 }
 
+/** More files than GitHub lists of a change, in the order git gives them, each before the documents of a step. */
+export const MANY_FILES = Array.from(
+  { length: 3001 },
+  (_, index) => `many/${String(index).padStart(4, '0')}.md`,
+);
+
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
 const NO_COMMIT = '0'.repeat(40);
 
@@ -67,8 +73,10 @@ export class Story {
   readonly commits: Record<string, HistoryCommit> = {};
   readonly pulls: HistoryPull[] = [];
   readonly reviews: Record<number, ForgeReview[]> = {};
-  readonly pullFiles: Record<number, readonly string[] | 'truncated'> = {};
+  readonly pullFiles: Record<number, readonly string[]> = {};
   readonly activity: Record<string, ForgeActivity[]> = {};
+  /** How many entries of a tree the API gives at once, when the scenario cuts it. */
+  treeEntries?: number;
   /** The commit that last changed a document of the step on the branch: the state of its chain. */
   lastDocument: string | undefined;
   private made = 0;
@@ -93,8 +101,7 @@ export class Story {
   }
 
   treeOf(sha: string): string[] {
-    const tree = this.commits[sha]!.tree;
-    return tree === 'truncated' ? [] : [...tree];
+    return [...this.commits[sha]!.tree];
   }
 
   /** A commit on top of `from` that adds or removes `paths`. */

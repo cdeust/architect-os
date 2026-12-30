@@ -1,6 +1,8 @@
+import { constants } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import {
+  UNTIL_ANSWERED,
   planningProof,
   specPolicyBudgetRefusal,
   type SpecPlanningConfig,
@@ -12,6 +14,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { DefineSource } from '../domain/source.js';
+
+/**
+ * The longest message read from the producer: the longest text JavaScript holds. The SDK closes the transport at 10 MiB
+ * unless told (client/stdio.d.ts, `maxBufferSize`); past this one, it closes and the call that waits is refused.
+ */
+const maxBufferSize = constants.MAX_STRING_LENGTH;
 
 /**
  * The operator's pinned producer: the physical `mcp-server/index.js` of the plugin root, started only when its
@@ -46,6 +54,7 @@ export async function readProjection(
     args: [bundle],
     env: { PRD_GEN_SKILL_CONFIG: join(realpathSync(root), 'packages', 'skill', 'skill-config.json') },
     stderr: 'ignore',
+    maxBufferSize,
   });
   const client = new Client({ name: 'architect-os-define', version: '0.1.0' });
   try {
@@ -56,6 +65,7 @@ export async function readProjection(
         params: { name: 'get_pipeline_state', arguments: args },
       },
       CallToolResultSchema,
+      UNTIL_ANSWERED,
     );
   } finally {
     await transport.close();
@@ -112,12 +122,15 @@ export async function withPlanningSpec<T>(
           PRD_GEN_SKILL_CONFIG: join(plugin, 'packages', 'skill', 'skill-config.json'),
           PRD_GEN_PLAN_DRAFTER: routeEnv(config.drafter.route),
           PRD_GEN_PLAN_REVIEWER: routeEnv(config.reviewer.route),
-          PRD_GEN_PLAN_VERDICT_CAP: String(config.verdict_cap),
+          // The pinned Spec refuses to plan without this number and stops a review of more claims: the largest one its
+          // schema admits (`PlanningRequestSchema.verdict_cap`, a safe integer) lets it judge every claim.
+          PRD_GEN_PLAN_VERDICT_CAP: String(Number.MAX_SAFE_INTEGER),
           ...(config.panel_reviewer
             ? { PRD_GEN_PLAN_PANEL_REVIEWER: routeEnv(config.panel_reviewer.route) }
             : {}),
         },
         stderr: 'ignore',
+        maxBufferSize,
       });
       await client.connect(transport);
     }
@@ -163,6 +176,7 @@ export async function withPlanningSpec<T>(
           params: { name, arguments: args },
         },
         CallToolResultSchema,
+        UNTIL_ANSWERED,
       );
       const part = response.content[0]!;
       if (response.content.length !== 1 || part.type !== 'text') throw Error(`SPEC_TOOL_REFUSED: ${name}`);

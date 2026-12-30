@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const acceptanceIdSchema = () => z.string().regex(/^AC-\d{1,9}$/);
+export const acceptanceIdSchema = () => z.string().regex(/^AC-\d+$/);
 
 // jira-prompts.ts specifies Fibonacci without an upper estimate. Zod's integer schema
 // bounds the input to exact JSON numbers; the positive sequence begins with 1, 2.
@@ -50,8 +50,8 @@ function validateGraph(tickets: readonly { id: string; depends_on: string[] }[],
 
 /** Data shared by the Define handoff, the approved Step file and the host record. */
 export function ticketsSchema() {
-  // TICKET-001 to TICKET-999: the producer numbers its tickets from 1, so TICKET-000 names none.
-  const ticketId = z.string().regex(/^TICKET-(?!000)\d{3}$/);
+  // The producer numbers its tickets from 1, on three digits or as many as the number has: TICKET-000 names none.
+  const ticketId = z.string().regex(/^TICKET-(?!000)(?:\d{3}|[1-9]\d{3,})$/);
   return z
     .array(
       z.strictObject({

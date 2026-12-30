@@ -141,6 +141,18 @@ async function trial(change) {
     if (change === 'OpenAI wrong review name') review.name = 'other';
     if (change === 'OpenAI interrupted build') build.stopped = true;
     if (change === 'OpenAI failed reviewer') review.exitCode = 1;
+    if (change.startsWith('OpenAI bad edit')) {
+      build.exitCode = 1;
+      record.sessions = [build];
+      record.reviews = [];
+      if (change !== 'OpenAI bad edit checked') record.checks = [];
+    }
+    if (change.startsWith('OpenAI bad verdict')) {
+      review.exitCode = 1;
+      if (change === 'OpenAI bad verdict no test') record.checks = [];
+      if (change !== 'OpenAI bad verdict accepts')
+        record.reviews = [{ name: review.name, verdict: 'invalid', findings: 0 }];
+    }
     if (change === 'OpenAI SBX reviewer') {
       delete review.billing;
       delete review.backend;
@@ -152,7 +164,8 @@ async function trial(change) {
   if (change === 'other initial tree') record.tree.tree = '2'.repeat(40);
   if (change === 'other recorded receipt') record.admission_sha256 = sha256('another receipt');
   if (change === 'other recorded inputs') record.inputs['brief.md'] = sha256('another brief');
-  const refusal = ['a refused pass', 'a pass its check refused'].includes(change);
+  const refusal =
+    ['a refused pass', 'a pass its check refused'].includes(change) || change.startsWith('OpenAI bad ');
   if (change === 'refused record' || refusal) record.outcome = 'refused';
   // What refused it is all it owes: the reviews after a red check never play.
   if (change === 'a pass its check refused') {
@@ -175,7 +188,12 @@ async function trial(change) {
     writeFileSync(join(folder, 'report.md'), change === 'changed report' ? 'other' : report);
   if (change === 'extra commit') git('commit', '--allow-empty', '-qm', 'Intervening commit');
   const source = 'packages/example.ts';
-  if (direct && change !== 'OpenAI no edit') {
+  if (
+    direct &&
+    !['OpenAI no edit', 'OpenAI bad edit', 'OpenAI bad edit checked', 'OpenAI bad verdict no edit'].includes(
+      change,
+    )
+  ) {
     mkdirSync(join(worktree, 'packages'));
     writeFileSync(join(worktree, source), 'export {};\n');
     git('add', source);
@@ -234,7 +252,9 @@ async function receive(admission, candidate, git) {
   let issued = 0;
   mock.module('../../scripts/hosted-build.mjs', {
     exports: {
-      admitHostedBuild: async () => {
+      admitHostedBuild: async (...given) => {
+        // The delivery names the commit it delivers; its own pull request is recognised by it.
+        assert.deepEqual(given, [candidate.commit]);
         assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
         issued++;
         return admission;

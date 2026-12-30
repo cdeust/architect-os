@@ -145,7 +145,7 @@ Then('a measured {string} draft supplies one receipt that binds the prepared Pla
   try {
     const { define, policy } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
-    const command = [receipt, 'draft', provider, 'gemini-fixture-model', 'delivery', define, '3000'];
+    const command = [receipt, 'draft', provider, 'gemini-fixture-model', 'delivery', define];
     const env = fakeDraftEnvironment(root, provider);
     const result = measured(command, env);
     assert.equal(result.status, 0, result.stderr);
@@ -197,7 +197,7 @@ Then('a measured draft without a provider installation publishes only a refusal 
   try {
     const { define } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
-    const result = measured([receipt, 'draft', 'gpt', 'gemini-fixture-model', 'delivery', define, '3000'], {
+    const result = measured([receipt, 'draft', 'gpt', 'gemini-fixture-model', 'delivery', define], {
       ...fixtureEnvironment(root),
       AOS_PLAN_GPT_BIN: join(root, '.local', 'bin', 'codex'),
     });
@@ -317,10 +317,10 @@ Then(
           stage === 'draft'
             ? spawnSync(
                 process.execPath,
-                ['--import', 'tsx', 'tools/plan/src/cli.ts', 'draft', ...args, path, '3000'],
+                ['--import', 'tsx', 'tools/plan/src/cli.ts', 'draft', ...args, path],
                 { env, encoding: 'utf8' },
               )
-            : measured([path, 'draft', ...args, '3000'], env);
+            : measured([path, 'draft', ...args], env);
         assert.equal(response.status, 1, response.stderr);
         assert.equal(response.stdout, '');
         const [, terminal] = readFileSync(path, 'utf8')

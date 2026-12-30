@@ -35,7 +35,6 @@ const observationClaims = z.strictObject({
 });
 
 function claims(text: string | undefined) {
-  if (typeof text !== 'string' || Buffer.byteLength(text) > 1024) return undefined;
   const parsed = observationClaims.safeParse(jsonAt(text));
   return parsed.success ? parsed.data : undefined;
 }

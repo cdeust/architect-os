@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
+import { mock } from 'node:test';
 import type { DataOpName, TaskEnding } from '@architect-os/contracts';
 import type { ServiceResponse } from '../../src/domain/ports.js';
 import type {
@@ -32,6 +33,7 @@ import {
 } from '../../src/infrastructure/in-memory-usage.js';
 import { McpDataClient, McpTaskRegistry, RandomIds } from '../../src/infrastructure/mcp-routing.js';
 import { ModuleHost } from '../../src/infrastructure/module-host.js';
+import { TimerScheduler } from '../../src/infrastructure/usage-adapters.js';
 import { StreamClientTransport } from '../../src/infrastructure/stream-transport.js';
 import { TaskSandboxGroups } from '../../src/infrastructure/task-sandboxes.js';
 import { FakeModuleRunner } from './fake-modules.js';
@@ -69,6 +71,7 @@ async function fakeData(world: GatewayWorld, state: 'up' | 'down' | 'storeless' 
       }
       return answer(record);
     }
+    if (name === 'runs.create') await new Promise((done) => setTimeout(done, 3_600_000));
     return answer(`${name} ${JSON.stringify(args)}`);
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -225,9 +228,41 @@ When(
       tool,
       args: JSON.parse(args) as Record<string, unknown>,
       call,
-      timeoutMs: 1000,
       signal: new AbortController().signal,
     });
+  },
+);
+
+When('the scheduler of production runs a work after {int} ms', function (ms: number) {
+  const real = globalThis.setTimeout;
+  const set: { ms: number; unreferenced: boolean; ranBefore: number }[] = [];
+  let ran = 0;
+  // Each timer fires as soon as the scheduler has unreferenced it: what is judged is the delays it asked Node for.
+  globalThis.setTimeout = ((work: () => void, delay: number) => {
+    const timer = { ms: delay, unreferenced: false, ranBefore: ran };
+    set.push(timer);
+    return { unref: () => ((timer.unreferenced = true), work()) };
+  }) as unknown as typeof setTimeout;
+  try {
+    new TimerScheduler().after(ms, () => (ran += 1));
+  } finally {
+    globalThis.setTimeout = real;
+  }
+  this.state['scheduled'] = { set, ran };
+});
+
+Then(
+  'it set timers of {string} ms, none keeping the process alive, and the work ran once, at the last',
+  function (timers: string) {
+    const { set, ran } = this.state['scheduled'] as {
+      set: { ms: number; unreferenced: boolean; ranBefore: number }[];
+      ran: number;
+    };
+    assert.deepEqual(
+      set,
+      timers.split(', ').map((ms) => ({ ms: Number(ms), unreferenced: true, ranBefore: 0 })),
+    );
+    assert.equal(ran, 1);
   },
 );
 
@@ -246,7 +281,6 @@ When(
         tool,
         args: JSON.parse(args) as Record<string, unknown>,
         call,
-        timeoutMs: 1000,
         signal: new AbortController().signal,
       })
       .then(
@@ -257,6 +291,39 @@ When(
 );
 
 const JUDGE = { mcpServers: { judge: { command: 'node', args: ['modules/judge/dist/src/serve.js'] } } };
+
+Given(
+  'a module host over a module {string} that works {int} seconds on each call',
+  function (module: string, seconds: number) {
+    const runner = new FakeModuleRunner();
+    runner.working.set(module, seconds);
+    const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+    this.cleanups.push(() => host.close());
+    Object.assign(contracts(this), { modules: host, runner });
+  },
+);
+
+When(
+  'the module client calls {string} tool {string} with {string}, and those seconds pass',
+  async function (module: string, tool: string, args: string) {
+    const { runner, modules } = contracts(this);
+    const working = must(must(runner, 'a runner of modules').working.get(module), 'a module that works');
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const answered = must(modules, 'a module client').call({
+      module,
+      tool,
+      args: JSON.parse(args) as Record<string, unknown>,
+      call: 'call-long',
+      signal: new AbortController().signal,
+    });
+    // The module has the call before the time passes: both sides speak over streams of this process.
+    while (must(runner, 'a runner of modules').received.length === 0)
+      await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(working * 1000);
+    contracts(this).answer = await answered;
+  },
+);
 
 /** What a module host of a scenario closes, and whether it is over. */
 interface Closing {
@@ -274,6 +341,22 @@ Given('a module host over the server of "judge"', function () {
   this.state['module-host-closing'] = { host, over: false } satisfies Closing;
 });
 
+Given('a module host over the server of "judge", whose sandbox refuses to stop', function () {
+  const runner = new FakeModuleRunner();
+  runner.unstoppable.add('judge');
+  const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+  Object.assign(contracts(this), { modules: host, runner });
+});
+
+When('the module {string} writes what is not MCP', async function (module: string) {
+  must(contracts(this).runner, 'a module host').garble(module);
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+Then('the sandboxes that ended are {string}', function (ended: string) {
+  assert.equal(must(contracts(this).runner, 'a module host').ended.join(','), ended);
+});
+
 Given('a module host over the server of "judge", whose launches are held', function () {
   const runner = new FakeModuleRunner();
   // The module does not answer its call: it is stopped under it, as a module at work is.
@@ -282,6 +365,38 @@ Given('a module host over the server of "judge", whose launches are held', funct
   Object.assign(contracts(this), { modules: host, runner });
   this.state['module-host-closing'] = { host, release: runner.hold(), over: false } satisfies Closing;
 });
+
+Given(
+  'a module host over the server of "judge", whose next {int} launches fail',
+  function (failures: number) {
+    const runner = new FakeModuleRunner();
+    runner.failing.set('judge', failures);
+    const host = new ModuleHost(JUDGE, runner, { profile: 'module', cwd: '.' });
+    this.cleanups.push(() => host.close());
+    Object.assign(contracts(this), { modules: host, runner });
+  },
+);
+
+When(
+  'the module client calls {string} {int} times, each refused as {string}',
+  async function (module: string, times: number, code: string) {
+    const modules = must(contracts(this).modules, 'a module client');
+    const signal = new AbortController().signal;
+    for (let time = 0; time < times; time += 1)
+      await assert.rejects(
+        modules.call({ module, tool: 'grade', args: {}, call: 'refused', signal }),
+        (error: GatewayError) => error.code === code,
+      );
+  },
+);
+
+Then(
+  'the module host launched {int} sandboxes, and the last answered {string}',
+  function (launches: number, text: string) {
+    assert.equal(must(contracts(this).runner, 'a module host').started.length, launches);
+    assert.equal(contracts(this).answer?.text, text);
+  },
+);
 
 Given(
   'a module host over the server of "judge", whose launches are held and whose next launch fails',
@@ -312,7 +427,6 @@ When(
         tool,
         args: JSON.parse(args) as Record<string, unknown>,
         call,
-        timeoutMs: 1000,
         signal: new AbortController().signal,
       })
       .catch(() => undefined);
@@ -379,6 +493,18 @@ When('the data client executes {string} with {string}', async function (op: stri
     JSON.parse(args) as Record<string, unknown>,
   );
 });
+
+When(
+  'the data client executes {string}, which takes data {int} seconds',
+  async function (op: string, seconds: number) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const executed = must(contracts(this).data, 'a data client').execute(op as DataOpName, {});
+    await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(seconds * 1000);
+    contracts(this).answer = await executed;
+  },
+);
 
 Given('the {string} data client while {}', async function (adapter: string, state: string) {
   const down = state === 'data is down';

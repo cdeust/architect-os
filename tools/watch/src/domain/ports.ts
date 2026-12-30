@@ -6,8 +6,6 @@ export type Reason =
   | 'hôte hors liste'
   | 'protocole refusé'
   | 'redirection refusée'
-  | 'délai dépassé'
-  | 'trop volumineux'
   | 'réseau'
   | 'contenu refusé'
   | `statut ${number}`;

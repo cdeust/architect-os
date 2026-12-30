@@ -1,6 +1,6 @@
 // The RootJanitor of the host: Node built-ins only (the admission runs before any install). Declarations read:
 // node_modules/@types/node/fs.d.ts (lstatSync with `bigint` and `throwIfNoEntry`, readdirSync, realpathSync.native,
-// openSync with constants.O_WRONLY, O_NONBLOCK, O_NOFOLLOW, O_CREAT, O_EXCL, fstatSync, readSync, writeFileSync on a
+// openSync with constants.O_WRONLY, O_NONBLOCK, O_NOFOLLOW, O_CREAT, O_EXCL, fstatSync, readFileSync and writeFileSync on a
 // descriptor, closeSync, unlinkSync, rmdirSync, renameSync; an error's `code`, such as ENXIO, EEXIST) and process.d.ts
 // (getuid).
 //
@@ -20,7 +20,7 @@ import {
   lstatSync,
   openSync,
   readdirSync,
-  readSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmdirSync,
@@ -117,7 +117,7 @@ export class NodeRootJanitor implements RootJanitor {
     }
   }
 
-  read(root: string, device: bigint, below: Below, maxBytes: number): string | undefined {
+  read(root: string, device: bigint, below: Below): string | undefined {
     try {
       const path = pathOf(root, below);
       if (!physical(dirname(path))) return undefined;
@@ -125,15 +125,7 @@ export class NodeRootJanitor implements RootJanitor {
       try {
         const stats = fstatSync(descriptor, { bigint: true });
         if (!stats.isFile() || stats.dev !== device) return undefined;
-        // One byte more than allowed: a longer file, or one that grew since it was opened, reads as too long.
-        const buffer = Buffer.alloc(maxBytes + 1);
-        let length = 0;
-        for (;;) {
-          const read = readSync(descriptor, buffer, length, buffer.length - length, null);
-          if (read === 0) break;
-          length += read;
-        }
-        return length > maxBytes ? undefined : buffer.toString('utf8', 0, length);
+        return readFileSync(descriptor, 'utf8');
       } finally {
         closeSync(descriptor);
       }

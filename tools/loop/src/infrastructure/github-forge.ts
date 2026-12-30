@@ -14,7 +14,6 @@ import type {
   ForgeReader,
   ForgeReview,
   LoopDecision,
-  Truncated,
 } from '../domain/ports.js';
 import {
   activitySchema,
@@ -22,7 +21,9 @@ import {
   checkRunSchema,
   commitSchema,
   compareSchema,
+  endsSchema,
   filesSchema,
+  mergeBaseSchema,
   mergedSchema,
   pullsSchema,
   refSchema,
@@ -37,10 +38,18 @@ export interface GitHubAccess {
   readonly token: string;
 }
 
-/** A page of a list holds at most this many items; a shorter page is the last. */
-const PAGE = 100;
-/** GitHub gives at most 3000 changed files of a commit or of a pull request: a list that long may be cut. */
-const MOST_FILES = 3000;
+/**
+ * A page of a list holds this many items, and every page is read: a shorter one is the last. GitHub answers 502 to
+ * bigger pages of heavy items (docs/design/journal/492.md).
+ */
+const PAGE = 30;
+/**
+ * GitHub lists the first 3000 changed files of a commit or of a pull request, and says nothing of the rest: past
+ * them, the trees give the change whole.
+ * source: https://docs.github.com/en/rest/commits/commits#get-a-commit
+ * source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
+ */
+const LISTED_FILES = 3000;
 
 const unreadable = (call: string, status: number | string): Error =>
   new Error(`LOOP_FORGE_UNREADABLE: ${call} ${status}`);
@@ -125,19 +134,13 @@ async function linked<T>(
 
 const required = async <T>(answer: Promise<T | undefined>): Promise<T> => (await answer)!;
 
-/** Every item of a list, page after page, until a page holds fewer than a full page or `most` are read. */
-async function pages<T>(
-  access: GitHubAccess,
-  path: string,
-  read: (path: string) => Promise<readonly T[]>,
-  most = Infinity,
-): Promise<T[] | Truncated> {
+/** Every item of a list, page after page, until a page holds fewer than a full page. */
+async function pages<T>(path: string, read: (path: string) => Promise<readonly T[]>): Promise<T[]> {
   const items: T[] = [];
   for (let page = 1; ; page++) {
     const separator = path.includes('?') ? '&' : '?';
     const found = await read(`${path}${separator}per_page=${PAGE}&page=${page}`);
     items.push(...found);
-    if (items.length >= most) return 'truncated';
     if (found.length < PAGE) return items;
   }
 }
@@ -148,18 +151,54 @@ const names = (files: readonly { filename: string; previous_filename?: string | 
     file.previous_filename === undefined ? [file.filename] : [file.filename, file.previous_filename],
   );
 
+type TreeEntry = z.output<ReturnType<typeof treeSchema>>['tree'][number];
+
+/**
+ * Every entry below a commit or a folder, whole. GitHub cuts an answer it gives for a folder and all it holds; the
+ * folder is then read alone, and each folder in it by its own identifier.
+ * source: https://docs.github.com/en/rest/git/trees#get-a-tree
+ */
+async function entriesBelow(access: GitHubAccess, tree: string): Promise<readonly TreeEntry[]> {
+  const path = `/git/trees/${tree}`;
+  const whole = await required(call(access, `${path}?recursive=1`, treeSchema()));
+  if (!whole.truncated) return whole.tree;
+  const alone = await required(call(access, path, treeSchema()));
+  if (alone.truncated) throw unreadable(`GET ${path}`, 'truncated');
+  const entries: TreeEntry[][] = [];
+  for (const entry of alone.tree) {
+    const below = entry.type === 'tree' ? await entriesBelow(access, entry.sha) : [];
+    entries.push([entry, ...below.map((inner) => ({ ...inner, path: `${entry.path}/${inner.path}` }))]);
+  }
+  return entries.flat();
+}
+
+/** Each path a tree holds that is not a folder, with its kind and its content. */
+const contents = (entries: readonly TreeEntry[]): Map<string, string> =>
+  new Map(
+    entries
+      .filter((entry) => entry.type !== 'tree')
+      .map((entry) => [entry.path, `${entry.mode} ${entry.sha}`]),
+  );
+
 export class GitHubForge implements ForgeReader {
   constructor(private readonly access: GitHubAccess) {}
 
   // The head and the validated merge usually coincide. Reuse an immutable tree only within this decision.
-  private snapshot?: { commit: string; value: z.infer<ReturnType<typeof treeSchema>> };
+  private snapshot?: { commit: string; entries: readonly TreeEntry[] };
 
   private async entries(commit: string) {
-    if (this.snapshot?.commit !== commit) {
-      const value = await required(call(this.access, `/git/trees/${commit}?recursive=1`, treeSchema()));
-      this.snapshot = { commit, value };
-    }
-    return this.snapshot.value;
+    if (this.snapshot?.commit !== commit)
+      this.snapshot = { commit, entries: await entriesBelow(this.access, commit) };
+    return this.snapshot.entries;
+  }
+
+  /** The paths whose kind or content differs between two commits: both names of a rename. */
+  private async difference(from: string | undefined, to: string): Promise<string[]> {
+    const before = contents(from === undefined ? [] : await this.entries(from));
+    const after = contents(await this.entries(to));
+    return [...new Set([...before.keys(), ...after.keys()])].filter(
+      (path) => before.get(path) !== after.get(path),
+    );
   }
 
   async branchHead(branch: string): Promise<string | undefined> {
@@ -168,47 +207,31 @@ export class GitHubForge implements ForgeReader {
 
   async commit(sha: string): Promise<ForgeCommit> {
     let parents!: string[];
-    const files = await pages(
-      this.access,
-      `/commits/${sha}`,
-      async (path) => {
-        const commit = await required(call(this.access, path, commitSchema()));
-        parents = commit.parents.map((parent) => parent.sha);
-        return commit.files;
-      },
-      MOST_FILES,
-    );
-    return { sha, parents, paths: files === 'truncated' ? files : names(files) };
+    const files = await pages(`/commits/${sha}`, async (path) => {
+      const commit = await required(call(this.access, path, commitSchema()));
+      parents = commit.parents.map((parent) => parent.sha);
+      return commit.files;
+    });
+    const paths = files.length < LISTED_FILES ? names(files) : await this.difference(parents[0], sha);
+    return { sha, parents, paths };
   }
 
-  async tree(sha: string): Promise<readonly string[] | Truncated> {
-    const tree = await this.entries(sha);
-    return tree.truncated
-      ? 'truncated'
-      : tree.tree.filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
+  async tree(sha: string): Promise<readonly string[]> {
+    return (await this.entries(sha)).filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
   }
 
   /** The hosted Build checks the seven review files against the same snapshot before reading them. */
-  async regularFiles(sha: string): Promise<readonly string[] | Truncated> {
-    const { truncated, tree } = await this.entries(sha);
-    if (truncated) return 'truncated';
+  async regularFiles(sha: string): Promise<readonly string[]> {
+    const tree = await this.entries(sha);
     if (new Set(tree.map((entry) => entry.path)).size !== tree.length) throw unreadable('tree', 'ambiguous');
     return tree
       .filter((entry) => entry.type === 'blob' && entry.mode === '100644')
       .map((entry) => entry.path);
   }
 
-  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
-    const { truncated, tree } = await this.entries(sha);
-    const entry = tree.find((item) => item.path === path);
-    if (
-      truncated ||
-      entry?.type !== 'blob' ||
-      entry.mode !== '100644' ||
-      entry.size === undefined ||
-      entry.size > limit
-    )
-      return undefined;
+  async file(sha: string, path: string): Promise<Uint8Array | undefined> {
+    const entry = (await this.entries(sha)).find((item) => item.path === path);
+    if (entry?.type !== 'blob' || entry.mode !== '100644' || entry.size === undefined) return undefined;
     const blob = await required(call(this.access, `/git/blobs/${entry.sha}`, blobSchema()));
     const encoded = blob.content.replaceAll('\n', '');
     const bytes = Buffer.from(encoded, 'base64');
@@ -224,11 +247,17 @@ export class GitHubForge implements ForgeReader {
     return id === entry.sha ? bytes : undefined;
   }
 
+  /**
+   * Each pull request once: the newest comes first, so one that opens, or moves to this base, between two pages pushes
+   * one already read onto the next. A merged one never leaves the list, since its base can no longer be changed.
+   * source: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+   */
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {
-    const pulls = await pages(this.access, `/pulls?state=all&base=${encodeURIComponent(branch)}`, (path) =>
+    const listed = await pages(`/pulls?state=all&base=${encodeURIComponent(branch)}`, (path) =>
       required(call(this.access, path, pullsSchema())),
     );
-    return (pulls as z.output<ReturnType<typeof pullsSchema>>).map((pull) => ({
+    const pulls = new Map(listed.map((pull) => [pull.number, pull]));
+    return [...pulls.values()].map((pull) => ({
       number: pull.number,
       headRef: pull.head.ref,
       headRepository: pull.head.repo?.full_name ?? null,
@@ -243,24 +272,28 @@ export class GitHubForge implements ForgeReader {
   }
 
   async reviews(number: number): Promise<readonly ForgeReview[]> {
-    const reviews = await pages(this.access, `/pulls/${number}/reviews`, (path) =>
+    const reviews = await pages(`/pulls/${number}/reviews`, (path) =>
       required(call(this.access, path, reviewsSchema())),
     );
-    return (reviews as z.output<ReturnType<typeof reviewsSchema>>).flatMap((review) =>
+    return reviews.flatMap((review) =>
       review.user === null || review.commit_id === null
         ? []
         : [{ reviewer: review.user.id, state: review.state, commit: review.commit_id }],
     );
   }
 
-  async pullFiles(number: number): Promise<readonly string[] | Truncated> {
-    const files = await pages(
-      this.access,
-      `/pulls/${number}/files`,
-      (path) => required(call(this.access, path, filesSchema())),
-      MOST_FILES,
+  async pullFiles(number: number): Promise<readonly string[]> {
+    const pull = `/pulls/${number}`;
+    const files = await pages(`${pull}/files`, (path) => required(call(this.access, path, filesSchema())));
+    if (files.length < LISTED_FILES) return names(files);
+    // What a pull request changes is read from the commit its branch left its base at.
+    const { base, head } = await required(call(this.access, pull, endsSchema()));
+    const compared = await required(
+      call(this.access, `/compare/${base.sha}...${head.sha}`, mergeBaseSchema()),
     );
-    return files === 'truncated' ? files : names(files);
+    const changed = new Set(await this.difference(compared.merge_base_commit.sha, head.sha));
+    if (!names(files).every((name) => changed.has(name))) throw unreadable(`GET ${pull}/files`, 'truncated');
+    return [...changed];
   }
 
   async activity(branch: string): Promise<readonly ForgeActivity[]> {

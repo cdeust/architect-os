@@ -8,6 +8,10 @@ Feature: Host the pinned planning server over MCP stdio
       | with panel    |
       | without panel |
 
+  # expected because: journal §492; the client of the SDK closes at 10 MiB unless told (client/stdio.d.ts, 1.32.2)
+  Scenario: A tool response of more than 10 MiB is read whole
+    Then the planning transport reads a response that repeats a text of 11534336 characters
+
   Scenario Outline: A tool response must be a single successful text part
     Then the planning transport refuses the "<reply>" response
 
@@ -32,6 +36,10 @@ Feature: Host the pinned planning server over MCP stdio
   Scenario: A private admitted session journals its native dispatch and releases its lease
     Given a bound run for the runtime entry check
     Then native planning validates admission, routes the subscription turn and releases the session
+
+  Scenario: The trusted planning launcher forwards grant reservation to the Spec host
+    Given a bound run for the runtime entry check
+    Then native planning saves the grant reservation before invoking its single-use turn
 
   Scenario Outline: A producer cannot start a reviewed workflow without both exact projections
     Then the planning transport refuses a producer missing "<projection>" before starting its pipeline
@@ -90,8 +98,7 @@ Feature: Host the pinned planning server over MCP stdio
       | suffix after commit     | SPEC_DECISION_INVALID                |
       | nonhex commit           | SPEC_DECISION_INVALID                |
       | missing blob            | SPEC_INTENT_FILE_INVALID             |
-      | oversized blob          | SPEC_INTENT_FILE_INVALID             |
-      | exact byte limit        | SPEC_INTENT_CHANGED                  |
+      | other blob above 64 KiB | SPEC_INTENT_CHANGED                  |
       | invalid UTF-8           | SPEC_INTENT_FILE_INVALID             |
       | changed comment         | SPEC_INTENT_CHANGED                  |
       | changed projection      | SPEC_INTENT_CHANGED                  |

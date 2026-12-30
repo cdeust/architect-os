@@ -11,6 +11,7 @@ import {
   artifactFiles,
   BRANCH,
   documentPath,
+  MANY_FILES,
   NAME,
   OPERATOR,
   REPOSITORY,
@@ -26,6 +27,8 @@ interface Scene {
   story: Story;
   /** The head the event names; the head of the branch unless the scenario says otherwise. */
   head?: string;
+  /** The commits of the Builds whose pull request the history opens, first to last. */
+  readonly built?: string[];
 }
 
 const scene = (world: LoopWorld): Scene => world.state['loop'] as Scene;
@@ -37,6 +40,7 @@ const SHAPES: Readonly<Record<string, (paths: string[]) => Partial<PullShape>>> 
   'by the resolver': () => ({ by: RESOLVER }),
   'by an undeclared account': () => ({ by: STRANGER }),
   'with another file': (paths) => ({ paths: [...paths, 'src/other.ts'] }),
+  'among 3001 files': (paths) => ({ paths: [...MANY_FILES, ...paths] }),
   'with a workflow': (paths) => ({ paths: [...paths, '.github/workflows/loop-stage.yml'] }),
   'with only the page': (paths) => ({ paths: paths.slice(-1) }),
   'with only the receipt': (paths) => ({ paths: paths.slice(0, 1) }),
@@ -91,6 +95,8 @@ function play(world: LoopWorld, action: string): void {
   const document = /^(merge|revert|push|open the pull request of) (intent|spec|plan)(?: (.*))?$/.exec(action);
   if (document !== null)
     return playDocument(told, document[1]!, document[2] as LoopDocument, document[3] ?? '');
+  const last = (change: Partial<Story['pulls'][number]>) =>
+    (told.pulls[told.pulls.length - 1] = { ...told.pulls.at(-1)!, ...change });
   const fixed: Record<string, () => unknown> = {
     'existing Step evidence': () => told.push(BRANCH, ['steps/demo/record.json']),
     'evidence for a longer name': () => told.push(BRANCH, ['steps/demo-extra/record.json']),
@@ -119,14 +125,15 @@ function play(world: LoopWorld, action: string): void {
     'merge a folded folder': () => told.merge(BRANCH, { paths: [`Steps/_review/${NAME}/intent.md`] }),
     'main moves on': () => told.push('main', ['src/main-moved.ts']),
     'main merged into the branch': () => mergeMain(told),
-    'open the pull request of the build': () => openBuild(told, REPOSITORY),
-    'open the pull request of the build from a fork': () => openBuild(told, 'stranger/architect-os'),
+    'open the pull request of the build': () => openBuild(world, REPOSITORY),
+    'open the pull request of the build from a fork': () => openBuild(world, 'stranger/architect-os'),
     'force push the commit below the head': () =>
       (told.refs[BRANCH] = told.commits[told.refs[BRANCH]!]!.parents[0]!),
-    'the forge truncates the tree of the head': () => truncate(told, 'tree'),
-    'the forge truncates the files of the head': () => truncate(told, 'paths'),
-    'close it': () => (told.pulls[told.pulls.length - 1] = { ...told.pulls.at(-1)!, open: false }),
-    'cut its files': () => (told.pullFiles[told.pulls.length] = 'truncated'),
+    'the forge cuts every tree after 2 entries': () => (told.treeEntries = 2),
+    'a push of 3001 files': () => told.push(BRANCH, MANY_FILES),
+    'close it': () => last({ open: false }),
+    'merge it': () => last({ open: false, mergeCommit: told.push('main', ['src/built.ts']) }),
+    'push on it': () => last({ headSha: told.change(told.pulls.at(-1)!.headSha, ['src/pushed.ts']) }),
     'open a pull request into main from another branch': () =>
       told.open('main', told.refs[BRANCH]!, { paths: ['src/built.ts'], headRef: 'feature/other' }),
     'main is deleted': () => delete told.refs['main'],
@@ -154,12 +161,15 @@ function mergeMain(told: Story): void {
   told.refs[BRANCH] = told.write([tip, main], added, tree);
 }
 
-function openBuild(told: Story, headRepository: string): void {
+function openBuild(world: LoopWorld, headRepository: string): void {
+  const told = story(world);
   told.open('main', told.refs[BRANCH]!, {
     paths: ['src/built.ts'],
     headRef: `deliver/${NAME}`,
     headRepository,
   });
+  const built = [...(scene(world).built ?? []), told.pulls.at(-1)!.headSha];
+  world.state['loop'] = { ...scene(world), built } satisfies Scene;
 }
 
 /** A second merged pull request into the branch whose merge commit the forge also gives as the head: two claims. */
@@ -170,11 +180,6 @@ function claimTwice(told: Story): void {
   told.pulls.push({ ...first, number, headRef: `artifact-${number}` });
   told.pullFiles[number] = told.pullFiles[first.number]!;
   told.reviews[number] = told.reviews[first.number]!;
-}
-
-function truncate(told: Story, key: 'tree' | 'paths'): void {
-  const head = told.refs[BRANCH]!;
-  told.commits[head] = { ...told.commits[head]!, [key]: 'truncated' };
 }
 
 Given('a step branch cut from main', function () {
@@ -229,14 +234,6 @@ function contextOf(world: LoopWorld): LoopContext {
   };
 }
 
-Then(
-  'the loop triggers a refusal of the truncated head, in memory and through the API of GitHub',
-  async function () {
-    const context = contextOf(this);
-    await bothDecide(this, context, `nothing: LOOP_COMMIT_TRUNCATED: ${context.head}`);
-  },
-);
-
 const shown = (decision: LoopDecision): string =>
   'stage' in decision ? decision.stage : `nothing: ${decision.refusal}`;
 
@@ -244,6 +241,14 @@ Then(
   'the loop triggers {string}, in memory and through the API of GitHub',
   async function (expected: string) {
     await bothDecide(this, contextOf(this), expected);
+  },
+);
+
+Then(
+  'the delivery of the {word} built commit finds {string}, in memory and through the API of GitHub',
+  async function (which: string, expected: string) {
+    const delivered = scene(this).built!.at(which === 'first' ? 0 : -1)!;
+    await bothDecide(this, contextOf(this), expected, delivered);
   },
 );
 
@@ -260,10 +265,15 @@ Then(
 );
 
 /** The decision on the forge in memory and through the API of GitHub: both the one expected. */
-async function bothDecide(world: LoopWorld, context: LoopContext, expected: string): Promise<void> {
+async function bothDecide(
+  world: LoopWorld,
+  context: LoopContext,
+  expected: string,
+  delivered?: string,
+): Promise<void> {
   const told = story(world);
   async function decision(reader: ForgeReader) {
-    const result = decide(reader, context);
+    const result = decide(reader, context, delivered);
     await assert.doesNotReject(
       result,
       'A complete history must produce a decision, including named refusals',
@@ -271,7 +281,7 @@ async function bothDecide(world: LoopWorld, context: LoopContext, expected: stri
     return result;
   }
   const memory = await decision(new InMemoryForge(told.history()));
-  const github = await startGitHub(world, REPOSITORY, () => told.history());
+  const github = await startGitHub(world, REPOSITORY, told);
   const remote = await decision(
     new GitHubForge({ api: github.api, repository: REPOSITORY, token: github.token }),
   );

@@ -113,8 +113,6 @@ async function checkPair() {
     feature_description: feature,
     plan_step: 'pair-check',
     prd_context: 'feature',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: role(planning.drafter),
     reviewer: role(planning.reviewer),
     panel_reviewer: role(planning.panel_reviewer),

@@ -26,8 +26,9 @@ import {
   nextNativeSpecimenAttempt,
   nativeSpecimenBinding,
   parseNativeSpecimenEvidence,
-  requireNativeSpecimenReplays,
+  checkRecordedReplays,
 } from './native-specimen-evidence.js';
+import { cohortSchema, type Cohort } from './openai-qualification.js';
 import type { BuildOutcome, BuildRequest } from './builder.js';
 import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
@@ -94,16 +95,17 @@ export function runResponsesSpecimen(
   proc: SpecimenProcess,
   agent: ResponsesSpecimenAgent,
   onEvidence: Capture,
+  cohort: Cohort,
   ports: NativeSpecimenPorts = nativeSpecimenPorts(),
   expectedAttempt?: number,
 ) {
-  return replay(proc, ports, { agent, onEvidence, expectedAttempt });
+  return replay(proc, ports, { agent, onEvidence, expectedAttempt, cohort: cohortSchema().parse(cohort) });
 }
 
 async function replay(
   proc: SpecimenProcess,
   ports: NativeSpecimenPorts,
-  direct?: { agent: ResponsesSpecimenAgent; onEvidence: Capture; expectedAttempt?: number },
+  direct?: { agent: ResponsesSpecimenAgent; onEvidence: Capture; expectedAttempt?: number; cohort: Cohort },
 ) {
   const [verb, id, model, backend, ...extra] = proc.argv.slice(2);
   const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
@@ -154,6 +156,7 @@ async function replay(
       sources,
       promptRoute,
       chosen.backend,
+      direct?.cohort,
     );
     if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
@@ -268,6 +271,7 @@ async function replay(
         binding_sha256: bound.binding_sha256,
         attempt,
         run,
+        ...(direct && { cohort: direct.cohort }),
         client: outcome.client,
         ...('sessionId' in outcome && outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
         completed: outcome.measure.completed,
@@ -289,9 +293,10 @@ async function replay(
       let state = 'recorded';
       try {
         if (attempt === specimen.threshold.replays) {
-          requireNativeSpecimenReplays(specimen, inputs, sources, promptRoute, chosen.backend);
-          state = 'held';
-        } else nextNativeSpecimenAttempt(specimen, inputs, sources, promptRoute, chosen.backend);
+          checkRecordedReplays(specimen, inputs, sources, promptRoute, chosen.backend, direct?.cohort);
+          if (!direct) state = 'held';
+        } else
+          nextNativeSpecimenAttempt(specimen, inputs, sources, promptRoute, chosen.backend, direct?.cohort);
       } catch {
         state = 'not-held';
       }

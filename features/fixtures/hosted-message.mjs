@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { mock } from 'node:test';
-import { canonicalIntent, parseIntent } from '@architect-os/contracts';
+import { canonicalIntent, LONGEST_TIMER_SECONDS, parseIntent } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 
 const [, , fault, sha] = process.argv;
@@ -56,15 +56,23 @@ if (grant) {
         return {
           account: 'openai-api-grant',
           async ready(model, seconds) {
-            assert.equal(seconds, 7200);
+            assert.equal(seconds, LONGEST_TIMER_SECONDS);
             if (!probes.has(model)) console.log('probe ' + model);
             probes.add(model);
             return !(fault === 'OpenAI unavailable panel' && model === 'gpt-6.1-sol');
           },
+          async reserveBatch(prompts, seconds) {
+            assert.equal(prompts.length, 1);
+            return prompts.map(
+              ({ model, prompt }) =>
+                () =>
+                  this.answer(model, prompt, seconds),
+            );
+          },
           async answer(model, prompt, seconds) {
             assert.equal(model, 'gpt-6.2-astra');
             assert.equal(prompt, 'fixture-draft-prompt');
-            assert.equal(seconds, 7200);
+            assert.equal(seconds, LONGEST_TIMER_SECONDS);
             console.log('Responses request');
             return { model: 'gpt-6.2-sol', session_id: 'resp_test', text: secret };
           },

@@ -63,8 +63,8 @@ Feature: The dispatcher of Spec's model requests
 
   Scenario Outline: A Claude session is one spec.json session, the model and effort of the request, its prompt on stdin
     Given the "Claude" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
-    When it answers a request for "claude-sonnet-5-5" with effort "<effort>" within the operator's 900 seconds
-    Then the session was "spec.json" with "<argv>", the prompt on stdin, for 900 seconds
+    When it answers a request for "claude-sonnet-5-5" with effort "<effort>"
+    Then the session was "spec.json" with "<argv>", the prompt on stdin, for as long as its work takes
 
     Examples:
       | effort | argv                                                                           |

@@ -13,6 +13,7 @@ Then('the OpenAI host check has only read access and probes the scoped sandbox',
   assert.deepEqual(Object.keys(doc.on), ['pull_request']);
   assert.deepEqual(Object.keys(doc.on.pull_request), ['paths']);
   assert.ok(doc.on.pull_request.paths.includes('tools/runtime/check-openai-sandbox.sh'));
+  assert.ok(doc.on.pull_request.paths.includes('packages/sandbox/src/openai-qualification.ts'));
   assert.deepEqual(doc.permissions, { contents: 'read' });
   assert.doesNotMatch(
     source,

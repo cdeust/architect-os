@@ -17,11 +17,11 @@ interface Call {
   init: RequestInit | undefined;
 }
 
+const redirection = (location: string): Response => new Response('', { status: 302, headers: { location } });
+
 /** A fetch that serves the recorded answers of doi.org, a 404 for one DOI, a 503 for another; it keeps its calls. */
 class FakeFetch {
   readonly calls: Call[] = [];
-  readonly timeouts: number[] = [];
-  readonly signal = new AbortController().signal;
   private readonly routes = new Map<string, () => Response | Promise<Response>>([
     [`https://doi.org/${ARTICLE}`, () => new Response(fixture('crossref-article.json'))],
     [
@@ -30,14 +30,9 @@ class FakeFetch {
     ],
     [`https://doi.org/${ARXIV}`, () => new Response(fixture('datacite-arxiv.json'))],
     ['https://doi.org/10.1234/does-not-exist-xyz', () => new Response('Not found', { status: 404 })],
+    ['https://doi.org/10.1234/elsewhere', () => redirection('https://elsewhere.invalid/10.1234/elsewhere')],
     ['https://doi.org/10.1234/down', () => new Response('Unavailable', { status: 503 })],
   ]);
-
-  /** The injected `AbortSignal.timeout`: it keeps the delay it was asked for and hands out one known signal. */
-  readonly timeout = (ms: number): AbortSignal => {
-    this.timeouts.push(ms);
-    return this.signal;
-  };
 
   readonly fetch: typeof fetch = (input, init) => {
     const url = String(input);
@@ -68,26 +63,27 @@ const KNOWN: ReadonlyMap<string, Lookup> = new Map<string, Lookup>([
   ],
   [ARXIV, { kind: 'found', title: 'Attention Is All You Need', year: 2017, retracted: false }],
   ['10.1234/down', { kind: 'unavailable', detail: 'down' }],
+  ['10.1234/elsewhere', { kind: 'elsewhere', host: 'https://elsewhere.invalid' }],
 ]);
 
 interface Scene {
   fake: FakeFetch;
   registry: Registry;
   lookup?: Lookup;
+  letGo?: boolean;
 }
 
 const scene = (state: Record<string, unknown>): Scene => state['registry'] as Scene;
 
 Given('the evidence registry adapter {string}', function (adapter: string) {
   const fake = new FakeFetch();
-  const registry =
-    adapter === 'doi-org' ? new DoiOrgRegistry(fake.fetch, fake.timeout) : new InMemoryRegistry(KNOWN);
+  const registry = adapter === 'doi-org' ? new DoiOrgRegistry(fake.fetch) : new InMemoryRegistry(KNOWN);
   this.state['registry'] = { fake, registry } satisfies Scene;
 });
 
 Given('the evidence doi.org adapter over the recorded fetch', function () {
   const fake = new FakeFetch();
-  this.state['registry'] = { fake, registry: new DoiOrgRegistry(fake.fetch, fake.timeout) } satisfies Scene;
+  this.state['registry'] = { fake, registry: new DoiOrgRegistry(fake.fetch) } satisfies Scene;
 });
 
 Given(
@@ -97,8 +93,55 @@ Given(
   },
 );
 
-Given('the evidence fetch answers {string} with status 200 and no body', function (doi: string) {
-  scene(this.state).fake.answer(`https://doi.org/${doi}`, () => new Response(null, { status: 200 }));
+Given(
+  'the evidence fetch answers {string} with status {int}, body {string} and the address {string}',
+  function (doi: string, status: number, body: string, location: string) {
+    scene(this.state).fake.answer(
+      `https://doi.org/${doi}`,
+      () => new Response(body, { status, headers: { location } }),
+    );
+  },
+);
+
+Given('the evidence fetch answers {string} with status {int} and no body', function (doi, status: number) {
+  scene(this.state).fake.answer(`https://doi.org/${doi as string}`, () => new Response(null, { status }));
+});
+
+/** A body that fails as it is read, and that fails to be let go as one already broken does. */
+const failing = (init: ResponseInit, message: string, onCancel = (): void => {}): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => controller.error(new Error(message)),
+        cancel: () => {
+          onCancel();
+          throw new Error(message);
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+    init,
+  );
+
+Given(
+  'the evidence fetch answers {string} with status {int} and a body that fails with {string}',
+  function (doi: string, status: number, message: string) {
+    const current = scene(this.state);
+    current.fake.answer(`https://doi.org/${doi}`, () =>
+      failing({ status }, message, () => (current.letGo = true)),
+    );
+  },
+);
+
+Given(
+  'the evidence fetch redirects {string} to {string} with a body that fails',
+  function (url: string, location: string) {
+    scene(this.state).fake.answer(url, () => failing({ status: 302, headers: { location } }, 'terminated'));
+  },
+);
+
+Then('the evidence fetch let the body go', function () {
+  assert.equal(scene(this.state).letGo, true);
 });
 
 /** A JSON record of exactly `size` bytes (padded inside a string), sent as a stream of chunks of `chunk` bytes. */
@@ -123,6 +166,41 @@ Given(
     );
   },
 );
+
+Given('the evidence fetch redirects {string} to {string}', function (url: string, location: string) {
+  scene(this.state).fake.answer(url, () => redirection(location));
+});
+
+Given(
+  'the evidence fetch answers the address {string} with the title {string}',
+  function (url, title: string) {
+    scene(this.state).fake.answer(url as string, () => new Response(JSON.stringify({ title })));
+  },
+);
+
+Given('the evidence fetch cuts the body of {string} with {string}', function (doi: string, message: string) {
+  scene(this.state).fake.answer(
+    `https://doi.org/${doi}`,
+    () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start: (controller) => controller.enqueue(Buffer.from('{"title":"A ti')),
+          pull: (controller) => controller.error(new Error(message)),
+        }),
+      ),
+  );
+});
+
+Then('the evidence lookup names the host {string}', function (host: string) {
+  assert.deepEqual(scene(this.state).lookup, { kind: 'elsewhere', host });
+});
+
+Then('the evidence fetch asked, in order, for {string}', function (urls: string) {
+  assert.deepEqual(
+    scene(this.state).fake.calls.map(({ url }) => url),
+    urls.split(' '),
+  );
+});
 
 Given('the evidence fetch fails for {string} with {string}', function (doi: string, message: string) {
   scene(this.state).fake.answer(`https://doi.org/${doi}`, () => {
@@ -173,6 +251,10 @@ Then('the evidence fetch received one request to {string}', function (url: strin
   assert.equal(calls[0]?.url, unescape(url));
 });
 
+Then('the evidence fetch received no request', function () {
+  assert.deepEqual(scene(this.state).fake.calls, []);
+});
+
 Then('the evidence fetch request is a GET with exactly the two headers of the design note', function () {
   const init = scene(this.state).fake.calls[0]?.init as RequestInit;
   assert.equal(init.method, 'GET');
@@ -180,13 +262,8 @@ Then('the evidence fetch request is a GET with exactly the two headers of the de
     Accept: 'application/vnd.citationstyles.csl+json',
     'User-Agent': 'architect-os-evidence/0.1',
   });
-  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method', 'signal']);
-});
-
-Then('the evidence fetch request carries the signal made for a limit of 20000 ms', function () {
-  const { calls, timeouts, signal } = scene(this.state).fake;
-  assert.deepEqual(timeouts, [20000]);
-  assert.equal((calls[0]?.init as RequestInit).signal, signal);
+  assert.equal(init.redirect, 'manual');
+  assert.deepEqual(Object.keys(init).sort(), ['headers', 'method', 'redirect']);
 });
 
 Then('the evidence lookup is found with the title {string}', function (title: string) {

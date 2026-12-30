@@ -6,6 +6,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
     Examples:
       | case                | result     |
       | ready               | one commit |
+      | long name           | one commit |
       | provider anthropic  | one commit |
       | provider openai     | unchanged  |
       | provider google     | unchanged  |
@@ -23,7 +24,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | retry               | one commit |
       | draft               | unchanged  |
       | invalid name        | unchanged  |
-      | too long to deliver | unchanged  |
+      | name too long       | unchanged  |
       | occupied step       | unchanged  |
       | occupied intent     | unchanged  |
       | moved main          | unchanged  |
@@ -32,7 +33,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | review file         | unchanged  |
       | review alias        | unchanged  |
       | occupied path       | unchanged  |
-      | oversized           | unchanged  |
+      | above 64 KiB        | one commit |
       | rejected push       | unchanged  |
 
   Scenario Outline: the App verifies the pull request on first publication and on retry

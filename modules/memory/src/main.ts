@@ -19,6 +19,8 @@ export async function serve(
     stderr.write('GATEWAY_CALLBACK_URL is not set\n');
     return 2;
   }
-  await serveStdio(createMemoryServer(new HttpCallback(new URL(url))), stdin, stdout);
-  return 0;
+  const failed = await serveStdio(createMemoryServer(new HttpCallback(new URL(url))), stdin, stdout);
+  if (failed === null) return 0;
+  stderr.write(`memory: its stdin failed: ${failed.message}\n`);
+  return 1;
 }

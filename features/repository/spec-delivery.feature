@@ -45,7 +45,7 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | linked root           | FILE_INVALID    |
       | executable file       | FILE_INVALID    |
       | invalid utf8          | FILE_INVALID    |
-      | oversized file        | FILE_INVALID    |
+      | page above 1 MiB      | proposal        |
       | missing LF            | FILE_INVALID    |
 
   Scenario Outline: the artifact ID must match the run and selected decision before download

@@ -12,6 +12,7 @@ import {
   issueStepAdmission,
   preflightStepPolicy,
   productionAdmissionHost,
+  qualifiedResponsesHost,
   proveStepSpecimens,
   readPlanApproval,
   writePlanApproval,
@@ -103,11 +104,14 @@ export const productionIssuers: AdmissionIssuers = launcherIssuers();
 
 // Selected only by the trusted hosted launcher. No operator setting, worktree or model
 // response can switch the backend of the default issuers or turn a local replay into an API proof.
-export function responsesLauncher(root?: string) {
+export function responsesLauncher(root?: string, transport: typeof fetch = fetch) {
   const host = () => ({ ...productionAdmissionHost(root), nativeBackend: () => 'responses' as const });
   return {
     issuers: issuers(host),
-    preflight: (step: Parameters<typeof preflightStepPolicy>[0]) => preflightStepPolicy(step, host()),
+    preflight: async (step: Parameters<typeof preflightStepPolicy>[0]) => {
+      const qualified = await qualifiedResponsesHost(step, host(), transport);
+      return issuers(() => qualified);
+    },
   };
 }
 export const { issuers: responsesIssuers, preflight: preflightResponsesPolicy } = responsesLauncher();

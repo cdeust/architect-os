@@ -66,13 +66,13 @@ Feature: A hosted Define starts only for a new proposal
       | spec.json   | none             |
       | review.json | Bash, Edit, Read |
 
-  # journal 425: a count of turns stopped the producer in the middle of a repair; the size of one review has its own bound
-  Scenario: No count of turns stops a repair, and one review has a bound of its own
-    Then the planning roles of the launcher share one account without a count of turns, and one review asks for 60 verdicts at most
+  # journal 425: a count of turns stopped the producer in the middle of a repair
+  Scenario: No count of turns stops a repair
+    Then the planning roles of the launcher share one account without a count of turns
 
   # A Build that writes and runs tests lasts longer than the 900 seconds it had (journal, §122 and §16)
   Scenario: A session has the longest time a Step allows
-    Then every session of the launcher may last 7200 seconds, and a Step admits no longer one
+    Then every session of a Step of the launcher may last 7200 seconds, and a Step admits no longer one
 
   # journal 452: the document said that two passes with a long build and a long review could end within the limit
   Scenario: The documentation says how long one pass of a hosted Build can take

@@ -21,18 +21,6 @@ import type { CodebasePin } from './codebase-pin.js';
 /** The profile of packages/sandbox/profiles/codebase.json: no network, writes only `${graph}` and `${tmp}`. */
 export const CODEBASE_PROFILE = 'codebase';
 
-/**
- * The largest frame one side of the MCP stdio of Codebase accepts (Codebase `src/stdio_frame.rs`, `MAX_RPC_FRAME_BYTES`,
- * 32 MiB). A line from the process beyond it is outside the protocol.
- */
-export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
-
-/**
- * What the host keeps of the stderr of the process: its last bytes, for the diagnostic of a process that ends before it
- * answers. The pipe is always read, so a process that writes much on its stderr never blocks on it.
- */
-export const STDERR_TAIL_BYTES = 4096;
-
 /** The MCP protocol version the host asks for (MCP specification, revision 2025-06-18). */
 const PROTOCOL_VERSION = '2025-06-18';
 
@@ -58,6 +46,8 @@ export interface SandboxCodeGraphOptions {
   readonly pin: CodebasePin | undefined;
   /** The folder under which the host makes the private graph folder of a launch: the `tmp` of the run. */
   readonly graphParent: string;
+  /** The text of what the process wrote; it throws on what no JavaScript text can hold. */
+  readonly decode?: (bytes: Buffer) => string;
 }
 
 class Refusal extends Error {
@@ -88,12 +78,13 @@ const Prepared = z.object({
   }),
 });
 
-// Codebase 0.17.0 src/prd_input/page.rs: one offset across seven lists in this order. Only verified identities
-// enter the Spec packet. Other entries count towards the cursor but cannot support a claim about a declaration.
+// Codebase 0.17.0 src/prd_input/page.rs: one offset across seven lists in this order. Only what the graph holds enters
+// the Spec packet: the paths the request cites and the verified declarations. Other entries count towards the cursor
+// but support no claim.
 const entries = z.array(z.unknown());
 const lists = {
   unresolved_references: entries,
-  matched_paths: entries,
+  matched_paths: z.array(z.string()),
   impacted_communities: entries,
   impacted_processes: entries,
   matched_symbols: Prepared.shape.prd_context.shape.matched_symbols,
@@ -143,12 +134,12 @@ const FilesCount = z.object({
 
 /**
  * JSON-RPC over the stdio of the sandbox, one message per line (MCP specification, stdio transport). Requests go one at a
- * time: each waits for the answer that carries its id; a notification from the server between them is skipped.
+ * time: each waits for the answer that carries its id; a notification from the server between them is skipped. A text
+ * that cannot be made of what the process wrote is a refusal: it is never thrown by a listener, which would end the host.
  */
 class LineClient {
   private buffered: Buffer[] = [];
-  private size = 0;
-  private readonly lines: string[] = [];
+  private readonly lines: Buffer[] = [];
   private failure: Refusal | undefined;
   private wake: () => void = () => {};
   private id = 0;
@@ -157,22 +148,25 @@ class LineClient {
   constructor(
     private readonly input: Readable,
     private readonly output: Writable,
-    stderrTail: () => string,
+    stderr: () => Buffer,
+    private readonly decode: (bytes: Buffer) => string,
   ) {
     input.on('data', this.onData);
-    input.on('close', () =>
-      this.fail(
-        new Refusal(
-          'CODE_GRAPH_UNAVAILABLE',
-          `the process ended before it answered; its stderr ends with ${quoted(stderrTail())}`,
-        ),
-      ),
-    );
+    input.on('close', () => this.fail(this.ended(stderr)));
   }
 
   /** Ends the reading at once, with the refusal given: an interruption by the operator. */
   interrupt(refusal: Refusal): void {
     this.fail(refusal);
+  }
+
+  private ended(stderr: () => Buffer): Refusal {
+    const ended = 'the process ended before it answered; its stderr';
+    try {
+      return new Refusal('CODE_GRAPH_UNAVAILABLE', `${ended} is ${quoted(this.decode(stderr()))}`);
+    } catch (error) {
+      return new Refusal('CODE_GRAPH_UNAVAILABLE', `${ended} cannot be read: ${String(error)}`);
+    }
   }
 
   notify(method: string): void {
@@ -196,36 +190,33 @@ class LineClient {
   private async line(): Promise<string> {
     for (;;) {
       const next = this.lines.shift();
-      if (next !== undefined) return next;
+      if (next !== undefined) return this.text(next);
       if (this.failure !== undefined) throw this.failure;
       await new Promise<void>((done) => (this.wake = done));
     }
   }
 
-  /** Splits the output into lines. Once a frame passed the limit the client stops listening: nothing more is kept. */
+  private text(line: Buffer): string {
+    try {
+      return this.decode(line);
+    } catch (error) {
+      throw invalid(`a line that cannot be read: ${String(error)}`);
+    }
+  }
+
+  /** Splits the output into lines, each kept whole. */
   private take(chunk: Buffer): void {
     let start = 0;
     for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
-      if (this.overflows(chunk.subarray(start, end))) return;
-      this.lines.push(Buffer.concat(this.buffered).toString('utf8'));
+      this.lines.push(Buffer.concat([...this.buffered, chunk.subarray(start, end)]));
       this.buffered = [];
-      this.size = 0;
       start = end + 1;
     }
-    this.overflows(chunk.subarray(start));
+    this.buffered.push(chunk.subarray(start));
     this.wake();
   }
 
-  /** Adds a piece to the frame being read; true, and the reading failed, once the frame passed the limit. */
-  private overflows(piece: Buffer): boolean {
-    this.buffered.push(piece);
-    this.size += piece.length;
-    if (this.size <= MAX_FRAME_BYTES) return false;
-    this.fail(invalid(`a frame of more than ${MAX_FRAME_BYTES} bytes`));
-    return true;
-  }
-
-  /** The first refusal ends the reading; the client stops listening to the process, whose output is no longer kept. */
+  /** A refusal ends the reading: what the process writes after it is no longer read. */
   private fail(refusal: Refusal): void {
     this.failure = refusal;
     this.input.off('data', this.onData);
@@ -267,6 +258,7 @@ async function preparedContext(client: LineClient, graph: string, version: strin
     throw invalid('prepare_prd_input: inconsistent feature response');
   }
   let matched_symbols: DefineGrounding['matched_symbols'] = [];
+  let matched_paths: string[] = [];
   let bundle: unknown;
   let cursor = 0;
   let section = 0;
@@ -293,17 +285,14 @@ async function preparedContext(client: LineClient, graph: string, version: strin
         : cursor === offset || next_offset !== cursor || cursor >= identity.total_count
     )
       throw invalid('prepare_prd_input: inconsistent cursor');
-    const checked = defineGrounding.shape.matched_symbols.safeParse(
-      matched_symbols.concat(prd_context.matched_symbols),
-    );
-    if (!checked.success) throw invalid('prepare_prd_input: too many matches');
-    matched_symbols = checked.data;
+    matched_symbols = matched_symbols.concat(prd_context.matched_symbols);
+    matched_paths = matched_paths.concat(prd_context.matched_paths);
     // At a page break the next entry can still be a match, even if a faulty count says otherwise. Seeing
     // the first term or lexical candidate proves that the verified list has ended.
     if (next_offset === null || prd_context.candidate_terms.length || prd_context.candidate_symbols.length) {
       if (matched_symbols.length !== identity.matched_symbol_count)
         throw invalid('prepare_prd_input: inconsistent feature response');
-      return { graph_stats, matched_symbols };
+      return { graph_stats, matched_symbols, matched_paths };
     }
   }
 }
@@ -346,11 +335,11 @@ async function graphFiles(client: LineClient, graph: string): Promise<string[]> 
   }
 }
 
-/** Reads `stream` to its end and keeps its last `bytes` bytes: the pipe never fills, the diagnostic stays bounded. */
-function tail(stream: Readable, bytes: number): () => string {
-  let kept = Buffer.alloc(0);
-  stream.on('data', (chunk: Buffer) => (kept = Buffer.concat([kept, chunk]).subarray(-bytes)));
-  return () => kept.toString('utf8');
+/** Reads `stream` to its end, so that the pipe never fills, and gives what it held for a diagnostic. */
+function written(stream: Readable): () => Buffer {
+  const chunks: Buffer[] = [];
+  stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+  return () => Buffer.concat(chunks);
 }
 
 /**
@@ -460,7 +449,12 @@ export class SandboxCodeGraph implements CodeGraph {
     project: Projection<T>,
   ): Promise<T> {
     const { version } = producer;
-    const client = new LineClient(sandbox.stdout, sandbox.stdin, tail(sandbox.stderr, STDERR_TAIL_BYTES));
+    const client = new LineClient(
+      sandbox.stdout,
+      sandbox.stdin,
+      written(sandbox.stderr),
+      this.options.decode ?? ((bytes) => bytes.toString()),
+    );
     // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
     const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
     if (interruption.aborted) stop();

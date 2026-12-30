@@ -22,10 +22,9 @@ Then('the runtime marker reads as {string}', function (reading: string) {
   assert.equal(shown(kept<MarkerReading>(this, 'markerReading')), reading);
 });
 
-Then('the runtime marker reads as an environment: {word}', function (environment: string) {
-  const reading = kept<MarkerReading>(this, 'markerReading');
-  assert.deepEqual(
-    reading,
-    environment === 'yes' ? { kind: 'environment', name: kept(this, 'markerName') } : { kind: 'invalid' },
-  );
+Then('the runtime marker reads as the whole environment it names', function () {
+  assert.deepEqual(kept<MarkerReading>(this, 'markerReading'), {
+    kind: 'environment',
+    name: kept(this, 'markerName'),
+  });
 });

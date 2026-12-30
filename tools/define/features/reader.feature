@@ -19,6 +19,11 @@ Feature: Read a validated Define handoff without answering the gate
     Then the Define reader writes the exact delivery tickets
     And the plugin received only the versioned read for the requested run
 
+  # expected because: journal §492; the client of the SDK closes at 10 MiB unless told (client/stdio.d.ts, 1.32.2)
+  Scenario: A handoff of more than 10 MiB is read whole
+    Given an isolated Define plugin whose handoff holds a requirement of 11534336 characters
+    Then the Define source gives that requirement whole
+
   Scenario Outline: Invalid ticket data is refused at the Define boundary
     Given a Define reply with valid delivery tickets
     When the host reads the Define reply
@@ -50,10 +55,19 @@ Feature: Read a validated Define handoff without answering the gate
       | unsafe ticket id       |
       | zero ticket id         |
       | short ticket id        |
-      | long ticket id         |
+      | zero-padded ticket id  |
       | suffixed ticket id     |
       | extra ticket command   |
       | missing dependencies   |
+
+  Scenario Outline: A ticket numbered <ticket> covers <criterion>, whatever their number of digits
+    Then the ticket schema accepts "<ticket>" covering "<criterion>" and "<requirement>"
+
+    Examples:
+      | ticket         | criterion      | requirement     |
+      | TICKET-999     | AC-1           | FR-1            |
+      | TICKET-1000    | AC-1234567890  | NFR-1234567890  |
+      | TICKET-1000000 | AC-12345678901 | FR-123456789012 |
 
   Scenario: The host accepts a criterion linked to multiple requirements
     Given a Define reply changed to "multiple links"

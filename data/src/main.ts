@@ -19,7 +19,7 @@ export function compose(store: DataStore) {
 
 // The imports of the process entries (brick 1b.3) come after the declarations above, whose positions the mutation debt
 // register names (tools/test-gate/mutation-debt.json, rule 6): an import added on top would move them.
-import { once } from 'node:events';
+import { inputOver } from '@architect-os/contracts';
 import type { Readable, Writable } from 'node:stream';
 
 /**
@@ -43,7 +43,7 @@ async function openStore(
 
 /**
  * The process of data as a child of the gateway (brick 1b.3): MCP on stdin and stdout, logs on stderr. It ends when its
- * stdin ends, its parent gone: 0; a data that cannot open its store writes why on stderr: 1.
+ * stdin ends, its parent gone: 0; a data that cannot open its store or read its stdin writes why on stderr: 1.
  */
 export async function serveStdio(
   env: Readonly<Record<string, string | undefined>>,
@@ -60,8 +60,10 @@ export async function serveStdio(
     return 1;
   }
   const server = await serveDataMcp(compose(opened.store).operations, stdioTransport(stdin, stdout));
-  if (!stdin.readableEnded) await once(stdin, 'end');
+  const failed = await inputOver(stdin);
   await server.close();
   await opened.close();
-  return 0;
+  if (failed === null) return 0;
+  log(`its stdin failed: ${failed.message}`);
+  return 1;
 }

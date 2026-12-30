@@ -1,13 +1,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { DataOpName } from '@architect-os/contracts';
+import { UNTIL_ANSWERED, type DataOpName } from '@architect-os/contracts';
 import type { Answer, Callback } from '../domain/ports.js';
 
 /**
  * The callback of the gateway over streamable HTTP, the call identifier as bearer (gateway/src/presentation/
  * callback-host.ts), one connection per call (node_modules/@modelcontextprotocol/sdk/dist/esm/client/
  * streamableHttp.d.ts, `requestInit`). Under srt the URL is the loopback of the gateway, reached through the proxy of
- * the profile `module`.
+ * the profile `module`. An answer is waited for as long as the gateway works: when it ends, the request fails with its
+ * connection, and the module ends with its stdin.
  */
 export class HttpCallback implements Callback {
   constructor(private readonly url: URL) {}
@@ -20,7 +21,7 @@ export class HttpCallback implements Callback {
       }),
     );
     try {
-      const answer = await client.callTool({ name: op, arguments: args });
+      const answer = await client.callTool({ name: op, arguments: args }, undefined, UNTIL_ANSWERED);
       const first = (answer.content as { type: string; text?: string }[])[0];
       return {
         text: first?.type === 'text' ? String(first.text) : '',

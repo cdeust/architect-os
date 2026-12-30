@@ -1,0 +1,23 @@
+A job with too few tokens could reserve its panel. The independent property must refuse it.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -487,5 +487,5 @@
+     ensures { result ≡ specs.budget_reservation it }
+ {
+-    if it.requests_fit && it.tokens_fit && it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
++    if it.requests_fit && it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
+ }
+
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -245,5 +245,5 @@
+
+ abbrev pub budget_reservation : BudgetFacts → BudgetDecision
+-budget_reservation it = cond it.requests_fit (cond it.tokens_fit (cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused) BudgetRefused) BudgetRefused
++budget_reservation it = cond it.requests_fit (cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused) BudgetRefused
+
+ abbrev pub budget_name : BudgetDecision → List ℕ

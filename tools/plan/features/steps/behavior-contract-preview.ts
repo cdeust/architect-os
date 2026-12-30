@@ -390,48 +390,47 @@ Then('the behavior preview with {string} refuses {string}', async function (inpu
   }
 });
 
-// Fill the three lists, each within the 32-entry and 384-character limits. A multi-byte label
-// distinguishes a byte limit from a JS string length test. The surrounding JSON is kept compact.
-function sizedContract(bytes: number) {
+/** Every list of the contract holds 40 entries, and every text more than 384 characters. */
+function largeContract() {
   const packet = exampleContract('transform');
-  const lists = [packet.phase.modules, packet.phase.entry_conditions, packet.phase.exit_conditions];
-  for (const list of lists) list.splice(0, list.length, ...Array<string>(32).fill(''));
-  let remaining = bytes - Buffer.byteLength(JSON.stringify(packet));
-  let slots = 32 * lists.length;
-  for (const list of lists) {
-    for (const index of list.keys()) {
-      const size = Math.floor(remaining / slots);
-      list[index] = 'é'.repeat(Math.floor(size / 2)) + 'x'.repeat(size % 2);
-      remaining -= size;
-      slots--;
-    }
-  }
-  assert.equal(Buffer.byteLength(JSON.stringify(packet)), bytes);
-  return packet;
+  const [rule, check] = [packet.basis.rules![0]!, packet.validation[0]!];
+  const texts = Array.from({ length: 40 }, (_, index) => `${index} ${'é'.repeat(400)}`);
+  const sources = texts.map((text) => ({ path: `src/${text}.cob`, sha256: 'b'.repeat(64) }));
+  return {
+    ...packet,
+    phase: { ...packet.phase, modules: texts, entry_conditions: texts, exit_conditions: texts },
+    basis: {
+      ...packet.basis,
+      rules: texts.map((text, index) => ({
+        ...rule,
+        id: `RULE-${index}-${'X'.repeat(40)}`,
+        rule: text,
+        inputs: texts,
+        expected_outputs: texts,
+        review_note: `${text}\n${text}`,
+        sources,
+      })),
+    },
+    validation: texts.map((text) => ({ ...check, expected_evidence: text })),
+  };
 }
 
 Then(
-  'a behavior contract of {int} bytes is {string} through the file and policy',
-  async function (bytes: number, verdict: string) {
+  'a behavior contract of 40 long rules, sources and checks is read whole through the file and policy',
+  async function () {
     const root = mkdtempSync(join(tmpdir(), 'plan-behavior-size-'));
     try {
       const file = join(root, 'contract.json');
       const policy = join(root, 'policy.json');
-      const input = sizedContract(bytes);
+      const input = largeContract();
       writeFileSync(file, JSON.stringify(input));
       withPolicy(policy, input);
       const preview = await prepare(previewAction, file);
       const selected = await plan('prepare', policy);
-      if (verdict === 'read') {
-        assert.equal(preview.code, 0, preview.err);
-        assert.equal(selected.code, 0, selected.err);
-        assert.deepEqual(JSON.parse(preview.out).behavior_contract.phase, input.phase);
-        assert.deepEqual(JSON.parse(selected.out).modernization.contract, input);
-      } else {
-        assert.equal(verdict, 'refused');
-        for (const actual of [preview, selected])
-          assert.deepEqual(actual, refusal('PLAN_BEHAVIOR_CONTRACT_INVALID'));
-      }
+      assert.equal(preview.code, 0, preview.err);
+      assert.equal(selected.code, 0, selected.err);
+      assert.deepEqual(JSON.parse(preview.out).behavior_contract.basis, input.basis);
+      assert.deepEqual(JSON.parse(selected.out).modernization.contract, input);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

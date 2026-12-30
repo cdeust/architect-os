@@ -46,6 +46,19 @@ When(
   },
 );
 
+When('I read capped at {int} a stream whose chunks are no bytes', async function (bound: number) {
+  const stream = new PassThrough({ encoding: 'utf8' });
+  const done = read(this, stream, bound);
+  stream.end('text');
+  await done;
+});
+
+Then('the capped read is refused as {string}', function (code: string) {
+  const outcome = stored<Outcome>(this, 'capped');
+  assert.ok('error' in outcome, 'the read was not refused');
+  assert.equal((outcome.error as NodeJS.ErrnoException).code, code);
+});
+
 Then('the capped read gives {string}', function (text: string) {
   assert.deepEqual(stored<Outcome>(this, 'capped'), { text });
 });

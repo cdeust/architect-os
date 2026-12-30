@@ -843,12 +843,6 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, 'vars.AOS_OPENAI_SERVICE_ACCOUNT_ID', 'vars.AOS_OPENAI_IDENTITY_PROVIDER_ID'),
   'whose Intent can request an identity token': (yaml) =>
     at(yaml, THE_JOB, `${THE_JOB}    permissions:\n      id-token: write\n`),
-  'whose Gate receives the model provider': (yaml) =>
-    at(
-      yaml,
-      '        run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs',
-      '          AOS_STAGE_PROVIDER: ${{ inputs.provider }}\n        run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs',
-    ),
   'whose publisher substitutes another provider': (yaml) =>
     at(yaml, 'AOS_STAGE_PROVIDER: ${{ inputs.provider }}', 'AOS_STAGE_PROVIDER: anthropic'),
   'that drops the grant preflight on Intent': (yaml) =>
@@ -857,9 +851,23 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
   'that ignores the Build digest': (yaml) =>
     at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
-  'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),
-  'that mixes Build attempts': (yaml) => at(yaml, 'inputs.stage_attempt == github.run_attempt', 'true'),
-  'that delegates the App key to the Gate': (yaml) =>
+  'that publishes a Build that failed': (yaml) => at(yaml, "inputs.build_result == 'success'", 'true'),
+  'that publishes without waiting for the trial': (yaml) => at(yaml, '    needs: trial\n', ''),
+  'that hides which attempt built': (yaml) =>
+    at(yaml, 'STAGE_ATTEMPT: ${{ inputs.stage_attempt }}', 'STAGE_ATTEMPT: ${{ github.run_attempt }}'),
+  'that refuses a job started again': (yaml) =>
+    at(
+      yaml,
+      "inputs.build_result == 'success'",
+      "inputs.stage_attempt == github.run_attempt && inputs.build_result == 'success'",
+    ),
+  'that plays the Gate itself': (yaml) =>
+    at(
+      yaml,
+      'scripts/publish-hosted-build.mjs\n',
+      'scripts/publish-hosted-build.mjs\n      - run: ./aos -- npm run gate\n',
+    ),
+  'that gives the App key to the artifact check': (yaml) =>
     at(
       yaml,
       'GITHUB_TOKEN: ${{ github.token }}',

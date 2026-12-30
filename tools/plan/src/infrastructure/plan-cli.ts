@@ -26,15 +26,9 @@ export interface DraftRequest {
   model: string;
   step: string;
   handoff: DefineHandoff;
-  timeoutMs: number;
 }
 export type NativeFailure =
-  | AgyProtocolError['reason']
-  | 'output_unavailable'
-  | 'cli_diagnostic'
-  | 'invalid_response'
-  | 'provider_refused'
-  | 'process_failed';
+  AgyProtocolError['reason'] | 'cli_diagnostic' | 'invalid_response' | 'provider_refused' | 'process_failed';
 
 export interface NativeResult {
   failure?: NativeFailure;
@@ -335,7 +329,8 @@ export async function requestDraft(r: DraftRequest, env: NodeJS.ProcessEnv): Pro
         },
       },
       {
-        graceMs: r.timeoutMs,
+        // close is called once the CLI ended: what it left running ends with it.
+        graceMs: 0,
         schedule: timer,
         log: (_name, chunk) => {
           if (chunk.trim()) warning = true;
@@ -343,15 +338,15 @@ export async function requestDraft(r: DraftRequest, env: NodeJS.ProcessEnv): Pro
       },
     );
     const child = await launcher.start(r.provider);
-    // Preserve node:child_process's default maxBuffer. readCapped also bounds the decoded evidence.
-    const output = readCapped(child.stdout, 1024 * 1024).catch(() => null);
-    child.stdin.write(input);
-    // close sends EOF, waits for the streams and kills the process group when the timeout expires.
-    const [{ code, signal }, stdout] = await Promise.all([child.close(), output]);
+    const output = readCapped(child.stdout, Infinity);
+    // An answer that no text can hold is judged below, with the end of the CLI: here nobody would read its failure.
+    output.catch(() => undefined);
+    child.stdin.end(input);
+    await child.exited;
+    const { code, signal } = await child.close();
     const base = { exit_code: code, signal, text: null, usage: null };
-    if (stdout === null) return { ...base, failure: 'output_unavailable' };
     try {
-      const reply = parseNative(r.provider, stdout, r.model);
+      const reply = parseNative(r.provider, await output, r.model);
       if (r.provider === 'gemini' && warning)
         return { ...base, usage: reply.usage, failure: 'cli_diagnostic' };
       if (code !== 0) return { ...base, usage: reply.usage, failure: 'process_failed' };

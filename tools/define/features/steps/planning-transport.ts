@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, type IWorld } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES, specPlanningConfig, specHostJournal } from '@architect-os/contracts';
+import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture, noBatch } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
@@ -40,8 +40,6 @@ function plugin() {
     bundle_sha256: createHash('sha256').update(readFileSync(bundle)).digest('hex'),
     feature_description: 'Test a native planning turn',
     plan_step: 'delivery',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   });
@@ -78,7 +76,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
           skill: join(p.root, 'packages/skill/skill-config.json'),
           drafter: 'openai/fixture-author',
           reviewer: 'google/fixture-reviewer',
-          verdict_cap: '30',
+          verdict_cap: '9007199254740991',
           ...(panel === 'with panel' ? { panel: 'anthropic/fixture-panel' } : {}),
         });
       }
@@ -89,6 +87,22 @@ Then('the pinned planning server sees the intended request {string}', async (pan
     p.dispose();
   }
 });
+
+Then(
+  'the planning transport reads a response that repeats a text of {int} characters',
+  async (characters: number) => {
+    const p = plugin();
+    try {
+      const text = 'x'.repeat(characters);
+      const answer = await withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+        call('inspect', { text }),
+      );
+      assert.ok((JSON.parse(answer) as { args: { text: string } }).args.text === text);
+    } finally {
+      p.dispose();
+    }
+  },
+);
 
 Then('the policy budget reply {string} leaves {string} on resume', async (kind: string, reason: string) => {
   const p = plugin();
@@ -452,6 +466,58 @@ export async function withStartupFixture(
   }
 }
 
+Then(
+  'native planning saves the grant reservation before invoking its single-use turn',
+  async function (this: PlanningWorld) {
+    await withStartupFixture(this, async (p, directory, run, dispatcher) => {
+      const account = 'openai-api-grant';
+      const billing = 'api-grant' as const;
+      p.config.drafter = { ...p.config.drafter, account, billing };
+      p.config.reviewer = {
+        ...p.config.reviewer,
+        route: { provider: 'openai', model: 'judge' },
+        account,
+        billing,
+      };
+      Object.assign(dispatcher, { billing });
+      dispatcher.authorize = async (found) => {
+        assert.deepEqual(found, p.config.drafter);
+        return true;
+      };
+      const calls: string[] = [];
+      dispatcher.reserveBatch = async function (turns) {
+        assert.equal(this, dispatcher);
+        assert.equal(turns.length, 1);
+        assert.deepEqual(turns[0]!.account, p.config.drafter);
+        assert.equal(turns[0]!.invocation.prompt, 'Write a proposal');
+        calls.push('reserve');
+        return [
+          async () => {
+            calls.push('invoke');
+            return {
+              account,
+              billing,
+              route: p.config.drafter.route,
+              text: 'observed',
+              session_id: 'resp_author',
+            };
+          },
+        ];
+      };
+      await run();
+      assert.deepEqual(calls, ['reserve', 'invoke']);
+      const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
+      assert.deepEqual(result.responses, [
+        {
+          invocation_id: 'first',
+          raw_text: 'observed',
+          model_receipt: { ...p.config.drafter.route, session_id: 'resp_author' },
+        },
+      ]);
+    });
+  },
+);
+
 /** The hosted legacy Intent selects Anthropic; mixed-route fixtures remain local transport cases. */
 export function withHostedStartupFixture(
   context: PlanningWorld,
@@ -494,8 +560,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     if (change === 'suffix after commit') decision.execution_sha += 'g';
     if (change === 'nonhex commit') decision.execution_sha = 'g'.repeat(40);
     if (change === 'missing blob') bytes = undefined;
-    if (change === 'oversized blob') bytes = Buffer.alloc(INTENT_MAX_BYTES + 1);
-    if (change === 'exact byte limit') bytes = Buffer.alloc(INTENT_MAX_BYTES);
+    if (change === 'other blob above 64 KiB') bytes = Buffer.alloc(65_537);
     if (change === 'invalid UTF-8') bytes = Buffer.from([255]);
     if (change === 'changed comment') bytes = Buffer.from(source.replace('note', 'changed'));
     if (change === 'changed projection') accepted.feature_sha256 = digest(feature + '\n');
@@ -515,7 +580,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     p.config.prd_context = 'feature';
     const reads: unknown[] = [];
     const reader = {
-      async file(...args: [string, string, number]) {
+      async file(...args: [string, string]) {
         reads.push(args);
         return bytes;
       },
@@ -543,7 +608,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
         outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
       },
     });
-    assert.deepEqual(reads, [['a'.repeat(40), 'steps/_review/guide-reader/intent.md', INTENT_MAX_BYTES]]);
+    assert.deepEqual(reads, [['a'.repeat(40), 'steps/_review/guide-reader/intent.md']]);
     assert.deepEqual(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')), {
       accepted_intent_v1: accepted,
       feature_description: feature,

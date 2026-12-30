@@ -4,7 +4,6 @@ import { MemoryItemSchema } from './tools.js';
 import { UsageRecordSchema } from './broker.js';
 import { IdSchema } from './ids.js';
 import {
-  STEP_ARTIFACT_MAX_BYTES,
   StepArtifactKindSchema,
   StepEventSchema,
   StepEventTypeSchema,
@@ -18,6 +17,42 @@ export const EMBEDDING_DIMENSION = 384;
 
 const RunIdSchema = z.uuid();
 const EmbeddingSchema = z.array(z.number()).length(EMBEDDING_DIMENSION);
+
+/**
+ * How many items a page of a list holds when its reader names no `limit`: the rows Postgres itself fetches at a time from
+ * another server (postgresql.org/docs/current/postgres-fdw.html, `fetch_size`). Not a bound on the list: `next` is there
+ * as long as something is left, and the page after it is read with it.
+ */
+const PAGE_ITEMS = 100;
+
+/** Where the page before ended, as its `next` gave it: a JSON array of the values that order the list. */
+const cursorOf = (values: z.ZodType) =>
+  z.string().refine((text) => {
+    let place: unknown;
+    try {
+      place = JSON.parse(text);
+    } catch {
+      // A text that is no JSON names no place, and undefined is none.
+    }
+    return values.safeParse(place).success;
+  }, 'not the `next` of a page of this list');
+
+/** The part of a list a call reads: `limit` items at most, after those of the pages before. */
+const pageOf = (cursor: z.ZodType) => ({
+  limit: z.number().int().min(1).default(PAGE_ITEMS),
+  after: cursorOf(cursor).optional(),
+});
+
+/**
+ * One page of a list in a total order. `next` is present when the list goes on: given as `after`, it reads the page that
+ * follows. What is added between two pages neither moves nor repeats what was there before.
+ */
+const pageSchema = <Item extends z.ZodType>(item: Item) =>
+  z.strictObject({ items: z.array(item), next: z.string().optional() });
+export interface Page<Item> {
+  items: Item[];
+  next?: string;
+}
 
 /** Typed operations of the data component. There is no free-form SQL operation. */
 export const RunsCreateInputSchema = z.object({
@@ -45,7 +80,8 @@ export const MemoryInsertInputSchema = z.object({
 export const MemorySearchInputSchema = z.object({
   query: z.string(),
   embedding: EmbeddingSchema.optional(),
-  limit: z.number().int().min(1).max(50).default(5),
+  // The newest first, by the time each was stored; with an embedding, the closest first. The identifier parts equals.
+  ...pageOf(z.tuple([z.string(), z.uuid()])),
 });
 
 /**
@@ -60,10 +96,10 @@ export type UsageLayer = z.infer<typeof UsageLayerSchema>;
 export const UsageAppendInputSchema = UsageRecordSchema.extend({ layer: UsageLayerSchema });
 export type UsageAppendInput = z.infer<typeof UsageAppendInputSchema>;
 
-/** The sums of M2, per task, layer and model, for one task or all, bounded in rows like every read. */
+/** The sums of M2, per task, layer and model, for one task or all, a page at a time, in the order of these three. */
 export const UsageAggregateInputSchema = z.strictObject({
   task: UsageRecordSchema.shape.task.optional(),
-  limit: z.number().int().min(1).max(1000).default(100),
+  ...pageOf(z.tuple([z.string(), UsageLayerSchema, z.string().nullable()])),
 });
 const Sum = z.number().int().nonnegative();
 /** One group of M2. `model` is absent for the answers that named none (an error before the model was known). */
@@ -85,8 +121,8 @@ export type TaskEnding = z.infer<typeof TaskEndingSchema>;
 
 export const TasksOpenInputSchema = z.strictObject({
   task: IdSchema,
-  client: z.string().min(1).max(200),
-  profile: z.string().min(1).max(200),
+  client: z.string().min(1),
+  profile: z.string().min(1),
   deadline_at: z.iso.datetime(),
 });
 export const TasksEndInputSchema = z.strictObject({ task: IdSchema, ending: TaskEndingSchema });
@@ -103,8 +139,6 @@ export const TaskRecordSchema = z.strictObject({
 });
 export type TaskRecord = z.infer<typeof TaskRecordSchema>;
 
-/** The bytes that a canonical base64 text holds: three per four characters, its padding removed, rounded down. */
-const decodedBytes = (base64: string): number => Math.floor((base64.replace(/=+/, '').length * 3) / 4);
 /** A Step of a run (orchestration §15, step A): the run is the identifier of the run that plays it. */
 const StepKeySchema = z.strictObject({ run: IdSchema, step: StepNameSchema });
 export const StepsReserveInputSchema = StepKeySchema;
@@ -112,16 +146,13 @@ export const StepsGetInputSchema = StepKeySchema;
 export const StepsAppendEventInputSchema = StepKeySchema.extend(StepEventSchema.shape);
 /**
  * One artifact, its bytes in base64 (`bytes`; a report is model text: Postgres text refuses U+0000, bytea keeps
- * every byte), at most STEP_ARTIFACT_MAX_BYTES of them. A kind of a session or a check carries its name, the others
- * none. The schema of the content of each kind is the port's (packages/sandbox/src/step-store.ts), checked before the
- * call.
+ * every byte), whatever their number. A kind of a session or a check carries its name, the others none. The schema of
+ * the content of each kind is the port's (packages/sandbox/src/step-store.ts), checked before the call.
  */
 export const StepsRecordArtifactInputSchema = StepKeySchema.extend({
   kind: StepArtifactKindSchema,
   name: StepNameSchema.optional(),
-  bytes: z.base64().refine((base64) => decodedBytes(base64) <= STEP_ARTIFACT_MAX_BYTES, {
-    error: `more than ${STEP_ARTIFACT_MAX_BYTES} bytes`,
-  }),
+  bytes: z.base64(),
 }).refine((input) => (input.name === undefined) === UNNAMED_STEP_ARTIFACT_KINDS.includes(input.kind), {
   error: 'a kind of a session or a check carries a name, the others none',
 });
@@ -186,7 +217,7 @@ export const DATA_OPS = {
   },
   'memory.search': {
     input: MemorySearchInputSchema,
-    output: z.array(MemoryItemSchema),
+    output: pageSchema(MemoryItemSchema),
     writes: [],
     reads: ['memory.memories'],
   },
@@ -230,7 +261,7 @@ export const DATA_OPS = {
   },
   'usage.aggregate': {
     input: UsageAggregateInputSchema,
-    output: z.array(UsageAggregateRowSchema),
+    output: pageSchema(UsageAggregateRowSchema),
     writes: [],
     reads: ['usage_records'],
   },
@@ -251,8 +282,10 @@ export const INTERNAL_TOOLS = {
   memory_search: {
     owner: 'memory',
     op: 'memory.search',
-    description: 'Search stored memories by text.',
-    input: MemorySearchInputSchema.pick({ query: true, limit: true }),
+    description:
+      'Search stored memories by text, the newest first, a page at a time. When the answer has `next`, more match: ' +
+      'call again with the same query and `after` set to it.',
+    input: MemorySearchInputSchema.pick({ query: true, limit: true, after: true }),
   },
   memory_insert: {
     owner: 'memory',

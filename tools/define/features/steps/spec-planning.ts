@@ -37,8 +37,6 @@ function harness(change: string) {
     bundle_sha256: 'a'.repeat(64),
     feature_description: 'A synthetic request',
     plan_step: 'delivery',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: account(author, change === 'quota' ? 1 : 2),
     reviewer: account(review, 2),
   });

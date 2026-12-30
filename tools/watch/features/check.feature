@@ -95,24 +95,13 @@ Feature: npm run watch -- check (the real adapters over a throwaway repository, 
         | the watch source "https://code.claude.com/docs/en/headless.md" fails with the error "::error::boom"      | - headless : illisible, réseau         |
         | the watch source "https://code.claude.com/docs/en/headless.md" answers with bytes that are not UTF-8     | - headless : illisible, contenu refusé |
 
-    Scenario: a source that never answers
+    Scenario: a source of any size is read whole
       Given the standard watch repository on disk
       And the standard watch answers
-      And the watch fetch adapter is limited to 20 milliseconds and 1024 bytes
-      And the watch source "https://code.claude.com/docs/en/headless.md" never answers
+      And the watch source "https://code.claude.com/docs/en/headless.md" answers with 9437184 bytes
       When I run watch with the arguments "check"
       Then the watch exit code is 3
-      And the watch output holds "- headless : illisible, délai dépassé\n"
-      And the watch output holds "- rt : à jour\n"
-
-    Scenario: a source over the size limit
-      Given the standard watch repository on disk
-      And the standard watch answers
-      And the watch fetch adapter is limited to 5000 milliseconds and 100 bytes
-      And the watch source "https://code.claude.com/docs/en/headless.md" answers with 101 bytes
-      When I run watch with the arguments "check"
-      Then the watch exit code is 3
-      And the watch output holds "- headless : illisible, trop volumineux\n"
+      And the watch output holds "- headless : en retard, la page a changé"
 
   Rule: a register that cannot be used is refused before anything is read
 

@@ -9,15 +9,11 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
-import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
+import { BuildDispatchRefusal, loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
-import {
-  admissionFolder,
-  productionIssuers,
-  responsesIssuers,
-} from '../tools/plan/dist/src/infrastructure/admission.js';
+import { admissionFolder } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
 import { approvedSourceFiles } from './openai-agent.mjs';
@@ -87,23 +83,27 @@ function buildContext() {
  * Plan; a later one has its own name, on the branch of the first, and starts from the commit of the pass refused before it.
  * `pass` is the number in that name.
  * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string,
- *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[] }} Admission
+ *   approved_sha256: string, provider?: 'openai', approvedPaths?: readonly string[],
+ *   next?: import('../tools/plan/dist/src/infrastructure/admission.js').IssueNext }} Admission
  */
 
 /**
  * The runner supplies coordinates, never a decision or a receipt. A trusted main launcher checks the
  * developer's review twice, on either side of the remote reads, before recording the exact reviewed page.
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
+ * The job that builds gives no commit, and is refused as soon as a pull request of the Build exists. The delivery gives
+ * the commit it delivers: a job started again finds its own pull request open on that commit.
+ * @param {string} [delivered]
  * @returns {Promise<Admission>} the first pass
  */
-export async function admitHostedBuild() {
+export async function admitHostedBuild(delivered) {
   const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
-  const decision = await verifyBuildDispatch(expected, loopDependencies(process));
+  const decision = await verifyBuildDispatch(expected, loopDependencies(process), delivered);
   // The seven reviewed files are the only permitted delta from the original base.
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
   if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
   const forge = new GitHubForge(access);
-  const { settings, policy } = settingsForLauncher(decision.provider);
+  const { settings, policy, issuers: issuer } = await settingsForLauncher(decision.provider);
   const stage = await readBuildStage(
     {
       ...decision,
@@ -152,9 +152,9 @@ export async function admitHostedBuild() {
     worktree,
     target: settings.policy_source.path,
   };
-  await verifyBuildDispatch(decision, loopDependencies(process));
-  if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
-  const issuer = direct ? responsesIssuers : productionIssuers;
+  await verifyBuildDispatch(decision, loopDependencies(process), delivered);
+  if ((await forge.branchHead('main')) !== launcher)
+    throw new BuildDispatchRefusal('BUILD_DESTINATION_MOVED');
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);
   const receipt = issuer.step({ ...request, specimens });
@@ -165,7 +165,7 @@ export async function admitHostedBuild() {
     parent: execution_sha,
     worktree,
     folder,
-    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths }),
+    ...(direct && { provider: /** @type {const} */ ('openai'), approvedPaths, next: issuer.next }),
     ...receipt,
   };
 }

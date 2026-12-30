@@ -15,7 +15,7 @@ const { responsesAgent } = await import('./openai-agent.mjs');
 const { executionPath, publicErrors, sessionProcess, stepErrors, takeSubscription } =
   await import('./hosted-launcher.mjs');
 const { verifyHostedCommit } = await import('./hosted-build-result.mjs');
-const { keepRefusedBuild, nameTheStop, publicPass, stoppedCheck, unservedSession } =
+const { keepRefusedBuild, nameTheStop, openaiTrace, publicPass, stoppedCheck, unservedSession } =
   await import('./refused-build.mjs');
 
 /** @typedef {import('./hosted-build.mjs').Admission} Admission */
@@ -104,8 +104,9 @@ function publicReason(error) {
  * What follows a pass is read in the proved table (pass-end.ts): only a refusal pays for another builder.
  * @param {Admission} first @param {ReturnType<typeof player>} play @param {ReturnType<typeof context>} at
  * @param {string} evidence the folder of what refused the passes, until one is accepted
+ * @param {ReturnType<typeof openaiTrace>} [trace]
  */
-async function playPasses(first, play, { temp, output }, evidence) {
+async function playPasses(first, play, { temp, output }, evidence, trace) {
   const { base, parent, worktree } = first;
   /** @type {Parameters<typeof keepRefusedBuild>[1]} */
   const refused = [];
@@ -132,7 +133,7 @@ async function playPasses(first, play, { temp, output }, evidence) {
       return { status, reason: undefined };
     }
     refused.push({ pass, line });
-    say({ evidence: keepRefusedBuild(first, refused, evidence) });
+    say({ evidence: keepRefusedBuild(first, refused, evidence, trace) });
     if (turn !== 'relaunch') {
       say(turn === 'BUILD_CHECK_NOT_ESTABLISHED' ? stoppedCheck(pass) : { session_not_served: unserved });
       throw Error(turn);
@@ -157,14 +158,21 @@ export async function runHostedBuild() {
   // This independently reconstructs the provider from the exact bytes of the accepted Intent and the complete policy.
   const first = await admitHostedBuild();
   if ((first.provider ?? 'anthropic') !== provider) throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
-  const direct = host
-    ? responsesAgent(host, { origin: first.parent, files: first.approvedPaths })
+  const evidence = join(at.temp, 'refused-build');
+  const trace = host && openaiTrace(first, evidence);
+  const direct = trace
+    ? responsesAgent(host, { origin: first.parent, files: first.approvedPaths }, trace.record)
     : undefined;
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
-  const evidence = join(at.temp, 'refused-build');
   try {
-    const { status, reason } = await playPasses(first, player(at, PATH, subscription, direct), at, evidence);
+    const { status, reason } = await playPasses(
+      first,
+      player(at, PATH, subscription, direct),
+      at,
+      evidence,
+      trace,
+    );
     if (reason !== undefined) nameTheStop(evidence, reason);
     return status;
   } catch (error) {

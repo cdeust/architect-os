@@ -85,15 +85,15 @@ Then(
 );
 
 // A real git against a local http server, which records every `Authorization` header of the first request it
-// receives, answers 404 and ends. The server is another process: the adapter runs git to its end before it returns.
+// receives, answers with one status and ends. The server is another process: the adapter runs git to its end before it returns.
 const SERVER = `
 const { createServer } = require('node:http');
 const { renameSync, writeFileSync } = require('node:fs');
-const [port, received] = process.argv.slice(2);
+const [port, received, status] = process.argv.slice(2);
 const server = createServer((request, response) => {
   const raw = request.rawHeaders;
   writeFileSync(received, JSON.stringify(raw.filter((_, at) => at % 2 === 1 && raw[at - 1].toLowerCase() === 'authorization')));
-  response.writeHead(404);
+  response.writeHead(Number(status));
   response.end(() => process.exit(0));
 });
 server.listen(0, '127.0.0.1', () => {
@@ -123,7 +123,7 @@ Given(
   },
 );
 
-async function realRepository(world: DeliverWorld, token: string | undefined): Promise<void> {
+async function realRepository(world: DeliverWorld, token: string | undefined, status = 404): Promise<void> {
   const home = world.state['identityHome'] as string;
   const directory = temporaryDirectory(world);
   const [script, port, received, work] = ['server.cjs', 'port', 'received', 'work'].map((name) =>
@@ -133,7 +133,7 @@ async function realRepository(world: DeliverWorld, token: string | undefined): P
   const environment = { PATH: process.env['PATH'] ?? '' };
   const ended = runToFile(
     process.execPath,
-    [script, port, received],
+    [script, port, received, String(status)],
     directory,
     `${script}.log`,
     environment,
@@ -186,6 +186,18 @@ Given(
 
 Given('a real delivery repository whose remote is a local http server, without a token', async function () {
   await realRepository(this, undefined);
+});
+
+Given(
+  'a real delivery repository whose remote is a local http server that answers {int}',
+  async function (status: number) {
+    await realRepository(this, undefined, status);
+  },
+);
+
+Then('the fetch of the real delivery repository is {string}', async function (answer: string) {
+  assert.equal(wire(this).repository.fetch(), answer);
+  assert.equal(await wire(this).ended, 0);
 });
 
 When('the real delivery repository fetches from that server', async function () {

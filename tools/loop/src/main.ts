@@ -13,7 +13,6 @@ import {
   intentProvider,
   parseIntent,
   parseIntentForm,
-  INTENT_MAX_BYTES,
   type AcceptedIntent,
   type SpecRoute,
 } from '@architect-os/contracts';
@@ -111,7 +110,7 @@ async function bindIntent(
   | 'LOOP_INTENT_INVALID'
 > {
   const form = parseIntentForm(readJson(inputs, 'tools/plan/intent-form.json'));
-  const bytes = await reader.file(commit, documentPath(name, 'intent'), INTENT_MAX_BYTES);
+  const bytes = await reader.file(commit, documentPath(name, 'intent'));
   if (!bytes) return 'LOOP_INTENT_FILE_INVALID';
   if (!isUtf8(bytes)) return 'LOOP_INTENT_INVALID';
   try {
@@ -140,18 +139,33 @@ export interface BuildDispatch {
 }
 
 /**
+ * Why a Build that was due no longer is, when what moved is a branch. The list is closed, so a job that keeps the text of
+ * an exception out of its log can write this code: any other refusal can name a path or a call of the forge.
+ */
+export class BuildDispatchRefusal extends Error {
+  constructor(readonly code: 'LOOP_HEAD_SUPERSEDED' | 'BUILD_DESTINATION_MOVED') {
+    super(code);
+  }
+}
+
+/**
  * Re-read the event, launcher target, current PR reviews and merge history on GitHub (§372).
  * This returns input coordinates only. Nothing here issues approval or writes a check.
+ * The Build gives no commit: any output refuses it. Its delivery gives the commit it delivers, `delivered`.
  */
 export async function verifyBuildDispatch(
   expected: BuildDispatch,
   inputs: LoopInputs,
+  delivered?: string,
 ): Promise<BuildDispatch> {
   const found = contextOf(inputs);
   if (typeof found === 'string') throw Error(found);
   const reader = new GitHubForge(found.access);
-  const decision = await decide(reader, found.context);
-  if ('refusal' in decision) throw Error(decision.refusal);
+  const decision = await decide(reader, found.context, delivered);
+  if ('refusal' in decision) {
+    const { refusal } = decision;
+    throw refusal === 'LOOP_HEAD_SUPERSEDED' ? new BuildDispatchRefusal(refusal) : Error(refusal);
+  }
   if (decision.stage !== 'build') throw Error('LOOP_BUILD_NOT_DUE');
   const step = found.context.name;
   const binding = await bindIntent(reader, step, decision.since, inputs);

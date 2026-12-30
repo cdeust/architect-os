@@ -1,5 +1,5 @@
 # The control bands of the gate on main (docs/design/journal/406.md), in the shape of the playbook, p. 48-49.
-# A dismissal tunes them by a reviewed change of this file: a longer baseline (30 to 90 days), or a tier that does
+# A dismissal tunes them by a reviewed change of this file: a longer baseline (30 days or more), or a tier that does
 # less (`log` or `diagnose`). The schema refuses anything that would raise a tier.
 metric: ci_test_failure_rate
 baseline: rolling_30d

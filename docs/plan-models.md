@@ -9,11 +9,11 @@ Choose one provider and an available native model. Sign in using that CLI’s ow
 | `gemini` | `agy`             | Personal Google account using Antigravity CLI |
 
 ```sh
-./aos -- npm run --silent plan -- draft "$PROVIDER" "$MODEL" delivery define.json draft-01.jsonl "$TIMEOUT_MS" > proposal.json
+./aos -- npm run --silent plan -- draft "$PROVIDER" "$MODEL" delivery define.json draft-01.jsonl > proposal.json
 ./aos -- npm run --silent plan -- prepare define.json proposal.json policy.json > preview.json
 ```
 
-The final operand is the CLI process timeout in milliseconds. A provider can accept a request before the timeout. The draft path has no output-token or monetary cap. Use a new receipt path per attempt. Each receipt binds the requested provider/model, Define digest and run ID to a duration and terminal outcome. A valid draft also records its digest. The operator's approval is still required before materialization. To prepare an existing proposal again, pass its saved file directly to `plan prepare`.
+The command waits for the CLI to end, reads its whole answer, then ends whatever process it left running. The draft path has no duration, output-token or monetary cap. Use a new receipt path per attempt. Each receipt binds the requested provider/model, Define digest and run ID to a duration and terminal outcome. A valid draft also records its digest. The operator's approval is still required before materialization. To prepare an existing proposal again, pass its saved file directly to `plan prepare`.
 
 Executable discovery ignores the working directory and inherited PATH. The default installation is `~/.local/bin/{claude,codex,agy}`. For Codex, `/opt/homebrew/bin/codex` and `/usr/local/bin/codex` take precedence. Select a different trusted installation explicitly with `AOS_PLAN_CLAUDE_BIN`, `AOS_PLAN_GPT_BIN` or `AOS_PLAN_GEMINI_BIN`. These must be absolute executable paths with the expected basename. Repository installations are refused. The child gets a closed environment and an isolated working directory. Provider-managed authentication and organizational settings belong to the native client.
 

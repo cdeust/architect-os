@@ -16,17 +16,8 @@ Feature: Asking a question
     Examples:
       | size | verdict  | asked |
       | 1    | accepted | a     |
-      | 2000 | accepted | a     |
-      | 2001 | refused  |       |
-
-  Scenario: a question of 2001 characters is refused with the issue, and nothing is written
-    Given the evidence use cases over an empty desk, the clock reading "2026-11-14T10:00:00.000Z"
-    When the evidence question "a" is asked with a text of 2001 characters
-    Then the evidence question is refused as "QUESTION_INVALID" saying:
-      """
-      $.question Too big: expected string to have <=2000 characters
-      """
-    And the evidence desk published nothing named "SKILL.md"
+      | 0    | refused  |       |
+      | 5000 | accepted | a     |
 
   Scenario: a question of blanks is refused
     Given the evidence use cases over an empty desk, the clock reading "2026-11-14T10:00:00.000Z"
@@ -43,7 +34,7 @@ Feature: Asking a question
     When the evidence question "Bad_Id" is asked with the text ""
     Then the evidence question is refused as "QUESTION_INVALID" saying:
       """
-      $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]{0,62}$/
+      $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/
       $.question Too small: expected string to have >=1 characters
       """
     And the evidence asked identifiers of the desk are ""

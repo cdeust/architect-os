@@ -244,7 +244,6 @@ export class TaskRouter {
     this.scheduler.after(deadline - now, () => this.cancelCall(id, 'DEADLINE_EXCEEDED'));
     const tool = address.slice(module.domain.length + 1);
     const signal = call.abort.signal;
-    const timeoutMs = deadline - now;
     let answer: ServiceResponse;
     let maxTurns = false;
     try {
@@ -253,13 +252,12 @@ export class TaskRouter {
           this.call({ call: id }, to, relayed),
         );
         await this.workers.run(
-          { task: task.task, token: task.token, module: module.name, tool, call: id, timeoutMs, signal },
+          { task: task.task, token: task.token, module: module.name, tool, call: id, signal },
           session,
         );
         answer = respond(session.result());
         maxTurns = session.maxTurnsReached;
-      } else
-        answer = await this.modules.call({ module: module.name, tool, args, call: id, timeoutMs, signal });
+      } else answer = await this.modules.call({ module: module.name, tool, args, call: id, signal });
     } catch (error) {
       throw call.cancelled === undefined ? error : cancelled(id, call.cancelled);
     } finally {

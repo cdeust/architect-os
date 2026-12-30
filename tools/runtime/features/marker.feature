@@ -43,11 +43,6 @@ Feature: The marker of a runtime root (domain: its exact bytes)
       | architect-os-runtime-root/v2\nenvironment=work\u0000station\n                        | invalid                   |
       | environment=workstation\narchitect-os-runtime-root/v2\n                              | invalid                   |
 
-  Scenario Outline: a runtime marker of <size> bytes reads as <reading>
-    When a runtime marker of <size> bytes that names an environment is read
-    Then the runtime marker reads as an environment: <environment>
-
-    Examples:
-      | size | reading                 | environment |
-      | 256  | the environment it names | yes         |
-      | 257  | invalid                 | no          |
+  Scenario: a runtime marker names its environment whole, whatever its length
+    When a runtime marker of 300000 bytes that names an environment is read
+    Then the runtime marker reads as the whole environment it names

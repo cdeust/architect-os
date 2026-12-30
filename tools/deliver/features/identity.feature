@@ -184,7 +184,7 @@ Feature: the identity a delivery acts under is a requirement of its target (docs
       Given the host of the delivery repository sets "PATH=/bin,GH_TOKEN=secret-token-1"
       And a delivery repository over a git that records the names of its environment
       When I call "push" on the delivery repository
-      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, PATH"
+      Then every call of the git of the delivery received exactly the names "GH_TOKEN, GIT_ATTR_NOSYSTEM, GIT_NO_REPLACE_OBJECTS, GIT_TERMINAL_PROMPT, LANGUAGE, PATH"
 
     Scenario: a real git sends the token and nothing the host configured: neither its headers nor its credential helper
       Given a host whose git configuration holds a credential helper, a header for every address and a header for the address of the repository
@@ -197,6 +197,12 @@ Feature: the identity a delivery acts under is a requirement of its target (docs
       And a real delivery repository whose remote is a local http server, without a token
       When the real delivery repository fetches from that server
       Then the server received the two authorizations the host configured
+
+    # expected because: git 2.54.0 ends with 128 for a server that failed and for a repository it does not find
+    Scenario: a real git whose server failed: no answer, where the scenarios above, at 404, are a refusal
+      Given a host whose git configuration holds a credential helper, a header for every address and a header for the address of the repository
+      And a real delivery repository whose remote is a local http server that answers 502
+      Then the fetch of the real delivery repository is "unanswered"
 
   Rule: the command gives git the token only when the target requires an application, and refuses without one
 

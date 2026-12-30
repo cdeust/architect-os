@@ -1,7 +1,7 @@
 // The chain of a step branch, read from the forge (docs/design/journal/336.md): its first-parent history down to its
 // base on the destination, and for each artifact the last commit of that history that changed any of its paths.
 import { reviewFolder } from '@architect-os/contracts';
-import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument, type Truncated } from './ports.js';
+import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument } from './ports.js';
 
 /** What the decision is told of the branch it judges. */
 export interface LoopContext {
@@ -35,15 +35,12 @@ export function artifactPaths(name: string, document: LoopDocument): string[] {
 }
 
 /** The expected paths are distinct. Neither a rename's old path nor an extra or missing file can match. */
-export function exactPaths(files: readonly string[] | Truncated, expected: readonly string[]): boolean {
+export function exactPaths(files: readonly string[], expected: readonly string[]): boolean {
   return files.length === expected.length && expected.every((path) => files.includes(path));
 }
 
 /** The states of a review that decide; a comment does not. */
 const DECISIVE = ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'];
-
-/** The paths a commit changes, read whole: a truncated list was refused by the walk. */
-const changed = (commit: ForgeCommit): readonly string[] => commit.paths as readonly string[];
 
 /**
  * The first-parent history from the head down to, and without, the first commit the destination holds, the head first.
@@ -61,7 +58,6 @@ export async function firstParentChain(
   let at: string | undefined = context.head;
   while (at !== undefined && !(await forge.descends(at, destination))) {
     const commit = await forge.commit(at);
-    if (commit.paths === 'truncated') return `LOOP_COMMIT_TRUNCATED: ${at}`;
     chain.push(commit);
     at = commit.parents[0];
   }
@@ -70,7 +66,7 @@ export async function firstParentChain(
 
 /** The commit of the chain that last changed one of `paths`: the state of the chain it names. */
 export function lastChange(chain: readonly ForgeCommit[], paths: readonly string[]): number {
-  return chain.findIndex((commit) => changed(commit).some((path) => paths.includes(path)));
+  return chain.findIndex((commit) => commit.paths.some((path) => paths.includes(path)));
 }
 
 /** The kind of change the forge records when it merges a pull request into a branch, whatever the method. */
@@ -102,7 +98,7 @@ async function changeRefusal(
   const brought = await broughtIn(forge, context, chain, at);
   if (typeof brought === 'string') return brought;
   if (paths.length > 1 && brought.length !== 1) return 'MULTIPLE_COMMITS';
-  if (!brought.every((commit) => exactPaths(changed(commit), paths))) return 'OTHER_FILES';
+  if (!brought.every((commit) => exactPaths(commit.paths, paths))) return 'OTHER_FILES';
   const mergedBy = await forge.mergedBy(pull.number);
   if (!context.operators.some((operator) => operator === mergedBy)) return 'MERGED_BY_UNDECLARED';
   return approvalRefusal(forge, context, pull.number, pull.headSha);

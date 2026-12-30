@@ -36,6 +36,14 @@ function evidence(worktree, step, commit) {
   return { record, policy, report, inputs };
 }
 
+/** @param {Pick<ReturnType<typeof evidence>, 'record' | 'policy'>} found */
+function allChecks({ record, policy }) {
+  return isDeepStrictEqual(
+    record.checks.map(({ name }) => name),
+    policy.checks.map(({ name }) => name),
+  );
+}
+
 /**
  * What a sealed policy asks of a pass that passed: every check, every review and each of its criteria, in the declared
  * order. Any other pass stops at what ended it, so it owes none of them.
@@ -43,10 +51,7 @@ function evidence(worktree, step, commit) {
  */
 function judgedWhole({ record, policy }) {
   return (
-    isDeepStrictEqual(
-      record.checks.map(({ name }) => name),
-      policy.checks.map(({ name }) => name),
-    ) &&
+    allChecks({ record, policy }) &&
     isDeepStrictEqual(
       record.reviews.map(({ name, criteria }) => [name, criteria?.map(({ id }) => id)]),
       policy.reviews.map(({ name }) => [name, policy.acceptance]),
@@ -85,6 +90,18 @@ function matchingSessions({ record, policy }, admitted, proofs) {
   return sessions.every((session, index) => {
     const config = roles[index];
     const name = index === 0 ? undefined : policy.reviews[index - 1]?.name;
+    // A completed response can fail content validation. Step can only record it on a
+    // refused pass, before any check for Build, or alongside the invalid Review verdict.
+    const invalid =
+      record.outcome === 'refused' &&
+      session.exitCode === 1 &&
+      (index === 0
+        ? !record.checks.length && !record.checked_tree && !record.claims && !reviews.length
+        : reviews[index - 1]?.verdict === 'invalid' &&
+          reviews.length === policy.reviews.length &&
+          allChecks({ record, policy }) &&
+          record.checks.every((check) => check.passed) &&
+          Boolean(record.checked_tree) === Boolean(policy.acceptanceChecks));
     return (
       config &&
       session.provider === 'openai' &&
@@ -94,7 +111,7 @@ function matchingSessions({ record, policy }, admitted, proofs) {
       (index === 0 || reviews[index - 1]?.name === name) &&
       session.model === config.model &&
       session.effort === config.effort &&
-      session.exitCode === 0 &&
+      (session.exitCode === 0 || invalid) &&
       !session.stopped &&
       isDeepStrictEqual(session.client, client)
     );
@@ -106,14 +123,22 @@ function matchingSessions({ record, policy }, admitted, proofs) {
  * The host adds this pass's sealed Step folder. The agent can only add or edit regular source files.
  * @param {import('./hosted-build.mjs').Admission} admitted
  * @param {string} commit
+ * @param {ReturnType<typeof evidence>['record']} record
  */
-function approvedEdits({ worktree, parent, step, approvedPaths }, commit) {
+function approvedEdits({ worktree, parent, step, approvedPaths }, commit, record) {
   const allowed = new Set(approvedPaths);
   const change = readChange(worktree, parent);
   const edits = change.files.filter(
     ({ path, status }) => !(status === 'A' && path.startsWith('steps/' + step + '/')),
   );
-  if (!edits.length || edits.some(({ path, status }) => !allowed.has(path) || !['A', 'M'].includes(status)))
+  // matchingSessions verifies this is a refused Build with no checks or reviews. Such
+  // a proposal must have left exactly the sealed Step folder, even on a later pass.
+  const invalid = record.sessions[0]?.exitCode === 1;
+  if (
+    !allowed.size ||
+    (invalid ? edits.length !== 0 : edits.length === 0) ||
+    edits.some(({ path, status }) => !allowed.has(path) || !['A', 'M'].includes(status))
+  )
     return false;
   const entries = committedTree(worktree, [], undefined, commit).entries;
   const regular = new Set(entries.filter((entry) => entry.mode === '100644').map((entry) => entry.path));
@@ -163,7 +188,7 @@ export function verifyHostedCommit(admitted, outcome) {
       !sameFileDigests(record.inputs, receipt.payload.inputs_sha256) ||
       !sameFileDigests(inputs, receipt.payload.inputs_sha256) ||
       !matchingSessions(found, admitted, receipt.payload.specimens) ||
-      (admitted.provider === 'openai' && !approvedEdits(admitted, commit)) ||
+      (admitted.provider === 'openai' && !approvedEdits(admitted, commit, record)) ||
       (outcome === 'passed' && !judgedWhole(found)) ||
       'reason' in report
     )

@@ -34,7 +34,6 @@ const request: DraftRequest = {
   },
   // Six successful profile probes share the 30 s step budget (features/support/world.ts).
   // Match native-protocol.ts for normal completion. The timeout case sets its own deadline.
-  timeoutMs: 5000,
 };
 
 Then('native drafts reject redirected executables and active Google integrations', async function () {
@@ -217,12 +216,11 @@ Then('a controlled provider respects its environment, output bound and timeout',
     start(
       'const fs=require("node:fs");fs.readFileSync(0);fs.writeFileSync(' +
         JSON.stringify(trace) +
-        ',JSON.stringify({cwd:process.cwd(),home:process.env.HOME,path:process.env.PATH,lang:process.env.LANG,tmp:process.env.TMPDIR}));process.stdout.write("x".repeat(1024*1024+1));',
+        ',JSON.stringify({cwd:process.cwd(),home:process.env.HOME,path:process.env.PATH,lang:process.env.LANG,tmp:process.env.TMPDIR}));process.stdout.write(JSON.stringify({type:"result",subtype:"success",is_error:false,result:"x".repeat(1024*1024+1)}));',
     );
-    const refused = await requestDraft(r, env);
-    assert.equal(refused.text, null);
-    assert.equal(refused.usage, null);
-    assert.equal(refused.failure, 'output_unavailable');
+    const answered = await requestDraft(r, env);
+    assert.equal(answered.failure, undefined);
+    assert.equal(answered.text, 'x'.repeat(1024 * 1024 + 1));
     const seen = JSON.parse(readFileSync(trace, 'utf8'));
     assert.equal(seen.home, root);
     assert.equal(seen.path, [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter));
@@ -230,11 +228,33 @@ Then('a controlled provider respects its environment, output bound and timeout',
     assert.equal(seen.tmp, seen.cwd);
     assert.match(basename(seen.cwd), /^aos-plan-cli-/);
     assert.equal(existsSync(seen.cwd), false);
-    start('process.stdin.resume();setInterval(()=>{},60000);');
-    const timed = await requestDraft({ ...r, timeoutMs: 100 }, env);
-    assert.equal(timed.exit_code, null);
-    assert.equal(timed.signal, 'SIGKILL');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+Then(
+  'a provider that writes {int} MiB fails as an invalid response, and as a failed process when it exits with {int}',
+  async function (mebibytes: number, code: number) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'plan-long-')));
+    try {
+      const dir = join(root, '.local', 'bin');
+      mkdirSync(dir, { recursive: true });
+      const exe = join(dir, 'claude');
+      const answered = async (exit: number) => {
+        writeFileSync(
+          exe,
+          `#!/bin/sh\n/bin/cat >/dev/null\n/bin/dd if=/dev/zero bs=1048576 count=${mebibytes} 2>/dev/null\nexit ${exit}\n`,
+          { mode: 0o700 },
+        );
+        const env = { HOME: root, AOS_PLAN_CLAUDE_BIN: exe };
+        return requestDraft({ ...request, provider: 'claude' }, env);
+      };
+      const failed = { signal: null, text: null, usage: null };
+      assert.deepEqual(await answered(0), { ...failed, exit_code: 0, failure: 'invalid_response' });
+      assert.deepEqual(await answered(code), { ...failed, exit_code: code, failure: 'process_failed' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

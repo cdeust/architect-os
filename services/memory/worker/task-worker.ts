@@ -19,6 +19,8 @@ export interface PlatformChannel {
   /** The text of the answer of a module tool at its address `<domain>.<tool>`, and whether it is a refusal. */
   relay(address: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
   complete(output: WorkerOutput): Promise<void>;
+  /** Aborted once the gateway is gone: nobody waits for the output any more. */
+  readonly gone: AbortController;
 }
 
 /** One run of the agent of a task profile (agents/<name>.md) for one call. */
@@ -30,6 +32,8 @@ export interface AgentRun {
   readonly outputSchema: Record<string, unknown>;
   readonly maxTurns: number;
   readonly relay: PlatformChannel['relay'];
+  /** What stops the agent: the end of the gateway. */
+  readonly gone: PlatformChannel['gone'];
 }
 
 /** What the agent gives: its structured output and the records it read, or the stop of the SDK at its max_turns. */
@@ -50,9 +54,6 @@ export interface TaskAgent {
 /** The code the gateway reads as the SDK stopping the agent at its max_turns (gateway, worker-session.ts). */
 export const MAX_TURNS_CODE = 'MAX_TURNS_EXCEEDED';
 
-/** The bounds of an evidence and of a list of them (decision 3, packages/contracts/src/result.ts). */
-export const EVIDENCE_BOUNDS = { items: 50, source: 64, ref: 256, excerpt: 2000 } as const;
-
 const failed = (code: string, message: string, cost: Cost = ZERO_COST): WorkerOutput => ({
   status: 'failed',
   data: null,
@@ -60,15 +61,6 @@ const failed = (code: string, message: string, cost: Cost = ZERO_COST): WorkerOu
   cost,
   error: { code, message },
 });
-
-/** The evidence of a run within its bounds: the first 50, each field cut at its length, nothing rejected. */
-export function bounded(evidence: readonly Evidence[]): Evidence[] {
-  return evidence.slice(0, EVIDENCE_BOUNDS.items).map((item) => ({
-    source: item.source.slice(0, EVIDENCE_BOUNDS.source),
-    ref: item.ref.slice(0, EVIDENCE_BOUNDS.ref),
-    ...(item.excerpt === undefined ? {} : { excerpt: item.excerpt.slice(0, EVIDENCE_BOUNDS.excerpt) }),
-  }));
-}
 
 /**
  * Serves one call: takes its input, runs the agent of its task profile, and gives its output once. Every failure is an
@@ -104,10 +96,11 @@ async function outputOf(
       outputSchema: z.toJSONSchema(contract.data, { target: 'draft-07' }) as Record<string, unknown>,
       maxTurns: limits.max_turns,
       relay: (address, args) => channel.relay(address, args),
+      gone: channel.gone,
     });
   } catch (error) {
     return failed('WORKER_FAILED', error instanceof Error ? error.message : String(error));
   }
   if (end.maxTurnsReached) return failed(MAX_TURNS_CODE, `stopped at ${limits.max_turns} turns`, end.cost);
-  return { status: 'ok', data: end.structured, evidence: bounded(end.evidence), cost: end.cost };
+  return { status: 'ok', data: end.structured, evidence: end.evidence, cost: end.cost };
 }

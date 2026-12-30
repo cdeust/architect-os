@@ -8,14 +8,13 @@ import type {
   ForgeReader,
   ForgeReview,
   LoopDecision,
-  Truncated,
 } from '../domain/ports.js';
 
 /** A commit of a history: its parents, what it changes against the first one, and its whole tree. */
 export interface HistoryCommit {
   readonly parents: readonly string[];
-  readonly paths: readonly string[] | Truncated;
-  readonly tree: readonly string[] | Truncated;
+  readonly paths: readonly string[];
+  readonly tree: readonly string[];
   readonly files?: Readonly<Record<string, Uint8Array>>;
 }
 
@@ -31,7 +30,7 @@ export interface ForgeHistory {
   readonly commits: Readonly<Record<string, HistoryCommit>>;
   readonly pulls: readonly HistoryPull[];
   readonly reviews: Readonly<Record<number, readonly ForgeReview[]>>;
-  readonly pullFiles: Readonly<Record<number, readonly string[] | Truncated>>;
+  readonly pullFiles: Readonly<Record<number, readonly string[]>>;
   /** What the forge records of each branch, deleted ones too, the newest first. */
   readonly activity: Readonly<Record<string, readonly ForgeActivity[]>>;
 }
@@ -71,15 +70,14 @@ export class InMemoryForge implements ForgeReader {
     return { sha, parents, paths };
   }
 
-  async tree(sha: string): Promise<readonly string[] | Truncated> {
+  async tree(sha: string): Promise<readonly string[]> {
     return this.known(sha).tree;
   }
 
-  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+  async file(sha: string, path: string): Promise<Uint8Array | undefined> {
     const { tree, files = {} } = this.known(sha);
-    if (!Array.isArray(tree) || !tree.includes(path)) return undefined;
-    const bytes = files[path];
-    return bytes && bytes.length <= limit ? bytes : undefined;
+    if (!tree.includes(path)) return undefined;
+    return files[path];
   }
 
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {
@@ -104,7 +102,7 @@ export class InMemoryForge implements ForgeReader {
     return this.history.reviews[number] ?? [];
   }
 
-  async pullFiles(number: number): Promise<readonly string[] | Truncated> {
+  async pullFiles(number: number): Promise<readonly string[]> {
     this.held(number);
     return this.history.pullFiles[number] ?? [];
   }

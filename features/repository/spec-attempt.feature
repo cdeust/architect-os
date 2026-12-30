@@ -14,12 +14,14 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
     Examples:
       | case                 | requests | result                     |
       | fresh                | GET POST | 2                          |
+      | long name            | GET POST | 2                          |
       | plan                 | GET POST | 2                          |
       | build                | GET POST | 2                          |
       | unknown stage        |          | ATTEMPT_HISTORY_INVALID    |
       | openai without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
       | google without runner |         | PROVIDER_RUNNER_UNAVAILABLE |
       | undeliverable name   |          | ATTEMPT_HISTORY_INVALID    |
+      | name too long        |          | ATTEMPT_HISTORY_INVALID    |
       | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
       | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
       | missing count        | GET      | ATTEMPT_HISTORY_INVALID    |

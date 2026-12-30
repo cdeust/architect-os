@@ -170,14 +170,13 @@ label = 19 mono
 <rect x="32" y="3320" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-gateway-refuses-first" role="group" aria-label="The gateway refuses before it reads · next" data-status="next">
 <title>The gateway refuses before it reads · next</title>
-<desc>The bearer checked before any byte of the body is read, and the body bounded from the contract on both hosts; the catalogue no longer answers without a bearer.</desc>
+<desc>The bearer checked before any byte of the body is read, on both hosts; the catalogue no longer answers without a bearer.</desc>
 <rect x="32" y="3320" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3343" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3360" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="3398" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The gateway refuses before it reads</text>
-<text x="56" y="3430" data-type-role="brick-text" font-size="20" fill="#4b4038">The bearer checked before any byte of the body is read, and the</text>
-<text x="56" y="3458" data-type-role="brick-text" font-size="20" fill="#4b4038">body bounded from the contract on both hosts; the catalogue no</text>
-<text x="56" y="3486" data-type-role="brick-text" font-size="20" fill="#4b4038">longer answers without a bearer.</text>
+<text x="56" y="3430" data-type-role="brick-text" font-size="20" fill="#4b4038">The bearer checked before any byte of the body is read, on both</text>
+<text x="56" y="3458" data-type-role="brick-text" font-size="20" fill="#4b4038">hosts; the catalogue no longer answers without a bearer.</text>
 <text x="56" y="3576" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 11 -->

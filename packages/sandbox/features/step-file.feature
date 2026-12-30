@@ -313,7 +313,7 @@ Feature: step.json, the descriptive file of a step
       | acceptance                     |
       | ["AC-1"]                       |
       | ["AC-002","AC-001"]            |
-      | ["AC-123456789"]               |
+      | ["AC-12345678901"]             |
 
   Scenario Outline: an acceptance that is not a list of whole identifiers is refused: <acceptance>
     When I make a copy of the step file example with the acceptance <acceptance>
@@ -325,7 +325,6 @@ Feature: step.json, the descriptive file of a step
       | ["xAC-1"]            |
       | ["AC-1x"]            |
       | ["AC-"]              |
-      | ["AC-1234567890"]    |
       | "AC-1"               |
 
   Scenario: an acceptance that names a criterion twice is refused, and the refusal says so

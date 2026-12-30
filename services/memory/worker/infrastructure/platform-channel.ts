@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import type { WorkerOutput } from '@architect-os/contracts';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import { StreamCallerTransport, UNTIL_ANSWERED, type WorkerOutput } from '@architect-os/contracts';
 import type { PlatformChannel } from '../task-worker.js';
 
 /** The MCP client of the worker, as the channel uses it. */
@@ -19,14 +19,25 @@ function textOf(answer: Record<string, unknown>): string {
  * `task_complete` (gateway/src/infrastructure/worker-host.ts). The worker names no task: its identity is the stream.
  */
 export class McpPlatformChannel implements PlatformChannel {
-  constructor(private readonly client: PlatformCaller) {}
+  constructor(
+    private readonly client: PlatformCaller,
+    readonly gone: AbortController,
+  ) {}
 
   async input(): Promise<unknown> {
     return JSON.parse(textOf(await this.client.callTool({ name: 'task_input', arguments: {} })));
   }
 
+  /**
+   * The gateway answers at the deadline of the called module at the latest: the worker sets no other. When the gateway
+   * is gone, its stdin closes and the call is refused at once (StreamCallerTransport).
+   */
   async relay(address: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
-    const answer = await this.client.callTool({ name: 'call', arguments: { address, arguments: args } });
+    const answer = await this.client.callTool(
+      { name: 'call', arguments: { address, arguments: args } },
+      undefined,
+      UNTIL_ANSWERED,
+    );
     return { text: textOf(answer), isError: answer.isError === true };
   }
 
@@ -37,15 +48,16 @@ export class McpPlatformChannel implements PlatformChannel {
 }
 
 /**
- * The channel over the stdin and stdout of the worker, connected (node_modules/@modelcontextprotocol/sdk/dist/esm/
- * server/stdio.d.ts, `StdioServerTransport(stdin, stdout)`: the stdio of the process, whatever the role of MCP on it),
- * and its close.
+ * The channel over the stdin and stdout of the worker, connected, and its close. The gateway is gone when the stdin
+ * closes, as for every child of the gateway.
  */
 export async function connectPlatform(
   stdin: Readable,
   stdout: Writable,
 ): Promise<{ channel: PlatformChannel; close: () => Promise<void> }> {
   const client = new Client({ name: 'architect-os-worker', version: '0.1.0' });
-  await client.connect(new StdioServerTransport(stdin, stdout));
-  return { channel: new McpPlatformChannel(client), close: () => client.close() };
+  const gone = new AbortController();
+  client.onclose = () => gone.abort();
+  await client.connect(new StreamCallerTransport(stdin, stdout, deserializeMessage));
+  return { channel: new McpPlatformChannel(client, gone), close: () => client.close() };
 }

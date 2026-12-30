@@ -11,7 +11,7 @@ Then('the three native CLI invocations close their tool surfaces and pin the cho
     requirements: [{ id: 'FR-1', text: 'Verify.' }],
     acceptance: [{ id: 'AC-1', text: 'Check.', requirement_ids: ['FR-1'] }],
   };
-  const common = { handoff, model: 'explicit-model', step: 'delivery', timeoutMs: 5000 };
+  const common = { handoff, model: 'explicit-model', step: 'delivery' };
   const claude = nativeInvocation({ ...common, provider: 'claude' });
   assert.deepEqual(claude.args, [
     '--print',
