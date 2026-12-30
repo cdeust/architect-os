@@ -5,6 +5,7 @@
 # No secret, no cache, no repository writes: the command prints ids, versions, addresses and counts, never the text it read.
 # A second job asks the npm registry for the advisories published on the locked dependencies, direct or not: red from
 # a moderate one. It is fixed in the lockfile (`npm audit fix --package-lock-only --ignore-scripts`), then the gate.
+# It reads the two lockfiles, that of the root and that of `bench/`: only the first can leave a draft for the operator.
 name: watch
 
 on:
@@ -140,3 +141,7 @@ jobs:
             printf '\nARCHITECT_OS_AUDIT_EXIT=%s\n' "$audit_status"
           } | node tools/watch/advisory-output.mjs
           ADMITTED
+
+      - name: The advisories on the locked dependencies of the bench
+        if: ${{ !cancelled() }}
+        run: ./aos -- npm audit --prefix bench --audit-level=moderate

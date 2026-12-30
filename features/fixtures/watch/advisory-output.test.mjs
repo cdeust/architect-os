@@ -155,7 +155,9 @@ test('scope comes from official host inputs and failure still stays a failure on
 });
 test('existing workflow step shape executes precisely one synthetic advisory process on the host', () => {
   const yaml = readFileSync(new URL('../../../.github/workflows/watch.yml', import.meta.url), 'utf8');
-  const step = yaml.split('      - name: The advisories on the locked dependencies\n')[1];
+  const step = yaml
+    .split('      - name: The advisories on the locked dependencies\n')[1]
+    .split('\n\n      - name: ')[0];
   const run = step
     .split('        run: |\n')[1]
     .split('\n')
