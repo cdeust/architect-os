@@ -70,8 +70,8 @@ The workstation plugin and hosted launcher use the same [reviewed Spec files](..
 **Once, as the operator.** After [workstation setup](workstation.md), use a trusted installation directory outside the launcher and target checkouts, writable only by you. Run the following from that directory with Git, Bash, Node, npm and shasum installed. This explicit provisioning step fetches the exact commit, verifies its bundled server, then runs Spec's own staging script against its committed lockfile. It needs network access to GitHub and npm. Stop on any failure.
 
 ```sh
-SPEC_REVISION=be8a859ae801a71dd96292d3e4a00ebc775b3032
-SPEC_SHA256=b9f6dfb77ae9ac197a1a5ffbc98579b6a227e00b372a50dacae046735f88319b
+SPEC_REVISION=d83e584117aab795e7fb2fb858d68d4647d1e390
+SPEC_SHA256=ea460bd453c8eb1bfe02da53bf27cacfde076408ce2018b606d99debd3c48fc9
 SPEC_ROOT="$(pwd -P)/spec-$SPEC_REVISION"
 (
   set -eu

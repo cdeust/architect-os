@@ -37,7 +37,7 @@
     "read": "pinned",
     "pin": "tools/define/producer.json",
     "at": "commit",
-    "commit": "be8a859ae801a71dd96292d3e4a00ebc775b3032",
+    "commit": "d83e584117aab795e7fb2fb858d68d4647d1e390",
     "file": "packages/orchestration/src/handlers/define-findings.ts",
     "symbol": "HOSTED_REVISIONS",
     "value": 2,
