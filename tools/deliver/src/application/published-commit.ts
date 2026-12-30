@@ -9,7 +9,7 @@ export interface PublishedCommit {
   readonly commit: string;
   /** The commit of the maintainer it follows. */
   readonly base: string;
-  /** The paths it changes, in order. */
+  /** The paths it changes, in the order of git. */
   readonly files: readonly string[];
 }
 
@@ -35,10 +35,9 @@ function maintainersCommit(origin: string, tip: string, repository: Destination)
 /** What the store holds of the published commit, against what was reviewed. */
 function proved(published: PublishedCommit, reviewed: string, repository: Destination): Reason | undefined {
   const { commit, base, files } = published;
-  const parents = repository.parents(commit);
   const missing = repository.changedPaths(reviewed, commit);
   const ours = (path: string): boolean => hostFolders().some((folder) => path.startsWith(`${folder}/`));
-  if (parents.length !== 1 || parents[0] !== base || !missing.every(ours)) {
+  if (repository.parents(commit).join() !== base || !missing.every(ours)) {
     return "le commit publié n'est pas le commit relu sans nos dossiers";
   }
   if (files.some((path) => hostFolderOf(path) !== undefined)) {
@@ -68,7 +67,7 @@ export function publishedCommit(
   if (taken !== undefined) return { reason: maintainerHolds(taken) };
   const tree = assembly.treeWithout(reviewed, hostFolders());
   const commit = assembly.commit({ tree, parent: base, ...written, datedAs: reviewed });
-  const published = { commit, base, files: [...repository.changedPaths(base, commit)].sort() };
+  const published = { commit, base, files: repository.changedPaths(base, commit) };
   const reason = proved(published, reviewed, repository);
   return reason === undefined ? published : { reason };
 }

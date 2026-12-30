@@ -14,6 +14,7 @@ const CHARACTERS: Readonly<Record<string, string>> = {
   sp: ' ',
   zw: '\u200b',
   rlo: '\u202e',
+  bom: '\ufeff',
 };
 const real = (text: string): string => text.replace(/\{(\w+)\}/g, (_, name: string) => CHARACTERS[name]!);
 

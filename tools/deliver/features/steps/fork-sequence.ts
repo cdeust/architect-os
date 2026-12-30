@@ -170,6 +170,11 @@ When('the step is delivered from the fork under another target description', asy
   await run(this, { targetSha256: '8'.repeat(64) });
 });
 
+When('the step is delivered from the fork under another prefix and another title', async function () {
+  scene(this).target.workPrefix = 'step/';
+  await run(this, { text: { ...TEXT, title: 'Another title' } });
+});
+
 When('the step is delivered from the fork, and the port throws', async function () {
   await assert.rejects(run(this), { message: 'interrupted' });
 });
@@ -204,6 +209,33 @@ Then('the acts of the delivery from the fork are:', function (expected: string) 
 });
 
 const list = (text: string): string[] => text.split(', ');
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+Then('the phases of the delivery from the fork are {string}', function (phases: string) {
+  assert.deepEqual(scene(this).progress.phases, list(phases));
+});
+
+Then(
+  'the log holds, before each act, the intent to push {string} and the one to ask for its pull request',
+  function (branch: string) {
+    const s = scene(this);
+    const binding = {
+      step: 'step',
+      hash: written(s).at(-1),
+      admission: DEFAULT_ADMISSION_DIGEST,
+      target: TARGET_SHA,
+    };
+    assert.deepEqual(s.log.intents, [
+      { ...binding, effect: { kind: 'push', branch } },
+      { ...binding, effect: { kind: 'pull request', head: branch, base: 'main', body: sha256(TEXT.body) } },
+    ]);
+    const acts = s.journal.calls.map((call) => call.split(' ')[0]!);
+    assert.deepEqual(
+      acts.filter((act) => ['intend', 'push', 'pullRequest'].includes(act)),
+      ['intend', 'push', 'intend', 'pullRequest'],
+    );
+  },
+);
 
 Then('the published commit follows {string} and holds {string}', function (parent: string, files: string) {
   const s = scene(this);
@@ -263,8 +295,6 @@ Then(
     );
   },
 );
-
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 Then(
   'the log links the published commit to the reviewed one, to the report of the step and to the checks {string}',

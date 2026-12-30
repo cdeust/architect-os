@@ -165,8 +165,8 @@ async function prerequisites(
     ports.log.interrupted(options.name),
     binding,
     (name) => head.remoteHead(name),
-    // A published commit follows the maintainer's, never another of ours.
-    () => false,
+    // A published commit follows the maintainer's, never another of ours: it takes up no branch but its own.
+    (other) => other === published.commit,
   );
   if ('reason' in left) return left;
   return {

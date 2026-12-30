@@ -108,6 +108,7 @@ export function withPublication<Target extends PublishedTarget>(
     if (publication === undefined) return rest;
     for (const [broken, path, message] of faults(target, publication, checks))
       if (broken) context.addIssue({ code: 'custom', path: [...path], message });
-    return { ...rest, publication: { ...publication, checks: checks ?? [] } };
+    // Without them, a fault refused the description above.
+    return { ...rest, publication: { ...publication, checks: checks! } };
   });
 }

@@ -22,6 +22,17 @@ Feature: A delivery target may name the fork a pull request comes from (packages
     Then the delivery target is accepted
     And the parsed delivery target publication is '{"repository":"operator/architect-os","remote":"fork","author":{"name":"Ada Lovelace","email":"ada@example.invalid"},"content":"change","checks":[{"name":"test","command":["npm","test"],"limitSeconds":600}]}'
 
+  Scenario Outline: the author of the published commit is named "<name>"
+    Given the delivery target field "publication" is set to '{"repository":"operator/architect-os","remote":"fork","author":{"name":"<name>","email":"ada@example.invalid"},"content":"change"}'
+    When the delivery target is parsed as a description read on the host
+    Then the delivery target is accepted
+
+    Examples:
+      | name       |
+      | A Lovelace |
+      | Zoé        |
+      | A          |
+
   Scenario Outline: a broken copy of the publication is refused: <case>
     Given the delivery target field "publication" is set to '{"repository":"operator/architect-os","remote":"fork","author":{"name":"Ada Lovelace","email":"ada@example.invalid"},"content":"change"}'
     And the delivery target field "<field>" is set to '<value>'

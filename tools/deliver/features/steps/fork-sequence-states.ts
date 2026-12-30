@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { STEP_REPORT_PATH } from './record-fixture.js';
 import { at, entryOf, scene, WORK, written } from './fork-sequence.js';
-import { Given, Then, type DeliverWorld } from './support.js';
+import { InMemoryLog } from '../../src/infrastructure/in-memory-log.js';
+import { Given, Then, When, type DeliverWorld } from './support.js';
 
 // What a scenario of fork-sequence.feature changes in the world of the delivery, and what it then finds.
 
@@ -50,6 +51,10 @@ Given("the maintainer's commit holds {string}", function (path: string) {
 
 Given('the assembly adds {string}', function (path: string) {
   scene(this).assembly.adding = path;
+});
+
+Given('the assembly also follows {string}', function (name: string) {
+  scene(this).assembly.following = at(name);
 });
 
 Given('the step also wrote {string}', function (path: string) {
@@ -135,6 +140,22 @@ Then('the delivery from the fork ends "delivered", having resumed {int} effects'
   assert.equal(entry.outcome, 'delivered', String(entry.reason));
   assert.equal(entry.resumed, count);
 });
+
+When('the interrupted delivery was of another admission of the step', function () {
+  const s = scene(this);
+  const [left] = s.log.intents;
+  s.log = new InMemoryLog(s.journal);
+  s.log.intend({ ...left!, admission: '7'.repeat(64) });
+});
+
+Then(
+  'the delivery from the fork ends "delivered", having superseded {int} effects',
+  function (count: number) {
+    const entry = entryOf(this);
+    assert.equal(entry.outcome, 'delivered', String(entry.reason));
+    assert.deepEqual([entry.resumed, entry.superseded], [undefined, count]);
+  },
+);
 
 Then('the destination has 1 pull request, from the published commit', function () {
   const s = scene(this);

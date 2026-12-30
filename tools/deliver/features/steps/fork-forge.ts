@@ -34,6 +34,8 @@ interface ForgeScene {
   destination: string;
   /** The pull request as GitHub keeps it once it is opened. */
   pull: Record<string, unknown>;
+  /** What the client answers when it is read back, when it is not that pull request. */
+  readBack?: Answer;
   result?: PullRequestResult;
 }
 
@@ -141,25 +143,40 @@ Given(
   },
 );
 
-When('the pull request from the fork is asked', function () {
-  const s = scene(this);
+Given(
+  /^the client of the forge answers (.*) with exit code (\d) for the pull request it opened$/,
+  function (this: DeliverWorld, stdout: string, exit: string) {
+    scene(this).readBack = { stdout, exit: Number(exit) };
+  },
+);
+
+/** Asks for the pull request; the forge then gives it by its number and in its list. */
+function ask(world: DeliverWorld): PullRequestResult {
+  const s = scene(world);
   const pulls = `repos/${s.destination}/pulls`;
   const kept = JSON.stringify(s.pull);
   if (!existsSync(s.file)) {
     s.answers[`--paginate --slurp ${pulls}`] = { stdout: '[[]]' };
     s.answers[`--method POST ${pulls}`] = {
       stdout: kept,
-      then: { [`${pulls}/1`]: { stdout: kept }, [`--paginate --slurp ${pulls}`]: { stdout: `[[${kept}]]` } },
+      then: {
+        [`${pulls}/1`]: s.readBack ?? { stdout: kept },
+        [`--paginate --slurp ${pulls}`]: { stdout: `[[${kept}]]` },
+      },
     };
     write(s);
   }
-  s.result = s.forge.openPullRequest({
-    head: 'deliver/step',
-    base: 'main',
-    hash: COMMIT,
-    ...TEXT,
-  });
+  return s.forge.openPullRequest({ head: 'deliver/step', base: 'main', hash: COMMIT, ...TEXT });
+}
+
+When('the pull request from the fork is asked', function () {
+  scene(this).result = ask(this);
 });
+
+Then('the request of the pull request from the fork throws {string}', function (message: string) {
+  assert.throws(() => ask(this), { message });
+});
+
 Then(
   /^the pull request from the fork is number 1 of "([^"]*)", (created|found)$/,
   function (this: DeliverWorld, destination: string, how: string) {

@@ -89,7 +89,6 @@ export class InMemoryForge implements Forge, ForkForge {
   }
 
   headRepository(): HeadFacts | undefined {
-    this.journal.record('headRepository');
     return this.facts;
   }
 

@@ -103,7 +103,7 @@ export function parseArguments(argv: readonly string[]): Arguments | undefined {
     rest.splice(draftAt, 1);
   }
   const textAt = rest.indexOf('--text');
-  const [, text] = textAt === -1 ? [] : rest.splice(textAt, 2);
+  const text = textAt === -1 ? undefined : rest.splice(textAt, 2)[1];
   if (textAt !== -1 && text === undefined) return undefined;
   const [name, ...others] = rest;
   if (name === undefined || others.length > 0 || name.startsWith('-')) return undefined;

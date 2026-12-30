@@ -35,8 +35,8 @@ export class InMemoryRepository implements Repository, HeadRemote {
   private readonly ancestry = new Map<string, Set<string>>();
   /** Effective push addresses configured for the remote. */
   addresses: string[] = [];
-  /** The addresses the remote is read from. */
-  reading: string[] = [];
+  /** The addresses the remote is read from, when they are not those it is pushed to. */
+  reading: string[] | undefined;
   /** Fault injection: git reaches no remote that authenticates it. */
   unreachable = false;
   /** `<hash> <path>` to the bytes of the regular file the commit records there. */
@@ -107,8 +107,7 @@ export class InMemoryRepository implements Repository, HeadRemote {
   }
 
   readAddresses(): readonly string[] {
-    this.journal.record('readAddresses');
-    return [...this.reading];
+    return this.reading ?? this.addresses;
   }
 
   fetch(): 'unanswered' | undefined {

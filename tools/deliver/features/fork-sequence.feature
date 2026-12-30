@@ -22,6 +22,8 @@ Feature: A delivery from a fork, over the in-memory ports (tools/deliver/src/app
         push published deliver/step
         pullRequest deliver/step main published
         """
+      And the phases of the delivery from the fork are "préalables, contrôles, accord, publication"
+      And the log holds, before each act, the intent to push "deliver/step" and the one to ask for its pull request
       And the published commit follows "base" and holds "README.md, src/fix.ts, test/fix.test.ts"
       And the published commit is written by "Ada Lovelace" at "ada@example.invalid", dated as "reviewed", with the message "Fix the parser"
       And the pull request asks for the text of the operator, byte for byte
@@ -107,6 +109,7 @@ Feature: A delivery from a fork, over the in-memory ports (tools/deliver/src/app
         | a file of theirs that bears the name of our folder        | the maintainer's commit holds "steps"                      | le commit du mainteneur contient déjà un dossier steps             |
         | the assembled tree holds a file nobody reviewed           | the assembly adds "src/unreviewed.ts"                      | le commit publié n'est pas le commit relu sans nos dossiers        |
         | the assembled tree keeps a private file                   | the assembly adds "steps/step/report.md"                   | le commit publié n'est pas le commit relu sans nos dossiers        |
+        | the assembled commit also follows another one             | the assembly also follows "other"                          | le commit publié n'est pas le commit relu sans nos dossiers        |
         | the step wrote under one of our folders in another case   | the step also wrote "Steps/private.md"                     | le commit publié n'est pas le commit relu sans nos dossiers        |
         | the step changed only our folders                         | the step changed nothing outside our folders               | l'étape ne change rien hors de nos dossiers                        |
         | a commit nobody reviewed lies under the ledger            | the ledger commit also changes "src/unreviewed.ts"         | le commit du mainteneur d'où part l'étape est introuvable          |
@@ -169,3 +172,17 @@ Feature: A delivery from a fork, over the in-memory ports (tools/deliver/src/app
       When the step is delivered from the fork, and the port throws
       And the step is delivered from the fork under another target description
       Then the delivery from the fork is refused as "une livraison interrompue de ce commit visait une autre cible"
+
+    Scenario: the target names its branches another way since the interruption, and the one left holds another commit
+      Given the delivery from the fork is interrupted after the push
+      When the step is delivered from the fork, and the port throws
+      And the step is delivered from the fork under another prefix and another title
+      Then the delivery from the fork is refused as "une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas"
+
+    Scenario: the step was admitted again since the interruption, and its published commit is the same
+      Given the delivery from the fork is interrupted after the push
+      When the step is delivered from the fork, and the port throws
+      And the interrupted delivery was of another admission of the step
+      And the step is delivered from the fork
+      Then the delivery from the fork ends "delivered", having superseded 1 effects
+      And the destination has 1 pull request, from the published commit

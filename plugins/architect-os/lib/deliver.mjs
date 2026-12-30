@@ -144,14 +144,15 @@ function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
   };
 }
 
-/** Whether the target says that its pull request comes from a fork (docs/design/journal/506.md). */
-function namesFork(target) {
+/** The fork that the target says its pull request comes from (docs/design/journal/506.md), undefined when it names none. */
+function declaredFork(target) {
+  let fork;
   try {
-    return JSON.parse(readFileSync(target, 'utf8'))?.publication !== undefined;
+    fork = JSON.parse(readFileSync(target)).publication;
   } catch {
     // No target was given, or one the host refuses by name when it reads it.
-    return false;
   }
+  return fork;
 }
 
 /**
@@ -159,7 +160,7 @@ function namesFork(target) {
  * pull request can come from the fork. What it says is shown as it is; undefined when nothing stands in the way.
  */
 function forkRefusal(launcher, step, { target, worktree }) {
-  if (!namesFork(target)) return undefined;
+  if (declaredFork(target) === undefined) return undefined;
   const { status, stdout, stderr } = runAos(launcher, worktree, 'deliver', ['--access', step, target]);
   if (status === 0) return undefined;
   process.stdout.write(stdout);

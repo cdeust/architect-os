@@ -23,7 +23,8 @@ export class GitAssembly implements Assembly {
   }
 
   commit({ tree, parent, message, author, datedAs }: CommitRequest): string {
-    const date = this.run(['show', '--no-patch', '--format=%cd', '--date=raw', datedAs]).trim();
+    // `format:` ends nothing by a line break, which would enter the date.
+    const date = this.run(['show', '--no-patch', '--format=format:%cd', '--date=raw', datedAs]);
     const identity = {
       GIT_AUTHOR_NAME: author.name,
       GIT_AUTHOR_EMAIL: author.email,
@@ -32,15 +33,15 @@ export class GitAssembly implements Assembly {
       GIT_COMMITTER_EMAIL: author.email,
       GIT_COMMITTER_DATE: date,
     };
-    return this.run(['commit-tree', '--no-gpg-sign', '-p', parent, tree], identity, `${message}\n`).trim();
+    return this.run(['commit-tree', '-p', parent, tree], identity, `${message}\n`).trim();
   }
 
   /** The entries at the root of the tree of `commit`, `<mode> <type> <object>\t<name>`. */
   private entries(commit: string): string[] {
-    return this.run(['ls-tree', '-z', '--full-tree', commit]).split('\0').slice(0, -1);
+    return this.run(['ls-tree', '-z', commit]).split('\0').slice(0, -1);
   }
 
-  private run(args: readonly string[], own: Readonly<Record<string, string>> = {}, input = ''): string {
+  private run(args: readonly string[], own: Readonly<Record<string, string>> = {}, input?: string): string {
     const environment = machineIndependentGitEnvironment(own);
     const finished = runToEndBytes(
       this.git,

@@ -191,6 +191,16 @@ Feature: The ports of a delivery from a fork, and their adapters (tools/deliver/
         | body                | null                                             | le corps de la pull request diffère du texte demandé            |
         | draft               | true                                             | une pull request en brouillon est ouverte pour cette tête       |
 
+    Scenario Outline: the pull request that was opened cannot be read back: <answer>, exit code <exit>
+      Given the gh forge of "maintainer/project" sees the branch "deliver/step" of "operator/project" at the published commit
+      And the client of the forge answers <answer> with exit code <exit> for the pull request it opened
+      Then the request of the pull request from the fork throws "<message>"
+
+      Examples:
+        | answer        | exit | message                                                 |
+        | {"private":1} | 1    | the forge did not answer: pull request (exit code 1)    |
+        | {"private":1} | 0    | the forge did not answer: pull request                  |
+
   Rule: the operator confirms by one word, at a terminal
 
     Scenario Outline: the operator types <typed> (<adapter>)

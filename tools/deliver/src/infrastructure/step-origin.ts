@@ -9,7 +9,7 @@ export function committedOrigin(repository: Pick<Repository, 'committedFile'>): 
   return (hash, step) => {
     const read = (path: string): string | undefined => {
       const bytes = repository.committedFile(hash, path);
-      return bytes === undefined ? undefined : new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+      return bytes && Buffer.from(bytes).toString();
     };
     const [record, file] = ['record.json', 'step.json'].map((name) => read(`steps/${step}/${name}`));
     if (record === undefined || file === undefined) return undefined;

@@ -49,6 +49,7 @@ Feature: The text for the maintainer, and the paths that are never published (to
         | a link                       | the file of the operator is a link to a good text           | it is not a readable file, by its absolute path, outside the worktree       |
         | a file of the worktree       | the file of the operator is in the worktree                 | it is not a readable file, by its absolute path, outside the worktree       |
         | bytes that are not UTF-8     | the file of the operator holds bytes that are not UTF-8     | it is not UTF-8                                                             |
+        | a byte order mark            | the file of the operator holds "{bom}title{lf}{lf}body"       | its first line is the title, and is empty or starts or ends with a space    |
         | a credential                 | the file of the operator holds the shape of a credential    | it holds a credential: github-token                                         |
         | a text without a title       | the file of the operator holds "{lf}{lf}body"               | its first line is the title, and is empty or starts or ends with a space    |
 

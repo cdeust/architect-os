@@ -7,14 +7,14 @@ import { maintainerText, type MaintainerText } from '../domain/publication.js';
 
 /** The bytes of a regular file outside the worktree, where a session cannot have written it; undefined otherwise. */
 function outside(path: string, worktree: string): Uint8Array | undefined {
+  let bytes: Uint8Array | undefined;
   try {
-    if (!isAbsolute(path) || !lstatSync(path).isFile()) return undefined;
-    if (realpathSync(path).startsWith(realpathSync(worktree) + sep)) return undefined;
-    return readFileSync(path);
+    const own = isAbsolute(path) && lstatSync(path).isFile();
+    if (own && !realpathSync(path).startsWith(realpathSync(worktree) + sep)) bytes = readFileSync(path);
   } catch {
     // Absent, or not readable by this account.
-    return undefined;
   }
+  return bytes;
 }
 
 /** The title and the body, or why the file is refused: its text is never repeated. */
