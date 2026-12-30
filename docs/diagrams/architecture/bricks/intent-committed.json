@@ -8,6 +8,7 @@
     "name": "Capture intent",
     "pages": "p. 11-13"
   },
+  "paths": [".github/workflows/loop-stage.yml", ".github/workflows/stage-delivery.yml"],
   "evidence": [
     "tools/loop/features/decision.feature",
     "tools/plan/features/build-stage.feature",

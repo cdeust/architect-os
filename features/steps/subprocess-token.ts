@@ -9,7 +9,7 @@ import { ROOT, Then } from './helpers.js';
 
 /**
  * Which forge token a subprocess of a Claude session in CI can see (docs/design/journal/220.md, § 5; the brick
- * `subprocess-token`, gap C-6). The action puts the token it is given in GITHUB_TOKEN and GH_TOKEN of Claude Code
+ * `subprocess-token`, C-6). The action puts the token it is given in GITHUB_TOKEN and GH_TOKEN of Claude Code
  * (src/entrypoints/run.ts l. 299-300 at 92108e37) and gives it by name to its own MCP servers
  * (src/mcp/install-mcp-server.ts); CLAUDE_CODE_SUBPROCESS_ENV_SCRUB leaves both names. So what holds is which token a
  * job of a model has, and which subprocess its session may start at all. The table is derived from the committed

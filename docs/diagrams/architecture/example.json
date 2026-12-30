@@ -2,7 +2,7 @@
   "pull": 454,
   "delivered": 458,
   "run": "https://github.com/cdeust/architect-os/actions/runs/52762468061",
-  "asks": "\"Once compiled, our code gets the project's folder wrong. Fix it.\"",
+  "asks": "Once compiled, our code gets the project's folder wrong. Fix it.",
   "says": [
     "The example is Intent {intent}, a small change to this repository.",
     "It was merged as pull request {delivered} on GitHub."

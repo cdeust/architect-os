@@ -8,7 +8,7 @@ An agent writes a change in minutes. A month later, who can say what was approve
 
 ## What you get
 
-- **You decide first.** You approve the Intent, the Spec and the Plan, each in its own pull request, before any code.
+- **You decide first.** On GitHub, you approve the Intent, the Spec and the Plan, each in its own pull request, before any code.
 - **No agent marks its own work.** Another session, which cannot change the code, reviews it.
 - **Your model credential stays out of reach.** The agent that writes your code runs in a sandbox and never holds it.
 - **A pull request that shows its proof.** Criterion by criterion, it says why the change does what you approved.
@@ -34,7 +34,7 @@ You need macOS, Linux or WSL2, the exact Node named in `.nvmrc`, and free disk s
 
 ## Choose your path
 
-- **GitHub:** [propose an Intent](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github), and each approval starts the next stage.
+- **GitHub:** [propose an Intent](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github), and each page you approve and merge starts the next stage.
 - **Claude Code:** [install the plugin](docs/install-claude-code.md) and ask for a feature in plain words.
 - **Codex:** [install the companion](docs/install-codex.md) and prepare an Intent with it.
 

@@ -12,7 +12,7 @@ badge = 24 mono
 label = 24 mono
 -->
 <title id="t">You decide. Agents build.</title>
-<desc id="d">One real request, in four cards. You say what you want: &quot;Once compiled, our code gets the project&apos;s folder wrong. Fix it.&quot; You approve three pages before any code: Intent, then Spec, then Plan. Agents build, then review, and the one that writes never judges. GitHub checks the change again, you approve it, and it is merged as pull request 458.</desc>
+<desc id="d">One real request, in four cards. You say what you want: Once compiled, our code gets the project&apos;s folder wrong. Fix it. You approve three pages before any code: Intent, then Spec, then Plan. Agents build, then review, and the one that writes never judges. GitHub checks the change again, you approve it, and it is merged as pull request 458.</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -25,7 +25,7 @@ label = 24 mono
 <!-- the first card stands at 236, the cards are 200, 166, 166, 166 tall -->
 <rect x="39" y="222" width="38" height="666" rx="19" fill="#e2ded7"/>
 <g transform="translate(0 236)">
-<g id="intent" role="img" aria-label="1. Say what you want. &quot;Once compiled, our code gets the project&apos;s folder wrong. Fix it.&quot;">
+<g id="intent" role="img" aria-label="1. Say what you want. Once compiled, our code gets the project&apos;s folder wrong. Fix it.">
 <desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>
 <rect x="125" y="7" width="574" height="200" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="200" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
@@ -37,8 +37,8 @@ label = 24 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="34" font-weight="600" fill="#261d17">Say what you want</text>
 <circle cx="648" cy="34.8" r="11.2" fill="#a53e00"/>
 <path d="M628.4 67C628.4 43.2 667.6 43.2 667.6 67Z" fill="#a53e00"/>
-<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">&quot;Once compiled, our code gets the project&apos;s</text>
-<text x="148" y="156" data-type-role="brick-text" font-size="24" fill="#4b4038">folder wrong. Fix it.&quot;</text>
+<text x="148" y="122" data-type-role="brick-text" font-size="24" fill="#4b4038">Once compiled, our code gets the project&apos;s folder</text>
+<text x="148" y="156" data-type-role="brick-text" font-size="24" fill="#4b4038">wrong. Fix it.</text>
 </g>
 </g>
 <g transform="translate(0 466)">
