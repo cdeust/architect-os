@@ -6,23 +6,15 @@ import { join } from 'node:path';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import {
   ghForge,
+  keyOf,
   pullText,
   REPO,
   type GhForgeFixture,
 } from '../../tools/deliver/features/steps/gh-fixture.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, Then, When } from './helpers.js';
-import {
-  hosted,
-  JOB,
-  outputs,
-  play,
-  RUN,
-  STEP,
-  TARGET,
-  uploaded,
-  type HostedBuild,
-} from './hosted-passes-run.js';
+import { STEP, TARGET } from './hosted-passes-plan.js';
+import { hosted, JOB, outputs, play, RUN, uploaded, type HostedBuild } from './hosted-passes-run.js';
 
 /** The commits of the passes, first to last, each with its name and its outcome: one parent each, the one before. */
 function chain(repository: string, build: HostedBuild, last: string): string {
@@ -141,24 +133,52 @@ function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhFor
     }),
   });
   gh.hasBranch('deliver/' + STEP, commit);
-  gh.answers('open', '', {
-    stdout: JSON.stringify(pullText(1, 'deliver/' + STEP, commit, true, bot)),
-  });
+  opens(gh, commit, (pull) => ({ stdout: JSON.stringify(pull) }));
   return gh;
+}
+
+/** GitHub opens the pull request it is asked for, and lists it from then on, whatever it answers. */
+function opens(
+  gh: GhForgeFixture,
+  commit: string,
+  answer: (pull: object) => { exit?: number; stdout: string },
+): void {
+  const pull = pullText(1, 'deliver/' + STEP, commit, true, 'aos-livraison-cdeust[bot]');
+  const list = { [keyOf('pulls', 'deliver/' + STEP)]: { stdout: JSON.stringify([pull]) } };
+  gh.answers('open', '', { ...answer(pull), then: list });
+}
+
+/** The first job of build-delivery.yml: it leaves the trial at the commit, judged, and publishes nothing. */
+async function playTrial(world: ArchitectWorld): Promise<{ gh: GhForgeFixture; commit: string }> {
+  const build = hosted(world);
+  await checkArtifact(build);
+  const { commit } = outputs(build);
+  const gh = forge(world, build, commit);
+  const trial = play(build, 'deliver', gh.prefix, 'ci');
+  assert.deepEqual([trial.refusal, trial.status], [undefined, 0], JSON.stringify(trial.printed));
+  assert.equal(gh.created().length, 0);
+  assert.deepEqual(branchesOf(build), { [trialOf(commit)]: commit });
+  return { gh, commit };
+}
+
+const trialOf = (commit: string) => `sentinel/gate-1a-${commit}-${STEP}`;
+
+/** The branches a delivery wrote on GitHub, each with its commit. */
+function branchesOf(build: HostedBuild): Record<string, string> {
+  const format = '--format=%(refname:short) %(objectname)';
+  const refs = gitInFixture(join(build.lab, 'origin'), ['for-each-ref', format, 'refs/heads']);
+  const branches = refs
+    .trim()
+    .split('\n')
+    .map((line) => line.split(' '));
+  return Object.fromEntries(branches.filter(([name]) => name !== 'main' && name !== 'step/' + STEP));
 }
 
 Then('the publisher opens the pull request of the passes {string}', JOB, async function (passes: string) {
   const build = hosted(this);
-  await checkArtifact(build);
-  const { commit } = outputs(build);
-  const gh = forge(this, build, commit);
-  // The two jobs of build-delivery.yml, each on a machine of its own: the first leaves the trial, and publishes nothing.
-  // The second is one that a person started again: another attempt of the run delivers the Build of the first.
-  const origin = join(build.lab, 'origin');
-  const trial = play(build, 'deliver', gh.prefix, 'ci');
-  assert.deepEqual([trial.refusal, trial.status], [undefined, 0], JSON.stringify(trial.printed));
-  assert.equal(gh.created().length, 0);
-  assert.equal(gitInFixture(origin, ['rev-parse', `sentinel/gate-1a-${commit}-${STEP}`]).trim(), commit);
+  // The two jobs of build-delivery.yml, each on a machine of its own. The second is one that a person started again:
+  // another attempt of the run delivers the Build of the first.
+  const { gh, commit } = await playTrial(this);
   attemptOf(gh, build, 2);
   const { status, refusal, printed, said } = play(build, 'deliver', gh.prefix, 'end', 2);
   assert.deepEqual([refusal, status, said], [undefined, 0, []], JSON.stringify(printed));
@@ -167,10 +187,8 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
     [delivered.outcome, delivered.hash, delivered.published],
     ['delivered', commit, ['deliver/' + STEP]],
   );
-  const branches = gitInFixture(origin, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
-  assert.deepEqual(branches.trim().split('\n'), ['deliver/' + STEP, 'main', 'step/' + STEP]);
-  assert.equal(gitInFixture(origin, ['rev-parse', 'deliver/' + STEP]).trim(), commit);
-  assert.equal(chain(origin, build, commit), passes);
+  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit });
+  assert.equal(chain(join(build.lab, 'origin'), build, commit), passes);
   assert.equal(gh.created().length, 1);
   const body = gh.createdArguments().find((field) => field.startsWith('body='));
   assert.ok(body!.includes(`/actions/runs/${RUN}/attempts/1)`), 'the attempt that built');
@@ -215,9 +233,67 @@ When('its candidate reaches the publisher with nothing of the pass it refused', 
 Then('the publisher refuses it with {string}', JOB, function (code: string) {
   const build = hosted(this);
   const gh = forge(this, build, outputs(build).commit);
-  const { refusal, status } = play(build, 'deliver', gh.prefix);
-  assert.deepEqual([refusal, status], [code, undefined]);
+  const { refusal, status, said } = play(build, 'deliver', gh.prefix);
+  // The code of any other stop than a move can come with the text of a document: the log does not have it.
+  assert.deepEqual([refusal, status, said], [code, undefined, ['BUILD_PUBLICATION_FAILED']]);
   assert.deepEqual(gh.asked(), []);
+});
+
+When('GitHub opens the pull request of its delivery, then answers 502', JOB, async function () {
+  const build = hosted(this);
+  const { gh, commit } = await playTrial(this);
+  opens(gh, commit, () => ({ exit: 1, stdout: JSON.stringify({ message: 'Server Error', status: '502' }) }));
+  const { refusal, status, printed } = play(build, 'deliver', gh.prefix);
+  assert.deepEqual([refusal, status], [undefined, 1], JSON.stringify(printed));
+  assert.equal(gh.created().length, 1);
+  // The trial stays at its commit: the delivery started again has no branch to push.
+  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit, [trialOf(commit)]: commit });
+  build.published = { gh, commit };
+});
+
+Then('the delivery started again finds that pull request, and opens no other', JOB, function () {
+  const build = hosted(this);
+  const { gh, commit } = build.published!;
+  attemptOf(gh, build, 2);
+  const { status, refusal, printed, said } = play(build, 'deliver', gh.prefix, 'end', 2);
+  assert.deepEqual([refusal, status, said], [undefined, 0, []], JSON.stringify(printed));
+  const { outcome, published, pullRequest } = JSON.parse(printed!.stdout) as {
+    outcome: string;
+    published: string[];
+    pullRequest: { url: string; created: boolean };
+  };
+  const { url, created } = pullRequest;
+  assert.deepEqual(
+    [outcome, published, url, created],
+    ['delivered', [], `https://github.com/${REPO}/pull/1`, false],
+  );
+  assert.equal(gh.created().length, 1, 'one request for a pull request in all');
+  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit });
+});
+
+/** Adds a commit to a branch of the repository of the run, as a push would. */
+function pushOn(build: HostedBuild, branch: string): void {
+  const origin = join(build.lab, 'origin');
+  gitInFixture(origin, ['checkout', '-q', branch]);
+  writeFileSync(join(origin, 'pushed.md'), 'Pushed during the trial.\n');
+  commitAllInFixture(origin, 'Pushed during the trial');
+  gitInFixture(origin, ['checkout', '-q', 'main']);
+}
+
+When('{word} moves while its trial is judged', JOB, async function (branch: string) {
+  hosted(this).published = await playTrial(this);
+  pushOn(hosted(this), branch);
+});
+
+Then('the job {string} of its delivery stops and says {string}', JOB, function (job: string, code: string) {
+  const build = hosted(this);
+  const { gh, commit } = build.published!;
+  const asked = gh.asked().length;
+  const { refusal, status, said } = play(build, 'deliver', gh.prefix, job === 'trial' ? 'ci' : 'end');
+  assert.deepEqual([refusal, status, said], [code, undefined, [code]]);
+  // Stopped by the admission it reads again: nothing was asked of the forge, nothing was written on GitHub.
+  assert.equal(gh.asked().length, asked);
+  assert.deepEqual(branchesOf(build), { [trialOf(commit)]: commit });
 });
 
 /** Adds a commit after the last one of the bundle, and answers it with the new digest. */

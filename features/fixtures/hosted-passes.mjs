@@ -1,71 +1,116 @@
-// One job of a hosted Build in a process of its own: the job that builds or one of those that publish. The
-// launcher, the Step, the program of its checks, step:next, the issuer, Git and Deliver are those of production. Stand-ins
-// answer for the model sessions, for the sandbox a check runs in, for what npm installs and compiles, and for
-// GitHub: the Plan is admitted from a repository of the scenario, and the commands of the forge are scripted
+// One job of a hosted Build in a process of its own: the job that builds or one of those that publish. The launcher, its
+// admission and the decision of the loop it reads again, the Step, the program of its checks, step:next, the issuer, Git
+// and Deliver are those of production. Stand-ins answer for the model sessions, for the sandbox a check runs in, for what
+// npm installs and compiles, for the policy of the launcher and the replays that prove its models, and for GitHub: its
+// REST API is read from the repository of the scenario (github-rest.mjs), and the commands of the forge are scripted
 // (fixtures/fake-gh.mjs of Deliver).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { withInput } from '@architect-os/sandbox/child-input';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { issueNextStepAdmission } from '@architect-os/sandbox/step-admission-issuer';
+import * as issuer from '@architect-os/sandbox/step-admission-issuer';
 import * as steps from '@architect-os/sandbox/step-tool';
-import { issueFirstPass } from '../../packages/sandbox/features/steps/first-pass.ts';
+import { issuingHost } from '../../packages/sandbox/features/steps/first-pass.ts';
 import * as trees from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.ts';
-import { requiredStepChecks } from '../../packages/sandbox/src/launcher-delivery-target.ts';
 import { productionIssuers } from '../../tools/plan/dist/src/infrastructure/admission.js';
+import {
+  launcherSettings,
+  LIMIT,
+  MODELS,
+  OPERATOR,
+  POLICY,
+  STEP as STEP_NAME,
+  TARGET,
+} from '../steps/hosted-passes-plan.ts';
+import { gitHubRest } from './github-rest.mjs';
 
 const [, , mode, job, script] = process.argv;
 /** What each pass of the job meets, in the order they are played; of a publication, the arguments of the scripted forge. */
 const plays = JSON.parse(script);
-const { EXECUTION_SHA: start, GITHUB_SHA: destination, STEP: STEP_NAME } = process.env;
+const { EXECUTION_SHA: start, GITHUB_SHA: destination } = process.env;
+const REPOSITORY = process.cwd();
 const FORGE = 'https://github.com/cdeust/architect-os';
 const origin = join(job, '..', 'origin');
 const checkout = join(job, 'checkout');
 const worktree = join(checkout, '.claude', 'worktrees', STEP_NAME);
-const git = (cwd, ...args) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8', env: machineIndependentGitEnvironment() }).trim();
-
 // The private authority of this runner: its account has another home than the one of the suite.
 const user = os.userInfo();
 mock.method(os, 'userInfo', () => ({ ...user, homedir: join(job, 'home') }));
 syncBuiltinESMExports();
 mkdirSync(join(job, 'home'), { recursive: true });
 
-// The models and efforts the committed specimens prove, which the issuer asks for.
-const LIMIT = 600;
-const MODELS = {
-  scout: ['claude-sonnet-5-5', 'low'],
-  build: ['claude-sonnet-5-5', 'medium'],
-  review: ['claude-opus-5-5', 'high'],
-};
-const session = (role) => ({ model: MODELS[role][0], effort: MODELS[role][1], limitSeconds: LIMIT });
-const POLICY = {
-  scouts: [{ name: 'history', ...session('scout') }],
-  build: session('build'),
-  // Those the target of this repository asks of every Step.
-  checks: requiredStepChecks(JSON.parse(readFileSync('tools/deliver/targets/architect-os.json', 'utf8'))),
-  reviews: [{ name: 'quality', ...session('review') }],
-  acceptance: ['AC-1', 'AC-2'],
-};
-mock.module('../../scripts/hosted-build.mjs', {
-  exports: {
-    admitHostedBuild: async (...given) => {
-      // The jobs that publish name the commit they deliver; the job that builds has none to name.
-      assert.deepEqual(given, process.env.BUILD_SHA === undefined ? [] : [process.env.BUILD_SHA]);
-      git(checkout, 'worktree', 'add', '-q', '-b', 'step/' + STEP_NAME, worktree, start);
-      const target = join(checkout, 'tools/deliver/targets/architect-os.json');
-      const { folder, receipt, host } = issueFirstPass(job, worktree, STEP_NAME, POLICY, target);
-      mock.method(productionIssuers, 'next', (request) => issueNextStepAdmission(request, host));
-      return { step: STEP_NAME, base: STEP_NAME, pass: 1, parent: start, worktree, folder, ...receipt };
-    },
+// Git reaches the repository of the scenario by the address of the one of GitHub.
+const bin = join(job, 'bin');
+mkdirSync(bin);
+const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+const program = join(bin, 'git');
+writeFileSync(
+  program,
+  `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    fetch | push) exec '${realGit}' -c "url.${origin}.insteadOf=${FORGE}" "$@" ;;
+  esac
+done
+exec '${realGit}' "$@"
+`,
+  { mode: 0o755 },
+);
+process.env.PATH = bin + delimiter + process.env.PATH;
+
+// The launcher of the job is its checkout. The script of the admission finds it by its own place, and runs from there.
+registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context);
+    if (!url.endsWith('/scripts/hosted-build.mjs')) return loaded;
+    const [before, after, ...others] = String(loaded.source).split('import.meta.dirname');
+    assert.ok(after !== undefined && others.length === 0, 'one place of the launcher');
+    return { ...loaded, source: before + JSON.stringify(join(checkout, 'scripts')) + after };
   },
+});
+const host = issuingHost(job, {
+  launcherTarget: () => {
+    const path = join(checkout, TARGET);
+    return { path, bytes: readFileSync(path) };
+  },
+});
+mock.method(productionIssuers, 'next', (request) => issuer.issueNextStepAdmission(request, host));
+const { settings, policy } = await launcherSettings();
+mock.module('../../scripts/planning-launcher.mjs', {
+  exports: {
+    settingsForLauncher: async () => ({
+      settings: { ...settings, policy_source: { ...settings.policy_source, path: join(checkout, TARGET) } },
+      policy,
+      issuers: {
+        approve: (decision) => issuer.writePlanApproval(decision, host),
+        proof: (request) => issuer.proveStepSpecimens(request, host),
+        step: (request) => issuer.issueStepAdmission(request, host),
+      },
+    }),
+  },
+});
+/** The pull requests into main, as the client of the delivery lists them once it opened one: the loop sees the same. */
+function opened() {
+  if (mode === 'build') return [];
+  const answers = JSON.parse(readFileSync(plays[1], 'utf8'));
+  const lists = Object.keys(answers).filter((call) => call.startsWith('repos/cdeust/architect-os/pulls?'));
+  assert.equal(lists.length, 1);
+  return JSON.parse(answers[lists[0]].stdout);
+}
+globalThis.fetch = gitHubRest({
+  origin,
+  step: STEP_NAME,
+  destination,
+  start,
+  operator: OPERATOR,
+  token: process.env.GITHUB_TOKEN,
+  opened,
 });
 
 /** The stream of a session, as Claude Code writes one; the client writes its own message when no model answered. */
@@ -261,8 +306,8 @@ async function check(command, limitSeconds, inputs, change) {
     spawnSync(
       node,
       [
-        ...(killed ? ['--import', resolve('features/fixtures/killed-compiler.mjs')] : []),
-        program.replace('${launcher}', resolve('packages/sandbox')),
+        ...(killed ? ['--import', join(REPOSITORY, 'features/fixtures/killed-compiler.mjs')] : []),
+        program.replace('${launcher}', join(REPOSITORY, 'packages/sandbox')),
         name,
       ],
       {
@@ -300,7 +345,7 @@ mock.module('@architect-os/sandbox/step-tool', {
 
 // What npm does for the job: the installation and the compilation before the first pass.
 const commands = [];
-const host = '../../tools/deliver/dist/src/infrastructure/host-process.js';
+const hostProcess = '../../tools/deliver/dist/src/infrastructure/host-process.js';
 const runToFile = async (program, args, cwd, log, environment) => {
   const command = [program, ...args].join(' ');
   assert.ok(!Object.keys(environment).some((name) => name.includes('TOKEN')), command);
@@ -308,23 +353,9 @@ const runToFile = async (program, args, cwd, log, environment) => {
   assert.ok(['npm ci --ignore-scripts', 'npm run typecheck'].includes(command), command);
   return 0;
 };
-for (const built of [host, host.replace('/dist', '').replace('.js', '.ts')])
+for (const built of [hostProcess, hostProcess.replace('/dist', '').replace('.js', '.ts')])
   mock.module(built, { exports: { ...(await import(built)), runToFile } });
 
-// Git reaches the repository of the scenario by the address the target names.
-const program = join(job, 'git-offline');
-writeFileSync(
-  program,
-  `#!/bin/sh
-for arg in "$@"; do
-  case "$arg" in
-    fetch | push) exec git -c "url.${origin}.insteadOf=${FORGE}" "$@" ;;
-  esac
-done
-exec git "$@"
-`,
-  { mode: 0o755 },
-);
 const printed = { stdout: '', stderr: '' };
 if (mode === 'deliver') {
   // Read once the host process above has its stand-in.
@@ -358,16 +389,23 @@ const JOBS = {
     return { status: await runHostedBuild() };
   },
   deliver: async () => {
-    const { publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
-    return { status: await publishHostedBuild(), printed };
+    const { publicReason, publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
+    try {
+      return { status: await publishHostedBuild(), printed };
+    } catch (error) {
+      // What the entry of the job writes of it in its log.
+      console.error(publicReason(error));
+      throw error;
+    }
   },
 };
 let ended;
+process.chdir(checkout);
 try {
   ended = await JOBS[mode]();
 } catch (error) {
-  // Every end of the job has a code; anything else is a fault of the scenario.
-  if (!/^[A-Z_]+$/.test(error.message)) throw error;
+  // Every end of the job has a code, some with a text after it; anything else is a fault of the scenario.
+  if (!/^[A-Z_]+(?:: |$)/.test(error.message)) throw error;
   ended = { refusal: error.message };
 }
 if (mode === 'build' && ended.status === 0) assert.deepEqual(plays, [], 'a pass was not played');

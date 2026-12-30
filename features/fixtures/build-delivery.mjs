@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
+import { BuildDispatchRefusal } from '../../tools/loop/dist/src/main.js';
 
 const build = {};
 const admission = {};
@@ -37,7 +38,7 @@ mock.module('../../tools/deliver/src/main.ts', {
     },
   },
 });
-const { publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
+const { publicReason, publishHostedBuild } = await import('../../scripts/publish-hosted-build.mjs');
 const slug = 'aos-livraison-cdeust';
 process.env.GITHUB_TOKEN = read;
 for (const [actor, credential] of [
@@ -59,3 +60,14 @@ refuse = false;
 process.env.GH_TOKEN = app;
 assert.equal(await publishHostedBuild(), 2);
 assert.deepEqual(events, ['restore', 'restore', 'deliver']);
+// The log has a code of the closed list, thrown as such, and nothing else an exception says.
+for (const code of ['LOOP_HEAD_SUPERSEDED', 'BUILD_DESTINATION_MOVED']) {
+  assert.equal(publicReason(new BuildDispatchRefusal(code)), code);
+  assert.equal(publicReason(Error(code)), 'BUILD_PUBLICATION_FAILED');
+}
+for (const other of [
+  Error('LOOP_PATH_FOLDED: a/path/of/the/candidate'),
+  Error('BUILD_RESULT_INVALID'),
+  'text',
+])
+  assert.equal(publicReason(other), 'BUILD_PUBLICATION_FAILED');

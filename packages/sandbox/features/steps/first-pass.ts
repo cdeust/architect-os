@@ -1,5 +1,5 @@
-// The admission of a first pass by the production issuer, on a repository of a scenario. Shared by the scenarios of the
-// next pass and by those of the hosted Build, which plays it in a process of its own.
+// The admission of a first pass by the production issuer, on a repository of a scenario, for the scenarios of the next
+// pass. Those of the hosted Build take its host alone: their Plan goes through the admission of production.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,8 +47,29 @@ function plainTarget(root: string): string {
 }
 
 /**
+ * The host of the production issuer: the launcher of this repository, held specimens in place of the committed replays,
+ * and an authority under `root`, never the one of the account.
+ */
+export function issuingHost(
+  root: string,
+  own: Partial<issuer.AdmissionHost> = {},
+  held = heldSpecimens(),
+): issuer.AdmissionHost {
+  return {
+    readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
+    launcherRoot: PKG,
+    specimens: () => held.sources,
+    specimensCommitted: () => true,
+    fingerprint: (wt) => fingerprintTree(wt),
+    authority: () => join(root, 'home', '.config', 'architect-os', 'step-admission'),
+    uid: () => process.getuid?.(),
+    ...own,
+  };
+}
+
+/**
  * The first pass `name`, admitted by the production issuer on `worktree`; its intake and the home of its host are under
- * `root`. Its target is the one a launcher commits at `launcherTarget`, or a plain one. Its files are named in the order
+ * `root`. Its target is a plain one. Its files are named in the order
  * `runStep` records their digests (`inputs` of src/step-tool.ts): the brief, the step file, then each scout. The
  * repository must hold `refs/remotes/origin/main`, the destination: the Step reads the review policy in that commit
  * (src/git-destination-tree.ts).
@@ -58,10 +79,9 @@ export function issueFirstPass(
   worktree: string,
   name: string,
   step: Record<string, unknown>,
-  launcherTarget?: string,
   responses?: QualifiedEvidence,
 ): FirstPass {
-  const target = launcherTarget ?? plainTarget(root);
+  const target = plainTarget(root);
   const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
   assert.ok(runtimeRoot, 'test must run under ./aos');
   const env: NodeJS.ProcessEnv = process.env;
@@ -117,24 +137,13 @@ export function issueFirstPass(
       review: review('plan-author', 'plan-reviewer'),
     },
   };
-  const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
-  const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
-
   const held = heldSpecimens();
   for (const [file, text] of responses?.files ?? []) held.files.set('evidence/' + file, text);
-  const host: issuer.AdmissionHost = {
-    readLauncher,
-    launcherRoot: PKG,
-    specimens: () => held.sources,
-    specimensCommitted: () => true,
-    fingerprint: (wt) => fingerprintTree(wt),
-    authority: () => authority,
-    uid: () => process.getuid?.(),
-    ...(responses && { nativeBackend: () => 'responses' as const, qualification: responses.qualification }),
-    ...(launcherTarget && {
-      launcherTarget: () => ({ path: launcherTarget, bytes: readFileSync(launcherTarget) }),
-    }),
-  };
+  const host = issuingHost(
+    root,
+    responses && { nativeBackend: () => 'responses', qualification: responses.qualification },
+    held,
+  );
 
   // The approval the operator typed, recorded where `plan approve` records it (journal, §172).
   issuer.writePlanApproval(approval, host);
@@ -155,7 +164,7 @@ export function issueFirstPass(
     root,
     runtimeRoot,
     worktree,
-    authority,
+    authority: host.authority(),
     host,
     env,
     folder,

@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { githubForge, runLoop, TARGET_FILE, verifyBuildDispatch } from '../../src/main.js';
+import {
+  BuildDispatchRefusal,
+  githubForge,
+  runLoop,
+  TARGET_FILE,
+  verifyBuildDispatch,
+} from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
@@ -398,7 +404,16 @@ Then(
         assert.ok(requests.some((r) => r.path === prefix));
         assert.ok(requests.some((r) => r.path.startsWith(prefix + '/reviews?')));
       }
-    } else await assert.rejects(reread, { message: result });
+    } else {
+      const refused = await reread.then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+      assert.equal(refused?.message, result);
+      // The one refusal whose text a job may write in its log: it names a move, and nothing else.
+      const code = refused instanceof BuildDispatchRefusal ? refused.code : undefined;
+      assert.equal(code, result === 'LOOP_HEAD_SUPERSEDED' ? result : undefined);
+    }
     assert.ok(github.requests.slice(start).every((r) => r.method === 'GET'));
   },
 );

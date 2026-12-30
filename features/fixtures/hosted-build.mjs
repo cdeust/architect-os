@@ -7,14 +7,11 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
-import { canonicalIntent, parseIntent, reviewFolder } from '@architect-os/contracts';
-import { loadIntentForm, loadPlanForm } from '@architect-os/sandbox';
+import { reviewFolder } from '@architect-os/contracts';
 import { startAuthProxy } from '../../packages/sandbox/dist/src/auth-proxy.js';
-import { packSpecStage } from '../../tools/plan/dist/src/application/spec-stage.js';
-import { packPlanStage } from '../../tools/plan/dist/src/application/plan-stage.js';
-import { readStepInputs } from '../../tools/plan/dist/src/infrastructure/step-inputs.js';
 import { productionIssuers } from '../../tools/plan/dist/src/infrastructure/admission.js';
 import { settingsForLauncher } from '../../scripts/planning-launcher.mjs';
+import { approvedPlan } from '../steps/approved-plan.ts';
 
 const trial = process.argv[2];
 const step = 'clsx-set';
@@ -31,46 +28,12 @@ const { settings, policy } = await settingsForLauncher();
 const drafter = settings.drafter.route;
 const reviewer = settings.reviewer.route;
 const page = reviewFolder(step) + '/';
-const source =
-  '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
-const intentForm = loadIntentForm();
-const accepted_intent_v1 = {
-  source_sha256: hash('sha256', source),
-  feature_sha256: hash('sha256', canonicalIntent(intentForm, parseIntent(intentForm, source)).trim()),
-};
-
-// Repack the versioned example with the routes and policy that the launcher actually selects.
-const example = (name) => readFileSync(join('tools/plan/features/fixtures', step, name), 'utf8');
-const { define_review, reviewed_plan } = JSON.parse(example('reviewed-plan.json'));
-for (const review of [define_review, reviewed_plan]) Object.assign(review, { drafter, reviewer });
-const { run_id } = reviewed_plan;
-const json = (value) => JSON.stringify(value) + '\n';
-const form = loadPlanForm();
 const define_grounding_sha256 = trial === 'legacy review' ? undefined : hash('sha256', 'observations');
-const expected = { step, accepted_intent_v1, drafter, reviewer, define_grounding_sha256 };
-const spec = packSpecStage(
-  expected,
-  {
-    status: 'define_reviewed',
-    step,
-    run_id,
-    define: example('define.json'),
-    review: json({ step, run_id, accepted_intent_v1, define_review, define_grounding_sha256 }),
-  },
-  form,
-);
-const plan = packPlanStage(
-  { ...expected, spec, policy, readStepInputs },
-  {
-    status: 'plan_reviewed',
-    step,
-    run_id,
-    transport_run_id: 'run_fresh_transport',
-    reviewed_plan: json({ define_review, reviewed_plan }),
-  },
-  form,
-);
-const intent = { [page + 'intent.md']: Buffer.from(source) };
+// Packed with the routes and the policy that the launcher actually selects.
+const {
+  accepted: accepted_intent_v1,
+  stages: [intent, spec, plan],
+} = approvedPlan({ step, policy, drafter, reviewer, grounding: define_grounding_sha256 });
 const files = { ...intent, ...spec, ...plan };
 if (trial === 'changed Plan') files[page + 'plan.md'] = Buffer.from('different page\n');
 
@@ -82,7 +45,7 @@ const main = trial === 'destination not integrated' ? 'e'.repeat(40) : base;
 const event = join(process.env.RUNNER_TEMP, 'event.json');
 writeFileSync(
   event,
-  json({
+  JSON.stringify({
     workflow_run: {
       event: 'push',
       path: '.github/workflows/loop-entry.yml',

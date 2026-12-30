@@ -9,7 +9,7 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
-import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
+import { BuildDispatchRefusal, loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
 import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stage.js';
@@ -153,7 +153,8 @@ export async function admitHostedBuild(delivered) {
     target: settings.policy_source.path,
   };
   await verifyBuildDispatch(decision, loopDependencies(process), delivered);
-  if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
+  if ((await forge.branchHead('main')) !== launcher)
+    throw new BuildDispatchRefusal('BUILD_DESTINATION_MOVED');
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);
   const receipt = issuer.step({ ...request, specimens });
