@@ -27,7 +27,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- The host reads a Keychain entry of Claude Code up to 1 MiB ([journal 488](docs/design/journal/488.md)). It refused one above 64 KiB, which many connectors reach, before any session started.
+- The host reads the Keychain entry of Claude Code whole, whatever its size, and waits for a person who has to unlock the keychain ([journal 488](docs/design/journal/488.md)). It refused an entry above 64 KiB, which many connectors reach, and a command that took more than 10 seconds, before any session started.
 - The gate of a Step of this repository no longer takes the documents of its Plan for programs that decide ([journal 487](docs/design/journal/487.md)). The definition, the policy and the reviewed Plan under `steps/` name the checks that the host plays, so the control of the decision surface asked for them in `rattle/surface.json` and refused the first Plan that the hosted loop merged here. A program under `steps/` is still controlled.
 - A hosted delivery no longer stops because GitHub gave no macOS machine to its trial branch ([journal 489](docs/design/journal/489.md)). From 24 to 29 December, 20 macOS jobs of 64 never started and were cancelled. The trial now waits for the Linux verdict, and `main` still requires the macOS check of the pull request before a merge. The delivery also reads every page of the lists it asks GitHub for: it read the first 100 jobs only, and a run can have 307.
 

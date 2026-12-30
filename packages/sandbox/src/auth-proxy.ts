@@ -534,12 +534,11 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
 }
 
 /**
- * Pourquoi la commande de l'identifiant n'a rien rendu, sans sa sortie : la sortie trop longue, un programme qui n'a
- * pas démarré (le code de `spawn`), un signal (la limite de temps en est un), ou le code de sortie. `security` sort par
+ * Pourquoi la commande de l'identifiant n'a rien rendu, sans sa sortie : un programme qui n'a pas démarré
+ * (le code de `spawn`), un signal, ou le code de sortie. `security` sort par
  * 44 quand le trousseau ne lui rend pas l'élément : absent, ou caché au processus par une sandbox (journal, §143).
  */
 function commandFailure(error: ExecFileException): string {
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output over 1 MiB';
   if (typeof error.code === 'string') return `not started: ${error.code}`;
   if (error.signal) return `ended by signal ${error.signal}`;
   return `exited with code ${error.code}`;
@@ -568,21 +567,24 @@ function credentialCommandEnvironment(): NodeJS.ProcessEnv {
 }
 
 /**
- * La sortie d'une commande d'identifiant de l'hôte, celle du trousseau comme celle de la clé d'API, lancée sans shell :
- * 10 s au plus, 1 Mio au plus, dans l'environnement fermé de `CREDENTIAL_COMMAND_ENVIRONMENT` et à la racine, jamais
+ * La sortie d'une commande d'identifiant de l'hôte, celle du trousseau comme celle de la clé d'API, lancée sans shell,
+ * dans l'environnement fermé de `CREDENTIAL_COMMAND_ENVIRONMENT` et à la racine, jamais
  * dans ceux du lanceur. Sans `PATH`, le programme est un chemin absolu (`CanonicalProgram`). La sortie reste en mémoire,
  * chez l'appelant ; une erreur ne porte jamais la sortie de la commande, seulement pourquoi elle n'a rien rendu, que
  * `execFile` la rappelle ou la lève. L'entrée du trousseau est celle de Claude Code, qui y écrit aussi ce qui n'est pas
- * l'identifiant : sa taille n'est pas la nôtre, et la borne ne garde que la mémoire de l'hôte, comme celle d'un fichier
- * privé (`readPrivateText`).
+ * l'identifiant : sa taille n'est pas la nôtre, et elle se lit entière. La commande dure ce qu'elle dure : une personne
+ * peut avoir à déverrouiller son trousseau. Une sortie qu'aucun texte ne tient est un refus de Node, qui n'en dit que la taille
+ * (journal, §488).
  */
-export function credentialCommandOutput(argv: readonly string[]): Promise<string> {
-  return new Promise((done, reject) => {
+export async function credentialCommandOutput(argv: readonly string[]): Promise<string> {
+  const output = await new Promise<Buffer>((done, reject) => {
     const [command, ...args] = argv;
     if (command === undefined) return reject(new Error('credential command empty'));
     const options = {
-      timeout: 10_000,
-      maxBuffer: 1024 * 1024,
+      // Le défaut de Node (1 Mio) arrêterait la commande avant sa fin.
+      maxBuffer: Infinity,
+      // En octets : lue en texte par Node, une sortie qu'aucun texte ne tient arrêterait l'hôte.
+      encoding: null,
       env: credentialCommandEnvironment(),
       cwd: CREDENTIAL_COMMAND_DIRECTORY,
     };
@@ -596,6 +598,7 @@ export function credentialCommandOutput(argv: readonly string[]): Promise<string
       failed(error as ExecFileException);
     }
   });
+  return output.toString();
 }
 
 /**
