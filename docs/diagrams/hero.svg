@@ -19,7 +19,7 @@ label = 16 mono
 <rect x="0" y="0" width="838" height="340" fill="#f1eee7"/>
 <text x="21" y="34" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="16" fill="#61554e">ONE REAL REQUEST, END TO END</text>
 <text x="21" y="76" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="38" font-weight="600" fill="#261d17">You decide. Agents build.</text>
-<path d="M21 94H139" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 94H139" fill="none" stroke="#cf6e39" stroke-width="3"/>
 <circle cx="146" cy="94" r="4" fill="#cf6e39"/>
 <g id="intent" role="img" aria-label="1. Say what you want. Once compiled, our code gets the project&apos;s folder wrong. Fix it.">
 <desc>tools/define/src/infrastructure/hosted-request.ts#readAcceptedIntent tools/loop/src/domain/chain.ts#approvalRefusal</desc>

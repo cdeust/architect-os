@@ -43,8 +43,10 @@ Feature: the first picture of the README says what architect-os does, in the wor
       Then the frame of the committed hero is:
         | viewBox       | 0 0 838 340        |
         | size          | 838 × 340          |
+        | kicker        | 21, 34             |
         | title         | 21, 76             |
         | rule          | M21 94H139         |
+        | rule ends     | butt               |
         | dot           | 146, 94            |
         | diagram-title | 38                 |
         | section-title | 20                 |
@@ -67,6 +69,8 @@ Feature: the first picture of the README says what architect-os does, in the wor
         | more height            | width="838" height="340" role  | width="838" height="360" role  | size        |
         | the height of a column | viewBox="0 0 838 340"          | viewBox="0 0 838 1054"         | viewBox     |
         | a lower card           | x="225" y="112" width="184"    | x="225" y="120" width="184"    | card approve |
+        | a lower top line       | x="21" y="34"                  | x="21" y="38"                  | kicker      |
+        | a rule with round ends | stroke-width="3"/>             | stroke-width="3" stroke-linecap="round"/> | rule ends |
 
     Scenario Outline: <what> that does not fit is refused by name
       Given the files of the hero, as committed

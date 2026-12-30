@@ -7,8 +7,9 @@ import { escapeXml } from './svg-kit.js';
 // left to right, one card each. features/arch/hero-diagram.feature holds the numbers a second time.
 //
 // Why these numbers, measured in Chrome on the page of GitHub on 30 December 2026:
-// - 838 wide: the column of a README in windows of 1280, 1440 and 1920 px, so one unit is one pixel. GitHub shrinks a
-//   wider picture and never enlarges a narrower one.
+// - 838 wide: the column of a README in windows of 1440 and 1920 px, and of 1280 px when no scroll bar shows, so one
+//   unit is one pixel. With its bar of 15 px, a window of 1280 px leaves 823: the banner is 823 × 334 there, and its
+//   smallest text 15.7 px. GitHub shrinks a wider picture and never enlarges a narrower one.
 // - 340 high: in a window of 720 px, a reader who has scrolled to the title still has it, the banner and two lines of
 //   text after it. The bar of the README takes 49 px, an estimate, and the banner starts 259 px under the top of the
 //   title: 49 + 259 + 340 + 16 + 2 × 24 = 712.
@@ -122,7 +123,7 @@ export function bannerView(file: string, banner: Banner, reasons: string[]): str
   const lines = [
     one(LEFT, 34, 'label', kicker, across, PAPER.quiet),
     one(LEFT, 76, 'diagram-title', title, across, PAPER.title),
-    line(`M${LEFT} ${RULE}H139`, PAPER.accent),
+    `<path d="M${LEFT} ${RULE}H139" fill="none" stroke="${PAPER.accent}" stroke-width="3"/>`,
     disc(146, RULE, 4, PAPER.accent),
     ...cards.flatMap((card, i) => drawCard(card, i, width, one, wrap, reasons)),
   ];

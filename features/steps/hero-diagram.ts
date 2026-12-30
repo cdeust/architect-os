@@ -43,12 +43,15 @@ Then('the first run wrote the hero alone, as committed, and the second nothing',
   assert.equal(stored<string>(this, 'heroWritten'), committed());
 });
 
-/** What a banner shows of its frame, read from the image alone: its size, its title, its type and its cards. */
+/** What a banner shows of its frame, read from the image alone: its size, its top line, its title, its type and its cards. */
 function frameOf(svg: string): Record<string, string> {
   const [, viewBox, width, height] =
     /^<svg [^>]*viewBox="([^"]+)" width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
-  const title = drawnTexts(svg).find((text) => text.role === 'diagram-title');
-  const [, rule] = /<path d="(M[\d.]+ [\d.]+H[\d.]+)"/.exec(svg) ?? [];
+  const place = (role: string) => {
+    const text = drawnTexts(svg).find((each) => each.role === role);
+    return `${text?.x}, ${text?.y}`;
+  };
+  const [, rule, paint] = /<path d="(M[\d.]+ [\d.]+H[\d.]+)"([^>]*)>/.exec(svg) ?? [];
   const [, cx, cy] = /<circle cx="([\d.]+)" cy="([\d.]+)"/.exec(svg) ?? [];
   const type = [...svg.matchAll(/data-type-role="([\w-]+)"[^>]*? font-size="(\d+)"/g)];
   const cards = [...svg.matchAll(/<g id="([^"]+)"[^>]*>([\s\S]*?)\n<\/g>/g)].map(([, id, piece]) => {
@@ -58,8 +61,10 @@ function frameOf(svg: string): Record<string, string> {
   return {
     viewBox: String(viewBox),
     size: `${width} × ${height}`,
-    title: `${title?.x}, ${title?.y}`,
+    kicker: place('label'),
+    title: place('diagram-title'),
     rule: String(rule),
+    'rule ends': /stroke-linecap="(\w+)"/.exec(paint ?? '')?.[1] ?? 'butt',
     dot: `${cx}, ${cy}`,
     ...Object.fromEntries(type.map(([, role, size]) => [role!, size!])),
     ...Object.fromEntries(cards),
