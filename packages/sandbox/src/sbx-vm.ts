@@ -1,9 +1,10 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { z } from 'zod';
+import { operatorEnd } from './operator-end.js';
+import { runInOwnGroup } from './own-group.js';
 import type { SbxNetwork } from './responses-http.js';
 import { requireAdmittedRun } from './runtime-context.js';
 import { accountHome } from './account-home.js';
@@ -20,7 +21,6 @@ export const sbxPolicySchema = z.strictObject({
 });
 export type SbxPolicy = z.infer<typeof sbxPolicySchema>;
 export type SbxCommand = (args: string[], signal: AbortSignal) => Promise<{ code: number; stdout: string }>;
-const maxBuffer = 1024 * 1024; // SBX bench limit on a CLI reply.
 function executable() {
   const path = ['/opt/homebrew/bin/sbx', '/usr/local/bin/sbx', '/usr/bin/sbx'].find(existsSync);
   if (!path) throw Error('SBX_CLI_REQUIRED');
@@ -38,20 +38,16 @@ function environment() {
 const nativeCommand: SbxCommand = async (args, signal) => {
   const binary = executable();
   try {
-    const { stdout } = await promisify(execFile)(binary, ['--no-input', ...args], {
+    const { code, stdout } = await runInOwnGroup(binary, ['--no-input', ...args], {
       cwd: '/',
       env: environment(),
       signal,
-      killSignal: 'SIGKILL',
-      maxBuffer,
     });
-    return { code: 0, stdout };
-  } catch (e) {
-    const failure = e as { code: unknown; stdout: unknown };
-    if (!signal.aborted && typeof failure.code === 'number' && typeof failure.stdout === 'string')
-      return { code: failure.code, stdout: failure.stdout };
-    throw Error('SBX_COMMAND_FAILED');
+    if (code !== null) return { code, stdout };
+  } catch {
+    // The engine did not start, or the session or the operator ended the command.
   }
+  throw Error('SBX_COMMAND_FAILED');
 };
 // A host hard link can make an apparently local write modify a second pathname outside the mount.
 export function checkSbxWorktree(root: string) {
@@ -144,15 +140,11 @@ export async function withSbxVm<T>(
   requireAdmittedRun();
   if (workspace !== resolve(workspace) || workspace.includes(':')) throw Error('SBX_WORKTREE');
   const limit = seconds * 1000;
-  const stop = new AbortController();
-  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(limit)]);
-  // A signal of the operator ends the session, then, once it is cleaned up, a cleanup that does not end.
-  const cleaning = new AbortController();
-  let running = stop;
-  const interrupt = () => running.abort();
-  const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
-  const checked = checkedBy(command, signal);
+  const time = AbortSignal.timeout(limit);
   const name = 'aos-build-' + randomUUID();
+  const operator = operatorEnd('SBX', name);
+  const signal = AbortSignal.any([operator.stop.signal, time]);
+  const checked = checkedBy(command, signal);
   const names = async (s: AbortSignal) =>
     z
       .array(z.object({ name: z.string() }))
@@ -160,7 +152,6 @@ export async function withSbxVm<T>(
       .map((v) => v.name);
   let requested = false,
     created = false;
-  for (const sig of signals) process.on(sig, interrupt);
   try {
     const { image, template } = await pinnedTemplate(checked, policy);
     if ((await names(signal)).includes(name)) throw Error('SBX_NAME_IN_USE');
@@ -295,7 +286,7 @@ export async function withSbxVm<T>(
     const result = await use({
       name,
       signal,
-      stop: () => stop.abort(),
+      stop: () => operator.stop.abort(),
       copy: async (from, to) => {
         await checked(['cp', '--', from, name + ':' + to]);
       },
@@ -318,20 +309,12 @@ export async function withSbxVm<T>(
     if (created && signal.aborted) throw new SbxInterrupted(name);
     throw error;
   } finally {
-    try {
-      running = cleaning;
-      stop.abort();
-      if (requested) {
-        const cleanup = AbortSignal.any([cleaning.signal, AbortSignal.timeout(limit)]);
-        if ((await names(cleanup)).includes(name)) await checked(['rm', '--force', name], cleanup);
-        else if (!created) throw Error('SBX_CREATE_UNCONFIRMED ' + name);
-        if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
-      }
-    } catch (error) {
-      if (cleaning.signal.aborted) throw Error('SBX_CLEANUP_INTERRUPTED ' + name, { cause: error });
-      throw error;
-    } finally {
-      for (const sig of signals) process.off(sig, interrupt);
-    }
+    await operator.cleanUp(async () => {
+      if (!requested) return;
+      const cleanup = AbortSignal.any([operator.leave, AbortSignal.timeout(limit)]);
+      if ((await names(cleanup)).includes(name)) await checked(['rm', '--force', name], cleanup);
+      else if (!created) throw Error('SBX_CREATE_UNCONFIRMED ' + name);
+      if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
+    }, [`sbx rm --force ${name}`]);
   }
 }

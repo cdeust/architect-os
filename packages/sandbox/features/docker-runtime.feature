@@ -21,6 +21,9 @@ Feature: Only an inspected, local rootless Docker guest can run
       | invalid pin          | DOCKER_PINNED_IMAGE_REQUIRED |
       | missing Python       | DOCKER_PYTHON_REQUIRED       |
 
+  Scenario: An observation asks the engine of the host itself, unless a test names another
+    Then the inspection of the replay host starts the Docker client of the host, and accepts what it proves
+
   Scenario: The proxy relay closes both sockets on error and drains live peers on exit
     Then the Docker relay forwards only to loopback and disposes its peers
 
@@ -54,15 +57,28 @@ Feature: Only an inspected, local rootless Docker guest can run
   Scenario: Interruptions distinguish an admitted container from a failed launch
     Then Docker aborts its client on each termination signal and cleans up
 
-  Scenario Outline: A signal ends a cleanup the daemon does not answer, after <work>
-    Given the Docker daemon does not answer the removal of a container after <work>
-    When the operator sends "<signal>" during the cleanup
-    Then the host stops waiting with "DOCKER_CLEANUP_INTERRUPTED", names <cause> and keeps the stage
+  Scenario Outline: An act that asks for a stop never cuts a cleanup, however often its signal comes
+    When "<signals>" come during <moment>
+    Then the host removes the container and its private copy, answers <answers> signals, and the session <outcome>
 
     Examples:
-      | work                | signal  | cause              |
-      | a complete session  | SIGTERM | no other failure   |
-      | a stopped session   | SIGINT  | DOCKER_INTERRUPTED |
+      | signals                   | moment                               | answers | outcome          |
+      | SIGINT                    | the removal after a complete session | 1       | keeps its result |
+      | SIGINT, SIGINT            | the removal after a complete session | 2       | keeps its result |
+      | SIGHUP, SIGHUP            | the removal after a stopped session  | 2       | is interrupted   |
+      | SIGTERM, SIGINT, SIGTERM  | the removal after a stopped session  | 3       | is interrupted   |
+      | SIGINT, SIGINT            | the last inspection                  | 2       | keeps its result |
+      | SIGHUP, SIGHUP            | the removal, on a closed terminal    | 0       | keeps its result |
+
+  Scenario Outline: The operator gives up a cleanup by an act of another kind, and learns what remains
+    When "SIGQUIT" come during <moment>
+    Then the host stops waiting, names what remains and how to remove it, and the session <outcome>
+
+    Examples:
+      | moment                               | outcome          |
+      | the removal after a complete session | keeps its result |
+      | the removal after a stopped session  | is interrupted   |
+      | the session                          | is interrupted   |
 
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release

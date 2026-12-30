@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import https from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
+import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import { linkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -176,8 +177,7 @@ Then('the committed SBX builder pins pass their schema and a broken digest is re
 async function cliFixture(kind: string, command: SbxCommand, scenario: () => Promise<void>) {
   const choices = ['/opt/homebrew/bin/sbx', '/usr/local/bin/sbx', '/usr/bin/sbx'];
   const expected = kind === 'local CLI' ? choices[1] : kind === 'system CLI' ? choices[2] : choices[0];
-  const exists = fs.existsSync,
-    exec = childProcess.execFile;
+  const exists = fs.existsSync;
   const probes: string[] = [];
   const stat = mock.method(fs, 'existsSync', (path: fs.PathLike) => {
     if (typeof path === 'string' && path.endsWith('/sbx')) {
@@ -199,28 +199,33 @@ async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
     assert.equal(opts['killSignal'], 'SIGKILL');
     assert.ok(opts['signal'] instanceof AbortSignal);
   }
-  const fixture = async (path: string, args: string[], opts: Record<string, unknown>) => {
-    verify(path, args, opts);
-    assert.equal(opts['maxBuffer'], 1048576);
-    if (kind === 'invalid CLI code') throw { code: 'ENOENT', stdout: '' };
+  // A command of the client: it ends with a code, is ended by a signal of another process, or does not start.
+  const reply = async (args: string[], signal: AbortSignal) => {
+    if (kind === 'invalid CLI code') throw Object.assign(Error('spawn'), { code: 'ENOENT' });
     if (kind === 'cancelled CLI') {
       process.emit('SIGHUP');
-      throw { code: 1, stdout: '' };
+      signal.throwIfAborted();
     }
-    if (kind === 'invalid CLI failure') throw { code: 1, stdout: null };
-    const r = await command(args.slice(1), opts['signal'] as AbortSignal);
-    if (r.code !== 0) throw r;
-    return { stdout: r.stdout };
+    if (kind === 'invalid CLI failure') return { code: null, stdout: 'cut' };
+    return command(args.slice(1), signal);
   };
-  childProcess.execFile = Object.assign(() => assert.fail('fixture expected promise interface'), {
-    [promisify.custom]: fixture,
-  }) as unknown as typeof exec;
   const spawn = mock.method(
     childProcess,
     'spawn',
     (path: string, args: string[], opts: Record<string, unknown>) => {
       verify(path, args, opts);
-      assert.equal(opts['stdio'], 'pipe');
+      if (opts['stdio'] !== 'pipe') {
+        assert.deepEqual([opts['stdio'], opts['detached']], [['ignore', 'pipe', 'ignore'], true]);
+        const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+        void reply(args, opts['signal'] as AbortSignal).then(
+          ({ code, stdout }) => {
+            child.stdout.end(stdout);
+            child.emit('close', code);
+          },
+          (error: unknown) => child.emit('error', error),
+        );
+        return child;
+      }
       assert.deepEqual(args.slice(1), [
         'exec',
         '-i',
@@ -246,15 +251,21 @@ async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
   } finally {
     stat.mock.restore();
     spawn.mock.restore();
-    childProcess.execFile = exec;
     syncBuiltinESMExports();
   }
 }
 Then(
   'the SBX host receives {string} and stages the client {int} times',
   async function (kind: string, times: number) {
-    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'] as const;
     const before = signals.map((sig) => process.listenerCount(sig));
+    let gaveUp = false;
+    const said: string[] = [];
+    const writeSync = fs.writeSync;
+    const terminal = mock.method(fs, 'writeSync', (...args: Parameters<typeof writeSync>) =>
+      args[0] === 2 ? said.push(String(args[1])) : writeSync(...args),
+    );
+    syncBuiltinESMExports();
     let useSignal: AbortSignal | undefined;
     let setups = 0,
       abortedCalls = 0,
@@ -505,14 +516,20 @@ Then(
         case 'rm':
           assert.deepEqual(args, ['rm', '--force', name]);
           removed++;
-          if (kind === 'interrupted during removal') {
-            // The daemon never answers: only a signal ends this wait before the session's own time.
+          if (kind === 'stopped twice during removal') {
+            for (const _ of [1, 2]) {
+              process.emit('SIGHUP');
+              await delay(5);
+            }
+            assert.equal(signal.aborted, false);
+          }
+          if (kind === 'given up during removal') {
+            // The daemon never answers: the operator alone ends this wait before the session's own time.
             const killed = once(signal, 'abort');
-            process.emit('SIGHUP');
-            const late = delay(1000, undefined, { ref: false }).then(() =>
-              assert.fail('the signal is swallowed: the host waits for the daemon'),
-            );
-            await Promise.race([killed, late]);
+            process.emit('SIGQUIT');
+            await Promise.race([killed, delay(1000, undefined, { ref: false })]);
+            // Read after the session: what fails here would pass for the end of the command.
+            gaveUp = signal.aborted;
             throw Error('SBX_COMMAND_FAILED');
           }
           if (kind !== 'incomplete removal') name = '';
@@ -560,7 +577,17 @@ Then(
         },
         throughCli ? undefined : command,
       );
-      if (['verified', 'local CLI', 'system CLI', 'already removed', 'registry disabled'].includes(kind))
+      if (
+        [
+          'verified',
+          'local CLI',
+          'system CLI',
+          'already removed',
+          'registry disabled',
+          'stopped twice during removal',
+          'given up during removal',
+        ].includes(kind)
+      )
         assert.deepEqual(await work, { name: vmName, result: 'executed' });
       else if (kind === 'interrupted' || kind === 'stopped by its host')
         await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
@@ -576,8 +603,6 @@ Then(
       else if (kind === 'unconfirmed create')
         await assert.rejects(work, (e: Error) => e.message === 'SBX_CREATE_UNCONFIRMED ' + vmName);
       else if (kind === 'ambiguous creation') await assert.rejects(work, { message: 'SBX_CREATE_FAILED' });
-      else if (kind === 'interrupted during removal')
-        await assert.rejects(work, (e: Error) => e.message === 'SBX_CLEANUP_INTERRUPTED ' + vmName);
       else if (kind === 'incomplete removal')
         await assert.rejects(work, (e: Error) => e.message === 'SBX_CLEANUP_INCOMPLETE ' + vmName);
       else await assert.rejects(work);
@@ -601,6 +626,24 @@ Then(
       before,
     );
     if (useSignal) assert.equal(useSignal.aborted, true);
+    terminal.mock.restore();
+    syncBuiltinESMExports();
+    const told: Record<string, string[]> = {
+      'stopped twice during removal': ['SBX_STOPPING', 'SBX_STOPPING'],
+      interrupted: ['SBX_STOPPING'],
+      'cancelled CLI': ['SBX_STOPPING'],
+      'given up during removal': ['SBX_CLEANUP_INTERRUPTED'],
+    };
+    assert.deepEqual(
+      said.map((line) => line.split(':')[0]),
+      told[kind] ?? [],
+    );
+    assert.equal(gaveUp, kind === 'given up during removal');
+    if (kind === 'given up during removal')
+      assert.equal(
+        said[0],
+        `SBX_CLEANUP_INTERRUPTED: ${vmName} may remain. To remove it:\n  sbx rm --force ${vmName}\n`,
+      );
     assert.equal(
       removed,
       kind.startsWith('template ') ||

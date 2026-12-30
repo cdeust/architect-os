@@ -480,6 +480,8 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/sbx-account.ts',
       'src/sbx-keychain.ts',
       'src/host-lock.ts',
+      'src/operator-end.ts',
+      'src/own-group.ts',
       'src/replay-ledger.ts',
       'src/private-publication.ts',
       'src/responses-proxy.ts',
