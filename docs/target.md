@@ -6,14 +6,14 @@ The loop that delivered [the first complete run](loop-in-detail.md#how-far-real-
 
 ## What happens, in the target
 
-| You                                                     | The loop                                                                                              |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Send the form **Intent delivery**: a name, the intent   | Opens the pull request of the intent                                                                  |
-| Approve and merge it                                    | Writes the Spec, has it reviewed, opens its pull request                                              |
-| Approve and merge the Spec                              | Writes the Plan, has it reviewed, opens its pull request                                              |
-| Approve and merge the Plan                              | Installs the project, builds, plays its checks, reviews, runs its CI on a trial branch, opens a draft |
-| Approve and merge the Build                             | Prepares a branch with that change alone, and writes a link on the merged pull request                |
-| Follow the link, write your text, open the pull request | Nothing: the maintainer decides                                                                       |
+| You                                                                                                                            | The loop                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| [Bring `aos` up to date](#before-each-intent-bring-aos-up-to-date), then send the form **Intent delivery**: a name, the intent | Opens the pull request of the intent                                                                  |
+| Approve and merge it                                                                                                           | Writes the Spec, has it reviewed, opens its pull request                                              |
+| Approve and merge the Spec                                                                                                     | Writes the Plan, has it reviewed, opens its pull request                                              |
+| Approve and merge the Plan                                                                                                     | Installs the project, builds, plays its checks, reviews, runs its CI on a trial branch, opens a draft |
+| Approve and merge the Build                                                                                                    | Prepares a branch with that change alone, and writes a link on the merged pull request                |
+| Follow the link, write your text, open the pull request                                                                        | Nothing: the maintainer decides                                                                       |
 
 When a stage is refused, or when you close its pull request, start again under another name. The generation of a stage is reserved once and never released.
 
@@ -29,7 +29,7 @@ The OpenAI route runs in this repository alone for now: its identity is bound to
 ## Settle a target
 
 1. Fork or choose the repository, and turn on its **Actions** tab. GitHub keeps Actions off in a new fork.
-2. Create the branch `aos` from the default branch, and copy the six files on it. `<commit>` is the 40 characters of a commit of the `main` of Architect OS. A branch or a tag is refused.
+2. Create the branch `aos` from the default branch, and copy the six files on it. `<commit>` is the 40 characters of a commit of the `main` of Architect OS. A branch, a tag or a second commit is refused, in any of the files, from the first job on.
 
    ```sh
    cp -R <architect-os>/plugins/architect-os/templates/target/. .
@@ -73,16 +73,45 @@ In the description:
 
 Try the commands of `prepare` and of the checks by hand on Ubuntu 24.04 first. A check that fails without the change refuses every pass after it was paid.
 
+## Before each intent: bring `aos` up to date
+
+The loop builds on `aos` as it is. The older it is, the more the maintainer has changed what you change. On GitHub, without a terminal:
+
+1. In the fork, select the branch of the maintainer (`master` for Pygments) and press **Sync fork**. It also brings their latest workflows, which the last step needs: GitHub refuses a branch that brings workflow files the fork does not have.
+2. Open a pull request from that branch to `aos`, in the fork, and merge it. It is no Build: no branch is prepared for it.
+3. If GitHub shows a conflict on a file you had already changed for them, take the maintainer's version of that file. A squash does not remember what was already taken, so this comes back when a change of yours reached them, most often on a list of changes such as `CHANGES`.
+
+Do it between two features: a stage reads `aos` as it is when it starts.
+
+## When the maintainer has moved
+
+Days can pass between an intent and its Build. After you merge the Build, `upstream / check` puts the reviewed change on the branch of the maintainer as it is at that moment:
+
+- **They did not touch your files:** each file is the one you reviewed, byte for byte.
+- **They touched other lines of one of your files:** their version is kept and your lines are put on it. The commit is refused if it holds any other line than theirs and yours. The checks of the project run on the result. The summary of the job and the link on your pull request name these files: read them again on the branch. A line can land under the wrong heading, for example in the notes of a version they released since.
+- **They touched the same lines, or lines next to them:** nobody can choose for you. The job stops and names the files. It does the same when a file one side changed was removed by the other, when both changed a file that is not text, or when a file stands where the other side has a folder. A file they already have as you reviewed it is left out.
+
+After a conflict, your change is still merged in `aos` and nothing is lost, but no branch is prepared. Two ways out:
+
+- **They changed those lines again.** Open the run and press **Re-run failed jobs**. It starts from their branch as it is then, without a model and without a new name.
+- **Otherwise, finish by hand.** Sync the fork, make a branch from the maintainer's, copy your change from the merged pull request and settle the named files there. The loop does not check that branch: the CI of the project does. Or bring `aos` up to date and start a new intent, which pays a whole cycle again.
+
+How often it happens, measured on the last 300 changes of `CHANGES` in Pygments: of two changes in a row, 47 pairs in 299 touch the same or neighbouring lines. The other 252 are now put together without you.
+
+If the job `upstream / push` says that the creation of the branch is refused, the fork does not have the maintainer's latest workflows: press **Sync fork** on their branch, then **Re-run failed jobs**. A change of yours to a workflow of the project cannot leave this way: the token of a job may not write one. This is read in the documentation of GitHub, not tried.
+
 ## Where the code of the target runs
 
 The files of the target are text the loop did not write. Its code runs in three places, and none of them holds a secret:
 
 - **`loop / prepare target`** plays `prepare`, with the network. The job is given no secret, and the commands are told `PATH`, `HOME`, `TMPDIR`, `LANG` and `CI` alone. What they fill goes to the Build as an archive named by its SHA-256, and the Build puts it back without running it.
 - **The sandbox of the checks and of the sessions**, in the Build.
-- **`upstream / check`**, which plays the checks again on the commit for the maintainer.
+- **`upstream / check`**, which plays the same `prepare`, then the checks, on the commit for the maintainer.
+
+Both preparations are one code and follow the same rules. A command that fails stops the job (`TARGET_PREPARATION_FAILED`), so does an environment that is not there at the end (`TARGET_ENVIRONMENT_ABSENT`), and so does a command that changes a file the project follows (`TARGET_PREPARATION_CHANGED_FILES`): that change would be tested and be in no commit.
 
 An installed package can make a check say it passed. It cannot reach a secret nor change what is published. The independent review, the CI of the project and your own merge come after it.
 
 ## Move to another commit of Architect OS
 
-Change the commit everywhere it is written, in one pull request on `aos`. A job refuses with `TARGET_LAUNCHER_NOT_FROZEN` when a file calls one commit and names another. Do it between two features: a stage reads the files of `aos` as they are when it starts.
+Change the commit everywhere it is written, in one pull request on `aos`. Every job of the loop reads all the workflows of the target first, and refuses with `TARGET_LAUNCHER_NOT_FROZEN` when one of them calls a branch, a tag or another commit than the others, or does not name it in `launcher`. The form refuses too, before anything is paid. Do it between two features: a stage reads the files of `aos` as they are when it starts.
