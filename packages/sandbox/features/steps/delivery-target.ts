@@ -202,6 +202,18 @@ Then(
   },
 );
 
+Then('the parsed delivery target has no field {string}', function (field: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.equal(Object.hasOwn(result.target, field), false);
+});
+
+Then('the parsed delivery target field {string} is {string}', function (field: string, expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepStrictEqual((result.target as Record<string, unknown>)[field], JSON.parse(expected));
+});
+
 Then('the delivery target is accepted', function () {
   const result = parsed(this);
   assert.equal(result.ok, true, result.ok ? '' : result.reason);
