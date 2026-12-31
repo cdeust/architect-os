@@ -74,7 +74,7 @@ function contextOf(deps: LoopInputs): { context: LoopContext; access: GitHubAcce
     return 'LOOP_ENVIRONMENT_MISSING';
   const event = loopEvent(readJson(deps, GITHUB_EVENT_PATH), GITHUB_REPOSITORY);
   if ('refusal' in event) return event.refusal;
-  const { file, foreign } = hostedTarget(deps.env, '.');
+  const { file, foreign } = hostedTarget(deps.env);
   const target = parseLoopTarget(readJson(deps, file), foreign);
   if (!target.ok) return `LOOP_TARGET_INVALID: ${target.reason}`;
   if (target.repository !== GITHUB_REPOSITORY) return 'LOOP_TARGET_OTHER_REPOSITORY';

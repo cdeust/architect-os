@@ -30,6 +30,7 @@ Feature: A delivery target may name the repository its changes are meant for, an
       | field    | value |
       | upstream | {"repository":"pygments/pygments","branch":"master","author":{"name":"Ada Lovelace","email":"ada@example.invalid"}} |
       | upstream | {"repository":"a/b","branch":"release/2.x","author":{"name":"Zoé","email":"a@b"}} |
+      | upstream | {"repository":"curl/curl","branch":"master","author":{"name":"É K","email":"a@b"}} |
       | prepare  | {"environment":"/home/runner/aos-environment","commands":[["python3","-m","venv","/home/runner/aos-environment"]]} |
       | prepare  | {"environment":"/a.b_c-d/aos-environment","commands":[["a"],["b","c d"]]} |
       | prepare  | {"environment":"/.../aos-environment","commands":[["a"]]} |
@@ -55,16 +56,17 @@ Feature: A delivery target may name the repository its changes are meant for, an
       | the owner of the target            | upstream.repository   | "cdeust/other"           | $.upstream.repository the upstream has another owner than the target |
       | that owner in another case         | upstream.repository   | "CDeust/other"           | $.upstream.repository the upstream has another owner than the target |
       | a branch that holds ..             | upstream.branch       | "a..b"                   | $.upstream.branch |
-      | an empty author name               | upstream.author.name  | ""                       | $.upstream.author.name |
-      | an author name of spaces           | upstream.author.name  | " "                      | $.upstream.author.name |
-      | an author name that ends its field | upstream.author.name  | "Ada <x"                 | $.upstream.author.name |
-      | an author name with a line break   | upstream.author.name  | "Ada\\nx"                | $.upstream.author.name |
-      | an address without @               | upstream.author.email | "ada"                    | $.upstream.author.email |
-      | an address that ends its field     | upstream.author.email | "ada@example.invalid> x" | $.upstream.author.email |
-      | an address after a line break      | upstream.author.email | "x\\nada@example.invalid" | $.upstream.author.email |
+      | an empty author name               | upstream.author.name  | ""                       | $.upstream.author.name a name is not empty and holds no control character, < nor > |
+      | an author name of spaces           | upstream.author.name  | " "                      | $.upstream.author.name a name is not empty and holds no control character, < nor > |
+      | an author name that ends its field | upstream.author.name  | "Ada <x"                 | $.upstream.author.name a name is not empty and holds no control character, < nor > |
+      | an author name with a line break   | upstream.author.name  | "Ada\\nx"                | $.upstream.author.name a name is not empty and holds no control character, < nor > |
+      | an address without @               | upstream.author.email | "ada"                    | $.upstream.author.email an address is <name>@<domain> |
+      | an address that ends its field     | upstream.author.email | "ada@example.invalid> x" | $.upstream.author.email an address is <name>@<domain> |
+      | an address after a line break      | upstream.author.email | "x\\nada@example.invalid" | $.upstream.author.email an address is <name>@<domain> |
       | no check at all                    | requires.step.checks  | "none"                   | $.requires.step.checks an upstream replays each required check: every one is declared by its command |
       | a check named alone                | requires.step.checks  | ["test"]                 | $.requires.step.checks an upstream replays each required check: every one is declared by its command |
       | a check of the launcher            | requires.step.checks  | [{"name":"compile","command":["node","${launcher}/change-check.mjs","compile"],"limitSeconds":60}] | $.requires.step.checks a program of the launcher judges the change of a step, never a published commit |
+      | a check of the launcher among others| requires.step.checks  | [{"name":"test","command":["npm","test"],"limitSeconds":60},{"name":"compile","command":["node","${launcher}/change-check.mjs","compile"],"limitSeconds":60}] | $.requires.step.checks a program of the launcher judges the change of a step, never a published commit |
       | an outcome that may be refused     | requires.step.outcome | "any"                    | $.requires.step.outcome an upstream requires a step that passed |
 
   Scenario Outline: a broken copy of the preparation is refused: <case>

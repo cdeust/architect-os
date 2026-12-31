@@ -8,6 +8,15 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Then a Build of another repository is bound to the branch and the workflow of that repository
     And the forge of another repository attests the Build under the job that calls the launcher
 
+  Scenario Outline: The Build of another repository is delivered by the description placed for its job, and by no other
+    Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
+    Then the delivery of a Build of another repository, whose receipt names "<named>", stops for "<reason>"
+
+    Examples:
+      | named                               | reason                                    |
+      | the description beside the launcher | la cible n'est pas celle du reçu d'admission |
+      | the description of the launcher     | reçu d'admission absent ou refusé         |
+
   Scenario: Only the App token reaches git
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
     And the git of the delivery command records the configuration its environment gives it

@@ -14,7 +14,7 @@ export const launcher = resolve(import.meta.dirname, '..');
  * @param {NodeJS.ProcessEnv} env
  */
 export function targetPlace(env = process.env) {
-  const { foreign, root, file } = hostedTarget(env, process.cwd());
+  const { foreign, root = process.cwd(), file } = hostedTarget(env);
   return { foreign, root, path: resolve(launcher, file) };
 }
 

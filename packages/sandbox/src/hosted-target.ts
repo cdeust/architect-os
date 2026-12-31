@@ -19,18 +19,15 @@ export const STAGE_WORKFLOW = '.github/workflows/loop-stage.yml';
 /** A job that names no repository is a command of a workstation: it works on the launcher. */
 export interface HostedTarget {
   readonly foreign: boolean;
-  /** The checkout of the repository the job works on. */
-  readonly root: string;
+  /** The checkout of the target; absent when it is the launcher, whose own place every caller knows. */
+  readonly root?: string;
   /** Its description: relative to the launcher when the launcher commits it. */
   readonly file: string;
 }
 
-export function hostedTarget(
-  env: Readonly<Record<string, string | undefined>>,
-  launcher: string,
-): HostedTarget {
+export function hostedTarget(env: Readonly<Record<string, string | undefined>>): HostedTarget {
   const { GITHUB_REPOSITORY: repository = LAUNCHER_REPOSITORY, RUNNER_TEMP: temp } = env;
-  if (repository === LAUNCHER_REPOSITORY) return { foreign: false, root: launcher, file: LAUNCHER_TARGET };
+  if (repository === LAUNCHER_REPOSITORY) return { foreign: false, file: LAUNCHER_TARGET };
   // Without a temporary folder the paths name nothing: every reader refuses a file it cannot read.
   return { foreign: true, root: `${temp}/target`, file: `${temp}/target.json` };
 }

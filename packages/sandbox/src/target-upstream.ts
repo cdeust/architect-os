@@ -63,8 +63,11 @@ interface UpstreamTarget {
   readonly upstream?: z.output<ReturnType<typeof upstreamSchema>> | undefined;
 }
 
-/** The owner of a repository, as the forge compares it: whatever its case. */
-const ownerOf = (repository: string): string => repository.split('/')[0]!.toLowerCase();
+const ownerOf = (repository: string): string => repository.split('/')[0]!;
+
+/** Whether two repositories have one owner, as the forge compares it: whatever the case. */
+const sameOwner = (one: string, other: string): boolean =>
+  ownerOf(one).localeCompare(ownerOf(other), 'en', { sensitivity: 'accent' }) === 0;
 
 /**
  * The relationships of an upstream with the rest of its description: the change is published on another tree than the one
@@ -80,7 +83,7 @@ export function upstreamRelationships<Target extends UpstreamTarget>(
   return z
     .custom<Target>()
     .refine(
-      holds((upstream, target) => ownerOf(upstream.repository) !== ownerOf(target.repository)),
+      holds((upstream, target) => !sameOwner(upstream.repository, target.repository)),
       { path: ['upstream', 'repository'], message: 'the upstream has another owner than the target' },
     )
     .refine(

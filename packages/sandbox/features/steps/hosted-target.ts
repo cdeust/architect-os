@@ -14,23 +14,27 @@ const ROOT = join(import.meta.dirname, '../../../..');
 const found = (world: SandboxWorld) => world.state['hostedTarget'] as HostedTarget;
 
 When(
-  'a job of the repository {string} started in {string} asks for its target in {string}',
-  function (repository: string, launcher: string, temp: string) {
+  'a job of the repository {string} asks for its target in {string}',
+  function (repository: string, temp: string) {
     const env = { GITHUB_REPOSITORY: repository, RUNNER_TEMP: temp };
-    this.state['hostedTarget'] = hostedTarget(env, launcher);
+    this.state['hostedTarget'] = hostedTarget(env);
   },
 );
 
-When('a command of a workstation started in {string} asks for its target', function (launcher: string) {
-  this.state['hostedTarget'] = hostedTarget({}, launcher);
+When('a command of a workstation asks for its target', function () {
+  this.state['hostedTarget'] = hostedTarget({});
 });
 
 Then(
-  'the target is foreign {string}, at {string}, described by {string}',
-  function (foreign: string, root: string, file: string) {
-    assert.deepEqual(found(this), { foreign: foreign === 'true', root, file });
+  'the target is another repository, at {string}, described by {string}',
+  function (root: string, file: string) {
+    assert.deepEqual(found(this), { foreign: true, root, file });
   },
 );
+
+Then('the target is the launcher, described by {string}', function (file: string) {
+  assert.deepEqual(found(this), { foreign: false, file });
+});
 
 const committed = (): Record<string, unknown> =>
   JSON.parse(readFileSync(join(ROOT, LAUNCHER_TARGET), 'utf8')) as Record<string, unknown>;

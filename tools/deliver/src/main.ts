@@ -167,7 +167,7 @@ function hostedDescription(
   worktree: string,
   host: HostEnvironment,
 ): { described: LoadedTarget; admitted: (path: string) => boolean } {
-  const { foreign, file } = hostedTarget(env, launcher.root);
+  const { foreign, file } = hostedTarget(env);
   return foreign
     ? { described: hostTarget(file), admitted: (path) => path === realpathSync(file) }
     : {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import {
   buildAttempt,
   requireBuildTarget,
@@ -694,3 +695,54 @@ Then('the forge of another repository attests the Build under the job that calls
   gh.answers('run', '123', { stdout: JSON.stringify({ ...run, head_branch: 'main' }) });
   assert.throws(verify, { message: 'the forge did not answer: run' });
 });
+
+/**
+ * The delivery reads the receipt of the admission before the forge: one it refuses is absent, and one it takes is then
+ * compared with the target, whose branch the receipt of this fixture does not name.
+ */
+Then(
+  'the delivery of a Build of another repository, whose receipt names {string}, stops for {string}',
+  async function (named: string, reason: string) {
+    const c = commandOf(this);
+    const { git } = c;
+    const text = JSON.stringify(foreignTarget());
+    const places: Record<string, string> = {
+      'the description beside the launcher': join(c.home, 'target.json'),
+      'the description of the launcher': join(realpathSync(c.launcher), LAUNCHER_TARGET),
+    };
+    for (const path of Object.values(places)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+    rebindReceiptTarget(c, realpathSync(places[named]!), Buffer.from(text), FOREIGN);
+    const [commit, parent] = [git.hashOf('h1'), git.hashOf('p0')];
+    const deps = commandDependencies(c, '', 'launcher');
+    Object.assign(deps.env, {
+      RUNNER_TEMP: c.home,
+      DELIVERY_UNTIL: 'end',
+      GH_TOKEN: 'application',
+      GITHUB_TOKEN: 'actions',
+      GITHUB_RUN_ID: '123',
+      GITHUB_RUN_ATTEMPT: '1',
+      STAGE_ATTEMPT: '1',
+      BUILD_RESULT: 'success',
+      BUILD_SHA: commit,
+      BASE_SHA: parent,
+      GITHUB_SHA: parent,
+      STEP_HEAD_SHA: parent,
+      EXECUTION_SHA: parent,
+      STEP: 'step',
+      GITHUB_REPOSITORY: FOREIGN,
+      GITHUB_REF: 'refs/heads/aos',
+      GITHUB_EVENT_NAME: 'workflow_run',
+      GITHUB_WORKFLOW_REF: FOREIGN + '/.github/workflows/loop-stage.yml@refs/heads/aos',
+    });
+    const code = await runHostedDelivery(deps, {
+      build: { step: 'step', start: parent },
+      admission: { step: 'step', worktree: git.work, approved_sha256: c.record.admission_sha256! },
+      result: { step: 'step', parent, commit },
+    });
+    assert.equal(code, 1);
+    assert.equal((JSON.parse(c.stdout) as { reason: string }).reason, reason, c.stderr);
+  },
+);
