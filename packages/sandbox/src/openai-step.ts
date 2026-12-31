@@ -14,9 +14,10 @@ import {
   type OpenAIReviewRequest,
   type OpenAISettings,
 } from './openai-builder.js';
-import { dockerPolicySchema, validMountPath } from './docker-contract.js';
-import { backendChoice, requireLocalDocker } from './local-docker.js';
-import { requireDockerHost, type DockerAssets } from './docker-runtime.js';
+import { armPolicySchema, dockerPolicySchema, validMountPath } from './docker-contract.js';
+import { backendChoice, requireLocalDocker, macController, macImage, type MacImage } from './local-docker.js';
+import { requireDockerHost, productionDockerHost, type DockerAssets } from './docker-runtime.js';
+import { inspectPortableHost, portableAssets } from './docker-portable.js';
 import type { nativeBackendSchema } from './step-admission.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit } from './tree-fingerprint.js';
@@ -48,9 +49,9 @@ const budgetSchema = z.strictObject({
   requests: z.int().positive(),
   tokens: z.int().positive(),
 });
-function policyDigest(host: HostAccount, budget: z.infer<typeof budgetSchema>) {
+function policyDigest(host: HostAccount, budget: z.infer<typeof budgetSchema>, image?: MacImage) {
   return createHash('sha256')
-    .update(JSON.stringify([host.hostId, host.previous, budget]))
+    .update(JSON.stringify([host.hostId, host.previous, budget, ...(image ? [image] : [])]))
     .digest('hex');
 }
 function requirePolicy(
@@ -59,7 +60,11 @@ function requirePolicy(
   budget: z.infer<typeof budgetSchema>,
   expected?: string,
 ) {
-  if (expected !== undefined && expected !== currentPolicy(runtime, policyDigest(host, budget)))
+  if (
+    expected !== undefined &&
+    expected !==
+      currentPolicy(runtime, policyDigest(host, budget, macImage(privateStateDirectory(runtime, ['openai']))))
+  )
     throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
 }
 
@@ -69,7 +74,7 @@ const ledger = (runtime: string, engine = selectedNativeBackend(runtime)) =>
 function installedPolicy(runtime: string) {
   const dir = privateStateDirectory(runtime, ['openai']);
   const budget = budgetSchema.parse(settingJson(readSetting(join(dir, 'limits.json'))));
-  return policyDigest(installedAccountHost(dir), budget);
+  return policyDigest(installedAccountHost(dir), budget, macImage(dir));
 }
 
 function activeDecision(runtime: string, policy: string) {
@@ -251,15 +256,25 @@ export function replayWitness(runtime: string): ReplayWitness {
 export async function inspectReplayHost(
   engine: 'docker',
   launcher: Readonly<Record<string, string>>,
-  inspect = { docker: requireDockerHost },
+  inspect?: {
+    docker: (
+      policy: ReturnType<typeof dockerPolicySchema.parse> | ReturnType<typeof armPolicySchema.parse>,
+    ) => Promise<void>;
+  },
 ) {
-  const pin = settingJson(launcher[engine + '/isolation.json']!);
+  const portable = macController();
+  const pin = settingJson(launcher[engine + (portable ? '/arm64.json' : '/isolation.json')]!);
   // An observation needs both models. The client is named on its own, before the engine is asked: no host setting makes
   // an old one serve a model.
-  const policy = dockerPolicySchema.parse(pin);
+  const policy = (portable ? armPolicySchema : dockerPolicySchema).parse(pin);
   for (const model of codexModels) requireClientServes(model, policy.clientVersion);
   try {
-    await inspect.docker(policy);
+    if (inspect) await inspect.docker(policy);
+    else if (policy.architecture === 'arm64') {
+      const dir = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['openai']);
+      const assets = portableAssets(macImage(dir), (file) => launcher[file]!);
+      await inspectPortableHost(assets.image, productionDockerHost());
+    } else await requireDockerHost(policy);
   } catch {
     throw Error(`NATIVE_SPECIMEN_${engine.toUpperCase()}_UNAVAILABLE`);
   }
@@ -277,15 +292,16 @@ export function selectedNativeBackend(runtime: string): 'docker' {
 function nativeBackend(dir: string, snapshot: string, runtime: string, expected?: 'docker'): DockerAssets {
   const selected = backendChoice(dir);
   if (expected !== undefined && expected !== selected) throw Error('OPENAI_BACKEND_NOT_ADMITTED');
-  const policy = dockerPolicySchema.parse(settingJson(readSetting(join(snapshot, 'docker/isolation.json'))));
-  return {
-    policy,
-    archive: join(runtime, 'cache', 'openai', policy.archive),
+  const image = macImage(dir);
+  const files = {
     bootstrap: join(snapshot, 'docker/app-server.py'),
     guest: join(snapshot, 'docker/codex-guest.py'),
     install: join(snapshot, 'docker/install-kit.py'),
     delta: join(snapshot, 'docker/delta.py'),
   };
+  if (image) return { ...files, ...portableAssets(image, (file) => readSetting(join(snapshot, file))) };
+  const policy = dockerPolicySchema.parse(settingJson(readSetting(join(snapshot, 'docker/isolation.json'))));
+  return { ...files, policy, archive: join(runtime, 'cache', 'openai', policy.archive) };
 }
 
 async function runOpenAIStep<T>(
@@ -308,6 +324,8 @@ async function runOpenAIStep<T>(
   // A Docker execution may reuse its host registration, never initialize or replace it.
   const host = installedAccountHost(dir);
   requirePolicy(runtime, host, budget, expectedPolicy);
+  if (JSON.stringify(docker.image) !== JSON.stringify(macImage(dir)))
+    throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
   const session = account(host, model, dir);
   try {
     // The local grant may have changed since admission. Check its binding before launching Docker.

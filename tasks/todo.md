@@ -694,8 +694,21 @@ The [integration record](../docs/design/journal/477.md) covers the positive exch
 - [x] Retain the native OpenAI account, isolation, independent review, admission and delivery checks. Verify the execution prerequisites on the Mac.
 - [x] Test accepted and refused transitions, changes after approval and real Git history. Record outstanding operator decisions separately from successful checks.
 - [x] Remove the retired VM, keep the SRT default and require an operator decision on the passing OpenAI Build before any forge call.
-- [ ] On an isolated Linux x64 host, verify the pinned installation and native credential store. Wait for explicit owner consent before connecting, authorizing the six live observations or publishing anything.
+- [ ] Verify the pinned installation and native credential store on macOS ARM64. Wait for explicit owner consent before connecting, authorizing the six live observations or publishing anything.
 
 ### Review
 
 [Journal §514](../docs/design/journal/514.md) records the local history, the terminal decisions and the remaining acceptance work. The Mac refused the OpenAI route before account access. The three commits in private Git leave the observed source revision in place. The Build has its own commit in the target checkout. Claude keeps its own approval prompts and SRT.
+
+## Local Mac controller and portable Linux guest
+
+- [x] Separate controller requirements from the image and verify the source of the ARM64 client pins.
+- [x] Add a manual GitHub workflow that tests the Linux ARM64 image and exports its immutable identity.
+- [x] Keep Mac directories, account credentials, Docker socket and external network out of the guest. Keep Review read-only.
+- [x] Bind qualification to the approved image and exercise refusals without a daemon.
+- [x] Recheck Claude, SRT, pass commits and hosted delivery with simulated providers. All 457 scenarios passed.
+- [ ] After owner authorization, build and verify the image, exercise it locally and qualify the six subscription observations.
+
+### Review
+
+[Journal §515](../docs/design/journal/515.md) records the correction. The host recognizes Apple Silicon and stops before account access when the image receipt is absent. The local adapter tests replace the daemon and model service. The manual workflow and the separate Mac probe still need a real engine.

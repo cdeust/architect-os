@@ -1,5 +1,5 @@
 Feature: no file the rule reads holds docker or colima outside a closed list (docs/design/platform-v3-srt.md, decisions 21 and 22)
-  Claude uses SRT. The explicit rootless Linux adapter (§467)
+  Claude uses SRT. Each explicit Docker adapter (§467 and §515)
   has its own closed launch policy and no network. The program that measured the cost of containers was removed with
   its script, because it started a virtual machine and pruned the whole daemon. The question is not which files can
   start a process (that has no closed answer in text), it is which files hold the words:
@@ -69,7 +69,8 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | .github/claude-security-review/false-positive-filtering.txt    | identifies the isolated builder for reviewers |
         | .github/claude-security-review/scan-instructions.txt           | describes the isolation boundary to the reviewer |
         | baseline/overhead-analyze.ts                                   | labels the kept results of the measure of the overhead (docker configurations); it reads and writes files and starts nothing |
-        | bench/docker/native-codex.mjs                                  | offline qualification of the pinned rootless client with the production adapter (§467) |
+        | .github/workflows/openai-image.yml                             | exports the verified Linux ARM64 image on manual dispatch |
+        | bench/docker/native-codex.mjs                                  | offline probe of the two production adapters (§467 and §515) |
         | docs/design/platform-v3.html                                   | the vision of 29 October 2026, before decisions 21 and 22, a dated record of the container design (Dockerfile trees, a Docker exposure), still cited by invariant A of platform-v3-srt.md (figure 1); it opens with a dated line (19 November 2026): since decisions 21 and 22 the platform has one means of isolation, srt, and no container, and what the page says of containers is history |
         | docs/diagrams/architecture/bricks/builder-docker.json          | the brick of that illustration that names the Codex builder in a Docker container: data the generator writes into the image, nothing runs it |
         | docs/diagrams/catalogue/build.svg                              | passive illustration of the catalogue, generated from docs/diagrams/architecture/: names Docker in visible and accessible labels; the architecture diagram validator restricts it to static shapes and local marker references |
@@ -79,15 +80,20 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | features/descriptive/doc-paths.feature                         | prose: it says that two commits removed the first realisation and Docker |
         | features/repository/decision-surface.feature                   | checks that the decision surface includes the native client entry point |
         | features/repository/scan-areas.feature                         | verifies that the scan reads the guest entry point and the pinned image policy |
+        | features/steps/decision-surface.ts                             | recognises the Dockerfile bound into the image identity |
         | features/steps/doc-paths.ts                                    | a comment of the step file of that feature, the same prose |
         | features/steps/no-container-command.ts                         | the step file of this guard: the pattern of the two words |
+        | features/steps/workflows.ts                                   | checks the paths of the ARM64 image build and its offline guest test |
         | features/steps/view-links.ts                                   | checks the evidence link for the native agents |
         | packages/sandbox/docker/app-server.py                          | runs the native client inside the isolated Linux guest |
+        | packages/sandbox/docker/arm64.json                             | pins the ARM64 image base and native client |
+        | packages/sandbox/docker/build-image.py                         | builds and checks the guest on an ephemeral runner |
         | packages/sandbox/docker/codex-guest.py                         | validates the guest role and its worktree protocol |
         | packages/sandbox/docker/delta.py                               | refuses invalid guest deltas and oversized worktrees |
         | packages/sandbox/docker/isolation.json                         | immutable image reference for the rootless backend |
         | packages/sandbox/features/builder.feature                      | names the refusal for an unsolicited container delta on the VM path |
         | packages/sandbox/features/codex-client.feature                 | names the two engines whose pinned client must serve the admitted models |
+        | packages/sandbox/docker/portable.py                            | transfers the private volume and relays Requests over stdio |
         | packages/sandbox/features/docker-contract.feature              | exercises the confined Linux backend and its refusal cases |
         | packages/sandbox/features/docker-runtime.feature               | exercises guest inspection, relay and cleanup without starting a daemon |
         | packages/sandbox/features/docker-worktree.feature              | exercises staging and verification of guest worktree changes |
@@ -117,6 +123,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/features/steps/step-tool.ts                   | tests preservation of the launch assets and backend in a Step |
         | packages/sandbox/src/builder.ts                                | names the backend in the native build result type |
         | packages/sandbox/src/docker-contract.ts                        | defines the closed rootless launch contract including network denial |
+        | packages/sandbox/src/docker-portable.ts                        | restricts the local Mac controller to a named Docker volume |
         | packages/sandbox/src/docker-runtime.ts                         | starts, inspects and removes only the per-run guest under that contract |
         | packages/sandbox/src/docker-worktree.ts                        | checks the worktree snapshot and the returned delta before applying changes |
         | packages/sandbox/src/index.ts                                  | exports the workstation platform guard |

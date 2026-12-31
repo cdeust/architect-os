@@ -23,12 +23,11 @@ function runtime(world: SandboxWorld) {
   return root;
 }
 
-Then('a local OpenAI launch rejects macOS and Linux arm64 before reading private state', async function () {
+Then('a local OpenAI launch rejects Mac x64 and Linux arm64 before reading private state', async function () {
   const root = runtime(this);
   for (const host of [
     { platform: 'darwin', arch: 'x64' },
     { platform: 'linux', arch: 'arm64' },
-    { platform: 'darwin', arch: 'arm64' },
   ] as const) {
     assert.throws(() => requireLocalDocker(root, host), unsupported);
     let message = '';
@@ -74,8 +73,10 @@ Then('a local engine mismatch stops both proof and issuance before opening the a
   try {
     process.env.ARCHITECT_OS_RUNTIME_ROOT = root;
     const backend = productionAdmissionHost().nativeBackend!;
-    const supported = process.platform === 'linux' && process.arch === 'x64';
+    const mac = process.platform === 'darwin' && process.arch === 'arm64';
+    const supported = mac || (process.platform === 'linux' && process.arch === 'x64');
     if (supported && process.getuid?.() === 0) assert.throws(backend, refused);
+    else if (mac) assert.throws(backend, { message: 'ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED' });
     else if (supported) assert.equal(backend(), 'docker');
     else assert.throws(backend, unsupported);
     writeFileSync(join(state, 'backend.json'), '{"backend":"other"}', { mode: 0o600 });
@@ -97,3 +98,400 @@ Then('a local engine mismatch stops both proof and issuance before opening the a
     else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
   }
 });
+
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { codexModels } from '@architect-os/contracts';
+import { PKG } from '../../src/code-tool.js';
+import { portableAssets, imageFiles } from '../../src/docker-portable.js';
+import { macImage } from '../../src/local-docker.js';
+import { withDockerContainer, type DockerHost } from '../../src/docker-runtime.js';
+import type { PortableLaunch } from '../../src/docker-contract.js';
+import { OpenAIBuilder, OpenAIReviewer } from '../../src/openai-builder.js';
+import { portableInspect, imageId } from './docker-contract.js';
+import { buildOpenAIStep, nativeHostPolicy } from '../../src/openai-step.js';
+import { freezeStepLauncher } from '../../src/step-admission.js';
+import { nativeSpecimenPorts, runNativeSpecimens } from '../../src/native-specimens.js';
+
+const mac = { platform: 'darwin', arch: 'arm64', getuid: () => 501 } as const;
+const source = (file: string) => readFileSync(join(PKG, file), 'utf8');
+const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+const receipt = () => ({
+  source: 'b'.repeat(40),
+  imageId,
+  archiveSha256: 'c'.repeat(64),
+  kitSha256: digest(imageFiles.map(source).join('')),
+  engine: 'colima' as const,
+});
+
+Then(
+  'a Mac ARM64 controller requires a private immutable image receipt and rejects changed kit bytes',
+  async function () {
+    const root = runtime(this),
+      dir = join(root, 'state/openai'),
+      file = join(dir, 'mac-image.json');
+    const check = () => requireLocalDocker(root, mac);
+    assert.throws(check, { message: 'ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED' });
+    const put = (name: string, text: string) => writeFileSync(join(dir, name), text, { mode: 0o600 });
+    for (const image of [
+      { ...receipt(), imageId: 'latest' },
+      { ...receipt(), engine: 'ssh' },
+      { ...receipt(), socket: 'tcp://remote' },
+    ]) {
+      put('mac-image.json', JSON.stringify(image));
+      assert.throws(check, refused);
+    }
+    put('mac-image.json', JSON.stringify(receipt()));
+    check();
+    assert.throws(() => requireLocalDocker(root, linux), refused);
+    const assets = portableAssets(macImage(dir), source);
+    assert.equal(assets.policy.architecture, 'arm64');
+    for (const entry of imageFiles)
+      assert.throws(
+        () => portableAssets(macImage(dir), (file) => source(file) + (file === entry ? ' ' : '')),
+        { message: 'DOCKER_ARM64_IMAGE_MISMATCH' },
+      );
+    put('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
+    put(
+      'registration.json',
+      JSON.stringify({
+        issuer: 'https://auth.openai.com',
+        client_id: 'oaiapp_fixture',
+        accountHash: 'a'.repeat(64),
+      }),
+    );
+    put('limits.json', JSON.stringify({ bytes: 1, requests: 1, tokens: 1 }));
+    const approved = nativeHostPolicy(root);
+    // Frozen guest files alone must suffice. There is no Linux workstation pin, archive, or real account.
+    const worktree = join(root, 'case');
+    mkdirSync(worktree);
+    const files = Object.fromEntries(imageFiles.map((file) => [file, source(file)]));
+    const snapshot = freezeStepLauncher(files, worktree);
+    let grants = 0,
+      probes = 0;
+    const go = () =>
+      buildOpenAIStep(
+        {
+          worktree,
+          config: { provider: 'openai', model: codexModels[0], effort: 'medium', limitSeconds: 1 },
+          systemPrompt: 'test',
+          brief: 'test',
+          maxBytes: 1,
+          onOutput: () => assert.fail(),
+        },
+        snapshot.dir,
+        PKG,
+        root,
+        () => {
+          grants++;
+          return { ready: async () => true, access: async () => assert.fail(), close: () => {} };
+        },
+        (settings) => ({
+          build: async () => {
+            assert.deepEqual(settings.docker.image, receipt());
+            assert.equal(settings.docker.archive, undefined);
+            assert.equal(settings.docker.policy.architecture, 'arm64');
+            throw Error('FIXTURE_REACHED_BUILDER');
+          },
+        }),
+        'docker',
+        approved,
+      );
+    try {
+      const stdout = new PassThrough(),
+        stderr = new PassThrough();
+      const code = await runNativeSpecimens(
+        {
+          ...process,
+          env: { ARCHITECT_OS_RUNTIME_ROOT: root },
+          argv: ['node', 'native-specimens', 'check-host'],
+          stdout,
+          stderr,
+        },
+        {
+          ...nativeSpecimenPorts(),
+          prebuilt: true,
+          launcher: (file) => source(file),
+          inspectReplayHost: async (engine, launcher) => {
+            assert.equal(engine, 'docker');
+            assert.deepEqual(launcher, files);
+            probes++;
+          },
+          ready: async () => assert.fail('preflight opened an account'),
+        },
+      );
+      assert.equal(code, 0);
+      assert.equal(probes, 1);
+      assert.equal(JSON.parse(stdout.read().toString()).model_calls, 0);
+      await assert.rejects(go(), { message: 'FIXTURE_REACHED_BUILDER' });
+      put('mac-image.json', JSON.stringify({ ...receipt(), imageId: 'sha256:' + '1'.repeat(64) }));
+      await assert.rejects(go(), { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' });
+      assert.equal(grants, 1);
+    } finally {
+      snapshot.dispose();
+    }
+    assert.notEqual(nativeHostPolicy(root), approved);
+    chmodSync(file, 0o644);
+    assert.throws(check, refused);
+  },
+);
+
+Then(
+  'the Mac ARM64 guest and the host proxy handle {string} without any Mac mount',
+  async function (kind: string) {
+    const root = runtime(this),
+      worktree = join(root, 'work'),
+      image = receipt(),
+      portable = portableAssets(image, source);
+    mkdirSync(worktree);
+    for (const part of ['.git', '.claude', '.codex', 'steps', 'reflection', 'node_modules']) {
+      mkdirSync(join(worktree, part));
+      writeFileSync(join(worktree, part, 'private'), 'protected');
+    }
+    writeFileSync(join(worktree, 'sample'), 'old');
+    const base = digest(JSON.stringify([['sample', 'file', digest('old'), false]]));
+    const review = kind === 'review';
+    const model = codexModels[0];
+    const id = 'a'.repeat(64),
+      volumes = new Set<string>(),
+      started: string[] = [];
+    let volume = '',
+      launch: PortableLaunch | undefined,
+      done = false,
+      requests = 0;
+    const host: DockerHost = {
+      ...mac,
+      exists: (file) => file === '/opt/homebrew/bin/docker',
+      ownedSocket: (path, uid) => path.endsWith('/.colima/default/docker.sock') && uid === 501,
+      removeStage: () => assert.fail('Mac stage'),
+      exec: async (file, args, opts) => {
+        assert.equal(file, '/opt/homebrew/bin/docker');
+        assert.deepEqual(Object.keys(opts.env).sort(), ['DOCKER_CONFIG', 'DOCKER_HOST', 'PATH']);
+        assert.match(opts.env.DOCKER_HOST!, /^unix:\/\//);
+        const ok = (value: unknown) => ({
+          code: 0,
+          stdout: typeof value === 'string' ? value : JSON.stringify(value),
+        });
+        switch (args[0]) {
+          case 'info':
+            return ok({
+              OSType: 'linux',
+              Architecture: kind === 'wrong cpu' ? 'amd64' : 'aarch64',
+              CgroupVersion: '2',
+              CgroupDriver: 'systemd',
+              SecurityOptions: kind === 'daemon lacks seccomp' ? [] : ['name=seccomp,profile=builtin'],
+              MemoryLimit: true,
+              SwapLimit: true,
+              CpuCfsQuota: true,
+              PidsLimit: true,
+            });
+          case 'image':
+            assert.deepEqual(args, ['image', 'inspect', imageId]);
+            return ok([
+              {
+                Id: kind === 'changed image' ? 'bad' : imageId,
+                Architecture: 'arm64',
+                Os: 'linux',
+                Config: {
+                  Env: [],
+                  User: '10001:10001',
+                  Labels: {
+                    'org.architect-os.kit': image.kitSha256,
+                    'org.opencontainers.image.revision': image.source,
+                  },
+                },
+              },
+            ]);
+          case 'volume':
+            if (args[1] === 'create') {
+              volume = args.at(-1)!;
+              volumes.add(volume);
+              return ok(volume);
+            }
+            if (args[1] === 'ls') return ok([...volumes].join('\n'));
+            assert.equal(args.at(-1), volume);
+            if (args[1] === 'rm') {
+              assert(!launch);
+              volumes.delete(volume);
+              return ok(volume);
+            }
+            assert.equal(args[1], 'inspect');
+            return ok([
+              {
+                Name: volume,
+                Driver: 'local',
+                Scope: 'local',
+                Options: kind === 'directory volume' ? { device: '/' } : null,
+                Mountpoint: '/var/lib/docker/volumes/' + volume + '/_data',
+              },
+            ]);
+          case 'create': {
+            assert(!launch);
+            done = false;
+            const name = args[2]!,
+              role = name.endsWith('-seed') ? 'seed' : review ? 'review' : 'build';
+            launch = { name, role, volume, imageId, policy: portable.policy };
+            assert(args.includes('linux/arm64') && args.includes(imageId));
+            assert(!args.some((a) => a.includes('bind') || a.includes(worktree) || a.includes('sock')));
+            return ok(id);
+          }
+          case 'inspect': {
+            const data = portableInspect(launch!);
+            if (kind === 'substituted mount' && launch!.role !== 'seed') data.Mounts[0]!.Source = '/';
+            if (kind === 'injected environment') data.Config.Env.push('EXTRA=value');
+            if (kind === 'failed after exit' && done && launch!.role !== 'seed')
+              data.HostConfig.NetworkMode = 'bridge';
+            return ok([{ ...data, Id: id, State: { ...data.State, Status: done ? 'exited' : 'created' } }]);
+          }
+          case 'ps':
+            return ok(launch ? id : '');
+          case 'rm':
+            assert(launch);
+            launch = undefined;
+            return ok(id);
+          default:
+            throw Error('unexpected command');
+        }
+      },
+      spawn: (_file, args, opts) => {
+        assert.deepEqual(args, ['start', '--attach', '--interactive', id]);
+        assert(!JSON.stringify(opts.env).includes('secret'));
+        const role = launch!.role;
+        started.push(role);
+        const stdin = new PassThrough(),
+          stdout = new PassThrough(),
+          stderr = new PassThrough(),
+          emitter = new EventEmitter();
+        const close = () => {
+          if (!done) {
+            done = true;
+            stdout.end();
+            queueMicrotask(() => emitter.emit('close', 0));
+          }
+        };
+        const send = (line: unknown) => stdout.write(JSON.stringify(line) + '\n');
+        let stage = 0;
+        stdin.on('data', (buf: Buffer) => {
+          assert(!buf.toString().includes('account-secret'));
+          const value = JSON.parse(buf.toString());
+          if (role === 'seed') {
+            if (stage++ === 0)
+              assert.deepEqual(value, { path: 'sample', content: 'b2xk', executable: false });
+            else {
+              assert.deepEqual(value, { end: base });
+              send({ kind: 'seeded', sha256: kind === 'seed changed' ? 'other' : base });
+              close();
+            }
+          } else if (!stage++) {
+            assert.equal(value.baseSha256, base);
+            assert.equal(value.digest, portable.policy.clientSha256);
+            send({
+              kind: 'request',
+              ...(kind === 'extra relay target' && { url: 'https://example.invalid' }),
+              token: kind === 'wrong token' ? 'bad' : value.token,
+              body: Buffer.from(JSON.stringify({ model, stream: true, store: false, input: [] })).toString(
+                'base64',
+              ),
+            });
+          } else if (value.kind === 'end') {
+            const delta = {
+              base_sha256: base,
+              changes: [
+                {
+                  op: 'write',
+                  path: kind === 'reserved case alias' ? '.GiT/private' : 'sample',
+                  content: 'bmV3',
+                  sha256: digest('new'),
+                  executable: false,
+                },
+              ],
+            };
+            send({
+              kind: 'result',
+              guest: {
+                uid: 10001,
+                completed: true,
+                version: portable.policy.clientVersion,
+                exitCode: 0,
+                report: '{"verdict":"approve"}',
+                ...(review ? { threadId: 'thread' } : { delta }),
+              },
+            });
+            close();
+          } else if (value.kind === 'head') assert.equal(value.status, 200);
+          else assert.match(Buffer.from(value.body, 'base64').toString(), /response.completed/);
+        });
+        return Object.assign(emitter, {
+          stdin,
+          stdout,
+          stderr,
+          kill: close,
+        }) as unknown as ChildProcessWithoutNullStreams;
+      },
+    };
+    const assets = {
+      ...portable,
+      guest: join(PKG, 'docker/codex-guest.py'),
+      bootstrap: join(PKG, 'docker/app-server.py'),
+      install: join(PKG, 'docker/install-kit.py'),
+      delta: join(PKG, 'docker/delta.py'),
+    };
+    const run: typeof withDockerContainer = (work, role, assets, port, use) =>
+      withDockerContainer(work, role, assets, port, use, host);
+    const settings = {
+      docker: assets,
+      budget: { requests: 1, bytes: 4096, tokens: 7 },
+      access: async () => {
+        requests++;
+        return 'account-secret';
+      },
+      record: () => {},
+      upstream: async () =>
+        new Response(
+          'data: ' +
+            JSON.stringify({
+              type: 'response.completed',
+              response: {
+                model,
+                status: 'completed',
+                usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+              },
+            }) +
+            '\n\n',
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    };
+    const request = {
+      config: { provider: 'openai', model, effort: 'medium', limitSeconds: 30 } as const,
+      worktree,
+      brief: 'fixture',
+      systemPrompt: 'test',
+      maxBytes: 4096,
+      onOutput: (bytes: Uint8Array) => {
+        assert.equal(JSON.parse(Buffer.from(bytes).toString()).imageId, imageId);
+        assert.equal(volumes.size, 0);
+      },
+    };
+    const turn = review
+      ? new OpenAIReviewer(settings, Date.now, run).review({ ...request, reviewSchema: '{}' })
+      : new OpenAIBuilder(settings, Date.now, run).build(request);
+    if (review || kind === 'build') {
+      const result = await turn;
+      assert(result.measure.completed);
+      assert.deepEqual(started, ['seed', kind]);
+      assert(result.provider === 'openai');
+      assert.equal(result.client.sha256, portable.policy.clientSha256);
+    } else await assert.rejects(turn);
+    assert.equal(
+      requests,
+      ['build', 'review', 'failed after exit', 'reserved case alias'].includes(kind) ? 1 : 0,
+    );
+    assert(!launch);
+    assert.equal(volumes.size, 0);
+    assert.equal(readFileSync(join(worktree, 'sample'), 'utf8'), kind === 'build' ? 'new' : 'old');
+    assert.equal(readFileSync(join(worktree, '.git/private'), 'utf8'), 'protected');
+  },
+);

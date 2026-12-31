@@ -1,0 +1,27 @@
+name: OpenAI Linux ARM64 image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packages/sandbox/docker
+      - name: Test the guest protocol offline
+        run: python3 -IB packages/sandbox/docker/portable_test.py
+      - name: Build, test without a network and export the Docker image
+        run: python3 -IB packages/sandbox/docker/build-image.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openai-linux-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/openai-image/
+          if-no-files-found: error

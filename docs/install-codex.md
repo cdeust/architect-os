@@ -3,7 +3,7 @@
 Use `$architect-os-start` for setup, a private Intent or a [supervised delivery](grounded-delivery.md).
 Use `$review-sdlc-evidence` to inspect a Plan, checks and PR evidence without executing a Step.
 Both require explicit invocation. A supervised delivery uses a separately installed trusted host.
-The local OpenAI route requires [rootless Docker](../packages/sandbox/README.md#rootless-docker) on an isolated Linux x64 host. The operator confirms the full commit ID for each of the Intent, Spec and Plan in a terminal. Claude keeps its existing SRT setup and approval flow.
+On [macOS ARM64](../packages/sandbox/README.md#macos-arm64), the Mac controls a prebuilt Linux ARM64 Docker image without sharing host directories. An isolated Linux x64 workstation uses [rootless Docker](../packages/sandbox/README.md#rootless-docker). For OpenAI, run `./aos -- npm run --silent openai:check` before account setup. The operator confirms the full commit ID for each of the Intent, Spec, Plan and Build in a terminal. Claude keeps its existing SRT setup and approval flow.
 
 ## Install from a trusted repository ref
 

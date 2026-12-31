@@ -1,5 +1,5 @@
-Feature: Rootless Docker confines the native OpenAI client
-  Scenario: Only pinned assets and a rootless systemd v2 daemon can be selected
+Feature: Docker confines the native OpenAI client
+  Scenario: The Linux controller requires pinned assets and a rootless systemd v2 daemon
     Then Docker requires complete asset identifiers and an explicit rootless capability
 
   Scenario: Guests receive only canonical isolated host paths and a positive identity
@@ -14,6 +14,54 @@ Feature: Rootless Docker confines the native OpenAI client
 
   Scenario: Docker may omit empty options but cannot change a bind
     Then Docker verifies both the requested binds and each effective mount
+
+  Scenario Outline: An ARM64 image receives only its private Docker volume and bounded temporary mounts
+    Then portable Docker confines the "<role>" role without host mounts
+    Examples:
+      | role   |
+      | seed   |
+      | build  |
+      | review |
+
+  Scenario: A Mac cannot start a guest with a substituted image, session or architecture
+    Then portable Docker refuses substituted launch identities and non-ARM64 assets
+
+  Scenario: Inspection refuses a changed ARM64 container before accepting its work
+    Then portable Docker refuses each of these altered observations
+      | role   | fact    | field                                      | value                                          |
+      | seed   | image   | Image                                      | "sha256:wrong"                                 |
+      | build  | image   | Config.Image                               | "guest:latest"                                 |
+      | build  | image   | State.Running                              | true                                           |
+      | seed   | network | HostConfig.NetworkMode                     | "bridge"                                       |
+      | review | network | NetworkSettings.Networks                   | {"host":{}}                                    |
+      | build  | process | HostConfig.Init                            | true                                           |
+      | review | process | HostConfig.SecurityOpt                     | ["no-new-privileges","apparmor=unconfined"]    |
+      | seed   | process | HostConfig.Privileged                      | true                                           |
+      | build  | process | Config.User                                | "0:0"                                          |
+      | build  | process | HostConfig.CapAdd                          | ["SYS_ADMIN"]                                  |
+      | review | process | HostConfig.ReadonlyRootfs                  | false                                          |
+      | seed   | mounts  | HostConfig.Binds                           | ["/:/host"]                                    |
+      | seed   | mounts  | HostConfig.VolumesFrom                     | ["foreign"]                                    |
+      | seed   | mounts  | HostConfig.VolumeDriver                    | "other"                                        |
+      | build  | mounts  | HostConfig.Mounts.0.VolumeOptions          | {"DriverConfig":{"Options":{"device":"/"}}}    |
+      | seed   | mounts  | HostConfig.Mounts.0.Source                 | "other"                                        |
+      | build  | mounts  | HostConfig.Mounts.0.Target                 | "/other"                                       |
+      | build  | mounts  | HostConfig.Mounts.0.Type                   | "bind"                                         |
+      | review | mounts  | HostConfig.Mounts.0.ReadOnly               | false                                          |
+      | review | mounts  | Mounts.0.RW                                | true                                           |
+      | build  | mounts  | Mounts.0.Type                              | "bind"                                         |
+      | seed   | mounts  | Mounts.0.Driver                            | "foreign"                                      |
+      | build  | mounts  | Mounts.0.Name                              | "other"                                        |
+      | seed   | mounts  | Mounts.0.Destination                       | "/tmp"                                         |
+      | review | mounts  | Mounts.0.Propagation                       | "shared"                                       |
+      | seed   | mounts  | Mounts.1                                   | {"Type":"bind","Source":"/"}                   |
+      | build  | mounts  | HostConfig.Mounts.1                        | {"Type":"bind","Source":"/"}                   |
+      | review | mounts  | Config.Volumes                             | {"/extra":{}}                                  |
+      | build  | mounts  | HostConfig.Tmpfs./workspace/steps          | "rw"                                           |
+      | review | mounts  | HostConfig.Tmpfs./workspace                | "rw"                                           |
+      | build  | limits  | HostConfig.MemorySwap                      | 0                                              |
+      | review | client  | Config.Cmd                                 | ["-c","pass"]                                  |
+      | seed   | client  | Config.Entrypoint                          | ["/bin/sh"]                                    |
 
   Scenario: Each altered observation independently refuses startup
     Then Docker refuses these individual changes and reports the failed fact

@@ -44,7 +44,8 @@ const reservations = ({ base }: Host) => {
 /** The sources of the launcher, but the digest of an archive that this scenario has. */
 function sourcesOf(engine: Engine) {
   const original = specimenSources();
-  const policy = engine + '/isolation.json';
+  const policy =
+    engine + (process.platform === 'darwin' && process.arch === 'arm64' ? '/arm64.json' : '/isolation.json');
   const pin = JSON.parse(original.readLauncher(policy));
   pin.archiveSha512 = createHash('sha512').update(ARCHIVE).digest('base64');
   const text = JSON.stringify(pin);

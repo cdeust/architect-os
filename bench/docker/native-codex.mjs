@@ -1,4 +1,4 @@
-// Operator-run, never a real account/model. Uses the production builder and review adapter on a rootless daemon.
+// Operator-run, never a real account/model. Uses the production builder and review adapter on a local daemon.
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -6,14 +6,18 @@ import {join,resolve} from 'node:path';
 import {codexModels} from '@architect-os/contracts';
 import {OpenAIBuilder,OpenAIReviewer} from '../../packages/sandbox/src/openai-builder.ts';
 import {dockerPolicySchema} from '../../packages/sandbox/src/docker-contract.ts';
+import {macImage,macController,requireLocalDocker} from '../../packages/sandbox/src/local-docker.ts';
+import {portableAssets} from '../../packages/sandbox/src/docker-portable.ts';
+import {privateStateDirectory} from '../../packages/sandbox/src/state-journal.ts';
 import {requireAdmittedRun} from '../../packages/sandbox/src/runtime-context.ts';
 
 requireAdmittedRun();
 const root=resolve(import.meta.dirname,'../..');
 const PKG=join(root,'packages/sandbox');
-const pinned=dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8')));
-const archive=realpathSync(process.argv[2]);
-const assets={policy:pinned,archive,bootstrap:join(PKG,'docker/app-server.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
+const runtime=process.env.ARCHITECT_OS_RUNTIME_ROOT;
+requireLocalDocker(runtime);
+const portable=macController()?portableAssets(macImage(privateStateDirectory(runtime,['openai'])),file=>readFileSync(join(PKG,file),'utf8')):undefined;
+const assets={...(portable??{policy:dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8'))),archive:realpathSync(process.argv[2])}),bootstrap:join(PKG,'docker/app-server.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
 const source=realpathSync(mkdtempSync(join(tmpdir(),'aos-docker-native-fixture-')));
 const workspace=join(source,'work');
 mkdirSync(workspace);
@@ -78,5 +82,5 @@ try {
   assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
   assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});
   assert.ok(reviewed.sessionId);assert.equal(r.count(),2);
-  console.log(JSON.stringify({backend:'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,distinct_models:true,nested_stage_cleanup:true,review_readonly_tool:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
+  console.log(JSON.stringify({backend:portable?'docker-mac-arm64':'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,distinct_models:true,nested_stage_cleanup:true,review_readonly_tool:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
 }finally{rmSync(source,{recursive:true,force:true});}

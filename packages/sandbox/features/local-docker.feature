@@ -1,9 +1,30 @@
 Feature: A local OpenAI delivery is confined to the Docker host
   Scenario: Unsupported machines are stopped before looking at private state
-    Then a local OpenAI launch rejects macOS and Linux arm64 before reading private state
+    Then a local OpenAI launch rejects Mac x64 and Linux arm64 before reading private state
 
   Scenario: An isolated Linux host never falls back to another engine
     Then Linux x64 accepts Docker alone and refuses a changed or unreadable local engine
+
+  Scenario: The Mac operator pins the prebuilt image before the first account operation
+    Then a Mac ARM64 controller requires a private immutable image receipt and rejects changed kit bytes
+
+  Scenario Outline: The Mac adapter runs through the actual builder, with a simulated local daemon
+    Then the Mac ARM64 guest and the host proxy handle "<case>" without any Mac mount
+    Examples:
+      | case                  |
+      | build                 |
+      | review                |
+      | changed image         |
+      | daemon lacks seccomp  |
+      | wrong cpu             |
+      | directory volume      |
+      | seed changed          |
+      | substituted mount     |
+      | wrong token           |
+      | extra relay target    |
+      | injected environment  |
+      | failed after exit     |
+      | reserved case alias   |
 
   Scenario: The production issuer rechecks the local host after a planning decision
     Given an approved Step folder for a clean linked worktree with measured specimens

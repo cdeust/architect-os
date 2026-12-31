@@ -111,6 +111,7 @@ Then(
         },
         {
           ...nativeSpecimenPorts(),
+          prebuilt: false,
           dependencies: refused,
           replayHostContext: refused,
           ready: refused,

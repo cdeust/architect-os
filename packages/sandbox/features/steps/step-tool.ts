@@ -1997,10 +1997,13 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       .sort(),
     [
       'docker/app-server.py',
+      'docker/arm64.dockerfile',
+      'docker/arm64.json',
       'docker/codex-guest.py',
       'docker/delta.py',
       'docker/install-kit.py',
       'docker/isolation.json',
+      'docker/portable.py',
     ],
   );
   assert.deepEqual(s.checkCalls, [{ command: ['test', '-f', 'patch'], limitSeconds: 17 }]);

@@ -2,7 +2,35 @@
 // require a dedicated ephemeral runner, never a persistent untrusted PR runner.
 import { isAbsolute, normalize, relative } from 'node:path';
 import { z } from 'zod';
+import type { ChildProcessWithoutNullStreams, SpawnOptionsWithoutStdio } from 'node:child_process';
+import type { runInOwnGroup } from './own-group.js';
+import type { removeDockerStage } from './docker-worktree.js';
 import { provedIn } from './proved-decisions.js';
+
+/** Trusted host primitives. Admission, command construction and both inspections stay in the runtime. */
+export interface DockerHost {
+  readonly platform: NodeJS.Platform;
+  readonly arch: NodeJS.Architecture;
+  readonly getuid?: () => number;
+  readonly exists: (file: string) => boolean;
+  readonly ownedSocket?: (path: string, uid: number) => boolean;
+  readonly exec: typeof runInOwnGroup;
+  readonly spawn: (
+    file: string,
+    args: string[],
+    options: SpawnOptionsWithoutStdio,
+  ) => ChildProcessWithoutNullStreams;
+  readonly removeStage: typeof removeDockerStage;
+}
+export interface DockerContainer {
+  readonly baseSha256?: string;
+  name: string;
+  signal: AbortSignal;
+  /** Ends the container and its client: the session can no longer succeed. */
+  stop: () => void;
+  uid: number;
+  pipes: () => ChildProcessWithoutNullStreams;
+}
 
 export const dockerPolicySchema = z.strictObject({
   image: z.string().regex(/^docker\.io\/library\/node@sha256:[0-9a-f]{64}$/),
@@ -17,6 +45,11 @@ export const dockerPolicySchema = z.strictObject({
   tmpBytes: z.int().positive(),
 });
 export type DockerPolicy = z.infer<typeof dockerPolicySchema>;
+export const armPolicySchema = dockerPolicySchema.extend({
+  architecture: z.literal('arm64'),
+  archive: z.string().regex(/^codex-[\d.]+-linux-arm64\.tgz$/),
+});
+export type ArmPolicy = z.infer<typeof armPolicySchema>;
 export type DockerRole = 'build' | 'review';
 export const ROOT = '/workspace';
 const reserved = ['.git', '.claude', '.codex', 'steps', 'reflection'] as const;
@@ -39,6 +72,13 @@ export interface DockerLaunch {
   readonly uid: number;
   readonly gid: number;
   readonly policy: DockerPolicy;
+}
+export interface PortableLaunch {
+  readonly name: string;
+  readonly role: DockerRole | 'seed';
+  readonly volume: string;
+  readonly imageId: string;
+  readonly policy: ArmPolicy;
 }
 /** The engine reads a mount as a line of CSV: a comma ends a field, and it refuses a quote inside one. */
 export const validMountPath = (path: string) =>
@@ -124,16 +164,58 @@ export function dockerRemovalProgram({ client, daemon, name, image, root, progra
     '',
   ].join('\n');
 }
-const temporary = (policy: DockerPolicy) => `rw,nosuid,nodev,size=${policy.tmpBytes}`;
-export function dockerCreateArguments(launch: DockerLaunch): string[] {
-  const p = dockerPolicySchema.parse(launch.policy);
-  const mounts = dockerMounts(launch);
+interface ContainerProfile {
+  name: string;
+  policy: DockerPolicy | ArmPolicy;
+  image: string;
+  user: string;
+  command: string[];
+  tmpfs: Record<string, string>;
+}
+const temporary = (policy: DockerPolicy | ArmPolicy) => `rw,nosuid,nodev,size=${policy.tmpBytes}`;
+function rootlessProfile(launch: DockerLaunch): ContainerProfile {
+  const policy = dockerPolicySchema.parse(launch.policy);
+  return {
+    name: launch.name,
+    policy,
+    image: policy.image,
+    user: `${launch.uid}:${launch.gid}`,
+    command: ['-I', '/opt/aos-guest.py', launch.role, String(launch.uid), String(launch.gid)],
+    tmpfs: { '/tmp': temporary(policy) },
+  };
+}
+function portableProfile(launch: PortableLaunch): ContainerProfile {
+  const { name, role, volume, imageId } = launch;
+  const policy = armPolicySchema.parse(launch.policy);
+  const session = typeof volume === 'string' && /^(aos-docker-[a-f0-9-]{36})-work$/.exec(volume);
+  if (
+    !['seed', 'build', 'review'].includes(role) ||
+    !session ||
+    name !== session[1] + (role === 'seed' ? '-seed' : '') ||
+    typeof imageId !== 'string' ||
+    !/^sha256:[a-f0-9]{64}$/.test(imageId)
+  )
+    throw Error('DOCKER_LAUNCH_INVALID');
+  const tmpfs: Record<string, string> = { '/tmp': temporary(policy) };
+  if (role === 'build') for (const part of reserved) tmpfs[ROOT + '/' + part] = 'ro,nosuid,nodev,noexec';
+  return {
+    name,
+    policy,
+    image: imageId,
+    user: '10001:10001',
+    command: ['-I', '-B', '/opt/aos-builder/portable.py', role, '10001', '10001'],
+    tmpfs,
+  };
+}
+function createArguments(profile: ContainerProfile, mounts: string[]): string[] {
+  const p = profile.policy;
+  const portable = p.architecture === 'arm64';
   return [
     'create',
     '--name',
-    launch.name,
+    profile.name,
     '--platform',
-    'linux/amd64',
+    'linux/' + p.architecture,
     '--pull',
     'never',
     '--network',
@@ -143,15 +225,14 @@ export function dockerCreateArguments(launch: DockerLaunch): string[] {
     'ALL',
     '--security-opt',
     'no-new-privileges',
-    // Rootless daemon is independently checked; AppArmor profiles are not applied in this mode.
-    '--security-opt',
-    'apparmor=unconfined',
+    // Only the independently checked rootless daemon needs the historical AppArmor exception.
+    ...(portable ? [] : ['--security-opt', 'apparmor=unconfined']),
     '--ipc',
     'none',
     '--cgroupns',
     'private',
     '--user',
-    `${launch.uid}:${launch.gid}`,
+    profile.user,
     '--pids-limit',
     String(p.pidsLimit),
     '--memory',
@@ -160,27 +241,34 @@ export function dockerCreateArguments(launch: DockerLaunch): string[] {
     String(p.memoryBytes),
     '--cpus',
     String(p.nanoCpus / 1e9),
-    '--init',
+    // For the portable protocol only the Python supervisor may hold the stdio descriptors.
+    portable ? '--init=false' : '--init',
     '--log-driver',
     'none',
     '--interactive',
-    '--tmpfs',
-    '/tmp:' + temporary(p),
+    ...Object.entries(profile.tmpfs).flatMap(([path, mode]) => ['--tmpfs', path + ':' + mode]),
     '--workdir',
     ROOT,
-    ...mounts.flatMap((m) => [
-      '--mount',
-      `type=bind,source=${m.source},target=${m.target},bind-recursive=disabled,bind-propagation=rprivate${m.readOnly ? ',readonly' : ''}`,
-    ]),
+    ...mounts.flatMap((mount) => ['--mount', mount]),
     '--entrypoint',
     '/usr/bin/python3',
-    p.image,
-    '-I',
-    '/opt/aos-guest.py',
-    launch.role,
-    String(launch.uid),
-    String(launch.gid),
+    profile.image,
+    ...profile.command,
   ];
+}
+export function dockerCreateArguments(launch: DockerLaunch): string[] {
+  return createArguments(
+    rootlessProfile(launch),
+    dockerMounts(launch).map(
+      (m) =>
+        `type=bind,source=${m.source},target=${m.target},bind-recursive=disabled,bind-propagation=rprivate${m.readOnly ? ',readonly' : ''}`,
+    ),
+  );
+}
+export function portableCreateArguments(launch: PortableLaunch): string[] {
+  return createArguments(portableProfile(launch), [
+    `type=volume,source=${launch.volume},target=${ROOT}${launch.role === 'review' ? ',readonly' : ''}`,
+  ]);
 }
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -207,20 +295,14 @@ export function dockerRootless(security: unknown, cgroup: unknown): boolean {
     cgroup === 'systemd/2'
   );
 }
-export function inspectedDocker(
-  launch: DockerLaunch,
-  imageId: string,
-  raw: unknown,
-  rootless: boolean,
-): DockerFacts {
-  const p = dockerPolicySchema.parse(launch.policy);
-  const expected = dockerMounts(launch),
-    container = record(raw),
-    host = record(container.HostConfig),
-    config = record(container.Config);
+function bindsMatch(
+  expected: readonly Mount[],
+  container: Record<string, unknown>,
+  host: Record<string, unknown>,
+) {
   const mounts = Array.isArray(container.Mounts) ? container.Mounts.map(record) : undefined;
   const declared = Array.isArray(host.Mounts) ? host.Mounts.map(record) : undefined;
-  const each =
+  return (
     mounts !== undefined &&
     declared !== undefined &&
     mounts.length === expected.length &&
@@ -244,7 +326,62 @@ export function inspectedDocker(
             record(x.BindOptions).NonRecursive === true &&
             record(x.BindOptions).Propagation === 'rprivate',
         ),
-    );
+    )
+  );
+}
+/** The daemon's local named volume is the only persistent mount. Check both declarations
+ * and effective mounts, rejecting driver options that could turn a volume into a bind. */
+function volumeMatches(
+  launch: PortableLaunch,
+  container: Record<string, unknown>,
+  host: Record<string, unknown>,
+) {
+  const mounts = container.Mounts,
+    declared = host.Mounts;
+  if (!Array.isArray(mounts) || mounts.length !== 1 || !Array.isArray(declared) || declared.length !== 1)
+    return false;
+  const actual = record(mounts[0]),
+    requested = record(declared[0]);
+  const readOnly = launch.role === 'review';
+  const volumes = record(container.Config).Volumes;
+  return (
+    (scalar(host.VolumeDriver) || host.VolumeDriver === 'local') &&
+    (empty(volumes) || equal(volumes, { [ROOT]: {} })) &&
+    actual.Type === 'volume' &&
+    actual.Name === launch.volume &&
+    actual.Driver === 'local' &&
+    actual.Destination === ROOT &&
+    actual.RW === !readOnly &&
+    scalar(actual.Propagation) &&
+    requested.Type === 'volume' &&
+    requested.Source === launch.volume &&
+    requested.Target === ROOT &&
+    (requested.ReadOnly === readOnly || (!readOnly && requested.ReadOnly === undefined)) &&
+    empty(requested.VolumeOptions) &&
+    empty(requested.BindOptions) &&
+    empty(requested.TmpfsOptions)
+  );
+}
+function tmpfsMatches(expected: Record<string, string>, actual: unknown) {
+  // Docker serializes tmpfs options as a map and may reorder its entries.
+  return (
+    isRecord(actual) &&
+    Object.keys(expected).length === Object.keys(actual).length &&
+    Object.entries(expected).every(([path, mode]) => actual[path] === mode)
+  );
+}
+function inspectProfile(
+  profile: ContainerProfile,
+  imageId: string,
+  raw: unknown,
+  checkMounts: (container: Record<string, unknown>, host: Record<string, unknown>) => boolean,
+): DockerFacts {
+  const container = record(raw),
+    host = record(container.HostConfig),
+    config = record(container.Config);
+  const p = profile.policy;
+  const portable = p.architecture === 'arm64';
+  const options = portable ? [] : ['apparmor=unconfined'];
   const state = record(container.State);
   const settings = container.NetworkSettings ?? {};
   const networks = record(settings).Networks ?? {};
@@ -252,8 +389,8 @@ export function inspectedDocker(
     image:
       /^sha256:[a-f0-9]{64}$/.test(imageId) &&
       container.Image === imageId &&
-      config.Image === p.image &&
-      container.Name === '/' + launch.name &&
+      config.Image === profile.image &&
+      container.Name === '/' + profile.name &&
       state.Running === false,
     network:
       host.NetworkMode === 'none' &&
@@ -267,13 +404,12 @@ export function inspectedDocker(
       empty(host.Dns) &&
       empty(host.DnsSearch),
     process:
-      rootless &&
       host.Privileged === false &&
       host.ReadonlyRootfs === true &&
       equal(host.CapDrop, ['ALL']) &&
       empty(host.CapAdd) &&
-      (equal(host.SecurityOpt, ['no-new-privileges', 'apparmor=unconfined']) ||
-        equal(host.SecurityOpt, ['no-new-privileges=true', 'apparmor=unconfined'])) &&
+      (equal(host.SecurityOpt, ['no-new-privileges', ...options]) ||
+        equal(host.SecurityOpt, ['no-new-privileges=true', ...options])) &&
       scalar(host.PidMode) &&
       host.IpcMode === 'none' &&
       host.CgroupnsMode === 'private' &&
@@ -282,11 +418,14 @@ export function inspectedDocker(
       empty(host.DeviceRequests) &&
       empty(host.GroupAdd) &&
       empty(host.Sysctls) &&
-      host.Init === true &&
+      host.Init === !portable &&
       record(host.LogConfig).Type === 'none' &&
-      config.User === `${launch.uid}:${launch.gid}`,
+      config.User === profile.user,
     mounts:
-      each && empty(host.Binds) && empty(host.VolumesFrom) && equal(host.Tmpfs, { '/tmp': temporary(p) }),
+      checkMounts(container, host) &&
+      empty(host.Binds) &&
+      empty(host.VolumesFrom) &&
+      tmpfsMatches(profile.tmpfs, host.Tmpfs),
     limits:
       host.Memory === p.memoryBytes &&
       host.MemorySwap === p.memoryBytes &&
@@ -294,11 +433,31 @@ export function inspectedDocker(
       host.PidsLimit === p.pidsLimit,
     client:
       equal(config.Entrypoint, ['/usr/bin/python3']) &&
-      equal(config.Cmd, ['-I', '/opt/aos-guest.py', launch.role, String(launch.uid), String(launch.gid)]) &&
+      equal(config.Cmd, profile.command) &&
       config.WorkingDir === ROOT &&
       config.OpenStdin === true &&
       config.Tty === false,
   };
+}
+export function inspectedDocker(
+  launch: DockerLaunch,
+  imageId: string,
+  raw: unknown,
+  rootless: boolean,
+): DockerFacts {
+  const profile = rootlessProfile(launch);
+  const expected = dockerMounts(launch);
+  const facts = inspectProfile(profile, imageId, raw, (container, host) =>
+    bindsMatch(expected, container, host),
+  );
+  return { ...facts, process: rootless && facts.process };
+}
+export function requirePortableInspection(launch: PortableLaunch, raw: unknown): void {
+  requireContainer(
+    inspectProfile(portableProfile(launch), launch.imageId, raw, (container, host) =>
+      volumeMatches(launch, container, host),
+    ),
+  );
 }
 export function requireDockerInspection(
   launch: DockerLaunch,
@@ -306,7 +465,9 @@ export function requireDockerInspection(
   raw: unknown,
   rootless: boolean,
 ) {
-  const facts = inspectedDocker(launch, imageId, raw, rootless);
+  requireContainer(inspectedDocker(launch, imageId, raw, rootless));
+}
+function requireContainer(facts: DockerFacts) {
   // A container must not start unless the table proves every observed prerequisite.
   if (provedIn('planning_route')('container', { ...facts }) !== 'admitted')
     throw Error(

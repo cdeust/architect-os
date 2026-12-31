@@ -4,7 +4,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -18,6 +17,7 @@ import {
 } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { z } from 'zod';
+import { readBoundedFile } from './private-text.js';
 
 export const reservedDockerPaths = ['.git', '.claude', '.codex', 'steps', 'reflection'] as const;
 const MAX_FILE = 16 * 1024 * 1024;
@@ -32,8 +32,11 @@ const pathSchema = z
       !/[\0\r\n\\]/.test(path) &&
       path
         .split('/')
-        .every((piece) => piece !== '' && piece !== '.' && piece !== '..' && piece !== 'node_modules') &&
-      !reservedDockerPaths.includes(path.split('/')[0] as (typeof reservedDockerPaths)[number]),
+        .every(
+          (piece) =>
+            piece !== '' && piece !== '.' && piece !== '..' && piece.toLowerCase() !== 'node_modules',
+        ) &&
+      !reservedDockerPaths.some((name) => name === path.split('/')[0]!.toLowerCase()),
   );
 const hashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const dockerDeltaSchema = z.strictObject({
@@ -104,6 +107,26 @@ export function deltaBase(root: string) {
   return tree(root).sha256;
 }
 
+/** Send only the observed source files. A re-opened path must still identify the same bytes. */
+export async function sendDockerTree(root: string, send: (line: unknown) => Promise<void>) {
+  const { entries, sha256 } = tree(root);
+  for (const [path, kind, value, executable] of entries) {
+    if (kind === 'symlink') await send({ path, symlink: value });
+    else {
+      const bytes = readBoundedFile(
+        join(root, path),
+        MAX_FILE,
+        'DOCKER_WORKTREE_ENTRY',
+        (stat) => stat.nlink === 1,
+      );
+      if (digest(bytes) !== value) throw Error('DOCKER_WORKTREE_CHANGED');
+      await send({ path, content: bytes.toString('base64'), executable });
+    }
+  }
+  await send({ end: sha256 });
+  return sha256;
+}
+
 /** Only this private staging directory receives the subordinate user's writes. No permissions change on the original. */
 export function stageDockerWorktree(original: string, staging: string, review: boolean) {
   mkdirSync(staging, { mode: 0o700 });
@@ -160,7 +183,8 @@ function parents(root: string, path: string, created?: string[]) {
       if (!created) return;
       mkdirSync(here, { mode: 0o755 });
       created.push(here);
-    } else if (!stat.isDirectory()) throw Error('DOCKER_DELTA_PATH');
+    } else if (!stat.isDirectory() || !readdirSync(dirname(here)).includes(name))
+      throw Error('DOCKER_DELTA_PATH');
   }
 }
 
@@ -194,7 +218,8 @@ export function applyDockerDelta(
     if (prior?.[1] === 'symlink' || (change.op === 'remove' && !prior)) throw Error('DOCKER_DELTA_PATH');
     parents(original, change.path);
     const file = join(original, change.path);
-    if (existsSync(file) && !lstatSync(file).isFile()) throw Error('DOCKER_DELTA_PATH');
+    const observed = lstatSync(file, { throwIfNoEntry: false });
+    if (observed && (!prior || !observed.isFile())) throw Error('DOCKER_DELTA_PATH');
     if (change.op === 'write') {
       const content = Buffer.from(change.content, 'base64');
       if (
@@ -220,7 +245,8 @@ export function applyDockerDelta(
   try {
     for (const change of delta.changes) {
       const file = join(original, change.path);
-      const stat = existsSync(file) ? lstatSync(file) : undefined;
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (stat && (!existing.has(change.path) || !stat.isFile())) throw Error('DOCKER_DELTA_PATH');
       backups.push(stat ? { file, data: readFileSync(file), mode: stat.mode & 0o777 } : { file });
       if (change.op === 'remove') rmSync(file);
       else {

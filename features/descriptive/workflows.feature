@@ -37,8 +37,13 @@ Feature: GitHub workflows
       | preview-bundle.yml         |
       | mcp-pair.yml               |
       | openai-host-check.yml      |
+      | openai-image.yml           |
       | pull-request-delivery.yml  |
       | watch.yml                  |
+
+  Scenario: Only a manual run on the trusted main branch can package the ARM64 guest
+    Given the committed workflow "openai-image.yml"
+    Then the ARM64 image job has read access alone and tests the guest before exporting it
 
   Scenario: the native lane preserves separate runner jobs and permissions
     Given the committed workflow "gate-lane.yml"

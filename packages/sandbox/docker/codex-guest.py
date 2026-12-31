@@ -1,5 +1,5 @@
 """Trusted Docker entrypoint: no Docker socket, no network interface except loopback.
-Only the single-run Responses proxy Unix socket is mounted in the container.
+The portable guest uses stdio. The Linux host mounts its single-run proxy socket.
 The shared native Codex bootstrap retains its own role sandbox and receipt parsing.
 """
 
@@ -20,8 +20,9 @@ WORK = Path("/workspace")
 SOCKET = Path("/run/aos-responses.sock")
 
 
-def inspect_guest(role: str, uid: int, gid: int) -> None:
-    if role not in ("build", "review") or uid <= 0 or gid <= 0:
+def inspect_guest(role: str, uid: int, gid: int, *, portable=False) -> None:
+    roles = ("seed", "build", "review") if portable else ("build", "review")
+    if role not in roles or uid <= 0 or gid <= 0:
         raise ValueError("docker role")
     if (
         os.getuid() != uid
@@ -46,7 +47,10 @@ def inspect_guest(role: str, uid: int, gid: int) -> None:
         or Path("/var/run/docker.sock").exists()
     ):
         raise ValueError("docker network policy")
-    if not stat.S_ISSOCK(SOCKET.stat().st_mode):
+    if portable:
+        if os.path.lexists(SOCKET) or Path.cwd() != WORK:
+            raise ValueError("docker portable worktree")
+    elif not stat.S_ISSOCK(SOCKET.stat().st_mode):
         raise ValueError("docker proxy mount")
     if (
         not os.statvfs("/").f_flag & os.ST_RDONLY
@@ -55,13 +59,14 @@ def inspect_guest(role: str, uid: int, gid: int) -> None:
         raise ValueError("docker root policy")
     if bool(os.statvfs(WORK).f_flag & os.ST_RDONLY) != (role == "review"):
         raise ValueError("docker worktree mode")
-    if role == "build":
+    if role == "build" or portable:
         for name in (".git", ".claude", ".codex", "steps", "reflection"):
             path = WORK / name
             if (
                 path.is_symlink()
                 or not path.exists()
-                or not os.statvfs(path).f_flag & os.ST_RDONLY
+                or (role != "seed" and not os.statvfs(path).f_flag & os.ST_RDONLY)
+                or (portable and (not path.is_dir() or any(path.iterdir())))
             ):
                 raise ValueError("docker reserved mount")
 

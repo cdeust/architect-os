@@ -1,5 +1,5 @@
 """Native Codex 0.180.0 App Server externalSandbox for the expressly selected Docker route.
-The independently inspected rootless Docker boundary enforces worktree access and network.
+The independently inspected Docker boundary enforces worktree access and network.
 Never invoke outside the audited Docker outer wrapper.
 """
 import hashlib

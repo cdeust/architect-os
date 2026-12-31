@@ -27,6 +27,12 @@ const guestSchema = z.strictObject({
   delta: dockerDeltaSchema.optional(),
 });
 const resultSchema = z.strictObject({ kind: z.literal('result'), guest: guestSchema });
+const requestFrame = z.strictObject({
+  kind: z.literal('request'),
+  token: z.string(),
+  body: z.base64(),
+  state: z.string().optional(),
+});
 const reviewResultSchema = resultSchema.extend({
   guest: guestSchema.extend({
     threadId: z
@@ -62,10 +68,10 @@ type Role = 'build' | 'review';
 
 async function nativeTurn(
   container: DockerContainer,
-  token: string,
+  proxy: ResponsesProxy,
   role: Role,
   request: NativeRequest,
-  policy: DockerAssets['policy'],
+  policy: Pick<DockerAssets['policy'], 'clientVersion' | 'clientSha256'>,
   budgetBytes: number,
 ) {
   const review = role === 'review';
@@ -90,11 +96,32 @@ async function nativeTurn(
       ...(review && { schema: (request as OpenAIReviewRequest).reviewSchema }),
       version: policy.clientVersion,
       digest: policy.clientSha256,
-      token,
+      token: proxy.token,
+      ...(container.baseSha256 && { baseSha256: container.baseSha256 }),
     });
     let guest: NativeGuest | undefined;
     for await (const frame of frames(child.stdout, wireLimit)) {
       if (guest) throw Error('OPENAI_EXTRA_FRAME');
+      if (container.baseSha256 && frame?.kind === 'request') {
+        const request = requestFrame.safeParse(frame);
+        if (!request.success) throw Error('OPENAI_RESULT_INVALID');
+        const { token, body, state } = request.data;
+        await proxy.relay(
+          {
+            method: 'POST',
+            path: '/v1/responses',
+            token,
+            body: Buffer.from(body, 'base64'),
+            headers: state === undefined ? {} : { 'x-codex-turn-state': state },
+          },
+          {
+            start: (status, headers) => send({ kind: 'head', status, headers }),
+            write: (chunk) => send({ kind: 'chunk', body: Buffer.from(chunk).toString('base64') }),
+          },
+        );
+        await send({ kind: 'end' });
+        continue;
+      }
       const parsed = (review ? reviewResultSchema : resultSchema).safeParse(frame);
       if (!parsed.success || parsed.data.guest.uid !== container.uid) throw Error('OPENAI_RESULT_INVALID');
       guest = parsed.data.guest;
@@ -157,9 +184,7 @@ async function runDockerNative(
       result: guest,
       base,
     } = await runContainer(request.worktree, role, assets, endpoint.port, (container) =>
-      whileServed(proxy, container, () =>
-        nativeTurn(container, proxy.token, role, request, assets.policy, bytes),
-      ),
+      whileServed(proxy, container, () => nativeTurn(container, proxy, role, request, assets.policy, bytes)),
     );
     return { name, guest, stopped: false, dockerBase: base };
   } catch (error) {
@@ -194,11 +219,11 @@ async function executeOpenAI(
       throw Error('OPENAI_REVIEW_SCHEMA');
   }
   const { budget, access, record, upstream, docker } = settings;
-  const { policy: admittedPolicy, archive } = docker;
+  const { policy: admittedPolicy } = docker;
   if (request.config.provider !== 'openai') throw Error('BUILDER_PROVIDER');
   const model = codexModelSchema.parse(request.config.model);
   for (const outside of [
-    archive,
+    ...(docker.image ? [] : [docker.archive]),
     process.env.ARCHITECT_OS_RUNTIME_ROOT!,
     docker.guest,
     docker.install,
@@ -209,7 +234,7 @@ async function executeOpenAI(
     if (path.split(sep)[0] !== '..') throw Error('OPENAI_HOST_ASSET_IN_WORKTREE');
   }
   checkDockerWorktree(request.worktree);
-  await requireNativeArchive(archive, admittedPolicy.archiveSha512);
+  if (!docker.image) await requireNativeArchive(docker.archive, admittedPolicy.archiveSha512);
   const receipts: ResponseReceipt[] = [];
   const proxy = new ResponsesProxy(
     model,
@@ -222,12 +247,24 @@ async function executeOpenAI(
     upstream,
   );
   const start = now();
+  const run = async () => {
+    if (!docker.image)
+      return withResponsesHttp(proxy, budget.bytes, (port) =>
+        runDockerNative(runContainer, docker, role, request, proxy, port, budget.bytes),
+      );
+    try {
+      return {
+        result: await runDockerNative(runContainer, docker, role, request, proxy, { port: 0 }, budget.bytes),
+        refused: false,
+      };
+    } finally {
+      proxy.revoke();
+    }
+  };
   const {
     result: { name, guest, stopped, dockerBase },
     refused,
-  } = await withResponsesHttp(proxy, budget.bytes, (port) =>
-    runDockerNative(runContainer, docker, role, request, proxy, port, budget.bytes),
-  );
+  } = await run();
   const accepted =
     !refused &&
     guest?.completed === true &&
@@ -245,6 +282,7 @@ async function executeOpenAI(
       model,
       clientVersion: admittedPolicy.clientVersion,
       clientSha256: admittedPolicy.clientSha256,
+      ...(docker.image && { imageId: docker.image.imageId }),
       backend: 'docker',
       ...(dockerDelta && { dockerDelta }),
       requests: receipts.length,

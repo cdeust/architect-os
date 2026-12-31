@@ -1,4 +1,4 @@
-Feature: Only an inspected, local rootless Docker guest can run
+Feature: Linux x64 runs only an inspected, local rootless Docker guest
   Scenario: The host binds the real process and filesystem primitives and requires an admitted run
     Then Docker checks the host admission before touching a worktree or daemon
 

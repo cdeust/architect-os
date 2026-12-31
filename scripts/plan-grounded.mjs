@@ -42,6 +42,8 @@ export function workstationGrounding(binary, policyFile, cwd) {
       } catch (error) {
         if (error.message === 'ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED')
           throw Error('SPEC_LOCAL_DOCKER_PLATFORM_UNSUPPORTED');
+        if (error.message === 'ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED')
+          throw Error('SPEC_LOCAL_DOCKER_IMAGE_REQUIRED');
         throw Error('SPEC_LOCAL_DOCKER_REQUIRED');
       }
     }

@@ -1046,6 +1046,9 @@ export function launcherFiles(
       'docker/codex-guest.py',
       'docker/install-kit.py',
       'docker/delta.py',
+      'docker/arm64.json',
+      'docker/arm64.dockerfile',
+      'docker/portable.py',
     ])
       files.set(asset, readLauncher(asset));
   }

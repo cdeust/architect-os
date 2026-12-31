@@ -1,10 +1,6 @@
 // Ephemeral Docker execution. All daemon operations are host-only; the container never sees the daemon socket.
 // A host Unix socket forwards to the one existing ResponsesProxy loopback port. No container network or DNS is enabled.
-import {
-  spawn,
-  type ChildProcessWithoutNullStreams,
-  type SpawnOptionsWithoutStdio,
-} from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync,
@@ -30,6 +26,8 @@ import {
   shellWord,
   validMountPath,
   type DockerLaunch,
+  type DockerContainer,
+  type DockerHost,
   type DockerPolicy,
   type DockerRole,
 } from './docker-contract.js';
@@ -38,6 +36,8 @@ import { runInOwnGroup } from './own-group.js';
 import { publishPrivate } from './private-publication.js';
 import { removalProgram, requireAdmittedRun } from './runtime-context.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
+import { withPortableContainer, type PortableAssets } from './docker-portable.js';
+import { macController } from './local-docker.js';
 
 // A host hard link can make an apparently local write modify a second pathname outside the mount.
 export function checkDockerWorktree(root: string) {
@@ -54,20 +54,7 @@ export function checkDockerWorktree(root: string) {
   visit(root);
 }
 
-/** Trusted host primitives. Admission, command construction and both inspections stay in the runtime. */
-export interface DockerHost {
-  readonly platform: NodeJS.Platform;
-  readonly arch: NodeJS.Architecture;
-  readonly getuid?: () => number;
-  readonly exists: (file: string) => boolean;
-  readonly exec: typeof runInOwnGroup;
-  readonly spawn: (
-    file: string,
-    args: string[],
-    options: SpawnOptionsWithoutStdio,
-  ) => ChildProcessWithoutNullStreams;
-  readonly removeStage: typeof removeDockerStage;
-}
+export type { DockerHost, DockerContainer } from './docker-contract.js';
 export function productionDockerHost(): DockerHost {
   return {
     platform: process.platform,
@@ -115,22 +102,17 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     await server[Symbol.asyncDispose]();
   }
 }
-export interface DockerAssets {
+export interface RootlessAssets {
+  readonly image?: never;
   readonly policy: DockerPolicy;
   readonly archive: string;
+}
+export type DockerAssets = (RootlessAssets | (PortableAssets & { readonly archive?: never })) & {
   readonly bootstrap: string;
   readonly guest: string;
   readonly install: string;
   readonly delta: string;
-}
-export interface DockerContainer {
-  name: string;
-  signal: AbortSignal;
-  /** Ends the container and its client: the session can no longer succeed. */
-  stop: () => void;
-  uid: number;
-  pipes: () => ChildProcessWithoutNullStreams;
-}
+};
 export class DockerInterrupted extends Error {
   constructor(readonly container: string) {
     super('DOCKER_INTERRUPTED');
@@ -221,6 +203,12 @@ export async function withDockerContainer<T>(
 ) {
   requireAdmittedRun();
   checkDockerWorktree(workspace);
+  if (macController(host)) {
+    if (!assets.image) throw Error('DOCKER_ARM64_IMAGE_REQUIRED');
+    localOutside(workspace, process.env.ARCHITECT_OS_RUNTIME_ROOT!);
+    return withPortableContainer(host, workspace, role, assets, use, (name) => new DockerInterrupted(name));
+  }
+  if (assets.image) throw Error('DOCKER_PLATFORM_UNSUPPORTED');
   const hostUid = dockerHostUid(host);
   const uid = 10001,
     gid = 10001;

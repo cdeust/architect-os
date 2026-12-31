@@ -36,6 +36,7 @@ import {
   withDockerContainer,
   withDockerRelay,
   type DockerAssets,
+  type RootlessAssets,
   type DockerHost,
 } from '../../src/docker-runtime.js';
 import { removeDockerStage } from '../../src/docker-worktree.js';
@@ -68,14 +69,14 @@ const initial = (launch: DockerLaunch) => ({
 type Inspection = ReturnType<typeof initial>;
 
 interface Trial {
-  preflight?: DockerAssets['policy'];
+  preflight?: RootlessAssets['policy'];
   role?: DockerRole;
   modules?: string;
   local?: boolean;
   platform?: NodeJS.Platform;
   arch?: NodeJS.Architecture;
   uid?: number | null;
-  prepare?: (work: string, assets: DockerAssets) => DockerAssets;
+  prepare?: (work: string, assets: DockerAssets & RootlessAssets) => DockerAssets & RootlessAssets;
   missing?: 'docker' | 'python3';
   probe?: 'failure' | 'rootful' | 'signal' | 'wrong cgroup' | 'malformed';
   images?: unknown;

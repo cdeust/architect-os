@@ -45,7 +45,7 @@ const LOADS = /\b(?:(?:from|import)\s*\(?|new URL\()\s*['"]((?:\.{1,2}|@architec
 const PACKAGE = /^@architect-os\/(\w+)\/(.+)$/;
 /** A program that a module starts by its file name, below the folder of its own package or from the root, or a script that it imports; and data that it reads. */
 const STARTED = /['"]([\w./-]+\.(?:py|sh|mjs))['"]/g;
-const READ = /['"]([\w./-]+\.(?:json|ya?ml))['"]/g;
+const READ = /['"]([\w./-]+\.(?:json|ya?ml|dockerfile))['"]/g;
 const DATA = /\.(?:json|ya?ml)$/;
 /** The gate, which decides as a whole. Its configuration names two files of its own: the mutants that are accepted alive, and the canary. */
 const GATE = 'tools/test-gate/';

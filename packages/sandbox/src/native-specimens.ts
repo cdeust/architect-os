@@ -1,6 +1,8 @@
 /** Explicit owner-run native prompt replay. No API key, Claude session, or synthetic evidence can enter this command. */
 import { mkdirSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dockerPolicySchema } from './docker-contract.js';
+import { macController } from './local-docker.js';
+import { imageFiles } from './docker-portable.js';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
@@ -69,6 +71,7 @@ function reservationPath(runtime: string, filename: string) {
 }
 
 export interface NativeSpecimenPorts {
+  prebuilt?: boolean;
   dependencies: typeof specimenDependencies;
   committed: typeof committedSpecimenSources;
   launcher: typeof committedLauncher;
@@ -93,6 +96,7 @@ export interface NativeSpecimenPorts {
   ): void;
 }
 export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
+  prebuilt: macController(),
   dependencies: specimenDependencies,
   committed: committedSpecimenSources,
   launcher: committedLauncher,
@@ -153,11 +157,14 @@ async function replay(
     if (!direct && verb === 'check-host' && id === undefined) {
       const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
       const engine = ports.backend(runtime);
-      const file = 'docker/isolation.json';
-      const raw = ports.launcher(file, (path) => readFileSync(join(PKG, path), 'utf8'), PKG);
-      const pin = dockerPolicySchema.parse(JSON.parse(raw));
-      await requireNativeArchive(join(runtime, 'cache', 'openai', pin.archive), pin.archiveSha512);
-      await ports.inspectReplayHost(engine, { [file]: raw });
+      const sources: Record<string, string> = {};
+      for (const file of ports.prebuilt ? imageFiles : ['docker/isolation.json'])
+        sources[file] = ports.launcher(file, (path) => readFileSync(join(PKG, path), 'utf8'), PKG);
+      if (!ports.prebuilt) {
+        const pin = dockerPolicySchema.parse(JSON.parse(sources['docker/isolation.json']!));
+        await requireNativeArchive(join(runtime, 'cache', 'openai', pin.archive), pin.archiveSha512);
+      }
+      await ports.inspectReplayHost(engine, sources);
       proc.stdout.write(JSON.stringify({ backend: engine, installation: 'checked', model_calls: 0 }) + '\n');
       return 0;
     }
@@ -267,7 +274,7 @@ async function replay(
           ? await direct!.agent.ready(config)
           : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend, policyDigest);
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
-      if (!direct)
+      if (!direct && !ports.prebuilt)
         await requireNativeArchive(join(runtime, 'cache', 'openai', bound.archive!), bound.archiveSha512!);
       if (chosen.backend !== 'responses') {
         await ports.inspectReplayHost(chosen.backend, bound.launcher);

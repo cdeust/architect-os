@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { answeredInFull, sha256 } from './step-record.js';
 import { provedIn } from './proved-decisions.js';
-import { dockerPolicySchema } from './docker-contract.js';
+import { dockerPolicySchema, armPolicySchema } from './docker-contract.js';
+import { macController } from './local-docker.js';
 import { cohortSchema, sameCohort, type Cohort, type VerifiedQualification } from './openai-qualification.js';
 import {
   bindingOf,
@@ -89,6 +90,9 @@ const dockerFiles = [
   'docker/codex-guest.py',
   'docker/install-kit.py',
   'docker/delta.py',
+  'docker/arm64.json',
+  'docker/arm64.dockerfile',
+  'docker/portable.py',
 ];
 const hostFiles = [
   'src/native-specimens.ts',
@@ -119,6 +123,7 @@ const dockerHost = [
   'src/docker-runtime.ts',
   'src/docker-worktree.ts',
   'src/local-docker.ts',
+  'src/docker-portable.ts',
 ];
 const table = 'repository/rattle/tables/planning_route.tsv';
 const responsesFiles = () => [
@@ -195,7 +200,9 @@ export function nativeSpecimenBinding(
   const pin =
     backend === 'responses'
       ? undefined
-      : dockerPolicySchema.parse(JSON.parse(launcher['docker/isolation.json']!));
+      : macController()
+        ? armPolicySchema.parse(JSON.parse(launcher['docker/arm64.json']!))
+        : dockerPolicySchema.parse(JSON.parse(launcher['docker/isolation.json']!));
   const client = pin ? { version: pin.clientVersion, sha256: pin.clientSha256 } : directClient(launcher);
   const nativePin = JSON.stringify({
     provider: 'openai',

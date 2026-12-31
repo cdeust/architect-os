@@ -7,6 +7,24 @@ export class LocalDockerRefusal extends Error {}
 
 type LocalHost = Pick<NodeJS.Process, 'platform' | 'arch' | 'getuid'>;
 
+export const macController = (host: Pick<LocalHost, 'platform' | 'arch'> = process) =>
+  host.platform === 'darwin' && host.arch === 'arm64';
+
+// Operator-approved copy of the receipt from the trusted main workflow. No tag or daemon URL is accepted.
+const sha = z.string().regex(/^[0-9a-f]{64}$/);
+const receipt = z.strictObject({
+  source: z.string().regex(/^[0-9a-f]{40}$/),
+  imageId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  kitSha256: sha,
+  archiveSha256: sha,
+  engine: z.enum(['colima', 'desktop']).default('colima'),
+});
+export type MacImage = z.infer<typeof receipt>;
+export function macImage(directory: string) {
+  const raw = optionalSetting(join(directory, 'mac-image.json'));
+  return raw === undefined ? undefined : receipt.parse(settingJson(raw));
+}
+
 /** Refuse conflicting or malformed settings at every phase, including the final session launch. */
 export function backendChoice(directory: string): 'docker' {
   const raw = optionalSetting(join(directory, 'backend.json'));
@@ -31,17 +49,22 @@ export async function localOpenAICommand(
 }
 
 /**
- * Same platform as dockerHostUid in docker-runtime.ts. Do this before opening an account or reserving any
- * work. Only the runtime can attest the actual rootless daemon, pinned image and isolated container.
+ * The controller runs on the workstation. The executable runs in a Linux guest of the matching architecture.
+ * Only the runtime can attest the actual daemon, pinned image and isolated container.
  */
 export function requireLocalDocker(runtime: string, host: LocalHost = process): void {
-  if (host.platform !== 'linux' || host.arch !== 'x64')
+  if (!macController(host) && (host.platform !== 'linux' || host.arch !== 'x64'))
     throw new LocalDockerRefusal('ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED');
   try {
     const uid = host.getuid?.();
     if (uid === undefined || uid <= 0) throw Error();
-    backendChoice(privateStateDirectory(runtime, ['openai']));
-  } catch {
+    const dir = privateStateDirectory(runtime, ['openai']);
+    backendChoice(dir);
+    const image = macImage(dir);
+    if (!macController(host) && image) throw new LocalDockerRefusal('ADMIT_LOCAL_DOCKER_REQUIRED');
+    if (macController(host) && !image) throw new LocalDockerRefusal('ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED');
+  } catch (error) {
+    if (error instanceof LocalDockerRefusal) throw error;
     throw new LocalDockerRefusal('ADMIT_LOCAL_DOCKER_REQUIRED');
   }
 }

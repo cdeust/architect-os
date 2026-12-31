@@ -266,13 +266,15 @@ function runnerLabels(job: Workflow['jobs'][string]): unknown[] {
   return [...listed, ...added];
 }
 
-function assertNamedImages(text: string): void {
+function assertNamedImages(text: string, file?: string): void {
   for (const [id, job] of Object.entries(workflow(text).jobs)) {
     // A job that calls a reusable workflow has no runner of its own: the called file is judged as a workflow.
     if (job.uses !== undefined) continue;
     for (const label of runnerLabels(job)) {
       assert.ok(
-        typeof label === 'string' && RUNNER_IMAGES.includes(label),
+        typeof label === 'string' &&
+          (RUNNER_IMAGES.includes(label) ||
+            (file === 'openai-image.yml' && id === 'image' && label === 'ubuntu-24.04-arm')),
         `job ${id} runs on ${JSON.stringify(label)}, not on an image named with its version`,
       );
     }
@@ -1177,12 +1179,37 @@ Then('every checkout in it has persist-credentials false', function () {
   assertCheckoutWithoutCredentials(text(this));
 });
 
+Then('the ARM64 image job has read access alone and tests the guest before exporting it', function () {
+  const raw = text(this);
+  const spec = parse(raw);
+  assert.deepEqual(spec.on, { workflow_dispatch: null });
+  assert.deepEqual(spec.permissions, { contents: 'read' });
+  assert.deepEqual(Object.keys(spec.jobs), ['image']);
+  const job = spec.jobs.image;
+  assert.deepEqual(Object.keys(job).sort(), ['if', 'runs-on', 'steps', 'timeout-minutes']);
+  assert.equal(job.if, "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'");
+  assert.equal(job['runs-on'], 'ubuntu-24.04-arm');
+  assert(!/secrets\b|github\.token|id-token|continue-on-error/.test(raw));
+  assert.equal(job.steps.length, 4);
+  const [checkout, unit, build, publish] = job.steps;
+  assert.match(checkout.uses, /^actions\/checkout@/);
+  assert.equal(checkout.with['sparse-checkout'], 'packages/sandbox/docker');
+  assert.equal(unit.run, 'python3 -IB packages/sandbox/docker/portable_test.py');
+  assert.equal(build.run, 'python3 -IB packages/sandbox/docker/build-image.py');
+  assert.equal(unit.if, undefined);
+  assert.equal(build.if, undefined);
+  assert.equal(publish.if, undefined);
+  assert.match(publish.uses, /^actions\/upload-artifact@/);
+  assert.equal(publish.with.path, '${{ runner.temp }}/openai-image/');
+  assert.equal(publish.with['if-no-files-found'], 'error');
+});
+
 /** Every file of the directory, found and not listed: a new workflow is judged without a row anywhere. */
 function assertEveryFileNamesItsImages(files: { file: string; text: string }[]): void {
   assert.ok(files.length > 0, 'no workflow file');
   for (const { file, text } of files) {
     try {
-      assertNamedImages(text);
+      assertNamedImages(text, file);
     } catch (error) {
       throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }

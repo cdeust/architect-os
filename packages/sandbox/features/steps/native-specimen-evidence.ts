@@ -464,10 +464,14 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'docker/codex-guest.py',
       'docker/install-kit.py',
       'docker/delta.py',
+      'docker/arm64.json',
+      'docker/arm64.dockerfile',
+      'docker/portable.py',
       'src/docker-contract.ts',
       'src/docker-runtime.ts',
       'src/docker-worktree.ts',
       'src/local-docker.ts',
+      'src/docker-portable.ts',
       'src/native-specimens.ts',
       'src/native-specimen-evidence.ts',
       'src/native-specimen-slots.ts',
@@ -630,7 +634,9 @@ Then(
       records = new Map<string, string>(),
       reservations = new Set<string>();
     const archive = 'offline client fixture';
-    const policy = backend + '/isolation.json';
+    const policy =
+      backend +
+      (process.platform === 'darwin' && process.arch === 'arm64' ? '/arm64.json' : '/isolation.json');
     const pin = JSON.parse(original.readLauncher(policy));
     pin.archiveSha512 = createHash('sha512').update(archive).digest('base64');
     const manifestData = JSON.parse(original.readSpecimens());
@@ -1272,6 +1278,7 @@ Then(
       'docker/codex-guest.py',
       'docker/delta.py',
       'docker/install-kit.py',
+      'docker/portable.py',
     ];
     assert.deepEqual(
       Object.keys(bound.launcher)
@@ -1304,11 +1311,17 @@ Then(
         mode: 0o600,
       });
       // Stop after the real filesystem checks and before a container or provider can be started.
-      const pin = JSON.parse(source.readLauncher(backend + '/isolation.json'));
+      const pin = JSON.parse(
+        source.readLauncher(
+          backend +
+            (process.platform === 'darwin' && process.arch === 'arm64' ? '/arm64.json' : '/isolation.json'),
+        ),
+      );
       assert.equal(bound.archive, pin.archive);
       assert.equal(bound.archiveSha512, pin.archiveSha512);
-      writeFileSync(join(cache, pin.archive), 'wrong client');
-      for (const missing of [undefined, ...scripts]) {
+      const legacy = JSON.parse(source.readLauncher('docker/isolation.json'));
+      writeFileSync(join(cache, legacy.archive), 'wrong client');
+      for (const missing of [undefined, ...scripts.filter((file) => file !== 'docker/portable.py')]) {
         const files = { ...bound.launcher };
         if (missing) delete files[missing];
         const frozen = freezeStepLauncher(files, worktree);
