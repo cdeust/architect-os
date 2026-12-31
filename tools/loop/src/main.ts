@@ -24,6 +24,7 @@ import {
   WORKED_TARGET_FILE,
 } from '@architect-os/sandbox/delivery-target';
 import { decide, type LoopContext } from './domain/decide.js';
+import { stepOfBranch } from './infrastructure/step-branch.js';
 import { loopEvent } from './infrastructure/workflow-event.js';
 import type { DecisionPublisher, ForgeReader, LoopDecision } from './domain/ports.js';
 import { checkOf, GitHubForge, GitHubPublisher, type GitHubAccess } from './infrastructure/github-forge.js';
@@ -241,7 +242,7 @@ async function workedTarget(reader: ForgeReader, commit: string): Promise<BuildT
   const { repository, destination, workPrefix, operators, upstream } = parsed.target;
   if (upstream === undefined) return { nothing: 'NO_UPSTREAM' };
   if (operators === 'none') return { nothing: 'OPERATORS_UNDECLARED' };
-  return { repository, destination, workPrefix, operators };
+  return { repository, destination, operators, stepOf: (branch) => stepOfBranch(branch, workPrefix) };
 }
 
 /**

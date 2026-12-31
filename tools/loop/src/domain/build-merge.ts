@@ -1,7 +1,6 @@
 // Whether a push of the default branch is the merge of the pull request of a Build (docs/design/journal/506.md): the
 // agreement of the operator on the change, and the only one the branch proposed to a maintainer asks for. It is judged
 // like the merge of a document (chain.ts), from what the forge records and never from the push itself.
-import { isStepName } from '@architect-os/sandbox/step-record';
 import { approvalRefusal, MERGE } from './chain.js';
 import type { ForgeReader } from './ports.js';
 
@@ -17,7 +16,8 @@ export interface DefaultBranchPush {
 export interface BuildTarget {
   readonly repository: string;
   readonly destination: string;
-  readonly workPrefix: string;
+  /** The step whose Build has this branch, undefined when it is not one of a Build. */
+  readonly stepOf: (branch: string) => string | undefined;
   readonly operators: readonly number[];
 }
 
@@ -55,8 +55,8 @@ export async function mergedBuild(
   );
   if (pull === undefined) throw new Error('LOOP_MERGE_PULL_NOT_VISIBLE');
   if (others.length > 0) return { nothing: 'SEVERAL_PULL_REQUESTS' };
-  const step = pull.headRef.slice(target.workPrefix.length);
-  if (!pull.headRef.startsWith(target.workPrefix) || !isStepName(step)) return { nothing: 'NOT_A_BUILD' };
+  const step = target.stepOf(pull.headRef);
+  if (step === undefined) return { nothing: 'NOT_A_BUILD' };
   if (pull.headRepository !== repository) return { nothing: 'FORK' };
   const { operators } = target;
   const mergedBy = await forge.mergedBy(pull.number);
