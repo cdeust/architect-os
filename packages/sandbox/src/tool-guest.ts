@@ -15,12 +15,14 @@ import {
   readFileSync,
   readSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
+import { LONGEST_TIMER_MS } from '@architect-os/contracts';
 import { z } from 'zod';
 
 /**
@@ -163,6 +165,14 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
     return file;
   }
 
+  /** A file this session can change. Opening a named pipe would wait for its other end, as long as the session lasts. */
+  function changeable(asked: string): string {
+    const file = admitted('Edit', asked);
+    if (statSync(file, { throwIfNoEntry: false })?.isFile() === false)
+      throw Error('Not a regular file: ' + file);
+    return file;
+  }
+
   async function bash({ command, wait_seconds }: Input<'bash'>): Promise<string> {
     const file = join(place.outputs, `command-${++commands}.txt`);
     // A file and not a pipe: nothing is lost, and a process left in the background does not hold the answer.
@@ -176,7 +186,8 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
     const late = new AbortController();
     const end = await Promise.race([
       ended,
-      delay((wait_seconds ?? WAIT) * 1000, undefined, { signal: late.signal }),
+      // A longer timer of Node ends at once.
+      delay(Math.min((wait_seconds ?? WAIT) * 1000, LONGEST_TIMER_MS), undefined, { signal: late.signal }),
     ]);
     late.abort();
     if (end !== undefined) return `${end}\n${page(file, 0)}`;
@@ -185,7 +196,7 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
   }
 
   function edit({ path: asked, old_string, new_string, replace_all }: Input<'edit'>): string {
-    const file = admitted('Edit', asked);
+    const file = changeable(asked);
     // A file of another encoding is refused: written back, it would lose what could not be read.
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(file));
     const parts = text.split(old_string);
@@ -197,7 +208,7 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
   }
 
   function write({ path: asked, content }: Input<'write'>): string {
-    const file = admitted('Edit', asked);
+    const file = changeable(asked);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content);
     return 'Wrote ' + file;

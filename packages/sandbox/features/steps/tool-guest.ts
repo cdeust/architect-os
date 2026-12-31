@@ -149,6 +149,8 @@ Then('the tools of a session leave a slow command in the background and keep its
   const quick = Date.now();
   assert.equal(await bash('true', 60), '[exit code 0]\n');
   assert.ok(Date.now() - quick < 5000);
+  // Past the longest timer of Node, about 25 days, a wait would end at once.
+  assert.equal(await bash('sleep 0.3; echo end', 3_000_000), '[exit code 0]\nend\n');
   await end();
 });
 
@@ -235,8 +237,14 @@ Then('the tools of a session write in the worktree of a Build, and nowhere else'
   writeFileSync(join(worktree, 'steps/old'), 'old');
   const old = { path: 'steps/old', old_string: 'old', new_string: 'new', replace_all: false };
   assert.equal(await call('edit', old), refused(join(worktree, 'steps/old')));
-  // The worktree itself is one of the paths of its rule: what refuses it is the file system.
-  assert.match(await write('.'), /^Error: EISDIR/);
+  // The worktree itself is one of the paths of its rule, but it is not a file.
+  assert.equal(await write('.'), 'Error: Not a regular file: ' + worktree);
+  // Nobody holds the other end of this pipe: opening it would hold the session.
+  const pipe = join(worktree, 'pipe');
+  execFileSync('mkfifo', [pipe]);
+  assert.equal(await write('pipe'), 'Error: Not a regular file: ' + pipe);
+  const change = { path: 'pipe', old_string: 'a', new_string: 'b', replace_all: false };
+  assert.equal(await call('edit', change), 'Error: Not a regular file: ' + pipe);
   assert.equal(await bash('cat src/deep/a.ts'), '[exit code 0]\nnew');
   await end();
   // What a session cannot read, it cannot change blindly.
