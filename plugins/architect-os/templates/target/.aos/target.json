@@ -1,0 +1,202 @@
+{
+  "description": "Pygments, worked by the loop of Architect OS in a fork whose default branch is `aos`. The checks are those of tox.ini that need no network. The two regenerations are played on a copy, because a check cannot write in the checkout.",
+  "repository": "cdeust/pygments",
+  "remote": "origin",
+  "destination": "aos",
+  "workPrefix": "aos-build-",
+  "pullRequestTitle": "Deliver the step ${name}",
+  "trialPrefix": "aos-trial-",
+  "upstream": {
+    "repository": "pygments/pygments",
+    "branch": "master",
+    "author": {
+      "name": "cdeust",
+      "email": "3167767+cdeust@users.noreply.github.com"
+    }
+  },
+  "prepare": {
+    "environment": "/home/runner/aos-environment",
+    "commands": [
+      ["python3", "-m", "venv", "/home/runner/aos-environment"],
+      [
+        "/home/runner/aos-environment/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--no-deps",
+        "--only-binary",
+        ":all:",
+        "iniconfig==2.3.1",
+        "packaging==26.4",
+        "pillow==13.0.0",
+        "pluggy==1.7.0",
+        "pytest==9.2.0",
+        "ruff==0.15.2",
+        "lxml==6.2.1"
+      ]
+    ]
+  },
+  "requires": {
+    "step": {
+      "outcome": "passed",
+      "checks": [
+        {
+          "name": "tests",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--ignore=tests/contrast",
+            "tests"
+          ],
+          "limitSeconds": 1800
+        },
+        {
+          "name": "blowup",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--blowup",
+            "tests/test_blowup.py"
+          ],
+          "limitSeconds": 1800
+        },
+        {
+          "name": "crlf",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "scripts/check_crlf.py",
+            "pygments",
+            "external"
+          ],
+          "limitSeconds": 300
+        },
+        {
+          "name": "analyse-text",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "scripts/detect_missing_analyse_text.py",
+            "--skip-no-aliases"
+          ],
+          "limitSeconds": 300
+        },
+        {
+          "name": "ruff",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "-m",
+            "ruff",
+            "check",
+            "--no-cache",
+            "--ignore",
+            "UP031",
+            "."
+          ],
+          "limitSeconds": 300
+        },
+        {
+          "name": "sources",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "/home/runner/aos-environment/bin/python",
+            "scripts/check_sources.py",
+            "-i",
+            "pygments/lexers/_mapping.py",
+            "-i",
+            "pygments/styles/_mapping.py",
+            "-i",
+            "docs/_build",
+            "-i",
+            "pygments/formatters/_mapping.py",
+            "-i",
+            "pygments/unistring.py",
+            "-i",
+            "tests/support/empty.py",
+            "-i",
+            "tests/snippets/__init__.py",
+            "-i",
+            "pygments/lexers/_firstchars"
+          ],
+          "limitSeconds": 300
+        },
+        {
+          "name": "mapfiles",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "sh",
+            "-c",
+            "cp -R pygments scripts \"$TMPDIR\" && cd \"$TMPDIR\" && /home/runner/aos-environment/bin/python scripts/gen_mapfiles.py >\"$TMPDIR/log\" && diff -r pygments \"$OLDPWD/pygments\""
+          ],
+          "limitSeconds": 600
+        },
+        {
+          "name": "firstchars",
+          "command": [
+            "env",
+            "PYTHONPATH=.",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "sh",
+            "-c",
+            "cp -R pygments scripts \"$TMPDIR\" && cd \"$TMPDIR\" && /home/runner/aos-environment/bin/python scripts/gen_firstchars.py >\"$TMPDIR/log\" && diff -r pygments \"$OLDPWD/pygments\""
+          ],
+          "limitSeconds": 600
+        }
+      ]
+    },
+    "gate": "none",
+    "ci": {
+      "workflow": "Pygments",
+      "jobs": [
+        "lint",
+        "check",
+        "check-mapfiles",
+        "check-firstchars",
+        "build (ubuntu-latest, 3.10)",
+        "build (ubuntu-latest, 3.11)",
+        "build (ubuntu-latest, 3.12)",
+        "build (ubuntu-latest, 3.13)",
+        "build (ubuntu-latest, 3.14)",
+        "build (ubuntu-latest, 3.15)",
+        "build (windows-latest, 3.9)",
+        "build (windows-latest, 3.10)",
+        "build (windows-latest, 3.11)",
+        "build (windows-latest, 3.12)",
+        "build (windows-latest, 3.13)",
+        "build (windows-latest, 3.14)",
+        "build (windows-latest, 3.15)"
+      ]
+    },
+    "identity": {
+      "app": "aos-livraison-cdeust"
+    }
+  },
+  "appendOnly": [],
+  "skills": "none",
+  "operators": [3167767]
+}

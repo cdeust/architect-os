@@ -1,0 +1,32 @@
+name: Loop stage
+
+# Decides what a merge on a step branch starts, then plays it: the Spec, the Plan or the Build. Everything it runs is
+# Architect OS at one commit, named twice: after the @, and in `launcher`, by which the jobs check out that same commit.
+# The secrets live in the environments `claude-bot` and `delivery`; a call has to name them all the same.
+# source: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows: [Loop entry]
+    types: [completed]
+    branches: ['step/**']
+
+permissions: {}
+
+jobs:
+  # The name of this job is part of the names the delivery reads (`loop / loop / build`): keep it.
+  loop:
+    # What the called jobs ask for, together: each one keeps only its own part.
+    permissions:
+      actions: read
+      checks: write
+      contents: write
+      id-token: write
+      pull-requests: read
+    uses: cdeust/architect-os/.github/workflows/loop-stage.yml@LAUNCHER_COMMIT
+    with:
+      launcher: LAUNCHER_COMMIT
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

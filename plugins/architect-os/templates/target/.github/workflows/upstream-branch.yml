@@ -1,0 +1,16 @@
+name: Upstream branch
+
+# After the merge of a Build, prepares the branch the maintainer could be shown, and writes its link on the merged pull
+# request. Any other push of the default branch prepares nothing. No secret is given to it.
+on:
+  push:
+    branches: [aos]
+
+permissions: {}
+
+jobs:
+  upstream:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: cdeust/architect-os/.github/workflows/upstream-branch.yml@LAUNCHER_COMMIT

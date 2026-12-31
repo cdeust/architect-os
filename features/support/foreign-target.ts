@@ -72,7 +72,11 @@ export interface ForeignTarget {
 }
 
 /** Commits `files` as the default branch of the target, and gives the environment of one of its jobs. */
-export function foreignTarget(files: Readonly<Record<string, string>>, launcher: string): ForeignTarget {
+export function foreignTarget(
+  files: Readonly<Record<string, string>>,
+  launcher: string,
+  repository: string = FOREIGN,
+): ForeignTarget {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'foreign-target-')));
   const origin = join(temp, 'origin.git');
   const author = join(temp, 'author');
@@ -96,10 +100,10 @@ export function foreignTarget(files: Readonly<Record<string, string>>, launcher:
     sha: git('rev-parse', 'HEAD'),
     env: {
       ...admittedEnvironment(),
-      PATH: gitTo(temp, origin, 'https://github.com/' + FOREIGN) + delimiter + process.env.PATH,
-      GITHUB_REPOSITORY: FOREIGN,
+      PATH: gitTo(temp, origin, 'https://github.com/' + repository) + delimiter + process.env.PATH,
+      GITHUB_REPOSITORY: repository,
       GITHUB_REF: 'refs/heads/' + FOREIGN_BRANCH,
-      GITHUB_WORKFLOW_REF: `${FOREIGN}/${FOREIGN_WORKFLOW}@refs/heads/${FOREIGN_BRANCH}`,
+      GITHUB_WORKFLOW_REF: `${repository}/${FOREIGN_WORKFLOW}@refs/heads/${FOREIGN_BRANCH}`,
       GITHUB_SHA: git('rev-parse', 'HEAD'),
       GITHUB_TOKEN: 'offline-only',
       RUNNER_TEMP: temp,

@@ -1,0 +1,19 @@
+name: Loop entry
+
+# Asks the loop after each push of a step branch. GitHub reads this file from the pushed branch, so it holds nothing: its
+# completion starts loop-stage.yml, which GitHub reads from the default branch.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+on:
+  push:
+    branches: ['step/**']
+
+permissions: {}
+
+jobs:
+  enter:
+    name: Loop entry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1 # source: operational cap; the job runs one command that does nothing.
+    steps:
+      - name: Ask the loop of the default branch
+        run: 'true'
