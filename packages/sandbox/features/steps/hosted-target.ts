@@ -51,7 +51,7 @@ Then(
     assert.ok(!refused.ok && refused.reason.includes('requires.gate'), JSON.stringify(refused));
     const target = { ...own, appendOnly: [], requires: { ...(requires as object), gate: 'none' } };
     assert.deepEqual(parseLoopTarget(target, true), read);
-    const prepare = { environment: '/home/runner/environment', commands: [['true']] };
+    const prepare = { environment: '/home/runner/aos-environment', commands: [['true']] };
     const checks = [{ name: 'tests', command: ['true'], limitSeconds: 60 }];
     const declared = {
       ...target,
