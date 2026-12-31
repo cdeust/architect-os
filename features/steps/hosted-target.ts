@@ -57,6 +57,13 @@ const described = (change: (target: ReturnType<typeof foreignDescription>) => vo
   return JSON.stringify(target);
 };
 
+/** The files of the target agree with each other, and with the input: only the checkout of the launcher says otherwise. */
+function everywhere({ files, env }: Scene, at: string): void {
+  for (const path of Object.keys(files).filter((name) => name.startsWith(WORKFLOWS)))
+    files[path] = foreignCaller(at);
+  env['AOS_LAUNCHER'] = at;
+}
+
 const BROKEN: Record<string, (scene: Scene) => void> = {
   'the caller names a branch of the launcher': ({ files }) =>
     (files[FOREIGN_WORKFLOW] = foreignCaller('main')),
@@ -64,6 +71,8 @@ const BROKEN: Record<string, (scene: Scene) => void> = {
     files[FOREIGN_WORKFLOW] = foreignCaller('main');
     env['AOS_LAUNCHER'] = 'main';
   },
+  'every file and the input name a branch': (found) => everywhere(found, 'main'),
+  'every file and the input name a commit this launcher is not at': (found) => everywhere(found, OTHER),
   'the caller names another commit': ({ files }) => (files[FOREIGN_WORKFLOW] = foreignCaller(OTHER)),
   'the caller names two commits': ({ files }) =>
     (files[FOREIGN_WORKFLOW] +=
@@ -145,6 +154,11 @@ Given(
     const { files } = scene(this);
     files[WORKFLOWS + 'tests.yml'] =
       'jobs: { tests: { uses: someone/shared/.github/workflows/a.yml@main } }\n';
+    // Another repository of the same owner, whose name begins as the one of the launcher.
+    files[WORKFLOWS + 'tools.yml'] = call('main', 'main').replace(
+      LAUNCHER_REPOSITORY,
+      LAUNCHER_REPOSITORY + '-tools',
+    );
     files[WORKFLOWS + 'odd.yml'] = 'jobs: [\n';
   },
 );
