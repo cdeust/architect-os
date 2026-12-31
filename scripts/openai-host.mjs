@@ -17,14 +17,16 @@ const id = z
   .string()
   .regex(/^[A-Za-z0-9_-]+$/)
   .refine((s) => !s.startsWith('sk-'));
+// The service account belongs to one project and cannot be used outside it: its token already names the
+// organization and the project, so neither is declared again nor sent in a header.
+// https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
+// https://developers.openai.com/api/reference/overview#authentication
 const grantSchema = z.strictObject({
   version: z.literal(1),
   funding: z.literal('pro-200-grant-only'),
   paidFallback: z.literal(false),
   identityProviderId: id,
   serviceAccountId: id,
-  organizationId: id,
-  projectId: id,
   expiresAt: positive,
 });
 
@@ -123,10 +125,6 @@ export function openaiHost(env, transport = fetch) {
   const stop = new AbortController();
   const budget = jobBudget(env, grant, stop.signal);
   const available = (model) => models.has(model) && budget.available();
-  const project = {
-    'OpenAI-Organization': grant.organizationId,
-    'OpenAI-Project': grant.projectId,
-  };
   // A 429 is final for this host, whichever request met it. Its text stays out of the log: the one
   // thing read from it is the documented code of an empty balance.
   // https://developers.openai.com/api/docs/guides/error-codes#api-errors
@@ -193,13 +191,11 @@ export function openaiHost(env, transport = fetch) {
           async upstream(url, options) {
             if (url !== api || options.method !== 'POST' || options.redirect !== 'error') throw Error();
             const fields = fieldsFor(options.body, json);
-            const headers = { ...options.headers, ...project };
-            const init = { ...options, signal, headers };
             if (prepaid) {
               if (!prepaid.body.equals(options.body)) throw Error();
               ({ counted, request } = prepaid);
             } else {
-              counted = await countInput(fields, headers, signal);
+              counted = await countInput(fields, options.headers, signal);
               code = 'HOSTED_OPENAI_BUDGET';
               [request] = budget.reserve([counted]);
               code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
@@ -207,7 +203,8 @@ export function openaiHost(env, transport = fetch) {
             signal.throwIfAborted();
             if (grant.expiresAt <= Date.now() / 1000) throw Error();
             return send(api, {
-              ...init,
+              ...options,
+              signal,
               body: JSON.stringify({
                 ...fields,
                 store: false,
@@ -243,7 +240,6 @@ export function openaiHost(env, transport = fetch) {
           if (body.length > bytes) throw Error();
           const token = await access(signal);
           const headers = {
-            ...project,
             authorization: 'Bearer ' + token,
             'content-type': 'application/json',
             'accept-encoding': 'identity',

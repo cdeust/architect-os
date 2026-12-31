@@ -14,8 +14,6 @@ process.env.AOS_OPENAI_GRANT = JSON.stringify({
   paidFallback: trial === 'paid',
   identityProviderId: 'idp_test',
   serviceAccountId: 'svc_test',
-  organizationId: 'org_test',
-  projectId: 'proj_test',
   expiresAt: Math.floor(Date.now() / 1000) + (trial === 'expired' ? -1 : 3600),
 });
 const path = '../../tools/plan/dist/src/infrastructure/admission.js';

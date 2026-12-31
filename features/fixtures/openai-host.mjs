@@ -43,8 +43,6 @@ const grant = {
   funding: 'pro-200-grant-only',
   paidFallback: false,
   expiresAt: now + 3600,
-  organizationId: 'org_test',
-  projectId: 'proj_test',
   identityProviderId: 'idp_test',
   serviceAccountId: 'svc_test',
 };
@@ -140,8 +138,8 @@ function server(env, options = {}) {
       });
     }
     assert.equal(headers.get('authorization'), 'Bearer ' + accessToken);
-    assert.equal(headers.get('OpenAI-Organization'), grant.organizationId);
-    assert.equal(headers.get('OpenAI-Project'), grant.projectId);
+    // The service account belongs to one project: the token alone says who asks and who pays.
+    for (const name of headers.keys()) assert.ok(!name.startsWith('openai-'), name);
     assert.deepEqual(body.tools, []);
     for (const value of [jobToken, accessToken, jwt]) assert.ok(!init.body.includes(value));
     if (index === 2) {
@@ -475,23 +473,43 @@ async function panels() {
     });
   assert.deepEqual(none, []);
 }
-// OpenAI documents each of these as enough to create a response. The order carries no meaning.
+// One permission that OpenAI documents as enough to create a response, alone or beside others of the
+// same resource, known or not. The order carries no meaning.
 const sufficient = [
   'api.responses.write',
   'api.model.request',
   'api.model.request model.request',
   'model.request api.model.request',
+  'api.responses.write api.responses.read',
+  'api.responses.read api.responses.write',
+  'api.responses.not_documented api.responses.write',
+  'api.responses.write api.model.request',
+  'model.request api.responses.write',
+  'api.responses.read api.model.request',
 ];
 const long = 'api.' + 'very_long_'.repeat(400) + 'name.read';
 // Each scope the host refuses, with everything it may print about it.
 const refusedScopes = [
-  ['api.responses.write api.responses.read', 'api.responses.write api.responses.read'],
-  ['api.responses.read api.responses.write', 'api.responses.read api.responses.write'],
   ['api.model.read api.model.request', 'api.model.read api.model.request'],
-  ['api.responses.write api.model.request', 'api.responses.write api.model.request'],
+  ['api.responses.write api.model.read', 'api.responses.write api.model.read'],
+  ['api.files.read api.responses.write', 'api.files.read api.responses.write'],
+  ['api.responses.write api.groups.write', 'api.responses.write api.groups.write'],
+  ['api.responses.write api.responses', 'api.responses.write api.responses'],
+  ['api.responses.write api.responses.read.all', 'api.responses.write api.responses.read.all'],
+  ['api.responses.write other.api.responses.read', 'api.responses.write other.api.responses.read'],
+  ['api.responses.write api.responsesx.read', 'api.responses.write api.responsesx.read'],
+  ['api.responses.write api.model.requests', 'api.responses.write api.model.requests'],
+  ['api.responses.write other.model.request', 'api.responses.write other.model.request'],
+  ['api.responses.write model.requests', 'api.responses.write model.requests'],
+  ['api.responses.writer', 'api.responses.writer'],
   ['api.model.request model.request api.files.read', 'api.model.request model.request api.files.read'],
   ['api.responses.write api.responses.write', 'api.responses.write api.responses.write'],
+  [
+    'api.responses.write api.responses.read api.responses.read',
+    'api.responses.write api.responses.read api.responses.read',
+  ],
   ['api.responses.read', 'api.responses.read'],
+  ['api.responses.read model.request', 'api.responses.read model.request'],
   ['model.request', 'model.request'],
   ['files.content.read api.vector_store.read', 'files.content.read api.vector_store.read'],
   [long, long],
@@ -501,6 +519,8 @@ const refusedScopes = [
   [{ toString: 'api.responses.write' }, 'not text'],
   ['', '(1 withheld)'],
   ['api.responses.write ', 'api.responses.write (1 withheld)'],
+  ['api.responses.write api.responses.', 'api.responses.write (1 withheld)'],
+  ['api.responses.write api.responses.READ', 'api.responses.write (1 withheld)'],
   ['api.responses.write\tapi.files.read', '(1 withheld)'],
   ['api.responses.write\n', '(1 withheld)'],
   ['api.responses.write\n::error::forged', '(1 withheld)'],
@@ -580,6 +600,9 @@ async function budget() {
     { maxRequests: 4 },
     { maxTotalTokens: 500 },
     { maxOutputTokens: 50 },
+    // Nor an identifier that the service account already carries.
+    { organizationId: 'org_test' },
+    { projectId: 'proj_test' },
     { extra: 'other' },
   ]) {
     const env = environment('generate-openai', 'spec', change);

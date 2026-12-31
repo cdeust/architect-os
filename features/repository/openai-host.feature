@@ -17,10 +17,10 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Keep a wrong runner, claim, mapping or credential out of the model path
     Then the direct OpenAI host passes the "authority" contract
 
-  Scenario: Accept only the permissions documented for a response, and name the others in the refusal
+  Scenario: Accept a permission to create a response with others of the same resource, and name any other in the refusal
     Then the direct OpenAI host passes the "scopes" contract
 
-  Scenario: Stop every OpenAI job before its input is counted when a permission is missing or added
+  Scenario: Stop every OpenAI job before its input is counted when the permissions do not allow a response or reach another resource
     Then the direct OpenAI host passes the "scopedJobs" contract
 
   Scenario: Reserve every request once, hold no chosen ceiling and stop when the credit is empty

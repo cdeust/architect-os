@@ -13,13 +13,25 @@ const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
 const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 
-// The permissions documented as enough for POST /v1/responses, one console choice per line, its
-// names sorted. Anything more, List models included, is access this host never uses.
+// Each permission documented as enough for POST /v1/responses.
 // https://developers.openai.com/api/docs/guides/terraform/service-accounts#assign-least-privilege-permissions
 // https://developers.openai.com/api/docs/guides/rbac#batch-permission-implications
-const sufficient = ['api.responses.write', 'api.model.request', 'api.model.request model.request'];
+const sufficient = ['api.responses.write', 'api.model.request'];
+// The names that may come with it. OpenAI does not publish every name of the Responses resource, and
+// its mapping is the authority. Any other resource, List models included, is access never used here.
+const sameResource = /^(?:api\.responses\.[a-z_]+|(?:api\.)?model\.request)$/;
 // Dotted lowercase words, as every documented name. An encoded token or an identifier is not one.
 const permission = /^[a-z_]+(\.[a-z_]+)+$/;
+
+// A list in any order, where a repeated name is a reply nobody documented.
+function admittedScope(scope) {
+  const names = scope.split(' ');
+  return (
+    sufficient.some((name) => names.includes(name)) &&
+    names.every((name) => sameResource.test(name)) &&
+    new Set(names).size === names.length
+  );
+}
 
 // What a public log may show of a refused scope: the names, and how many other words came with them.
 function receivedScope(scope, token) {
@@ -203,8 +215,8 @@ export function workloadIdentity(env, transport = fetch) {
         )
           throw Error();
         stage = 'token-scope: ' + receivedScope(result.scope, result.access_token);
-        // A list in any order. A reply without text here is refused by the split itself.
-        if (!sufficient.includes(result.scope.split(' ').sort().join(' '))) throw Error();
+        // A reply without text here is refused by the split itself.
+        if (!admittedScope(result.scope)) throw Error();
         stage = 'interrupted';
         signal.throwIfAborted();
         return result.access_token;
