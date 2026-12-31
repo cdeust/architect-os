@@ -36,3 +36,17 @@ Feature: A lost native observation costs its series, never the case it measures
       | engine | other  |
       | docker | sbx    |
       | sbx    | docker |
+
+  # expected because: a slot is never given back, and the engine could mount nothing below that root: the launch would fail
+  Scenario Outline: A runtime root that Docker cannot mount costs no observation
+    Given the operator approved a pair of replay series on "docker"
+    And the runtime root now ends with <end>
+    When the same case is replayed
+    Then the replay is refused with "NATIVE_SPECIMEN_MOUNT_PATH" and no session starts
+    And no observation is reserved
+
+    Examples:
+      | end  |
+      | ,two |
+      | :two |
+      | "two |

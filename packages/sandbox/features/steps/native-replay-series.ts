@@ -7,10 +7,11 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { BuildOutcome, BuildRequest } from '../../src/builder.js';
 import { measureSession } from '../../src/measure.js';
@@ -26,7 +27,7 @@ const ARCHIVE = 'offline client fixture';
 /** A host whose decisions, reservations and witnesses are real, with the engine and the model played. */
 interface Host {
   engine: Engine;
-  readonly base: ReturnType<typeof replayHost>;
+  base: Pick<ReturnType<typeof replayHost>, 'root' | 'dir' | 'snapshot'>;
   readonly decisions: string[];
   /** What the committed evidence holds. */
   readonly records: Map<string, string>;
@@ -154,6 +155,18 @@ Given('a native session was lost after its observation was reserved', async func
   assert.deepEqual(host.ended, { code: 2, said: 'architect-os native specimens: SBX_COMMAND_FAILED\n' });
   assert.deepEqual([host.sessions, reservations(host).length, host.records.size], [1, 1, 0]);
 });
+Given('the runtime root now ends with {}', function (end: string) {
+  const host = stored<Host>(this, 'replayHost');
+  const { root, dir, snapshot } = host.base;
+  const moved = root + end;
+  renameSync(root, moved);
+  this.cleanups.push(() => rmSync(moved, { recursive: true, force: true }));
+  host.base = {
+    root: moved,
+    dir: join(moved, relative(root, dir)),
+    snapshot: join(moved, relative(root, snapshot)),
+  };
+});
 When('the same case is replayed', async function () {
   await replayCase(stored<Host>(this, 'replayHost'));
 });
@@ -165,6 +178,9 @@ Then('the replay is refused with {string} and no session starts', function (code
   assert.deepEqual(host.ended, { code: 2, said: `architect-os native specimens: ${code}\n` });
   assert.equal(host.sessions, reservations(host).length);
   assert.equal(host.records.size, 0);
+});
+Then('no observation is reserved', function () {
+  assert.deepEqual(reservations(stored<Host>(this, 'replayHost')), []);
 });
 Then('the first observation of the new series is recorded and the lost one keeps its slot', function () {
   const host = stored<Host>(this, 'replayHost');
