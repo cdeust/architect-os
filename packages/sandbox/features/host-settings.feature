@@ -8,6 +8,9 @@ Feature: The private settings of a host survive an interrupted command and an op
   Scenario: What an earlier version left between two steps of its publication is repaired by its reader
     Then a setting that an interrupted link left with two names is read again under its own name
 
+  Scenario: Two readers repair the same setting at once
+    Then a second name that another reader removes first does not stop this one, and any other failure does
+
   Scenario: A setting with a second name that no installation wrote stays refused, and the operator reads why
     Then the sign-in command names a setting shared with an unknown file and leaves both names
 

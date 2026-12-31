@@ -33,7 +33,8 @@ const temporaryName = /^\.[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 /**
  * A setting the host publishes once, absent before that. An earlier version gave the file its name with a link, then
  * removed the name it had written under: a stop in between left both, and no reader takes a file with two names. That
- * second name is removed here. Any other one is not ours, and the reader refuses it.
+ * second name is removed here. Any other one is not ours, and the reader refuses it. Readers take no lock: a name
+ * another one removed since the listing is what this one wanted.
  */
 function publishedSetting(path: string) {
   const file = lstatSync(path, { throwIfNoEntry: false });
@@ -41,7 +42,8 @@ function publishedSetting(path: string) {
   for (const other of readdirSync(dirname(path))) {
     if (!other.startsWith(name) || !temporaryName.test(other.slice(name.length))) continue;
     const left = join(dirname(path), other);
-    if (lstatSync(left).ino === file?.ino) rmSync(left);
+    const second = lstatSync(left, { throwIfNoEntry: false });
+    if (second && second.ino === file?.ino) rmSync(left, { force: true });
   }
   return optionalSetting(path);
 }

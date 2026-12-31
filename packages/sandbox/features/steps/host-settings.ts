@@ -113,6 +113,56 @@ Then(
 );
 
 Then(
+  'a second name that another reader removes first does not stop this one, and any other failure does',
+  async function () {
+    const { dir, registration, hostId } = installation(this);
+    const [setting, second] = [join(dir, 'host-id'), join(dir, 'host-id' + uuid)];
+    writeFileSync(join(dir, 'registration.json'), JSON.stringify(registration), { mode: 0o600 });
+    writeFileSync(setting, hostId, { mode: 0o600 });
+    const { readdirSync, lstatSync, rmSync: remove } = fs;
+    const removed = () => remove(second, { force: true });
+    const refusal = Object.assign(Error('refused by the disk'), { code: 'EACCES' });
+    // Once, since the removal itself may look at the file.
+    const onSecond = (act: () => void) => {
+      let seen = false;
+      return ((path: string, options: object) => {
+        const stat = lstatSync(path, options);
+        if (path !== second || seen) return stat;
+        seen = true;
+        act();
+        return stat;
+      }) as typeof lstatSync;
+    };
+    const refuse = () => {
+      throw refusal;
+    };
+    const twoNames = async (replaced: Partial<typeof fs>, check: () => void) => {
+      linkSync(setting, second);
+      await withFs(replaced, async () => check());
+    };
+    const read = () => assert.equal(installedAccountHost(dir).hostId, hostId);
+    const listed = ((path: string) => {
+      const names = readdirSync(path);
+      removed();
+      return names;
+    }) as unknown as typeof readdirSync;
+    await twoNames({ readdirSync: listed }, read);
+    await twoNames({ lstatSync: onSecond(removed) }, read);
+    for (const replaced of [{ lstatSync: onSecond(refuse) }, { rmSync: refuse }]) {
+      await twoNames(replaced, () => assert.throws(() => installedAccountHost(dir), refusal));
+      assert.deepEqual(settingsOf(dir), ['host-id', 'host-id' + uuid, 'registration.json']);
+      removed();
+    }
+    // A setting that is still absent leaves nothing to compare a vanished name with.
+    writeFileSync(second, 'urn:uuid:unfinished', { mode: 0o600 });
+    rmSync(setting);
+    await withFs({ readdirSync: listed, rmSync: refuse }, async () =>
+      assert.throws(() => installedAccountHost(dir), { message: 'SBX_SIGN_IN_REQUIRED' }),
+    );
+  },
+);
+
+Then(
   'the sign-in command names a setting shared with an unknown file and leaves both names',
   async function () {
     const { root, dir, hostId } = installation(this);
