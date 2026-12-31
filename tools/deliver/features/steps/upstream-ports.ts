@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import type { BuildPull, CommitRequest, TreeChange } from '../../src/domain/upstream-ports.js';
 import { GhPull } from '../../src/infrastructure/gh-pull.js';
 import { GitAssembly } from '../../src/infrastructure/git-assembly.js';
 import { runToEndBytes } from '../../src/infrastructure/host-process.js';
-import { Journal } from '../../src/infrastructure/in-memory-journal.js';
 import { InMemoryPull } from '../../src/infrastructure/in-memory-upstream.js';
 import { hostOf, temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
@@ -74,22 +74,68 @@ Then(
   },
 );
 
+Then(
+  'each side of the difference from {string} to {string} is a regular file or nothing',
+  function (from: string, to: string) {
+    const sides = between(this, from, to).flatMap(({ before, after }) => [before, after]);
+    assert.deepEqual([...new Set(sides.map((side) => side?.mode))].sort(), ['100644', undefined]);
+  },
+);
+
+const MARKED = '\uFEFFa.ts';
+
+Given(
+  'the git history of a commit that holds one file, whose name begins with a byte order mark',
+  function () {
+    startHistory(this, 'git');
+    const { writer, record } = real(this);
+    writeFileSync(join(writer, MARKED), 'text\n');
+    record('marked');
+  },
+);
+
+Then('the paths of that commit are this name alone', function () {
+  const { assembly, hashOf } = history(this);
+  assert.deepEqual(assembly.paths(hashOf('marked')), [MARKED]);
+});
+
 Then('the paths of {string} are {string}', function (label: string, expected: string) {
   const { assembly, hashOf } = history(this);
   assert.deepEqual(assembly.paths(hashOf(label)), list(expected));
 });
 
+function requested(world: DeliverWorld, from: string, to: string, parent: string): CommitRequest {
+  const { hashOf } = history(world);
+  return {
+    parent: hashOf(parent),
+    changes: between(world, from, to),
+    message: 'Fix the parser',
+    author: { name: 'Ada Lovelace', email: 'ada@example.invalid' },
+    datedAs: hashOf(to),
+  };
+}
+
+Then(
+  'the difference from {string} to {string} is committed on {string} through a temporary index',
+  function (from: string, to: string, parent: string) {
+    const { work, assembly } = real(this);
+    const program = join(temporaryDirectory(this), 'git-noting-its-index');
+    const note = `[ -z "$GIT_INDEX_FILE" ] || printf '%s\\n' "$GIT_INDEX_FILE" >> '${program}.index'`;
+    writeFileSync(program, `#!/bin/sh\n${note}\nexec git "$@"\n`, { mode: 0o755 });
+    const request = requested(this, from, to, parent);
+    assert.equal(new GitAssembly(work, program).commit(request), assembly.commit(request));
+    const [index, ...others] = new Set(readFileSync(`${program}.index`, 'utf8').trimEnd().split('\n'));
+    assert.deepEqual(others, []);
+    assert.ok(index!.startsWith(join(tmpdir(), 'aos-index-')), index!);
+    assert.ok(!existsSync(dirname(index!)));
+  },
+);
+
 When(
   'the difference from {string} to {string} is committed on {string}',
   function (from: string, to: string, parent: string) {
-    const { assembly, hashOf } = history(this);
-    const request: CommitRequest = {
-      parent: hashOf(parent),
-      changes: between(this, from, to),
-      message: 'Fix the parser',
-      author: { name: 'Ada Lovelace', email: 'ada@example.invalid' },
-      datedAs: hashOf(to),
-    };
+    const { assembly } = history(this);
+    const request = requested(this, from, to, parent);
     this.state['left'] = this.state['signs'] === true ? checkoutState(this) : undefined;
     this.state['request'] = request;
     this.state['committed'] = assembly.commit(request);
@@ -253,7 +299,7 @@ function ghConversation(
 }
 
 function inMemoryConversation(texts: readonly string[]): Conversation {
-  const pull = new InMemoryPull(new Journal());
+  const pull = new InMemoryPull();
   pull.said.push(...texts);
   return { pull, file: '', holds: () => undefined };
 }
@@ -307,3 +353,9 @@ Then(
     assert.throws(() => (act === 'read' ? pull.comments() : pull.comment('text')), { message });
   },
 );
+
+Then('to read a conversation by a program that does not exist throws {string}', function (message: string) {
+  const gh = { program: '/no/such/gh', prefix: [] };
+  const pull = new GhPull('operator/project', NUMBER, gh, process.cwd(), hostOf(this));
+  assert.throws(() => pull.comments(), { message });
+});

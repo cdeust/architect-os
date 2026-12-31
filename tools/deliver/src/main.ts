@@ -28,7 +28,12 @@ import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
 import { GhPull } from './infrastructure/gh-pull.js';
 import { GitAssembly } from './infrastructure/git-assembly.js';
-import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
+import {
+  closedGit,
+  forgeToken,
+  GitRepository,
+  type TokenCredential,
+} from './infrastructure/git-repository.js';
 import { GitUpstream } from './infrastructure/git-upstream.js';
 import {
   BuildDeliveryRefusal,
@@ -46,9 +51,12 @@ import { TimerClock } from './infrastructure/timer-clock.js';
 import {
   parseUpstreamArguments,
   upstreamUsage,
+  type CheckArguments,
+  type CreateArguments,
+  type MergedBuild,
   type UpstreamArguments,
 } from './infrastructure/upstream-arguments.js';
-import { intentTitle, workedTarget, type WorkedTarget } from './infrastructure/worked-target.js';
+import { mergedStep, type WorkedTarget } from './infrastructure/worked-target.js';
 import { WorktreeReplay, type Interruptions } from './infrastructure/worktree-replay.js';
 
 function usage(): string {
@@ -367,22 +375,17 @@ export async function runUpstream(deps: UpstreamDependencies): Promise<number> {
   };
   const asked = parseUpstreamArguments(deps.argv.slice(1));
   if (asked === undefined) return refuse(upstreamUsage());
-  const token = forgeToken({ names: ['GH_TOKEN', 'GITHUB_TOKEN'], env });
-  // The sandbox of macOS lets a check read the environment every process of the account was started with.
-  if (asked.act === 'check' && token !== undefined)
-    return refuse(
-      'GH_TOKEN or GITHUB_TOKEN is set, and the code of the project that the checks play could read it',
-    );
-  if (asked.act === 'create' && token === undefined)
-    return refuse('the host gives no GH_TOKEN nor GITHUB_TOKEN');
+  const act = upstreamAct(deps, asked, forgeToken({ names: ['GH_TOKEN', 'GITHUB_TOKEN'], env }));
+  if (typeof act === 'string') return refuse(act);
   try {
-    const result = await upstreamAct(deps, asked, token);
+    const result = await act();
     stdout.write(`${JSON.stringify(result)}\n`);
-    const refused = 'reason' in result;
-    const line = refused ? result.reason : 'link' in result ? result.link : result.commit;
+    const line = 'reason' in result ? result.reason : 'link' in result ? result.link : result.commit;
     if (env['GITHUB_STEP_SUMMARY']) deps.appendText(env['GITHUB_STEP_SUMMARY'], `${asked.act}: ${line}\n`);
-    if (refused) stderr.write(`stopped: ${result.reason}\n`);
-    if (refused) return 1;
+    if ('reason' in result) {
+      stderr.write(`stopped: ${result.reason}\n`);
+      return 1;
+    }
     if (env['GITHUB_OUTPUT'] && 'base' in result)
       deps.appendText(env['GITHUB_OUTPUT'], `base=${result.base}\ncommit=${result.commit}\n`);
     return 0;
@@ -392,38 +395,50 @@ export async function runUpstream(deps: UpstreamDependencies): Promise<number> {
   }
 }
 
-/** One of the two acts, over the checkout of the target: its description is the one the merge was made on. */
+/** The act that was asked, or why it cannot start with this token, or without one. */
 function upstreamAct(deps: UpstreamDependencies, asked: UpstreamArguments, token: string | undefined) {
-  const { env, git, gh } = deps;
-  const worktree = env['INIT_CWD'] ?? deps.cwd;
+  if (asked.act === 'check')
+    // The sandbox of macOS lets a check read the environment every process of the account was started with.
+    return token === undefined
+      ? () => checkAct(deps, asked)
+      : 'GH_TOKEN or GITHUB_TOKEN is set, and the code of the project that the checks play could read it';
+  return token === undefined
+    ? 'the host gives no GH_TOKEN nor GITHUB_TOKEN'
+    : () => createAct(deps, asked, token);
+}
+
+function checkAct(deps: UpstreamDependencies, asked: CheckArguments) {
+  const { git, stderr, signals } = deps;
+  const { worktree, target, step } = readMerge(deps, asked);
+  const names = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
+  const host = { names, env: deps.env };
+  const player = deps.player(worktree);
+  const replay = new WorktreeReplay(worktree, git, player, stderr, signals, target.prepare, host);
+  return checkUpstream(step, target, { ...upstreamPorts(deps, worktree, target), replay });
+}
+
+function createAct(deps: UpstreamDependencies, asked: CreateArguments, token: string) {
+  const { worktree, target, step } = readMerge(deps, asked);
+  const host = { names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'], env: deps.env };
+  const pull = new GhPull(target.repository, asked.pull, deps.gh, worktree, host);
+  const credential = { token, address: httpsAddress(target.repository) };
+  return createUpstream(step, asked, target, { ...upstreamPorts(deps, worktree, target, credential), pull });
+}
+
+function readMerge({ env, git, cwd }: UpstreamDependencies, asked: MergedBuild) {
+  const worktree = env['INIT_CWD'] ?? cwd;
   const files = new GitRepository(worktree, undefined, git, { names: ['PATH'], env });
-  const target = workedTarget(files, asked.merge.before);
-  const title = intentTitle(files, asked.merge.after, asked.step, loadIntentForm());
-  const step = { name: asked.step, title, ...asked.merge };
-  const ports = upstreamPorts(deps, worktree, target, token);
-  if (asked.act === 'check') {
-    const player = deps.player(worktree);
-    const names = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
-    const host = { names, env };
-    const replay = new WorktreeReplay(worktree, git, player, deps.stderr, deps.signals, target.prepare, host);
-    return checkUpstream(step, target, { ...ports, replay });
-  }
-  const pull = new GhPull(target.repository, asked.pull, gh, worktree, {
-    names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'],
-    env,
-  });
-  return createUpstream(step, asked, target, { ...ports, pull });
+  return { worktree, ...mergedStep(files, asked, loadIntentForm()) };
 }
 
 /** The two repositories: the one of the maintainer is read without a credential, by an adapter that cannot write. */
 function upstreamPorts(
   { env, git }: UpstreamDependencies,
   worktree: string,
-  { repository, remote, upstream }: WorkedTarget,
-  token: string | undefined,
+  { remote, upstream }: WorkedTarget,
+  credential?: TokenCredential,
 ): CommitPorts {
   const host = { names: ['PATH'], env };
-  const credential = token === undefined ? undefined : { token, address: httpsAddress(repository) };
   return {
     assembly: new GitAssembly(worktree, git),
     upstream: new GitUpstream(worktree, httpsAddress(upstream.repository), upstream.branch, git, host),
@@ -476,3 +491,9 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     },
   };
 }
+
+/** The command of a process, by its arguments: a delivery, or an act of upstream-branch.yml. */
+export const runCommand = (proc: UpstreamProcess): Promise<number> =>
+  proc.argv[2] === '--upstream'
+    ? runUpstream(upstreamDependencies(proc))
+    : runDeliver(deliverDependencies(proc));

@@ -90,7 +90,8 @@ function gitHistory(world: DeliverWorld): GitHistory {
   let clock = 1_700_000_000;
   const git = fixtureGit(() => clock);
   for (const directory of [writer, work, remote, maintainer]) mkdirSync(directory);
-  for (const bare of [remote, maintainer]) git(bare, 'init', '--quiet', '--bare');
+  // The default branch of the maintainer is not the one the target follows.
+  for (const bare of [remote, maintainer]) git(bare, 'init', '--quiet', '--bare', '--initial-branch=trunk');
   for (const checkout of [writer, work]) git(checkout, 'init', '--quiet', '--initial-branch=start');
   git(work, 'remote', 'add', 'target', remote);
   const hashes = new Map<string, string>();

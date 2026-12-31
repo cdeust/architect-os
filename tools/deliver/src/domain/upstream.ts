@@ -1,7 +1,8 @@
 // What a target proposes to its maintainer (docs/design/journal/506.md), pure: whether a commit is the reviewed change
 // and nothing else, and the link the operator opens the pull request from.
+import { isDeepStrictEqual } from 'node:util';
 import type { Upstream } from './target.js';
-import type { DeclaredCheck, Held, TreeChange } from './upstream-ports.js';
+import type { DeclaredCheck, TreeChange } from './upstream-ports.js';
 
 /** What the description of a target says of the branch it proposes. */
 export interface UpstreamTarget {
@@ -11,19 +12,12 @@ export interface UpstreamTarget {
   readonly checks: readonly DeclaredCheck[];
 }
 
-const same = (one: Held, other: Held): boolean => one?.mode === other?.mode && one?.object === other?.object;
+const byPath = (changes: readonly TreeChange[]): ReadonlyMap<string, TreeChange> =>
+  new Map(changes.map((change) => [change.path, change]));
 
-/** Whether two lists hold the same changes: the same paths, and at each the same bytes before and after. */
-export function sameChanges(one: readonly TreeChange[], other: readonly TreeChange[]): boolean {
-  const found = new Map(other.map((change) => [change.path, change]));
-  return (
-    one.length === other.length &&
-    one.every(({ path, before, after }) => {
-      const twin = found.get(path);
-      return twin !== undefined && same(before, twin.before) && same(after, twin.after);
-    })
-  );
-}
+/** Whether two lists hold the same changes: the same paths, and at each the same bytes and mode before and after. */
+export const sameChanges = (one: readonly TreeChange[], other: readonly TreeChange[]): boolean =>
+  isDeepStrictEqual(byPath(one), byPath(other));
 
 /** The branch of a step for the maintainer. */
 export const upstreamBranch = (step: string): string => `fix-${step}`;

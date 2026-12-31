@@ -250,9 +250,10 @@ async function workedTarget(reader: ForgeReader, commit: string): Promise<BuildT
  * the default branch of a target: the outputs of the job name the merged Build, or it has none and the summary says why.
  */
 async function runMergedBuild(deps: LoopDependencies): Promise<number> {
-  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref = '', GITHUB_SHA: after } = deps.env;
+  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: after } = deps.env;
   const { GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token, GITHUB_API_URL: api } = deps.env;
-  const branch = /^refs\/heads\/(.+)$/.exec(ref)?.[1];
+  const heads = 'refs/heads/';
+  const branch = ref?.startsWith(heads) ? ref.slice(heads.length) : undefined;
   if (event !== 'push' || !branch || !after || !repository || !token || !api) {
     deps.stderr.write('architect-os loop: LOOP_ENVIRONMENT_MISSING\n');
     return 2;

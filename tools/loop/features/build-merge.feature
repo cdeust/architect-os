@@ -101,6 +101,12 @@ Feature: the merge of the pull request of a Build is the agreement of the operat
         | GITHUB_TOKEN      |                   |
         | GITHUB_API_URL    |                   |
 
+    Scenario: the environment has no reference
+      Given the default branch of a target, and the Build of "demo" merged into it as a squash
+      And the job runs without "GITHUB_REF"
+      When the job judges the push
+      Then the job fails with code 2 and "LOOP_ENVIRONMENT_MISSING", and no output
+
     Scenario: a job without a summary and without outputs still says what it found
       Given the default branch of a target, and the Build of "demo" merged into it as a squash
       And the job runs with "GITHUB_STEP_SUMMARY" at ""

@@ -64,7 +64,7 @@ Given(
       twoParents: twoParents !== null,
       built: false,
       replay: new InMemoryReplay(journal),
-      pull: new InMemoryPull(journal),
+      pull: new InMemoryPull(),
     } satisfies Scene;
   },
 );
@@ -200,6 +200,10 @@ Then('the checks {string} were played on it', function (names: string) {
 
 Then('no check was played', function () {
   assert.deepEqual(calls(this, 'replay'), []);
+});
+
+Then('one commit was written', function () {
+  assert.equal(calls(this, 'commit').length, 1);
 });
 
 Then('nothing was written', function () {

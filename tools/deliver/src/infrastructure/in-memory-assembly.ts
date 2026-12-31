@@ -35,7 +35,7 @@ export class InMemoryAssembly implements Assembly {
     this.repository.link(request.parent, hash);
     const tree = this.tree(request.parent);
     for (const { path, after } of request.changes) tree.set(path, after);
-    if (this.adding !== undefined) tree.set(this.adding, this.hold(Buffer.from('added')));
+    if (this.adding !== undefined) tree.set(this.adding, this.hold(Buffer.from(this.adding)));
     for (const [path, held] of tree)
       if (held !== undefined) this.repository.files.set(`${hash} ${path}`, this.objects.get(held.object)!);
     return hash;

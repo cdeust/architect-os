@@ -79,8 +79,8 @@ export class WorktreeReplay implements Replay {
    * in a file of the project would be tested and never proposed.
    */
   private installProject(): void {
-    for (const [program = '', ...args] of this.prepare?.commands ?? []) {
-      const finished = runToEndBytes(program, args, this.worktree, closedEnvironment(this.host, {}));
+    for (const [program, ...args] of this.prepare?.commands ?? []) {
+      const finished = runToEndBytes(program!, args, this.worktree, closedEnvironment(this.host, {}));
       if (finished?.status === 0) continue;
       this.stderr.write(`${program}: ${quoted(finished?.err.toString() ?? 'not run to its end')}\n`);
       throw new Error('the project could not be prepared: no check was played');

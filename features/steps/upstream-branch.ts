@@ -102,11 +102,11 @@ When('the jobs of upstream-branch.yml run on this push', async function () {
   const decide = outputsOf(jobs.decide, written);
   if (decide['step_name'] === '') return;
   played.jobs.push('check');
-  await runCommand(this, wordsOf(jobs.check, { decide }), false);
+  await runCommand(this, wordsOf(jobs.check, { decide }), undefined);
   if (s.code !== 0) return;
   const check = outputsOf(jobs.check, s.outputs);
   played.jobs.push('push');
-  await runCommand(this, wordsOf(jobs.push, { decide, check }), true);
+  await runCommand(this, wordsOf(jobs.push, { decide, check }), 'GH_TOKEN');
   assert.equal(s.code, 0, s.stderr);
 });
 

@@ -10,6 +10,7 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
       And a commit "before" over "start" that changes "steps/one/report.md"
       And a commit "after" over "before" that changes "src/a.ts, src/new.ts, -src/old.ts"
       Then the difference from "before" to "after" is "changed src/a.ts, added src/new.ts, removed src/old.ts"
+      And each side of the difference from "before" to "after" is a regular file or nothing
       And the paths of "theirs" are "README.md, docs/theirs.md, src/a.ts, src/old.ts"
       When the difference from "before" to "after" is committed on "theirs"
       Then the commit follows "theirs" alone
@@ -29,6 +30,15 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
       When the difference from "before" to "after" is committed on "before"
       Then git reads the commit as written and committed by "Ada Lovelace <ada@example.invalid>" at the date of "after", saying "Fix the parser"
       And the worktree of the checkout, its index and its references are as they were
+
+    Scenario: git writes the tree through an index of its own, in a temporary folder that is then gone
+      Given the git history of a commit "before" that holds "src/a.ts"
+      And a commit "after" over "before" that changes "src/a.ts"
+      Then the difference from "before" to "after" is committed on "before" through a temporary index
+
+    Scenario: git gives a name that begins with a byte order mark as it is
+      Given the git history of a commit that holds one file, whose name begins with a byte order mark
+      Then the paths of that commit are this name alone
 
     Scenario: git keeps the mode of an executable file, a link, and a name it would quote
       Given the git history of a commit "before" that holds "README.md"
@@ -104,3 +114,6 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
         | act   | message                                                  |
         | read  | the comments of the pull request could not be read       |
         | write | the comments of the pull request could not be written    |
+
+    Scenario: a client that cannot be run is a failure
+      Then to read a conversation by a program that does not exist throws "the comments of the pull request could not be read"

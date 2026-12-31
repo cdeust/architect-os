@@ -89,11 +89,12 @@ Feature: The branch proposed to a maintainer (tools/deliver/src/application/prop
       Then the proposal is refused: "un fichier que l'étape change n'est pas le même chez le mainteneur"
       And nothing was written
 
-    Scenario Outline: the written commit holds <path> besides the change
+    Scenario Outline: the written commit holds other bytes at <path>
       Given an in-memory target whose merged Build changes "src/a.ts, steps/step/report.md"
       And the assembly adds "<path>" to what it writes
       When the commit is tested
       Then the proposal is refused: "le commit proposé n'est pas la différence relue, sans les chemins de la boucle"
+      And one commit was written
       And no check was played
 
       Examples:
@@ -101,6 +102,7 @@ Feature: The branch proposed to a maintainer (tools/deliver/src/application/prop
         | steps/step/report.md |
         | .aos/target.json     |
         | src/other.ts         |
+        | src/a.ts             |
 
   Rule: no branch without checks that all passed on that very commit
 
@@ -180,15 +182,17 @@ Feature: The branch proposed to a maintainer (tools/deliver/src/application/prop
     Scenario Outline: a branch of that name appears between the checks and the push, <seen> by the checkout (<adapter>)
       Given a <adapter> target whose merged Build changes "src/a.ts"
       When the commit is tested
-      And the target gets a branch "fix-step" at "before", <seen> by the checkout
+      And the target gets a branch "fix-step" at "<content>", <seen> by the checkout
       And the branch is created
       Then the proposal is refused: "<reason>"
-      And the branch "fix-step" is at "before"
+      And the branch "fix-step" is at "<content>"
       And the conversation of the Build says nothing
 
       Examples:
-        | adapter   | seen   | reason                                            |
-        | in-memory | seen   | cette branche existe déjà avec un autre contenu   |
-        | git       | seen   | cette branche existe déjà avec un autre contenu   |
-        | in-memory | unseen | la création de la branche est refusée             |
-        | git       | unseen | la création de la branche est refusée             |
+        | adapter   | seen   | content | reason                                          |
+        | in-memory | seen   | before  | cette branche existe déjà avec un autre contenu |
+        | git       | seen   | before  | cette branche existe déjà avec un autre contenu |
+        | in-memory | unseen | before  | la création de la branche est refusée           |
+        | git       | unseen | before  | la création de la branche est refusée           |
+        | in-memory | unseen | theirs  | la création de la branche est refusée           |
+        | git       | unseen | theirs  | la création de la branche est refusée           |

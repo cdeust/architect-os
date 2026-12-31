@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { runUpstream, upstreamDependencies, type UpstreamDependencies } from '../../src/main.js';
+import {
+  runCommand as runProcess,
+  runUpstream,
+  upstreamDependencies,
+  type UpstreamDependencies,
+} from '../../src/main.js';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 import { real, startHistory, UPSTREAM_BRANCH, type GitHistory } from './upstream-history.js';
@@ -25,6 +30,8 @@ export interface Scene {
   description: Record<string, unknown> | undefined;
   /** What the merge of the Build changes besides the source. */
   readonly merged: Record<string, string | undefined>;
+  /** How the description is written. */
+  encoding: 'utf8' | 'latin1';
   checkPasses: boolean;
   /** Where the worktree was when a check was played. */
   readonly played: string[];
@@ -51,6 +58,7 @@ function offlineGit(root: string, { remote, maintainer }: GitHistory): string {
     [remote, TARGET],
   ].map(([path, repository]) => `-c "url.${path}.insteadOf=${address(repository!)}"`);
   const script = `#!/bin/sh
+printf '%s\\n' "$PATH" >> '${program}.paths'
 for arg in "$@"; do
   case "$arg" in fetch|push)
     printf '%s\\n' "$*" >> '${program}.calls'
@@ -64,7 +72,7 @@ exec git "$@"
   return program;
 }
 
-const noted = (s: Scene, what: 'calls' | 'configuration'): string => {
+const noted = (s: Scene, what: 'calls' | 'configuration' | 'paths'): string => {
   const file = `${s.gitProgram}.${what}`;
   return existsSync(file) ? readFileSync(file, 'utf8') : '';
 };
@@ -109,6 +117,7 @@ Given(
       answers: join(root, 'answers.json'),
       description: describedTarget(),
       merged: { [path]: 'fixed\n', 'steps/step/report.md': 'report\n', [INTENT]: intentText() },
+      encoding: 'utf8',
       checkPasses: true,
       played: [],
       built: false,
@@ -142,6 +151,12 @@ Given('the description had no {string}', function (key: string) {
   delete scene(this).description![key];
 });
 
+Given('the description was written in latin1, with an accent', function () {
+  const s = scene(this);
+  s.description!['description'] = 'Un dépôt';
+  s.encoding = 'latin1';
+});
+
 Given('the check of the target fails', function () {
   scene(this).checkPasses = false;
 });
@@ -162,7 +177,11 @@ export function build(world: DeliverWorld): GitHistory {
   if (s.built) return h;
   s.built = true;
   const { writer, work, git, commit, record, setUpstream, hashOf } = h;
-  const over = (parent: string | undefined, label: string, files: Record<string, string | undefined>) => {
+  const over = (
+    parent: string | undefined,
+    label: string,
+    files: Record<string, string | Buffer | undefined>,
+  ) => {
     if (parent !== undefined) git(writer, 'checkout', '--quiet', '--detach', hashOf(parent));
     for (const [path, text] of Object.entries(files)) {
       const file = join(writer, path);
@@ -178,7 +197,8 @@ export function build(world: DeliverWorld): GitHistory {
   over(undefined, 'start', { 'src/fix.ts': 'broken\n', '.github/workflows/theirs.yml': 'on: push\n' });
   commit('theirs', ['start'], ['theirs.md']);
   setUpstream('theirs');
-  const description = s.description === undefined ? undefined : JSON.stringify(s.description);
+  const description =
+    s.description === undefined ? undefined : Buffer.from(JSON.stringify(s.description), s.encoding);
   over('start', 'before', { [DESCRIPTION]: description, '.github/workflows/loop-entry.yml': 'on: push\n' });
   over('before', 'after', s.merged);
   git(work, 'checkout', '--quiet', '--detach', hashOf('after'));
@@ -196,14 +216,15 @@ export const argumentsOf = (world: DeliverWorld, text: string): string[] => {
 };
 
 /** One of the two commands, whose words may name a place of the scenario (`<before>`), over its two repositories. */
-export async function runCommand(world: DeliverWorld, text: string, token: boolean, inJob = true) {
+export async function runCommand(world: DeliverWorld, text: string, token: string | undefined, inJob = true) {
   const s = scene(world);
   const { git, work } = build(world);
-  const env: Record<string, string | undefined> = { ...process.env, INIT_CWD: work };
+  const locale = { LANG: 'C', LC_ALL: 'C', LC_CTYPE: 'C' };
+  const env: Record<string, string | undefined> = { ...process.env, ...locale, INIT_CWD: work };
   // A token of the machine that runs the suite is not one of the scenario.
   delete env['GH_TOKEN'];
   delete env['GITHUB_TOKEN'];
-  if (token) env['GH_TOKEN'] = TOKEN;
+  if (token !== undefined) env[token] = TOKEN;
   const job = { GITHUB_STEP_SUMMARY: '/run/summary', GITHUB_OUTPUT: '/run/outputs' };
   const none = { GITHUB_STEP_SUMMARY: undefined, GITHUB_OUTPUT: undefined };
   s.code = await runUpstream({
@@ -243,19 +264,23 @@ export async function runCommand(world: DeliverWorld, text: string, token: boole
 }
 
 When(
-  /^the upstream command "([^"]*)" runs (with|without) a token(, outside a job)?$/,
-  function (text: string, token: string, outside: string | null) {
-    return runCommand(this, text, token === 'with', outside === null);
+  /^the upstream command "([^"]*)" runs (?:without a token|with a token in (GH_TOKEN|GITHUB_TOKEN))(, outside a job)?$/,
+  function (text: string, token: string | null, outside: string | null) {
+    return runCommand(this, text, token ?? undefined, outside === null);
   },
 );
 
 /** The process of a job, as the entry point gives it. */
 class FakeProcess extends EventEmitter {
-  readonly argv = ['node', 'cli.ts', '--upstream', 'check'];
+  constructor(readonly argv = ['node', 'cli.ts', '--upstream', 'check']) {
+    super();
+  }
+
+  told = '';
   readonly env = { INIT_CWD: '/somewhere' };
   readonly execPath = process.execPath;
   readonly stdout = { write: () => true };
-  readonly stderr = { write: () => true };
+  readonly stderr = { write: (text: string) => (this.told += text) };
   readonly cwd = () => '/working';
 }
 
@@ -281,6 +306,15 @@ Then(
     assert.equal(typeof appendText, 'function');
   },
 );
+
+When('a process whose arguments are {string} asks for its command', async function (words: string) {
+  const proc = new FakeProcess(['node', 'cli.ts', ...words.split(' ')]);
+  this.state['exit'] = [await runProcess(proc), proc.told];
+});
+
+Then('the process exits 2 with the usage {string}', function (usage: string) {
+  assert.deepEqual(this.state['exit'], [2, `architect-os deliver: usage: ${usage}\n`]);
+});
 
 Then('they add a text after the one a file holds', function () {
   const { built } = this.state['upstreamDependencies'] as { built: UpstreamDependencies };
@@ -331,6 +365,20 @@ Then('the job received nothing, and its summary {string}', function (summary: st
   const s = scene(this);
   assert.equal(s.outputs, '');
   assert.equal(s.summary, summary === '' ? '' : `${summary}\n`);
+});
+
+Then('git was given the PATH of the process at each call', function () {
+  const paths = new Set(noted(scene(this), 'paths').trimEnd().split('\n'));
+  assert.deepEqual([...paths], [process.env['PATH']]);
+});
+
+Then('the client of the forge received the variables {string} alone', function (names: string) {
+  const calls = new Set(
+    readFileSync(`${scene(this).answers}.env`, 'utf8')
+      .trimEnd()
+      .split('\n'),
+  );
+  assert.deepEqual([...calls], [names]);
 });
 
 Then('the git of the target asked nothing with a credential', function () {
@@ -388,16 +436,15 @@ Then('the maintainer received nothing', function () {
   );
 });
 
-Then('the preparation saw {string} fixed, and no variable outside the closed list', function (_path: string) {
-  const { root } = scene(this);
-  assert.equal(readFileSync(join(root, 'seen'), 'utf8'), 'fixed\n');
-  const names = readFileSync(join(root, 'names'), 'utf8').trimEnd().split('\n');
-  // The shell sets its own.
-  const own = ['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'];
-  const list = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
-  assert.deepEqual(
-    names.filter((name) => ![...own, ...list].includes(name)),
-    [],
-  );
-  assert.ok(names.includes('PATH'));
-});
+Then(
+  'the preparation saw {string} fixed, and the variables of the closed list alone',
+  function (_path: string) {
+    const { root } = scene(this);
+    assert.equal(readFileSync(join(root, 'seen'), 'utf8'), 'fixed\n');
+    const names = readFileSync(join(root, 'names'), 'utf8').trimEnd().split('\n');
+    // The shell sets its own.
+    const own = ['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'];
+    const list = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
+    assert.deepEqual(names.filter((name) => !own.includes(name)).sort(), list.sort());
+  },
+);

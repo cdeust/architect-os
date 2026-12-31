@@ -9,7 +9,7 @@ import type { ForgeReader } from '../../src/domain/ports.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { githubForge, runLoop, TARGET_FILE } from '../../src/main.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
-import { REPOSITORY, Story, STRANGER, type PullShape } from './story.js';
+import { OPERATOR, REPOSITORY, SECOND_OPERATOR, Story, STRANGER, type PullShape } from './story.js';
 import { Given, REPOSITORY_ROOT, Then, When, type LoopWorld } from './support.js';
 
 type Description = Record<string, unknown> | undefined;
@@ -27,7 +27,7 @@ interface Scene {
   readonly before: string;
   /** The description of the target at the commits around the merge. */
   readonly described: { before: Description; after: Description };
-  readonly env: Record<string, string>;
+  readonly env: Record<string, string | undefined>;
   github?: GitHubServer;
   run?: Run;
 }
@@ -40,6 +40,7 @@ function description(): Record<string, unknown> {
   const step = { outcome: 'passed', checks: [{ name: 'test', command: ['make', 'test'], limitSeconds: 60 }] };
   return {
     ...own,
+    operators: [OPERATOR, SECOND_OPERATOR],
     appendOnly: [],
     requires: { step, gate: 'none', ci: 'none' },
     upstream: {
@@ -123,6 +124,10 @@ Given('before the merge the target had {string} at {string}', function (key: str
 
 Given('the job runs with {string} at {string}', function (name: string, value: string) {
   scene(this).env[name] = value;
+});
+
+Given('the job runs without {string}', function (name: string) {
+  scene(this).env[name] = undefined;
 });
 
 /** The history, with the description of the target in the commits around the merge. */

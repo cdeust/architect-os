@@ -38,6 +38,7 @@ const position = ({ git, work }: GitHistory): string => git(work, 'log', '-1', '
 /** A check of the real adapter: it records where the worktree is, then does what the scenario says. */
 function scriptedCheck(h: GitHistory, scene: ReplayScene, left: string): PlayTargetCheck {
   return async ({ name, command, limitSeconds }, schedule) => {
+    assert.deepEqual(command, ['npm', 'test']);
     const act = scene.acts.get(name);
     const files = ['node_modules/dep/index.js', left].filter((path) => existsSync(join(h.work, path)));
     scene.seen.push([h.git(h.work, 'rev-parse', 'HEAD').trim(), ...files].join(' '));
