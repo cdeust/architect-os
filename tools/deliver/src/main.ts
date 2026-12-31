@@ -1,12 +1,21 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
-import { readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
-import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import {
+  isStepName,
+  readIntentFile,
+  loadIntentForm,
+  IntentFileRefusal,
+  SrtSandboxRunner,
+  srtOptions,
+} from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import { targetCheckPlayer, type PlayTargetCheck } from '@architect-os/sandbox/target-checks';
 import { proposeIntent } from './application/propose-intent.js';
+import { checkUpstream, createUpstream, type CommitPorts } from './application/propose-upstream.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
@@ -17,7 +26,10 @@ import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
 import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
+import { GhPull } from './infrastructure/gh-pull.js';
+import { GitAssembly } from './infrastructure/git-assembly.js';
 import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
+import { GitUpstream } from './infrastructure/git-upstream.js';
 import {
   BuildDeliveryRefusal,
   buildAttempt,
@@ -31,6 +43,13 @@ import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
+import {
+  parseUpstreamArguments,
+  upstreamUsage,
+  type UpstreamArguments,
+} from './infrastructure/upstream-arguments.js';
+import { intentTitle, workedTarget, type WorkedTarget } from './infrastructure/worked-target.js';
+import { WorktreeReplay, type Interruptions } from './infrastructure/worktree-replay.js';
 
 function usage(): string {
   return 'usage: deliver <name> [--until ci | --draft]';
@@ -327,6 +346,91 @@ function runIntent(deps: DeliverDependencies, refuse: (reason: string) => number
   }
 }
 
+/** What the two acts of upstream-branch.yml need from their process (docs/design/journal/506.md). */
+export interface UpstreamDependencies extends Pick<
+  DeliverDependencies,
+  'argv' | 'cwd' | 'env' | 'stdout' | 'stderr' | 'git' | 'gh'
+> {
+  /** The interruptions that end a replayed check. */
+  readonly signals: Interruptions;
+  /** Plays, in a worktree, a check of the target: under the sandbox of the steps. */
+  readonly player: (worktree: string) => PlayTargetCheck;
+  readonly appendText: (path: string, text: string) => void;
+}
+
+/** Prepares the branch for a maintainer: 0 done, 1 refused by name, 2 refused before any act, 3 a port threw. */
+export async function runUpstream(deps: UpstreamDependencies): Promise<number> {
+  const { env, stdout, stderr } = deps;
+  const refuse = (reason: string): number => {
+    stderr.write(`architect-os deliver: ${reason}\n`);
+    return 2;
+  };
+  const asked = parseUpstreamArguments(deps.argv.slice(1));
+  if (asked === undefined) return refuse(upstreamUsage());
+  const token = forgeToken({ names: ['GH_TOKEN', 'GITHUB_TOKEN'], env });
+  // The sandbox of macOS lets a check read the environment every process of the account was started with.
+  if (asked.act === 'check' && token !== undefined)
+    return refuse(
+      'GH_TOKEN or GITHUB_TOKEN is set, and the code of the project that the checks play could read it',
+    );
+  if (asked.act === 'create' && token === undefined)
+    return refuse('the host gives no GH_TOKEN nor GITHUB_TOKEN');
+  try {
+    const result = await upstreamAct(deps, asked, token);
+    stdout.write(`${JSON.stringify(result)}\n`);
+    const refused = 'reason' in result;
+    const line = refused ? result.reason : 'link' in result ? result.link : result.commit;
+    if (env['GITHUB_STEP_SUMMARY']) deps.appendText(env['GITHUB_STEP_SUMMARY'], `${asked.act}: ${line}\n`);
+    if (refused) stderr.write(`stopped: ${result.reason}\n`);
+    if (refused) return 1;
+    if (env['GITHUB_OUTPUT'] && 'base' in result)
+      deps.appendText(env['GITHUB_OUTPUT'], `base=${result.base}\ncommit=${result.commit}\n`);
+    return 0;
+  } catch (error) {
+    stderr.write(`architect-os deliver: ${(error as Error).message}\n`);
+    return 3;
+  }
+}
+
+/** One of the two acts, over the checkout of the target: its description is the one the merge was made on. */
+function upstreamAct(deps: UpstreamDependencies, asked: UpstreamArguments, token: string | undefined) {
+  const { env, git, gh } = deps;
+  const worktree = env['INIT_CWD'] ?? deps.cwd;
+  const files = new GitRepository(worktree, undefined, git, { names: ['PATH'], env });
+  const target = workedTarget(files, asked.merge.before);
+  const title = intentTitle(files, asked.merge.after, asked.step, loadIntentForm());
+  const step = { name: asked.step, title, ...asked.merge };
+  const ports = upstreamPorts(deps, worktree, target, token);
+  if (asked.act === 'check') {
+    const player = deps.player(worktree);
+    const names = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
+    const host = { names, env };
+    const replay = new WorktreeReplay(worktree, git, player, deps.stderr, deps.signals, target.prepare, host);
+    return checkUpstream(step, target, { ...ports, replay });
+  }
+  const pull = new GhPull(target.repository, asked.pull, gh, worktree, {
+    names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'],
+    env,
+  });
+  return createUpstream(step, asked, target, { ...ports, pull });
+}
+
+/** The two repositories: the one of the maintainer is read without a credential, by an adapter that cannot write. */
+function upstreamPorts(
+  { env, git }: UpstreamDependencies,
+  worktree: string,
+  { repository, remote, upstream }: WorkedTarget,
+  token: string | undefined,
+): CommitPorts {
+  const host = { names: ['PATH'], env };
+  const credential = token === undefined ? undefined : { token, address: httpsAddress(repository) };
+  return {
+    assembly: new GitAssembly(worktree, git),
+    upstream: new GitUpstream(worktree, httpsAddress(upstream.repository), upstream.branch, git, host),
+    target: new GitRepository(worktree, remote, git, host, credential),
+  };
+}
+
 /** The process, as far as the command reads it. */
 export interface DeliverProcess {
   readonly argv: readonly string[];
@@ -334,6 +438,21 @@ export interface DeliverProcess {
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
   cwd(): string;
+}
+
+/** The process, as far as the acts of upstream-branch.yml read it besides. */
+export interface UpstreamProcess extends DeliverProcess, Interruptions {
+  readonly execPath: string;
+}
+
+export function upstreamDependencies(proc: UpstreamProcess): UpstreamDependencies {
+  const { argv, cwd, env, stdout, stderr, git, gh } = deliverDependencies(proc);
+  return {
+    ...{ argv, cwd, env, stdout, stderr, git, gh },
+    signals: proc,
+    player: (worktree) => targetCheckPlayer(new SrtSandboxRunner(srtOptions(proc, {})), worktree),
+    appendText: (path, text) => appendFileSync(path, text),
+  };
 }
 
 /**

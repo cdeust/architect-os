@@ -24,6 +24,8 @@ interface ReplayScene {
   /** What a check of the real adapter does besides passing. */
   acts: Map<string, 'fails' | 'throws' | 'lasts' | 'starts' | Signal>;
   signals: EventEmitter;
+  /** The commands that prepare the project, each a line of sh, whose folder outside the checkout is `$PLACE`. */
+  commands: string[][];
   told: string;
   seen: string[];
   position: string;
@@ -69,6 +71,7 @@ function worktreeReplay(world: DeliverWorld, left: string, detached: boolean): R
     failing: (name) => void scene.acts.set(name, 'fails'),
     acts: new Map(),
     signals: new EventEmitter(),
+    commands: [],
     told: '',
     seen: [],
     position: position(h),
@@ -79,6 +82,11 @@ function worktreeReplay(world: DeliverWorld, left: string, detached: boolean): R
     scriptedCheck(h, scene, left),
     { write: (text) => (scene.told += text) },
     scene.signals,
+    { environment: '/opt/project', commands: scene.commands },
+    {
+      names: ['PATH', 'PLACE'],
+      env: { ...process.env, PLACE: temporaryDirectory(world), GH_TOKEN: 'secret' },
+    },
   );
   return scene;
 }
@@ -91,6 +99,7 @@ function inMemoryReplay(): ReplayScene {
     failing: (name) => void replay.failing.add(name),
     acts: new Map(),
     signals: new EventEmitter(),
+    commands: [],
     told: '',
     seen: [],
     position: '',
@@ -110,6 +119,18 @@ Given('the worktree holds the ignored file {string}', function (path: string) {
   const { work } = real(this);
   mkdirSync(dirname(join(work, path)), { recursive: true });
   writeFileSync(join(work, path), 'ignored\n');
+});
+
+Given('the project is prepared by {string}', function (line: string) {
+  replayScene(this).commands.push(['sh', '-c', line]);
+});
+
+Given('the project is prepared by the program {string}, which does not exist', function (program: string) {
+  replayScene(this).commands.push([program]);
+});
+
+Then('no check was played on it', function () {
+  assert.deepEqual(replayScene(this).seen, []);
 });
 
 Given('the replayed check {string} fails', function (name: string) {
@@ -219,6 +240,8 @@ Then('a replay by a program that does not exist throws {string}', async function
     () => Promise.reject(new Error('no check')),
     { write: () => undefined },
     new EventEmitter(),
+    undefined,
+    { names: [], env: {} },
   );
   await assert.rejects(replay.play(UNKNOWN_COMMIT, []), { message });
 });

@@ -31,6 +31,9 @@ export function parseTargetRefs(
   return { ok: true, remote, destination, skills };
 }
 
+/** Where a target worked by the loop of another repository commits its description (docs/design/journal/506.md). */
+export const WORKED_TARGET_FILE = '.aos/target.json';
+
 /**
  * What a target description asks of the delivery once the step is over, as the report of the step says it (journal,
  * §287): whether a gate of the host must pass, never its command, and the jobs of continuous integration it waits for.
