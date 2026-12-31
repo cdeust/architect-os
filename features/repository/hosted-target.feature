@@ -36,6 +36,7 @@ Feature: Put the repository a hosted job works on beside the launcher (§510)
       | the description names another repository          | HOSTED_TARGET_INVALID                 |
       | the description declares a gate                   | HOSTED_TARGET_INVALID                 |
       | the description names another branch              | TARGET_DESTINATION_NOT_DEFAULT_BRANCH |
+      | the description names another remote than origin  | BUILD_DELIVERY_TARGET_INVALID         |
       | the description declares no CI                    | BUILD_DELIVERY_TARGET_INVALID         |
       | the description declares an operator              | BUILD_DELIVERY_TARGET_INVALID         |
       | the ledger of errors is absent                    | TARGET_FILE_ABSENT                    |

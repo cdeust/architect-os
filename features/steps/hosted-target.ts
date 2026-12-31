@@ -83,6 +83,8 @@ const BROKEN: Record<string, (scene: Scene) => void> = {
     (files[TARGET] = described((target) => (target.requires.gate = { command: ['true'] }))),
   'the description names another branch': ({ files }) =>
     (files[TARGET] = described((target) => (target.destination = 'main'))),
+  'the description names another remote than origin': ({ files }) =>
+    (files[TARGET] = described((target) => (target.remote = 'upstream'))),
   'the description declares no CI': ({ files }) =>
     (files[TARGET] = described((target) => (target.requires.ci = 'none'))),
   'the description declares an operator': ({ files }) =>
