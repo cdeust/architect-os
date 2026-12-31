@@ -462,11 +462,32 @@ async function refusedStep() {
   assert.ok(existsSync(join(output, 'work.bundle')));
 }
 
+/** A journal that no longer says what was spent stops the host: the end of its session alone would leave it serving. */
+async function falseJournal() {
+  repository();
+  const env = environment('build-openai', 'build');
+  // Two answers of the same identifier: the second one has no row that is true.
+  const options = { id: 'resp_same' };
+  const replies = [() => [bash('c1', 'echo work > notes')], () => [says('Done.')]];
+  const { transport, calls } = scripted(env, replies, options);
+  const agent = openaiAgent(openaiHost(env, transport));
+  const { place } = memoryPlace(root);
+  const { exitCode, receipts } = await agent.play(request(build), place);
+  assert.deepEqual([exitCode, receipts.length], [1, 2]);
+  assert.equal(readFileSync(join(worktree, 'notes'), 'utf8'), 'work\n');
+  assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_same', build), reserved(2)]);
+  const asked = calls.length;
+  assert.equal(await agent.ready(request(build).config), false);
+  assert.equal((await agent.play(request(build), place)).receipts.length, 0);
+  assert.equal(calls.length, asked);
+}
+
 await {
   contract,
   session,
   limit,
   interruptions,
+  falseJournal,
   emptyBuild: refusedStep,
   limitedBuild: refusedStep,
   lostTools: refusedStep,

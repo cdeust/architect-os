@@ -15,6 +15,9 @@ Feature: A Build and its Review on the host that holds the OpenAI credential
   Scenario: What refuses a request in the middle of a session ends it as a refused pass that keeps its work
     Then a session on the OpenAI host passes the "interruptions" trial
 
+  Scenario: A journal that no longer says what was spent stops the host, not only the session that found it out
+    Then a session on the OpenAI host passes the "falseJournal" trial
+
   Scenario: A Build without a report is a refused pass, whose work the next one starts from
     Then a session on the OpenAI host passes the "emptyBuild" trial
 
