@@ -44,6 +44,25 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
     When the runtime command runs with the operands "/mnt/aos npm"
     Then the runtime command exits 2, printing "" on stdout and "aos: RUNTIME_ROOT_UNSAFE\n" on stderr
 
+  # expected because: « un nettoyage qui échoue n'est jamais muet »: named on stderr whether the run is then admitted or refused, and never on stdout, which the shell entry reads
+  Scenario Outline: what the sweep could not remove is named on stderr, and the runtime command <outcome>
+    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "<floor>" byte
+    And the memory root of the runtime command holds the cache "npm" set aside, that another account sealed
+    When the runtime command runs with the operands "/mnt/aos npm"
+    Then the runtime command exits <exit>, printing "<stdout>" on stdout and "aos: RUNTIME_REMOVAL_FAILED /mnt/aos/state/caches/npm.retired\n<refusal>" on stderr
+
+    Examples:
+      | outcome    | floor | exit | stdout    | refusal                         |
+      | admits     | 1     | 0    | r000001\\n |                                 |
+      | is refused | 9     | 2    |           | aos: RUNTIME_ROOT_SPACE_LOW\\n  |
+
+  # expected because: the operator is given the exact command, whatever the characters of the path
+  Scenario: a run that keeps a removal program is named with the command that runs it
+    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
+    And the memory root of the runtime command holds the released run "rended1" with the removal program "it's a b.sh"
+    When the runtime command runs with the operands "/mnt/aos npm"
+    Then the runtime command exits 0, printing "r000001\n" on stdout and "aos: RUNTIME_REMOVAL_FAILED /mnt/aos/run/rended1. To remove it: sh '/mnt/aos/run/rended1/removal/it'\\\''s a b.sh'\n" on stderr
+
   Scenario: an empty operand is the setting required
     Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
     When the runtime command runs with an empty root and the kind "npm"

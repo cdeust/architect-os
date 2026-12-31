@@ -17,13 +17,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
-import { specPlanningConfig } from '@architect-os/contracts';
+import { codexModels, specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
 import { loadIntentForm } from '../../src/infrastructure/forms.js';
+
+const [ASTRA, SOL] = codexModels;
 
 /** What an intent of more than a mebibyte ends with. */
 const LONG_END = '\n' + 'x'.repeat(1024 * 1024);
@@ -147,9 +149,9 @@ Then('the prepared subscription request and Step use only OpenAI', function () {
   assert.ok(state.observed);
   assert.deepEqual(step, state.observed);
   assert.equal(step.build.provider, 'openai');
-  assert.equal(step.build.model, 'gpt-6.2-astra');
+  assert.equal(step.build.model, ASTRA);
   assert.equal(step.reviews[0]?.provider, 'openai');
-  assert.equal(step.reviews[0]?.model, 'gpt-6.2-sol');
+  assert.equal(step.reviews[0]?.model, SOL);
 });
 
 function intakeWith(this: object, variant: string) {
@@ -312,8 +314,8 @@ function intakeWith(this: object, variant: string) {
     if (variant !== 'openai intent with Claude preset') {
       const original = loadModelPreset();
       const planning = (model: string) => ({ provider: 'openai', model });
-      const build = { ...planning('gpt-6.2-astra'), effort: 'medium' };
-      const review = { ...planning('gpt-6.2-sol'), effort: 'high' };
+      const build = { ...planning(ASTRA), effort: 'medium' };
+      const review = { ...planning(SOL), effort: 'high' };
       presetPath = join(root, 'models.json');
       writeFileSync(
         presetPath,

@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import http, { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import events, { getEventListeners } from 'node:events';
@@ -13,7 +14,7 @@ Then(
   async function (kind: string, outcome: string) {
     const issuer = 'https://auth.openai.com',
       client = 'oaiapp_fixture',
-      model = 'gpt-6.2-astra';
+      model = ASTRA;
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const keys = createLocalJWKSet({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'fixture' }] });
     let clock = Date.now(),
@@ -32,7 +33,7 @@ Then(
       {
         hostId: 'urn:uuid:00000000-0000-4000-8000-000000000000',
         previous: isNew ? undefined : { issuer, client_id: client, accountHash: sha('person') },
-        registered: (r) => saved.push(r),
+        registered: (r) => void saved.push(r),
         consentPage: (origin) => {
           callback = (async () => {
             const page = await fetch(origin, { redirect: 'manual' });
@@ -145,7 +146,6 @@ Then(
           assert.equal(form.get('resource'), 'https://api.openai.com/v1');
           if (kind === 'unavailable issuer') return new Response(null, { status: 503 });
           if (kind === 'invalid JSON') return new Response('{');
-          if (kind === 'large response') return new Response(' '.repeat(1048577));
           if (posts === 1) {
             assert.equal(form.get('grant_type'), 'authorization_code');
             assert.equal(form.get('code'), 'fixture-code');
@@ -238,8 +238,7 @@ Then(
                 : segments.join('.'),
           };
           const text = JSON.stringify(tokenReply);
-          if (kind === 'body boundary') return new Response(text.padEnd(1048576, ' '));
-          if (kind === 'oversized valid grant') return new Response(text.padEnd(1048577, ' '));
+          if (kind === 'long valid grant') return new Response(text.padEnd(4 * 1024 * 1024, ' '));
           if (kind === 'invalid UTF8 grant')
             return new Response(
               Buffer.concat([
@@ -283,7 +282,7 @@ Then(
         : undefined,
       { saved: (g) => savedGrants.push(structuredClone(g)), revoked: () => assert.fail() },
     );
-    const signal = AbortSignal.timeout(5000);
+    const { signal } = new AbortController();
     try {
       const work = async () => {
         await session.signIn(signal);
@@ -352,10 +351,8 @@ Then(
           'partial grant': 'SBX_ACCOUNT_GRANT',
           'lost scope': 'SBX_ACCOUNT_GRANT',
           'invalid UTF8 grant': 'SBX_ACCOUNT_BODY',
-          'oversized valid grant': 'SBX_ACCOUNT_BODY',
           'HTTP failure with grant': 'SBX_ACCOUNT_TRANSPORT',
           'hidden model': 'SBX_ACCOUNT_MODEL',
-          'large response': 'SBX_ACCOUNT_BODY',
           'invalid JSON': 'SBX_ACCOUNT_BODY',
           'unavailable issuer': 'SBX_ACCOUNT_TRANSPORT',
         };
@@ -390,7 +387,8 @@ import fs from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { accountHome } from '../../src/account-home.js';
 import { join } from 'node:path';
-import { buildSbxStep, signInCommand } from '../../src/sbx-step.js';
+import { signInCommand } from '../../src/host-settings.js';
+import { buildSbxStep } from '../../src/sbx-step.js';
 import { PKG } from '../../src/code-tool.js';
 import { measureSession } from '../../src/measure.js';
 Then(
@@ -407,7 +405,7 @@ Then(
       snapshot = join(root, 'snapshot'),
       limits = join(state, 'limits.json');
     const settings = { requests: 2, tokens: 7, bytes: 4096 },
-      model = 'gpt-6.2-astra' as const;
+      model = ASTRA;
     const preset = 'urn:uuid:fdc4017f-80d8-482b-a4a8-ca52699a2b13';
     let sessions = 0,
       closed = 0,
@@ -494,7 +492,7 @@ Then(
       const write = mock.method(fs, 'writeFileSync');
       spies.push(write);
       if (kind === 'failed publication') {
-        const link = mock.method(fs, 'linkSync', () => {
+        const link = mock.method(fs, 'renameSync', () => {
           throw Object.assign(Error('publication refused'), { code: 'EACCES' });
         });
         spies.push(link);
@@ -515,6 +513,7 @@ Then(
             assert.equal(statSync(join(state, 'host-id')).mode & 0o777, 0o600);
             assert.deepEqual(host.previous, kind === 'existing registration' ? reg : undefined);
             return {
+              ready: async () => assert.fail('unexpected Docker preflight'),
               access: async () => {
                 if (kind === 'temporary account transport') throw Error('SBX_ACCOUNT_TRANSPORT');
                 if (kind === 'non-error refusal') throw { message: 'SBX_SIGN_IN_REQUIRED' };
@@ -531,7 +530,7 @@ Then(
                     { mode: 0o600 },
                   );
                 assert.equal(host.consentPage, undefined);
-                if (!host.previous) host.registered(reg);
+                if (!host.previous) await host.registered(reg);
                 return 'test';
               },
               close: () => {
@@ -604,9 +603,9 @@ Then(
           file === join(state, 'registration.json')
         )
           continue;
-        assert.match(file, /\/(host-id|registration\.json)\.[a-f0-9-]{36}$/);
-        assert.deepEqual(options, { mode: 0o600, flag: 'wx' });
-        assert.ok(!fs.existsSync(file));
+        assert.match(file, /\/(host-id|registration\.json)\.next$/);
+        assert.deepEqual(options, { mode: 0o600, flag: 'wx', flush: true });
+        assert.equal(fs.existsSync(file), kind === 'failed publication');
         published.push(file);
       }
       if (kind === 'new installation') assert.equal(published.length, 2);
@@ -679,7 +678,7 @@ Then(
           assert.equal(request(path).status, 400);
         },
       },
-      'gpt-6.2-astra',
+      ASTRA,
       async () => {
         const signal = wait.mock.calls.find((c) => Object.is(c.arguments[0], server))?.arguments[2]?.signal;
         assert.ok(signal);
@@ -711,6 +710,149 @@ import { keychainEntry, storedAccount } from '../../src/sbx-keychain.js';
 import { savedGrantSchema, type SavedGrant } from '../../src/sbx-account.js';
 
 Then(
+  'a private host requesting an explicit {string} replacement keeps silent access closed',
+  async function (kind: string) {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'grant-repair-')));
+    const issuer = 'https://auth.openai.com',
+      client = 'oaiapp_fixture',
+      model = ASTRA;
+    const previous = { issuer, client_id: client, accountHash: sha('fixture') } as const;
+    const prior = JSON.stringify({
+      binding: {
+        id: client,
+        subject: kind === 'wrong prior' ? sha('other') : previous.accountHash,
+        nonce: 'prior',
+        iat: 1,
+      },
+      access: 'old',
+      refresh: 'old-refresh',
+      idToken: kind === 'malformed prior' ? '' : 'prior-id',
+      expires: Number.MAX_SAFE_INTEGER,
+      scope: 'openid profile',
+      verifiedModel: model,
+    });
+    let saved = prior,
+      nonce = '',
+      pending: Promise<void> | undefined;
+    const events: string[] = [];
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const scope = 'offline_access resource.invoke chatgpt.tokens.use.direct';
+    const account = storedAccount(
+      {
+        hostId: 'urn:uuid:00000000-0000-4000-8000-000000000000',
+        previous,
+        registered: () => assert.fail('new registration'),
+        consentPage: (origin) => {
+          events.push('consent');
+          pending = (async () => {
+            const page = await fetch(origin, { redirect: 'manual' });
+            const p = new URL(page.headers.get('location')!).searchParams;
+            assert.equal(p.get('client_id'), client);
+            assert.equal(p.get('id_token_hint'), 'prior-id');
+            nonce = p.get('nonce')!;
+            const callback = new URL(p.get('redirect_uri')!);
+            assert.equal(callback.hostname, '127.0.0.1');
+            callback.search = new URLSearchParams({ code: 'fixture', state: p.get('state')! }).toString();
+            const result = await fetch(callback, { redirect: 'error' });
+            assert.equal(result.status, 200);
+          })();
+        },
+      },
+      model,
+      dir,
+      () => ({
+        getPassword: () => saved,
+        setPassword: (value) => {
+          events.push('saved');
+          saved = value;
+        },
+        deletePassword: () => assert.fail('unexpected deletion'),
+      }),
+      async (url, options) => {
+        if (url === issuer + '/api/accounts/oauth/token') {
+          const body = options!.body as URLSearchParams;
+          assert.equal(body.get('client_id'), client);
+          assert.equal(body.get('grant_type'), 'authorization_code');
+          assert.equal(body.has('refresh_token'), false);
+          events.push('code');
+          const jwt = await new SignJWT({ nonce })
+            .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
+            .setIssuer(issuer)
+            .setAudience(client)
+            .setSubject(kind === 'changed subject' ? 'other' : 'fixture')
+            .setIssuedAt()
+            .setExpirationTime('60s')
+            .sign(privateKey);
+          return Response.json({
+            token_type: 'Bearer',
+            access_token: 'new',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+            id_token: jwt,
+            scope: kind === 'missing scope' ? 'openid' : scope,
+          });
+        }
+        if (String(url) === issuer + '/.well-known/jwks.json') {
+          events.push('identity');
+          return Response.json({
+            keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'fixture', alg: 'RS256' }],
+          });
+        }
+        assert.equal(url, 'https://api.openai.com/v1/models');
+        assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer new');
+        events.push('catalogue');
+        return Response.json({ models: [{ slug: model, visibility: 'list' }] });
+      },
+    );
+    const { signal } = new AbortController();
+    try {
+      const refused = {
+        message:
+          kind === 'malformed prior'
+            ? 'SBX_KEYCHAIN_UNAVAILABLE'
+            : kind === 'wrong prior'
+              ? 'SBX_ACCOUNT_IDENTITY'
+              : 'SBX_SIGN_IN_REQUIRED',
+      };
+      assert.equal(await account.ready(), false);
+      await assert.rejects(account.access(signal), refused);
+      await assert.rejects(account.catalogue(), refused);
+      assert.deepEqual(events, []);
+      assert.equal(saved, prior);
+      if (kind === 'same account') {
+        await account.signIn(signal);
+        assert.deepEqual(events, ['consent', 'code', 'identity', 'catalogue', 'saved']);
+        assert.equal(JSON.parse(saved).scope, scope);
+        assert.equal(await account.ready(), true);
+        assert.equal(await account.access(signal), 'new');
+      } else {
+        await assert.rejects(account.signIn(signal), {
+          message:
+            kind === 'missing scope'
+              ? 'SBX_ACCOUNT_GRANT'
+              : kind === 'malformed prior'
+                ? refused.message
+                : 'SBX_ACCOUNT_IDENTITY',
+        });
+        assert.deepEqual(
+          events,
+          kind === 'missing scope'
+            ? ['consent', 'code']
+            : kind === 'changed subject'
+              ? ['consent', 'code', 'identity']
+              : [],
+        );
+        assert.equal(saved, prior);
+      }
+      await pending;
+    } finally {
+      account.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+Then(
   'the host credential store handles {string} without a consent or token disclosure',
   async function (kind: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rotation-')));
@@ -732,15 +874,23 @@ Then(
       idToken: 'fixture-id',
       expires: 1,
       scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
-      verifiedModel: 'gpt-6.2-astra',
+      verifiedModel: ASTRA,
     };
     initial.binding.nonce = 'fixture-nonce';
     if (kind === 'unregistered identity') delete (host as Partial<typeof host>).previous;
     if (kind === 'other identity') initial.binding.subject = sha('different');
     if (kind === 'other client') initial.binding.id = 'oaiapp_other';
+    if (kind === 'expired partial grant') initial.scope = 'offline_access chatgpt.tokens.use.direct';
+    if (kind === 'expired lookalike grant') initial.scope += '.extra';
+    if (kind === 'malformed scope') initial.scope = '';
     if (kind === 'next model' || kind === 'no persistence hook') {
       initial.expires = Date.now() + 60000;
-      initial.verifiedModel = 'gpt-6.2-sol';
+      initial.verifiedModel = SOL;
+    }
+    if (kind === 'retired model') {
+      initial.expires = Date.now() + 60000;
+      // The account of 2026-12-30 was verified under this name, which has left the admitted models since.
+      initial.verifiedModel = 'gpt-6.2-astra';
     }
     let secret: string | null =
       kind === 'missing grant'
@@ -803,16 +953,27 @@ Then(
       models++;
       assert.equal(url, 'https://api.openai.com/v1/models');
       if (kind === 'catalogue interruption' && models === 1) return new Response(null, { status: 503 });
-      return Response.json({ models: [{ slug: 'gpt-6.2-astra', visibility: 'list' }] });
+      return Response.json({ models: [{ slug: ASTRA, visibility: 'list' }] });
     };
-    const open = () => storedAccount(host, 'gpt-6.2-astra', dir, storage, io);
+    const open = () => storedAccount(host, ASTRA, dir, storage, io);
     const first = open(),
       second = open(),
       signal = new AbortController().signal;
     try {
       if (kind === 'unsafe lock') symlinkSync(join(dir, 'missing'), join(dir, 'rotation.lock'));
+      if (['expired partial grant', 'expired lookalike grant', 'malformed scope'].includes(kind)) {
+        const refused = {
+          message: kind === 'malformed scope' ? 'SBX_KEYCHAIN_UNAVAILABLE' : 'SBX_SIGN_IN_REQUIRED',
+        };
+        assert.equal(await first.ready(), false);
+        await assert.rejects(first.access(signal), refused);
+        await assert.rejects(second.catalogue(), refused);
+        assert.deepEqual([reads, posts, models, deleted], [3, 0, 0, 0]);
+        assert.equal(secret, JSON.stringify(initial));
+        return;
+      }
       if (['revoked without store', 'no persistence hook', 'unpersisted renewal'].includes(kind)) {
-        const account = hostAccountSession(host, 'gpt-6.2-astra', io, undefined, Date.now, initial);
+        const account = hostAccountSession(host, ASTRA, io, undefined, Date.now, initial);
         try {
           if (kind === 'no persistence hook') assert.equal(await account.access(signal), 'fixture-access');
           else if (kind === 'unpersisted renewal') assert.equal(await account.access(signal), 'rotated');
@@ -835,7 +996,7 @@ Then(
         if (kind === 'concurrent refresh') assert.equal(await waiter, 'rotated');
         assert.equal(posts, 1);
         assert.equal(models, 1);
-      } else if (kind === 'next model') {
+      } else if (kind === 'next model' || kind === 'retired model') {
         assert.equal(await work, 'fixture-access');
         assert.equal(models, 1);
         assert.equal(posts, 0);
@@ -875,7 +1036,7 @@ Then(
       if (kind === 'concurrent refresh' || kind === 'catalogue interruption') {
         const saved = JSON.parse(secret!);
         assert.equal(saved.refresh, 'replacement');
-        assert.equal(saved.verifiedModel, 'gpt-6.2-astra');
+        assert.equal(saved.verifiedModel, ASTRA);
       }
       assert.ok(seenSignals.every((signal) => signal.aborted));
       if (kind !== 'unsafe lock') {
@@ -894,6 +1055,8 @@ Then(
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import timers from 'node:timers/promises';
+
+const [ASTRA, SOL] = codexModels;
 Then('the OS credential entry uses the installation identity and the required Linux service', function () {
   const binding = createRequire(import.meta.url)('@napi-rs/keyring');
   const calls: unknown[][] = [];
@@ -957,7 +1120,7 @@ Then('only a complete bearer and a nonempty nonce enter the stored grant', funct
   assert.deepEqual(savedGrantSchema.parse(grant), grant);
   const pending = { ...grant, pendingIdentity: { token: 'id-to-check', received: 0 } };
   assert.deepEqual(savedGrantSchema.parse(pending), pending);
-  assert.equal(savedGrantSchema.safeParse({ ...pending, verifiedModel: 'gpt-6.2-astra' }).success, false);
+  assert.equal(savedGrantSchema.safeParse({ ...pending, verifiedModel: ASTRA }).success, false);
   assert.equal(
     savedGrantSchema.safeParse({ ...grant, pendingIdentity: { token: '', received: 0 } }).success,
     false,
@@ -989,7 +1152,7 @@ Then(
     const bareHost = { hostId: 'fixture', previous: reg, registered: () => assert.fail() };
     const account = storedAccount(
       bareHost,
-      'gpt-6.2-sol',
+      SOL,
       dir,
       () => {
         opens++;
@@ -1003,7 +1166,7 @@ Then(
               idToken: 'fixture-id',
               expires: Date.now() + 60000,
               scope: 'offline_access resource.invoke chatgpt.tokens.use.direct',
-              verifiedModel: 'gpt-6.2-sol',
+              verifiedModel: SOL,
             });
           },
           setPassword: () => assert.fail(),
@@ -1021,7 +1184,7 @@ Then(
         assert.equal(opens, 1);
         assert.equal(reads, 1);
       } else if (kind === 'cancelled installation') {
-        const session = hostAccountSession({ ...bareHost, consentPage: () => assert.fail() }, 'gpt-6.2-sol');
+        const session = hostAccountSession({ ...bareHost, consentPage: () => assert.fail() }, SOL);
         const server = mock.method(http, 'createServer');
         spies.push(server);
         syncBuiltinESMExports();
@@ -1106,7 +1269,7 @@ Then('account installation handles {string} and releases the host session', asyn
     signIns = 0;
   const logs: string[] = [],
     outputs: string[] = [];
-  const model = 'gpt-6.2-sol';
+  const model = SOL;
   const args =
     kind === 'missing model'
       ? []
@@ -1155,7 +1318,7 @@ Then(
   async function (identity: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'key-verification-')));
     const client = 'oaiapp_fixture',
-      model = 'gpt-6.2-astra',
+      model = ASTRA,
       issuer = 'https://auth.openai.com';
     const initial = {
       binding: { id: client, subject: sha('person'), nonce: 'original-nonce', iat: 1 },
@@ -1225,7 +1388,7 @@ Then(
     const consume = async () => {
       const session = storedAccount(host, model, dir, store, transport);
       try {
-        return await session.access(AbortSignal.timeout(5000));
+        return await session.access(new AbortController().signal);
       } finally {
         session.close();
       }

@@ -8,5 +8,9 @@
     "name": "Subagents",
     "pages": "p. 27-29"
   },
-  "evidence": ["packages/sandbox/features/sbx-vm.feature", "bench/sbx/native-builder.feature"]
+  "evidence": [
+    "packages/sandbox/features/sbx-vm.feature",
+    "packages/sandbox/features/codex-client.feature",
+    "bench/sbx/native-builder.feature"
+  ]
 }

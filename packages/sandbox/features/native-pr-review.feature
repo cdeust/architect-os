@@ -11,7 +11,7 @@ Feature: Native PR review runs one bounded provider turn with exact input and ob
       | case |
       | complete |
       | lower limits |
-      | upper limits |
+      | a very large change |
       | wrong input |
       | foreign account |
       | account refused |

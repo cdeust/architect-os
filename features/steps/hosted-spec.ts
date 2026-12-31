@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +20,8 @@ import { pathToFileURL } from 'node:url';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { ROOT, Then } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 function exercise(command: string, trial: string, output: string, expected: string) {
   const work = mkdtempSync(join(tmpdir(), 'spec-job-'));
@@ -97,7 +100,7 @@ Then(
       if (grant) {
         selected += 'checked policy\n';
         if (fault !== 'OpenAI mixed credentials')
-          selected += 'Responses host\nprobe gpt-6.2-astra\nprobe gpt-6.2-sol\nprobe gpt-6.1-sol\n';
+          selected += `Responses host\nprobe ${ASTRA}\nprobe ${SOL}\nprobe gpt-6.1-sol\n`;
       }
       if (fault === 'wrong provider' || (grant && refusal !== 'none')) {
         assert.equal(run.stdout, selected);

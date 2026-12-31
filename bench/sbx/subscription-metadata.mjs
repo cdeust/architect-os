@@ -1,7 +1,7 @@
-// Codex rust-v0.170.0: HTTP treatment, effective model and independent stream notifications.
-// https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/codex-api/src/sse/responses.rs
-// https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/codex-api/src/safety_buffering.rs
-// https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/codex-api/src/guardian_assessment.rs
+// Codex rust-v0.180.0: HTTP treatment, effective model and independent stream notifications.
+// https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-api/src/sse/responses.rs
+// https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-api/src/safety_buffering.rs
+// https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-api/src/guardian_assessment.rs
 import { createHash } from 'node:crypto';
 
 const informational = 'informational';
@@ -32,7 +32,7 @@ const notificationFields = new Map([
 ]);
 
 // These HTTP names carry diagnostics or account snapshots. Their values are never read.
-// https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/codex-api/src/rate_limits.rs
+// https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-api/src/rate_limits.rs
 const httpDiagnostics = new Set([
   'openai-organization',
   'openai-project',

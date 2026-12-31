@@ -10,20 +10,51 @@ const audience = 'https://api.openai.com/v1';
 const issuer = 'https://token.actions.githubusercontent.com';
 const tokenEndpoint = 'https://auth.openai.com/oauth/token';
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
-const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
+// Never a key: OpenAI starts each of them with `sk-`.
+export const identifier = (id) => typeof id === 'string' && /^(?!sk-)[a-zA-Z0-9_-]+$/.test(id);
 const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 
-// The JSON of an accepted answer, read whole. Neither OAuth error descriptions nor a
-// provider's non-JSON response are safe diagnostics for a public workflow.
+// Each permission documented as enough for POST /v1/responses.
+// https://developers.openai.com/api/docs/guides/terraform/service-accounts#assign-least-privilege-permissions
+// https://developers.openai.com/api/docs/guides/rbac#batch-permission-implications
+const sufficient = ['api.responses.write', 'api.model.request'];
+// The names that may come with it. OpenAI does not publish every name of the Responses resource, and
+// its mapping is the authority. It documents some permissions in pairs, with and without `api.`: a name
+// without it is admitted here, never counted as enough. Any other resource, List models included, is
+// access never used here.
+const sameResource = /^(?:api\.)?(?:responses\.[a-z_]+|model\.request)$/;
+// Dotted lowercase words, as every documented name. An encoded token or an identifier is not one.
+const permission = /^[a-z_]+(\.[a-z_]+)+$/;
+
+// A list in any order, where a repeated name is a reply nobody documented.
+function admittedScope(scope) {
+  const names = scope.split(' ');
+  return (
+    sufficient.some((name) => names.includes(name)) &&
+    names.every((name) => sameResource.test(name)) &&
+    new Set(names).size === names.length
+  );
+}
+
+// What a public log may show of a refused scope: the names, and how many other words came with them.
+function receivedScope(scope, token) {
+  if (scope === undefined) return 'absent';
+  if (typeof scope !== 'string') return 'not text';
+  const words = scope.split(' ');
+  const names = words.filter((word) => permission.test(word) && !token.includes(word));
+  const withheld = words.length - names.length;
+  return (withheld ? [...names, '(' + withheld + ' withheld)'] : names).join(' ');
+}
+
+// The JSON of an accepted answer. A refused one is refused at its status: its text may never end, so
+// its connection is given up and nothing waits for it. Each caller names its own refusal. Neither OAuth
+// error descriptions nor a provider's non-JSON response are safe diagnostics for a public workflow.
 export async function acceptedJson(response) {
-  if (
-    response.status !== 200 ||
-    response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json'
-  ) {
-    await response.body?.cancel();
-    throw Error('HOSTED_OPENAI_REPLY_INVALID');
+  if (response.status !== 200 || !/^application\/json\s*(;|$)/.test(response.headers.get('content-type'))) {
+    response.body.cancel().catch(() => {});
+    throw Error();
   }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer()));
+  return response.json();
 }
 
 function trustedJob(env) {
@@ -38,9 +69,9 @@ function trustedJob(env) {
     env.GITHUB_REF !== ref ||
     env.GITHUB_WORKFLOW_REF !== workflow ||
     env.GITHUB_EVENT_NAME !== event ||
-    !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ||
-    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '') ||
-    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT ?? '')
+    !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA) ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID) ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT)
   )
     throw Error();
   if (dispatched) {
@@ -76,7 +107,8 @@ function trustedJob(env) {
 }
 
 // Only these locally created refusals carry a public stage. Never read a message, cause
-// or property from a thrown value to construct a workflow diagnostic.
+// or property from a thrown value to construct a workflow diagnostic. A refused scope adds the
+// permission names of the reply, read before the refusal by receivedScope alone.
 const stages = new WeakMap();
 function refusal(code, stage) {
   const error = Error(code);
@@ -142,9 +174,8 @@ export function workloadIdentity(env, transport = fetch) {
         });
         stage = github.status === 200 ? 'github-reply' : 'github-http';
         const { value } = await acceptedJson(github);
-        const parts = value.split('.');
-        if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) throw Error();
-        const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        // Only the claims are read here: OpenAI judges the form and the signature of the whole.
+        const claims = JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString());
         stage = 'github-claims';
         if (
           !Object.entries(expected).every(([key, match]) => claims[key] === match) ||
@@ -183,10 +214,9 @@ export function workloadIdentity(env, transport = fetch) {
           result.expires_at > claims.exp
         )
           throw Error();
-        stage = 'token-scope';
-        if (result.scope !== 'api.model.request') throw Error();
-        stage = 'interrupted';
-        signal.throwIfAborted();
+        stage = 'token-scope: ' + receivedScope(result.scope, result.access_token);
+        // A reply without text here is refused by the split itself.
+        if (!admittedScope(result.scope)) throw Error();
         return result.access_token;
       } catch {
         throw refusal('HOSTED_OPENAI_EXCHANGE_REFUSED', stage);

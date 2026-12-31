@@ -20,6 +20,8 @@ export const RUN_NAME = /^r[A-Za-z0-9]{6}$/;
 /** The owner FIFO of a run, its provenance, and its receipt. */
 export const OWNER_NAME = 'owner';
 export const RECEIPT_NAME = 'admission.json';
+/** Where the sessions of a run keep the programs that remove what they may leave (`packages/sandbox/src/runtime-context.ts`). */
+export const REMOVAL_NAME = 'removal';
 /** What the sweep has set aside, a run or a cache, to remove it out of the way of a command that starts meanwhile. */
 export const RETIRED_SUFFIX = '.retired';
 

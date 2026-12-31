@@ -22,7 +22,7 @@ import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
 import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
-import { LONGEST_TIMER_SECONDS, unseenCharacters } from '@architect-os/contracts';
+import { unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
@@ -193,8 +193,8 @@ Then(
             requested.push(runtime);
             return {
               account: 'openai-subscription',
-              async ready(model, limit) {
-                requested.push([model, limit]);
+              async ready(model) {
+                requested.push(model);
                 return true;
               },
               answer: async () => assert.fail('no inference before an Intent'),
@@ -207,7 +207,7 @@ Then(
           assert.deepEqual(requested, []);
           assert.equal(command.error(), 'architect-os plan:spec: SPEC_ROUTE_REFUSED\n');
         } else {
-          assert.deepEqual(requested, [ctx.root, [drafter.route.model, LONGEST_TIMER_SECONDS]]);
+          assert.deepEqual(requested, [ctx.root, drafter.route.model]);
           assert.equal(costOff(command.error()), 'architect-os plan:spec: SPEC_DEFINE_INPUT_REQUIRED\n');
           const file = join(ctx.root, 'state', 'spec-planning', SESSION, 'cost.jsonl');
           assert.equal(readFileSync(file, 'utf8').trim().split('\n').length, 1);

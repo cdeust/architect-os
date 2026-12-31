@@ -18,4 +18,5 @@ Feature: A Codex review keeps its independent native thread and structured answe
       | thread prefix    |
       | thread suffix    |
       | stopped          |
+      | mute after its right ended |
       | output limit     |

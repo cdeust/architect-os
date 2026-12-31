@@ -20,10 +20,12 @@ import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { parseModelPreset, specPlanningConfig } from '@architect-os/contracts';
+import { codexModels, parseModelPreset, specPlanningConfig } from '@architect-os/contracts';
 import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
 const LEGACY_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
@@ -499,8 +501,8 @@ When('the operator requests the OpenAI subscription with a private preset', func
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const preset = join(ws.staging, 'openai.json');
   const intent = join(ws.staging, 'intent.md');
-  const drafter = { provider: 'openai', model: 'gpt-6.2-astra' };
-  const reviewer = { provider: 'openai', model: 'gpt-6.2-sol' };
+  const drafter = { provider: 'openai', model: ASTRA };
+  const reviewer = { provider: 'openai', model: SOL };
   // The host checks real catalogue membership separately. The third role here is a fixture.
   const models = parseModelPreset({
     version: 1,

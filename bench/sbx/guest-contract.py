@@ -101,11 +101,11 @@ def native_options(guest, command, work, home, role):
     disabled, entries = disabled_and_settings(command)
     assert sorted(disabled) == [
         "apps",
+        "goals",
         "hooks",
         "memories",
-        "multi_agent",
-        "multi_agent_v2",
         "plugins",
+        "statsig_gates",
     ]
     assert tomllib.loads("\n".join(entries)) == expected_settings(home)
 
@@ -167,10 +167,14 @@ def expected_settings(home):
                 "supports_websockets": False,
                 "request_max_retries": 0,
                 "stream_max_retries": 0,
+                # As long as the host can wait: LONGEST_TIMER_MS of packages/contracts/src/timers.ts.
+                "stream_idle_timeout_ms": 2**31 - 1,
             }
         },
         "approval_policy": "never",
         "mcp_servers": {},
+        "agents": {"enabled": False},
+        "tools": {"experimental_request_user_input": {"enabled": False}},
         "sandbox_workspace_write": {
             "exclude_tmpdir_env_var": True,
             "exclude_slash_tmp": True,

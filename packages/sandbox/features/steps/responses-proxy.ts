@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
 
-const model = 'gpt-6.2-sol';
+const [, SOL] = codexModels;
+const model = SOL;
 const body = () => ({
-  model,
+  model: model as string,
   store: false,
   stream: true,
   tools: [{ type: 'function', name: 'write' }],
@@ -270,7 +272,7 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
   const both = fixtureRequest.length + raw.length;
   const budget = {
     requests: kind === 'requests' ? 1 : 3,
-    tokens: kind === 'tokens' ? 5 : 20,
+    ...(kind !== 'no token bound' && { tokens: kind === 'tokens' ? 5 : 20 }),
     bytes: kind === 'total bytes' ? both : kind === 'request bytes' ? fixtureRequest.length : both * 3,
     seconds: kind === 'deadline' ? 1 : 5,
   };
@@ -339,6 +341,16 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
             { message: 'RESPONSES_BUDGET' },
           );
         }
+      // The longest wait of a timer is admitted; beyond it, the session would end at once.
+      const lasting = (seconds: number) =>
+        new ResponsesProxy(
+          model,
+          { ...budget, seconds },
+          async () => '',
+          () => {},
+        );
+      assert.equal(lasting(LONGEST_TIMER_SECONDS).signal.aborted, false);
+      assert.throws(() => lasting(LONGEST_TIMER_SECONDS + 1), { message: 'RESPONSES_BUDGET' });
     } else if (kind === 'deadline') {
       await new Promise((done) => setTimeout(done, 1050));
       await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
@@ -358,6 +370,12 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       await first;
       assert.equal(requests, 1);
       assert.equal(grants, 1);
+    } else if (kind === 'no token bound') {
+      for (let turn = 1; turn <= 3; turn++) assert.equal((await run()).terminal, 'completed');
+      assert.deepEqual(
+        receipts.map(({ inputTokens, outputTokens }) => [inputTokens, outputTokens]),
+        Array(3).fill([3, 2]),
+      );
     } else if (kind === 'request bytes') {
       await assert.rejects(
         proxy.relay({ ...request, body: Buffer.concat([fixtureRequest, Buffer.from(' ')]) }, down),

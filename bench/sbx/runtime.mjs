@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accountHome } from '../../packages/sandbox/src/account-home.ts';
 import { requireAdmittedRun } from '../../packages/sandbox/src/runtime-context.ts';
 
 import isolation from './isolation.json' with { type: 'json' };
@@ -15,10 +16,11 @@ const [templateRepository, templateDigest] = isolation.shellTemplate.split('@');
 // The terminal can signal an entire foreground process group. Only the host owns
 // cancellation of CLI operations; in particular create, stop and confirmation must settle.
 function spawnSbx(args) {
-  const { HOME, PATH, TMPDIR } = process.env;
+  const { PATH, TMPDIR } = process.env;
   return spawn('sbx', ['--no-input', ...args], {
     detached: true,
-    env: { HOME, PATH, TMPDIR },
+    // The sign-in of the host CLI is in the account's home. A volume run has a disposable one (§470).
+    env: { HOME: accountHome(), PATH, TMPDIR },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }

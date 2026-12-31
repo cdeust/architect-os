@@ -9,10 +9,10 @@ Feature: The production SBX builder uses the pinned client offline
 
     Examples:
       | model         | session   |
-      | gpt-6.2-astra | installed |
+      | gpt-6.3-astra | installed |
       | gpt-6.2-sol   | installed |
-      | gpt-6.2-astra | absent    |
-      | gpt-6.2-astra | native review |
+      | gpt-6.3-astra | absent    |
+      | gpt-6.3-astra | native review |
       | gpt-6.2-sol   | native review |
 
   Scenario: Two host processes silently rotate the installed fixture account once

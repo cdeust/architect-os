@@ -1,10 +1,8 @@
 // The ephemeral Docker alternative. All daemon operations are host-only; the container never sees the daemon socket.
 // A host Unix socket forwards to the one existing ResponsesProxy loopback port. No container network or DNS is enabled.
 import {
-  execFile,
   spawn,
   type ChildProcessWithoutNullStreams,
-  type ExecFileOptionsWithStringEncoding,
   type SpawnOptionsWithoutStdio,
 } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -17,21 +15,28 @@ import {
   mkdtempSync,
   realpathSync,
   readdirSync,
+  rmSync,
 } from 'node:fs';
 import { createServer, connect, type Socket } from 'node:net';
 import { once } from 'node:events';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { promisify } from 'node:util';
 import {
   dockerCreateArguments,
+  dockerPolicySchema,
+  dockerRemovalProgram,
   dockerRootless,
   requireDockerInspection,
+  shellWord,
+  validMountPath,
   type DockerLaunch,
   type DockerPolicy,
   type DockerRole,
 } from './docker-contract.js';
-import { requireAdmittedRun } from './runtime-context.js';
+import { operatorEnd } from './operator-end.js';
+import { runInOwnGroup } from './own-group.js';
+import { publishPrivate } from './private-publication.js';
+import { removalProgram, requireAdmittedRun } from './runtime-context.js';
 import { checkSbxWorktree } from './sbx-vm.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
 
@@ -41,11 +46,7 @@ export interface DockerHost {
   readonly arch: NodeJS.Architecture;
   readonly getuid?: () => number;
   readonly exists: (file: string) => boolean;
-  readonly exec: (
-    file: string,
-    args: string[],
-    options: ExecFileOptionsWithStringEncoding,
-  ) => Promise<{ stdout: string }>;
+  readonly exec: typeof runInOwnGroup;
   readonly spawn: (
     file: string,
     args: string[],
@@ -59,7 +60,7 @@ export function productionDockerHost(): DockerHost {
     arch: process.arch,
     getuid: process.getuid,
     exists: existsSync,
-    exec: promisify(execFile),
+    exec: runInOwnGroup,
     spawn,
     removeStage: removeDockerStage,
   };
@@ -85,14 +86,12 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     };
     for (const sock of [client, upstream]) {
       peers.add(sock);
-      sock.setTimeout(60000, end);
       sock.on('error', end);
       sock.on('close', () => peers.delete(sock));
     }
     client.pipe(upstream);
     upstream.pipe(client);
   });
-  server.maxConnections = 2;
   try {
     await once(server.listen(path), 'listening');
     chmodSync(path, 0o666);
@@ -113,6 +112,8 @@ export interface DockerAssets {
 export interface DockerContainer {
   name: string;
   signal: AbortSignal;
+  /** Ends the container and its client: the session can no longer succeed. */
+  stop: () => void;
   uid: number;
   pipes: () => ChildProcessWithoutNullStreams;
 }
@@ -121,76 +122,55 @@ export class DockerInterrupted extends Error {
     super('DOCKER_INTERRUPTED');
   }
 }
-/** Requires an admitted host and local daemon. No real provider token enters Docker. */
-export async function withDockerContainer<T>(
-  workspace: string,
-  role: DockerRole,
-  assets: DockerAssets,
-  seconds: number,
-  proxyPort: number,
-  use: (container: DockerContainer) => Promise<T>,
-  host: DockerHost = productionDockerHost(),
-) {
-  requireAdmittedRun();
-  checkSbxWorktree(workspace);
+
+function dockerHostUid(host: DockerHost) {
   const hostUid = host.getuid?.();
   if (hostUid === undefined || hostUid <= 0) throw Error('DOCKER_HOST_UID');
-  const uid = 10001,
-    gid = 10001;
-  const { policy } = assets;
   if (host.platform !== 'linux' || host.arch !== 'x64') throw Error('DOCKER_PLATFORM_UNSUPPORTED');
-  for (const asset of [
-    assets.archive,
-    assets.bootstrap,
-    assets.guest,
-    assets.install,
-    assets.delta,
-    process.env.ARCHITECT_OS_RUNTIME_ROOT!,
-  ])
-    localOutside(workspace, asset);
+  return hostUid;
+}
+
+function dockerClient(host: DockerHost, hostUid: number) {
   const docker =
     ['/usr/bin/docker', '/usr/local/bin/docker'].find(host.exists) ?? fail('DOCKER_CLI_REQUIRED');
   const env = {
     PATH: '/usr/local/bin:/usr/bin:/bin',
     DOCKER_HOST: `unix:///run/user/${hostUid}/docker.sock`,
   };
-  const command = (file: string, args: string[], signal: AbortSignal) =>
-    host.exec(file, args, { cwd: '/', env, signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
-  const checked = async (args: string[], signal: AbortSignal) => {
+  const command = async (file: string, args: string[], signal?: AbortSignal) => {
     try {
-      const { stdout } = await command(docker, args, signal);
-      return stdout.trim();
+      const { code, stdout } = await host.exec(file, args, { cwd: '/', env, ...(signal && { signal }) });
+      if (code === 0) return stdout.trim();
+    } catch {
+      // The command did not start, or the session or the operator ended it.
+    }
+    throw Error('DOCKER_COMMAND_FAILED');
+  };
+  const checked = (args: string[], signal?: AbortSignal) => command(docker, args, signal);
+  const probe = async (args: string[], signal?: AbortSignal): Promise<unknown> => {
+    const raw = await checked(args, signal);
+    try {
+      return JSON.parse(raw);
     } catch {
       throw Error('DOCKER_COMMAND_FAILED');
     }
   };
-  const stop = new AbortController(),
-    signal = AbortSignal.any([stop.signal, AbortSignal.timeout(seconds * 1000)]);
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
-  const kit = join(root, 'kit'),
-    socket = join(root, 'responses.sock'),
-    empty = join(root, 'empty'),
-    staging = join(root, 'staging'),
-    guestCopy = join(root, 'entry.py');
-  const name = 'aos-docker-' + randomUUID();
-  let created: string | undefined,
-    requested = false;
-  let primary: unknown;
-  const interrupt = () => stop.abort(),
-    signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
-  for (const sig of signals) process.on(sig, interrupt);
-  try {
-    const daemon = JSON.parse(await checked(['info', '--format', '{{json .SecurityOptions}}'], signal));
+  async function inspect(input: DockerPolicy, signal?: AbortSignal) {
+    const pin = dockerPolicySchema.safeParse(input);
+    if (!pin.success) throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
+    const policy = pin.data;
+    const daemon = await probe(['info', '--format', '{{json .SecurityOptions}}'], signal);
     const cgroup = await checked(['info', '--format', '{{.CgroupDriver}}/{{.CgroupVersion}}'], signal);
     const rootless = dockerRootless(daemon, cgroup);
     if (!rootless) throw Error('DOCKER_ROOTLESS_REQUIRED');
-    const image = JSON.parse(await checked(['image', 'inspect', policy.image], signal));
+    const image = await probe(['image', 'inspect', policy.image], signal);
     // Docker Hub may omit the registry, the official library namespace or both.
     const node = policy.image.slice(policy.image.lastIndexOf('/') + 1);
     if (
       !Array.isArray(image) ||
       image.length !== 1 ||
       typeof image[0]?.Id !== 'string' ||
+      !/^sha256:[a-f0-9]{64}$/.test(image[0].Id) ||
       !Array.isArray(image[0].RepoDigests) ||
       ![policy.image, node, 'docker.io/' + node, 'library/' + node].some((ref) =>
         image[0].RepoDigests.includes(ref),
@@ -201,6 +181,77 @@ export async function withDockerContainer<T>(
       throw Error('DOCKER_PINNED_IMAGE_REQUIRED');
     const python =
       ['/usr/bin/python3', '/usr/local/bin/python3'].find(host.exists) ?? fail('DOCKER_PYTHON_REQUIRED');
+    return { policy, rootless, imageId: image[0].Id, python };
+  }
+  return { docker, env, command, checked, inspect };
+}
+
+/** Read-only before a replay reservation. Launch always repeats the inspection. */
+export async function requireDockerHost(
+  policy: DockerPolicy,
+  host: DockerHost = productionDockerHost(),
+): Promise<void> {
+  requireAdmittedRun();
+  const client = dockerClient(host, dockerHostUid(host));
+  await client.inspect(policy);
+}
+
+/** Requires an admitted host and local daemon. No real provider token enters Docker. */
+export async function withDockerContainer<T>(
+  workspace: string,
+  role: DockerRole,
+  assets: DockerAssets,
+  proxyPort: number,
+  use: (container: DockerContainer) => Promise<T>,
+  host: DockerHost = productionDockerHost(),
+) {
+  requireAdmittedRun();
+  checkSbxWorktree(workspace);
+  const hostUid = dockerHostUid(host);
+  const uid = 10001,
+    gid = 10001;
+  for (const asset of [
+    assets.archive,
+    assets.bootstrap,
+    assets.guest,
+    assets.install,
+    assets.delta,
+    process.env.ARCHITECT_OS_RUNTIME_ROOT!,
+  ])
+    localOutside(workspace, asset);
+  // The private copy is below this root. Nothing is made there that the engine could then neither mount nor remove.
+  if (!validMountPath(process.env.ARCHITECT_OS_RUNTIME_ROOT!)) throw Error('DOCKER_RUNTIME_ROOT_UNMOUNTABLE');
+  const { docker, env, command, checked, inspect } = dockerClient(host, hostUid);
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
+  const kit = join(root, 'kit'),
+    socket = join(root, 'responses.sock'),
+    empty = join(root, 'empty'),
+    staging = join(root, 'staging'),
+    guestCopy = join(root, 'entry.py');
+  const name = 'aos-docker-' + randomUUID();
+  // The host may end before it cleans up, and its guest live on: how to remove both is written before either exists. It
+  // is published whole, from the copy, where what an interruption leaves is no program: this session alone writes it.
+  const program = removalProgram(process.env.ARCHITECT_OS_RUN_DIR!, name);
+  mkdirSync(dirname(program), { recursive: true });
+  publishPrivate(
+    program,
+    dockerRemovalProgram({
+      client: docker,
+      daemon: env.DOCKER_HOST,
+      name,
+      image: assets.policy.image,
+      root,
+      program,
+    }),
+    join(root, 'removal.sh'),
+  );
+  let created: string | undefined,
+    requested = false;
+  let primary: unknown;
+  const operator = operatorEnd('DOCKER', name),
+    { signal } = operator.stop;
+  try {
+    const { policy, python, imageId, rootless } = await inspect(assets.policy, signal);
     await command(
       python,
       ['-I', assets.install, assets.archive, kit, policy.archiveSha512, policy.clientSha256],
@@ -248,17 +299,20 @@ export async function withDockerContainer<T>(
       policy,
     };
     return await withDockerRelay(socket, proxyPort, async () => {
+      // Refused here, the launch asked nothing of the daemon: the cleanup has no container to look for.
+      const create = dockerCreateArguments(launch);
       requested = true;
-      const id = await checked(dockerCreateArguments(launch), signal);
+      const id = await checked(create, signal);
       if (!/^[a-f0-9]{64}$/.test(id)) throw Error('DOCKER_CONTAINER_ID');
       created = id;
       const inspected = JSON.parse(await checked(['inspect', id], signal));
       if (!Array.isArray(inspected) || inspected.length !== 1 || inspected[0]?.Id !== id)
         throw Error('DOCKER_INSPECTION_REFUSED');
-      requireDockerInspection(launch, image[0].Id, inspected[0], rootless);
+      requireDockerInspection(launch, imageId, inspected[0], rootless);
       const result = await use({
         name,
         signal,
+        stop: () => operator.stop.abort(),
         uid,
         pipes: () =>
           host.spawn(docker, ['start', '--attach', '--interactive', id], {
@@ -266,11 +320,15 @@ export async function withDockerContainer<T>(
             env,
             signal,
             killSignal: 'SIGKILL',
+            // This client passes the signals it receives to the guest. In the host's group, Ctrl-\ would kill the guest
+            // before it opens its directories to the host, which could then no longer remove them.
+            detached: true,
             stdio: 'pipe',
           }),
       });
       signal.throwIfAborted();
-      const ended = JSON.parse(await checked(['inspect', id], signal));
+      // The session is complete and paid for: the operator can give this up, a late stop does not lose it.
+      const ended = JSON.parse(await checked(['inspect', id], operator.leave));
       if (
         !Array.isArray(ended) ||
         ended.length !== 1 ||
@@ -279,7 +337,7 @@ export async function withDockerContainer<T>(
         ended[0].State.ExitCode !== 0
       )
         throw Error('DOCKER_CLIENT_FAILED');
-      requireDockerInspection(launch, image[0].Id, ended[0], rootless);
+      requireDockerInspection(launch, imageId, ended[0], rootless);
       return { name, result, base: staged.sha256 };
     });
   } catch (e) {
@@ -287,23 +345,29 @@ export async function withDockerContainer<T>(
     throw primary;
   } finally {
     try {
-      stop.abort();
-      if (requested) {
-        const cleanup = AbortSignal.timeout(60_000);
-        // A lost create response still requires inspection/removal of our unique name.
-        const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
-          .split('\n')
-          .filter(Boolean);
-        if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
-          throw Error('DOCKER_CLEANUP_INVALID');
-        if (visible.length) await checked(['rm', '--force', name], cleanup);
-        else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
-        if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
-          throw Error('DOCKER_CLEANUP_INCOMPLETE');
-      }
-      // Only unseal the private worktree after the unique container was removed.
-      host.removeStage(root, hostUid);
-    } catch (cleanupError) {
+      const cleanup = operator.leave;
+      await operator.cleanUp(
+        async () => {
+          if (requested) {
+            // A lost create response still requires inspection/removal of our unique name.
+            const visible = (await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup))
+              .split('\n')
+              .filter(Boolean);
+            if (visible.length > 1 || visible.some((id) => !/^[a-f0-9]{12,64}$/.test(id)))
+              throw Error('DOCKER_CLEANUP_INVALID');
+            if (visible.length) await checked(['rm', '--force', name], cleanup);
+            else if (!created) throw Error('DOCKER_CREATE_UNCONFIRMED');
+            if ((await checked(['ps', '-aq', '--filter', 'name=^/' + name + '$'], cleanup)) !== '')
+              throw Error('DOCKER_CLEANUP_INCOMPLETE');
+          }
+          // Only unseal the private worktree after the unique container was removed.
+          host.removeStage(root, hostUid);
+          rmSync(program);
+        },
+        `container ${name} or its private copy ${root}`,
+        `sh ${shellWord(program)}`,
+      );
+    } catch (failed) {
       if (primary !== undefined) {
         const name =
           primary instanceof Error &&
@@ -313,14 +377,12 @@ export async function withDockerContainer<T>(
             ? primary.message
             : 'DOCKER_PRIMARY_FAILURE';
         const cleanupCode =
-          cleanupError instanceof Error && /^DOCKER_[A-Z_]+$/.test(cleanupError.message)
-            ? cleanupError.message
+          failed instanceof Error && /^DOCKER_[A-Z_]+$/.test(failed.message)
+            ? failed.message
             : 'DOCKER_STAGE_CLEANUP_FAILED';
         throw new Error(cleanupCode, { cause: new Error(name) });
       }
-      throw cleanupError;
-    } finally {
-      for (const sig of signals) process.off(sig, interrupt);
+      throw failed;
     }
   }
 }

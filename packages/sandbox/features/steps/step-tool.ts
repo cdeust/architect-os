@@ -1,9 +1,10 @@
+import type { CodexModel } from '../../src/step-file.js';
 import { measureSession } from '../../src/measure.js';
 import { readPlanFormText } from '../../src/intent-source.js';
 import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
-import { unseenCharacters } from '@architect-os/contracts';
+import { codexModels, unseenCharacters } from '@architect-os/contracts';
 import {
   chmodSync,
   existsSync,
@@ -23,6 +24,7 @@ import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
 import { createHash } from 'node:crypto';
+import { nativeHostPolicy } from '../../src/sbx-step.js';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -63,7 +65,9 @@ import { renderChange } from '../../src/step-change.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
 import { runEntry } from '../fresh-entry.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, stored, type SandboxWorld, withFs } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 interface Call {
   tool: string;
@@ -1662,7 +1666,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const input = {
       config: {
         provider: 'openai' as const,
-        model: 'gpt-6.2-sol' as const,
+        model: SOL,
         effort: 'medium' as const,
         limitSeconds: 1,
       },
@@ -1694,7 +1698,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const witness = admittedFixture(subject);
     // Both native roles must agree with the host's private choice before it freezes a launcher.
     const nativeStep = parseStepFile({
-      build: { ...input.config, model: 'gpt-6.2-astra' },
+      build: { ...input.config, model: ASTRA },
       reviews: [{ ...input.config, name: 'acceptance' }],
     });
     const nativeSubject = {
@@ -1710,17 +1714,90 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         .digest('hex');
       writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
     };
-    const nativeHost = stepDependencies(proc);
-    try {
-      native.payload.specimens[0]!.native_backend = 'docker';
-      write();
-      assert.throws(() => nativeHost.admit(nativeSubject), { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' });
-      assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
-      native.payload.specimens[1]!.native_backend = 'docker';
-      write();
-      assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256);
-    } finally {
-      nativeHost.dispose!();
+    const store = (file: string, value: string | Buffer) =>
+      writeFileSync(join(state, file), value, { mode: 0o600 });
+    const stale = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
+    store('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
+    store(
+      'registration.json',
+      JSON.stringify({
+        issuer: 'https://auth.openai.com',
+        client_id: 'oaiapp_fixture',
+        accountHash: 'a'.repeat(64),
+      }),
+    );
+    const limits = (requests: number) =>
+      store('limits.json', JSON.stringify({ bytes: 4096, requests, tokens: 14 }));
+    const [buildProof, reviewProof] = native.payload.specimens;
+    const prove = (proof: typeof buildProof, native_backend: string, host_policy_sha256: string) =>
+      Object.assign(proof!, { native_backend, host_policy_sha256 });
+    for (const engine of ['docker', 'sbx'] as const) {
+      store('backend.json', JSON.stringify({ backend: engine }));
+      limits(2);
+      const nativeHost = stepDependencies(proc);
+      try {
+        const refuses = () => assert.throws(() => nativeHost.admit(nativeSubject), stale);
+        // Roles of two engines stop before even opening the private chain of decisions.
+        const chain = engine + '-qualifications';
+        prove(buildProof, engine, 'a'.repeat(64));
+        prove(reviewProof, engine === 'sbx' ? 'docker' : 'sbx', 'a'.repeat(64));
+        write();
+        refuses();
+        assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+        assert.equal(existsSync(join(state, chain)), false);
+        const approved = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
+        prove(buildProof, engine, approved);
+        prove(reviewProof, engine, 'a'.repeat(64));
+        write();
+        refuses();
+        prove(reviewProof, engine, approved);
+        write();
+        limits(3);
+        refuses();
+        // The operator then approves a pair, and the limits it was approved under change.
+        const value = {
+          previous: null,
+          launcher_commit: nativeSubject.tree.commit,
+          host_policy_sha256: approved,
+          build: nativeStep.build.model,
+          review: input.config.model,
+        };
+        const digest = createHash('sha256').update(JSON.stringify(value)).digest('hex');
+        store(chain + '/first.json', JSON.stringify({ value, digest }));
+        prove(buildProof, engine, digest);
+        prove(reviewProof, engine, digest);
+        write();
+        const drift = { message: 'NATIVE_SPECIMEN_CONTEXT_CHANGED' };
+        assert.throws(() => nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT), drift);
+        refuses();
+        // Neither the content nor the path of a setting that does not read reaches the refusal of the Step.
+        for (const unreadable of ['{', '{}', Buffer.from([0xff])]) {
+          store('limits.json', unreadable);
+          refuses();
+        }
+        rmSync(join(state, 'limits.json'));
+        refuses();
+        limits(2);
+        store('backend.json', '{');
+        refuses();
+        store('backend.json', JSON.stringify({ backend: engine }));
+        // A defect of the program is not a refusal of the host.
+        const defect = TypeError('fixture defect');
+        const broken = () => {
+          throw defect;
+        };
+        await withFs({ readdirSync: broken }, async () =>
+          assert.throws(() => nativeHost.admit(nativeSubject), defect),
+        );
+        assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+        assert.doesNotThrow(() => assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256));
+        limits(3);
+        assert.equal(await nativeHost.reviewNativeReady!(input.config), false);
+        await assert.rejects(nativeHost.builder.build({ ...input, config: nativeStep.build }), drift);
+        await assert.rejects(nativeHost.reviewNative!({ ...input, reviewSchema: '{}' }), drift);
+      } finally {
+        nativeHost.dispose!();
+      }
     }
     // Neither a private Docker selection nor a Claude credential authorizes the direct API host.
     const checked = deps.change(nativeSubject.tree.commit);
@@ -1759,8 +1836,10 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       } finally {
         missing.dispose!();
       }
-      for (const proof of native.payload.specimens)
+      for (const proof of native.payload.specimens) {
+        Reflect.deleteProperty(proof, 'host_policy_sha256');
         Object.assign(proof, { native_backend: 'responses', native_client_sha256: '7'.repeat(64) });
+      }
       write();
       assert.throws(() => api.admit(nativeSubject), wrongBackend);
       for (const proof of native.payload.specimens)
@@ -1844,7 +1923,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
 Then('the production Step orchestrates the subscription fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native');
   const s = step(this),
-    model = 'gpt-6.2-astra',
+    model = ASTRA,
     sha256 = 'd'.repeat(64);
   const config = { provider: 'openai', model, effort: 'high', limitSeconds: 90 };
   writeFileSync(
@@ -1870,7 +1949,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
         exitCode: 0,
         stopped: false,
         measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
-        client: { version: 'codex-cli 0.170.0', sha256 },
+        client: { version: 'codex-cli fixture', sha256 },
         receipts,
       };
       return kind === 'mismatched provider'
@@ -1892,7 +1971,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
   assert.deepEqual(record.sessions[0], {
     role: 'build',
     provider: 'openai',
-    client: { version: 'codex-cli 0.170.0', sha256 },
+    client: { version: 'codex-cli fixture', sha256 },
     usage: { inputTokens: 4, outputTokens: 3 },
     responses: receipts,
     model,
@@ -1934,7 +2013,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
 Then('the Step admits native review fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native-review');
   const s = step(this);
-  const model: 'gpt-6.2-astra' | 'gpt-6.2-sol' = kind === 'same model' ? 'gpt-6.2-astra' : 'gpt-6.2-sol';
+  const model: CodexModel = kind === 'same model' ? ASTRA : SOL;
   const reviewer = {
     name: kind === 'same provider correctness' ? 'correctness' : 'acceptance',
     provider: 'openai',
@@ -1948,7 +2027,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       build:
         kind === 'native reviewer only'
           ? { model: 'claude-sonnet-5-5', effort: 'high', limitSeconds: 90 }
-          : { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 },
+          : { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 90 },
       reviews: [reviewer],
       checks: [{ name: 'patch', command: ['test', '-f', 'patch'], limitSeconds: 17 }],
     }),
@@ -2000,7 +2079,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       const sessionId =
         kind === 'thread prefix' ? '!thread' : kind === 'thread suffix' ? 'thread!' : 'thread-distinct';
       const first = {
-        model: kind === 'wrong model' ? ('gpt-6.2-astra' as const) : model,
+        model: kind === 'wrong model' ? ASTRA : model,
         request: 1,
         terminal: 'completed' as const,
         inputTokens: 8,
@@ -2017,7 +2096,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
           completed: true,
           structuredOutput: kind === 'invalid verdict' ? {} : structuredOutput,
         },
-        client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
+        client: { version: 'codex-cli fixture', sha256: 'd'.repeat(64) },
         ...(kind !== 'missing thread' ? { sessionId } : {}),
         receipts:
           kind === 'interrupted second'
@@ -2193,10 +2272,8 @@ const subscriptionBuild = (): Builder => ({
       exitCode: 0,
       stopped: false,
       measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
-      client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
-      receipts: [
-        { model: 'gpt-6.2-astra', request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 },
-      ],
+      client: { version: 'codex-cli fixture', sha256: 'd'.repeat(64) },
+      receipts: [{ model: ASTRA, request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 }],
     };
   },
 });
@@ -2211,7 +2288,7 @@ Given(
       JSON.stringify({
         build:
           build === 'subscription'
-            ? { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 }
+            ? { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 90 }
             : { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 2400 },
         ...(checks === 'none'
           ? {}

@@ -30,6 +30,11 @@ Feature: a runner observations are made at both ends of real execution
       | ordinary unavailable entry       | aos: NO_NODE\n                     | src/answer.ts      | refuse |
       | relative entry unavailable       | ./aos: no program\n                | README.md          | refuse |
       | changed entry                    | aos: NO_NODE\n                     | aos                | allow  |
+      | an entry that names a leftover   | aos: RUNTIME_REMOVAL_FAILED /r/x\n | README.md          | allow  |
+      | a leftover and its removal       | aos: RUNTIME_REMOVAL_FAILED /r/x. To remove it: sh '/r/x/y.sh'\n | README.md | allow |
+      | two leftovers, then a refusal    | aos: RUNTIME_REMOVAL_FAILED /r/x\naos: RUNTIME_REMOVAL_FAILED /r/y\naos: NO_NODE\n | README.md | refuse |
+      | a line, then one like a leftover | aos: step one\naos: RUNTIME_REMOVAL_FAILED /r/x\n | README.md | allow |
+      | leftovers, then the runner       | aos: RUNTIME_REMOVAL_FAILED /r/x\nstep one\n | README.md | allow |
       | ordinary multi-line diagnostics  | aos: step one\nstep two\n          | README.md          | allow  |
       | non-matching text                | compilation complete\n             | README.md          | allow  |
 

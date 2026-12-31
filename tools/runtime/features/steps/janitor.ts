@@ -2,16 +2,24 @@
 // memory adapter. The owner FIFO of the host row is made and held by features/steps/root-janitor-owner.ts: making a
 // FIFO takes a process, which this component's scenarios do not start.
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
+  existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
+import { mock } from 'node:test';
 import type { RootJanitor } from '../../src/domain/janitor.js';
 import type { DirectoryIdentity } from '../../src/domain/ports.js';
 import { MemoryRootJanitor } from '../../src/infrastructure/memory-root-janitor.js';
@@ -26,6 +34,8 @@ export interface JanitorFixture {
   janitor: RootJanitor;
   memory?: MemoryRootJanitor;
   removed?: boolean;
+  /** Puts back what an exchange moved. */
+  undo?: () => void;
 }
 
 const fixture = (world: RuntimeWorld) => kept<JanitorFixture>(world, 'janitorFixture');
@@ -54,6 +64,101 @@ function link(world: RuntimeWorld, path: string, target: string): void {
     symlinkSync(join(f.root, target), join(f.root, path));
   }
 }
+
+/** A directory whose entries cannot change until the account opens it again; open before the scratch root goes. */
+function closeDirectory(world: RuntimeWorld, path: string): void {
+  chmodSync(path, 0o500);
+  world.cleanups.push(() => {
+    if (existsSync(path)) chmodSync(path, 0o700);
+  });
+}
+
+Given(
+  'the directory {string} of that root becomes a link to {string} just before the janitor opens {string}',
+  function (path: string, target: string, opened: string) {
+    const f = fixture(this);
+    const open: typeof openSync = (asked, ...rest) => {
+      if (asked === join(f.root, opened)) {
+        renameSync(join(f.root, path), join(f.root, 'moved'));
+        symlinkSync(join(f.root, target), join(f.root, path));
+      }
+      return openSync(asked, ...rest);
+    };
+    f.janitor = new NodeRootJanitor(process.getuid!(), open);
+    f.undo = () => {
+      rmSync(join(f.root, path));
+      renameSync(join(f.root, 'moved'), join(f.root, path));
+    };
+  },
+);
+
+Given(
+  'another account adds {string} to the directory {string} of that root just before its mode changes',
+  function (name: string, path: string) {
+    const { root } = fixture(this);
+    const { ino } = statSync(join(root, path));
+    const change = fs.fchmodSync;
+    const watched = mock.method(fs, 'fchmodSync', (...args: Parameters<typeof change>) => {
+      if (fstatSync(args[0]).ino === ino) writeFileSync(join(root, path, name), 'y');
+      change(...args);
+    });
+    syncBuiltinESMExports();
+    this.cleanups.push(() => {
+      watched.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
+);
+
+Then('the janitor removes {string} whole', function (path: string) {
+  const { janitor, root, identity } = fixture(this);
+  assert.equal(janitor.remove(root, identity, split(path)), true);
+  assert.equal(existsSync(join(root, path)), false);
+});
+
+When('that exchange is undone, and the janitor removes {string}', function (path: string) {
+  const f = fixture(this);
+  f.undo!();
+  f.removed = closing(() => f.janitor.remove(f.root, f.identity, split(path)));
+});
+
+Given('the directory {string} of that root is open to every account', function (path: string) {
+  const f = fixture(this);
+  if (f.memory) f.memory.allow(`${f.root}/${path}`, 'shared');
+  else chmodSync(join(f.root, path), 0o777);
+});
+
+Given(
+  'the directory {string} of that root, of another account, is open to every account',
+  function (path: string) {
+    const f = fixture(this);
+    if (f.memory) f.memory.allow(`${f.root}/${path}`, 'shared', true);
+    else {
+      chmodSync(join(f.root, path), 0o777);
+      f.janitor = kept(this, 'janitorOtherAccount');
+    }
+  },
+);
+
+/** Who can change the entries of a directory of the fixture, when it is not its account alone. */
+function access(world: RuntimeWorld, path: string): string | undefined {
+  const f = fixture(world);
+  if (f.memory) return f.memory.access(`${f.root}/${path}`);
+  const mode = statSync(join(f.root, path)).mode & 0o777;
+  return mode === 0o700 ? undefined : mode === 0o777 ? 'shared' : mode.toString(8);
+}
+
+Then('the directory {string} of that root is open to its account alone', function (path: string) {
+  assert.equal(access(this, path), undefined);
+});
+
+Then('the directory {string} of that root is still open to every account', function (path: string) {
+  assert.equal(access(this, path), 'shared');
+});
+
+Then('the directory {string} of that root still has its seal', function (path: string) {
+  assert.equal(statSync(join(fixture(this).root, path)).mode & 0o777, 0o500);
+});
 
 /** The descriptors this process holds open, by their numbers. */
 const openDescriptors = (): string[] => readdirSync('/dev/fd').sort();
@@ -140,13 +245,22 @@ Given('that memory root holds the directory {string} on another device', functio
 
 Given('the directory {string} of that root refuses any change of its entries', function (path: string) {
   const f = fixture(this);
-  if (f.memory) f.memory.lock(`${f.root}/${path}`);
-  else {
-    // A directory the account cannot write, as one of another owner would be; writable again before the scratch root goes.
-    chmodSync(join(f.root, path), 0o500);
-    this.cleanups.push(() => chmodSync(join(f.root, path), 0o700));
-  }
+  if (f.memory) f.memory.allow(`${f.root}/${path}`, 'sealed');
+  else closeDirectory(this, join(f.root, path));
 });
+
+Given(
+  'the directory {string} of that root, of another account, refuses any change of its entries',
+  function (path: string) {
+    const f = fixture(this);
+    if (f.memory) f.memory.allow(`${f.root}/${path}`, 'sealed', true);
+    else {
+      closeDirectory(this, join(f.root, path));
+      // The host adapter judging the directory against another account than the one that made it.
+      f.janitor = kept(this, 'janitorOtherAccount');
+    }
+  },
+);
 
 Given('the identity the janitor is given for that root is another one', function () {
   const f = fixture(this);
@@ -266,7 +380,7 @@ Then(
 
 When('the janitor removes {string}', function (path: string) {
   const f = fixture(this);
-  f.removed = f.janitor.remove(f.root, f.identity, split(path));
+  f.removed = closing(() => f.janitor.remove(f.root, f.identity, split(path)));
 });
 
 Then('the janitor removal succeeded', function () {

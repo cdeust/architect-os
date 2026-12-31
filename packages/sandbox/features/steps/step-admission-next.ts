@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -43,6 +44,8 @@ import { heldSpecimens } from './specimen-fixture.js';
 import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -336,8 +339,8 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
 
 When('a refused direct Step carries its admitted proofs to the folder {string}', function (next: string) {
   const proofs = stored<QualifiedEvidence>(this, 'responses-proofs');
-  const build = { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 600 };
-  const review = { ...build, model: 'gpt-6.2-sol', name: 'quality' };
+  const build = { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 600 };
+  const review = { ...build, model: SOL, name: 'quality' };
   const first = admitFirstPass(
     this,
     2,

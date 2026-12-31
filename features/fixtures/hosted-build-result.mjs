@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { mock } from 'node:test';
+import { codexModels } from '@architect-os/contracts';
 import { parseStepFile } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import * as admissions from '@architect-os/sandbox/step-admission';
@@ -75,8 +76,9 @@ async function trial(change) {
   const policy = example();
   const direct = change.startsWith('OpenAI ');
   if (direct) {
-    Object.assign(policy.build, { provider: 'openai', model: 'gpt-6.2-astra' });
-    Object.assign(policy.reviews[0], { provider: 'openai', model: 'gpt-6.2-sol' });
+    const [ASTRA, SOL] = codexModels;
+    Object.assign(policy.build, { provider: 'openai', model: ASTRA });
+    Object.assign(policy.reviews[0], { provider: 'openai', model: SOL });
   }
   withCheck(policy);
   policy.acceptance = ['AC-1'];
@@ -99,6 +101,7 @@ async function trial(change) {
     const client = directClient();
     for (const proof of receipt.payload.specimens) {
       proof.native_backend = 'responses';
+      delete proof.host_policy_sha256;
       proof.native_client_sha256 = change === 'OpenAI stale admission' ? 'c'.repeat(64) : client.sha256;
     }
     receipt.approved_sha256 = sha256(JSON.stringify(admissions.parseStepAdmissionPayload(receipt.payload)));

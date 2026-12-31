@@ -1,11 +1,14 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import { readTextReply, responsesText, textRequest } from '../../src/responses-text.js';
 import { ZodError } from 'zod';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
+const [, SOL] = codexModels;
+
 Then('the input counter drops the reasoning field when planning specifies no effort', () => {
-  const request = JSON.parse(textRequest('gpt-6.2-sol', 'trusted', 'counted').toString('utf8'));
+  const request = JSON.parse(textRequest(SOL, 'trusted', 'counted').toString('utf8'));
   assert.equal(Object.hasOwn(request, 'reasoning'), false);
   assert.deepEqual(request.input, [{ role: 'user', content: [{ type: 'input_text', text: 'counted' }] }]);
 });
@@ -14,7 +17,7 @@ function fixture(kind: string) {
   let calls = 0;
   let signal: AbortSignal | undefined;
   const receipts: ResponseReceipt<string>[] = [];
-  const model = 'gpt-6.2-sol';
+  const model = SOL;
   const message = {
     type: 'message',
     role: 'assistant',
@@ -105,7 +108,7 @@ function fixture(kind: string) {
 
 Then('the text reader accepts only one complete UTF-8 reply for the metered model', () => {
   const receipt: ResponseReceipt<string> = {
-    model: 'gpt-6.2-sol',
+    model: SOL,
     request: 1,
     terminal: 'completed',
     inputTokens: 3,
@@ -151,9 +154,9 @@ Then('the OpenAI text turn accepts the completed Responses answer and records it
   const answer = await f.answer();
   assert.deepEqual(answer, {
     text: 'Accepted: 読む.',
-    model: 'gpt-6.2-sol',
+    model: SOL,
     session_id: 'resp_real_42',
-    receipt: { model: 'gpt-6.2-sol', request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
+    receipt: { model: SOL, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
   });
   assert.deepEqual(f.receipts, [answer.receipt]);
   assert.equal(f.calls(), 1);
@@ -166,7 +169,7 @@ Then('the OpenAI text turn refuses {string} without a second request', async (ki
   if (kind === 'budget exceeded') {
     await assert.rejects(f.answer(), { message: 'RESPONSES_BUDGET' });
     assert.deepEqual(f.receipts, [
-      { model: 'gpt-6.2-sol', request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
+      { model: SOL, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 },
     ]);
   } else if (['no text', 'blank text', 'failed', 'incomplete'].includes(kind)) {
     await assert.rejects(f.answer(), { message: 'OPENAI_TEXT_REPLY' });

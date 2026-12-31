@@ -100,7 +100,7 @@ const written = (summary) => JSON.stringify(summary, null, 2) + '\n';
 const turn = z.strictObject({
   role: z.enum(['build', 'review']),
   model: codexModelSchema,
-  status: z.enum(['served', 'invalid', 'rate_limited', 'budget_refused', 'interrupted']),
+  status: z.enum(['served', 'invalid', 'rate_limited', 'credit_exhausted', 'budget_refused', 'interrupted']),
   usage: z
     .strictObject({ inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative() })
     .nullable(),

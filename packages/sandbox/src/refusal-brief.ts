@@ -210,7 +210,7 @@ function buildSection(record: StepRecord): string[] {
   return [
     '### The build did not complete',
     '',
-    `The host recorded the build session with ${build === undefined ? 'no measure' : `exit code ${build.exitCode ?? 'unknown'}, completed ${build.completed}, stopped at its limit ${build.stopped}`}; no check and no review ran.`,
+    `The host recorded the build session with ${build === undefined ? 'no measure' : `exit code ${build.exitCode ?? 'unknown'}, completed ${build.completed}, stopped before its end ${build.stopped}`}; no check and no review ran.`,
     '',
   ];
 }
