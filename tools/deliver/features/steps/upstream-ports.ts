@@ -5,12 +5,19 @@ import { dirname, join } from 'node:path';
 import type { Assembly, BuildPull, CommitRequest, TreeChange } from '../../src/domain/upstream-ports.js';
 import { GhPull } from '../../src/infrastructure/gh-pull.js';
 import { GitAssembly } from '../../src/infrastructure/git-assembly.js';
-import { runToEndBytes } from '../../src/infrastructure/host-process.js';
 import { InMemoryPull } from '../../src/infrastructure/in-memory-upstream.js';
 import { hostOf, temporaryDirectory } from './fixtures.js';
 import { content } from './their-version.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
-import { history, list, real, startHistory, UNKNOWN_COMMIT, writeExecutable } from './upstream-history.js';
+import {
+  history,
+  list,
+  real,
+  shareEntries,
+  startHistory,
+  UNKNOWN_COMMIT,
+  writeExecutable,
+} from './upstream-history.js';
 
 // The adapters of a proposed branch over git and the client of the forge, and their in-memory doubles.
 
@@ -42,14 +49,12 @@ Given(
 
 Given(
   'a commit {string} over {string} whose tree holds a name that is not UTF-8',
-  function (label: string, _parent: string) {
-    const { writer, git, share } = real(this);
-    // This file system refuses such a name: the index of git does not, and `git add` would remove it.
-    const blob = git(writer, 'rev-parse', 'HEAD:README.md').trim();
-    const tree = `printf '100644 blob ${blob}\\tbad-\\377\\000' | git mktree -z`;
-    const written = runToEndBytes('sh', ['-c', tree], writer, { PATH: process.env['PATH'] ?? '' });
-    const commit = git(writer, 'commit-tree', '-m', 'odd', written!.out.toString().trim()).trim();
-    share(label, commit);
+  function (label: string, parent: string) {
+    const h = real(this);
+    const blob = h.git(h.writer, 'rev-parse', 'HEAD:README.md').trim();
+    // The second one is `é` in UTF-8.
+    const names = ['bad-\u00ff', '\u00c3\u00a9'].map((name) => `100644 blob ${blob}\t${name}\0`);
+    shareEntries(h, label, parent, names.join(''));
   },
 );
 
@@ -218,6 +223,12 @@ Then(
     assert.throws(() => between(this, from, to), { message });
   },
 );
+
+Then('the paths of {string} are refused for the file {string} alone', function (label: string, file: string) {
+  const { assembly, hashOf } = history(this);
+  const reason = "le dépôt du mainteneur contient un nom de fichier qui n'est pas en UTF-8";
+  assert.deepEqual(assembly.paths(hashOf(label)), { reason, files: [file] });
+});
 
 Then('the paths of an unknown commit throw {string}', function (message: string) {
   assert.throws(() => history(this).assembly.paths(UNKNOWN_COMMIT), { message });

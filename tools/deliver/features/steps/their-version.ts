@@ -246,7 +246,7 @@ class GeneratingReplay extends InMemoryReplay {
   override play(commit: string, checks: readonly DeclaredCheck[]): Promise<readonly ReplayedCheck[]> {
     const { git, work, assembly } = real(this.world);
     const read = (path: string): string => git(work, 'show', `${commit}:${path}`);
-    const paths = assembly.paths(commit).filter((path) => path.startsWith('src/'));
+    const paths = (assembly.paths(commit) as readonly string[]).filter((path) => path.startsWith('src/'));
     const held = Object.fromEntries(paths.map((path) => [path, read(path)]));
     if (read('list.txt') !== generated(held)) this.failing.add('test');
     return super.play(commit, checks);

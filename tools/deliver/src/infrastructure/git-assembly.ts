@@ -1,8 +1,9 @@
+import { isUtf8 } from 'node:buffer';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closedGitOptions, machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import type { Assembly, CommitRequest, Held, TreeChange } from '../domain/upstream-ports.js';
+import type { Assembly, CommitRequest, Held, Refused, TreeChange } from '../domain/upstream-ports.js';
 import { runToEndBytes } from './host-process.js';
 
 /**
@@ -17,9 +18,11 @@ export class GitAssembly implements Assembly {
   ) {}
 
   changes(from: string, to: string): readonly TreeChange[] {
-    const listing = this.run(['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', from, to]);
+    const listing = this.bytes(['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', from, to]);
+    // Never substitute the bytes of a name that is not UTF-8: it would be another path.
+    if (!isUtf8(listing)) throw new Error('git diff-tree gave the name of a file that is not in UTF-8');
     // `:<mode> <mode> <object> <object> <status>`, then the path: https://git-scm.com/docs/git-diff-tree
-    const fields = listing.split('\0').slice(0, -1);
+    const fields = listing.toString().split('\0').slice(0, -1);
     return fields.flatMap((header, at) => {
       if (at % 2 === 1) return [];
       const [before, after, old, next] = header.slice(1).split(' ') as [string, string, string, string];
@@ -27,8 +30,13 @@ export class GitAssembly implements Assembly {
     });
   }
 
-  paths(commit: string): readonly string[] {
-    return this.run(['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit]).split('\0').slice(0, -1);
+  paths(commit: string): readonly string[] | Refused {
+    const listing = this.bytes(['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit]);
+    if (isUtf8(listing)) return listing.toString().split('\0').slice(0, -1);
+    // Shown a character a byte: such a name is most often one of latin1, which is then read as it was written.
+    const names = listing.toString('latin1').split('\0');
+    const files = names.filter((name) => !isUtf8(Buffer.from(name, 'latin1')));
+    return { reason: "le dépôt du mainteneur contient un nom de fichier qui n'est pas en UTF-8", files };
   }
 
   /**
@@ -40,7 +48,7 @@ export class GitAssembly implements Assembly {
     // A content with a NUL has no lines: git tells it from an error by its words alone.
     if ([before, after, theirs].some((object) => this.text(object).includes('\0'))) return undefined;
     const finished = this.start(['merge-file', '--object-id', '--quiet', after, before, theirs]);
-    if (finished?.status === 0) return decoded(finished.out).trim();
+    if (finished?.status === 0) return finished.out.toString().trim();
     // The number of conflicts, 127 at most.
     if (finished !== undefined && finished.status <= 127) return undefined;
     throw refusal('merge-file');
@@ -82,7 +90,7 @@ export class GitAssembly implements Assembly {
   }
 
   private run(args: readonly string[], own: Readonly<Record<string, string>> = {}, input?: string): string {
-    return decoded(this.bytes(args, own, input));
+    return this.bytes(args, own, input).toString();
   }
 
   private bytes(args: readonly string[], own?: Readonly<Record<string, string>>, input?: string): Buffer {
@@ -99,10 +107,6 @@ export class GitAssembly implements Assembly {
 
 const refusal = (command: string): Error =>
   new Error(`git ${command} did not assemble the commit to propose`);
-
-/** Never substitute the bytes of a name that is not UTF-8: it would be another path. */
-const decoded = (bytes: Buffer): string =>
-  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
 /** The object git writes for a side that holds nothing. */
 const ABSENT = '0'.repeat(40);

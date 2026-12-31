@@ -91,6 +91,8 @@ Days can pass between an intent and its Build. After you merge the Build, `upstr
 - **They touched other lines of one of your files:** their version is kept and your lines are put on it. The commit is refused if it holds any other line than theirs and yours. The checks of the project run on the result. The summary of the job and the link on your pull request name these files, among those the branch changes. Look in each of them for a line that landed under the wrong heading or the wrong version, for example in the notes of a version they released since: no check sees that. When you both renamed one file, each to its own name, the branch adds yours beside theirs, and nothing says so.
 - **They touched the same lines, or lines next to them:** nobody can choose for you. The job stops and names the files. It does the same when a file one side changed was removed by the other, when both changed a file that is not text, or when a file stands where the other side has a folder. A file they already have as you reviewed it is left out.
 
+The job also stops when one of their files, any of them, has a name that is not in UTF-8. It names the file. The loop cannot follow such a project: finish by hand, as below.
+
 After a conflict, your change is still merged in `aos` and nothing is lost, but no branch is prepared. Two ways out:
 
 - **They changed those lines again.** Open the run and press **Re-run failed jobs**. It starts from their branch as it is then, without a model and without a new name.

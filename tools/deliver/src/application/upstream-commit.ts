@@ -69,6 +69,7 @@ export function proposedCommit(
 ): ProposedCommit | Refused {
   const own = (path: string): boolean => loopPathOf(path) !== undefined;
   const theirs = assembly.paths(base);
+  if ('reason' in theirs) return theirs;
   // One of their files at a path of the loop would be left out without a word.
   if (theirs.some(own)) return { reason: 'le dépôt du mainteneur contient un des chemins de la boucle' };
   const reviewed = assembly.changes(before, after).filter(({ path }) => !own(path));

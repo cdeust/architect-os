@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Given, Then, type DeliverWorld } from './support.js';
 import { content } from './their-version.js';
-import { scene } from './upstream-command.js';
-import { real } from './upstream-history.js';
+import { build, scene } from './upstream-command.js';
+import { real, shareEntries } from './upstream-history.js';
 
 // The two commands of upstream-branch.yml when the maintainer changed a file of the change too
 // (features/upstream-command.feature).
@@ -28,6 +28,13 @@ Given('the maintainer now has {string} in {string}', function (words: string, pa
   // The target does not hold it: the job asks the maintainer.
   record('next', 'alone');
   setUpstream('next');
+});
+
+Given('the maintainer now has a file whose name is written in latin1, {string}', function (name: string) {
+  const h = build(this);
+  const blob = h.git(h.writer, 'rev-parse', `${h.hashOf('theirs')}:theirs.md`).trim();
+  shareEntries(h, 'odd', 'theirs', `100644 blob ${blob}\t${name}\0`, 'alone');
+  h.setUpstream('odd');
 });
 
 Then(

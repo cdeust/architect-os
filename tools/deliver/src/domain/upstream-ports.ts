@@ -44,8 +44,8 @@ export interface Contents {
 export interface Assembly extends Contents {
   /** Every path that differs between two commits, in the order of git. */
   changes(from: string, to: string): readonly TreeChange[];
-  /** Every path of the tree of `commit` that is not a folder. */
-  paths(commit: string): readonly string[];
+  /** Every path of the tree of `commit` that is not a folder; refused when a name cannot be written as it is. */
+  paths(commit: string): readonly string[] | Refused;
   commit(request: CommitRequest): string;
 }
 
@@ -90,6 +90,7 @@ export type UpstreamRefusal =
   | "l'étape ne change rien hors des chemins de la boucle"
   | 'le dépôt du mainteneur contient un des chemins de la boucle'
   | "le mainteneur a changé les mêmes lignes ou les mêmes fichiers que l'étape : voir docs/target.md, When the maintainer has moved"
+  | "le dépôt du mainteneur contient un nom de fichier qui n'est pas en UTF-8"
   | 'le mainteneur a déjà ce changement'
   | "le commit proposé n'est pas la différence relue, sans les chemins de la boucle"
   | "la base n'est pas un commit de la branche du mainteneur"

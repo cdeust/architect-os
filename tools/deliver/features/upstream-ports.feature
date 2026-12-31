@@ -50,7 +50,8 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
     Scenario: git refuses a name it cannot repeat byte for byte
       Given the git history of a commit "before" that holds "README.md"
       And a commit "after" over "before" whose tree holds a name that is not UTF-8
-      Then the difference from "before" to "after" throws "The encoded data was not valid for encoding utf-8"
+      Then the difference from "before" to "after" throws "git diff-tree gave the name of a file that is not in UTF-8"
+      And the paths of "after" are refused for the file "bad-ÿ" alone
 
     Scenario: a commit git does not know is a failure that quotes nothing of git
       Given the git history of a commit "before" that holds "README.md"

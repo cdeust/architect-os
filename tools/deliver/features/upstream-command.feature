@@ -67,6 +67,12 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
     Then the upstream command exited 0
     And the commit follows "next" of the maintainer, and holds "a B c d" in "docs/`a`.md"
 
+  Scenario: a name of a file of the maintainer that is not UTF-8 is refused, and named
+    Given the maintainer now has a file whose name is written in latin1, "café.md"
+    When the upstream command "check step <before> <after>" runs without a token
+    Then the upstream command exited 1 and said "stopped: le dépôt du mainteneur contient un nom de fichier qui n'est pas en UTF-8 : `\"café.md\"`"
+    And the job received nothing, and its summary "check: le dépôt du mainteneur contient un nom de fichier qui n'est pas en UTF-8 : `\"café.md\"`"
+
   Scenario: outside a job there is no summary and no output to write
     When the upstream command "check step <before> <after>" runs without a token, outside a job
     Then the upstream command exited 0
