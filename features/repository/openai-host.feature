@@ -32,6 +32,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Reserve both reviewers before submitting either prompt
     Then the direct OpenAI host passes the "panels" contract
 
+  Scenario: Send a reserved turn once, whether it is in flight, served or refused
+    Then the direct OpenAI host passes the "singleUse" contract
+
   Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
     Then the direct OpenAI host passes the "heldPanel" contract
 

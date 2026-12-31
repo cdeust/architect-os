@@ -653,6 +653,35 @@ async function heldPanel() {
   // Its answer is held to its own count.
   await assert.rejects((await held({ count: 2 })).turn(), refused);
 }
+// One reservation pays for one request, however often and whenever its turn is called.
+async function singleUse() {
+  const again = { message: 'HOSTED_OPENAI_BUDGET' };
+  for (const limit of [undefined, throttled]) {
+    const env = environment('generate-openai', 'plan');
+    const { calls, answers, transport } = server(env, { limit });
+    const host = openaiHost(env, transport);
+    const [turn, other] = await host.reserveBatch(
+      [
+        { model: review, prompt: 'one' },
+        { model: build, prompt: 'other' },
+      ],
+      30,
+    );
+    const sent = () => calls.filter((index) => index === 3).length;
+    const first = turn();
+    await assert.rejects(turn(), again);
+    if (limit) await assert.rejects(first, { message: 'HOSTED_OPENAI_LIMIT_REACHED' });
+    else assert.equal((await first).receipt.model, review);
+    await assert.rejects(turn(), again);
+    assert.equal(sent(), 1);
+    if (limit) continue;
+    // The other member of the panel keeps its own turn.
+    assert.equal((await other()).receipt.model, build);
+    await assert.rejects(other(), again);
+    assert.equal(sent(), 2);
+    assert.equal(new Set(answers.map(({ model }) => model)).size, 2);
+  }
+}
 // The signal given to the transport is what stops a request. A model that never answers waits for it alone.
 async function deadlines() {
   const silent = (expiresAt) => {
@@ -1286,6 +1315,7 @@ await {
   budget,
   panels,
   heldPanel,
+  singleUse,
   oversizedPanel,
   deadlines,
   edits,
