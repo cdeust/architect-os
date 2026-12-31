@@ -223,9 +223,10 @@ Feature: the job decides the stage of a push and publishes it
       | no operator declared     | the target leaves out its operators                           | architect-os loop: LOOP_OPERATORS_UNDECLARED                     |
       | another repository       | the field "repository" of the target is '"stranger/architect-os"' | architect-os loop: LOOP_TARGET_OTHER_REPOSITORY              |
       | a broken description     | the field "operators" of the target is '[]'                   | architect-os loop: LOOP_TARGET_INVALID: $.operators Too small: expected array to have >=1 items |
-      | no command               | the command is given ""                                       | usage: loop decide                                               |
-      | another command          | the command is given "decide now"                             | usage: loop decide                                               |
-      | another word             | the command is given "trigger"                                | usage: loop decide                                               |
+      | no command               | the command is given ""                                       | usage: loop decide \| loop merged-build                           |
+      | another command          | the command is given "decide now"                             | usage: loop decide \| loop merged-build                           |
+      | another word             | the command is given "trigger"                                | usage: loop decide \| loop merged-build                           |
+      | two words of another one | the command is given "merged-build now"                      | usage: loop decide \| loop merged-build                           |
 
   # expected because: journal §510, in another repository the job reads the description that repository commits, put in
   # the folder of the job, and one that declares a gate is not of a target

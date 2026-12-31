@@ -2,6 +2,7 @@ export * from './port.js';
 export * from './profile.js';
 export * from './worktree.js';
 export * from './srt-runner.js';
+export { srtOptions } from './code-tool.js';
 export * from './in-memory.js';
 export * from './capped.js';
 export * from './subscription-credential.js';

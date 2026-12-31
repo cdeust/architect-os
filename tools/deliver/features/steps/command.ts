@@ -981,7 +981,13 @@ Then(
   },
 );
 
-When('I start cli.ts of the delivery command with no argument', function () {
+const USAGES: Readonly<Record<string, string>> = {
+  'no argument': 'deliver <name> [--until ci | --draft]',
+  '--upstream':
+    'deliver --upstream check <step> <before> <after>, or deliver --upstream create <step> <before> <after> <pull> <base> <commit>',
+};
+
+When(/^I start cli\.ts of the delivery command with (no argument|--upstream)$/, function (given: string) {
   const keys = [
     'ARCHITECT_OS_RUNTIME_ROOT',
     'ARCHITECT_OS_RUN_DIR',
@@ -996,14 +1002,20 @@ When('I start cli.ts of the delivery command with no argument', function () {
   const stderr = join(temporaryDirectory(this), 'cli.stderr');
   this.state['started'] = runToEnd(
     '/bin/sh',
-    ['-c', 'exec "$@" 2>"$0"', stderr, process.execPath, '--import', 'tsx', 'tools/deliver/src/cli.ts'],
+    [
+      '-c',
+      'exec "$@" 2>"$0"',
+      stderr,
+      process.execPath,
+      '--import',
+      'tsx',
+      'tools/deliver/src/cli.ts',
+      ...(given === 'no argument' ? [] : [given]),
+    ],
     REPOSITORY,
     env,
   );
-  assert.equal(
-    readFileSync(stderr, 'utf8'),
-    'architect-os deliver: usage: deliver <name> [--until ci | --draft]\n',
-  );
+  assert.equal(readFileSync(stderr, 'utf8'), `architect-os deliver: usage: ${USAGES[given]!}\n`);
 });
 
 Then(

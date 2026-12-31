@@ -2,8 +2,8 @@
 // from the default branch on the completion of loop-entry.yml, a file the pushed branch holds. Of that run, only its
 // head commit and its branch are taken, and only for a completed push of this repository's step branch through the
 // entry file; everything else is read again from the forge.
-import { isStepName } from '@architect-os/sandbox/step-record';
 import { z } from 'zod';
+import { stepOfBranch } from './step-branch.js';
 
 /** The file of the entry, as the run of the event names it. */
 export const ENTRY_WORKFLOW = '.github/workflows/loop-entry.yml';
@@ -38,7 +38,7 @@ export function loopEvent(
   if (!/^[0-9a-f]{40}$/.test(run.head_sha)) return { refusal: 'LOOP_EVENT_REFUSED: not a commit' };
   const branch = run.head_branch;
   if (branch === null) return { refusal: 'LOOP_BRANCH_NAME' };
-  const name = branch.slice('step/'.length);
-  if (!branch.startsWith('step/') || !isStepName(name)) return { refusal: 'LOOP_BRANCH_NAME' };
+  const name = stepOfBranch(branch, 'step/');
+  if (name === undefined) return { refusal: 'LOOP_BRANCH_NAME' };
   return { branch, name, head: run.head_sha };
 }

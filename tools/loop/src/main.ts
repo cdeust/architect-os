@@ -16,9 +16,16 @@ import {
   type AcceptedIntent,
   type SpecRoute,
 } from '@architect-os/contracts';
+import { mergedBuild, type BuildTarget, type MergedBuild, type NotABuild } from './domain/build-merge.js';
 import { documentPath } from './domain/chain.js';
-import { hostedTarget, parseLoopTarget } from '@architect-os/sandbox/delivery-target';
+import {
+  DECLARED_TARGET,
+  hostedTarget,
+  parseDeliveryTarget,
+  parseLoopTarget,
+} from '@architect-os/sandbox/delivery-target';
 import { decide, type LoopContext } from './domain/decide.js';
+import { stepOfBranch } from './infrastructure/step-branch.js';
 import { loopEvent } from './infrastructure/workflow-event.js';
 import type { DecisionPublisher, ForgeReader, LoopDecision } from './domain/ports.js';
 import { checkOf, GitHubForge, GitHubPublisher, type GitHubAccess } from './infrastructure/github-forge.js';
@@ -180,8 +187,9 @@ export async function verifyBuildDispatch(
 }
 
 export async function runLoop(deps: LoopDependencies): Promise<number> {
+  if (deps.argv.length === 1 && deps.argv[0] === 'merged-build') return runMergedBuild(deps);
   if (deps.argv.length !== 1 || deps.argv[0] !== 'decide') {
-    deps.stderr.write('usage: loop decide\n');
+    deps.stderr.write('usage: loop decide | loop merged-build\n');
     return 2;
   }
   const found = contextOf(deps);
@@ -211,10 +219,62 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
     deps.stdout.write(`${JSON.stringify(output)}\n`);
     return 0;
   } catch (error) {
-    const message = (error as Error).message;
-    deps.stderr.write(
-      `architect-os loop: ${message.startsWith('LOOP_') ? message : 'LOOP_FORGE_UNREADABLE'}\n`,
-    );
-    return 3;
+    return unreadable(deps, error as Error);
   }
+}
+
+/** The refusal of a forge that could not be read: a name of the loop, never a text of the forge. */
+function unreadable(deps: LoopDependencies, { message }: Error): number {
+  deps.stderr.write(
+    `architect-os loop: ${message.startsWith('LOOP_') ? message : 'LOOP_FORGE_UNREADABLE'}\n`,
+  );
+  return 3;
+}
+
+/** What the judge of a merge reads of the target at `commit`, or why this target proposes nothing to a maintainer. */
+async function workedTarget(reader: ForgeReader, commit: string): Promise<BuildTarget | NotABuild> {
+  const bytes = await reader.file(commit, DECLARED_TARGET);
+  if (bytes === undefined) return { nothing: 'NO_TARGET' };
+  const readText = () => Buffer.from(bytes).toString('utf8');
+  const parsed = parseDeliveryTarget(readJson({ env: {}, readText }, DECLARED_TARGET));
+  if (!parsed.ok) throw new Error(`LOOP_TARGET_INVALID: ${parsed.reason}`);
+  const { repository, destination, workPrefix, operators, upstream } = parsed.target;
+  if (upstream === undefined) return { nothing: 'NO_UPSTREAM' };
+  if (operators === 'none') return { nothing: 'OPERATORS_UNDECLARED' };
+  return { repository, destination, operators, stepOf: (branch) => stepOfBranch(branch, workPrefix) };
+}
+
+/**
+ * `npm run loop -- merged-build` (docs/design/journal/506.md), run by the job `decide` of upstream-branch.yml on a push of
+ * the default branch of a target: the outputs of the job name the merged Build, or it has none and the summary says why.
+ */
+async function runMergedBuild(deps: LoopDependencies): Promise<number> {
+  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: after } = deps.env;
+  const { GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token, GITHUB_API_URL: api } = deps.env;
+  const heads = 'refs/heads/';
+  const branch = ref?.startsWith(heads) ? ref.slice(heads.length) : undefined;
+  if (event !== 'push' || !branch || !after || !repository || !token || !api) {
+    deps.stderr.write('architect-os loop: LOOP_ENVIRONMENT_MISSING\n');
+    return 2;
+  }
+  const { reader } = deps.forge({ api, repository, token });
+  try {
+    const push = { repository, branch, after };
+    announce(deps, after, await mergedBuild(reader, push, (commit) => workedTarget(reader, commit)));
+    return 0;
+  } catch (error) {
+    return unreadable(deps, error as Error);
+  }
+}
+
+function announce(deps: LoopDependencies, after: string, found: MergedBuild | NotABuild): void {
+  const { GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: outputs } = deps.env;
+  const line =
+    'nothing' in found ? `proposes nothing: ${found.nothing}` : `the merged Build of ${found.step}`;
+  if (summary) deps.appendText(summary, `### The branch for the maintainer\n\n${after}: ${line}\n`);
+  if (outputs && 'step' in found) {
+    const { step, before, pull } = found;
+    deps.appendText(outputs, `step_name=${step}\nbefore=${before}\nafter=${after}\npull=${pull}\n`);
+  }
+  deps.stdout.write(`${JSON.stringify(found)}\n`);
 }

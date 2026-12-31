@@ -3,11 +3,16 @@
   "slot": 2,
   "title": "The host delivers the branch",
   "status": "ready",
-  "text": "The host pushes the work branch and opens a pull request that begins with the report of the build. It never merges. Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).",
+  "text": "The host pushes the work branch and opens a pull request. It never merges. In a fork, the merge of a Build prepares one branch for the maintainer, tested offline (journal §506). Seen on a demo with no gate or CI (journal §162), then here, behind the CI (journal §501).",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
   "components": ["tools/deliver"],
-  "evidence": ["tools/deliver/features/sequence.feature", "features/integration/third-party-delivery.feature"]
+  "paths": [".github/workflows/upstream-branch.yml"],
+  "evidence": [
+    "tools/deliver/features/sequence.feature",
+    "features/integration/third-party-delivery.feature",
+    "features/integration/upstream-branch.feature"
+  ]
 }

@@ -1,0 +1,244 @@
+// Steps of features/descriptive/upstream-branch.feature (docs/design/journal/506.md): the rules of upstream-branch.yml on
+// the parsed file, its broken copies, and the commands of its jobs played by bash with a stand-in for `aos` and one for `npm`.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { ROOT, stored, Then, When } from './helpers.js';
+
+interface Step {
+  id?: string;
+  name?: string;
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, string>;
+}
+interface Job {
+  if?: string;
+  needs?: string | string[];
+  environment?: string;
+  env?: Record<string, string>;
+  permissions?: Record<string, string>;
+  steps: Step[];
+}
+interface Workflow {
+  on: Record<string, unknown>;
+  permissions: Record<string, string>;
+  jobs: Record<'decide' | 'check' | 'push', Job>;
+}
+
+const committed = (): Workflow =>
+  parse(readFileSync(join(ROOT, '.github/workflows/upstream-branch.yml'), 'utf8')) as Workflow;
+
+/** The commands every job starts with: the launcher, installed from its lockfile. */
+const INSTALL = [
+  'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"',
+  './aos -- npm ci --ignore-scripts',
+];
+
+/** What each job is made of, once its launcher is there; the last command is the one the feature plays. */
+const COMMANDS = {
+  decide: ['./aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm run --silent loop -- merged-build'],
+  push: ['./aos -- npm exec --no -- tsc -b tools/deliver'],
+};
+
+const LAUNCHER = {
+  repository: '${{ job.workflow_repository }}',
+  ref: '${{ job.workflow_sha }}',
+  'persist-credentials': false,
+};
+const TARGET = {
+  ref: '${{ needs.decide.outputs.after }}',
+  path: 'target',
+  'fetch-depth': 0,
+  'persist-credentials': false,
+};
+
+const checkouts = (job: Job) =>
+  job.steps.filter((step) => step.uses?.startsWith('actions/checkout@')).map((step) => step.with!);
+
+/** The places of the file that name the token of the job, or a secret. */
+function tokenPlaces({ jobs }: Workflow): string[] {
+  const names = (value: unknown): boolean =>
+    /\bsecrets\b|github\s*\.\s*token|github\[/.test(JSON.stringify(value));
+  return Object.entries(jobs).flatMap(([name, { steps, ...job }]) => [
+    ...(names(job) ? [name] : []),
+    ...steps
+      .filter(names)
+      .map((step) => `${name}: ${Object.keys(step.env ?? {})[0]} of ${step.id ?? step.name}`),
+  ]);
+}
+
+const RULES: Readonly<Record<string, (workflow: Workflow) => void>> = {
+  'it is started by a call alone, and is given no secret': ({ on }) =>
+    assert.deepEqual(on, { workflow_call: null }),
+  'a job names an environment': ({ jobs }) =>
+    assert.ok(Object.values(jobs).every((job) => job.environment === undefined)),
+  'the decision is of a push of the default branch': ({ jobs }) =>
+    assert.equal(
+      jobs.decide.if,
+      "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    ),
+  'the permissions of the jobs': ({ permissions, jobs }) =>
+    assert.deepEqual(
+      [permissions, jobs.decide.permissions, jobs.check.permissions, jobs.push.permissions],
+      [
+        {},
+        { contents: 'read', 'pull-requests': 'read' },
+        { contents: 'read' },
+        { contents: 'write', 'pull-requests': 'write' },
+      ],
+    ),
+  'the token is given to the decision and to the push alone': (workflow) =>
+    assert.deepEqual(tokenPlaces(workflow), [
+      'decide: GITHUB_TOKEN of merge',
+      'push: GH_TOKEN of Create the branch at the tested commit and write its link',
+    ]),
+  'the launcher is this repository at the commit of the file': ({ jobs }) => {
+    for (const job of Object.values(jobs)) assert.deepEqual(checkouts(job)[0], LAUNCHER);
+  },
+  'the target is apart from the launcher, with its history': ({ jobs }) => {
+    assert.equal(checkouts(jobs.decide).length, 1);
+    for (const job of [jobs.check, jobs.push]) assert.deepEqual(checkouts(job).slice(1), [TARGET]);
+  },
+  'the commands of the job push': ({ jobs }) => {
+    const runs = (job: Job) => job.steps.flatMap(({ run }) => (run === undefined ? [] : [run]));
+    assert.deepEqual(runs(jobs.push).slice(0, -1), [...INSTALL, ...COMMANDS.push]);
+    assert.deepEqual(runs(jobs.decide), [...INSTALL, ...COMMANDS.decide]);
+    assert.match(
+      runs(jobs.push).at(-1)!,
+      /^\.\/aos -- bash -e -o pipefail <<'ADMITTED'\ncd target\nnpm [^\n]* --upstream create [^\n]*\nADMITTED\n$/,
+    );
+  },
+  // Without a condition of its own, a job is skipped when one it needs failed or was skipped.
+  // source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
+  'the push waits for the checks': ({ jobs }) =>
+    assert.deepEqual([jobs.push.needs, jobs.push.if], [['decide', 'check'], undefined]),
+  'the checks are of a merged Build': ({ jobs }) =>
+    assert.deepEqual([jobs.check.needs, jobs.check.if], ['decide', "needs.decide.outputs.step_name != ''"]),
+};
+
+Then('upstream-branch.yml holds every rule of the branch for a maintainer', function () {
+  for (const rule of Object.values(RULES)) rule(committed());
+});
+
+const TOKEN = '${{ github.token }}';
+
+/** One edit a person could make, by the words of the feature. */
+const BREAKS: Readonly<Record<string, (workflow: Workflow) => void>> = {
+  'started by a push of this repository too': ({ on }) => void (on['push'] = { branches: ['main'] }),
+  'that takes a secret': ({ on }) => void (on['workflow_call'] = { secrets: { KEY: { required: true } } }),
+  'whose job takes an environment': ({ jobs }) => void (jobs.push.environment = 'delivery'),
+  'whose decision runs on any event': ({ jobs }) =>
+    void (jobs.decide.if = jobs.decide.if!.replace("github.event_name == 'push' && ", '')),
+  'whose decision runs on any branch': ({ jobs }) => void (jobs.decide.if = "github.event_name == 'push'"),
+  'whose workflow has permissions': ({ permissions }) => void (permissions['contents'] = 'read'),
+  'whose checks can write': ({ jobs }) => void (jobs.check.permissions!['contents'] = 'write'),
+  'whose checks have the permissions of the caller': ({ jobs }) => void delete jobs.check.permissions,
+  'whose push can write the workflows': ({ jobs }) => void (jobs.push.permissions!['actions'] = 'write'),
+  'whose checks are given the token': ({ jobs }) => void (jobs.check.steps.at(-1)!.env!['GH_TOKEN'] = TOKEN),
+  'whose token is given to a whole job': ({ jobs }) => void (jobs.check.env = { GITHUB_TOKEN: TOKEN }),
+  'whose launcher is the code of the target': ({ jobs }) =>
+    void delete jobs.check.steps[0]!.with!['repository'],
+  'whose launcher is the last commit of a branch': ({ jobs }) =>
+    void (jobs.push.steps[0]!.with!['ref'] = 'main'),
+  'whose target takes the place of the launcher': ({ jobs }) => void delete checkouts(jobs.push)[1]!['path'],
+  'whose target has no history': ({ jobs }) => void delete checkouts(jobs.check)[1]!['fetch-depth'],
+  'whose push prepares the project': ({ jobs }) =>
+    void jobs.push.steps.splice(-1, 0, { run: 'make -C target' }),
+  'whose push plays the checks': ({ jobs }) =>
+    void (jobs.push.steps.at(-1)!.run = jobs.check.steps.at(-1)!.run!),
+  'whose push goes on when the checks failed': ({ jobs }) => void (jobs.push.if = 'always()'),
+  'whose push does not wait for the checks': ({ jobs }) => void (jobs.push.needs = 'decide'),
+  'whose checks run for a push that is no Build': ({ jobs }) => void delete jobs.check.if,
+};
+
+Then(
+  /^a copy of upstream-branch\.yml (.+) is refused with "([^"]*)"$/,
+  function (kind: string, refusal: string) {
+    const copy = committed();
+    BREAKS[kind]!(copy);
+    const refused = Object.keys(RULES).filter((name) => {
+      try {
+        RULES[name]!(copy);
+        return false;
+      } catch (error) {
+        assert.ok(error instanceof assert.AssertionError);
+        return true;
+      }
+    });
+    assert.ok(refused.includes(refusal), refused.join(', '));
+  },
+);
+
+// The commands of the two jobs, played.
+
+const VALUES = {
+  STEP: 'demo',
+  BEFORE: 'b'.repeat(40),
+  AFTER: 'a'.repeat(40),
+  PULL: '7',
+  BASE: 'c'.repeat(40),
+  COMMIT: 'd'.repeat(40),
+};
+
+When('the shell of the job {string} plays its command over a checkout of a target', function (name: string) {
+  const workspace = realpathSync(mkdtempSync(join(tmpdir(), 'aos-upstream-')));
+  this.cleanups.push(() => rmSync(workspace, { recursive: true, force: true }));
+  const target = join(workspace, 'target');
+  mkdirSync(target);
+  const git = (...args: string[]) => {
+    const own = ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-C', target];
+    const { status, stdout } = spawnSync('git', [...own, ...args], { encoding: 'utf8' });
+    assert.equal(status, 0);
+    return stdout.trim();
+  };
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '--message', 'merge');
+  const programs = {
+    aos: '#!/bin/sh\n[ "$1" = -- ] && shift && exec "$@"\n',
+    npm: '#!/bin/sh\n{ pwd -P; git rev-parse HEAD; printf "%s\\n" "$@"; } > "$GITHUB_WORKSPACE/asked"\n',
+  };
+  for (const [name, text] of Object.entries(programs))
+    writeFileSync(join(workspace, name), text, { mode: 0o755 });
+  const step = committed().jobs[name as 'check' | 'push'].steps.at(-1)!;
+  const given = Object.keys(step.env!).filter((variable) => variable !== 'GH_TOKEN');
+  const env = Object.fromEntries(
+    given.map((variable) => [variable, VALUES[variable as keyof typeof VALUES]]),
+  );
+  // The shell GitHub gives a step that names none.
+  // source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+  const { status, stderr } = spawnSync('bash', ['-e', '-c', step.run!], {
+    cwd: workspace,
+    encoding: 'utf8',
+    env: { PATH: `${workspace}:${process.env['PATH']}`, GITHUB_WORKSPACE: workspace, ...env },
+  });
+  assert.equal(status, 0, stderr);
+  this.state['asked'] = readFileSync(join(workspace, 'asked'), 'utf8').trimEnd().split('\n');
+  this.state['workspace'] = workspace;
+  this.state['merge'] = git('rev-parse', 'HEAD');
+});
+
+Then(
+  /^the launcher was asked, in the (linked worktree at the merge|checkout of the target), for "([^"]*)"$/,
+  function (place: string, asked: string) {
+    const workspace = stored<string>(this, 'workspace');
+    const folder = place.startsWith('linked') ? 'target/.claude/worktrees/upstream' : 'target';
+    const places = {
+      '<before>': VALUES.BEFORE,
+      '<after>': VALUES.AFTER,
+      '<base>': VALUES.BASE,
+      '<commit>': VALUES.COMMIT,
+    };
+    const words = Object.entries(places).reduce((line, [name, hash]) => line.replace(name, hash), asked);
+    assert.deepEqual(stored<string[]>(this, 'asked'), [
+      join(workspace, folder),
+      stored<string>(this, 'merge'),
+      ...['--prefix', workspace, 'run', '--silent', 'deliver', '--', '--upstream'],
+      ...words.split(' '),
+    ]);
+  },
+);

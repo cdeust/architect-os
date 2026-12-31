@@ -70,7 +70,7 @@ export function lastChange(chain: readonly ForgeCommit[], paths: readonly string
 }
 
 /** The kind of change the forge records when it merges a pull request into a branch, whatever the method. */
-const MERGE = 'pr_merge';
+export const MERGE = 'pr_merge';
 
 /**
  * The approved merge must bring exactly this artifact onto the branch. A multi-file merge or revert introduces
@@ -101,7 +101,7 @@ async function changeRefusal(
   if (!brought.every((commit) => exactPaths(commit.paths, paths))) return 'OTHER_FILES';
   const mergedBy = await forge.mergedBy(pull.number);
   if (!context.operators.some((operator) => operator === mergedBy)) return 'MERGED_BY_UNDECLARED';
-  return approvalRefusal(forge, context, pull.number, pull.headSha);
+  return approvalRefusal(forge, context.operators, pull.number, pull.headSha);
 }
 
 /**
@@ -137,15 +137,15 @@ async function broughtIn(
  * access can make, never brings back an approval its operator withdrew. A comment after an approval leaves it standing,
  * as GitHub reads it. An approval on another commit than the merged head is stale.
  */
-async function approvalRefusal(
+export async function approvalRefusal(
   forge: ForgeReader,
-  context: LoopContext,
+  operators: readonly number[],
   number: number,
   head: string,
 ): Promise<string | undefined> {
   const last = new Map<number, { state: string; commit: string }>();
   for (const review of await forge.reviews(number))
-    if (context.operators.includes(review.reviewer) && DECISIVE.includes(review.state))
+    if (operators.includes(review.reviewer) && DECISIVE.includes(review.state))
       last.set(review.reviewer, review);
   const standing = [...last.values()];
   if (standing.some((review) => review.state === 'CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
