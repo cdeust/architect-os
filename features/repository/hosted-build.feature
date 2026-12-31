@@ -37,3 +37,7 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | another local commit       | BUILD_WORKTREE_INVALID                          | none                 |
       | another branch             | BUILD_WORKTREE_INVALID                          | none                 |
       | another launcher           | BUILD_CONTEXT_INVALID                           | none                 |
+      | another ref                | BUILD_CONTEXT_INVALID                           | none                 |
+      | another workflow           | BUILD_CONTEXT_INVALID                           | none                 |
+      | another workspace          | BUILD_CONTEXT_INVALID                           | none                 |
+      | another folder             | BUILD_CONTEXT_INVALID                           | none                 |

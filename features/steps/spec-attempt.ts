@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import { ROOT, Then } from './helpers.js';
 
+const PYGMENTS = 'plugins/architect-os/templates/target/.aos/target.json';
 const sha = 'a'.repeat(40);
 const other = 'b'.repeat(40);
 const repository = 'cdeust/architect-os';
@@ -163,10 +163,13 @@ Then(
 Then(
   'the Spec reservation command with {string} writes {string} and reports {string}',
   (trial: string, output: string, result: string) => {
-    const root = mkdtempSync(join(tmpdir(), 'spec-check-'));
+    // Beside the temporary folder of the machine and never in it, as the folder of a job is at GitHub.
+    const root = realpathSync(mkdtempSync(join(process.env['XDG_STATE_HOME']!, 'spec-check-')));
     try {
       const path = join(root, 'output');
       writeFileSync(path, '');
+      // A complete description: only the rule on the provider can refuse the job of a target.
+      copyFileSync(join(ROOT, PYGMENTS), join(root, 'target.json'));
       const grant =
         /^(granted|unproven|paid|expired|wrong-idp|wrong-svc|missing-idp|missing-svc) (spec|plan|build)( in a target)?$/.exec(
           trial,
@@ -189,7 +192,7 @@ Then(
             ...admittedEnvironment(),
             ...env,
             ...(grant && { GRANT_CASE: grant[1], STAGE: grant[2], AOS_STAGE_PROVIDER: 'openai' }),
-            ...(grant?.[3] && { GITHUB_REPOSITORY: 'someone/snakes', RUNNER_TEMP: root }),
+            ...(grant?.[3] && { GITHUB_REPOSITORY: 'cdeust/pygments', RUNNER_TEMP: root }),
             TRIAL: trial,
             GITHUB_OUTPUT: trial === 'missing output' ? '' : path,
           },

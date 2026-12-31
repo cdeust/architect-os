@@ -9,7 +9,7 @@ import { restoreHostedBuild } from './restore-hosted-build.mjs';
 async function publishHostedBuild() {
   const { APP_SLUG, GH_TOKEN } = process.env;
   delete process.env.GH_TOKEN;
-  if (!APP_SLUG || APP_SLUG !== jobTarget().application || !GH_TOKEN || GH_TOKEN === process.env.GITHUB_TOKEN)
+  if (APP_SLUG !== jobTarget().application || !GH_TOKEN || GH_TOKEN === process.env.GITHUB_TOKEN)
     throw Error('BUILD_APP_INVALID');
   // The trusted launcher reconstructs admission with its read token. Neither Git nor a
   // downloaded bundle supplies a credential or a Gate command to the publisher.
