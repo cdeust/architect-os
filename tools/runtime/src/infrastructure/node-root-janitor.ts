@@ -9,7 +9,7 @@
 // offers no `unlinkat`: a process that still writes in the tree could race that check; the admission retires only a
 // run whose owner has released it, and a link it finds is removed, never entered.
 //
-// A session seals the directories of its private copy (mode 0555, packages/sandbox/src/docker-runtime.ts), and a session
+// A session seals the directories of its private copy (mode 0555, `packages/sandbox`), and a session
 // that dies before its cleanup leaves them: the system then refuses to remove what they hold. A removal opens each
 // directory of this account to the account alone just before it empties it, through a descriptor opened without following
 // a link; the mode it sets lets nobody else in. A directory of another account is never opened: what it refuses stops the
