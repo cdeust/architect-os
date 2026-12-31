@@ -23,11 +23,23 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Stop every OpenAI job before its input is counted when the permissions do not allow a response or reach another resource
     Then the direct OpenAI host passes the "scopedJobs" contract
 
+  Scenario: Accept a token that ends with the job identity, and refuse one that is over
+    Then the direct OpenAI host passes the "lifetimes" contract
+
   Scenario: Reserve every request once, hold no chosen ceiling and stop when the credit is empty
     Then the direct OpenAI host passes the "budget" contract
 
   Scenario: Reserve both reviewers before submitting either prompt
     Then the direct OpenAI host passes the "panels" contract
+
+  Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
+    Then the direct OpenAI host passes the "heldPanel" contract
+
+  Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused
+    Then the direct OpenAI host passes the "deadlines" contract
+
+  Scenario: Refuse an oversized panel before any identity is requested
+    Then the direct OpenAI host passes the "oversizedPanel" contract
 
   Scenario: Bind a build and an independent review to the actual Git tree and their receipts
     Then the direct OpenAI host passes the "edits" contract

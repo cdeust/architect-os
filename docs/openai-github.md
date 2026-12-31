@@ -48,7 +48,7 @@ The `identity` probe can print one additional line after `HOSTED_OPENAI_QUALIFIC
 | `github-claims`                    | The identity did not match the job or was expired. No exchange took place.                                                                       |
 | `token-contract`, `token-lifetime` | Check the [exchange contract](https://developers.openai.com/api/reference/workload-identity-federation) and expiration.                          |
 | `token-scope: <names received>`    | The mapping gives no permission to create a response, or one of another resource. Compare the names with the rule below.                         |
-| `interrupted`                      | The host stopped at a cancellation check.                                                                                                        |
+| `interrupted`                      | The host was cancelled before it sent a request.                                                                                                 |
 
 The host reads `scope` as a list, in any order. The mapping at OpenAI is the authority, and this check is a second barrier. The list must hold at least one permission that creates a response:
 

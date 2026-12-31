@@ -157,14 +157,14 @@ export function openaiHost(env, transport = fetch) {
       ...(json && { text: { format: { type: 'json_object' } } }),
     };
   }
-  async function countInput(fields, headers, signal) {
+  async function countInput(fields, authorization, signal) {
     const estimate = await acceptedJson(
       await send(api + '/input_tokens', {
         method: 'POST',
         redirect: 'error',
         cache: 'no-store',
         signal,
-        headers: { ...headers, accept: 'application/json' },
+        headers: { authorization, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(fields),
       }),
     );
@@ -176,11 +176,11 @@ export function openaiHost(env, transport = fetch) {
   async function turn(model, prompt, seconds, effort, system, json, record = () => {}, prepaid) {
     let code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
     try {
-      if (!prepaid && !available(model)) throw Error();
+      // A reserved turn may be held for long: the declaration is read again before it is sent.
+      if (!available(model)) throw Error();
+      // The transport sends nothing once this signal is aborted.
       const signal = prepaid?.signal ?? deadline(seconds);
-      signal.throwIfAborted();
-      let request;
-      let counted;
+      let { request, counted } = prepaid ?? {};
       const answer = await responsesText(
         {
           model,
@@ -188,20 +188,14 @@ export function openaiHost(env, transport = fetch) {
           budget: { seconds, bytes },
           access: async () => (prepaid ? prepaid.token : access(signal)),
           record, // The proxy observes usage before any interpretation of the reply.
-          async upstream(url, options) {
-            if (url !== api || options.method !== 'POST' || options.redirect !== 'error') throw Error();
+          async upstream(_url, options) {
             const fields = fieldsFor(options.body, json);
-            if (prepaid) {
-              if (!prepaid.body.equals(options.body)) throw Error();
-              ({ counted, request } = prepaid);
-            } else {
-              counted = await countInput(fields, options.headers, signal);
+            if (!prepaid) {
+              counted = await countInput(fields, options.headers.authorization, signal);
               code = 'HOSTED_OPENAI_BUDGET';
               [request] = budget.reserve([counted]);
               code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
             }
-            signal.throwIfAborted();
-            if (grant.expiresAt <= Date.now() / 1000) throw Error();
             return send(api, {
               ...options,
               signal,
@@ -239,13 +233,8 @@ export function openaiHost(env, transport = fetch) {
           const body = textRequest(model, instructions, prompt, effort);
           if (body.length > bytes) throw Error();
           const token = await access(signal);
-          const headers = {
-            authorization: 'Bearer ' + token,
-            'content-type': 'application/json',
-            'accept-encoding': 'identity',
-          };
-          const counted = await countInput(fieldsFor(body, false), headers, signal);
-          return { model, prompt, effort, signal, token, body, counted };
+          const counted = await countInput(fieldsFor(body, false), 'Bearer ' + token, signal);
+          return { model, prompt, effort, signal, token, counted };
         }),
       );
       for (const { signal } of pending) signal.throwIfAborted();

@@ -217,8 +217,6 @@ export function workloadIdentity(env, transport = fetch) {
         stage = 'token-scope: ' + receivedScope(result.scope, result.access_token);
         // A reply without text here is refused by the split itself.
         if (!admittedScope(result.scope)) throw Error();
-        stage = 'interrupted';
-        signal.throwIfAborted();
         return result.access_token;
       } catch {
         throw refusal('HOSTED_OPENAI_EXCHANGE_REFUSED', stage);

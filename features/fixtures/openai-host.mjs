@@ -14,6 +14,7 @@ import {
   responsesAgent,
   specimenAgent,
 } from '../../scripts/openai-agent.mjs';
+import { textRequest } from '../../packages/sandbox/dist/src/responses-text.js';
 import { readChange } from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 import { driveSpec } from '../../tools/define/dist/src/application/drive-spec.js';
 import { openaiGrantSessions } from '../../tools/define/dist/src/infrastructure/openai-sessions.js';
@@ -117,6 +118,7 @@ function server(env, options = {}) {
       return Response.json({ value: jwt });
     }
     assert.equal(init.method, 'POST');
+    assert.equal(headers.get('content-type'), 'application/json');
     const body = JSON.parse(init.body);
     if (index === 1) {
       assert.equal(headers.has('authorization'), false);
@@ -173,7 +175,7 @@ function server(env, options = {}) {
       { headers: { 'content-type': 'text/event-stream' } },
     );
   };
-  return { calls, transport, answers };
+  return { calls, transport, answers, counted };
 }
 function scrubbed(env) {
   assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_URL' in env));
@@ -446,7 +448,17 @@ async function panels() {
   ];
   assert.deepEqual(served.before, [reserved, reserved]);
   assert.deepEqual(served.rows.slice(0, 2), reserved);
-  assert.equal(served.rows.length, 4);
+  // Each receipt closes its own reservation.
+  assert.deepEqual(
+    served.rows
+      .slice(2)
+      .map(({ request, model, inputTokens, outputTokens }) => [request, model, inputTokens, outputTokens])
+      .sort(),
+    [
+      [1, review, 3, 2],
+      [2, 'gpt-6.1-sol', 3, 2],
+    ],
+  );
   assert.equal(served.entry.reservations.length, 2);
   assert.deepEqual(
     served.responses.map((reply) => reply.model_receipt.model),
@@ -560,6 +572,30 @@ async function scopes() {
   });
 }
 // Every job that sends an input stops at the exchange when the scope is refused.
+async function lifetimes() {
+  const probe = (expires_at, at) => {
+    const env = environment('qualify', 'identity');
+    const { transport } = server(env, { exchange: { expires_at } });
+    return qualifyOpenAI(env, [], async (url, init) => {
+      const response = await transport(url, init);
+      if (url === exchange && at) Date.now = () => at;
+      return response;
+    });
+  };
+  const over = (error) => identityRefusalStage('identity', error) === 'token-lifetime';
+  // As long as the job identity, never longer.
+  assert.equal(await probe(now + 300), 0);
+  await assert.rejects(probe(now + 301), over);
+  // Alive to its last millisecond, over at its exact time.
+  const clock = Date.now;
+  try {
+    assert.equal(await probe(now + 240, (now + 240) * 1000 - 1), 0);
+    Date.now = clock;
+    await assert.rejects(probe(now + 240, (now + 240) * 1000), over);
+  } finally {
+    Date.now = clock;
+  }
+}
 async function scopedJobs() {
   const panel = async (host) => {
     const [turn] = await host.reserveBatch([{ model: review, prompt: 'Review input', effort: 'high' }], 30);
@@ -588,6 +624,94 @@ async function scopedJobs() {
       scrubbed(env);
     }
   }
+}
+// The driver holds its reserved turns for as long as it wants. Only the host knows what has changed since.
+async function heldPanel() {
+  const held = async (options) => {
+    const env = environment('generate-openai', 'plan');
+    const { calls, transport } = server(env, options);
+    const host = openaiHost(env, transport);
+    const turns = await host.reserveBatch([{ model: review, prompt: 'p', effort: 'high' }], 30);
+    return { calls, turn: turns[0] };
+  };
+  const refused = { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' };
+  const clock = Date.now;
+  for (const [left, sent] of [
+    [1, true],
+    [0, false],
+  ]) {
+    const { calls, turn } = await held();
+    Date.now = () => grant.expiresAt * 1000 - left;
+    try {
+      if (sent) assert.equal((await turn()).text, 'A message');
+      else await assert.rejects(turn(), refused);
+    } finally {
+      Date.now = clock;
+    }
+    assert.deepEqual(calls, sent ? [0, 1, 2, 3] : [0, 1, 2]);
+  }
+  // Its answer is held to its own count.
+  await assert.rejects((await held({ count: 2 })).turn(), refused);
+}
+// The signal given to the transport is what stops a request. A model that never answers waits for it alone.
+async function deadlines() {
+  const silent = (expiresAt) => {
+    const env = environment('generate-openai', 'plan', { expiresAt });
+    const { transport } = server(env, { limit: throttled });
+    const sent = Promise.withResolvers();
+    let interrupted = false;
+    const host = openaiHost(env, async (url, init) => {
+      if (url !== urls[3] || JSON.parse(init.body).model !== build) return transport(url, init);
+      sent.resolve();
+      // The refused turn aborts the signal as well: only what ended the wait counts.
+      interrupted = await new Promise((ended) => {
+        const patience = setTimeout(ended, 5000, false);
+        init.signal.addEventListener('abort', () => {
+          clearTimeout(patience);
+          ended(true);
+        });
+      });
+      throw Error();
+    });
+    return { host, sent: sent.promise, interrupted: () => interrupted };
+  };
+  const refused = { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' };
+  const limited = { message: 'HOSTED_OPENAI_LIMIT_REACHED' };
+  const slow = silent(grant.expiresAt);
+  await assert.rejects(slow.host.answer(build, 'p', 1), refused);
+  assert.ok(slow.interrupted(), 'the time limit of the turn');
+  const ending = silent(Math.ceil(Date.now() / 1000) + 1);
+  await assert.rejects(ending.host.answer(build, 'p', 30), refused);
+  assert.ok(ending.interrupted(), 'the end of the declaration');
+  const pair = silent(grant.expiresAt);
+  const first = assert.rejects(pair.host.answer(build, 'p', 30), limited);
+  await pair.sent;
+  await assert.rejects(pair.host.answer(review, 'p', 30), limited);
+  await first;
+  assert.ok(pair.interrupted(), 'the refusal of another request');
+}
+// The relay refuses an oversized request too, but only once the panel is reserved and others are sent.
+async function oversizedPanel() {
+  const spec = JSON.parse(readFileSync('packages/sandbox/spec.json', 'utf8'));
+  const limit = spec.authProxy.policy.maxBodyBytes;
+  const panel = async (prompts) => {
+    const env = environment('generate-openai', 'plan');
+    const { calls, counted, transport } = server(env);
+    const reserved = openaiHost(env, transport).reserveBatch(
+      prompts.map((prompt) => ({ model: review, prompt })),
+      30,
+    );
+    return { calls, counted, reserved };
+  };
+  const small = await panel(['']);
+  await small.reserved;
+  const room = limit - textRequest(review, small.counted[0].instructions, '').length;
+  const full = await panel(['x'.repeat(room)]);
+  assert.equal((await full.reserved).length, 1);
+  assert.deepEqual(full.calls, [0, 1, 2]);
+  const over = await panel(['x'.repeat(room + 1)]);
+  await assert.rejects(over.reserved, { message: 'HOSTED_OPENAI_BUDGET' });
+  assert.deepEqual(over.calls, []);
 }
 async function budget() {
   for (const change of [
@@ -1158,8 +1282,12 @@ await {
   authority,
   scopes,
   scopedJobs,
+  lifetimes,
   budget,
   panels,
+  heldPanel,
+  oversizedPanel,
+  deadlines,
   edits,
   isolation,
   relaunch,
