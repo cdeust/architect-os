@@ -3,7 +3,6 @@ import childProcess, { spawn, spawnSync, type SpawnOptions } from 'node:child_pr
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs, {
-  chmodSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -24,7 +23,12 @@ import { mock } from 'node:test';
 import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { withResponsesHttp } from '../../src/responses-http.js';
 import { Given, stored, Then, When } from './helpers.js';
-import { dockerCreateArguments, type DockerLaunch, type DockerRole } from '../../src/docker-contract.js';
+import {
+  dockerCreateArguments,
+  dockerRemovalProgram,
+  type DockerLaunch,
+  type DockerRole,
+} from '../../src/docker-contract.js';
 import {
   DockerInterrupted,
   productionDockerHost,
@@ -44,6 +48,8 @@ const guestUid = 10001;
 const signals = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'] as const;
 type Signal = (typeof signals)[number];
 const mode = (path: string) => lstatSync(path).mode & 0o777;
+/** The removal program of a session of this run. */
+const programOf = (name: string) => join(process.env.ARCHITECT_OS_RUN_DIR!, 'removal', name + '.sh');
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const image = { Id: imageId, RepoDigests: [policy.image], Architecture: policy.architecture, Os: 'linux' };
 const initial = (launch: DockerLaunch) => ({
@@ -177,6 +183,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
     added[0]!(sig);
   };
   const events: string[] = [];
+  const programs: string[] = [];
   const said: string[] = [];
   const writeSync = fs.writeSync;
   const terminal = mock.method(fs, 'writeSync', (...args: Parameters<typeof writeSync>) => {
@@ -255,6 +262,11 @@ async function exercise(trial: Trial = {}, expected?: string) {
           return output('');
         }
         assert.equal(file, docker);
+        if (['create', 'inspect', 'ps', 'rm'].includes(args[0]!)) {
+          const program = programOf(launch?.name ?? args[2]!);
+          assert.equal(mode(program), 0o600);
+          programs.push(readFileSync(program, 'utf8'));
+        }
         switch (args[0]) {
           case 'info': {
             if (probeCount++ === 0) {
@@ -393,11 +405,13 @@ async function exercise(trial: Trial = {}, expected?: string) {
       events,
       failure,
       said,
+      programs,
       root,
       docker,
       env,
       name: launch?.name,
       retained: !!root && existsSync(root),
+      removable: !!launch && existsSync(programOf(launch.name)),
     };
   } finally {
     terminal.mock.restore();
@@ -407,6 +421,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
         if (!original.get(sig)!.includes(listener)) process.off(sig, listener);
     }
     if (root && existsSync(root)) removeDockerStage(root, process.getuid!());
+    if (launch) rmSync(programOf(launch.name), { force: true });
     rmSync(parent, { recursive: true, force: true });
   }
 }
@@ -835,13 +850,9 @@ When('{string} come during {}', async function (list: string, moment: string) {
   this.state['ended'] = { ...(await exercise(trial, expected)), interrupted };
 });
 type Ended = Awaited<ReturnType<typeof exercise>> & { interrupted: unknown };
-const removalOf = (root: string) => `[ ! -e '${root}' ] || chmod -R u+rwX '${root}'; rm -rf '${root}'`;
-const remains = (end: string, { name, root, docker, env }: Pick<Ended, 'name' | 'root' | 'docker' | 'env'>) =>
-  [
-    `DOCKER_CLEANUP_${end}: container ${name} or its private copy ${root} may remain. To remove it:`,
-    `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
-    removalOf(root!),
-  ].join('\n  ') + '\n';
+const remains = (end: string, { name, root }: Pick<Ended, 'name' | 'root'>) =>
+  `DOCKER_CLEANUP_${end}: container ${name} or its private copy ${root} may remain. To remove it:\n` +
+  `  sh '${programOf(name!)}'\n`;
 const failures: Record<string, Trial> = {
   // Two signals of one Ctrl-C while the daemon creates the container, which it does not show yet.
   DOCKER_CREATE_UNCONFIRMED: { during: { command: 'create', signals: ['SIGINT', 'SIGINT'] }, visible: '' },
@@ -855,20 +866,103 @@ When('a cleanup fails with {string}', async function (failure: string) {
 });
 Then('the host names what remains and how to remove it, and fails with {string}', function (failure: string) {
   const ended = stored<Ended>(this, 'ended');
-  assert.ok(ended.retained);
+  assert.ok(ended.retained && ended.removable);
   const asked = failure === 'DOCKER_CREATE_UNCONFIRMED' ? 2 : 0;
   assert.deepEqual(ended.said, [...Array(asked).fill(stopping(ended.name!)), remains('FAILED', ended)]);
 });
-Then('the printed removal of a private copy succeeds on a sealed copy, and on one that is gone', () => {
-  const root = mkdtempSync(join(tmpdir(), 'sealed-'));
-  mkdirSync(join(root, 'staging/steps/a'), { recursive: true });
-  writeFileSync(join(root, 'staging/steps/a/brief.md'), 'private');
-  for (const path of ['staging/steps/a', 'staging/steps']) chmodSync(join(root, path), 0o555);
-  for (const _ of ['sealed', 'gone']) {
-    const { status, stderr } = spawnSync('/bin/sh', ['-c', removalOf(root)], { encoding: 'utf8' });
-    assert.deepEqual([status, stderr, existsSync(root)], [0, '', false]);
-  }
+
+Then(
+  'a complete session has its removal program from before its container to the end of its cleanup',
+  async () => {
+    const { programs, removable, name, root, docker, env } = await exercise();
+    const program = programOf(name!);
+    const written = dockerRemovalProgram({
+      client: docker,
+      daemon: env.DOCKER_HOST,
+      name: name!,
+      image: policy.image,
+      root: root!,
+      program,
+    });
+    // Read by the fake daemon at each of its commands on the container: create, two inspections, two listings, a removal.
+    assert.deepEqual(programs, Array(6).fill(written));
+    assert.equal(removable, false);
+  },
+);
+
+interface Leftover {
+  readonly root: string;
+  readonly program: string;
+  readonly client: string;
+  readonly calls: string;
+  readonly parent: string;
+  ended?: { status: number | null; steps: string };
+}
+Given('the private copy of a session, and its removal program', function () {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'dr-')));
+  this.cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, "it's a copy"),
+    program = join(parent, "it's a program.sh"),
+    client = join(parent, 'client'),
+    calls = join(parent, 'calls');
+  mkdirSync(join(root, 'staging'), { recursive: true });
+  writeFileSync(join(root, 'staging/written'), 'by the guest');
+  // As the daemon does: it says what it was asked, refuses what the scenario names, and `run` empties the copy it mounts.
+  const fake = [
+    '#!/bin/sh',
+    'printf "%s\\n" "$DOCKER_HOST" "$@" >>"$CALLS"',
+    '[ "$1" != "$REFUSED" ] || exit 1',
+    '[ "$1" != run ] || rm -r "$COPY"/*',
+  ];
+  writeFileSync(client, fake.join('\n') + '\n', { mode: 0o700 });
+  const daemon = 'unix:///run/user/1000/docker.sock';
+  writeFileSync(
+    program,
+    dockerRemovalProgram({ client, daemon, name: 'aos-docker-x', image: policy.image, root, program }),
+  );
+  this.state['leftover'] = { root, program, client, calls, parent } satisfies Leftover;
 });
+function runRemoval(left: Leftover, refused: string) {
+  rmSync(left.calls, { force: true });
+  const env = { PATH: '/usr/bin:/bin', CALLS: left.calls, REFUSED: refused, COPY: left.root };
+  const { status } = spawnSync('/bin/sh', [left.program], { env });
+  const removal = ['rm', '--force', 'aos-docker-x'];
+  const emptying = [
+    ...['run', '--rm', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL'],
+    ...['--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER', '--security-opt', 'no-new-privileges'],
+    ...['--user', '0:0', '--mount', `type=bind,source=${left.root},target=/copy`],
+    ...['--entrypoint', '/usr/bin/find', policy.image, '/copy', '-mindepth', '1', '-delete'],
+  ];
+  const daemon = 'unix:///run/user/1000/docker.sock\n';
+  const steps = new Map([
+    [daemon + removal.join('\n') + '\n', 'rm'],
+    [daemon + removal.join('\n') + '\n' + daemon + emptying.join('\n') + '\n', 'rm run'],
+  ]);
+  const asked = readFileSync(left.calls, 'utf8');
+  left.ended = { status, steps: steps.get(asked) ?? asked };
+}
+When('the removal program runs while the daemon refuses {string}', function (refused: string) {
+  runRemoval(stored<Leftover>(this, 'leftover'), refused);
+});
+When('the private copy is gone, and the removal program runs', function () {
+  const left = stored<Leftover>(this, 'leftover');
+  rmSync(left.root, { recursive: true });
+  runRemoval(left, 'nothing');
+});
+Then('the removal program failed after {string}, and left the copy and itself', function (steps: string) {
+  const { ended, root, program } = stored<Leftover>(this, 'leftover');
+  assert.deepEqual(ended, { status: 1, steps });
+  assert.equal(readFileSync(join(root, 'staging/written'), 'utf8'), 'by the guest');
+  assert.ok(existsSync(program));
+});
+Then(
+  'the removal program succeeded after {string}, and removed the copy and itself',
+  function (steps: string) {
+    const { ended, root, program } = stored<Leftover>(this, 'leftover');
+    assert.deepEqual(ended, { status: 0, steps });
+    assert.deepEqual([existsSync(root), existsSync(program)], [false, false]);
+  },
+);
 
 const stopping = (name: string) =>
   `DOCKER_STOPPING: ${name} is being removed. A completed session keeps its result. ` +
@@ -887,12 +981,12 @@ Then(
   },
 );
 Then('the host stops waiting, names what remains and how to remove it, and gives no result', function () {
-  const { failure, events, retained, said, name, root, docker, env, interrupted } = stored<Ended>(
+  const { failure, events, retained, removable, said, name, root, interrupted } = stored<Ended>(
     this,
     'ended',
   );
-  assert.ok(!events.includes('release') && retained);
-  assert.deepEqual(said, [remains('INTERRUPTED', { name, root, docker, env })]);
+  assert.ok(!events.includes('release') && retained && removable);
+  assert.deepEqual(said, [remains('INTERRUPTED', { name, root })]);
   // A receipt says that the container was removed: neither a completed session nor a stopped one may give one.
   assert.ok(failure instanceof Error);
   const { cause } = failure;

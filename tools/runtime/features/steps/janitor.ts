@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -30,6 +31,8 @@ export interface JanitorFixture {
   janitor: RootJanitor;
   memory?: MemoryRootJanitor;
   removed?: boolean;
+  /** Puts back what an exchange moved. */
+  undo?: () => void;
 }
 
 const fixture = (world: RuntimeWorld) => kept<JanitorFixture>(world, 'janitorFixture');
@@ -79,8 +82,52 @@ Given(
       return openSync(asked, ...rest);
     };
     f.janitor = new NodeRootJanitor(process.getuid!(), open);
+    f.undo = () => {
+      rmSync(join(f.root, path));
+      renameSync(join(f.root, 'moved'), join(f.root, path));
+    };
   },
 );
+
+When('that exchange is undone, and the janitor removes {string}', function (path: string) {
+  const f = fixture(this);
+  f.undo!();
+  f.removed = closing(() => f.janitor.remove(f.root, f.identity, split(path)));
+});
+
+Given('the directory {string} of that root is open to every account', function (path: string) {
+  const f = fixture(this);
+  if (f.memory) f.memory.allow(`${f.root}/${path}`, 'shared');
+  else chmodSync(join(f.root, path), 0o777);
+});
+
+Given(
+  'the directory {string} of that root, of another account, is open to every account',
+  function (path: string) {
+    const f = fixture(this);
+    if (f.memory) f.memory.allow(`${f.root}/${path}`, 'shared', true);
+    else {
+      chmodSync(join(f.root, path), 0o777);
+      f.janitor = kept(this, 'janitorOtherAccount');
+    }
+  },
+);
+
+/** Who can change the entries of a directory of the fixture, when it is not its account alone. */
+function access(world: RuntimeWorld, path: string): string | undefined {
+  const f = fixture(world);
+  if (f.memory) return f.memory.access(`${f.root}/${path}`);
+  const mode = statSync(join(f.root, path)).mode & 0o777;
+  return mode === 0o700 ? undefined : mode === 0o777 ? 'shared' : mode.toString(8);
+}
+
+Then('the directory {string} of that root is open to its account alone', function (path: string) {
+  assert.equal(access(this, path), undefined);
+});
+
+Then('the directory {string} of that root is still open to every account', function (path: string) {
+  assert.equal(access(this, path), 'shared');
+});
 
 Then('the directory {string} of that root still has its seal', function (path: string) {
   assert.equal(statSync(join(fixture(this).root, path)).mode & 0o777, 0o500);
@@ -171,7 +218,7 @@ Given('that memory root holds the directory {string} on another device', functio
 
 Given('the directory {string} of that root refuses any change of its entries', function (path: string) {
   const f = fixture(this);
-  if (f.memory) f.memory.seal(`${f.root}/${path}`);
+  if (f.memory) f.memory.allow(`${f.root}/${path}`, 'sealed');
   else closeDirectory(this, join(f.root, path));
 });
 
@@ -179,7 +226,7 @@ Given(
   'the directory {string} of that root, of another account, refuses any change of its entries',
   function (path: string) {
     const f = fixture(this);
-    if (f.memory) f.memory.seal(`${f.root}/${path}`, true);
+    if (f.memory) f.memory.allow(`${f.root}/${path}`, 'sealed', true);
     else {
       closeDirectory(this, join(f.root, path));
       // The host adapter judging the directory against another account than the one that made it.

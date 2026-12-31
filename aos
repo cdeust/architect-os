@@ -16,7 +16,7 @@
 # Exit codes before PROGRAM: 2 with `aos: <CODE>` on stderr (a usage or admission refusal), 3 with
 # `aos: RUNTIME_UNEXPECTED`, once (an unexpected failure); 126 and 127 when PROGRAM cannot be executed or found. One
 # line on stderr changes no exit code: `aos: RUNTIME_REMOVAL_FAILED <path>`, for each thing an ended run left that the
-# admission could not remove.
+# admission could not remove, followed by the command that removes it when a session left one.
 #
 # Node is a host prerequisite, taken from a trusted location, never from the caller's PATH: the first directory of
 # tools/runtime/node-locations (where an installer or the runner puts Node) that holds an executable `node`, which

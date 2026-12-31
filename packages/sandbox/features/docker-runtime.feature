@@ -92,8 +92,24 @@ Feature: Only an inspected, local rootless Docker guest can run
       | DOCKER_COMMAND_FAILED       |
       | DOCKER_STAGE_CLEANUP_FAILED |
 
-  Scenario: The printed commands remove a sealed private copy, and do nothing once the launcher has removed it
-    Then the printed removal of a private copy succeeds on a sealed copy, and on one that is gone
+  # expected because: the host may be killed at any time, and its guest live on: what removes both is there beforehand
+  Scenario: The program that removes a session is written before its container, and goes with a cleanup that is whole
+    Then a complete session has its removal program from before its container to the end of its cleanup
+
+  # expected because: until its container is gone, the guest can turn a removal of its directories elsewhere
+  Scenario: The removal program stops at the first step that fails, and can be run again
+    Given the private copy of a session, and its removal program
+    When the removal program runs while the daemon refuses "rm"
+    Then the removal program failed after "rm", and left the copy and itself
+    When the removal program runs while the daemon refuses "run"
+    Then the removal program failed after "rm run", and left the copy and itself
+    When the removal program runs while the daemon refuses "nothing"
+    Then the removal program succeeded after "rm run", and removed the copy and itself
+
+  Scenario: The removal program of a session whose private copy is gone removes its container and itself
+    Given the private copy of a session, and its removal program
+    When the private copy is gone, and the removal program runs
+    Then the removal program succeeded after "rm", and removed the copy and itself
 
   Scenario: Ambiguous ownership of a guest keeps the staged copy sealed
     Then Docker reconciles lost creates, ambiguous listings and failed removals before any local release

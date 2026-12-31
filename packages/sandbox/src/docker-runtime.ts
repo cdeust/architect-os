@@ -15,23 +15,27 @@ import {
   mkdtempSync,
   realpathSync,
   readdirSync,
+  rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { createServer, connect, type Socket } from 'node:net';
 import { once } from 'node:events';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   dockerCreateArguments,
   dockerPolicySchema,
+  dockerRemovalProgram,
   dockerRootless,
   requireDockerInspection,
+  shellWord,
   type DockerLaunch,
   type DockerPolicy,
   type DockerRole,
 } from './docker-contract.js';
 import { operatorEnd } from './operator-end.js';
 import { runInOwnGroup } from './own-group.js';
-import { requireAdmittedRun } from './runtime-context.js';
+import { removalProgram, requireAdmittedRun } from './runtime-context.js';
 import { checkSbxWorktree } from './sbx-vm.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
 
@@ -222,6 +226,20 @@ export async function withDockerContainer<T>(
     staging = join(root, 'staging'),
     guestCopy = join(root, 'entry.py');
   const name = 'aos-docker-' + randomUUID();
+  // The host may end before it cleans up, and its guest live on: how to remove both is written before either exists.
+  const program = removalProgram(process.env.ARCHITECT_OS_RUN_DIR!, name);
+  mkdirSync(dirname(program), { recursive: true });
+  writeFileSync(
+    program,
+    dockerRemovalProgram({
+      client: docker,
+      daemon: env.DOCKER_HOST,
+      name,
+      image: assets.policy.image,
+      root,
+      program,
+    }),
+  );
   let created: string | undefined,
     requested = false;
   let primary: unknown;
@@ -337,13 +355,10 @@ export async function withDockerContainer<T>(
           }
           // Only unseal the private worktree after the unique container was removed.
           host.removeStage(root, hostUid);
+          rmSync(program);
         },
         `container ${name} or its private copy ${root}`,
-        [
-          `DOCKER_HOST=${env.DOCKER_HOST} ${docker} rm --force ${name}`,
-          // The next run of the launcher removes the private copy: this must stay right after it.
-          `[ ! -e '${root}' ] || chmod -R u+rwX '${root}'; rm -rf '${root}'`,
-        ],
+        `sh ${shellWord(program)}`,
       );
     } catch (failed) {
       if (primary !== undefined) {

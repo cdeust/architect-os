@@ -341,6 +341,18 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       Then the ended run is kept, and no record of its end exists
       And the later launch named the ended run as not removed
 
+    # expected because: the guest of a session cut short may live on, and only the session knows how to remove it; its program ends by removing itself
+    Scenario: an ended run that keeps the removal program of a session is named with it, then retired once it has run
+      When a launch of the launcher copy prints its run and ends
+      And the ended run keeps the removal program of a session, and a copy open to every account
+      And another launch of the launcher copy runs
+      Then the ended run is kept, and no record of its end exists
+      And its copy is still open to every account
+      And the command the later launch printed runs the removal program
+      When another launch of the launcher copy runs
+      Then the ended run is retired, and the record of its end names it with the bytes it left
+      And nothing is left aside of the ended run, and the later launch said nothing
+
     # expected because: a run without provenance is kept, whatever its age: one admitted before owners existed has no owner
     Scenario: a run admitted before owners existed is kept
       Given the runtime root holds a run admitted before owners existed, with its receipt

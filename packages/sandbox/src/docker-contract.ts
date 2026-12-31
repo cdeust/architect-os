@@ -87,6 +87,42 @@ export function dockerMounts(launch: DockerLaunch): readonly Mount[] {
       mounts.push({ source: reservedSources[name], target: ROOT + '/' + name, readOnly: true });
   return mounts;
 }
+/** A text as one word of a shell command. */
+export const shellWord = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+export interface DockerRemoval {
+  readonly client: string;
+  readonly daemon: string;
+  readonly name: string;
+  readonly image: string;
+  /** The private copy: a directory of the host that holds everything the guest could write. */
+  readonly root: string;
+  /** Where this very program is. */
+  readonly program: string;
+}
+/**
+ * The shell program that removes what a session may leave, without the rights of root on the host. Each step needs the
+ * one before: while its container may live, the guest can still turn a removal of its directories elsewhere. They belong
+ * to the subordinate account of the guest, which the root of the daemon's own user namespace can remove: the pinned
+ * image does it, with nothing in sight but the copy. The program goes last, so that it can be run again until it ends.
+ */
+export function dockerRemovalProgram({ client, daemon, name, image, root, program }: DockerRemoval) {
+  const copy = shellWord(root);
+  return [
+    'set -e',
+    `export DOCKER_HOST=${shellWord(daemon)}`,
+    `${client} rm --force ${name}`,
+    `if [ -e ${copy} ]; then`,
+    `  ${client} run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE \\`,
+    '    --cap-add FOWNER --security-opt no-new-privileges --user 0:0 \\',
+    `    --mount ${shellWord(`type=bind,source=${root},target=/copy`)} \\`,
+    `    --entrypoint /usr/bin/find ${shellWord(image)} /copy -mindepth 1 -delete`,
+    `  rmdir ${copy}`,
+    'fi',
+    `rm ${shellWord(program)}`,
+    '',
+  ].join('\n');
+}
 const temporary = (policy: DockerPolicy) => `rw,nosuid,nodev,size=${policy.tmpBytes}`;
 export function dockerCreateArguments(launch: DockerLaunch): string[] {
   const p = dockerPolicySchema.parse(launch.policy);

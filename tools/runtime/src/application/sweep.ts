@@ -1,8 +1,12 @@
 // The sweep of a root at each admission (docs/design/orchestration-fable-5-2.md §14, « Au démarrage, l'hôte retire les
 // exécutions dont le processus propriétaire n'existe plus », and the retention of `state` and `cache`), in this order:
 //
-// 1. Each run `run/<id>` whose owner FIFO is released (its command and every process that inherited it have ended) is
-//    measured, the record of its end is written (`state/runs/<id>.json`: the bytes and entries it left, a lower bound of
+// 1. A run `run/<id>` whose owner FIFO is released (its command and every process that inherited it have ended) may
+//    still have a live guest, and directories only the account of that guest can empty. A session writes beforehand the
+//    shell program that removes both, `run/<id>/removal/<name>`, and takes it away once its own cleanup is whole. A
+//    released run that still holds such a program is named with it and left untouched; the program ends by removing
+//    itself, and the next admission retires the run. Each other released run is measured,
+//    the record of its end is written (`state/runs/<id>.json`: the bytes and entries it left, a lower bound of
 //    its peak; `state/runs` is a shared directory, made by the admission that allocated the run, and a run is kept while
 //    it is missing) and read back, and only then it is set aside by one rename (`state/runs/<id>.retired`) and removed. A
 //    record that does not read back as one (an interrupted pass left it half written) goes, and the run stays for the
@@ -32,6 +36,7 @@ import {
   expired,
   OWNER_NAME,
   RECEIPT_NAME,
+  REMOVAL_NAME,
   RETIRED_SUFFIX,
   recordedInstant,
   RUN_NAME,
@@ -48,10 +53,11 @@ export interface SweepDependencies {
   readonly retention: Retention;
   readonly clock: () => Date;
   /**
-   * Told the absolute path of each run, step state or cache set aside that was to go and could not be removed. A cache
-   * that cannot be set aside is not named: it stays in its place, whole and in use.
+   * Told the absolute path of each run, step state or cache set aside that was to go and could not be removed; and of
+   * `removal`, each shell program a session left to remove what remains of that run. A cache that cannot be set aside is
+   * not named: it stays in its place, whole and in use.
    */
-  readonly left: (path: string) => void;
+  readonly left: (path: string, removal?: string) => void;
 }
 
 /** What a sweep retired: runs, step states with their records, caches. */
@@ -69,13 +75,13 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
   const device = identity.device;
   // Read when a record is written or judged, never otherwise.
   const now = (): Date => deps.clock();
-  /** The names of a directory, none when it is absent: each is then judged by a grammar no empty list could change. */
-  // Stryker disable next-line ArrayDeclaration: équivalent: chaque nom listé est filtré par RUN_NAME ou par le suffixe d'un enregistrement, qu'aucun élément du tableau du mutant ne satisfait
+  /** The names of a directory, none when it is absent. */
   const listed = (below: Below): readonly string[] => janitor.names(root, device, below) ?? [];
   const recordOf = (path: Below): Date | undefined =>
     recordedInstant(janitor.read(root, device, path), RUN_RECORD_SCHEMA, 'endedAt');
 
-  const left = (below: Below): void => deps.left([root, ...below].join('/'));
+  const absolute = (below: Below): string => [root, ...below].join('/');
+  const left = (below: Below): void => deps.left(absolute(below));
   /** Removes what is at `below`; when it cannot, names it. */
   const removed = (below: Below): boolean => {
     if (janitor.remove(root, identity, below)) return true;
@@ -92,9 +98,12 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     if (!RUN_NAME.test(name)) continue;
     const run = ['run', name];
     if (!released(run)) continue;
+    const removals = listed([...run, REMOVAL_NAME]);
+    for (const removal of removals) deps.left(absolute(run), absolute([...run, REMOVAL_NAME, removal]));
+    if (removals.length > 0) continue;
     const size = janitor.size(root, device, run);
-    // A run that cannot be measured whole (a directory of another device in it, or one the account cannot read) is not
-    // removed either.
+    // A run that cannot be measured whole (a directory of another device or account in it, or one the account cannot
+    // read) is not removed either.
     if (size === undefined) {
       stays(run);
       continue;

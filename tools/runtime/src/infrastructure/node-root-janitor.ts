@@ -6,15 +6,15 @@
 //
 // A link is never followed: every entry is judged by `lstat`, a link is removed as itself, and the directory holding
 // an entry is checked to be reached by its own path (`realpath`) just before the entry is removed or created. Node
-// offers no `unlinkat`: a process that still writes in the tree could race that check; the admission retires only a
-// run whose owner has released it, and a link it finds is removed, never entered.
+// offers no `unlinkat`: nothing but the modes below keeps another process from moving a directory after that check.
 //
-// A session seals the directories of its private copy (mode 0555, `packages/sandbox`), and a session that dies
-// before its cleanup leaves them: the system then refuses to remove what they hold. A removal opens each directory of
-// this account to the account alone just before it empties it, through a descriptor of the very directory it
-// judged: a container left behind may still rename what its guest could write, and must not turn this on the sealed copy
-// of a live session. The mode it sets also shuts that guest out. A directory of another account is never opened: what it
-// refuses stops the removal.
+// The owner of a run may be gone while the guest it started lives on, under another account, with directories of the
+// run it can still write (`packages/sandbox`). So a walk, whether it counts or removes, lists no directory before that
+// guest is shut out of it: the directory belongs to this account, it is the very one that was judged, by its descriptor,
+// and that descriptor gives it the mode 0700. The system checks the mode at each change of an entry, even for a process
+// already inside. From the top down, every directory on the way is then shut, and what was judged in one is still what
+// is there. A directory of another account cannot be shut: it is never listed; an empty one is removed, any other stops
+// the walk. The same mode opens to this account the directories a session sealed (0555).
 //
 // Every operation runs whole inside one `try`: a path that is not made of plain components, an entry that is absent,
 // of another kind, on another device or reached through a link, and an error of the system all end it with the same
@@ -37,6 +37,7 @@ import {
   type BigIntStats,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { Creation, OwnerState, RootJanitor, TreeSize } from '#runtime/domain/janitor.js';
 import type { DirectoryIdentity } from '#runtime/domain/ports.js';
 import { isComponent, type Below } from '#runtime/domain/root.js';
@@ -67,16 +68,16 @@ const physical = (directory: string): boolean => realpathSync.native(directory) 
  */
 const sameRoot = (root: string, identity: DirectoryIdentity): boolean => entry(root).ino === identity.inode;
 
-/** What an entry is, whatever path leads to it. */
-const identityOf = (stats: BigIntStats): string => `${stats.dev}:${stats.ino}`;
+/** What a directory is, whatever path leads to it: two numbers of 64 bits, which a text or a double would confuse. */
+const identityOf = (stats: BigIntStats): DirectoryIdentity => ({ device: stats.dev, inode: stats.ino });
 
 export class NodeRootJanitor implements RootJanitor {
   private readonly account: bigint;
   private readonly open: typeof openSync;
 
   /**
-   * `account`: whose owner FIFOs and sealed directories these are; this process's by default, another in a scenario.
-   * `open`: how a directory to unseal is opened; a scenario moves the directory at that instant.
+   * `account`: whose owner FIFOs and directories these are; this process's by default, another in a scenario.
+   * `open`: how a directory to shut is opened; a scenario moves the directory at that instant.
    */
   constructor(account: number = process.getuid!(), open: typeof openSync = openSync) {
     this.account = BigInt(account);
@@ -112,10 +113,10 @@ export class NodeRootJanitor implements RootJanitor {
   size(root: string, device: bigint, below: Below): TreeSize | undefined {
     let bytes = 0n;
     let entries = 0;
-    /** Counts what is below `directory`, a directory on `device`; refuses one on another device. */
+    /** Counts what is below `directory`; refuses one on another device than `device`, or of another account. */
     const walk = (directory: string, stats: BigIntStats): void => {
-      if (stats.dev !== device) refuse();
-      for (const name of readdirSync(directory)) {
+      if (stats.dev !== device || stats.uid !== this.account) refuse();
+      for (const name of this.enter(directory, stats)) {
         const child = join(directory, name);
         const found = entry(child);
         entries += 1;
@@ -183,15 +184,17 @@ export class NodeRootJanitor implements RootJanitor {
     }
   }
 
-  /** Gives a directory of this account the mode 0700, once it is the very one that was judged. */
-  private unseal(path: string, judged: BigIntStats): void {
+  /** The names in a directory of this account, once it is the very one that was judged and is shut to any other account. */
+  private enter(path: string, judged: BigIntStats): readonly string[] {
     const descriptor = this.open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
     try {
-      if (identityOf(fstatSync(descriptor, { bigint: true })) !== identityOf(judged)) refuse();
+      const opened = fstatSync(descriptor, { bigint: true });
+      if (!isDeepStrictEqual(identityOf(opened), identityOf(judged))) refuse();
       fchmodSync(descriptor, 0o700);
     } finally {
       closeSync(descriptor);
     }
+    return readdirSync(path);
   }
 
   /** Removes what is at `path`, an entry on `device`, the entries of a directory first; refuses what it cannot. */
@@ -200,8 +203,9 @@ export class NodeRootJanitor implements RootJanitor {
     // The directory holding the entry is reached by its own path just before anything in it is removed.
     if (stats.dev !== device || !physical(dirname(path))) refuse();
     if (!stats.isDirectory()) return unlinkSync(path);
-    if (stats.uid === this.account) this.unseal(path, stats);
-    for (const name of readdirSync(path)) this.removeEntry(join(path, name), device);
+    if (stats.uid === this.account)
+      for (const name of this.enter(path, stats)) this.removeEntry(join(path, name), device);
+    // A directory of another account goes here when it is empty; the system refuses any other.
     rmdirSync(path);
   }
 

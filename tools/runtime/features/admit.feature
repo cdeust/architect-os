@@ -91,7 +91,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       And the directory "/mnt/aos/run/rended1" of the janitor of the admission, of another account, refuses any change of its entries
       When the runtime admission runs for the setting "/mnt/aos"
       Then the runtime admission admits the run "r000001"
-      And the runtime admission names, as not removed: /mnt/aos/state/runs/rended1.retired
+      And the runtime admission names, as not removed: /mnt/aos/run/rended1
 
     Scenario: the shared directories found in place are kept, and a second admission allocates another run beside the first
       Given the memory runtime path "/mnt/aos/run/rkept01" is a directory on device 7

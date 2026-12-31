@@ -21,7 +21,7 @@ import {
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
+import { hasAdmittedRun, removalProgram } from '@architect-os/sandbox/runtime-context';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
@@ -1140,6 +1140,30 @@ When('the ended run holds a sealed private copy', function () {
   mkdirSync(join(copy, 'empty'));
   writeFileSync(join(copy, 'kit', 'bin', 'tool'), 'x');
   for (const sealed of ['kit/bin', 'kit', 'empty', '.']) chmodSync(join(copy, sealed), 0o555);
+});
+
+When('the ended run keeps the removal program of a session, and a copy open to every account', function () {
+  const run = stored<string>(this, 'endedRun');
+  const copy = join(run, 'tmp', 'copy');
+  mkdirSync(copy);
+  chmodSync(copy, 0o777);
+  const program = removalProgram(run, 'session');
+  mkdirSync(dirname(program));
+  writeFileSync(program, 'rm "$0"\n');
+});
+
+Then('its copy is still open to every account', function () {
+  assert.equal(lstatSync(join(stored<string>(this, 'endedRun'), 'tmp', 'copy')).mode & 0o777, 0o777);
+});
+
+Then('the command the later launch printed runs the removal program', function () {
+  const run = stored<string>(this, 'endedRun');
+  const said = `aos: RUNTIME_REMOVAL_FAILED ${run}. To remove it: `;
+  const line = stored<string>(this, 'admittedStderr');
+  assert.ok(line.startsWith(said), line);
+  const { status, stderr } = spawnSync('/bin/sh', ['-c', line.slice(said.length)], { encoding: 'utf8' });
+  assert.deepEqual([status, stderr], [0, '']);
+  assert.equal(existsSync(removalProgram(run, 'session')), false);
 });
 
 When('the ended run holds a directory closed to every reading', function () {

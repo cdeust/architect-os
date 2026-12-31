@@ -194,13 +194,44 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |
       | memory  |
 
-  Scenario Outline: <adapter>: a sealed directory of another account stops the removal, and keeps its seal
-    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/a" reading "x"
-    And the directory "run/r1/tmp" of that root, of another account, refuses any change of its entries
-    When the janitor removes "run/r1"
+  # expected because: the guest of a session that ended may live on; nothing it can still change is ever listed
+  Scenario Outline: <adapter>: a tree is shut to every other account as it is measured, and what a link leads to is not
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/copy/a" reading "x"
+    And that root holds the directory "keep"
+    And that root holds a link "run/r1/tmp/copy/to-keep" to the directory "keep"
+    And the directory "run/r1/tmp/copy" of that root is open to every account
+    And the directory "keep" of that root is open to every account
+    Then the janitor sizes "run/r1" at 1 bytes in 4 entries
+    And the directory "run/r1/tmp/copy" of that root is open to its account alone
+    And the directory "keep" of that root is still open to every account
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  # expected because: a directory of another account cannot be shut, so its guest could turn a walk elsewhere at any time
+  Scenario Outline: <adapter>: a directory of another account is never listed, <access>: it stops the size and the removal
+    Given a root janitor of the <adapter> over a root holding the file "tmp/guest/a" reading "x"
+    And the directory "tmp/guest" of that root, of another account, <access>
+    Then the janitor sizes nothing for "tmp/guest" and "gone"
+    When the janitor removes "tmp/guest"
     Then the janitor removal failed
-    And the root holds the file "run/r1/tmp/a" reading "x"
-    And the janitor cannot rename "run/r1/tmp/a" to "run/r1/b"
+    And the root holds the file "tmp/guest/a" reading "x"
+
+    Examples:
+      | adapter | access                             |
+      | host    | is open to every account           |
+      | memory  | is open to every account           |
+      | host    | refuses any change of its entries  |
+      | memory  | refuses any change of its entries  |
+
+  Scenario Outline: <adapter>: an empty directory of another account is removed without being listed
+    Given a root janitor of the <adapter> over a root holding the directory "tmp/guest"
+    And the directory "tmp/guest" of that root, of another account, refuses any change of its entries
+    When the janitor removes "tmp/guest"
+    Then the janitor removal succeeded
+    And the root holds nothing at "tmp/guest"
 
     Examples:
       | adapter |
@@ -208,13 +239,15 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | memory  |
 
   # expected because: a container left behind can still rename what the guest could write, and another session's copy is
-  # sealed by the same account: the seal removed is that of the directory judged, whatever its path leads to by then
-  Scenario: host: a sealed directory that a link brings under the path of the one judged keeps its seal
+  # sealed by the same account: the directory listed is the one judged, whatever its path leads to by then
+  Scenario: host: a directory that a link brings under the path of the one judged is neither listed nor changed
     Given a root janitor of the host over a root holding the file "run/r1/tmp/kit/tool" reading "x"
     And that root holds the file "live/kit/tool" reading "kept"
     And the directory "live/kit" of that root refuses any change of its entries
     And the directory "run/r1/tmp" of that root becomes a link to "live" just before the janitor opens "run/r1/tmp/kit"
-    When the janitor removes "run/r1"
+    Then the janitor sizes nothing for "run/r1" and "gone"
+    And the directory "live/kit" of that root still has its seal
+    When that exchange is undone, and the janitor removes "run/r1"
     Then the janitor removal failed
     And the directory "live/kit" of that root still has its seal
     And the root holds the file "live/kit/tool" reading "kept"

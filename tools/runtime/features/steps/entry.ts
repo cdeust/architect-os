@@ -104,7 +104,16 @@ Given(
   'the memory root of the runtime command holds the cache {string} set aside, that another account sealed',
   function (cache: string) {
     const path = `/mnt/aos/state/caches/${cache}.retired`;
-    kept<MemoryRootJanitor>(this, 'commandJanitor').file(`${path}/content`, 'x').seal(path, true);
+    kept<MemoryRootJanitor>(this, 'commandJanitor').file(`${path}/content`, 'x').allow(path, 'sealed', true);
+  },
+);
+
+Given(
+  'the memory root of the runtime command holds the released run {string} with the removal program {string}',
+  function (run: string, program: string) {
+    kept<MemoryRootJanitor>(this, 'commandJanitor')
+      .fifo(`/mnt/aos/run/${run}/owner`, false)
+      .file(`/mnt/aos/run/${run}/removal/${program}`, 'x');
   },
 );
 

@@ -377,7 +377,7 @@ Then(
 Given(
   'the directory {string} of the janitor of the admission, of another account, refuses any change of its entries',
   function (path: string) {
-    kept<MemoryRootJanitor>(this, 'admissionJanitor').seal(path, true);
+    kept<MemoryRootJanitor>(this, 'admissionJanitor').allow(path, 'sealed', true);
   },
 );
 

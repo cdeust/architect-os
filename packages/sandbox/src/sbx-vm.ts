@@ -318,7 +318,7 @@ export async function withSbxVm<T>(
         if ((await names(cleanup)).includes(name)) throw Error('SBX_CLEANUP_INCOMPLETE ' + name);
       },
       `VM ${name}`,
-      [`sbx rm --force ${name}`],
+      `sbx rm --force ${name}`,
     );
   }
 }

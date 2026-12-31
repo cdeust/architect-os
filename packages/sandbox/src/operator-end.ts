@@ -15,10 +15,10 @@ export interface OperatorEnd {
   readonly leave: AbortSignal;
   /**
    * Ends the session, then cleans up. A cleanup that fails, or that the operator gave up, names what may remain and
-   * the commands that remove it, and fails the session: what its guest runs in may still be there, and no receipt can
+   * the command that removes it, and fails the session: what its guest runs in may still be there, and no receipt can
    * say that it was removed.
    */
-  cleanUp(work: () => Promise<void>, remains: string, removal: readonly string[]): Promise<void>;
+  cleanUp(work: () => Promise<void>, remains: string, removal: string): Promise<void>;
 }
 
 /**
@@ -60,7 +60,7 @@ export function operatorEnd(engine: string, name: string): OperatorEnd {
         await work();
       } catch (error) {
         const code = `${engine}_CLEANUP_${leave.signal.aborted ? 'INTERRUPTED' : 'FAILED'}`;
-        tell([`${code}: ${remains} may remain. To remove it:`, ...removal].join('\n  '));
+        tell(`${code}: ${remains} may remain. To remove it:\n  ${removal}`);
         throw leave.signal.aborted ? Error(code) : error;
       } finally {
         for (const [signal, listener] of listeners) process.off(signal, listener);

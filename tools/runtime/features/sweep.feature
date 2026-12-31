@@ -108,9 +108,45 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
       And the sweep names nothing it could not remove
       And the memory root still holds "run/rended1/owner"
 
+    # expected because: only the operator can remove what a guest left, or the guest itself; the session said how beforehand, and the run stays where that program looks for it
+    Scenario: a released run that keeps the programs of its sessions is named with each of them, and nothing in it is touched
+      Given the memory root holds the run "rended1" with a released owner and the file "tmp/copy/a" of "1"
+      And the memory root directory "run/rended1/tmp/copy" is open to every account
+      And the memory root holds the file "run/rended1/removal/one.sh" reading "x"
+      And the memory root holds the file "run/rended1/removal/two.sh" reading "x"
+      When the root is swept
+      Then the sweep retired no run
+      And the sweep names "run/rended1" with its removal programs "one.sh two.sh"
+      And the memory root still holds "run/rended1/tmp/copy/a"
+      And the memory root directory "run/rended1/tmp/copy" is still open to every account
+      And the memory root holds no "state/runs/rended1.json"
+
+    Scenario: a released run whose sessions took their programs away is retired like any other
+      Given the memory root holds the run "rended1" with a released owner and the file "tmp/out.log" of "1"
+      And the memory root holds the directory "run/rended1/removal"
+      When the root is swept
+      Then the sweep retired the runs "rended1"
+      And the sweep names nothing it could not remove
+
+    Scenario: a run still held keeps the programs of its sessions to itself
+      Given the memory root holds the run "rlive01", its owner: a held owner
+      And the memory root holds the file "run/rlive01/removal/one.sh" reading "x"
+      When the root is swept
+      Then the sweep names "run/rlive01" with its removal programs ""
+
+    # expected because: what is in a directory of another account cannot be known, so the run is neither measured nor moved
+    Scenario: a released run that holds a directory of another account stays whole in run/, and is named
+      Given the memory root holds the run "rended1" with a released owner and the file "tmp/guest/a" of "1"
+      And the memory root directory "run/rended1/tmp/guest" of another account refuses any change of its entries
+      When the root is swept
+      Then the sweep retired no run
+      And the sweep names, as not removed: run/rended1
+      And the memory root still holds "run/rended1/tmp/guest/a"
+      And the memory root holds no "state/runs/rended1.json"
+
     Scenario: a released run whose removal stops is left aside under its record, out of run/
       Given the memory root holds the run "rended1" with a released owner and the file "tmp/out.log" of "1"
-      And the memory root directory "run/rended1/tmp" of another account refuses any change of its entries
+      And the memory root holds the file "run/rended1/tmp/out.log" on device 9
       When the root is swept
       Then the sweep retired no run
       And the sweep names, as not removed: state/runs/rended1.retired
