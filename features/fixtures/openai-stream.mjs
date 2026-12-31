@@ -16,6 +16,7 @@ import {
 } from './openai-api.mjs';
 import {
   answered,
+  answers,
   closed,
   each,
   failed,
@@ -120,24 +121,31 @@ async function mute() {
     };
   assert.equal(longestSilence, 300_000);
   await each(
-    everyEntry([nothing, saying('event: response.created\ndata: {}\n\n')]),
-    async ([entry, silent]) => {
+    // Another cut before the silence leaves the next request watched.
+    everyEntry([[nothing], [saying('event: response.created\ndata: {}\n\n')], [answers(503), nothing]]),
+    async ([entry, failures]) => {
       const env = environment('generate-openai', 'plan');
-      const { transport, tried } = failing(env, 3, [silent]);
+      const { transport, tried } = failing(env, 3, [...failures]);
       const host = openaiHost(env, async (url, init) => {
-        // The second answer comes after a longer silence than the one the first request was given up for.
-        if (url === urls[3] && tried.length === 1) await new Promise((resolve) => later(resolve, 200));
+        // The answer comes after a longer silence than the one the first request was given up for.
+        if (url === urls[3] && tried.length === failures.length)
+          await new Promise((resolve) => later(resolve, 200));
         return transport(url, init);
       });
       const { receipt } = await entries[entry](host);
       assert.equal(receipt.terminal, 'completed');
-      assert.equal(tried.length, 2);
-      assert.deepEqual(journalOf(env), [reserved(1), closed(1), reserved(2), answered(2, 'resp_1')]);
+      const last = failures.length + 1;
+      assert.equal(tried.length, last);
+      assert.deepEqual(journalOf(env), [
+        ...failures.flatMap((_, index) => [reserved(index + 1), closed(index + 1)]),
+        reserved(last),
+        answered(last, 'resp_1'),
+      ]);
       assert.equal(await host.ready(build), true);
     },
   );
-  // The request that is sent again is not watched.
-  assert.equal(watched.length, 6);
+  // The request that is sent again after a silence is not watched.
+  assert.equal(watched.length, 12);
   // What was whole before the silence is kept.
   const env = environment('generate-openai', 'plan');
   const { transport, calls } = server(env);
