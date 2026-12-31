@@ -59,6 +59,10 @@ const described = (change: (target: ReturnType<typeof foreignDescription>) => vo
 const BROKEN: Record<string, (scene: Scene) => void> = {
   'the caller names a branch of the launcher': ({ files }) =>
     (files[FOREIGN_WORKFLOW] = foreignCaller('main')),
+  'the caller and the input name a branch': ({ files, env }) => {
+    files[FOREIGN_WORKFLOW] = foreignCaller('main');
+    env['AOS_LAUNCHER'] = 'main';
+  },
   'the caller names another commit': ({ files }) => (files[FOREIGN_WORKFLOW] = foreignCaller(OTHER)),
   'the caller names two commits': ({ files }) =>
     (files[FOREIGN_WORKFLOW] +=

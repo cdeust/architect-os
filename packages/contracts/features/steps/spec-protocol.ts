@@ -1,3 +1,4 @@
+import { codexModels } from '../../src/models.js';
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import {
@@ -8,6 +9,8 @@ import {
   specHostResult,
   specPlanningConfig,
 } from '../../src/spec-pipeline.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const run_id = 'run_def1_2026';
 const digest = '0123456789abcdef'.repeat(4);
@@ -242,8 +245,8 @@ Then('a Spec request binds the API grant to its provider and host account', () =
   });
   const request = {
     ...config,
-    drafter: role('gpt-6.2-astra'),
-    reviewer: role('gpt-6.2-sol'),
+    drafter: role(ASTRA),
+    reviewer: role(SOL),
     panel_reviewer: role('gpt-6.1-sol'),
   };
   assert.deepEqual(specPlanningConfig.parse(request), {

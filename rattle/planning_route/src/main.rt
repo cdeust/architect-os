@@ -372,12 +372,13 @@ pub struct NativeReplayFacts {
     distinct: bool,
     oracle: bool,
     cohort: bool,
+    provenance: bool,
 }
 #[total]
 pub fn native_replay(it: NativeReplayFacts) -> NativeReplayDecision
     ensures { result ≡ specs.native_replay it }
 {
-    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort && it.provenance { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
 }
 
 #[total]
@@ -394,15 +395,15 @@ struct NativeReplayTable;
 impl Decision for NativeReplayTable {
     ghost name = { specs.native_replay_section.name };
     ghost title = { specs.native_replay_section.title };
-    ghost columns = { 7 };
+    ghost columns = { 8 };
     ghost answer = { specs.native_replay_answer };
 
     #[total]
     fn name() -> &'static str { "native_replay\t" }
     #[total]
-    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tanswer" }
+    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tprovenance\tanswer" }
     #[total]
-    fn columns() -> usize { 7 }
+    fn columns() -> usize { 8 }
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         native_replay_name(native_replay(NativeReplayFacts {
@@ -413,6 +414,7 @@ impl Decision for NativeReplayTable {
             distinct: cells[4],
             oracle: cells[5],
             cohort: cells[6],
+            provenance: cells[7],
         }))
     }
 }
@@ -476,8 +478,6 @@ pub enum BudgetDecision {
 
 #[derive(Clone, Copy)]
 pub struct BudgetFacts {
-    requests_fit: bool,
-    tokens_fit: bool,
     unexpired: bool,
     running: bool,
 }
@@ -486,7 +486,7 @@ pub struct BudgetFacts {
 pub fn budget_reservation(it: BudgetFacts) -> BudgetDecision
     ensures { result ≡ specs.budget_reservation it }
 {
-    if it.requests_fit && it.tokens_fit && it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
+    if it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
 }
 
 #[total]
@@ -503,22 +503,20 @@ struct BudgetTable;
 impl Decision for BudgetTable {
     ghost name = { specs.budget_section.name };
     ghost title = { specs.budget_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 2 };
     ghost answer = { specs.budget_answer };
 
     #[total]
     fn name() -> &'static str { "budget_reservation\t" }
     #[total]
-    fn title() -> &'static str { "requests_fit\ttokens_fit\tunexpired\trunning\tanswer" }
+    fn title() -> &'static str { "unexpired\trunning\tanswer" }
     #[total]
-    fn columns() -> usize { 4 }
+    fn columns() -> usize { 2 }
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         budget_name(budget_reservation(BudgetFacts {
-            requests_fit: cells[0],
-            tokens_fit: cells[1],
-            unexpired: cells[2],
-            running: cells[3],
+            unexpired: cells[0],
+            running: cells[1],
         }))
     }
 }

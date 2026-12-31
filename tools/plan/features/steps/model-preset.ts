@@ -221,7 +221,7 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
   const copy = {
     ...loadModelPreset(),
     execution: {
-      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'xhigh' },
+      build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'xhigh' },
       build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
       review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
     },
@@ -247,12 +247,12 @@ Then(
     const expected = {
       version: 1,
       planning: {
-        drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
+        drafter: { provider: 'openai', model: 'gpt-6.3-astra' },
         reviewer: { provider: 'openai', model: 'gpt-6.2-sol' },
         panel_reviewer: { provider: 'openai', model: 'gpt-6.1-sol' },
       },
       execution: {
-        build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
+        build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'high' },
         build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
         review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
       },
@@ -280,8 +280,8 @@ Then('the hosted preset enforces exclusive provider case {string}', (kind: strin
       panel_reviewer: { provider: 'openai', model: 'fixture-panel' },
     },
     execution: {
-      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
-      build_fast: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'low' },
+      build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'high' },
+      build_fast: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'low' },
       review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
     },
   });

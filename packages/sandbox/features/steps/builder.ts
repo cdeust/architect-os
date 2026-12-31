@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,8 @@ import {
 } from '../../src/builder.js';
 import { measureSession } from '../../src/measure.js';
 
+const [ASTRA, CODEX_MODEL] = codexModels;
+
 interface Contract {
   builder: Builder;
   request: BuildRequest;
@@ -27,7 +30,6 @@ interface Contract {
   expected: BuildOutcome;
 }
 
-const CODEX_MODEL = 'gpt-6.2-sol';
 const RECEIPT = {
   model: CODEX_MODEL,
   request: 1,
@@ -72,7 +74,7 @@ function codexFiles(world: SandboxWorld, session: string): CodexFiles {
 }
 
 /** The line the fixture VM keeps of the session, and the request that produces it. */
-function codexRequest(files: CodexFiles, stopped: boolean, output: Buffer[]) {
+function codexRequest(files: CodexFiles, stopped: boolean, limitSeconds: number, output: Buffer[]) {
   const { policy, worktree } = files;
   const guest = stopped
     ? undefined
@@ -91,7 +93,7 @@ function codexRequest(files: CodexFiles, stopped: boolean, output: Buffer[]) {
     }) + '\n',
   );
   const request: BuildRequest = {
-    config: { provider: 'openai', model: CODEX_MODEL, effort: 'high', limitSeconds: 31 },
+    config: { provider: 'openai', model: CODEX_MODEL, effort: 'high', limitSeconds },
     worktree,
     systemPrompt: 'trusted',
     brief: 'task',
@@ -150,7 +152,9 @@ interface Witness {
 /** The builder of a Codex session over the fixture VM, with a fake upstream whose terminal events follow the kind. */
 function codexBuilder(files: CodexFiles, request: BuildRequest, session: string) {
   const witness: Witness = { observed: [], journalCount: 0 };
-  const terminalStatus = session === 'failed terminal' ? 'failed' : 'completed';
+  const terminalStatus = ['failed terminal', 'mute after its right ended'].includes(session)
+    ? 'failed'
+    : 'completed';
   const mixed = session === 'mixed terminals';
   let now = Date.UTC(2026, 11, 25);
   const builder = new SbxBuilder(
@@ -182,16 +186,17 @@ function codexBuilder(files: CodexFiles, request: BuildRequest, session: string)
 
 function codexFixture(world: SandboxWorld, session: string): void {
   const stopped = session === 'stopped';
+  const late = session === 'right ended before its start';
   const files = codexFiles(world, session);
   const output: Buffer[] = [];
-  const { request, stream } = codexRequest(files, stopped, output);
+  const { request, stream } = codexRequest(files, stopped, late ? 1 : 31, output);
   const expected = codexOutcome(files.policy, stopped);
   const { builder, witness } = codexBuilder(files, request, session);
   world.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
   world.state['verifyRun'] = () => {
     assert.equal(witness.journalCount, witness.observed.length);
     assert.ok(witness.observed.every((s) => s.aborted));
-    if (session === 'abort during run') assert.equal(witness.observed.length, 0);
+    if (session === 'abort during run' || late) assert.equal(witness.observed.length, 0);
     if (session === 'mixed terminals') assert.equal(witness.journalCount, 2);
   };
 }
@@ -267,7 +272,7 @@ Then('a Claude Builder rejects a Codex session before launch', async function ()
   const builder = new ClaudeBuilder(async () => assert.fail('unadmitted provider started'));
   await assert.rejects(
     builder.build({
-      config: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 1 },
+      config: { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 1 },
       systemPrompt: '',
       brief: '',
       worktree: '/',
@@ -326,7 +331,8 @@ Then(
         record: () => {
           journaled++;
         },
-        upstream: async () => eventStream(terminalEvent('completed')),
+        upstream: async () =>
+          eventStream(terminalEvent(kind === 'mute after its right ended' ? 'failed' : 'completed')),
       },
       fixtureVm(request, files.policy, files.archive, kind),
     );
@@ -355,7 +361,7 @@ Then(
       const result = await reviewer.review(request);
       assert.equal(journaled, 1);
       assert.equal(result.provider, 'openai');
-      if (kind === 'stopped') {
+      if (kind === 'stopped' || kind === 'mute after its right ended') {
         assert.equal(result.stopped, true);
         assert.equal(result.measure.completed, false);
         assert.equal(result.sessionId, undefined);

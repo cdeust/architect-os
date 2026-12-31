@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { admit } from '#runtime/application/admit.js';
 import { controlledNpmNames } from '#runtime/domain/npm-settings.js';
 import { commandKindOf } from '#runtime/domain/receipt.js';
+import { shellWord } from '#runtime/domain/root.js';
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import type { RuntimeFilesystem } from '#runtime/domain/ports.js';
 import { NodeRootJanitor } from '#runtime/infrastructure/node-root-janitor.js';
@@ -31,7 +32,8 @@ export interface AdmissionDependencies {
 
 /**
  * The admission; its exit code is 0 (admitted: the identifier of the run, alone on stdout), 2 (refused: `aos: <CODE>`
- * on stderr) or 3 (an error nobody foresaw). It never reads stdin.
+ * on stderr) or 3 (an error nobody foresaw). Whatever the code, `aos: RUNTIME_REMOVAL_FAILED <path>` on stderr names each
+ * thing the sweep was to remove and could not, with the command that removes it when a session left one. It never reads stdin.
  */
 export function runAdmission(deps: AdmissionDependencies): number {
   try {
@@ -43,7 +45,16 @@ export function runAdmission(deps: AdmissionDependencies): number {
     // No text, or a text the decoder refuses: no policy, and the admission refuses.
     const { policy } = decodePolicy(deps.policyText());
     const admission = admit(
-      { filesystem: deps.filesystem, janitor: deps.janitor, policy, clock: deps.clock },
+      {
+        filesystem: deps.filesystem,
+        janitor: deps.janitor,
+        policy,
+        clock: deps.clock,
+        left: (path, removal) => {
+          const command = removal === undefined ? '' : `. To remove it: sh ${shellWord(removal)}`;
+          deps.stderr.write(`aos: RUNTIME_REMOVAL_FAILED ${path}${command}\n`);
+        },
+      },
       deps.argv[0],
       command,
     );

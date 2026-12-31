@@ -63,6 +63,7 @@ Feature: The host relays the native Responses protocol
       | boundary |
       | requests |
       | tokens |
+      | no token bound |
       | request bytes |
       | total bytes |
       | concurrent |

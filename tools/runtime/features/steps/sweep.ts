@@ -13,6 +13,9 @@ interface Sweeping {
   cacheSeconds: bigint;
   clock: Date;
   report?: SweepReport;
+  left: string[];
+  /** The runs named with a program that removes what remains of them. */
+  removals: [string, string][];
   absent?: CacheName[];
 }
 
@@ -28,6 +31,8 @@ Given('a memory root janitor over {string} on device {int}', function (root: str
     stateSeconds: 0n,
     cacheSeconds: 0n,
     clock: new Date(0),
+    left: [],
+    removals: [],
   } satisfies Sweeping;
 });
 
@@ -112,8 +117,32 @@ Given('the memory root holds the file {string} reading the line: {}', function (
   own(this).janitor.file(at(this, path), text);
 });
 
-Given('the memory root directory {string} refuses any change of its entries', function (path: string) {
-  own(this).janitor.directory(at(this, path)).lock(at(this, path));
+Given(
+  'the memory root directory {string} of another account refuses any change of its entries',
+  function (path: string) {
+    own(this).janitor.directory(at(this, path)).allow(at(this, path), 'sealed', true);
+  },
+);
+
+Given('the memory root directory {string} is open to every account', function (path: string) {
+  own(this).janitor.directory(at(this, path)).allow(at(this, path), 'shared');
+});
+
+Given('the memory root holds the file {string} on device {int}', function (path: string, device: number) {
+  own(this).janitor.file(at(this, path), 'x', BigInt(device));
+});
+
+Given('the memory root directory {string} is sealed by the account', function (path: string) {
+  own(this).janitor.directory(at(this, path)).allow(at(this, path), 'sealed');
+});
+
+Given('another admission takes the run {string} while this one measures it', function (name: string) {
+  const { janitor, root, device } = own(this);
+  const size = janitor.size.bind(janitor);
+  janitor.size = (...asked) => {
+    assert.ok(janitor.remove(root, { device, inode: 2n }, ['run', name]));
+    return size(...asked);
+  };
 });
 
 Given('the records directory {string} is missing', function (path: string) {
@@ -156,6 +185,8 @@ function dependencies(world: RuntimeWorld) {
       cacheSeconds: { npm: state.cacheSeconds, xdg: state.cacheSeconds, node: state.cacheSeconds },
     },
     clock: () => state.clock,
+    left: (path: string, removal?: string) =>
+      void (removal === undefined ? state.left.push(path) : state.removals.push([path, removal])),
   };
 }
 
@@ -191,6 +222,26 @@ Then('the sweep retired the step states {string}', function (states: string) {
 
 Then('the sweep retired the caches {string}', function (caches: string) {
   assert.deepEqual(report(this).caches, names(caches));
+});
+
+Then('the sweep names nothing it could not remove', function () {
+  assert.deepEqual(own(this).left, []);
+});
+
+Then('the sweep names, as not removed: {}', function (path: string) {
+  assert.deepEqual(own(this).left, [at(this, path)]);
+});
+
+Then('the sweep names {string} with its removal programs {string}', function (run: string, programs: string) {
+  assert.deepEqual(
+    own(this).removals,
+    names(programs).map((program) => [at(this, run), at(this, `${run}/removal/${program}`)]),
+  );
+  assert.deepEqual(own(this).left, []);
+});
+
+Then('the memory root directory {string} is still open to every account', function (path: string) {
+  assert.equal(own(this).janitor.access(at(this, path)), 'shared');
 });
 
 Then('the memory root holds the record {string}:', function (path: string, text: string) {

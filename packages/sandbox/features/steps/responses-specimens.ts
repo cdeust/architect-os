@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,8 @@ import { cohort, qualificationFixture, type QualifiedEvidence } from './qualific
 import { localBackends, worktreeAsset } from './native-specimen-evidence.js';
 import { stored, Then } from './helpers.js';
 
+const [ASTRA, SOL] = codexModels;
+
 function anchor(id: 'build-anchor' | 'review-anchor') {
   const sources = specimenSources();
   const review = id === 'review-anchor';
@@ -43,7 +46,7 @@ function anchor(id: 'build-anchor' | 'review-anchor') {
     brief: sources.readInput(specimen.brief),
     patch: specimen.patch ? sources.readInput(specimen.patch) : undefined,
   };
-  const model = review ? ('gpt-6.2-sol' as const) : ('gpt-6.2-astra' as const);
+  const model = review ? SOL : ASTRA;
   const bind = (read = sources.readLauncher) =>
     nativeSpecimenBinding(specimen, inputs, read, model, 'responses');
   const bound = bind();
@@ -76,10 +79,12 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'spec.json',
     'src/native-specimens.ts',
     'src/native-specimen-evidence.ts',
+    'src/native-specimen-slots.ts',
     'src/openai-qualification.ts',
     'src/specimen-tool.ts',
     'src/responses-text.ts',
     'src/responses-proxy.ts',
+    'src/model-call.ts',
     'src/state-journal.ts',
     worktreeAsset,
     'src/sbx-builder.ts',
@@ -226,7 +231,13 @@ function replayFixture() {
         hostPaths: () => ({ root: '/fixture', home: '/home/fixture' }),
       }),
       launcher: (file, read) => read(file),
-      committed: () => sources,
+      committed: () => ({
+        ...sources,
+        readInput: (file) => {
+          assert.ok(file === specimen.brief || file === specimen.patch, 'unexpected input from another role');
+          return sources.readInput(file);
+        },
+      }),
       reserve: (_runtime, file, subject) => {
         assert.equal(subject.subject, bound.binding_sha256);
         assert.ok(!reservations.has(file));
@@ -234,6 +245,12 @@ function replayFixture() {
       },
       backend: () => assert.fail('subscription backend read'),
       ready: async () => assert.fail('subscription preflight'),
+      inspectReplayHost: async () => assert.fail('private host inspection on direct route'),
+      whileReplaysHold: async () => assert.fail('private replay lock on direct route'),
+      replayModels: async () => assert.fail('subscription catalogue on direct route'),
+      reserved: () => assert.fail('private slot inspection on direct route'),
+      replayApproval: () => assert.fail('private selection on direct route'),
+      approveReplayPair: async () => assert.fail('approval on direct route'),
       build: async () => assert.fail('subscription build'),
       review: async () => assert.fail('subscription review'),
     };
@@ -430,7 +447,11 @@ Then('the direct Responses replay verifies the immutable slots of both roles', a
   assert.equal(fixture.state.admission, anchor('build-anchor').specimen.threshold.replays);
   assert.equal(fixture.state.checker, fixture.state.admission);
   const qualified = await qualificationFixture(fixture.records).verify();
-  const proofs = checkProof(qualified);
+  let proofs!: ReturnType<typeof checkProof>;
+  assert.doesNotThrow(() => {
+    proofs = checkProof(qualified);
+  });
+  for (const proof of proofs) assert.equal(Object.hasOwn(proof, 'host_policy_sha256'), false);
   const client = responsesClient(specimenSources().readLauncher);
   assert.deepEqual(
     proofs.map((p) => [p.native_backend, p.native_client_sha256]),

@@ -70,12 +70,25 @@ Feature: Admission of an SBX VM before staging the native client
       | changed policy | 1 |
       | check action | 0 |
       | interrupted | 1 |
+      | stopped by its host | 1 |
+      | stopped twice during removal | 1 |
+      | given up during removal | 1 |
       | local CLI | 1 |
       | system CLI | 1 |
       | missing CLI | 0 |
       | invalid CLI failure | 0 |
       | invalid CLI code | 0 |
       | cancelled CLI | 0 |
+
+  Scenario Outline: The SBX host is inspected before a replay reserves its observation
+    Then SBX checks a host with "<state>" before a reservation and reports "<result>" without creating a VM
+
+    Examples:
+      | state                  | result             |
+      | the pinned template    | ready              |
+      | another client version | SBX_VERSION        |
+      | no pinned template     | SBX_TEMPLATE       |
+      | a stopped daemon       | SBX_TEMPLATE_FAILED |
 
   Scenario: The SBX policy loads and rejects a changed archive digest
     Then the committed SBX builder pins pass their schema and a broken digest is rejected

@@ -1,7 +1,12 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
+import https from 'node:https';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import { linkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -12,6 +17,7 @@ import { SbxBuilder } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
 import { PKG } from '../../src/code-tool.js';
 import { accountHome } from '../../src/account-home.js';
+import { nativeHostPolicy } from '../../src/sbx-step.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 // The native client can reach its fixture relay. A broken host fixture must never contact an external provider.
@@ -26,7 +32,15 @@ Before({ tags: '@sbx-offline' }, function () {
       return local(input, init);
     },
   );
-  this.cleanups.push(() => guard.mock.restore());
+  const calls = mock.method(https, 'request', () => {
+    throw Error('SBX_OFFLINE_FIXTURE');
+  });
+  syncBuiltinESMExports();
+  this.cleanups.push(() => {
+    guard.mock.restore();
+    calls.mock.restore();
+    syncBuiltinESMExports();
+  });
 });
 
 Then(
@@ -48,7 +62,7 @@ Then(
     let toolDiagnostic = 'no second request';
     const log: ResponseReceipt[] = [];
     const evidence: Buffer[] = [];
-    const model = 'gpt-6.2-astra';
+    const model = ASTRA;
     const upstream: typeof fetch = async (url, init) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(Buffer.from(init!.body as Uint8Array).toString());
@@ -148,7 +162,7 @@ Then(
   },
 );
 
-import { checkSbxWorktree, withSbxVm, type SbxCommand } from '../../src/sbx-vm.js';
+import { checkSbxWorktree, requireSbxHost, withSbxVm, type SbxCommand } from '../../src/sbx-vm.js';
 const committed = () => JSON.parse(readFileSync(join(PKG, 'sbx/isolation.json'), 'utf8'));
 Then('the committed SBX builder pins pass their schema and a broken digest is rejected', function () {
   const p = committed();
@@ -163,8 +177,7 @@ Then('the committed SBX builder pins pass their schema and a broken digest is re
 async function cliFixture(kind: string, command: SbxCommand, scenario: () => Promise<void>) {
   const choices = ['/opt/homebrew/bin/sbx', '/usr/local/bin/sbx', '/usr/bin/sbx'];
   const expected = kind === 'local CLI' ? choices[1] : kind === 'system CLI' ? choices[2] : choices[0];
-  const exists = fs.existsSync,
-    exec = childProcess.execFile;
+  const exists = fs.existsSync;
   const probes: string[] = [];
   const stat = mock.method(fs, 'existsSync', (path: fs.PathLike) => {
     if (typeof path === 'string' && path.endsWith('/sbx')) {
@@ -186,28 +199,33 @@ async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
     assert.equal(opts['killSignal'], 'SIGKILL');
     assert.ok(opts['signal'] instanceof AbortSignal);
   }
-  const fixture = async (path: string, args: string[], opts: Record<string, unknown>) => {
-    verify(path, args, opts);
-    assert.equal(opts['maxBuffer'], 1048576);
-    if (kind === 'invalid CLI code') throw { code: 'ENOENT', stdout: '' };
+  // A command of the client: it ends with a code, is ended by a signal of another process, or does not start.
+  const reply = async (args: string[], signal: AbortSignal) => {
+    if (kind === 'invalid CLI code') throw Object.assign(Error('spawn'), { code: 'ENOENT' });
     if (kind === 'cancelled CLI') {
       process.emit('SIGHUP');
-      throw { code: 1, stdout: '' };
+      signal.throwIfAborted();
     }
-    if (kind === 'invalid CLI failure') throw { code: 1, stdout: null };
-    const r = await command(args.slice(1), opts['signal'] as AbortSignal);
-    if (r.code !== 0) throw r;
-    return { stdout: r.stdout };
+    if (kind === 'invalid CLI failure') return { code: null, stdout: 'cut' };
+    return command(args.slice(1), signal);
   };
-  childProcess.execFile = Object.assign(() => assert.fail('fixture expected promise interface'), {
-    [promisify.custom]: fixture,
-  }) as unknown as typeof exec;
   const spawn = mock.method(
     childProcess,
     'spawn',
     (path: string, args: string[], opts: Record<string, unknown>) => {
       verify(path, args, opts);
-      assert.equal(opts['stdio'], 'pipe');
+      if (opts['stdio'] !== 'pipe') {
+        assert.deepEqual([opts['stdio'], opts['detached']], [['ignore', 'pipe', 'ignore'], true]);
+        const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+        void reply(args, opts['signal'] as AbortSignal).then(
+          ({ code, stdout }) => {
+            child.stdout.end(stdout);
+            child.emit('close', code);
+          },
+          (error: unknown) => child.emit('error', error),
+        );
+        return child;
+      }
       assert.deepEqual(args.slice(1), [
         'exec',
         '-i',
@@ -233,15 +251,21 @@ async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
   } finally {
     stat.mock.restore();
     spawn.mock.restore();
-    childProcess.execFile = exec;
     syncBuiltinESMExports();
   }
 }
 Then(
   'the SBX host receives {string} and stages the client {int} times',
   async function (kind: string, times: number) {
-    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'] as const;
     const before = signals.map((sig) => process.listenerCount(sig));
+    let gaveUp = false;
+    const said: string[] = [];
+    const writeSync = fs.writeSync;
+    const terminal = mock.method(fs, 'writeSync', (...args: Parameters<typeof writeSync>) =>
+      args[0] === 2 ? said.push(String(args[1])) : writeSync(...args),
+    );
+    syncBuiltinESMExports();
     let useSignal: AbortSignal | undefined;
     let setups = 0,
       abortedCalls = 0,
@@ -492,6 +516,22 @@ Then(
         case 'rm':
           assert.deepEqual(args, ['rm', '--force', name]);
           removed++;
+          if (kind === 'stopped twice during removal') {
+            for (const _ of [1, 2]) {
+              process.emit('SIGHUP');
+              await delay(5);
+            }
+            assert.equal(signal.aborted, false);
+          }
+          if (kind === 'given up during removal') {
+            // The daemon never answers: the operator alone ends this wait before the session's own time.
+            const killed = once(signal, 'abort');
+            process.emit('SIGQUIT');
+            await Promise.race([killed, delay(1000, undefined, { ref: false })]);
+            // Read after the session: what fails here would pass for the end of the command.
+            gaveUp = signal.aborted;
+            throw Error('SBX_COMMAND_FAILED');
+          }
           if (kind !== 'incomplete removal') name = '';
           break;
         default:
@@ -532,13 +572,27 @@ Then(
           await vm.setup(['/host/setup']);
           if (throughCli) assert.equal(vm.pipes(['/fixture/guest']).pid, 123);
           if (kind === 'interrupted') process.emit('SIGHUP');
+          if (kind === 'stopped by its host') vm.stop();
           return 'executed';
         },
         throughCli ? undefined : command,
       );
-      if (['verified', 'local CLI', 'system CLI', 'already removed', 'registry disabled'].includes(kind))
+      if (
+        [
+          'verified',
+          'local CLI',
+          'system CLI',
+          'already removed',
+          'registry disabled',
+          'stopped twice during removal',
+        ].includes(kind)
+      )
         assert.deepEqual(await work, { name: vmName, result: 'executed' });
-      else if (kind === 'interrupted') await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
+      else if (kind === 'given up during removal')
+        // Its VM may still write to the worktree.
+        await assert.rejects(work, { message: 'SBX_CLEANUP_INTERRUPTED' });
+      else if (kind === 'interrupted' || kind === 'stopped by its host')
+        await assert.rejects(work, { message: 'SBX_INTERRUPTED' });
       else if (['invalid CLI failure', 'invalid CLI code', 'cancelled CLI'].includes(kind))
         await assert.rejects(work, { message: 'SBX_COMMAND_FAILED' });
       else if (kind === 'missing CLI') await assert.rejects(work, { message: 'SBX_CLI_REQUIRED' });
@@ -574,6 +628,26 @@ Then(
       before,
     );
     if (useSignal) assert.equal(useSignal.aborted, true);
+    terminal.mock.restore();
+    syncBuiltinESMExports();
+    const told: Record<string, string[]> = {
+      'stopped twice during removal': ['SBX_STOPPING', 'SBX_STOPPING'],
+      interrupted: ['SBX_STOPPING'],
+      'cancelled CLI': ['SBX_STOPPING'],
+      'given up during removal': ['SBX_CLEANUP_INTERRUPTED'],
+      'unconfirmed create': ['SBX_CLEANUP_FAILED'],
+      'incomplete removal': ['SBX_CLEANUP_FAILED'],
+    };
+    assert.deepEqual(
+      said.map((line) => line.split(':')[0]),
+      told[kind] ?? [],
+    );
+    assert.equal(gaveUp, kind === 'given up during removal');
+    const end = told[kind]?.[0];
+    if (end?.startsWith('SBX_CLEANUP'))
+      assert.deepEqual(said, [
+        `${end}: VM ${vmName} may remain. To remove it:\n  sbx rm --force ${vmName}\n`,
+      ]);
     assert.equal(
       removed,
       kind.startsWith('template ') ||
@@ -652,6 +726,8 @@ import { keychainEntry } from '../../src/sbx-keychain.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { admittedFixture } from './admission-fixture.js';
 import { readStepAdmission, requireStepAdmission } from '../../src/step-admission.js';
+
+const [ASTRA, SOL] = codexModels;
 Then(
   'the production Step command runs {string} with the fixture account {string}',
   { timeout: 240000 },
@@ -704,7 +780,7 @@ Then(
     const checkScript = join(fixture, 'check-private-account.cjs');
     writeFileSync(checkScript, keychainCheck);
     const nativeReview = session === 'native review';
-    const reviewer = model === 'gpt-6.2-astra' ? 'gpt-6.2-sol' : 'gpt-6.2-astra';
+    const reviewer = model === ASTRA ? SOL : ASTRA;
     const raw = JSON.stringify({
       build: { provider: 'openai', model, effort: 'medium', limitSeconds: 180 },
       checks: [
@@ -818,6 +894,12 @@ Then(
       const setup = await run('sbx:sign-in', model, 30000);
       assert.match(setup.stdout, /SBX account ready/);
       assert.ok(item.getPassword());
+      // The account of the host is now registered: the receipt names the settings its proofs were made under.
+      for (const proof of grant.payload.specimens)
+        if (proof.model.provider === 'openai')
+          Object.assign(proof, { host_policy_sha256: nativeHostPolicy(runtime) });
+      grant.approved_sha256 = crypto.hash('sha256', JSON.stringify(grant.payload));
+      writeFileSync(receipt, JSON.stringify(grant), { mode: 0o600 });
       const { stdout } = await run('step', intake, 225000).catch((error) => {
         const path = join(work, 'steps/native/record.json');
         if (!fs.existsSync(path)) throw error;
@@ -869,6 +951,29 @@ Then(
   },
 );
 
+Then(
+  'SBX checks a host with {string} before a reservation and reports {string} without creating a VM',
+  async function (state: string, result: string) {
+    const policy = sbxPolicySchema.parse(committed());
+    const [repository, digest] = policy.shellTemplate.split('@');
+    const pinned = { flavor: 'shell', repository, id: digest, digest };
+    const calls: string[] = [];
+    const command: SbxCommand = async (args) => {
+      calls.push(args.join(' '));
+      if (args[0] === '--version')
+        return { code: 0, stdout: state === 'another client version' ? '0.0.1' : policy.cliVersion };
+      const templates = state === 'no pinned template' ? [] : [pinned];
+      return { code: state === 'a stopped daemon' ? 1 : 0, stdout: JSON.stringify(templates) };
+    };
+    const inspected = requireSbxHost(policy, command);
+    if (result === 'ready') await inspected;
+    else await assert.rejects(inspected, { message: result });
+    // Two reads, whatever the host answers: nothing is created and nothing is removed.
+    const reads = ['--version', 'template ls --all --json'];
+    assert.deepEqual(calls, result === 'SBX_VERSION' ? reads.slice(0, 1) : reads);
+  },
+);
+
 Then('a direct SBX host without a run binding refuses before CLI access', async function () {
   const saved = process.env.ARCHITECT_OS_RUN_DIR,
     lines: string[] = [];
@@ -896,7 +1001,9 @@ Then('a direct SBX host without a run binding refuses before CLI access', async 
       ),
       { message: 'exit 2' },
     );
-    assert.deepEqual(lines, ['aos: RUNTIME_ENTRY_REQUIRED\n']);
+    const probe = requireSbxHost(committed(), async () => assert.fail('the CLI was called'));
+    await assert.rejects(probe, { message: 'exit 2' });
+    assert.deepEqual(lines, Array(2).fill('aos: RUNTIME_ENTRY_REQUIRED\n'));
     assert.equal(calls, 0);
   } finally {
     process.env.ARCHITECT_OS_RUN_DIR = saved;

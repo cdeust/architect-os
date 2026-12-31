@@ -121,7 +121,7 @@ Given(
 );
 
 Given(
-  'the check {string} of the refused pass was stopped at its limit with no exit code, its output cut',
+  'the check {string} of the refused pass was stopped before its end with no exit code, its output cut',
   function (name: string) {
     setCheck(refused(this), name, null, true, true, 'tail');
   },
@@ -223,7 +223,7 @@ Given('the build of the refused pass did not complete, with the exit code {int}'
 });
 
 Given(
-  'the build of the refused pass was stopped at its limit, in a record without its exit code',
+  'the build of the refused pass was stopped before its end, in a record without its exit code',
   function () {
     const r = refused(this);
     r.build['stopped'] = true;

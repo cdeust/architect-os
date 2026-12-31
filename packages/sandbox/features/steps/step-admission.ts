@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,6 +20,8 @@ import {
 } from '../../src/step-admission.js';
 import { secondSpelling } from '../second-spelling.js';
 import { admittedFixture } from './admission-fixture.js';
+
+const [, SOL] = codexModels;
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -690,19 +693,33 @@ Then(
   'the host checks the subscription builder and each separate reader provider against the receipt',
   function () {
     const s = subject();
-    s.step.build = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high', limitSeconds: 90 };
+    s.step.build = { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 90 };
     const receipt = admittedFixture(s);
     assert.equal(requireStepAdmission(receipt, s), receipt.approved_sha256);
-    const docker = structuredClone(receipt);
-    docker.payload.specimens.find((row) => row.role === 'build')!.native_backend = 'docker';
-    docker.approved_sha256 = sha(JSON.stringify(docker.payload));
-    assert.equal(requireStepAdmission(docker, s), docker.approved_sha256);
+    // A proof made on an engine of this host names the decision it was made under, whichever the engine.
+    for (const engine of ['sbx', 'docker'] as const) {
+      const local = structuredClone(receipt);
+      const build = local.payload.specimens.find((row) => row.role === 'build')!;
+      build.native_backend = engine;
+      local.approved_sha256 = sha(JSON.stringify(parseStepAdmissionPayload(local.payload)));
+      assert.equal(requireStepAdmission(local, s), local.approved_sha256);
+      Reflect.deleteProperty(build, 'host_policy_sha256');
+      assert.throws(() => parseStepAdmissionPayload(local.payload), { name: 'ZodError' });
+    }
     const legacy = structuredClone(receipt);
-    legacy.payload.specimens.find((row) => row.role.startsWith('review:'))!.native_backend = 'sbx';
+    Object.assign(
+      legacy.payload.specimens.find((row) => row.role.startsWith('review:'))!,
+      {
+        native_backend: 'sbx',
+        host_policy_sha256: 'b'.repeat(64),
+      },
+    );
     legacy.approved_sha256 = sha(JSON.stringify(parseStepAdmissionPayload(legacy.payload)));
     assert.throws(() => requireStepAdmission(legacy, s), { message: 'STEP_ADMISSION_SPECIMENS_REQUIRED' });
     const missing = structuredClone(receipt);
-    delete missing.payload.specimens.find((row) => row.role === 'build')!.native_backend;
+    const unnamed = missing.payload.specimens.find((row) => row.role === 'build')!;
+    delete unnamed.native_backend;
+    Reflect.deleteProperty(unnamed, 'host_policy_sha256');
     missing.approved_sha256 = sha(JSON.stringify(missing.payload));
     assert.throws(() => requireStepAdmission(missing, s), { message: 'STEP_ADMISSION_SPECIMENS_REQUIRED' });
     for (const row of receipt.payload.specimens) {

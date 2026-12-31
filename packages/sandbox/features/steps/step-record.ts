@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
@@ -815,9 +816,9 @@ Then('the directory outside the worktree is empty', function () {
 Then('the recorded subscription fixture {string} is {string}', function (kind: string, result: string) {
   const record = validRecord(),
     session = (record['sessions'] as Record<string, unknown>[])[0]!;
-  const model = 'gpt-6.2-sol',
+  const model = SOL,
     response = {
-      model,
+      model: model as string,
       request: 1,
       terminal: 'completed',
       inputTokens: 2 as number | null,
@@ -828,7 +829,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     provider: 'openai',
     model,
     effort: 'medium',
-    client: { version: 'codex-cli 0.170.0', sha256: DIGEST },
+    client: { version: 'codex-cli fixture', sha256: DIGEST },
     usage,
     responses: [response],
     costUsd: null,
@@ -868,7 +869,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
           ...response,
           request: 2,
           terminal: kind === 'mixed terminals' ? 'failed' : 'completed',
-          model: kind === 'mixed models' ? 'gpt-6.2-astra' : model,
+          model: kind === 'mixed models' ? ASTRA : model,
         },
       ];
       usage.inputTokens = 4;
@@ -945,7 +946,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
       session['model'] = response.model = 'other';
       break;
     case 'substituted response model':
-      response.model = 'gpt-6.2-astra';
+      response.model = ASTRA;
       break;
     case 'skipped request':
       response.request = 2;
@@ -976,8 +977,10 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
 
 import { buildRecord, publicTokens, type RecordedSession } from '../../src/step-record.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
+
+const [ASTRA, SOL] = codexModels;
 Then('building the Step record snapshots the response list and preserves missing evidence', function () {
-  const model = 'gpt-6.2-sol';
+  const model = SOL;
   const receipt: ResponseReceipt = {
     model,
     request: 1,

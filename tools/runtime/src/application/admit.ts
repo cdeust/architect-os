@@ -6,7 +6,7 @@
 // by abandoned runs is not refused for ever. A setup that fails once it has begun dispatches nothing, and the run this
 // admission allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared
 // directory.
-import { absentCaches, recordCaches, sweep } from '#runtime/application/sweep.js';
+import { absentCaches, recordCaches, sweep, type SweepDependencies } from '#runtime/application/sweep.js';
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import { readMarker, type MarkerReading } from '#runtime/domain/marker.js';
 import { reserveOf, VOLUME_WORKSTATION, type AdmissionPolicy } from '#runtime/domain/policy.js';
@@ -31,6 +31,8 @@ export interface AdmitDependencies {
   /** The policy of the launcher checkout, or none when its file is unreadable or invalid. */
   readonly policy: AdmissionPolicy | undefined;
   readonly clock: () => Date;
+  /** Told the path of each thing the sweep was to remove and could not, and of the program that removes it, if any. */
+  readonly left: SweepDependencies['left'];
 }
 
 export type Admission =
@@ -83,6 +85,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
       janitor: deps.janitor,
       retention: policy.retention,
       clock: deps.clock,
+      left: deps.left,
     },
     root,
     state,

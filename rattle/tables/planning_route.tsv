@@ -120,154 +120,270 @@ container	1	1	1	1	0	0	refused
 container	1	1	1	1	0	1	refused
 container	1	1	1	1	1	0	refused
 container	1	1	1	1	1	1	admitted
-native_replay	binding	terminal	receipts	role	distinct	oracle	cohort	answer
-native_replay	0	0	0	0	0	0	0	refused
-native_replay	0	0	0	0	0	0	1	refused
-native_replay	0	0	0	0	0	1	0	refused
-native_replay	0	0	0	0	0	1	1	refused
-native_replay	0	0	0	0	1	0	0	refused
-native_replay	0	0	0	0	1	0	1	refused
-native_replay	0	0	0	0	1	1	0	refused
-native_replay	0	0	0	0	1	1	1	refused
-native_replay	0	0	0	1	0	0	0	refused
-native_replay	0	0	0	1	0	0	1	refused
-native_replay	0	0	0	1	0	1	0	refused
-native_replay	0	0	0	1	0	1	1	refused
-native_replay	0	0	0	1	1	0	0	refused
-native_replay	0	0	0	1	1	0	1	refused
-native_replay	0	0	0	1	1	1	0	refused
-native_replay	0	0	0	1	1	1	1	refused
-native_replay	0	0	1	0	0	0	0	refused
-native_replay	0	0	1	0	0	0	1	refused
-native_replay	0	0	1	0	0	1	0	refused
-native_replay	0	0	1	0	0	1	1	refused
-native_replay	0	0	1	0	1	0	0	refused
-native_replay	0	0	1	0	1	0	1	refused
-native_replay	0	0	1	0	1	1	0	refused
-native_replay	0	0	1	0	1	1	1	refused
-native_replay	0	0	1	1	0	0	0	refused
-native_replay	0	0	1	1	0	0	1	refused
-native_replay	0	0	1	1	0	1	0	refused
-native_replay	0	0	1	1	0	1	1	refused
-native_replay	0	0	1	1	1	0	0	refused
-native_replay	0	0	1	1	1	0	1	refused
-native_replay	0	0	1	1	1	1	0	refused
-native_replay	0	0	1	1	1	1	1	refused
-native_replay	0	1	0	0	0	0	0	refused
-native_replay	0	1	0	0	0	0	1	refused
-native_replay	0	1	0	0	0	1	0	refused
-native_replay	0	1	0	0	0	1	1	refused
-native_replay	0	1	0	0	1	0	0	refused
-native_replay	0	1	0	0	1	0	1	refused
-native_replay	0	1	0	0	1	1	0	refused
-native_replay	0	1	0	0	1	1	1	refused
-native_replay	0	1	0	1	0	0	0	refused
-native_replay	0	1	0	1	0	0	1	refused
-native_replay	0	1	0	1	0	1	0	refused
-native_replay	0	1	0	1	0	1	1	refused
-native_replay	0	1	0	1	1	0	0	refused
-native_replay	0	1	0	1	1	0	1	refused
-native_replay	0	1	0	1	1	1	0	refused
-native_replay	0	1	0	1	1	1	1	refused
-native_replay	0	1	1	0	0	0	0	refused
-native_replay	0	1	1	0	0	0	1	refused
-native_replay	0	1	1	0	0	1	0	refused
-native_replay	0	1	1	0	0	1	1	refused
-native_replay	0	1	1	0	1	0	0	refused
-native_replay	0	1	1	0	1	0	1	refused
-native_replay	0	1	1	0	1	1	0	refused
-native_replay	0	1	1	0	1	1	1	refused
-native_replay	0	1	1	1	0	0	0	refused
-native_replay	0	1	1	1	0	0	1	refused
-native_replay	0	1	1	1	0	1	0	refused
-native_replay	0	1	1	1	0	1	1	refused
-native_replay	0	1	1	1	1	0	0	refused
-native_replay	0	1	1	1	1	0	1	refused
-native_replay	0	1	1	1	1	1	0	refused
-native_replay	0	1	1	1	1	1	1	refused
-native_replay	1	0	0	0	0	0	0	refused
-native_replay	1	0	0	0	0	0	1	refused
-native_replay	1	0	0	0	0	1	0	refused
-native_replay	1	0	0	0	0	1	1	refused
-native_replay	1	0	0	0	1	0	0	refused
-native_replay	1	0	0	0	1	0	1	refused
-native_replay	1	0	0	0	1	1	0	refused
-native_replay	1	0	0	0	1	1	1	refused
-native_replay	1	0	0	1	0	0	0	refused
-native_replay	1	0	0	1	0	0	1	refused
-native_replay	1	0	0	1	0	1	0	refused
-native_replay	1	0	0	1	0	1	1	refused
-native_replay	1	0	0	1	1	0	0	refused
-native_replay	1	0	0	1	1	0	1	refused
-native_replay	1	0	0	1	1	1	0	refused
-native_replay	1	0	0	1	1	1	1	refused
-native_replay	1	0	1	0	0	0	0	refused
-native_replay	1	0	1	0	0	0	1	refused
-native_replay	1	0	1	0	0	1	0	refused
-native_replay	1	0	1	0	0	1	1	refused
-native_replay	1	0	1	0	1	0	0	refused
-native_replay	1	0	1	0	1	0	1	refused
-native_replay	1	0	1	0	1	1	0	refused
-native_replay	1	0	1	0	1	1	1	refused
-native_replay	1	0	1	1	0	0	0	refused
-native_replay	1	0	1	1	0	0	1	refused
-native_replay	1	0	1	1	0	1	0	refused
-native_replay	1	0	1	1	0	1	1	refused
-native_replay	1	0	1	1	1	0	0	refused
-native_replay	1	0	1	1	1	0	1	refused
-native_replay	1	0	1	1	1	1	0	refused
-native_replay	1	0	1	1	1	1	1	refused
-native_replay	1	1	0	0	0	0	0	refused
-native_replay	1	1	0	0	0	0	1	refused
-native_replay	1	1	0	0	0	1	0	refused
-native_replay	1	1	0	0	0	1	1	refused
-native_replay	1	1	0	0	1	0	0	refused
-native_replay	1	1	0	0	1	0	1	refused
-native_replay	1	1	0	0	1	1	0	refused
-native_replay	1	1	0	0	1	1	1	refused
-native_replay	1	1	0	1	0	0	0	refused
-native_replay	1	1	0	1	0	0	1	refused
-native_replay	1	1	0	1	0	1	0	refused
-native_replay	1	1	0	1	0	1	1	refused
-native_replay	1	1	0	1	1	0	0	refused
-native_replay	1	1	0	1	1	0	1	refused
-native_replay	1	1	0	1	1	1	0	refused
-native_replay	1	1	0	1	1	1	1	refused
-native_replay	1	1	1	0	0	0	0	refused
-native_replay	1	1	1	0	0	0	1	refused
-native_replay	1	1	1	0	0	1	0	refused
-native_replay	1	1	1	0	0	1	1	refused
-native_replay	1	1	1	0	1	0	0	refused
-native_replay	1	1	1	0	1	0	1	refused
-native_replay	1	1	1	0	1	1	0	refused
-native_replay	1	1	1	0	1	1	1	refused
-native_replay	1	1	1	1	0	0	0	refused
-native_replay	1	1	1	1	0	0	1	refused
-native_replay	1	1	1	1	0	1	0	refused
-native_replay	1	1	1	1	0	1	1	refused
-native_replay	1	1	1	1	1	0	0	refused
-native_replay	1	1	1	1	1	0	1	refused
-native_replay	1	1	1	1	1	1	0	refused
-native_replay	1	1	1	1	1	1	1	held
+native_replay	binding	terminal	receipts	role	distinct	oracle	cohort	provenance	answer
+native_replay	0	0	0	0	0	0	0	0	refused
+native_replay	0	0	0	0	0	0	0	1	refused
+native_replay	0	0	0	0	0	0	1	0	refused
+native_replay	0	0	0	0	0	0	1	1	refused
+native_replay	0	0	0	0	0	1	0	0	refused
+native_replay	0	0	0	0	0	1	0	1	refused
+native_replay	0	0	0	0	0	1	1	0	refused
+native_replay	0	0	0	0	0	1	1	1	refused
+native_replay	0	0	0	0	1	0	0	0	refused
+native_replay	0	0	0	0	1	0	0	1	refused
+native_replay	0	0	0	0	1	0	1	0	refused
+native_replay	0	0	0	0	1	0	1	1	refused
+native_replay	0	0	0	0	1	1	0	0	refused
+native_replay	0	0	0	0	1	1	0	1	refused
+native_replay	0	0	0	0	1	1	1	0	refused
+native_replay	0	0	0	0	1	1	1	1	refused
+native_replay	0	0	0	1	0	0	0	0	refused
+native_replay	0	0	0	1	0	0	0	1	refused
+native_replay	0	0	0	1	0	0	1	0	refused
+native_replay	0	0	0	1	0	0	1	1	refused
+native_replay	0	0	0	1	0	1	0	0	refused
+native_replay	0	0	0	1	0	1	0	1	refused
+native_replay	0	0	0	1	0	1	1	0	refused
+native_replay	0	0	0	1	0	1	1	1	refused
+native_replay	0	0	0	1	1	0	0	0	refused
+native_replay	0	0	0	1	1	0	0	1	refused
+native_replay	0	0	0	1	1	0	1	0	refused
+native_replay	0	0	0	1	1	0	1	1	refused
+native_replay	0	0	0	1	1	1	0	0	refused
+native_replay	0	0	0	1	1	1	0	1	refused
+native_replay	0	0	0	1	1	1	1	0	refused
+native_replay	0	0	0	1	1	1	1	1	refused
+native_replay	0	0	1	0	0	0	0	0	refused
+native_replay	0	0	1	0	0	0	0	1	refused
+native_replay	0	0	1	0	0	0	1	0	refused
+native_replay	0	0	1	0	0	0	1	1	refused
+native_replay	0	0	1	0	0	1	0	0	refused
+native_replay	0	0	1	0	0	1	0	1	refused
+native_replay	0	0	1	0	0	1	1	0	refused
+native_replay	0	0	1	0	0	1	1	1	refused
+native_replay	0	0	1	0	1	0	0	0	refused
+native_replay	0	0	1	0	1	0	0	1	refused
+native_replay	0	0	1	0	1	0	1	0	refused
+native_replay	0	0	1	0	1	0	1	1	refused
+native_replay	0	0	1	0	1	1	0	0	refused
+native_replay	0	0	1	0	1	1	0	1	refused
+native_replay	0	0	1	0	1	1	1	0	refused
+native_replay	0	0	1	0	1	1	1	1	refused
+native_replay	0	0	1	1	0	0	0	0	refused
+native_replay	0	0	1	1	0	0	0	1	refused
+native_replay	0	0	1	1	0	0	1	0	refused
+native_replay	0	0	1	1	0	0	1	1	refused
+native_replay	0	0	1	1	0	1	0	0	refused
+native_replay	0	0	1	1	0	1	0	1	refused
+native_replay	0	0	1	1	0	1	1	0	refused
+native_replay	0	0	1	1	0	1	1	1	refused
+native_replay	0	0	1	1	1	0	0	0	refused
+native_replay	0	0	1	1	1	0	0	1	refused
+native_replay	0	0	1	1	1	0	1	0	refused
+native_replay	0	0	1	1	1	0	1	1	refused
+native_replay	0	0	1	1	1	1	0	0	refused
+native_replay	0	0	1	1	1	1	0	1	refused
+native_replay	0	0	1	1	1	1	1	0	refused
+native_replay	0	0	1	1	1	1	1	1	refused
+native_replay	0	1	0	0	0	0	0	0	refused
+native_replay	0	1	0	0	0	0	0	1	refused
+native_replay	0	1	0	0	0	0	1	0	refused
+native_replay	0	1	0	0	0	0	1	1	refused
+native_replay	0	1	0	0	0	1	0	0	refused
+native_replay	0	1	0	0	0	1	0	1	refused
+native_replay	0	1	0	0	0	1	1	0	refused
+native_replay	0	1	0	0	0	1	1	1	refused
+native_replay	0	1	0	0	1	0	0	0	refused
+native_replay	0	1	0	0	1	0	0	1	refused
+native_replay	0	1	0	0	1	0	1	0	refused
+native_replay	0	1	0	0	1	0	1	1	refused
+native_replay	0	1	0	0	1	1	0	0	refused
+native_replay	0	1	0	0	1	1	0	1	refused
+native_replay	0	1	0	0	1	1	1	0	refused
+native_replay	0	1	0	0	1	1	1	1	refused
+native_replay	0	1	0	1	0	0	0	0	refused
+native_replay	0	1	0	1	0	0	0	1	refused
+native_replay	0	1	0	1	0	0	1	0	refused
+native_replay	0	1	0	1	0	0	1	1	refused
+native_replay	0	1	0	1	0	1	0	0	refused
+native_replay	0	1	0	1	0	1	0	1	refused
+native_replay	0	1	0	1	0	1	1	0	refused
+native_replay	0	1	0	1	0	1	1	1	refused
+native_replay	0	1	0	1	1	0	0	0	refused
+native_replay	0	1	0	1	1	0	0	1	refused
+native_replay	0	1	0	1	1	0	1	0	refused
+native_replay	0	1	0	1	1	0	1	1	refused
+native_replay	0	1	0	1	1	1	0	0	refused
+native_replay	0	1	0	1	1	1	0	1	refused
+native_replay	0	1	0	1	1	1	1	0	refused
+native_replay	0	1	0	1	1	1	1	1	refused
+native_replay	0	1	1	0	0	0	0	0	refused
+native_replay	0	1	1	0	0	0	0	1	refused
+native_replay	0	1	1	0	0	0	1	0	refused
+native_replay	0	1	1	0	0	0	1	1	refused
+native_replay	0	1	1	0	0	1	0	0	refused
+native_replay	0	1	1	0	0	1	0	1	refused
+native_replay	0	1	1	0	0	1	1	0	refused
+native_replay	0	1	1	0	0	1	1	1	refused
+native_replay	0	1	1	0	1	0	0	0	refused
+native_replay	0	1	1	0	1	0	0	1	refused
+native_replay	0	1	1	0	1	0	1	0	refused
+native_replay	0	1	1	0	1	0	1	1	refused
+native_replay	0	1	1	0	1	1	0	0	refused
+native_replay	0	1	1	0	1	1	0	1	refused
+native_replay	0	1	1	0	1	1	1	0	refused
+native_replay	0	1	1	0	1	1	1	1	refused
+native_replay	0	1	1	1	0	0	0	0	refused
+native_replay	0	1	1	1	0	0	0	1	refused
+native_replay	0	1	1	1	0	0	1	0	refused
+native_replay	0	1	1	1	0	0	1	1	refused
+native_replay	0	1	1	1	0	1	0	0	refused
+native_replay	0	1	1	1	0	1	0	1	refused
+native_replay	0	1	1	1	0	1	1	0	refused
+native_replay	0	1	1	1	0	1	1	1	refused
+native_replay	0	1	1	1	1	0	0	0	refused
+native_replay	0	1	1	1	1	0	0	1	refused
+native_replay	0	1	1	1	1	0	1	0	refused
+native_replay	0	1	1	1	1	0	1	1	refused
+native_replay	0	1	1	1	1	1	0	0	refused
+native_replay	0	1	1	1	1	1	0	1	refused
+native_replay	0	1	1	1	1	1	1	0	refused
+native_replay	0	1	1	1	1	1	1	1	refused
+native_replay	1	0	0	0	0	0	0	0	refused
+native_replay	1	0	0	0	0	0	0	1	refused
+native_replay	1	0	0	0	0	0	1	0	refused
+native_replay	1	0	0	0	0	0	1	1	refused
+native_replay	1	0	0	0	0	1	0	0	refused
+native_replay	1	0	0	0	0	1	0	1	refused
+native_replay	1	0	0	0	0	1	1	0	refused
+native_replay	1	0	0	0	0	1	1	1	refused
+native_replay	1	0	0	0	1	0	0	0	refused
+native_replay	1	0	0	0	1	0	0	1	refused
+native_replay	1	0	0	0	1	0	1	0	refused
+native_replay	1	0	0	0	1	0	1	1	refused
+native_replay	1	0	0	0	1	1	0	0	refused
+native_replay	1	0	0	0	1	1	0	1	refused
+native_replay	1	0	0	0	1	1	1	0	refused
+native_replay	1	0	0	0	1	1	1	1	refused
+native_replay	1	0	0	1	0	0	0	0	refused
+native_replay	1	0	0	1	0	0	0	1	refused
+native_replay	1	0	0	1	0	0	1	0	refused
+native_replay	1	0	0	1	0	0	1	1	refused
+native_replay	1	0	0	1	0	1	0	0	refused
+native_replay	1	0	0	1	0	1	0	1	refused
+native_replay	1	0	0	1	0	1	1	0	refused
+native_replay	1	0	0	1	0	1	1	1	refused
+native_replay	1	0	0	1	1	0	0	0	refused
+native_replay	1	0	0	1	1	0	0	1	refused
+native_replay	1	0	0	1	1	0	1	0	refused
+native_replay	1	0	0	1	1	0	1	1	refused
+native_replay	1	0	0	1	1	1	0	0	refused
+native_replay	1	0	0	1	1	1	0	1	refused
+native_replay	1	0	0	1	1	1	1	0	refused
+native_replay	1	0	0	1	1	1	1	1	refused
+native_replay	1	0	1	0	0	0	0	0	refused
+native_replay	1	0	1	0	0	0	0	1	refused
+native_replay	1	0	1	0	0	0	1	0	refused
+native_replay	1	0	1	0	0	0	1	1	refused
+native_replay	1	0	1	0	0	1	0	0	refused
+native_replay	1	0	1	0	0	1	0	1	refused
+native_replay	1	0	1	0	0	1	1	0	refused
+native_replay	1	0	1	0	0	1	1	1	refused
+native_replay	1	0	1	0	1	0	0	0	refused
+native_replay	1	0	1	0	1	0	0	1	refused
+native_replay	1	0	1	0	1	0	1	0	refused
+native_replay	1	0	1	0	1	0	1	1	refused
+native_replay	1	0	1	0	1	1	0	0	refused
+native_replay	1	0	1	0	1	1	0	1	refused
+native_replay	1	0	1	0	1	1	1	0	refused
+native_replay	1	0	1	0	1	1	1	1	refused
+native_replay	1	0	1	1	0	0	0	0	refused
+native_replay	1	0	1	1	0	0	0	1	refused
+native_replay	1	0	1	1	0	0	1	0	refused
+native_replay	1	0	1	1	0	0	1	1	refused
+native_replay	1	0	1	1	0	1	0	0	refused
+native_replay	1	0	1	1	0	1	0	1	refused
+native_replay	1	0	1	1	0	1	1	0	refused
+native_replay	1	0	1	1	0	1	1	1	refused
+native_replay	1	0	1	1	1	0	0	0	refused
+native_replay	1	0	1	1	1	0	0	1	refused
+native_replay	1	0	1	1	1	0	1	0	refused
+native_replay	1	0	1	1	1	0	1	1	refused
+native_replay	1	0	1	1	1	1	0	0	refused
+native_replay	1	0	1	1	1	1	0	1	refused
+native_replay	1	0	1	1	1	1	1	0	refused
+native_replay	1	0	1	1	1	1	1	1	refused
+native_replay	1	1	0	0	0	0	0	0	refused
+native_replay	1	1	0	0	0	0	0	1	refused
+native_replay	1	1	0	0	0	0	1	0	refused
+native_replay	1	1	0	0	0	0	1	1	refused
+native_replay	1	1	0	0	0	1	0	0	refused
+native_replay	1	1	0	0	0	1	0	1	refused
+native_replay	1	1	0	0	0	1	1	0	refused
+native_replay	1	1	0	0	0	1	1	1	refused
+native_replay	1	1	0	0	1	0	0	0	refused
+native_replay	1	1	0	0	1	0	0	1	refused
+native_replay	1	1	0	0	1	0	1	0	refused
+native_replay	1	1	0	0	1	0	1	1	refused
+native_replay	1	1	0	0	1	1	0	0	refused
+native_replay	1	1	0	0	1	1	0	1	refused
+native_replay	1	1	0	0	1	1	1	0	refused
+native_replay	1	1	0	0	1	1	1	1	refused
+native_replay	1	1	0	1	0	0	0	0	refused
+native_replay	1	1	0	1	0	0	0	1	refused
+native_replay	1	1	0	1	0	0	1	0	refused
+native_replay	1	1	0	1	0	0	1	1	refused
+native_replay	1	1	0	1	0	1	0	0	refused
+native_replay	1	1	0	1	0	1	0	1	refused
+native_replay	1	1	0	1	0	1	1	0	refused
+native_replay	1	1	0	1	0	1	1	1	refused
+native_replay	1	1	0	1	1	0	0	0	refused
+native_replay	1	1	0	1	1	0	0	1	refused
+native_replay	1	1	0	1	1	0	1	0	refused
+native_replay	1	1	0	1	1	0	1	1	refused
+native_replay	1	1	0	1	1	1	0	0	refused
+native_replay	1	1	0	1	1	1	0	1	refused
+native_replay	1	1	0	1	1	1	1	0	refused
+native_replay	1	1	0	1	1	1	1	1	refused
+native_replay	1	1	1	0	0	0	0	0	refused
+native_replay	1	1	1	0	0	0	0	1	refused
+native_replay	1	1	1	0	0	0	1	0	refused
+native_replay	1	1	1	0	0	0	1	1	refused
+native_replay	1	1	1	0	0	1	0	0	refused
+native_replay	1	1	1	0	0	1	0	1	refused
+native_replay	1	1	1	0	0	1	1	0	refused
+native_replay	1	1	1	0	0	1	1	1	refused
+native_replay	1	1	1	0	1	0	0	0	refused
+native_replay	1	1	1	0	1	0	0	1	refused
+native_replay	1	1	1	0	1	0	1	0	refused
+native_replay	1	1	1	0	1	0	1	1	refused
+native_replay	1	1	1	0	1	1	0	0	refused
+native_replay	1	1	1	0	1	1	0	1	refused
+native_replay	1	1	1	0	1	1	1	0	refused
+native_replay	1	1	1	0	1	1	1	1	refused
+native_replay	1	1	1	1	0	0	0	0	refused
+native_replay	1	1	1	1	0	0	0	1	refused
+native_replay	1	1	1	1	0	0	1	0	refused
+native_replay	1	1	1	1	0	0	1	1	refused
+native_replay	1	1	1	1	0	1	0	0	refused
+native_replay	1	1	1	1	0	1	0	1	refused
+native_replay	1	1	1	1	0	1	1	0	refused
+native_replay	1	1	1	1	0	1	1	1	refused
+native_replay	1	1	1	1	1	0	0	0	refused
+native_replay	1	1	1	1	1	0	0	1	refused
+native_replay	1	1	1	1	1	0	1	0	refused
+native_replay	1	1	1	1	1	0	1	1	refused
+native_replay	1	1	1	1	1	1	0	0	refused
+native_replay	1	1	1	1	1	1	0	1	refused
+native_replay	1	1	1	1	1	1	1	0	refused
+native_replay	1	1	1	1	1	1	1	1	held
 draft_publication	hosted	draft_requested	answer
 draft_publication	0	0	ready_allowed
 draft_publication	0	1	draft
 draft_publication	1	0	draft
 draft_publication	1	1	draft
-budget_reservation	requests_fit	tokens_fit	unexpired	running	answer
-budget_reservation	0	0	0	0	refused
-budget_reservation	0	0	0	1	refused
-budget_reservation	0	0	1	0	refused
-budget_reservation	0	0	1	1	refused
-budget_reservation	0	1	0	0	refused
-budget_reservation	0	1	0	1	refused
-budget_reservation	0	1	1	0	refused
-budget_reservation	0	1	1	1	refused
-budget_reservation	1	0	0	0	refused
-budget_reservation	1	0	0	1	refused
-budget_reservation	1	0	1	0	refused
-budget_reservation	1	0	1	1	refused
-budget_reservation	1	1	0	0	refused
-budget_reservation	1	1	0	1	refused
-budget_reservation	1	1	1	0	refused
-budget_reservation	1	1	1	1	reserved
+budget_reservation	unexpired	running	answer
+budget_reservation	0	0	refused
+budget_reservation	0	1	refused
+budget_reservation	1	0	refused
+budget_reservation	1	1	reserved

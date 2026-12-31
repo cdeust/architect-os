@@ -156,6 +156,7 @@ Then('Docker refuses invalid launch identities and overlapping or redirected mou
     '/stage/folder/../kit',
     '/stage/bad,kit',
     '/stage/bad:kit',
+    '/stage/bad"kit',
     '/stage/bad\0kit',
     '/stage/bad\rkit',
     '/stage/bad\nkit',
@@ -423,6 +424,55 @@ Then('the isolated Docker relay preserves a half-closed response and removes its
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+Then(
+  'the guest relay delivers an answer that comes after a long silence and ends with its connection',
+  () => {
+    // The real relay runs with every duration it asks for divided by a hundred: a wait of one minute ends in 0.6 s,
+    // before the answer that comes after 1.5 s. A relay that asks for no duration is unchanged.
+    const program = [
+      'import importlib.util, os, select, socket, sys, threading, time',
+      "spec=importlib.util.spec_from_file_location('guest',sys.argv[1])",
+      'g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g)',
+      'real=select.select',
+      'def scaled(r,w,x,t=None): return real(r,w,x) if t is None else real(r,w,x,t/100)',
+      'class Fast:',
+      '    select=staticmethod(scaled)',
+      'g.select=Fast',
+      'wait=socket.socket.settimeout',
+      'class Sock(socket.socket):',
+      '    def settimeout(self,t): wait(self,t if t is None else t/100)',
+      'g.socket.socket=Sock',
+      "path=os.path.join(sys.argv[2],'s')",
+      'g.SOCKET=path',
+      'host=socket.socket(socket.AF_UNIX);host.bind(path);host.listen()',
+      'def answer():',
+      '    peer,_=host.accept()',
+      '    assert peer.recv(100)==b"question"',
+      '    time.sleep(1.5)',
+      '    peer.sendall(b"answer");peer.close()',
+      'threading.Thread(target=answer,daemon=True).start()',
+      "with g.Server(('127.0.0.1',0),g.Relay) as relay:",
+      '    threading.Thread(target=relay.serve_forever,daemon=True).start()',
+      '    client=socket.create_connection(relay.server_address)',
+      '    client.sendall(b"question")',
+      '    got=b""',
+      '    while part:=client.recv(100): got+=part',
+      '    client.close()',
+      '    relay.shutdown()',
+      'print(got.decode())',
+    ].join('\n');
+    const dir = mkdtempSync(join(tmpdir(), 'aos-guest-relay-'));
+    try {
+      const guest = new URL('../../docker/codex-guest.py', import.meta.url).pathname;
+      const run = spawnSync('python3', ['-I', '-B', '-c', program, guest, dir], { encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout.trim(), 'answer');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 Then('the stopped private Docker stage can be removed without following a symlink', () => {
   const parent = mkdtempSync(join(tmpdir(), 'aos-docker-cleanup-fixture-'));

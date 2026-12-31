@@ -21,6 +21,7 @@ Feature: Put the repository a hosted job works on beside the launcher (§510)
     Examples:
       | case                                              | refusal                               |
       | the caller names a branch of the launcher         | TARGET_LAUNCHER_NOT_FROZEN            |
+      | the caller and the input name a branch            | TARGET_LAUNCHER_NOT_FROZEN            |
       | the caller names another commit                   | TARGET_LAUNCHER_NOT_FROZEN            |
       | the caller names two commits                      | TARGET_LAUNCHER_NOT_FROZEN            |
       | the caller calls another repository               | TARGET_LAUNCHER_NOT_FROZEN            |

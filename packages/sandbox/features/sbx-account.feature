@@ -31,7 +31,6 @@ Feature: Host-only subscription account for a Step
       | duplicate code | refused |
       | unavailable issuer | refused |
       | invalid JSON | refused |
-      | large response | refused |
       | extra audience | refused |
       | single audience | renewed |
       | foreign azp | refused |
@@ -43,8 +42,7 @@ Feature: Host-only subscription account for a Step
       | renewal without ID token | renewed |
       | unsafe expiry | refused |
       | expanded scope | refused |
-      | body boundary | renewed |
-      | oversized valid grant | refused |
+      | long valid grant | renewed |
       | invalid UTF8 grant | refused |
       | HTTP failure with grant | refused |
       | invalid signature | refused |
@@ -122,6 +120,7 @@ Feature: Host-only subscription account for a Step
       | other identity |
       | other client |
       | next model |
+      | retired model |
       | unsafe lock |
       | unregistered identity |
       | unreachable provider |
@@ -137,6 +136,9 @@ Feature: Host-only subscription account for a Step
       | revocation refresh_token_expired |
       | revocation refresh_token_invalidated |
       | revocation refresh_token_reused |
+      | expired partial grant |
+      | expired lookalike grant |
+      | malformed scope |
 
   Scenario: Host storage selects the account and the OS secrets service
     Then the OS credential entry uses the installation identity and the required Linux service
@@ -178,3 +180,14 @@ Feature: Host-only subscription account for a Step
       | identity |
       | same account |
       | foreign account |
+
+  Scenario Outline: Only explicit consent can replace a stored identity-only grant
+    Then a private host requesting an explicit "<case>" replacement keeps silent access closed
+
+    Examples:
+      | case            |
+      | same account    |
+      | missing scope   |
+      | changed subject |
+      | wrong prior     |
+      | malformed prior |

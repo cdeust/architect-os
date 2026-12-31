@@ -19,7 +19,7 @@ function git(cwd, args, code, own = {}) {
   const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', ...own });
   try {
     // No limit of its own: the size of a target is not ours to know, and the job ends by itself.
-    return hostGit('target', cwd, args, env, 0);
+    return hostGit('target', cwd, args, env, undefined);
   } catch {
     // What git printed can hold a word of the target or of the forge.
     throw Error(code);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { privateStateDirectory } from './state-journal.js';
-import { installedAccountHost } from './sbx-step.js';
+import { installedAccountHost } from './host-settings.js';
 import { storedAccount } from './sbx-keychain.js';
 
 /** Explicit metadata-only preflight after owner consent. No auth URL, prompt, grant, inference or API-key fallback. */
@@ -22,7 +22,7 @@ export async function catalogueCommand(
     const host = installedAccountHost(dir);
     const session = open(host, model, dir);
     try {
-      const models = await session.catalogue(AbortSignal.timeout(30_000));
+      const models = await session.catalogue();
       proc.stdout.write(
         JSON.stringify({ provider: 'openai', billing: 'subscription', models, model_calls: 0 }) + '\n',
       );

@@ -33,7 +33,7 @@ const bufferingFields = new Set(['type', 'use_cases', 'reasons', 'retry_model'])
 
 // Classify only named positions in the moderation envelope. prompt, safety_block and
 // final_answer_moderation can contain private reports or item IDs. Never descend into them.
-// Codex rust-v0.170.0 app-server/tests/suite/v2/safety_check_downgrade.rs and openai/codex#50605.
+// Codex rust-v0.180.0 app-server/tests/suite/v2/safety_check_downgrade.rs and openai/codex#50605.
 function observeModeration(value, categories) {
   const fields = object(value) ? Object.keys(value) : [];
   if (!fields.length) {

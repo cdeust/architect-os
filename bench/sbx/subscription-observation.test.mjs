@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { model } from './text-response.mjs';
 import { frameByteLimit } from './json-frame.mjs';
 import { observeSubscription } from './subscription-observation.mjs';
 import { parseResponse } from './subscription-stream.mjs';
 
-const model = 'gpt-6.2-astra';
 const id = 'resp_sensitive_fixture_id';
 const secret = 'private fixture header and safety data';
 const usage = { input_tokens: 17, output_tokens: 4, total_tokens: 21 };

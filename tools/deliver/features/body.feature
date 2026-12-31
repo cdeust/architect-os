@@ -150,7 +150,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Given the record of a step that passed, with one check and one review that accepted its criterion
       And the record has sessions:
         | role   | name        | model             | effort | seconds | cost  |
-        | build  |             | gpt-6.2-astra     | high   | 30      | null  |
+        | build  |             | gpt-6.3-astra     | high   | 30      | null  |
         | review | correctness | claude-sonnet-4-6 | medium | 15      | 0.125 |
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds:
@@ -159,7 +159,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         | Role | Model | Effort | Seconds | Cost (USD) |
         | --- | --- | --- | --- | --- |
-        | `build` | `gpt-6.2-astra` | `high` | 30 | unknown |
+        | `build` | `gpt-6.3-astra` | `high` | 30 | unknown |
         | `review (correctness)` | `claude-sonnet-4-6` | `medium` | 15 | 0.1250 |
         | Total |  |  | 45 | partial (0.1250 known) |
         """

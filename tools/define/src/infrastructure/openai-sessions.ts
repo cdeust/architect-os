@@ -16,7 +16,7 @@ type TextPrompt = Pick<SpecInvocation, 'model' | 'prompt' | 'effort'>;
 export interface OpenAITextSession {
   // This is the account label admitted by the host, never supplied by a model or untrusted artifact.
   readonly account: string;
-  ready(model: string, limitSeconds: number): Promise<boolean>;
+  ready(model: string): Promise<boolean>;
   /** Provider observation, not the requested model or a host-generated session identifier. */
   answer(
     model: string,
@@ -47,7 +47,7 @@ const sessionsFor =
           billingMatches: account.billing === billing,
           modelNamed: MODEL_NAME.test(account.route.model),
         }) === 'eligible';
-      const accountReady = selected && (await session.ready(account.route.model, LONGEST_TIMER_SECONDS));
+      const accountReady = selected && (await session.ready(account.route.model));
       return decide('admission', { selected, accountReady }) === 'admitted';
     }
     async function checked(invocation: SpecInvocation, account: SpecAccount) {

@@ -23,6 +23,13 @@ export function runLocations(root: string, run: string, privateHome = false) {
 }
 
 /**
+ * The shell program that removes what the session `name` of this run may leave: written before a guest starts, taken
+ * away once its cleanup is whole. While a run that ended holds one, the admission names it and touches nothing else of
+ * the run (`tools/runtime/src/application/sweep.ts`).
+ */
+export const removalProgram = (run: string, name: string) => join(run, 'removal', name + '.sh');
+
+/**
  * Verify only the expected bytes. The bootstrap gave those bytes to its child, so the allocation is bounded
  * by the actual inherited environment, irrespective of how large a substituted file reports itself to be.
  */

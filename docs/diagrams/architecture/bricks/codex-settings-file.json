@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 12,
+  "title": "The settings of the Codex client in a file",
+  "status": "next",
+  "text": "Both guests write the settings of the pinned client in its private home, before Codex removes the option that gives them today.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "roadmap": ["The settings of the Codex client in a file"]
+}

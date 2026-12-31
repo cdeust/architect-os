@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,8 @@ import { scenarioAuthority } from '../../tools/plan/features/steps/authority-hom
 import { responsesLauncher } from '../../tools/plan/src/infrastructure/admission.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 Then('only six successful slots publish a qualification manifest', function (this: ArchitectWorld) {
   const records = this.state['responses-records'] as Map<string, string>;
@@ -71,14 +74,14 @@ Then(
     };
     read('../../package-lock.json');
     for (const s of local.specimens()) launcherFilesOf(s, read);
-    const native = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'responses' } as const;
+    const native = { provider: 'openai', model: ASTRA, backend: 'responses' } as const;
     const step = parseStepFile({
       build: { provider: native.provider, model: native.model, effort: 'high', limitSeconds: 90 },
       reviews: [
         {
           name: 'acceptance',
           provider: native.provider,
-          model: 'gpt-6.2-sol',
+          model: SOL,
           effort: 'high',
           limitSeconds: 90,
         },
